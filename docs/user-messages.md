@@ -184,6 +184,15 @@ The lines about a change or about the server go by themselves once that is over.
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Blocked** | Someone has an open question about a field in this copy, or something it depends on | Settle the question. A question about anything else doesn’t block |
+| **Choose at least one change.** | Nothing is ticked to go out, and the new page design isn’t chosen either | Tick what should go out |
+| **… would be before … on …** | The dates in the copy as chosen would be in the wrong order on that stage | Correct them, then review the copy again |
+| **… names something that isn’t there** | Something in this copy links to a missing choice | Choose what is meant in the draft, then make a new copy |
+| **… is in this request twice.** | The server refused two values for the same field in one request | Compare again and choose one. If this keeps happening in the admin, tell whoever runs Wiblet |
+| **… was brought back meanwhile, so nothing was taken off. Look again.** | A field put away by an owner has since been brought back | Compare again and choose what should go out now |
+| **No page would be taken away now. Look again.** | What would be removed or moved is no longer what you agreed to | Compare again before sending |
+| **Nothing here differs from what is served now.** | The proposed copy would not change what visitors get on that stage | Nothing needs to go out |
+| **That request was already settled.** | The server already recorded an outcome for this request; this attempt can’t make another copy | Look at what is in Releases before trying again |
+| **The page design changed since you looked. Compare again.** | A developer brought in a newer page design after you started choosing | Compare again and decide whether to include the new page design |
 | **The page design doesn’t show …, so this stays in the draft** | The site has this field, but no page has a place for it | Take the tick off. Someone who works on the site’s design can add it to a page. If it says that the new page design does show it, tick **Use the new page design** as well |
 | **The page design wrote a picture into … that visitors wouldn’t see**, or a font | The site’s own code has something in it that only the editor can show. No copy was made | What is published stays. Tell whoever works on the site’s design, because [only they can correct it](../projects/gallery/README.md#pictures-and-fonts). They then [update the site](setup.md#update-a-site), and everything in it stays |
 | **Search engines may list … now, and this copy would ask them to stay away** | The page design would hide those pages from searches, perhaps by accident. Nobody can let that through here | Tell whoever works on the site’s design. When it is corrected, make a new copy |
@@ -213,6 +222,14 @@ The lines about a change or about the server go by themselves once that is over.
 | **Nothing in this copy links to …** | You ticked a name that no page would show | Take the tick off, or tick the field that links to it as well |
 | **Out of date** | The destination has moved on since this copy was made. Publishing it could undo that | **Start again** from the current release, if you prepare releases. The new copy needs its own approval |
 | **… has another address since this copy was made** | Whoever runs Wiblet moved that stage to another port. Nothing was published | **Start again**. The new copy needs its own approval |
+| **A reviewer needs to approve this.** | You don’t have approval rights here | Have a reviewer open the copy |
+| **Someone who didn’t work on this change needs to approve it.** | This stage needs an approval independent of the people who contributed to the copy | Ask someone who may approve there and didn’t contribute |
+| **Only an owner of the site may approve their own work.** | Even where someone’s own work may be approved, a contributor without ownership can’t do that themselves | Have an eligible reviewer approve the copy |
+| **The review rules changed after this was approved.** or **The person who approved this may no longer approve it.** | The recorded approval no longer counts | An eligible reviewer reads and approves the copy again, if it can still go out |
+| **The review rules changed. Look again before going on.** or **This isn’t the copy you reviewed.** | Your request was for another review policy or version of the copy | Look at the current copy and its rules. Approve only what you’ve reviewed |
+| **This is already approved.** | An approval that counts is already recorded | Read the copy’s approval and what needs to happen next |
+| **This needs approval first.** | There is no approval that counts for this copy | Have an eligible reviewer approve it before publishing |
+| **… are approved one at a time.** or **… would get different pages. Approve each by itself.** | An approval of both stages at once isn’t offered, under the rules or because the copies differ | Review and approve each copy separately |
 | **… is meant to be private, but it shows its pages to anyone** | That stage’s own program was started before it was made private. Nothing was published | Ask whoever runs Wiblet to [restart it](setup.md#three-stages), then publish again |
 | **Nobody can tell who may look at …**, or **What answers at …’s address was started for another one** | That stage’s folder or its own program isn’t as it should be. Nothing was published | Ask whoever runs Wiblet to [put it right](setup.md#three-stages), then publish again |
 | **This site is private. Open it from Wiblet.**, on a stage’s own pages | You haven’t been let in, 15 minutes have passed, or something newer went live there | [Open it from Wiblet](setup.md#three-stages) again, in the browser you signed in with |
@@ -258,6 +275,10 @@ The lines about a change or about the server go by themselves once that is over.
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Choose one more first** | Something was changed on both stages, and nobody can say for you which is right | Choose under **Needs a choice**. The sign beside a name shows which are left |
+| **Something you chose doesn’t differ any more. Look again.** | A value or the design changed since that choice was made | Compare again and choose again only where needed |
+| **… both changed …. Choose which one goes out.** | Both stages have changes and you haven’t chosen which to keep | Settle the named choices first |
+| **No field would stop showing now. Look again.** | What would stop showing isn’t what you agreed to | Compare again and review what would be lost |
+| **The page design stopped while listing its pages. Its developer has to correct that.** | The copy couldn’t be checked because the site’s design stopped | Tell whoever works on the design. Nothing should be sent or approved on that basis |
 | **Agree to what is lost first** | Pages would go or move to another address, or a field that isn’t empty would stop showing | Look at the end of the page, and tick it if that’s right. Otherwise turn a line round, or keep the other page design |
 | **No copy can be made of this as it stands** | A page would have a gap, or two things don’t fit together. The reasons follow | Turn that line round, or correct it on the stage it comes from |
 | **… went from … to … while you were looking** | Something was published on one of the two. They were compared again | Look again. If it says **Choose again**, one of your choices was about a value that isn’t there any more |
@@ -282,6 +303,7 @@ The lines about a change or about the server go by themselves once that is over.
 | **The server didn’t answer. It is asked again in a moment** | Nothing. Come back to the window to ask at once |
 | **You don’t take part there** | The address names a stage you have no part in. **All releases** has yours |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
+| **That release isn’t in the history of this destination.** | The earlier release can’t be found for this stage | Choose again from that stage’s own earlier releases |
 
 ## Media
 
