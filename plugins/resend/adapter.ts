@@ -103,15 +103,15 @@ export function rehearsal(stage: Stage, fake: (request: Prepared) => Promise<Rep
       || (binding.approvedStage !== undefined && binding.approvedStage !== stage)) return 'denied';
     let row = jobs.get(job);
     if (row === 'suppressed') return row;
-    if (binding.approvedStage === undefined) {
+    const request = prepare(stage, job, binding, input);
+    if (!request) {
       if (row) return 'denied'; // A temporary suspension cannot replace an earlier decision.
       jobs.set(job, 'suppressed');
       return 'suppressed';
     }
 
     const now = clock();
-    const request = prepare(stage, job, binding, input);
-    if (!request || !Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER - windowMs)
+    if (!Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER - windowMs)
       return 'denied';
     if (!row) {
       row = { request, expires: now + windowMs, attempts: 0, due: now, state: 'waiting' };
