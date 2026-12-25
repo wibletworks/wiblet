@@ -47,13 +47,13 @@ A row in the sidebar and a page. No menu is drawn.
 | `count` | States whose records are counted beside it | States of the table it reads. Nothing is shown for 0, and 999+ above that |
 | `tabs` | States to filter by, in this order. Each is an ID, or has a `label` and one of the five tones too | 2 to 6. Label 24 characters. `aside` is a name that Wiblet keeps: a filter for what was set aside, never a state. Only where the operation says it can |
 | `actions` | Operations offered in the head. Each is an ID, or has a `label` too | 2. Label 40 characters. One this person can’t use isn’t drawn. One that isn’t built yet, such as export, is left out or drawn as not available yet |
-| `menu` | Groups, each with pages | 3 groups, 12 pages. Label 24 characters |
+| `menu` | Groups, each with pages | 3 groups. No page twice. Label 24 characters |
 
 What a page shows (the table, its columns, what each field means) stays as in `admin-pages.md` and the record view. `actions` that need more than a press, such as export, open Wiblet's own dialog.
 
 ## What Wiblet adds by itself
 - **Settings**, last in the menu, for whoever may change them. A page for all, and a sub-page for each thing. They come from the settings a plugin declares, so there is nothing to write here.
-- **The stage**, at the head of the menu, only where a site has more than one. It counts for the menu, the numbers and the page together.
+- **The stage**, at the head of the menu, only where this person may use more than one. It counts for the menu, the numbers and the page together.
 - **A field to find one**, when a menu has more than 12 entries. All are in the list: nothing is cut off.
 - **Views from the site's own project** (`site.forms.questions`), in a last group with the site’s name, at most 8.
 - **No menu at all** when there is one page, or one thing and a page of all that shows the same: the same operation, tabs and actions. Any other second page has a menu, or nobody would find it. The stage and Settings then stand in the head of the page.
@@ -67,7 +67,7 @@ Wiblet makes them. A plugin never writes one.
 After a `?`: `tab=open`, `open=<reference of a record>`, `stage=test`. Production, the first tab and "nothing open" are left out, so there is one address for one view.
 
 - A link, a reload, Back and Forward give the same view. Search text isn't in the address, because it may hold a name. The order isn't either.
-- Opening a record adds a step to go back. Going from one to the next takes its place, so Back closes it.
+- Opening a record adds a step to go back. Its arrows put the next one in its place, so Back closes it. Pressing another line of the list is a step of its own.
 - The last part names a page before anything else, so a thing can't be called `settings`, nor `site`, `plugins`, `admin` or `project`.
 - Every request to the server names its stage, also when the address leaves it out because it is the first. A stage that is missing or wrong in a request is refused, and never becomes Production.
 - What is gone, was never there or isn't allowed gives the same screen: "There is nothing here for you", with the way to the first page on the same stage. It doesn't say which.
@@ -92,16 +92,17 @@ The browser never gets the declaration, only what this person sees on this stage
 - Every page is checked again when it is opened. A menu entry is never a right.
 - **The browser holds the answer to all of this too,** and shows nothing where one part of it isn’t as agreed: a field more or less, another plugin’s operation, a version below 1, tabs without their words, a label that is too long, has nothing to see in it, or has a control sign or one that changes the direction of writing, or more than 128 KiB. A label can be any words otherwise, also a colon, an address or `<b>`, because it is only ever drawn as text.
 
-- **A page that is under another and in no menu** is asked for by itself: `{"v":1,"action":"open","stage":"test","page":"day","thing":"hall"}`. The answer has the same head, and one `item` in place of `groups` and `settings`. It counts only under a page that this person has in their menu.
+- **A page that is under another and in no menu** is asked for by itself: `{"v":1,"action":"open","stage":"test","page":"day","thing":"hall"}`. A page about nothing in particular says `"thing":null`. The answer has the same head, and one `item` in place of `groups` and `settings`. It counts only under a page that this person has in their menu. The server calls a page of a thing as the thing is called. Two pages with one name can’t be told apart, so here it gets the readable ID of the page, such as “Day”, until a plugin can name it.
 
 ## People and agents
 Everything here goes through the operations of the server, and an agent asks the same way as the browser. **Agents have no access to plugins yet**, as [the plugin system](02a-plugin-system.md) says. An owner’s separate choice will be needed, no key that exists gains it, and what is `personal` stays out of an agent’s answer. What each thing on a screen will be for them:
 
 | On a screen | For an agent |
 | --- | --- |
-| The menu, its names and numbers, a page | The same request and the same answer |
-| Move one or several, undo, a note | The same operation. Each answers for itself, at most 25 at a time |
+| The menu, its names and numbers, a page | The same request. The answer has only what its rights allow, without what is `personal` |
+| Move one or several, undo, a note | The same operation, once an owner lets agents in. Each answers for itself, at most 25 at a time |
 | Set aside and back again, open or close a form, how long something is kept, trying again to send | Has to be an operation before a screen offers it. None is there yet |
+| Export, delete for good, turning a plugin on or off | People only, until an owner decides otherwise |
 | The line about privacy | An agent may propose it. A person publishes it, as with any text on the site |
 | Who can read, who is told, keys | People only, because these are rights, approved addresses and secrets |
 | Picking lines, showing a list as it is now, folding a menu | Nothing. That is what one person’s screen looks like. An agent reads again, or names what it means |
