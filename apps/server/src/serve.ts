@@ -16,7 +16,7 @@ import { claim, isClaimed } from './installation.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
-import { askReleases, LARGEST_REQUEST, RELEASES } from './releases/http.ts';
+import { askReleases, LARGEST_COPY, mayBeLarge, RELEASES } from './releases/http.ts';
 import { askRunner } from './releases/reports.ts';
 import { readSite } from './site.ts';
 
@@ -49,6 +49,8 @@ export interface ServerSettings {
 }
 
 const LIMIT = 200_000;
+/** PostgreSQL ended it, or it waited too long for its turn. */
+const SLOW = new Set(['25P04', '57014', '55P03']);
 /** The addresses for programs, and what each does. There is none to approve, to publish or to change the site’s structure. */
 const AGENT = {
   '/api/agent/site': 'readSite', '/api/agent/entries': 'find', '/api/agent/entry': 'readEntry', '/api/agent/schema': 'readSchema',
@@ -87,7 +89,7 @@ export async function serve(settings: ServerSettings) {
       // The outcome may be unknown. Never 401 here: that would clear someone's unsent work.
       // Name the failure only. A database message can quote the draft.
       console.error(`${req.method} ${pathOf(req)} failed: ${String(error?.code ?? error?.name).slice(0, 40)}`);
-      reply({ error: 'unavailable' }, 503);
+      reply({ error: SLOW.has(error?.code) ? 'slow' : 'unavailable' }, 503);
     });
   });
 
@@ -258,7 +260,8 @@ export async function serve(settings: ServerSettings) {
     if (req.method === 'POST' && path.startsWith(RELEASES)) {
       const { people: ask } = await signedIn(req);
       jsonOnly(req);
-      const input = parse(await body(req, LARGEST_REQUEST)), people = await ask();
+      const people = await ask(), large = Number(req.headers['content-length']) > LIMIT && !!people && await mayBeLarge(people, path);
+      const input = parse(await body(req, large ? LARGEST_COPY : LIMIT));
       if (!people && path === `${RELEASES}destinations`) return reply([]);
       const said = people ? await askReleases(people, path, input) : null;
       if (said === null) throw new Refused(404, 'not-found');

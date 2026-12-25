@@ -9,6 +9,7 @@ import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { readStage, ticket, visit as visitTo } from '../../../../internal/publishing/access.ts';
 import { endShown, show, type Where } from './copies.ts';
+import { Ended } from '../room/ask.ts';
 import { assemble, covered, loadDesign, lostIn, mismatches, onPage, pagesOf, picture, sharing, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
 import { compare, readAll } from './findings.ts';
 import { lineage, merge, nodeOf, type Links, type Merged, type Side, type Switch } from './merge.ts';
@@ -584,7 +585,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       Object.assign(next, { links }, held ? { linked: held } : {}, Object.keys(parts).length ? { parts } : {});
       const heads = { ...headsOf(drafts), ...await unwritten(value, s, built, live, drafts, included) };
       return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle: await assemble(built, next, async h => fresh.get(h) ?? stored(h)), included, contributors, heads, note: r.note, removing: r.removes ?? [], leftOut: left(all, included) });
-    }));
+    }).catch(error => { throw error instanceof Unfit && error.cause instanceof Ended && r.changes.length > 100 ? new Unfit(`${error.message} With fewer new pages at once it may work.`) : error; }));
   }
   const left = (all: Difference[], included: Part[]): Fixed['leftOut'] => { const goes = new Set(included.map(i => `${i.recordId}.${i.fieldId}`)); return all.filter(d => !goes.has(`${d.recordId}.${d.fieldId}`))
     .map(d => ({ recordId: d.recordId, recordTitle: d.recordTitle, fieldId: d.fieldId, ...(d.changedBy ? { changedBy: d.changedBy } : {}) })); };

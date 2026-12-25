@@ -55,7 +55,7 @@ export function BringScreen({ from, to, schema: own, gateway, back, draws, onFro
       setUnread(failed.current = now === undefined);
       if (now === undefined) continue;
       last.current = now;
-      if (!now) { ended.current++; want(NOTHING); setSaid(null); setNews(''); setTrouble(t => t?.quoted ? { text: notMade() } : t); continue; }
+      if (!now) { ended.current++; unmade.current = undefined; want(NOTHING); setSaid(null); setNews(''); setTrouble(t => t?.quoted ? notMade() : t); continue; }
       const { choosing: kept, lost: gone } = stillStands(now, wanted.current, was);
       if (was) setNews(old => movedOn(was, now, gone) || old);
       if (kept !== wanted.current) want(kept);
@@ -66,13 +66,15 @@ export function BringScreen({ from, to, schema: own, gateway, back, draws, onFro
   }, [gateway, from.id, to.id]);
 
   const forget = () => { try { recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
-  const settle = async (operationId: string, why?: unknown) => {
+  /** What the last request failed with. It is said once it is known that there is no copy. */
+  const unmade = useRef<unknown>(undefined);
+  const settle = async (operationId: string) => {
     setBusy(true);
     const r = await gateway.operation(operationId).catch(() => null);
     if (!here.current) return;
     setBusy(false);
     if (r?.status === 'applied') { forget(); return onFrozen(r.candidateId); }
-    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble({ text: notMade(why) }); return void compare(); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(notMade(unmade.current)); return void compare(); }
     setLost(operationId); setTrouble(null);
   };
   useEffect(() => {
@@ -114,15 +116,15 @@ export function BringScreen({ from, to, schema: own, gateway, back, draws, onFro
     try { recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     const before = ended.current;
     setBusy(true); setTrouble(null); sending.current = true;
-    let why: unknown;
-    const r = await gateway.bring(request).catch(error => { why = error; return null; });
+    unmade.current = undefined;
+    const r = await gateway.bring(request).catch(error => { if (before === ended.current) unmade.current = error; return null; });
     sending.current = false;
     if (!here.current) return;
     setBusy(false);
-    if (!r) return settle(request.operationId, why);
+    if (!r) return settle(request.operationId);
     forget();
     if (r.status === 'frozen') return onFrozen(r.candidateId);
-    setTrouble(r.status === 'denied' ? { text: `You don’t have permission to bring this to ${to.label}, or you can’t see everything it would change.` } : before === ended.current ? { text: r.message, quoted: true } : { text: notMade() });
+    setTrouble(r.status === 'denied' ? { text: `You don’t have permission to bring this to ${to.label}, or you can’t see everything it would change.` } : before === ended.current ? { text: r.message, quoted: true } : notMade());
     void compare();
   };
 

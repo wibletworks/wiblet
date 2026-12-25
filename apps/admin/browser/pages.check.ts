@@ -85,10 +85,11 @@ test('a copy that is over a limit says which one, and what to do, and keeps what
   quarry.published.about!.page_title = 'About us'; quarry.says = { 'POST /api/release/freeze': 413, 'POST /api/release/operation': [{ status: 'not-applied' }, 200] };
   const { page, close } = await open('#/changes'), send = page.getByRole('button', { name: /^(Publish|Send) 1 change/ }), notice = page.locator('.wb-notice');
   await page.getByRole('checkbox', { name: /^Everything in/ }).first().check(); await send.click();
-  await notice.getByText('The copy wasn’t made. One copy can have 10,000 changes at most, and 10 MB. Tick fewer changes, and the rest after that.').waitFor(); await shot(page, 'over-limit');
-  quarry.says['POST /api/release/freeze'] = 503; await send.click();
+  await notice.getByText('The copy wasn’t made. One copy can have 10,000 changes at most, and 5 MB. Tick fewer changes, and the rest after that.').waitFor(); await shot(page, 'over-limit');
+  quarry.says['POST /api/release/freeze'] = [{ error: 'slow' }, 503]; await send.click();
   await notice.getByText('The copy wasn’t made, because it took too long. Try again. If it stays like this: tick fewer changes, and the rest after that.').waitFor();
-  assert.equal(await send.count(), 1, 'the tick is still there'); assert.equal(quarry.posts.filter(p => p.path === '/api/release/freeze').length, 2);
+  quarry.says['POST /api/release/freeze'] = [{ error: 'unavailable' }, 503]; await send.click(); await notice.getByText('The copy wasn’t made. You can try again.').waitFor();
+  assert.equal(await send.count(), 1, 'the tick is still there'); assert.equal(quarry.posts.filter(p => p.path === '/api/release/freeze').length, 3);
   await close();
 });
 

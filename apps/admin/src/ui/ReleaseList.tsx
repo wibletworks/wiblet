@@ -59,13 +59,15 @@ export function ReleaseList({ destination, back, gateway, mayPrepare, onFrozen, 
   }, [gateway, destination]);
 
   const forget = () => { try { recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
-  const settle = async (operationId: string, why?: unknown) => {
+  /** What the last request failed with. It is said once it is known that there is no copy. */
+  const unmade = useRef<unknown>(undefined);
+  const settle = async (operationId: string) => {
     setBusy(true);
     const r = await gateway.operation(operationId).catch(() => null);
     if (!here.current) return;
     setBusy(false);
     if (r?.status === 'applied') { forget(); return onFrozen(r.candidateId); }
-    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(notMade(why)); return void read(); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(notMade(unmade.current).text); return void read(); }
     setLost(operationId); setTrouble('');
   };
   useEffect(() => {
@@ -101,11 +103,11 @@ export function ReleaseList({ destination, back, gateway, mayPrepare, onFrozen, 
     const request: RestoreRequest = { operationId: (newId ?? (() => crypto.randomUUID()))(), destinationId: destination.id, expectedGeneration: choice.over, releaseId: choice.release.releaseId, part: choice.part, removes: removes.map(r => r.path), note };
     try { recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     setBusy(true); setTrouble('');
-    let why: unknown;
-    const r = await gateway.restore(request).catch(error => { why = error; return null; });
+    unmade.current = undefined;
+    const r = await gateway.restore(request).catch(error => { unmade.current = error; return null; });
     if (!here.current) return;
     setBusy(false);
-    if (!r) return settle(request.operationId, why);
+    if (!r) return settle(request.operationId);
     forget();
     if (r.status === 'frozen') return onFrozen(r.candidateId);
     setTrouble(r.status === 'denied' ? 'You don’t have permission to bring this back, or you can’t see everything it would change.' : r.message);

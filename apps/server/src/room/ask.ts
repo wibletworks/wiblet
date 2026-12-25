@@ -25,6 +25,8 @@ export class Stopped extends Error {
 export interface Told { message: string; stack: string; fix?: string; cause?: string }
 /** It took too long or too much memory, or nothing sensible came back. */
 export class NoAnswer extends Error {}
+/** It took too long, or too much memory. */
+export class Ended extends NoAnswer {}
 
 /** The program itself. `draw.ts` starts the same one, in a container that has no network. */
 export function room(seconds = LIMITS.seconds) {
@@ -48,7 +50,7 @@ export async function ask<T>(work: string, codes: string[], given: unknown, seco
   }
   const answer = all && unframed(all), said = answer?.said as { value?: T; stopped?: Told; loading?: boolean } | undefined;
   if (said?.stopped) throw new Stopped(said.stopped, said.loading === true);
-  if (!said || !('value' in said)) throw new NoAnswer(`it took more than ${seconds} seconds or too much memory, or it ended by itself`);
+  if (!said || !('value' in said)) throw new Ended(`it took more than ${seconds} seconds or too much memory, or it ended by itself`);
   return { value: said.value as T, bytes: answer!.bytes };
 }
 /** It starts with the rest, so for a moment it may not be there yet. */

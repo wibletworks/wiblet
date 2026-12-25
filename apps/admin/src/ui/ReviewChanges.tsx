@@ -109,7 +109,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (next === null) refusedAt.current = asked.current;
     const theirs = latest && pressed.current;
     if (latest) { pressed.current = false; setTrying(0); setWaiting(false); }
-    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); waitingChoice.current = null; outs.current = []; ended.current++; setTaken(null); setTrouble(t => t?.quoted ? { text: notMade() } : t); }
+    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); waitingChoice.current = null; outs.current = []; ended.current++; unmade.current = undefined; setTaken(null); setTrouble(t => t?.quoted ? notMade() : t); }
     if (!next) {
       return setStale(was => {
         // Getting no answer doesn’t give access back. Only a list does.
@@ -180,14 +180,16 @@ export function ReviewChanges(p: ReviewChangesProps) {
     onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target) held.current = null; },
   };
 
+  /** What the last request failed with. It is said once it is known that there is no copy. */
+  const unmade = useRef<unknown>(undefined);
   /** `publish` only straight after the press it belongs to. Whoever asks later sees the copy first. */
-  const settle = async (operationId: string, publish = false, why?: unknown) => {
+  const settle = async (operationId: string, publish = false) => {
     setBusy(true);
     const r = await gateway.operation(operationId).catch(() => null);
     setBusy(false);
     if (!here.current) return; // Whoever left is asked again when they come back.
     if (r?.status === 'applied') { forget(); return frozen(r.candidateId, publish); }
-    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble({ text: notMade(why, true) }); return void compare(); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(notMade(unmade.current, true)); return void compare(); }
     setLost(operationId);
   };
   useEffect(() => {
@@ -230,16 +232,16 @@ export function ReviewChanges(p: ReviewChangesProps) {
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     const before = ended.current;
     setBusy(true); setTrouble(null);
-    let why: unknown;
-    const r = await gateway.freeze(request).catch(error => { why = error; return null; });
+    unmade.current = undefined;
+    const r = await gateway.freeze(request).catch(error => { if (before === ended.current) unmade.current = error; return null; });
     if (!here.current) return;
     setBusy(false);
-    if (!r) return settle(request.operationId, publish, why);
+    if (!r) return settle(request.operationId, publish);
     forget();
     if (r.status === 'frozen') return frozen(r.candidateId, publish);
     if (r.status === 'changed' && r.removes?.length) setTaken({ pages: r.removes, publish }); // Not a mistake: they only have to say so.
     else if (r.status === 'denied') setTrouble({ text: 'You don’t have permission to prepare a release.' });
-    else setTrouble(before === ended.current ? { text: r.message, quoted: true } : { text: notMade() });
+    else setTrouble(before === ended.current ? { text: r.message, quoted: true } : notMade());
     void compare(); // Either way what is shown may be old, or no longer theirs to see.
   };
   for (const x of problems) if (x.key) asking.current.add(comparison.differences.find(d => keyOf(d) === x.key)!.recordId);
