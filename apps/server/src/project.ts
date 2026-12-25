@@ -19,7 +19,7 @@ export class Broken extends Stop {
   /** `also` is one more thing to know, after them. */
   constructor(problems: Problem[], also?: string) { super([...problems.map(told), ...(also ? [also] : [])].join('\n\n')); this.problems = problems; }
 }
-const told = (p: Problem) => `${p.file}${p.line ? `:${p.line}${p.column ? `:${p.column}` : ''}` : ''}: ${p.says}${p.source ? `\n    ${p.source.replace(/\p{C}+/gu, ' ').trim().slice(0, 300)}` : ''}\n  To fix it: ${p.fix}`;
+export const told = (p: Problem) => `${p.file}${p.line ? `:${p.line}${p.column ? `:${p.column}` : ''}` : ''}: ${p.says}${p.source ? `\n    ${p.source.replace(/\p{C}+/gu, ' ').trim().slice(0, 300)}` : ''}\n  To fix it: ${p.fix}`;
 
 export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
 /** What a project's template module exports. projects/gallery/template/contract.ts is the site's own copy. */
@@ -343,7 +343,7 @@ const listed = (given: { path: string; label: string }[]) => Array.isArray(given
 /** The pages of these records and kept entries, and what a template gets beside the records to draw each. Nothing, for a project without `parts`. */
 interface Whole { pages: SitePage[]; at(path: string): { site?: Site; page?: KeptPage | null } }
 export const wholeOf = (template: Template, parts: SiteParts | null | undefined, records: Records, kept: Records): Whole => parts ? wholeSite({ pages: (r, site) => listed(template.pages(r, site)) }, parts.pages?.templates ?? [], records as Parameters<typeof wholeSite>[2], kept as Parameters<typeof wholeSite>[3]) : { pages: template.pages(records), at: () => ({}) };
-const draw = (p: Project, whole: Whole, path: string, records: Records, purpose: 'preview' | 'public') => p.template.render({ path, records, purpose, look: looksAt(p), ...whole.at(path) });
+export const draw = (p: Project, whole: Whole, path: string, records: Records, purpose: 'preview' | 'public') => p.template.render({ path, records, purpose, look: looksAt(p), ...whole.at(path) });
 /** Every page of the fixtures and of what the project starts with, as visitors would get it. */
 export const publicPages = (p: Project) => { const whole = wholeOf(p.template, p.schema.parts, p.fixtures, p.kept); return whole.pages.map(({ path, label }) => ({ path, label, html: () => draw(p, whole, path, p.fixtures, 'public').html })); };
 

@@ -71,6 +71,25 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 
 `check` reads the manifest and the fields, finds everything the fixtures name, and draws every page for an editor and for visitors: with the fixtures, empty, with fields hidden, and for visitors without each field in turn. It compares the two, and follows links between pages. **It doesn’t check** types, looks, accessibility, performance or browsers.
 
+### Worth a look
+
+Some mistakes stop nothing, and words go missing without a sign. `check` lists them after what is sound, each with its line. They never stop an import or an update.
+
+```text
+Worth a look. This stops no import or update, and is probably a mistake:
+projects/gallery/template/site.ts:17:73: The template asks for opnes, which is no field of an exhibition, so it gets nothing.
+    const shown = Object.entries(records).sort(([, a], [, b]) => String(a.opnes ?? '').localeCompare(String(b.opens ?? '')));
+  To fix it: write opens, or add opnes to wiblet.json.
+```
+
+| It says | Why |
+| --- | --- |
+| `The template asks for …, which is no field of …` | The name is misspelt, or the field was never declared. The same for a menu, a detail and a design setting |
+| `No page shows …` | People can write something there that visitors never see. The same for a menu, a detail and a design setting |
+| `Nobody can press … on … to change it` | It shows without a mark, on its own page or everywhere. People find it only in the form |
+| `… goes into … as it is` | Someone’s `<`, `"` or `'` can break the page. Make it safe first, as `text` does in the examples, and write quotes round every attribute |
+| `The page for an address that isn’t there could not be drawn` | Your own “Page not found” stops, so visitors would get a plain one |
+
 ## What a template does
 
 `pages(records)` gives every page these records make, each record’s own page before the site’s. It always gives a list, which may be empty only when there are no records. `render({ path, records, purpose, look })` gives `{ html, occurrences }`, with one whole HTML page.
