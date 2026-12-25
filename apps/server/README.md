@@ -399,7 +399,7 @@ Every one is a `POST` with the token and a JSON body. Nothing in a body says who
 curl -s http://127.0.0.1:4320/api/agent/entries -H "$(printf 'Authorization: Bearer '; cat ~/wiblet-agent-token)" -H 'Content-Type: application/json' -d '{"words": "opening hours"}'
 ```
 
-- **A refusal is a `200` too,** with a `status` and `next`, a sentence that says what to do. `schema` and `draft/set-field` give no `next`, because they answer as they always did. The [MCP adapter](src/mcp/README.md) passes on the same words. `denied` is one answer for what is out of reach and what isn't there. `stale`, `mismatch`, `invalid` and `missing` are [as for one field](#what-setfield-answers). `limit` means that this agent made 100 entries in the last 24 hours. `fields-only` means that it was lent single fields. `stopped`, from `pages` alone, means that the site's code gave no list.
+- **A refusal is a `200` too,** with a `status` and `next`, a sentence that says what to do. `schema` and `draft/set-field` give no `next`, because they answer as they always did. The [MCP adapter](src/mcp/README.md) passes on the same words. `denied` is one answer for what is out of reach and what isn't there. `stale`, `mismatch`, `invalid` and `missing` are [as for one field](#what-setfield-answers). `limit` means that this agent made 100 entries in the last 24 hours. `fields-only` means that it was lent single fields. `pages` alone has two more: `stopped`, when it can't be made, and `busy`, while it is being made for another agent.
 - **One thing is done at a time for each agent, and two for all of them,** so that they can't take the few connections to the database that people need. The rest waits, and agents take turns. Past 20 waiting for one agent, the answer is `503`, and asking again later is safe. What a program no longer waits for isn't done.
 - **A page's address that is taken gives away that some page has it,** also one out of reach, because two pages can't share one.
 - **There is no address to approve, publish, change the site's structure, add a picture or let anyone in,** and the database refuses an agent each of those as well.
@@ -417,10 +417,14 @@ A front page, a list of every entry or an archive can be written in [the site's 
 { "status": "ok", "pages": [{ "path": "/", "name": "Exhibitions" }], "more": false }
 ```
 
-- **It takes an agent let in to the whole site, or to all of its pages.** Any other is `denied`, because the list would tell it of pages that nobody let it in to. Being let in to those includes this list, also for one that was let in before there was one.
-- **It is made of what this agent may read,** in the drafts, with the design that the drafts use. So a page that the code makes from something kept to the owners isn't there for an agent without `private`. It can be ahead of every stage, says nothing of what any stage serves, and never looks at Production instead.
-- **An address that belongs to a page people edit, or to an entry, isn't there.** `entries` and `entry` have those.
-- **The code runs [where a site's code always does](../../internal/publishing/README.md#where-it-runs),** for 5 seconds at the most and for one agent at a time, so that people keep a place for publishing. If it stops or takes longer, the answer is `stopped` and doesn't say why, because an error can quote the code or what someone wrote. `src/agent-pages.ts` does all of it, and `test/agent-pages.test.ts` tries it.
+- **It takes an agent that was let in to the whole site.** Any other is `denied`, also one with every page that people edit, because the list would tell it of pages that nobody let it in to. The whole site includes this list, also for an agent that was let in before there was one.
+- **It is made of what this agent may read,** in the drafts, with the design that the drafts use. So an address that the code makes from something kept to the owners isn't there for an agent without `private`. One that is always the same is there. The list can be ahead of every stage, says nothing of what any stage serves, and never looks at Production instead.
+- **Left out are the pages that people edit and each entry's own page.** A menu goes to those by their ID, as `entry`. `entries` lists them, and a page's address is in its `page_path`. No answer has the address of an entry's own page.
+- **An empty list is normal.** A site whose pages are all edited there, as in `projects/quarry-steps`, has none that only the code makes.
+- **The code runs [where a site's code always does](../../internal/publishing/README.md#where-it-runs),** for 5 seconds at the most and for one agent at a time, so that people keep a place for publishing. While it does, another agent that asks hears `busy` at once and can go on with other work.
+- **`stopped` says that there is no list, and not which reason of the site's own it had,** because an error can quote the code or what someone wrote. The code stopped, took longer, or gave something that is no list of pages. Without an imported site the answer is `stopped` too, and says that.
+
+`src/agent-pages.ts` does all of it. It asks once more whether the agent may, after the code ran, so that one that was ended meanwhile gets nothing. `test/agent-pages.test.ts` tries it.
 
 ### Set a field
 

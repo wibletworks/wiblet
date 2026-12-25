@@ -10,7 +10,7 @@ import { emptied, partFields, SAMPLE_NAME, sampleChoice, sampleEntries, sampleOf
 import { inReact, OWN } from './react/name.ts';
 import { marked, sharing, withFilm } from './releases/drawing.ts';
 import { NOT_FOUND } from './releases/template.ts';
-import { isWords, plain, SAMPLE_DOCUMENT, type Records } from './shapes.ts';
+import { isAddress, isWords, plain, SAMPLE_DOCUMENT, type Records } from './shapes.ts';
 
 // Everything that loads a project’s template or draws with it. It runs in the room (room/inside.ts), so it can read no file: what it needs of
 // the project comes along. `project.ts` asks for it.
@@ -193,7 +193,7 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
   const { parts } = p.schema, sample = (f: Field) => sampleOf(f, p.links.find(l => l.field === f.id)?.kind, p.targets), starts = tried(parts, p.kept, sample), NONE: Whole = { pages: [], at: () => ({}), template: p.template };
   const siteOf = (records: Records, kept: Records, fewest = 1, held: HeldEntries = p.held ?? sampleEntries(parts)): Whole => {
     const whole = attempt('The list of pages could not be made', () => wholeOf(p.template, p.schema.parts, records, kept, held)), list = whole?.pages;
-    if (whole && (!Array.isArray(list) || list.length < fewest || !list.every(g => plain(g) && typeof g.path === 'string' && /^\/([\w-]+(\/[\w-]+)*)?$/.test(g.path) && (g.entry !== undefined || isWords(g.label))))) {
+    if (whole && (!Array.isArray(list) || list.length < fewest || !list.every(g => plain(g) && typeof g.path === 'string' && isAddress(g.path) && (g.entry !== undefined || isWords(g.label))))) {
       const says = `pages() must give ${fewest ? 'at least one { path, label }' : 'a list of { path, label } for a site with no entries too, and it can be an empty one'}.`;
       if (!problems.some(q => q.says.startsWith('pages() must give'))) problems.push({ file, says, fix: 'start each path with / and use letters, digits, _, - and / in it.' });
       return NONE;

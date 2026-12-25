@@ -85,7 +85,7 @@ Your client may show the program's standard error, or keep it in a log. It has o
 | File | What it does |
 | --- | --- |
 | `handler.ts` | `mcpHandler(setField?, readSchema?, ask?)` answers one line of the protocol. Each is a trusted function that asks the server once. Without it, every call of the tools that need it is refused |
-| `site-tools.ts` | The five tools for a site, what they tell an agent, and what every client gets at the start |
+| `site-tools.ts` | The six tools for a site, what they tell an agent, and what every client gets at the start |
 | `transport.ts` | `httpAsk` sends one question or change to the server. `httpSetField` and `httpReadSchema` do that for the two older tools. `readToken` reads the private file |
 | `stdio.ts` | The program. It connects them if both settings are right. With `-` it runs in the container and reads the token from its input |
 | [`../../docker/agent.sh`](../../docker/agent.sh) | Runs on your computer. It checks the token file, starts the program in the container and passes the token and then the client's messages |
@@ -114,7 +114,7 @@ Each answer has a sentence for the agent in `content`, and the whole answer in `
 | --- | --- |
 | `ok` | What was asked for, from a tool that only reads |
 | `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published |
-| `denied` and `invalid` (both sometimes with `issues`, a reason for each field that was wrong), `stale`, `mismatch`, `missing`, `limit`, `fields-only`, `stopped` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
+| `denied` and `invalid` (both sometimes with `issues`, a reason for each field that was wrong), `stale`, `mismatch`, `missing`, `limit`, `fields-only`, `stopped`, `busy` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
 | `invalid-proof` | The server answered `401`: the token is wrong or has ended |
 | `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
 | `unavailable` | The same, when nothing was to be changed. Asking again is safe |
@@ -145,7 +145,7 @@ All but the first two rows have `isError: true`. For a call that changes somethi
 | `details` | One entry with what the site says once, such as its phone number | No |
 | `design` | One entry with settings such as a colour | No |
 
-**Some of a site is out of an agent’s reach.** Words in the code of its pages don’t show here, and `core_pages_list_v1` gives only the addresses of the pages it makes. Nor does what a picture looks like show. No tool adds a picture. `words` looks in titles and in what fields hold, not in their names.
+**Some of a site is out of an agent’s reach.** Words in the code of its pages don’t show here, and `core_pages_list_v1` gives only the addresses and names of the pages it makes. Nor does what a picture looks like show. No tool adds a picture. `words` looks in titles and in what fields hold, not in their names.
 
 **A new page** needs three things to be on the site: its `title`, which goes in `page_title`, and in `fields` an address in `page_path` and a template in `page_template`. It is in no menu until someone puts it in one.
 
@@ -187,7 +187,7 @@ An agent can't change a site's structure. That stays in the admin, for owners.
 
 ## An agent that was lent single fields
 
-Every agent was let in that way at first: for some fields of one draft, and with a list of what it may choose. Those tokens work as they did, with the two older tools. The other five answer `fields-only`, or `denied` for a change, and say why. The person has to tell such an agent the draft's ID, which was on the screen with the token, and its revision, which is at the foot of the editor, such as `r4`. After `stale`, they have to tell it again. A field an owner adds later isn't there for it, because nothing lends it.
+Every agent was let in that way at first: for some fields of one draft, and with a list of what it may choose. Those tokens work as they did, with the two older tools. The other six answer `fields-only`, or `denied` for a change, and say why. The person has to tell such an agent the draft's ID, which was on the screen with the token, and its revision, which is at the foot of the editor, such as `r4`. After `stale`, they have to tell it again. A field an owner adds later isn't there for it, because nothing lends it.
 
 ## Test it
 

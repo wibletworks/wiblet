@@ -108,7 +108,7 @@ A site’s code never runs in the program that has the passwords and the right t
 - **6.5 seconds and 384 MB,** because the database gives a whole copy seven. A page that never ends stops there. Others are drawn meanwhile, two at once with Docker, and the admin answers everyone.
 - **What comes back is looked at like anything from outside:** the pages as above, and every file has to be what its name says.
 
-An agent that asks [which pages the code makes](../../apps/server/README.md#pages-that-the-sites-code-makes) goes the same way, with 5 seconds and one at a time.
+An agent that asks [which pages the code makes](../../apps/server/README.md#pages-that-the-sites-code-makes) goes the same way, with 5 seconds, one at a time and no more than 20,000 pages.
 
 It costs about a tenth of a second for each question. 800 short pages take as long as they did, and give the same digest.
 

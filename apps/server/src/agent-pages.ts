@@ -2,12 +2,13 @@ import type { Body } from '../../admin/src/contracts.ts';
 import type { HeldEntries } from '../../admin/src/entry-pages.ts';
 import type { SitePage } from '../../admin/src/site.ts';
 import { ask as askRoom, NoAnswer, Stopped } from './room/ask.ts';
+import { isAddress } from './shapes.ts';
 
 // For an agent: which pages the site’s own code makes. It finds the others with its drafts, and no draft stands for one of these.
 
 type Records = { [id: string]: Body };
 export interface CodePage { path: string; name: string }
-export type PagesSaid = { status: 'ok'; pages: CodePage[]; more: boolean; after?: string } | { status: 'stopped' | 'denied' | 'invalid' | 'fields-only'; next: string };
+export type PagesSaid = { status: 'ok'; pages: CodePage[]; more: boolean; after?: string } | { status: 'stopped' | 'busy' | 'denied' | 'invalid' | 'fields-only'; next: string };
 /** One question to the database for this agent, which answers a refusal in the words that every address here has. */
 export type AskHere = <T>(ok: boolean, statement: string, values: string[]) => Promise<{ status: 'ok' } & T | { status: 'denied' | 'invalid' | 'fields-only'; next: string }>;
 
@@ -16,26 +17,25 @@ export const AT_A_TIME = 100;
 /** Seconds. The code runs for an agent, which nobody watches, so it gets less than a person’s own question. */
 const LONGEST = 5;
 const NONE = 'The pages that the site’s code makes can’t be listed now: ';
-const STOPPED = `${NONE}it stopped, or took too long. Ask once more a little later. If it says this again, tell the person that whoever develops the site should run \`wiblet check\`.`;
+const STOPPED = `${NONE}it stopped, took too long or gave something that is no list of pages. Ask once more a little later. If it says this again, tell the person that whoever develops the site should run \`wiblet check\`.`;
 const NO_PROJECT = `${NONE}this copy of Wiblet has no site that was imported. Tell the person.`;
+const BUSY = 'A list of these pages is being made for another agent. Ask again in a few seconds.';
 
-/**
- * Whether it may, and then only what this agent can read of the drafts. That it may is what `agent_site` says of it: it was let in to every page of the
- * site, or to all of a site whose pages are all the code’s. One let in to less would learn of pages that nobody let it in to.
- */
-const READABLE = `WITH here AS MATERIALIZED (SELECT agent_site($1, $2) AS said), kinds AS (
+/** Only one let in to the whole site may. The list would tell any other of pages that nobody let it in to, also one that has every page that people edit. */
+const MAY = "(agent_site($1, $2) ->> 'whole')::boolean", ALLOWED = `SELECT CASE WHEN ${MAY} THEN '{}'::jsonb END`;
+/** All that this agent can read of the drafts. */
+const READABLE = `WITH kinds AS (
     SELECT c.id, c.name_field, c.owner = 'project' AND p.collection IS NULL AS main, p.collection IS NOT NULL AS part
     FROM collections c LEFT JOIN site_parts p ON p.site = c.site AND p.collection = c.id WHERE c.site = $1 AND NOT is_away($1, c.id)
   )
-  SELECT CASE WHEN EXISTS (SELECT FROM here, jsonb_array_elements(here.said -> 'collections') c WHERE c.value ->> 'entries' = 'all' AND (c.value ->> 'part' = 'pages' OR (here.said ->> 'whole')::boolean AND (c.value ->> 'main')::boolean)) THEN jsonb_build_object(
+  SELECT CASE WHEN ${MAY} THEN jsonb_build_object(
     'installed', to_regprocedure('installation.template(text)') IS NOT NULL,
     'kinds', (SELECT jsonb_object_agg(k.id, jsonb_build_object('main', k.main, 'part', k.part, 'name', k.name_field, 'entries', (
       SELECT coalesce(jsonb_object_agg(e.name, d.body), '{}') FROM entry_collections e CROSS JOIN LATERAL load_draft($1, e.name, $2) d WHERE e.site = $1 AND e.collection = k.id))) FROM kinds k)) END`;
 interface Readable { installed: boolean; kinds: { [id: string]: { main: boolean; part: boolean; name: string; entries: Records } } }
 
-let last: Promise<unknown> = Promise.resolve();
-/** One at a time, whichever agents ask: with Docker there are two places for drawing, and people need one to publish. */
-function alone<T>(run: () => Promise<T>): Promise<T> { const mine = last.then(run); last = mine.catch(() => {}); return mine; }
+/** One at a time, whichever agents ask: with Docker there are two places for drawing, and people need one to publish. Another hears so at once, because waiting here would keep the other agents waiting too. */
+let drawing = false;
 
 /** The pages that the code of the drafts’ own design makes, by address. `sent` is what the agent sent, as it came. Nothing of the code is in the answer, nor of why it stopped. */
 export async function codePages(ask: AskHere, site: string, agent: string, sent: unknown): Promise<PagesSaid> {
@@ -48,12 +48,23 @@ export async function codePages(ask: AskHere, site: string, agent: string, sent:
   const kinds = Object.entries(read.kinds), records = kinds.find(([, k]) => k.main)?.[1].entries ?? {}, kept: Records = Object.assign({}, ...kinds.filter(([, k]) => k.part).map(([, k]) => k.entries));
   const held: HeldEntries = Object.fromEntries(kinds.filter(([, k]) => !k.main && !k.part).map(([id, { name, entries }]) => [id, { name, entries }]));
   let given: SitePage[];
-  try { ({ value: given } = await alone(() => askRoom<SitePage[]>('listed', [code.template], { parts: code.parts, records, kept, held }, LONGEST))); }
+  if (drawing) return { status: 'busy', next: BUSY };
+  drawing = true;
+  try { ({ value: given } = await askRoom<SitePage[]>('listed', [code.template], { parts: code.parts, records, kept, held }, LONGEST)); }
   catch (error) { if (error instanceof Stopped || error instanceof NoAnswer) return { status: 'stopped', next: STOPPED }; throw error; }
-  // Whatever the code gave, an address is one, and what isn’t is left out.
-  if (!Array.isArray(given)) return { status: 'stopped', next: STOPPED };
-  const list = given.filter(p => typeof p?.path === 'string' && /^\/[^\s\p{C}]*$/u.test(p.path) && p.path.length <= 1000), taken = new Set(list.filter(p => p.entry !== undefined).map(p => p.path));
-  const own = new Map(list.filter(p => !taken.has(p.path) && !p.path.split('/').some(part => Object.hasOwn(records, part))).map(p => [p.path, typeof p.label === 'string' ? p.label.slice(0, 200) : '']));
+  finally { drawing = false; }
+  // Its access may have ended while the code ran.
+  const still = await ask(true, ALLOWED, [site, agent]);
+  if (still.status !== 'ok') return still;
+  // Whatever came back, an address is one. Something else among them means that this isn’t the site’s list, and part of it would pass for all.
+  if (!Array.isArray(given) || !given.every(p => typeof p?.path === 'string' && isAddress(p.path))) return { status: 'stopped', next: STOPPED };
+  // An entry’s own page is the first with its ID, as for a menu that goes to it (`addressIn`). Any other with it is the code’s.
+  const own = new Map<string, string>(), theirs = new Set(given.filter(p => p.entry !== undefined).map(p => p.path)), met = new Set<string>();
+  for (const { path, label } of given) {
+    const of = path.split('/').filter(part => Object.hasOwn(records, part) && !met.has(part));
+    for (const id of of) met.add(id);
+    if (!of.length && !theirs.has(path)) own.set(path, typeof label === 'string' ? label : '');
+  }
   const left = [...own].map(([path, name]): CodePage => ({ path, name })).sort((a, b) => a.path < b.path ? -1 : 1).filter(p => p.path > after!), pages = left.slice(0, AT_A_TIME), on = left.length > pages.length;
   return { status: 'ok', pages, more: on, ...(on ? { after: pages.at(-1)!.path } : {}) };
 }

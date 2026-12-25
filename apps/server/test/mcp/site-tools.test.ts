@@ -34,7 +34,7 @@ test('what people wrote comes as content, with a word on what it is, and never b
 });
 
 test('a refusal passes on what the server says to do next', async () => {
-  for (const status of ['denied', 'invalid', 'fields-only', 'stale', 'mismatch', 'missing', 'limit', 'stopped']) {
+  for (const status of ['denied', 'invalid', 'fields-only', 'stale', 'mismatch', 'missing', 'limit', 'stopped', 'busy']) {
     const r = await call('core_entry_save_v1', SAVE, () => ({ status: 200, said: { status, next: 'Read it again.', ...(status === 'invalid' ? { issues: { opens: 'This has to be a real date.' } } : {}) } }));
     assert.deepEqual([r.isError, r.structuredContent.status, r.structuredContent.operationId], [true, status, 'edit-1']); assert.ok(r.content[0].text.startsWith(`${status}: Read it again.${status === 'invalid' ? ' opens: This has to be a real date.' : ''}`));
   }

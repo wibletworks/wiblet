@@ -123,7 +123,7 @@ A repeat of a stored save gets its first answer, whatever the rules are now. A w
 | `GET /api/collections/<id>/changes` | When each last changed in something this person may read, for its list. An owner also hears who did it |
 | `/api/entries/<id>/draft`, `/choices/<field>`, `/activity`, `/uses` | What `/api/exhibitions/<id>/…` does now, for any collection. `uses` is new. A creation request repeated for another collection is a `mismatch`. The old addresses keep answering, so G1A’s and G1B’s checks run as they are |
 | `POST /api/agent/schema` and `core_schema_read_v1` | For one draft the agent was lent: its collection, the fields lent, and the choices for each link |
-| `POST /api/agent/pages` and `core_pages_list_v1` | For an agent let in to the whole site or all its pages: the pages that the code makes and no draft stands for, by address |
+| `POST /api/agent/pages` and `core_pages_list_v1` | For an agent let in to the whole site: the pages that the code makes and no draft stands for, by address |
 
 **One compiled definition answers all of them,** then each person’s access filters it. Nobody’s filtered answer is kept for someone else. A field out of sight leaves no trace, not even a count. `GET /api/installation` gives everyone signed in the whole structure today: it stops, and counts each collection by itself for the owner.
 

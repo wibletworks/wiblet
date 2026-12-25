@@ -30,3 +30,5 @@ export function unfit(f: Field, v: unknown, kind: string | undefined, targets: T
   if (f.type === 'date' && !isDay(v)) return { says: `The ${f.id} of ${about} isn’t a date.`, fix: 'write it as 2027-03-06.', at: String(v) };
   return null;
 }
+/** What an address of a page looks like. */
+export const isAddress = (path: string) => /^\/([\w-]+(\/[\w-]+)*)?$/.test(path);

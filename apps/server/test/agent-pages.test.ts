@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { AT_A_TIME } from '../src/agent-pages.ts';
 import { importSite } from '../src/import.ts';
@@ -35,11 +36,16 @@ export const pages = (records: Records, site: Site): Page[] => {
   const titles = values(records).map(r => String(r.title));
   if (titles.includes('Stop here')) throw new Error('Private words in /srv/secret/site.ts');
   if (titles.includes('Never end')) for (;;);
+  if (titles.includes('Slow')) for (const until = Date.now() + 2000; Date.now() < until;);
+  const odd = titles.find(t => t.startsWith('Odd '))?.slice(4);
+  if (odd === 'none') return null as never;
+  if (odd === 'flood') return Array.from({ length: 1_500_000 }, (_, i) => ({ path: '/f/' + i, label: '' }));
   return [...own(records, site), { path: '/archive', label: 'Archive' },
     ...[...new Set(values(records).flatMap(r => r.opens ? [String(r.opens).slice(0, 4)] : []))].map(year => ({ path: '/years/' + year, label: 'Shown in ' + year })),
     ...values(records).flatMap(r => r.fee ? [{ path: '/fees/' + String(r.fee), label: 'Private fee' }] : []),
     ...(titles.includes('Many') ? Array.from({ length: 150 }, (_, i) => ({ path: '/many/' + String(i).padStart(3, '0'), label: 'One of many' })) : []),
-    ...(titles.includes('Odd') ? [{ path: 'nowhere', label: 'x' }, { path: '/a b', label: 'x' }, { path: '/visit', label: 'Hidden behind a page of the site' }] : [])];
+    ...Object.entries(records).flatMap(([id, r]) => (r as { [field: string]: unknown }).title === 'With a press page' ? [{ path: '/exhibitions/' + id + '/press', label: 'Press' }] : []),
+    ...(odd ? [{ path: JSON.parse(odd), label: 'x' }] : [])];
 };
 const own = (records: Records, site: Site): Page[] => [`));
   installation = await bare(); w = await run(installation, entry);
@@ -63,10 +69,9 @@ test('it lists the pages that the code makes, by address, and none that a draft 
   await bot.end(); await trusted.end();
 });
 
-test('only one let in to every page of the site gets the list, and only from what it may read', async () => {
-  const pages = await agent({ collections: ['site_pages'] }); assert.deepEqual(paths(await pages.pages()), ['/archive'], 'no exhibition, so no year'); await pages.end();
+test('only one let in to the whole site gets the list, and the rest hear one refusal', async () => {
   const said: string[] = [];
-  for (const reach of [{ collections: ['exhibition', artists] }, { entries: ['visit'] }, { collections: ['site_menus', 'site_details'] }]) { const bot = await agent(reach), r = await bot.pages(); assert.equal(r.json.status, 'denied'); said.push(r.text); await bot.end(); }
+  for (const reach of [{ collections: ['site_pages'], private: true }, { collections: ['exhibition', artists] }, { entries: ['visit'] }, { collections: ['site_menus', 'site_details'] }]) { const bot = await agent(reach), r = await bot.pages(); assert.equal(r.json.status, 'denied'); said.push(r.text); await bot.end(); }
   assert.equal(new Set(said).size, 1); assert.ok(!said[0]!.includes('archive'));
   const [rain] = (await w.admin.query("SELECT name FROM entry_collections WHERE collection = 'exhibition'")).rows, single = await agent({ draftId: rain.name, fields: ['title'] }), r = await single.pages();
   assert.equal(r.json.status, 'fields-only'); await single.end();
@@ -79,23 +84,41 @@ test('it takes nothing but where to go on, and changes nothing', async () => {
   assert.deepEqual(await count(), was); await bot.end();
 });
 
-test('a long list comes in parts, and what is no address of a page here is left out', async () => {
-  const many = await make('exhibition', 'Many'), odd = await make('exhibition', 'Odd'), bot = await agent({ whole: true });
+test('a long list comes in parts, with a page that the code makes beside an entry’s own', async () => {
+  const many = await make('exhibition', 'Many'), press = await make('exhibition', 'With a press page'), bot = await agent({ whole: true });
   const first = await bot.pages(), next = await bot.pages({ after: first.json.after });
   assert.deepEqual([paths(first).length, first.json.more, first.json.after], [AT_A_TIME, true, first.json.pages.at(-1).path]);
   assert.deepEqual([next.json.more, next.json.after], [false, undefined]);
-  const all = [...paths(first), ...paths(next)]; assert.equal(new Set(all).size, 152); assert.deepEqual(all, [...all].sort());
-  for (const no of ['nowhere', '/a b', '/visit', `/exhibitions/${many}`, `/exhibitions/${odd}`]) assert.ok(!all.includes(no), no);
-  await edit(many, { title: 'One' }); await edit(odd, { title: 'Even' }); await bot.end();
+  const all = [...paths(first), ...paths(next)]; assert.equal(new Set(all).size, 153); assert.deepEqual(all, [...all].sort());
+  assert.ok(all.includes(`/exhibitions/${press}/press`)); for (const no of ['/visit', `/exhibitions/${many}`, `/exhibitions/${press}`]) assert.ok(!all.includes(no), no);
+  await edit(many, { title: 'One' }); await edit(press, { title: 'Even' }); await bot.end();
 });
 
-test('code that stops or never ends says so without its words, and holds up nobody', { timeout: 60_000 }, async () => {
-  const bad = await make('exhibition', 'Stop here'), bot = await agent({ whole: true }), other = await agent({ whole: true });
+test('code that stops, or gives what is no list of pages, says so without its words, and never passes for an empty list', { timeout: 60_000 }, async () => {
+  const bad = await make('exhibition', 'Stop here'), bot = await agent({ whole: true });
   const stopped = await bot.pages(); assert.equal(stopped.json.status, 'stopped'); assert.match(stopped.json.next, /tell the person/); assert.doesNotMatch(stopped.text, /Private|secret|site\.ts|Error/);
-  await edit(bad, { title: 'Never end' });
-  const long = bot.pages(), again = other.pages(), began = Date.now();
-  assert.equal((await w.http('GET', '/api/schema', { cookie: owner })).status, 200); assert.ok(Date.now() - began < 3000, 'a person isn’t kept waiting');
-  assert.deepEqual([(await long).text, (await again).text], [stopped.text, stopped.text], 'why isn’t told apart');
-  await edit(bad, { title: 'Fine again' }); assert.deepEqual(paths(await bot.pages()).slice(0, 1), ['/archive']);
-  await bot.end(); await other.end();
+  for (const odd of ['none', 'flood', '7', 'null', '"nowhere"', '"/a b"', '"//example.test/x"', '"/../x"', '"/a?b=c"', '""']) { await edit(bad, { title: `Odd ${odd}` }); assert.equal((await bot.pages()).text, stopped.text, odd); }
+  await edit(bad, { title: 'Fine again' }); assert.ok(paths(await bot.pages()).includes('/archive')); await bot.end();
+});
+
+test('code that never ends holds up neither a person nor another agent', { timeout: 60_000 }, async () => {
+  const bad = await make('exhibition', 'Never end'), one = await agent({ whole: true }), two = await agent({ whole: true }), three = await agent({ whole: true });
+  const long = one.pages(); await setTimeout(1000);
+  const began = Date.now(), again = await two.pages(); assert.equal(again.json.status, 'busy'); assert.match(again.json.next, /Ask again/);
+  const more = one.pages(); assert.equal((await three.site()).json.status, 'ok'); assert.equal((await w.http('GET', '/api/schema', { cookie: owner })).status, 200); assert.ok(Date.now() - began < 3000);
+  assert.deepEqual([(await long).json.status, (await more).json.status], ['stopped', 'stopped']);
+  await edit(bad, { title: 'Fine again' }); assert.ok(paths(await two.pages()).includes('/archive'), 'it is free again');
+  for (const bot of [one, two, three]) await bot.end();
+});
+
+test('one that is ended while the code runs gets nothing', { timeout: 60_000 }, async () => {
+  const slow = await make('exhibition', 'Slow'), bot = await agent({ whole: true }), asked = bot.pages(); await setTimeout(1000);
+  assert.equal((await bot.end()).status, 200); const r = await asked; assert.equal(r.json.status, 'denied', r.text); assert.ok(!r.text.includes('archive'));
+  await edit(slow, { title: 'Fine again' });
+});
+
+test('what is put away makes no page', async () => {
+  const id = await make('exhibition', 'With a fee', { fee: 'put-away' }), bot = await agent({ whole: true, private: true }); assert.ok(paths(await bot.pages()).includes('/fees/put-away'));
+  const base = (await w.http('GET', '/api/schema', { cookie: owner })).json.collections.find((c: any) => c.id === 'exhibition').revision;
+  await change({ make: 'away', collection: 'exhibition', base, field: 'fee' }); assert.ok(!paths(await bot.pages()).some(p => p.startsWith('/fees')), id); await bot.end();
 });
