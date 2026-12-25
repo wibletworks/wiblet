@@ -28,7 +28,7 @@ export function fetchTrouble(problem: Problem, { of, ssh, keyed, folder, which, 
     case 'refused-key': return say('refused-key', `${of} doesn’t take this key.`, 'Check that its public half is there, and whole. A new key can take a moment.');
     case 'no-access': return say('no-access', keyed ? `${of} knows this key, but not for this repository. Or there is none at that address.` : 'There is no repository at that address.', keyed ? 'Add the key to this repository too, or use another.' : 'Check the address.');
     case 'no-branch': return say('no-branch', 'That branch isn’t there.', here ? MOVED : 'Choose another. A repository that nothing was pushed to yet has none.');
-    case 'no-folder': return say('no-folder', `There is no site in the folder ${folder ?? ''} any more.`, here ? MOVED : 'Look at the repository again.');
+    case 'no-folder': return say('no-folder', folder ? `There is no site in the folder ${folder} any more.` : 'There is no site at the top of this repository any more.', here ? MOVED : 'Look at the repository again.');
     case 'no-site': return say('no-site', 'This isn’t a Wiblet site.', which === 'HTML' ? 'It looks like a site of plain HTML files, and there is no wiblet.json in it.' : which ? `It looks like a ${which} project, which Wiblet can’t run. There is no wiblet.json in it.` : 'There is no wiblet.json in it, the file that every Wiblet site has.');
     case 'empty': return say('no-site', 'There is nothing in this repository yet.', 'Push your site to it first.');
     case 'old-git': return say('unavailable', 'The Git on this computer is too old to be used safely.', 'Wiblet needs 2.37 or newer for addresses that start with https://.');
