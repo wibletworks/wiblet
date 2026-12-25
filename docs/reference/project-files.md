@@ -71,7 +71,7 @@ SVG, PNG, JPEG or WebP. These can be chosen in every `image` field, beside what 
 
 ## Types and values
 
-What a field holds, in the fixtures, in [a file of content](../import.md) and for an agent. `null` is an empty one, whatever the type.
+What a field holds, in the fixtures, in [a file of content](../import.md) and [for an agent](../../apps/server/src/mcp/README.md#what-each-field-takes). `null` is an empty one, whatever the type.
 
 | Type | In | Value |
 | --- | --- | --- |

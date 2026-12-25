@@ -94,15 +94,15 @@ Your client may show the program's standard error, or keep it in a log. It has o
 
 Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-for), with the same arguments and answers. The adapter keeps nothing between calls.
 
-| Tool | Does | Address below `/api/agent/` |
-| --- | --- | --- |
-| `core_site_read_v1` | Says what this agent may reach and do, with every collection's fields | `site` |
-| `core_entries_find_v1` | Lists entries and pages, or finds those with some words | `entries` |
-| `core_entry_read_v1` | Reads one draft as it is now, with its revision | `entry` |
-| `core_entry_save_v1` | Changes some fields of one draft | `draft/save` |
-| `core_entry_create_v1` | Makes a new entry or page as a draft | `entries/create` |
-| `core_schema_read_v1` | Says [what one draft may hold](#reading-what-a-draft-holds), with the choices for each link | `schema` |
-| `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draft/set-field` |
+| Tool | Does | Takes | Address below `/api/agent/` |
+| --- | --- | --- | --- |
+| `core_site_read_v1` | Says what this agent may reach and do, with every collection's fields | Nothing | `site` |
+| `core_entries_find_v1` | Lists entries and pages, 50 at a time, or finds those with some words | Optional: `collection`, `words`, `after` | `entries` |
+| `core_entry_read_v1` | Reads one draft as it is now, with its revision | `draftId` | `entry` |
+| `core_entry_save_v1` | Changes some fields of one draft | `draftId`, `operationId`, `baseRevision`, `fields` | `draft/save` |
+| `core_entry_create_v1` | Makes a new entry or page as a draft | `collection`, `operationId`, `title`. Optional: `fields` | `entries/create` |
+| `core_schema_read_v1` | Says [what one draft may hold](#reading-what-a-draft-holds), with the choices for each link | `draftId` | `schema` |
+| `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draftId`, `operationId`, `baseRevision`, `field`, `value` | `draft/set-field` |
 
 - **A refusal says what to do next,** in the server's own words.
 - **What entries hold is marked as content.** Each answer with something from the site begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. Only `core_schema_read_v1`, which has names and labels, doesn't. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
@@ -120,6 +120,32 @@ Each answer has a sentence for the agent in `content`, and the whole answer in `
 | `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
 
 All but the first two rows have `isError: true`. For a call that changes something, `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
+
+## What each field takes
+
+`fields` has whole new values by field ID. A field that isn't there stays as it is, and `null` empties one. [Text, dates, choices, pictures, options and colours](../../../../docs/reference/project-files.md#types-and-values) are the same everywhere. What is particular here:
+
+| Field | Send | Mind |
+| --- | --- | --- |
+| A choice, a picture's `asset`, a menu's `entry` | An ID, from `choices` of `core_schema_read_v1` | A name is refused |
+| An option | One of the values under `of`, such as `book` | Its label is refused |
+| A picture | `{"asset": "cut-stone", "alt": "Three pale steps."}` | Without `crop` it loses the framing it had. To keep that, send the one you read |
+| `menu_items` | The whole list, such as `[{"label": "Visit", "entry": "visit"}, {"label": "Write", "href": "mailto:hello@example.test"}]` | What isn't in it is gone from the menu |
+| `page_path` | `/find-us` | [As for any address](../../../../docs/reference/project-files.md#addresses). `null` takes the page off the site |
+| `page_template` | The ID of one of `templates`, such as `words` | What the new template doesn't show stays in the draft |
+
+**The site's own parts are collections too.** `core_site_read_v1` marks them with `part`:
+
+| `part` | Holds | Can an agent add to it? |
+| --- | --- | --- |
+| `pages` | Each page that people edit. `templates` says which fields each template shows | Yes |
+| `menus` | One entry for each menu, with `menu_items` | No |
+| `details` | One entry with what the site says once, such as its phone number | No |
+| `design` | One entry with settings such as a colour | No |
+
+**A new page** needs three things to be on the site: its `title`, which goes in `page_title`, and in `fields` an address in `page_path` and a template in `page_template`. It is in no menu until someone puts it in one.
+
+**Some things are saved and can't be published yet:** a picture without `alt`, a date before the one that its `notBefore` names, a menu item without a name or an address, and a page without a title. A person is told when they review it, so put these right first.
 
 ## Setting one field
 

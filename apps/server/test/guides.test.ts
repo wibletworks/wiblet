@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Field } from '../../admin/src/contracts.ts';
 import { PORTS } from '../src/checkout.ts';
+import { mcpHandler } from '../src/mcp/handler.ts';
 import { load, sound } from '../src/project.ts';
 import { unfit } from '../src/shapes.ts';
 
@@ -40,6 +41,16 @@ test('the ports in the list of commands are the ones Wiblet uses', () => {
 /** The rows of the first table after a heading, as cells. */
 const table = (text: string, heading: string) => { const from = text.indexOf(`\n${heading}\n`); assert.ok(from >= 0, `there is no ${heading}`); return /(?:^\|.*\n)+/m.exec(text.slice(from))![0].trim().split('\n').slice(2).map(row => row.slice(1, -1).split('|').map(cell => cell.trim())); };
 const ticked = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map(([, word]) => word!);
+
+test('the guide for agents has every tool, with everything each takes', async () => {
+  const { result } = JSON.parse((await mcpHandler()(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })))!) as { result: { tools: { name: string; inputSchema: { properties: object; required: string[] } }[] } };
+  const rows = table(guide('apps/server/src/mcp/README.md'), '## The tools');
+  assert.deepEqual(rows.map(([name]) => ticked(name!)[0]).sort(), result.tools.map(t => t.name).sort());
+  for (const { name, inputSchema: { properties, required } } of result.tools) {
+    const [needed = '', free = ''] = rows.find(row => ticked(row[0]!)[0] === name)![2]!.split('Optional:');
+    assert.deepEqual([ticked(needed), ticked(free)], [required, Object.keys(properties).filter(p => !required.includes(p))], name);
+  }
+});
 
 test('the reference for a site’s files has every key and every type that a project takes, and no other', async t => {
   const text = guide('docs/reference/project-files.md'), at = mkdtempSync(join(tmpdir(), 'wiblet-guide-'));
