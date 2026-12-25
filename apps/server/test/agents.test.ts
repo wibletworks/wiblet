@@ -44,7 +44,7 @@ async function untilWaiting() {
 test('an agent reads and sets only what it was lent, as itself', async () => {
   const agent = await lend(['title']), bot = agentDrafts(pool, agent, SITE), base = await head();
   // No whole-body save. What is for an agent let in to more than single fields refuses this one.
-  assert.deepEqual(Object.keys(bot).sort(), ['choices', 'create', 'find', 'read', 'readEntry', 'readSchema', 'readSite', 'saveFields', 'setField']);
+  assert.deepEqual(Object.keys(bot).sort(), ['choices', 'create', 'find', 'read', 'readEntry', 'readPages', 'readSchema', 'readSite', 'saveFields', 'setField']);
   for (const said of [await bot.readSite({}), await bot.find({}), await bot.readEntry({ draftId: DRAFT })]) assert.equal(said.status, 'fields-only');
   assert.deepEqual(await bot.setField(title('a', base, 'From an agent')), { status: 'saved', revision: base + 1 });
   assert.deepEqual(await bot.read(DRAFT), { status: 'ok', draft: { draftId: DRAFT, revision: base + 1, body: { title: 'From an agent' }, readOnly: [] } });

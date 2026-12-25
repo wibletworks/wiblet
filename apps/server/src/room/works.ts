@@ -1,4 +1,4 @@
-import { check, pagesAs, publicPages, seen, type Drawable, type Template, type View } from '../checking.ts';
+import { check, pagesAs, publicPages, seen, wholeOf, type Drawable, type Template, type View } from '../checking.ts';
 import { drawAll, vanishing, type Content, type Drawn, type SiteDesign } from '../releases/drawing.ts';
 import { worthALook } from '../worth.ts';
 
@@ -22,6 +22,8 @@ export const works: { [work: string]: Work } = {
   view: ([site], { p, as }: { p: Drawable; as: View }) => ({ value: pagesAs({ ...p, template: site as unknown as Template }, as) }),
   worth: ([site], { p, manifest }: { p: Drawable; manifest: string }) => ({ value: worthALook({ ...p, template: site as unknown as Template }, { manifest }) }),
   seen: ([site], given: Parameters<typeof seen>[1]) => ({ value: seen(site as unknown as Template, given) }),
+  /** Its pages, without drawing one. `entry` is whose it is, for a page that people edit and for one of an entry. */
+  listed: ([site], { parts, records, kept, held }: Pick<Parameters<typeof seen>[1], 'parts' | 'records' | 'kept' | 'held'>) => ({ value: wholeOf(site as unknown as Template, parts, records, kept, held).pages.map(({ path, label, entry }) => ({ path, label, entry })) }),
 
   // ---- Of a page design, which is a template built for publishing ----
   contract: ([site]) => ({ value: design(site).design.contract }),

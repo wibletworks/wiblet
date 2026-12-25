@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
 import { draftGateway, type Host, type SaveResult, type SetFieldRequest, type SetFieldsRequest } from '../../../internal/persistence/gateway.ts';
+import { codePages } from './agent-pages.ts';
 import { draftsHost } from './database.ts';
 import { entriesOf } from './entries.ts';
 
@@ -129,6 +130,8 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
       const said = await ask<{ entries: object[]; more: boolean; mark: string[] | null }>(ok, "SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $2) THEN agent_entries($1, $2, $3, $4, nullif($5, '')::jsonb) END", [site, agent, collection, words, from].map(String));
       return said.status === 'ok' ? { status: 'ok', entries: said.entries, more: said.more, ...(said.more ? { after: Buffer.from(JSON.stringify(said.mark)).toString('base64url') } : {}) } : said;
     },
+    /** The pages that no draft stands for, because the site’s own code makes them. */
+    readPages: (sent: unknown) => codePages(ask, site, agent, sent),
     /** What one draft holds now, with the revision to save against. */
     readEntry(sent: unknown) {
       const id = usable(Object(sent).draftId);

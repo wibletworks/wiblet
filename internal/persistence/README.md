@@ -327,7 +327,7 @@ An agent is let in in one of two ways. Either it is lent single fields, with row
 
 | Column | Says |
 | --- | --- |
-| `whole` | Everything on the site. Otherwise `agent_places` lists the collections and single entries. The site's own pages, menus, details and design are collections too |
+| `whole` | Everything on the site, with [the addresses that its code makes](../../apps/server/README.md#pages-that-the-sites-code-makes). Otherwise `agent_places` lists the collections and single entries. The site's own pages, menus, details and design are collections too |
 | `saves` | It may change drafts. Otherwise it only reads |
 | `adds` | It may make entries, in the collections it was let in to. That needs `saves`, and doesn't follow from it |
 | `private` | It also gets what is kept to the owners: collections with `seen_by` `owners`, and fields that aren't `shared` |
