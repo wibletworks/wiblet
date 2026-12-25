@@ -6,7 +6,7 @@ You need [Node](https://nodejs.org) 22.15 or newer.
 
 ```sh
 npm install
-npx wiblet name "The name of your site"
+npm run name -- "The name of your site"
 npm run dev     # see the site. Open the address that it prints, as it is
 npm run check   # what is wrong, with its line and how to mend it
 ```

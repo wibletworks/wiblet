@@ -220,6 +220,7 @@ BEGIN
     IF NOT drafts.may_add(place, who, what) THEN RETURN NULL; END IF;
   END IF;
   IF what IS NULL OR EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = what AND c.owner = 'project') THEN
+    PERFORM pg_advisory_xact_lock_shared(drafts.structure_turn(place)); -- so an update of the project ends first, or starts after this
     IF drafts.stands_in(place, what) THEN RETURN NULL; END IF;
     label := drafts.create_own_draft(place, coalesce(behind, who));
     PERFORM drafts.share_entry(place, label) WHERE label IS NOT NULL;

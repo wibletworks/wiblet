@@ -6,6 +6,14 @@ The examples on this page use three files that you don’t have yet: a picture, 
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2"><path fill="#363" d="M0 0h3v2H0z"/></svg>
 ```
 
+Name the first in `wiblet.json`, after `"template": …`, with a comma between:
+
+```json
+"pictures": [
+  { "id": "door", "label": "The green door", "file": "pictures/door.svg" }
+]
+```
+
 The font is `brand/letters.woff2`. If you have none, leave out the line that imports it, and `@font-face{…}`.
 
 ## Add a page
@@ -182,6 +190,6 @@ Both are empty until someone fills them in, so draw what is round them only when
 - **No form.** Give an address to write to: `<a href="mailto:keeper@example.com">`.
 - **No packages from npm** in a page. `react` and `wiblet` are there. Copy a small function into the project if you need one.
 - **Nothing from another site:** no picture, font, style sheet or map in a frame. Link to it.
-- **Nothing that follows the clock or chance.** Pages are drawn when someone publishes, not when a visitor comes, so `new Date()` would stand still. The check doesn’t say so. It does stop at `Math.random()`. [What to do for events that are over](4-collections.md#what-is-coming-up).
+- **Nothing that follows the clock or chance.** Pages are drawn when someone publishes, not when a visitor comes, so `new Date()` would stand still. The check doesn’t say so. It stops at `Math.random()` only when two drawings happen to differ. [What to do for events that are over](4-collections.md#what-is-coming-up).
 
 Next: [Fields](3-fields.md).

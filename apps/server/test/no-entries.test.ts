@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { addContent, CONTENT, describeContent } from '../src/content.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { load, sound, worthALook } from '../src/project.ts';
@@ -62,6 +63,9 @@ test('an installation says so until the project has entries of its own, and then
   assert.equal(await post(`/api/collections/${place}/entries`, { title: 'Stray', operationId: 'stray-1', values: {} }).then(r => r.status), 403);
   assert.deepEqual(await lists(), ['site_pages']); const refused = await post('/api/agent/entries/create', { collection: place, operationId: randomUUID(), title: 'Stray', fields: {} }, bot);
   assert.equal(refused.json.status, 'denied'); assert.equal((await main()).unused, true);
+  assert.doesNotMatch(await describeContent(state.database), /Site entries/);
+  const folder = join(work, 'content'); mkdirSync(folder); writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: [{ from: 'a/1', fields: { entry_title: 'Stray' } }] }));
+  await assert.rejects(addContent(state.database, folder), /says nothing of entries, so it has no collection of its own/);
   put({ schema: { label: 'Lamp', titleField: 'entry_title', fields: [{ id: 'entry_title', label: 'Title', type: 'text' }, { id: 'lit', label: 'Lit', type: 'date' }] }, fixtures: 'fixtures.json' });
   writeFileSync(join(at, 'fixtures.json'), '{ "one": { "entry_title": "One", "lit": null } }');
   page("{text('lead', 'Lit at six.')}", ", entryPages('/lamps', ({ entry }) => <h1>{entry.title} {entry.date('lit')}</h1>)");
@@ -70,4 +74,13 @@ test('an installation says so until the project has entries of its own, and then
   assert.deepEqual(await lists(), [place, 'site_pages']); assert.equal((await post(`/api/collections/${place}/entries`, { title: 'Two', operationId: 'two-1', values: {} })).status, 201);
   // Taking them out again loses nothing: the field leaves the form, as in any project.
   put(); page("{text('lead', 'Lit at six.')}"); await update(); assert.equal((await main()).unused, undefined, 'there is one, so it has to be seen'); assert.deepEqual(await lists(), [place, 'site_pages']);
+});
+
+test('a site whose entries go by another field keeps its “schema”, and is told so', async () => {
+  const other = await bare(), there = await run(other, entry), ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' };
+  try {
+    assert.equal((await there.http('POST', '/api/claim', { body: { code: await newClaimCode(other.database), ...ada } })).status, 201);
+    writeFileSync(join(at, 'fixtures.json'), '{ "one": { "title": "One" } }'); put({ schema: { label: 'Lamp', titleField: 'title', fields: [{ id: 'title', label: 'Title', type: 'text' }] }, fixtures: 'fixtures.json' }); await importSite(other.database, at);
+    put(); await assert.rejects(updateSite(other.database, at, { builds }), /This site has a collection of its own, Lamps, and wiblet\.json says nothing of entries now\.[^]*keep "schema" and "fixtures"/);
+  } finally { await there.stop(); }
 });

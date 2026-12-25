@@ -4,7 +4,7 @@ A website for Wiblet. Its pages are React components in TypeScript. In them you 
 
 ```sh
 npm install
-npx wiblet name "The site’s name"   # once, if "id" in wiblet.json is empty. Ask what it is called
+npm run name -- "The site’s name"   # once, if "id" in wiblet.json is empty. Ask what it is called
 npm run dev     # a live preview. It keeps running. Open the address it prints as it is, not with localhost
 npm run check   # what is wrong, with its line and how to mend it. It ends
 ```

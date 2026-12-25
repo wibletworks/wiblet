@@ -141,6 +141,7 @@ export interface Collection {
   menus?: string[];
   /** Left out when this person may not see what an entry is called. */
   nameField?: string;
+  /** Of one with `unused` it still says whether someone makes entries here, as that decides on pictures too. */
   mayAdd: boolean;
   fields: CollectionField[];
   /** What the site’s pages show of it, for one that an owner made. The site’s own code says it, and not the server: `drawnOn` puts it here. */

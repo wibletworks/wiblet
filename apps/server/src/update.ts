@@ -74,7 +74,8 @@ export function planUpdate(now: Now, given: Project): Plan {
 
   // ---- Fields ----
   const fields: string[] = [], mine = new Set(schema.fields.map(f => f.id));
-  if (schema.titleField !== now.titleField) no(`Each ${one} goes by its ${now.titleField}, and here it would go by ${schema.titleField}.`, `set "titleField" back to "${now.titleField}". You can give that field another label.`);
+  if (schema.none && schema.titleField !== now.titleField) no(`This site has a collection of its own, ${now.plural ?? now.label}, and wiblet.json says nothing of entries now.`, 'keep "schema" and "fixtures". The pages don’t have to show any of it.');
+  else if (schema.titleField !== now.titleField) no(`Each ${one} goes by its ${now.titleField}, and here it would go by ${schema.titleField}.`, `set "titleField" back to "${now.titleField}". You can give that field another label.`);
   for (const f of schema.fields) {
     const has = now.known[f.id], was = now.fields.find(x => x.id === f.id) ?? now.retired.find(x => x.id === f.id);
     if (!has) {

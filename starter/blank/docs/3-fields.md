@@ -100,7 +100,7 @@ In a picture’s `crop`, `x` and `y` say which point to keep in sight, in per ce
 | In `details` or `design`, and a menu | The same | Nothing else |
 | A page, a collection, a field of an entry | Small letters, digits and `-` | Nothing else. **Two collections can’t both have `about`:** call one `bio` |
 
-**The check says so for fields, and for two pages.** It says nothing if a page, a menu or a collection has the ID of something else, so give each one of its own.
+**The check says so when two fields, two pages or two menus meet, and when a collection has the ID of a field.** It says nothing when a page or a menu has the ID of something of another kind, so give each one of its own.
 
 ## What the whole site has once
 

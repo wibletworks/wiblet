@@ -102,14 +102,14 @@ Looked through on 25/12/2026, for [`tools/site-package`](../../tools/site-packag
 
 | In it | Licence | Its notice |
 | --- | --- | --- |
-| Wiblet’s own code | AGPL-3.0-only, and MIT for `lib/react` | `LICENSE`, `NOTICE.md`, `lib/react/LICENSE` |
+| Wiblet’s own code | AGPL-3.0-only, and MIT for the files in `lib/react` that say so | `LICENSE`, `NOTICE.md`, `lib/react/LICENSE` |
 | `@types/react`, `csstype` | MIT | Their own `LICENSE`, beside each |
 
 | Fetched by npm from its maker, and not in it | Licence |
 | --- | --- |
-| `react`, `react-dom`, `esbuild-wasm`, `xmlchars` | MIT |
+| `react`, `react-dom`, `scheduler`, `esbuild-wasm`, `xmlchars` | MIT |
 | `saxes` | ISC |
-| `typescript` | Apache-2.0 |
+| `typescript`, and its program for the computer, `@typescript/typescript-…` | Apache-2.0 |
 
 It has no picture, font or program. **It isn’t the legal sign-off** that the policy below asks for before anything is distributed. That is still owed. The owner was told so, and chose on 26/12/2026 to publish this package and the empty project before it.
 
