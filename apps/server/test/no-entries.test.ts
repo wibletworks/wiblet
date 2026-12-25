@@ -97,7 +97,7 @@ test('where an owner’s collection leads to entries that the site hasn’t got,
     assert.ok(!JSON.stringify(site).includes(place), 'an agent reads nothing of it'); assert.deepEqual(site.collections.map((c: { id: string }) => c.id).sort(), [walks, 'site_pages'].sort());
     assert.match(await describeContent(other.database), /Lamp, nothing yet, because the site has no such entries/);
     const folder = join(work, 'walks'), [first, field] = site.collections.find((c: { id: string }) => c.id === walks).fields.map((f: { id: string }) => f.id); mkdirSync(folder);
-    writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: [{ from: 'w/1', collection: walks, fields: { [first]: 'By the harbour', [field]: 'l/1' } }] }));
-    await assert.rejects(addContent(other.database, folder), /names l\/1, and this site has no such entries\.[^]*leave it out/);
+    writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: ['l/1', 7].map((says, n) => ({ from: `w/${n}`, collection: walks, fields: { [first]: 'By the harbour', [field]: says } })) }));
+    await assert.rejects(addContent(other.database, folder), (error: Error) => { assert.equal(error.message.match(/leads to entries that this site hasn’t got\.[^]*?leave it out/g)?.length, 2, error.message); return true; });
   } finally { await there.stop(); }
 });

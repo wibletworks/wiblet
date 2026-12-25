@@ -413,7 +413,7 @@ Only owners of a site have this screen.
 | **For that, also tick “Also what only owners see”** | You ticked something that is kept to the owners | Tick that too, or leave it out |
 | **… parts whose name can’t be read now** under an agent | The server didn’t say what they are called | Nothing. It is asked again while the list is open |
 | **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](user-guide.md#put-one-away) |
-| **… (not on the site now)** in where an agent may go | The site’s project says nothing of entries, so there is nothing in it | Nothing |
+| **… (not on the site now)** in where an agent may go | The site’s project says nothing of entries, so there is nothing in it | Nothing. It can again if a later version of the project has entries. End it if it shouldn’t |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
 | **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |
 | **Couldn’t copy. It is selected, so copy it yourself.** | The browser didn’t let Wiblet put the token or setup text on the clipboard | Copy the selection yourself. Keep the token private; it is only shown once |
