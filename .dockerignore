@@ -6,6 +6,7 @@
 !internal/persistence
 !internal/publishing
 !internal/bridge
+!internal/files
 !apps/admin/package.json
 !apps/admin/src
 !apps/admin/connected

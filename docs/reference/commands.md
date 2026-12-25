@@ -127,6 +127,10 @@ Signs that person out of every browser at once. They can sign in again. What the
 
 Says for each stage whether the program that will take forms and the like runs. Nothing is open to visitors yet, and you never set it up. Use this, or `wiblet bridge go-on <stage>`, only when [something sends you there](../setup.md#if-a-bridge-is-lost).
 
+### `wiblet documents [go-on]`
+
+Reads each document that people added, and says whether all are there and whole. If the folder they are in is lost for good, `go-on` begins a new one, and Wiblet goes on without the old files. [Documents](../setup.md#documents).
+
 ### `wiblet prepare`
 
 Only `docker compose up` runs this. It makes the secrets of a new installation, and stops if the volumes don’t belong together.
