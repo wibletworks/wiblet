@@ -3,6 +3,7 @@ import type { Served } from '../contracts.ts';
 import type { SessionState } from '../draft-session.ts';
 import { same } from '../json.ts';
 import { Dot } from './FieldSheet.tsx';
+import { Mark } from './brand.tsx';
 import { Icon, type IconName } from './icons.tsx';
 
 export interface NavItem { label: string; href: string; icon?: IconName; count?: number | undefined; current?: boolean; /** Read out in place of `label`, and begins with it. */ name?: string }
@@ -24,7 +25,9 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   const [menu, setMenu] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const side = useRef<HTMLElement>(null);
-  useEffect(() => { if (menu) side.current?.querySelector<HTMLElement>('a,button')?.focus(); }, [menu]);
+  useEffect(() => { if (menu) (side.current?.querySelector<HTMLElement>('nav a') ?? side.current?.querySelector<HTMLElement>('a,button'))?.focus(); }, [menu]);
+  /** The tab names the site, because someone may have several open. */
+  useEffect(() => { document.title = `${site.name} · Wiblet`; return () => { document.title = 'Wiblet'; }; }, [site.name]);
   const list = (items: NavItem[]) => <ul>{items.map(i => (
     <li key={i.href + i.label}><a href={i.href} aria-current={i.current ? 'page' : undefined} aria-label={i.name}>{i.icon && <Icon name={i.icon} />}{i.label}{i.count !== undefined && <span>{i.count}</span>}</a></li>))}</ul>;
   return (
@@ -33,6 +36,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
       <button ref={button} type="button" className="wb-button wb-menu" aria-expanded={menu} aria-controls="wb-side" onClick={() => setMenu(m => !m)}>Menu</button>
       <aside id="wb-side" ref={side} className="wb-side" onKeyDown={e => { if (e.key === 'Escape' && menu) { setMenu(false); button.current?.focus(); } }}
         onClick={e => { if ((e.target as Element).closest('a:not([target])')) setMenu(false); /* One that opens a tab leaves this page as it is. */ }}>
+        <a className="wb-brand" href="#/" aria-label="Wiblet, home"><Mark />Wiblet</a>
         <div className="wb-site"><strong>{site.name}</strong><span>{site.address}</span></div>
         <nav aria-label="Admin">{sections.filter(s => s.items.length).map((s, n) => <div key={s.label ?? n}>{s.label && <h2>{s.label}</h2>}{list(s.items)}</div>)}
           {foot.length > 0 && <div className="wb-last">{list(foot)}</div>}</nav>

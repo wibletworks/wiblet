@@ -7,6 +7,7 @@ Follow this for every screen in the admin. It puts [Admin and preview editing](.
 ## A screen
 
 - **A desk and one sheet.** The sidebar lies on the desk. All of the work is on one sheet beside it. Don’t put a box inside a box: use space, or a single line.
+- **Wiblet’s mark stands once, at the top of the sidebar,** above the site’s name, and leads home. Someone who isn’t in yet sees the mark with the word, above the title. The tab says which site it is.
 - **The sidebar has places, never single entries,** each with an icon. It appears whole, once it is known what this person may use, and leaves out what they may not. A number beside a place has its room. The settings have a list of their own, with the way back first.
 - **One row across the top of the sheet.** Where you are and the title at the left, one word of state beside the title, actions at the right. On a phone, several actions have a line of their own under the title, also at the right. If a long title would be cut there, put the end of the button’s words in `wb-wide`, which a phone leaves out, with its space inside it and all the words in one `span`, and give the button all of them as its `aria-label`.
 - **One filled button a screen**, `data-main`, last in that row. Others are outlined, `wb-button`, or quiet, `data-quiet`. A button names what it does: **Publish 3**, **Delete Visit**, never OK.
@@ -98,6 +99,7 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `Dialog` | A few fields that begin something, or what can’t be undone. Nothing else. Escape closes it, except while `busy`. Its top stays where it is, so more in it only makes it longer |
 | `More` | The rest of what can be done with one thing, with a quiet line `about` it above. As the last child of a `.wb-cell` it has a place at the end of the field’s row, and shows while the field is in use or pointed at. It is a group of ordinary buttons, reached by Tab or the arrow keys. With `word` its button is a word in a sentence. Moving something by dragging also needs **Move up** and **Move down** here |
 | `Icon` | A small sign beside a word. On its own, its button needs a label. [Which one](#icons) |
+| `Lockup`, `Mark` | Wiblet’s own logo. `Door` and `Shell` have them already, and no screen has a second one |
 
 ## Icons
 

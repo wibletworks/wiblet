@@ -18,7 +18,7 @@ test('the brand’s drawings are as its package has them', () => {
 
 test('the server has everything that a page asks for from here, and nothing else in the folder', () => {
   const app = JSON.parse(Buffer.from(brandFile(`${BRAND_AT}site.webmanifest`)!.bytes).toString());
-  const asked = [...[...BRAND_HEAD.matchAll(/href="([^"]*)"/g)].map(m => m[1]!), ...app.icons.map((i: { src: string }) => BRAND_AT + i.src)];
-  assert.equal(asked.length, 7); for (const path of asked) assert.ok(brandFile(path)?.bytes.length, path);
+  const asked = [...[...BRAND_HEAD.matchAll(/href="([^"]*)"/g)].map(m => m[1]!), ...app.icons.map((i: { src: string }) => BRAND_AT + i.src), ...[...read('src/ui/brand.tsx').matchAll(/marks\/[\w-]+\.svg/g)].map(m => BRAND_AT + m[0])];
+  assert.equal(asked.length, 10); for (const path of asked) assert.ok(brandFile(path)?.bytes.length, path);
   for (const path of ['', 'NOTICE.md', 'icons.ts', 'files.ts', 'marks/', 'marks/../icons.ts', '../ui/icons.tsx']) assert.equal(brandFile(BRAND_AT + path), undefined, path);
 });
