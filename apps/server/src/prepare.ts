@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { freshInstallation, keepInstallation, keepPrivate, readInstallation, Stop } from './installation.ts';
+import { introduce, STAGES } from '../../bridge/src/folder.ts';
+import { freshInstallation, keepInstallation, keepPrivate, readInstallation, secret, Stop } from './installation.ts';
 
 /**
  * Before the database container starts. Makes this installation's private files once, and puts its ID and the database
@@ -23,4 +24,22 @@ export function prepare(privately: string, database: string): string {
   if (!marked) keepPrivate(mark, `${state.id}\n`);
   if (!existsSync(join(database, 'password'))) keepPrivate(join(database, 'password'), state.database.adminPassword);
   return known?.established ? 'Both volumes are here and belong together.' : known ? 'Carrying on with a first start that did not finish.' : 'New private files made for a new installation.';
+}
+
+/**
+ * The same for the Bridge: its database server’s password, for that server and for Keeper only, and for each stage the token that it and the
+ * admin find each other with. It never stops the rest: what goes wrong is in the answer. A volume that was lost is left as it is, and Keeper or the
+ * admin says so.
+ */
+export function prepareBridge(admins: string, lives: string, keeper: string, database: string): string[] {
+  const mine = join(keeper, 'password'), theirs = join(database, 'password'), read = (file: string) => existsSync(file) ? readFileSync(file, 'utf8') : null;
+  const wrong: string[] = [], tried = (what: string, run: () => void) => { try { run(); } catch (error) { wrong.push(`The Bridge’s ${what} couldn’t be prepared (${String((error as NodeJS.ErrnoException).code ?? (error as Error).message)}). The rest starts without it.`); } };
+  tried('database', () => {
+    // What the server was made with counts. Without it, a new server gets the one that Keeper has.
+    const password = read(theirs) ?? read(mine) ?? secret();
+    if (read(theirs) === null) keepPrivate(theirs, password);
+    if (read(mine) !== password) keepPrivate(mine, password, true);
+  });
+  for (const stage of STAGES) tried(`live side for ${stage}`, () => { introduce(join(admins, stage), join(lives, stage)); });
+  return wrong;
 }

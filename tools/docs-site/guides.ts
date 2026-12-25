@@ -33,6 +33,7 @@ const PLACED: Guide[] = [
   { file: 'apps/admin/ui-guide.md', reader: 'build', slug: '/build/admin/design/', label: 'How the admin looks' },
   { file: 'internal/publishing/README.md', reader: 'build', slug: '/build/publishing/', label: 'Reviewed publishing' },
   { file: 'apps/site/README.md', reader: 'build', slug: '/build/test-site/', label: 'Test site' },
+  { file: 'apps/bridge/README.md', reader: 'build', slug: '/build/bridge/', label: 'The Bridge’s live side' },
   { file: 'apps/intake/README.md', reader: 'build', slug: '/build/receipts/', label: 'Receipts' },
   { file: 'internal/persistence/README.md', reader: 'build', slug: '/build/storage/', label: 'Storage' },
 

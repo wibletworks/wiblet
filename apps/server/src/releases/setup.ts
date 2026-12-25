@@ -7,6 +7,7 @@ import { assemble, type Built, type Content } from './design.ts';
 import { endVisits, hold, letterOf, within, type Right, type Terms } from './stages.ts';
 
 const releaseSql = readFileSync(new URL('../../../../internal/publishing/release.sql', import.meta.url), 'utf8');
+const bridgeSql = readFileSync(new URL('../bridge.sql', import.meta.url), 'utf8');
 const receiptSql = readFileSync(new URL('../../../../internal/publishing/receipts.sql', import.meta.url), 'utf8');
 
 /** Run after `setUp`. Safe to repeat. No destination, people or content. */
@@ -15,6 +16,7 @@ export async function setUpPublishing(s: DatabaseSettings): Promise<void> {
   try {
     await admin.query(releaseSql);
     await admin.query(receiptSql);
+    await admin.query(bridgeSql);
     // Reviewers see who did what by name. The draft login still can't read accounts.
     await identity.query(`
       CREATE OR REPLACE FUNCTION identity.person_name(who text) RETURNS text
@@ -31,7 +33,9 @@ export async function setUpPublishing(s: DatabaseSettings): Promise<void> {
       GRANT UPDATE (until) ON releases.previews TO wiblet_drafts;
       GRANT UPDATE (check_state, check_at, check_pages) ON releases.activations TO wiblet_drafts;
       GRANT USAGE ON SCHEMA intake TO wiblet_drafts;
-      GRANT SELECT, INSERT ON intake.receipts TO wiblet_drafts`);
+      GRANT SELECT, INSERT ON intake.receipts TO wiblet_drafts;
+      GRANT USAGE ON SCHEMA bridges TO wiblet_drafts;
+      GRANT SELECT, INSERT, UPDATE ON bridges.policies TO wiblet_drafts`);
   } finally { await Promise.all([admin.end(), identity.end()]); }
 }
 

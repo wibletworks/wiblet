@@ -12,6 +12,8 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/admin/package.json apps/admin/
 COPY apps/server/package.json apps/server/
+COPY apps/bridge/package.json apps/bridge/
+COPY internal/bridge/package.json internal/bridge/
 COPY internal/persistence/package.json internal/persistence/
 # The locked versions, and none of their install scripts. The `ca` secret is only for a network that re-signs HTTPS.
 RUN --mount=type=secret,id=ca \
@@ -24,14 +26,17 @@ WORKDIR /app
 COPY --from=packages /app ./
 COPY internal/persistence internal/persistence
 COPY internal/publishing internal/publishing
+COPY internal/bridge internal/bridge
 COPY apps/admin/src apps/admin/src
 COPY apps/admin/connected apps/admin/connected
 COPY apps/server/src apps/server/src
 COPY apps/server/docker apps/server/docker
+COPY apps/bridge/src apps/bridge/src
 COPY apps/site/package.json apps/site/
 COPY apps/site/src apps/site/src
 COPY --chmod=755 apps/server/docker/wiblet.sh /usr/local/bin/wiblet
 # New volumes take their owner from these.
-RUN install -d -o node -g node -m 700 /var/lib/wiblet && install -d -o node -g node -m 755 /database /var/lib/wiblet-published /var/lib/wiblet-stages /var/lib/wiblet-stages/dev /var/lib/wiblet-stages/production
+RUN cd /var/lib && install -d -o node -g node -m 700 wiblet wiblet-bridge/keeper wiblet-bridge/database wiblet-bridge/live/dev wiblet-bridge/live/test wiblet-bridge/live/production wiblet-links/dev wiblet-links/test wiblet-links/production \
+  && install -d -o node -g node -m 755 /database /var/lib/wiblet-published /var/lib/wiblet-stages /var/lib/wiblet-stages/dev /var/lib/wiblet-stages/production
 USER node
 CMD ["wiblet", "start"]

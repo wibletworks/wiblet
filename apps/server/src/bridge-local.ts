@@ -1,0 +1,95 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { uptime } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { introduce, STAGES, type Stage } from '../../bridge/src/folder.ts';
+import { keepAll } from '../../bridge/src/keeper.ts';
+import { ELSEWHERE, meetingPlace, socketOf } from '../../bridge/src/main.ts';
+import type { Bridges } from './bridge.ts';
+import { compose, freePort, projectName, startDatabase, type State } from './checkout.ts';
+import { keepPrivate, secret } from './installation.ts';
+
+// Without Docker Compose: the Bridge beside `wiblet site`. This program starts its database, keeps it, and runs one live side for each stage that
+// is served, each in a process of its own. It is a process of its own too, so whatever goes wrong here, the pages go on.
+
+const parts = (installation: string) => { const at = join(installation, 'bridge'); return { admins: join(at, 'admin'), lives: join(at, 'live'), keeper: join(at, 'keeper'), running: join(at, 'keeper', 'running') }; };
+
+/** For `wiblet start`: where the live sides of this installation answer, whenever they run. */
+export function bridgesHere(installation: string): Bridges {
+  const place = meetingPlace(installation), { admins, lives } = parts(installation);
+  for (const stage of STAGES) introduce(join(admins, stage), join(lives, stage));
+  return { folder: admins, sockets: Object.fromEntries(STAGES.map(stage => [stage, socketOf(place, stage)])) };
+}
+
+/** Begins it beside the pages and forgets about it. It ends with this process. */
+export function liveBeside(installation: string, stages: string[]): void {
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), installation, ...stages], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+  child.on('error', error => console.error(`What is live on the site isn’t running: ${error.message}`));
+  child.unref(); (child.channel as unknown as { unref(): void }).unref();
+}
+
+/** Whether the process that wrote this still runs. After another start of the computer its number can be anyone’s. */
+const alive = (file: string, pid: number) => { try { if (statSync(file).mtimeMs < Date.now() - uptime() * 1000) return false; process.kill(pid, 0); return true; } catch { return false; } };
+/** Everyone who needs the database says so in a file with the number of their process. The last one stops it. */
+function using(running: string) {
+  mkdirSync(running, { recursive: true, mode: 0o700 });
+  const mine = join(running, String(process.pid));
+  writeFileSync(mine, '');
+  return { last(): boolean { try { unlinkSync(mine); } catch { /* Gone already. */ } return !readdirSync(running).some(n => { if (alive(join(running, n), Number(n))) return true; try { unlinkSync(join(running, n)); } catch { /* Someone else tidied it. */ } return false; }); } };
+}
+
+async function beside(installation: string, stages: Stage[]) {
+  const { lives, keeper, running } = parts(installation), { sockets } = bridgesHere(installation), stop = new AbortController(), children = new Set<ChildProcess>();
+  mkdirSync(keeper, { recursive: true, mode: 0o700 });
+  const file = join(keeper, 'state.json'), here = using(running);
+  if (!existsSync(file)) {
+    const made = { project: `${projectName()}-bridge`, secret: '', database: { port: await freePort(), database: 'postgres', adminPassword: secret(), identityPassword: '', draftsPassword: '' } } satisfies State;
+    try { keepPrivate(file, JSON.stringify(made, null, 2) + '\n'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; } // Another one was first.
+  }
+  const state = JSON.parse(readFileSync(file, 'utf8')) as State;
+
+  function live(stage: Stage, wait = 500) {
+    if (stop.signal.aborted) return;
+    const began = Date.now(), child = spawn(process.execPath, [fileURLToPath(new URL('../../bridge/src/main.ts', import.meta.url)), stage, join(lives, stage), sockets[stage]!], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+    children.add(child);
+    child.once('exit', code => {
+      children.delete(child);
+      // Another `wiblet site` has this stage. If that one ends, this takes over.
+      if (code === ELSEWHERE) { if (!stop.signal.aborted) setTimeout(live, 5000, stage, 500).unref(); return; }
+      // Longer each time, unless it ran for a while.
+      const next = Date.now() - began > 60_000 ? 500 : Math.min(wait * 2, 60_000);
+      if (!stop.signal.aborted) { console.error(`What is live on ${stage} has stopped. It starts again in ${Math.round(next / 1000) || 1} s.`); setTimeout(live, next, stage, next); }
+    });
+  }
+  let ending = false;
+  const end = async () => {
+    if (ending) return; ending = true; stop.abort();
+    await Promise.all([...children].map(child => new Promise(done => { child.once('exit', done); child.kill(); setTimeout(() => child.kill('SIGKILL'), 5000).unref(); })));
+    if (here.last()) try { compose(state, 'stop', 'db'); } catch { /* Docker may be gone already. */ }
+    process.exit(0);
+  };
+  // Ctrl+C reaches everything in the terminal at once. Whoever started this may also just be gone.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, end);
+  process.on('disconnect', end);
+
+  for (const stage of stages) live(stage);
+  const { port, adminPassword: password } = state.database;
+  let said = false, tried = 0;
+  /** Not in the pages' process, because this waits. Also when it stops later, as when Docker is started again. */
+  const wake = () => {
+    if (stop.signal.aborted || Date.now() - tried < 15_000) return;
+    tried = Date.now();
+    try { startDatabase(state); if (said) console.log('What is live on the site has its database again.'); said = false; } catch (error) {
+      if (!said) console.error(`What is live on the site waits for its database, which Docker runs (${String((error as Error).message).split('\n')[0]!.slice(0, 120)}). The pages don’t need it.`);
+      said = true;
+    }
+  };
+  wake();
+  await keepAll({ host: '127.0.0.1', port, password }, Object.fromEntries(STAGES.map(stage => [stage, join(lives, stage)])), words => { if (/gone|empty|another/.test(words)) console.error(words); }, { signal: stop.signal, away: wake });
+}
+
+if (import.meta.main) {
+  const [installation = '', ...stages] = process.argv.slice(2);
+  await beside(installation, stages as Stage[]).catch(error => { console.error(`What is live on the site isn’t running: ${String((error as Error).message).split('\n')[0]}`); process.exit(1); });
+}

@@ -22,6 +22,8 @@ if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
+/** The volumes of the Bridge. */
+const BRIDGE = ['bridge-database', 'bridge-keeper', ...['dev', 'test', 'production'].flatMap(s => [`bridge-${s}`, `link-${s}`])];
 interface Said { code: number; text: string }
 const run = (command: string, args: string[], env: object = {}) => new Promise<Said>(ok => {
   execFile(command, args, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: out + err }));
@@ -43,7 +45,7 @@ async function project(name: string) {
       assert.fail(`never healthy: ${(await compose('logs')).text}`);
     },
     // Compose leaves volumes it didn't make, and one check below puts some in place.
-    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`, `${name}_published-dev`, `${name}_published-production`); },
+    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`, `${name}_published-dev`, `${name}_published-production`, ...BRIDGE.map(v => `${name}_${v}`)); },
   };
 }
 const main = await project('wiblet-rehearsal'), spare = await project('wiblet-rehearsal-spare');
@@ -69,7 +71,9 @@ test('one command starts it offline, and only this computer can reach it', { tim
   // Nothing private is in what Docker shows about the containers, or in their logs.
   const state = JSON.parse((await main.inside('cat', '/var/lib/wiblet/state.json')).text);
   const secrets = [state.secret, state.database.adminPassword, state.database.identityPassword, state.database.draftsPassword];
-  const shown = (await docker('inspect', ...['prepare', 'db', 'wiblet', 'site'].map(s => `${main.name}-${s}-1`))).text + await main.good('logs');
+  const kept = async (service: string, file: string) => (await main.good('exec', '-T', service, 'cat', file)).trim();
+  secrets.push(await kept('keeper', '/var/lib/wiblet-bridge/keeper/password'), JSON.parse(await kept('live', '/var/lib/wiblet-bridge/live/test/database.json')).password, JSON.parse(await kept('live', '/var/lib/wiblet-bridge/live/test/bridge.json')).key.private);
+  const shown = (await docker('inspect', ...['prepare', 'db', 'wiblet', 'site', 'live', 'keeper', 'bridge-db'].map(s => `${main.name}-${s}-1`))).text + await main.good('logs');
   for (const s of secrets) assert.ok(s.length >= 32 && !shown.includes(s), 'a secret is shown');
   assert.doesNotMatch(shown, /docker\.sock/);
   assert.equal((await main.inside('stat', '-c', '%a %U', '/var/lib/wiblet', '/var/lib/wiblet/state.json')).text, '700 node\n600 node\n');
@@ -243,6 +247,31 @@ test('three stages, two of them private, each in a container that has only its o
   assert.equal((await stranger(main.site, path!))[0], 401);
   await other.close();
   assert.equal((await main.up()).code, 0); await main.healthy(); await page.reload();
+});
+
+test('each stage has a live side of its own, which nothing on a network leads to, and the pages need none of it', { timeout: 200_000 }, async () => {
+  const stands = async () => (await main.wiblet('bridge')).text;
+  for (let i = 0; i < 40 && (await stands()).split('nothing is open').length < 4; i++) await delay(500);
+  console.log((await stands()).trim());
+  for (const [service, stage] of [['live', 'test'], ['live-dev', 'dev'], ['live-production', 'production']] as const) {
+    const has = await main.compose('exec', '-T', service, 'sh', '-c', `find /var/lib/wiblet /var/lib/wiblet-bridge /var/lib/wiblet-links /database -type f -o -type s | sort; for n in db wiblet site; do getent hosts $n; done; cat /proc/net/tcp /proc/net/tcp6 | awk '$4 == "0A"' | grep -v 0B00007F | wc -l`);
+    assert.equal(has.text, `/var/lib/wiblet-bridge/live/${stage}/bridge.json\n/var/lib/wiblet-bridge/live/${stage}/database.json\n/var/lib/wiblet-links/${stage}/live.sock\n0\n`, 'its own two files and its own socket, and it listens nowhere');
+  }
+  for (const [service, no] of [['wiblet', 'bridge-db'], ['wiblet', 'live'], ['site', 'bridge-db'], ['site', 'live'], ['keeper', 'db'], ['keeper', 'wiblet']] as const) assert.notEqual((await main.compose('exec', '-T', service, 'getent', 'hosts', no)).code, 0, `${service} finds no ${no}`);
+  assert.match((await main.compose('exec', '-T', 'wiblet', 'sh', '-c', 'ls /var/lib/wiblet-bridge/live/test; touch /var/lib/wiblet-links/test/x')).text, /Read-only file system/);
+
+  // Its database is emptied, and later all of it is stopped. The pages and the admin go on, and no new one looks like the old.
+  const page = async () => (await fetch(main.production)).status; assert.equal(await page(), 200);
+  await main.good('stop', 'keeper', 'bridge-db', 'live', 'live-dev', 'live-production'); assert.equal(await page(), 200); await main.healthy();
+  assert.match(await stands(), /Production: doesn’t run\./);
+  await main.good('rm', '-f', 'bridge-db', 'prepare'); assert.equal((await docker('volume', 'rm', `${main.name}_bridge-database`)).code, 0);
+  assert.equal((await main.up()).code, 0); await main.healthy();
+  for (let i = 0; i < 40 && (await stands()).split('has lost its database').length < 4; i++) await delay(500);
+  assert.equal((await stands()).split('has lost its database. Nothing was made in its place').length, 4, await stands());
+  // One of its files is damaged. It is said, and nothing else waits for it.
+  await main.inside('sh', '-c', 'echo x > /var/lib/wiblet/bridge/test/bridge.json'); await main.good('down');
+  assert.equal((await main.up()).code, 0); await main.healthy(); assert.match(await main.good('logs', 'prepare'), /The rest starts without it/);
+  assert.equal(await page(), 200); assert.doesNotMatch((await main.compose('exec', '-T', 'bridge-db', 'psql', '-U', 'postgres', '-Atc', 'SELECT datname FROM pg_database')).text, /wiblet/);
 });
 
 test('a first start cut short carries on', { timeout: 200_000 }, async () => {

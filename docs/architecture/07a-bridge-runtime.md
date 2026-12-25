@@ -1,6 +1,6 @@
 # 07a · What the Bridge is made of
 
-Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Nothing of it is built,** but for [the pages](../../apps/site/README.md) and [the receipts](../../apps/intake/README.md) that it grows out of. [07](07-bridge.md) says what the Bridge is for. This says how it works. Beside it: [secrets](07b-secrets.md), [the compiler](07c-compiler.md) and [the plugin system](02a-plugin-system.md).
+Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Built so far:** [the pages](../../apps/site/README.md), and [Live and Keeper](../../apps/bridge/README.md) with their database, paired and with nothing open. The rest isn’t. [07](07-bridge.md) says what the Bridge is for. This says how it works. Beside it: [secrets](07b-secrets.md), [the compiler](07c-compiler.md) and [the plugin system](02a-plugin-system.md).
 
 **The admin holds what people write for the site. The Bridge holds what the site’s visitors do.** Each has a database of its own, and each record has one home.
 
@@ -109,9 +109,9 @@ Lines in the journal go once a full copy that has them has reached the admin. Th
 
 ## The link with the admin
 
-**The admin calls, always.** The Bridge holds no address and no login of the admin. Whoever breaks into the public side finds no way further in. It isn’t a proxy: it takes [the calls below](#the-calls) on a port that the public address doesn’t lead to, and nothing else.
+**The admin calls, always.** The Bridge holds no address and no login of the admin. Whoever breaks into the public side finds no way further in. It isn’t a proxy: it takes [the calls below](#the-calls) at a socket that only the admin and that stage’s Live share, and nothing else. On another host, HTTPS takes the socket’s place.
 
-With Docker there are two private networks for each stage: one from the admin to Live, and one from Live to the Bridge’s database. No stage sees another’s, and the Bridge doesn’t see the admin’s database. Neither leads to the internet. A way out for Live comes with the first connection to a real service, as a third.
+With Docker the socket is in a small volume for each stage. One private network has the Bridge’s database, Keeper and the Lives on it. Only the database listens there, so they have nothing of each other’s to reach, and the admin isn’t on it. It doesn’t lead to the internet. A way out for Live comes with the first connection to a real service, as another network.
 
 ### Pairing
 

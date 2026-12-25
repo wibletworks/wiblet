@@ -10,6 +10,7 @@ import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
 import { entriesOf } from './entries.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
+import { keepBridges, type Bridges } from './bridge.ts';
 import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
@@ -43,6 +44,8 @@ export interface ServerSettings {
   publishing?: Publishing | Publishing[] | ((pool: Pool) => Promise<Publishing | Publishing[] | undefined>) | undefined;
   /** Where what `apps/intake` takes waits to be fetched. Nothing happens until that program has made the folder. */
   intake?: Intake;
+  /** The live side of each stage. One that doesn’t run is left alone. */
+  bridges?: Bridges;
 }
 
 const LIMIT = 200_000;
@@ -341,11 +344,11 @@ export async function serve(settings: ServerSettings) {
   identity = betterAuthIdentity(accounts, origin, settings.secret);
   // Puts right a stage’s folder that doesn’t say what the record does, before anyone asks. It tells of trouble itself, and whoever publishes meets it again.
   if (typeof settings.publishing === 'function') void settings.publishing(pool).catch(() => {});
-  const intake = settings.intake && keepIntake(pool, siteNow, settings.intake);
+  const intake = settings.intake && keepIntake(pool, siteNow, settings.intake), bridges = settings.bridges && keepBridges(pool, settings.bridges);
   return {
     origin, workbench: Boolean(workbench),
     async stop() {
-      const fetched = intake?.stop();
+      const fetched = Promise.all([intake?.stop(), bridges?.stop()]);
       server.closeIdleConnections();
       await new Promise(done => { server.close(done); setTimeout(() => server.closeAllConnections(), 6000).unref(); });
       await fetched;
