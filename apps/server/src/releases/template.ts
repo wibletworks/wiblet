@@ -9,7 +9,7 @@ export interface Template {
   render(request: { path: string; records: Records; purpose: 'public'; look: Look }): { html: string };
 }
 
-const NOT_FOUND = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Page not found</title></head><body><h1>Page not found</h1></body></html>';
+export const NOT_FOUND = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Page not found</title></head><body><h1>Page not found</h1></body></html>';
 
 /** The site’s template as a page design. It needs every field the site was imported with, and a title for each record. */
 export function designOf(site: string, schema: { titleField: string; fields: { id: string; type: string }[] }, template: Template): SiteDesign {
