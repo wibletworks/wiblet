@@ -17,5 +17,6 @@ export function noPageHere(all: Everything | null | undefined, collections: Coll
   // A template that stops takes every page with it, those of the site’s own parts too.
   const problem = all === null ? main ? onSite(null, collections, main.id).problem : null : c.main ? whyNoPage(all, entry) : onSite(all, collections, c.id).problem;
   return problem && { title: TITLES[problem.why], says: problem.says, fix: problem.fix,
-    ...(problem.fields ? { fields: problem.fields } : problem.why === 'unlinked' ? { link: { label: 'Collections and fields', href: `${structure}/${main!.id}` } } : {}) };
+    ...(problem.fields ? { fields: problem.fields } : problem.why === 'unlinked' ? { link: { label: 'Collections and fields', href: `${structure}/${main!.id}` } } : {}),
+    ...(['stopped', 'unnamed', 'unseen', 'closed'].includes(problem.why) ? {} : { spot: 'pages' as const }) };
 }

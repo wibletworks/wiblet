@@ -178,7 +178,7 @@ export function Both({ label, head, rows }: {
 }
 
 /** In place of a list with nothing in it: what it is for, and how to begin. `spot` is the drawing for what would be here. Trouble has none. */
-export const Empty = ({ title, spot, children, action }: { title: string; spot?: SpotName; children?: React.ReactNode; action?: React.ReactNode }) =>
+export const Empty = ({ title, spot, children, action }: { title: string; spot?: SpotName | undefined; children?: React.ReactNode; action?: React.ReactNode }) =>
   <div className="wb-empty">{spot && <Spot name={spot} />}<h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 
 /**

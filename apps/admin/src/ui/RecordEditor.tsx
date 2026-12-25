@@ -42,7 +42,7 @@ export interface RecordEditorProps {
 }
 
 /** What is said where there is no page: what is so, and what puts it right. One thing can be offered with it: the fields to fill in, of which the first can be gone to, or a screen. */
-export interface NoPageHere { title: string; says: string; fix: string; fields?: string[]; link?: { label: string; href: string } }
+export interface NoPageHere { title: string; says: string; fix: string; /** Nothing is wrong with the site itself, so a page would be here. */ spot?: 'pages'; fields?: string[]; link?: { label: string; href: string } }
 
 /** Fields that a page can’t have an area for: it is only different with another value. */
 const NOWHERE = ['address', 'option', 'colour', 'menu'];
@@ -205,7 +205,7 @@ export function RecordEditor(p: RecordEditorProps) {
       {!ready ? state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
         : <div role="alert"><Empty title={status.short} action={status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}>{status.detail}</Empty></div> : (
         <div className="wb-work">
-          {bare && <section className="wb-page" aria-label="Page"><Empty title={none.title} action={fill !== undefined ? may && <button type="button" className="wb-button" onClick={() => go(fill)}>Go to {label([fill])}</button> : none.link && <a className="wb-button" href={none.link.href}>{none.link.label}</a>}>{none.says} {fix}</Empty></section>}
+          {bare && <section className="wb-page" aria-label="Page"><Empty {...(none.spot ? { spot: none.spot } : {})} title={none.title} action={fill !== undefined ? may && <button type="button" className="wb-button" onClick={() => go(fill)}>Go to {label([fill])}</button> : none.link && <a className="wb-button" href={none.link.href}>{none.link.label}</a>}>{none.says} {fix}</Empty></section>}
           {pages.length > 0 && <section className="wb-page" aria-label="Page" hidden={!showPage}>
             <div className="wb-tools">
               <select aria-label="Page to show" value={path} onChange={e => setPath(e.currentTarget.value)}>{[...pages, ...(further ? [further] : [])].map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>

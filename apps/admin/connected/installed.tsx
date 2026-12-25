@@ -60,7 +60,7 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   return <Shell site={{ name: 'No site yet', address: location.host }} person={{ role: person.email }}
     account={<><button type="button" className="wb-button" onClick={onSignOut}>Sign out</button><SourceCode /></>} status={<span role="status">No site yet</span>}
     sections={settingsList(name, screens.map(x => ({ label: x.label, href: x.href, icon: x.icon, current: !own })), own ? ACCOUNT : undefined)}>
-    {own ? <AccountScreen person={person} link={link} onNamed={onNamed} /> : here.owner ? <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> : <Empty title="Nothing here yet">The owner hasn’t brought in a site.</Empty>}
+    {own ? <AccountScreen person={person} link={link} onNamed={onNamed} /> : here.owner ? <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> : <Empty spot="begin" title="Nothing here yet">The owner hasn’t brought in a site.</Empty>}
   </Shell>;
 }
 
