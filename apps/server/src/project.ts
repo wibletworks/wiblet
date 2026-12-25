@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { build as bundle, type Message, type Plugin } from 'esbuild';
+import { build as bundle, type Message, type Metafile, type Plugin } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
 import { distance, origin, thrown, type check as checking, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace } from './checking.ts';
 import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
@@ -58,6 +58,7 @@ export function readJson(dir: string, at: string, name: string, missing?: string
 /** Reads and bundles a project without changing anything. Its template is code: only load one you trust. */
 export async function load(at: string): Promise<Project> {
   const dir = resolve(at);
+  if (isLink(join(dir, 'wiblet.json'))) throw new Broken([{ file: join(at, 'wiblet.json'), says: 'This is a link.', fix: NOT_LINKED }]); // What is wrong in it would be told with its line.
   const { value: m, text: json, wrong: inManifest, problems } = readJson(dir, at, 'wiblet.json');
   /** Set once the template is there: what it exports as its parts, and where each of their IDs is written. */
   let code: InCode | undefined;
@@ -264,6 +265,16 @@ const ownFiles = (dir: string, at: string): Plugin => ({
     b.onLoad({ filter: BROUGHT }, ({ path }) => { const bytes = readFileSync(path); return { contents: `export default "data:${typeOf(path, bytes)};base64,${bytes.toString('base64')}"`, loader: 'js' }; });
   },
 });
+/**
+ * What was bundled and isn’t a file of this project. The bundler reads some files without asking the plugin above, such as all that a path made of
+ * several strings could mean, so this looks at what came of it. What isn’t a file at all came from a plugin.
+ */
+function strangers(dir: string, { inputs }: Metafile): { text: string; detail: string }[] {
+  return Object.keys(inputs).flatMap(name => {
+    const file = resolve(dir, name);
+    return !existsSync(file) || inside(dir, file) && !isLink(file) ? [] : [{ text: 'An import takes in a file that isn’t of this project.', detail: 'write the whole path of each file in its import, as one string. Copy what you need into the project.' }];
+  }).slice(0, 1);
+}
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
 async function compile(dir: string, at: string, entry: string): Promise<{ code: string; trace: Trace; parts: unknown }> {
   const problem = ({ text, location, detail }: Message): Problem => ({
@@ -272,12 +283,14 @@ async function compile(dir: string, at: string, entry: string): Promise<{ code: 
   });
   let code: string, trace: Trace;
   try {
-    const { outputFiles } = await bundle({ absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [ownFiles(dir, at)] });
+    // A tsconfig.json is for whoever edits the project. Read here, it could name any file of this computer, and its words would be in the message.
+    const { outputFiles, metafile } = await bundle({ metafile: true, tsconfigRaw: {}, absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [ownFiles(dir, at)] });
     const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
+    const strange = strangers(dir, metafile); if (strange.length) throw { errors: strange };
     code = file('.js');
     const map = JSON.parse(file('.js.map')) as Trace['map'] & { sources: string[] };
-    // So that a message can show the line. Fonts and pictures have none.
-    trace = { map, sources: Object.fromEntries(map.sources.filter(name => name !== null && !BROUGHT.test(name)).map(name => [name, readFileSync(join(dir, name!), 'utf8')])) };
+    // So that a message can show the line. Fonts and pictures have none. A file can bring a map of its own, which can name any other.
+    trace = { map, sources: Object.fromEntries(map.sources.filter(name => name !== null && !BROUGHT.test(name) && Object.hasOwn(metafile.inputs, name)).map(name => [name, readFileSync(join(dir, name!), 'utf8')])) };
   } catch (error) {
     const { errors } = error as { errors?: Message[] };
     throw errors?.length ? new Broken(errors.map(problem)) : error;

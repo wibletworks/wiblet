@@ -78,6 +78,30 @@ for (const [what, from, to, says] of [
   assert.match(p!.says, says); assert.deepEqual([p!.file, p!.line], ['template/site.ts', 1]);
 });
 
+test('nothing outside the folder is read in a way that no import shows', async t => {
+  const at = copy(t), site = join(at, 'template/site.ts'), was = readFileSync(site, 'utf8'), words = 'invented-password-of-the-host', kept = join(dirname(at), 'elsewhere.json');
+  writeFileSync(kept, JSON.stringify({ words })); mkdirSync(join(at, 'data'));
+  const holds = (p: object) => JSON.stringify(p).includes(words);
+  // A path made of several strings: the bundler takes in all that it could mean.
+  for (const [path, to] of [['../../', kept], ['../../../../../../../../../../../..', kept]] as const) {
+    const start = path === '../../' ? path : `${path}${dirname(to)}/`;
+    writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`${start}\${name}.json\`);\n`);
+    const [p] = await wrong(at); assert.match(p!.says, /isn’t of this project/); assert.ok(!holds(p!));
+  }
+  writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`../data/\${name}.json\`);\n`);
+  symlinkSync(kept, join(at, 'data/linked.json')); assert.match((await wrong(at))[0]!.says, /isn’t of this project/, 'by a link'); unlinkSync(join(at, 'data/linked.json'));
+  // A map in a file can say that its lines came from any other.
+  const code = `${was}\nexport const more = 1;\n`, map = { version: 3, names: [], sources: ['../../elsewhere.json'], mappings: Array(code.split('\n').length).fill('AAAA').join(';') };
+  writeFileSync(site, `${code}//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}\n`);
+  assert.ok(!holds(await sound(at)), 'by a map');
+  // Settings for an editor can build on any file, and what is wrong with that one would be told with its line.
+  writeFileSync(site, was); writeFileSync(kept, `${words} isn’t JSON`); writeFileSync(join(at, 'tsconfig.json'), '{ "extends": "../elsewhere.json", "compilerOptions": { "jsx": "nonsense" } }');
+  assert.deepEqual((await sound(at)).digest, (await sound(gallery)).digest, 'an editor’s settings are left alone');
+  // The manifest itself can be a link.
+  unlinkSync(join(at, 'wiblet.json')); symlinkSync(kept, join(at, 'wiblet.json'));
+  const [p] = await wrong(at); assert.equal(p!.says, 'This is a link.'); assert.ok(!holds(p!));
+});
+
 test('a project cannot reach outside its folder, by path or by link', async t => {
   const at = copy(t), outside = join(dirname(at), 'secret.ts');
   writeFileSync(outside, 'export const cover = () => "";');
