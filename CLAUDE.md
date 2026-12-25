@@ -1,5 +1,7 @@
 # Wiblet contributor instructions
 
+**Working on someone’s own site in `projects/`, or running Wiblet for them? These rules aren’t for you. Read [docs/agents.md](docs/agents.md) and follow that.** The examples `gallery` and `quarry-steps` are part of Wiblet, and these rules are for them too.
+
 @AGENTS.md
 
 @CONTRIBUTING.md
