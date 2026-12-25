@@ -1,0 +1,22 @@
+[
+  {
+    "form": "enquiry", "name": "Sample One", "from": "one@example.invalid",
+    "message": "Is the workshop open?", "state": "new",
+    "more": {"day": {"question": "Which day?", "answer": "2030-05-18"}}
+  },
+  {
+    "form": "enquiry", "name": "Sample Two", "from": "two@example.invalid",
+    "message": "Is there step-free access?", "state": "open",
+    "more": {"day": {"question": "Which day?", "answer": "2030-05-19"}},
+    "note": "Check the side entrance."
+  },
+  {
+    "form": "question", "from": "three@example.invalid",
+    "message": "Can I bring a sketchbook?", "state": "handled",
+    "more": {}, "note": "Answered in the rehearsal."
+  },
+  {
+    "form": "question", "from": "four@example.invalid",
+    "message": "Synthetic trap example", "state": "spam", "more": {}
+  }
+]
