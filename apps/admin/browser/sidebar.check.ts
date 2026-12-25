@@ -68,6 +68,7 @@ test('each name is in a tip for a pointer and the keyboard, and always there for
   await page.getByRole('link', { name: 'Skip to the work area' }).focus(); await page.keyboard.press('Tab'); await tip.getByText('Ninefold Yard').waitFor(); assert.equal(await tip.textContent(), 'Ninefold YardOn this computer');
   await page.keyboard.press('Tab'); await tip.getByText('Home', { exact: true }).waitFor(); await page.keyboard.press('Tab'); await tip.getByText('Changes').waitFor(); assert.equal(await tip.textContent(), 'Changes12');
   await page.keyboard.press('Escape'); assert.equal(await tip.count(), 0, 'Escape puts it away'); assert.equal(await page.evaluate("document.activeElement.textContent"), 'Changes12', 'and leaves the keyboard there');
+  await place('Settings').focus(); await tip.getByText('Settings', { exact: true }).waitFor(); await page.keyboard.press('Enter'); await place('Back to the site').waitFor(); await tip.waitFor({ state: 'detached' }); // What it was about is gone.
   await close();
 });
 

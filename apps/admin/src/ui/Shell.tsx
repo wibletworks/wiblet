@@ -54,6 +54,8 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, [turn]);
+  // What it is about can go, such as when the settings have a list of their own.
+  useEffect(() => { if (tipped && !tipped.isConnected) setTipped(null); });
   /** A pointer or the keyboard came to something. The tip itself can be pointed at too. */
   const come = (target: EventTarget, asked: boolean) => { const e = target as Element; if (!e.closest('.wb-tip')) setTipped(collapsed && asked && beside() ? e.closest<HTMLElement>('[data-tip]') : null); };
   /** What stands for a place while there is no room for its name, where the icon can’t say which one it is. */
