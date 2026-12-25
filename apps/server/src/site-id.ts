@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { Stop } from '../../../internal/bridge/private.ts';
+import { readOwn } from './own-files.ts';
+import { isWords } from './shapes.ts';
 
 // The ID and the name of a project that came from starter/blank, which has neither. docs/site-project.md
 
@@ -16,8 +18,8 @@ export const asId = (words: string): string => words.normalize('NFKD').replace(/
 export const idFor = (at: string, name?: unknown): string => [typeof name === 'string' ? name : '', basename(resolve(at))].map(asId).find(id => !PLAIN.test(id)) ?? `site-${randomBytes(3).toString('hex')}`;
 
 type Manifest = { id?: unknown; name?: unknown };
-/** A file of the project itself, and never what a link leads to. */
-const read = (file: string): { text: string; is: Manifest } | undefined => { try { if (!lstatSync(file).isFile()) return undefined; const text = readFileSync(file, 'utf8'), is: unknown = JSON.parse(text.replace(/^\ufeff/, '')); return typeof is === 'object' && is && !Array.isArray(is) ? { text, is } : undefined; } catch { return undefined; } };
+/** A file of the project itself, and never what a link leads to. One with a second name somewhere else would be changed there too. */
+const read = (dir: string, file: string): { text: string; is: Manifest } | undefined => { try { if (lstatSync(file).nlink > 1) return undefined; const text = readOwn(dir, file).toString('utf8'), is: unknown = JSON.parse(text.replace(/^\ufeff/, '')); return typeof is === 'object' && is && !Array.isArray(is) ? { text, is } : undefined; } catch { return undefined; } };
 /** Sets one key at the top of a JSON file, and leaves every other character as it is. `was` is what it has now, however that is written. */
 function put(text: string, key: string, was: unknown, value: string): string {
   if (was === value) return text;
@@ -34,12 +36,12 @@ export interface Settled { id: string; name: string }
  * `name` is what someone called it.
  */
 export function settle(at: string, { name }: { name?: string } = {}): Settled | undefined {
-  const file = join(at, 'wiblet.json'), here = read(file);
-  if (!here || here.is.id !== undefined && here.is.id !== '' || here.is.name !== undefined && typeof here.is.name !== 'string') return undefined;
+  const dir = resolve(at), file = join(dir, 'wiblet.json'), here = read(dir, file);
+  if (!here || here.is.id !== undefined && here.is.id !== '' || here.is.name !== undefined && here.is.name !== '' && !isWords(here.is.name)) return undefined;
   const said = name?.trim() || (here.is.name === undefined || here.is.name === UNNAMED ? '' : here.is.name as string), id = idFor(at, said);
   const called = said || (/^site-[0-9a-f]{6}$/.test(id) ? UNNAMED : id[0]!.toUpperCase() + id.slice(1).replaceAll('-', ' '));
   // Only what a tool calls the folder, so it can go without. Both are ready before either is written.
-  const tools = join(at, 'package.json'), its = read(tools), next = put(put(here.text, 'name', here.is.name, called), 'id', here.is.id, id), theirs = its?.is.name === 'my-site' ? put(its.text, 'name', 'my-site', id) : undefined;
+  const tools = join(dir, 'package.json'), its = read(dir, tools), next = put(put(here.text, 'name', here.is.name, called), 'id', here.is.id, id), theirs = its?.is.name === 'my-site' ? put(its.text, 'name', 'my-site', id) : undefined;
   try { writeFileSync(file, next); }
   catch (error) { throw new Stop(`The site’s ID can’t be written here (${String((error as Error).message).split(',')[0]}). Write "id": ${JSON.stringify(id)} into wiblet.json yourself.`); }
   if (theirs !== undefined) try { writeFileSync(tools, theirs); } catch { /* The site doesn’t need it. */ }

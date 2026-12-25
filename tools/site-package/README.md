@@ -38,7 +38,7 @@ A developer has to get a preview, a check and types without Wiblet’s repositor
 | A script that fetches this repository at a commit | Nothing to publish | Git, pnpm and Wiblet’s whole install for a preview, and a script of our own in each site to look after |
 | The package as a file in the project | Nothing to publish, works offline | AGPL code in everyone’s repository, and a binary file in its history |
 
-**It checks types without being asked,** other than `pnpm wiblet check`. TypeScript can read files outside a project and quote them, so Wiblet runs it only where a developer lets it. Whoever ran `npm install` in a folder has let it run what it likes already. A folder that this package isn’t installed in gets no type check from it.
+**It checks types without being asked,** other than `pnpm wiblet check`. TypeScript can read files outside a project and quote them, so Wiblet runs it only where a developer lets it. Whoever ran `npm install` in a folder has let it run what it likes already. So don’t do that with a project you don’t trust. A folder that this very copy isn’t installed in gets no type check from it, even if there is a link there that says so. That is also so where a workspace or a store keeps the package outside the project: `npx tsc -p .` finds the same.
 
 The types of React come inside the package. pnpm keeps a package’s own dependencies out of a project’s sight, and an editor wouldn’t find them there.
 

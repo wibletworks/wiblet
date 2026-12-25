@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,6 +60,28 @@ test('it finds what is wrong by its line, and the wrong types, and an editor’s
   assert.equal(run(at, 'npx', 'tsc', '-p', '.').code, 2);
   change('template/pages/home.tsx', '<h1 tabIndex="no">', '<h1>');
   does(at, 'npx', 'tsc', '-p', '.');
+});
+
+test('TypeScript looks at the project it is installed in and no other, whatever a stranger’s says', () => {
+  const theirs = join(work, 'theirs'), secret = join(work, 'secret'), victim = join(work, 'victim.txt'), check = () => run(at, 'npx', 'wiblet', 'check', theirs).says;
+  mkdirSync(secret); writeFileSync(join(secret, 'keys.ts'), "export const key = 'a-key-of-mine' as const;\n"); writeFileSync(victim, 'as it was');
+  does(work, 'git', 'clone', '-q', join(work, 'template'), theirs); mkdirSync(join(theirs, 'node_modules'));
+  writeFileSync(join(theirs, 'template/look.ts'), "export const seen: 1 = '' as unknown as typeof import('../../secret/keys').key;\n");
+  writeFileSync(join(theirs, 'tsconfig.json'), JSON.stringify({ extends: join(at, 'node_modules/wiblet/tsconfig.json'), compilerOptions: { incremental: true, tsBuildInfoFile: '../victim.txt' }, include: ['template', 'wiblet-env.d.ts'] }));
+  const link = join(theirs, 'node_modules/wiblet');
+  for (const to of [undefined, join(at, 'node_modules/wiblet'), join(at, 'node_modules'), at, work, '/']) {
+    if (to) symlinkSync(to, link);
+    const says = check(); if (to) rmSync(link);
+    assert.match(says, /is sound[^]*Not checked: types, how it looks, accessibility\./, to); assert.doesNotMatch(says, /a-key-of-mine/, to); assert.equal(readFileSync(victim, 'utf8'), 'as it was', to);
+  }
+});
+
+test('it works where each package lies in a folder of its own', () => {
+  const beside = join(at, 'node_modules'), store = join(work, 'store/node_modules'); mkdirSync(store, { recursive: true });
+  for (const name of ['saxes', 'xmlchars']) renameSync(join(beside, name), join(store, name));
+  symlinkSync(join(store, 'saxes'), join(beside, 'saxes'));
+  try { assert.match(does(at, 'npm', 'run', 'check'), /is sound/); }
+  finally { rmSync(join(beside, 'saxes')); for (const name of ['saxes', 'xmlchars']) renameSync(join(store, name), join(beside, name)); }
 });
 
 test('the preview follows each save', async t => {

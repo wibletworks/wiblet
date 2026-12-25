@@ -42,7 +42,7 @@ Reads all of the project and draws every page, for editors and for visitors, fil
 
 With Docker and no installation: `docker compose run --rm --no-deps preview wiblet check projects/name`.
 
-Ordinary `check` skips full TypeScript and says `Not checked: types`. A developer working locally may choose `pnpm wiblet check projects/name --trusted-local-types` **only for a project and configuration they trust**. This runs the installed TypeScript compiler outside the project file guard: it can follow configurations, paths, references and declaration files elsewhere on the computer and quote them in messages. It is not allowed in an installation or container. Do not use it for a supplied site, in an agent's automatic checks, or as part of an import, update or preview. See [the React guide](../react-pages.md#5-check-it).
+Ordinary `check` skips full TypeScript and says `Not checked: types`. A developer working locally may choose `pnpm wiblet check projects/name --trusted-local-types` **only for a project and configuration they trust**. This runs the installed TypeScript compiler outside the project file guard: it can follow configurations, paths, references and declaration files elsewhere on the computer and quote them in messages. It is not allowed in an installation or container. Do not use it for a supplied site, in an agent's automatic checks, or as part of an import, update or preview. See [the React guide](../react-pages.md#4-check-it).
 
 ### `wiblet build <project folder> [new folder]`
 
