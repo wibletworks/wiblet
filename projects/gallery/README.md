@@ -97,7 +97,8 @@ projects/gallery/template/site.ts:17:73: The template asks for opnes, which is n
 | `No page shows …` | People can write something there that visitors never see. The same for a menu, a detail and a design setting |
 | `Nobody can press … on … to change it` | It shows without a mark, on its own page or everywhere. People find it only in the form |
 | `… goes into … as it is` | Someone’s `<`, `"` or `'` can break the page. Make it safe first, as `text` does in the examples, and write quotes round every attribute |
-| `… has a picture from another site`, a font, a style sheet, `<video>`, a form, or `onclick` | The published site takes nothing from elsewhere and runs no scripts, so visitors would see a gap or press something that does nothing. This includes external SVG references in `<use>` and event handlers such as `onpointerdown`. An attribute like `onload-note` isn’t a handler |
+| `… has a picture from another site`, a font, a style sheet, a form, or `onclick` | The published site blocks these resources and actions, so visitors would see a gap or press something that does nothing. This includes external SVG references in `<use>` and event handlers such as `onpointerdown`. An attribute like `onload-note` isn’t a handler |
+| `… has <video>` or `… has <audio>` | These tags won’t play on the published site. For a film on YouTube or Vimeo, use a [`video` field](#what-a-template-does). For other films and for sound, link to where visitors can play them |
 | `The page for an address that isn’t there could not be drawn` | Visitors get a plain page if the template stops or its HTML doesn’t start with `<!doctype html>`. An update compares the pages visitors would get |
 
 ## What a template does
