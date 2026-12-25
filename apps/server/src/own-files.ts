@@ -78,6 +78,12 @@ async function typeOf(file: string, bytes: Buffer): Promise<string | undefined> 
   const end = extname(file).slice(1).toLowerCase(), named = Object.entries(ENDINGS).find(([, e]) => e === (end === 'jpeg' ? 'jpg' : end))?.[0], font = fontType(bytes);
   if (named?.startsWith('font/') || font) return font === named ? font : undefined;
   if (named === 'image/gif') return bytes.toString('latin1', 0, 4) === 'GIF8' ? named : undefined;
+  if (named !== 'image/svg+xml') {
+    // Direct raster imports also have a pixel limit.
+    const { inspect } = await import('./pictures.ts');
+    const seen = inspect(bytes);
+    return typeof seen === 'object' && seen.type === named ? named : undefined;
+  }
   const { projectPicture } = await import('./project-picture.ts');
   const picture = projectPicture(bytes);
   return picture?.type === named && picture?.whole ? named : undefined;
