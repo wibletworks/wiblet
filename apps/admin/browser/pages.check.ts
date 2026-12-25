@@ -197,6 +197,13 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a template is change
   await close();
 });
 
+test('a question about a page goes when another page is opened', async () => {
+  const { page, dialog, go, close } = await open('#/in/pages/visit'); await go('#/in/pages/about'); await page.getByRole('heading', { name: 'About the quarry', level: 1 }).waitFor();
+  await page.getByRole('button', { name: 'More for this page' }).click(); await page.getByRole('button', { name: 'Take off the site' }).click(); await dialog.getByRole('heading', { name: 'Take About the quarry off the site?' }).waitFor();
+  await page.goBack(); await page.getByRole('heading', { name: 'Visit', level: 1 }).waitFor(); assert.equal(await dialog.count(), 0);
+  await page.goForward(); await page.getByRole('heading', { name: 'About the quarry', level: 1 }).waitFor(); assert.equal(await dialog.count(), 0); assert.deepEqual([body('visit').page_path, body('about').page_path], ['/visit', '/about']); await close();
+});
+
 test('clearing the address asks first, and then the page is off the site and out of the menu', async () => {
   const { page, dialog, field, frame, row, go, saved, sign, close } = await open('#/in/pages/about'), address = field('Address').locator('input');
   await frame.getByRole('navigation').getByRole('link', { name: 'About' }).waitFor();
