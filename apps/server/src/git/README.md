@@ -32,11 +32,11 @@ Two programs answer the admin, each at a socket of its own in Docker. With Node 
 
 | What | Limit |
 | --- | --- |
-| One fetch | Two minutes in all, 15 seconds to connect, 20 with next to nothing coming. One at a time |
-| What it may unpack | 256 MB |
+| One fetch | Two minutes in all. Up to 30 seconds of it to read an SSH server’s keys, 15 to connect, and over HTTPS 20 with next to nothing coming. One at a time |
+| What it may unpack | 256 MB on disk, and with Node 600 MB of memory |
 | Files in a repository | 20,000 |
 | Files of a site | 2,000, with 40 MB in all. One over 5 MB is left out and named |
-| A key that is lent | Two and a half minutes |
+| A key that is lent | Two and a half minutes, also when `keys` was ended by force and couldn’t take it back |
 
 ## What an answer means
 

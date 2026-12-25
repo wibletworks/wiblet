@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
-import { connect, createServer } from 'node:net';
+import { connect, createServer, type Socket } from 'node:net';
 import { dirname } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -41,9 +41,10 @@ const write = (to: Writable, said: Message) => { for (const part of framed(said)
 
 /** Answers at a socket, `atOnce` at a time. The next one is told so instead of waiting. */
 export async function answerAt(socket: string, answer: Answer, most: number, atOnce: number) {
-  let busy = 0;
+  let busy = 0; const lines = new Set<Socket>();
   const server = createServer(line => {
-    const over = new AbortController(); line.on('error', () => line.destroy()).once('close', () => over.abort());
+    lines.add(line);
+    const over = new AbortController(); line.on('error', () => line.destroy()).once('close', () => { lines.delete(line); over.abort(); });
     const slow = setTimeout(() => line.destroy(), 10_000);
     void message(line, most).then(async asked => {
       clearTimeout(slow);
@@ -57,11 +58,11 @@ export async function answerAt(socket: string, answer: Answer, most: number, atO
   });
   mkdirSync(dirname(socket), { recursive: true, mode: 0o700 }); rmSync(socket, { force: true });
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen(socket, ok); });
-  return { stop: () => new Promise<void>(done => { server.close(() => done()); }) };
+  return { stop: () => new Promise<void>(done => { for (const line of lines) line.destroy(); server.close(() => done()); }) };
 }
 /** For Node: the one question comes in, the answer goes out, and it ends when whoever asked closes. */
 export async function answerOnce(answer: Answer, most: number): Promise<void> {
-  const over = new AbortController(), ended = new Promise<void>(ok => { process.stdin.once('end', () => { over.abort(); ok(); }).once('close', () => { over.abort(); ok(); }); });
+  const over = new AbortController(), ended = new Promise<void>(ok => { const end = () => { over.abort(); ok(); }; process.stdin.once('end', end).once('close', end); for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, end); });
   const asked = await message(process.stdin, most);
   if (asked) { process.stdin.resume(); write(process.stdout, await answer({ ...asked, over: over.signal })); await ended; }
   await new Promise(ok => process.stdout.write('', ok));

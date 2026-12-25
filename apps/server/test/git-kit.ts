@@ -32,16 +32,16 @@ export async function sshServer(dir: string, keys: () => string[]) {
   return { port, user: userInfo().username, fingerprint: fingerprint(host.file), said: () => said, letIn: let_in, stop: () => { child.kill('SIGKILL'); } };
 }
 /** The same repository over HTTPS, for `password` or for anyone. `answer` can take a request over. */
-export async function webServer(dir: string, { open = true, answer }: { open?: boolean; answer?: (path: string) => { status: number; headers?: { [name: string]: string }; body?: string } | undefined } = {}) {
+export async function webServer(dir: string, { open = true, answer, change = b => b }: { open?: boolean; /** What a hostile server makes of Git’s own answer. */ change?: (body: Buffer) => Buffer; answer?: (path: string) => { status: number; headers?: { [name: string]: string }; body?: string; endless?: string } | undefined } = {}) {
   const key = join(dir, 'web.key'), cert = join(dir, 'web.crt'); if (!existsSync(key)) execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', cert], quiet);
   const asked: string[] = [], server = web({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
     asked.push(req.url!); const own = answer?.(req.url!);
-    if (own) { res.writeHead(own.status, own.headers); return res.end(own.body); }
+    if (own) { res.writeHead(own.status, own.headers); if (own.endless) { const more = () => { while (!res.destroyed && res.write(own.endless!)); }; res.on('drain', more); return more(); } return res.end(own.body); }
     if (!open) { res.writeHead(401, { 'www-authenticate': 'Basic realm="made up"' }); return res.end(); }
     const [path = '', query = ''] = req.url!.split('?'), cgi = spawn('git', ['http-backend'], { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: process.env.PATH, GIT_PROJECT_ROOT: dir, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: path, QUERY_STRING: query, REQUEST_METHOD: req.method, CONTENT_TYPE: req.headers['content-type'] ?? '', HTTP_CONTENT_ENCODING: req.headers['content-encoding'] ?? '', GIT_PROTOCOL: String(req.headers['git-protocol'] ?? ''), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*' } });
     req.pipe(cgi.stdin); const parts: Buffer[] = []; cgi.stdout.on('data', p => parts.push(p)).on('end', () => {
       const all = Buffer.concat(parts), end = all.indexOf('\r\n\r\n'), headers = Object.fromEntries(all.toString('latin1', 0, end).split('\r\n').map(l => { const at = l.indexOf(':'); return [l.slice(0, at), l.slice(at + 1).trim()]; })), status = Number(headers.Status?.slice(0, 3) ?? 200); delete headers.Status;
-      res.writeHead(status, headers); res.end(all.subarray(end + 4));
+      res.writeHead(status, headers); delete headers['Content-Length']; res.end(change(all.subarray(end + 4)));
     });
   });
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok));

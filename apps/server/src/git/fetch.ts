@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, write
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serverOf, isAddress, urlOf, type Address } from './address.ts';
-import { ask, commitOf, listOf, type Left, type Listed } from './objects.ts';
+import { ask, commitOf, groups, listOf, type Left, type Listed } from './objects.ts';
 import { nearby, reach } from './reach.ts';
 import { keysOf, scanned, type Shown } from './servers.ts';
 import { run as answerAs, type Asked } from './wire.ts';
@@ -12,7 +12,7 @@ import type { Message } from '../room/frame.ts';
 // The one program of Wiblet that asks something of the internet. It gets an address and answers with a list of files, or with why not. It never has a key: it
 // is lent an agent that signs. It never makes a checkout, so nothing in a repository gets to run or to write. docs/architecture/22a-first-launch.md
 
-export const LIMITS = { seconds: 120, quiet: 20, connect: 15, disk: 256_000_000, entries: 20_000, files: 2_000, bytes: 40_000_000, each: 5_000_000, branches: 500, answer: 45_000_000 };
+export const LIMITS = { seconds: 120, quiet: 20, connect: 15, disk: 256_000_000, memory: 600_000_000, entries: 20_000, files: 2_000, bytes: 40_000_000, each: 5_000_000, branches: 500, answer: 45_000_000 };
 export type Problem = 'address' | 'unreachable' | 'inside' | 'moved' | 'certificate' | 'unknown-server' | 'other-server' | 'locked' | 'refused-key' | 'no-access' | 'no-branch' | 'no-folder' | 'no-site' | 'too-large' | 'too-long' | 'busy' | 'failed';
 export interface Question {
   /** `look` reads which branches there are. `take` brings the files of one of them. */
@@ -32,16 +32,28 @@ export const isFolder = (name: unknown): name is string => typeof name === 'stri
 /** What a program printed, up to `most`. The whole group ends with it: Git starts others. */
 function program(command: string, args: string[], env: NodeJS.ProcessEnv, over: AbortSignal, most: number, seconds?: number): Promise<{ code: number | null; out: Buffer; said: string }> {
   return new Promise(done => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], env, cwd: '/', detached: true }), out: Buffer[] = []; let size = 0, said = '';
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], env, cwd: '/', detached: true }), out: Buffer[] = []; let size = 0, said = ''; if (child.pid) groups.add(child.pid);
     const end = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* It has ended. */ } }, timer = seconds ? setTimeout(end, seconds * 1000) : undefined;
     if (over.aborted) end(); over.addEventListener('abort', end, { once: true });
     child.stdout.on('data', (part: Buffer) => { if ((size += part.length) > most) end(); else out.push(part); });
     child.stderr.on('data', (part: Buffer) => { if (said.length < 20_000) said += part.toString('utf8'); });
-    const over_ = (code: number | null) => { clearTimeout(timer); over.removeEventListener('abort', end); end(); done({ code: size > most ? null : code, out: Buffer.concat(out), said }); };
+    const over_ = (code: number | null) => { clearTimeout(timer); over.removeEventListener('abort', end); end(); groups.delete(child.pid!); done({ code: size > most ? null : code, out: Buffer.concat(out), said }); };
     child.once('error', () => over_(null)).once('close', over_);
   });
 }
 const sizeOf = (folder: string): number => { let sum = 0; try { for (const e of readdirSync(folder, { withFileTypes: true, recursive: true })) if (e.isFile()) try { sum += statSync(join(e.parentPath, e.name)).size; } catch { /* It was there a moment ago. */ } } catch { /* The same. */ } return sum; };
+
+/** With Docker the container has a limit. With Node this looks once a second at what every program that was started here takes, because a server can fill memory with a few kilobytes. */
+function heavier(tell: () => void): () => void {
+  if (process.env.WIBLET_PRIVATE) return () => {};
+  let busy = false;
+  const every = setInterval(() => {
+    if (busy || !groups.size) return; busy = true;
+    const child = spawn('ps', ['-A', '-o', 'pgid=,rss='], { stdio: ['ignore', 'pipe', 'ignore'] }); let said = '';
+    child.once('error', () => { clearInterval(every); }).once('close', () => { busy = false; let sum = 0; for (const line of said.split('\n')) { const [group, size] = line.trim().split(/\s+/).map(Number); if (groups.has(group!)) sum += size!; } if (sum * 1024 > LIMITS.memory) tell(); }); child.stdout.on('data', d => { said += d; });
+  }, 1000); every.unref();
+  return () => clearInterval(every);
+}
 
 /** Which of our own words fit. What a server or Git says is only looked through here and never passed on. */
 export function problemOf(said: string, keyed: boolean): Problem {
@@ -61,10 +73,10 @@ export async function fetched({ said, over }: Pick<Asked, 'said' | 'over'>, { ag
   const room = mkdtempSync(join(process.env.WIBLET_FETCH_ROOM ?? tmpdir(), 'wiblet-fetch-')), stop = new AbortController(); let why: Problem | undefined;
   const end = (problem?: Problem) => { why ??= problem; stop.abort(); }, gone = () => end();
   over.addEventListener('abort', gone, { once: true }); if (over.aborted) end();
-  const late = setTimeout(() => end('too-long'), LIMITS.seconds * 1000), watch = setInterval(() => { if (sizeOf(room) > LIMITS.disk) end('too-large'); }, 250);
+  const late = setTimeout(() => end('too-long'), LIMITS.seconds * 1000), watch = setInterval(() => { if (sizeOf(room) > LIMITS.disk) end('too-large'); }, 250), heavy = heavier(() => end('too-large'));
   try { return await answered(said as Question, room, stop.signal, { agents, allowed, ca }); }
   catch (error) { if (why) return { said: { problem: why }, bytes: [] }; if (error instanceof Stop) return { said: error.said, bytes: [] }; return { said: { problem: 'failed' }, bytes: [] }; }
-  finally { clearTimeout(late); clearInterval(watch); over.removeEventListener('abort', gone); stop.abort(); rmSync(room, { recursive: true, force: true }); }
+  finally { clearTimeout(late); clearInterval(watch); heavy(); over.removeEventListener('abort', gone); stop.abort(); rmSync(room, { recursive: true, force: true }); }
 }
 
 async function answered(q: Question, room: string, over: AbortSignal, { agents, allowed, ca }: { agents: string | undefined; allowed: Set<string>; ca: string | undefined }): Promise<Message> {
@@ -76,7 +88,7 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
   if (typeof found === 'string') throw new Stop(found);
   const { ip } = found, home = join(room, 'home'), objects = join(room, 'objects'); mkdirSync(home); mkdirSync(objects);
   // Nothing of this computer’s own settings, of whoever started this, or of the repository counts.
-  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, XDG_CONFIG_HOME: home, TMPDIR: room, LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ATTR_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '/bin/false', SSH_ASKPASS_REQUIRE: 'never', GIT_ALLOW_PROTOCOL: 'https:ssh', GIT_PROTOCOL_FROM_USER: '0', GIT_NO_LAZY_FETCH: '1' };
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, XDG_CONFIG_HOME: home, TMPDIR: room, LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ATTR_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '/bin/false', SSH_ASKPASS_REQUIRE: 'never', GIT_ALLOW_PROTOCOL: ssh ? 'ssh' : 'https', GIT_ALLOC_LIMIT: '64m', GIT_PROTOCOL_FROM_USER: '0', GIT_NO_LAZY_FETCH: '1' };
   if (ssh) {
     const known = join(room, 'known'), scan = await program('ssh-keyscan', ['-T', String(LIMITS.connect), '-p', String(port), '-t', 'ed25519,ecdsa,rsa', ip], env, over, 100_000, LIMITS.connect * 2), shown = scanned(scan.out.toString('latin1'));
     if (!shown.length) throw new Stop('unreachable');
@@ -84,6 +96,7 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
     if (!same.length) throw new Stop(right.length ? 'other-server' : 'unknown-server', { shown: shown.map(({ kind, sha256 }) => ({ kind, sha256 })) });
     // Only keys that were agreed to. SSH then refuses any other server at that address by itself.
     writeFileSync(known, same.map(s => `wiblet-server ${s.line}\n`).join(''), { mode: 0o600 });
+    if (/['"$`\\\s]/.test(room + (agents ?? ''))) throw new Stop('failed'); // SSH and the shell would read these as something else.
     const half = join(room, 'key.pub'); if (key) { writeFileSync(half, `${key.public}\n`); chmodSync(half, 0o600); }
     const options = { BatchMode: 'yes', Port: port, HostName: ip, HostKeyAlias: 'wiblet-server', CheckHostIP: 'no', StrictHostKeyChecking: 'yes', UserKnownHostsFile: known, GlobalKnownHostsFile: '/dev/null', UpdateHostKeys: 'no', VerifyHostKeyDNS: 'no',
       IdentitiesOnly: 'yes', IdentityFile: key ? half : 'none', IdentityAgent: key ? join(agents!, key.agent) : 'none', PreferredAuthentications: 'publickey', PasswordAuthentication: 'no', KbdInteractiveAuthentication: 'no', GSSAPIAuthentication: 'no', HostbasedAuthentication: 'no',
@@ -92,7 +105,9 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
     env.GIT_SSH_COMMAND = ['ssh', '-F', '/dev/null', '-T', ...Object.entries(options).flatMap(([name, value]) => ['-o', `'${name}=${String(value).replaceAll('%', '%%')}'`])].join(' '); env.GIT_SSH_VARIANT = 'ssh';
   }
   const settings: { [name: string]: string } = { 'protocol.version': '2', 'credential.helper': '', 'core.hooksPath': '/dev/null', 'core.fsmonitor': 'false', 'gc.auto': '0', 'maintenance.auto': 'false', 'fetch.recurseSubmodules': 'false', 'submodule.recurse': 'false', 'fetch.uriProtocols': '', 'transfer.bundleURI': 'false', 'fetch.fsckObjects': 'false', 'core.bigFileThreshold': '1m', 'pack.threads': '1', 'index.threads': '1',
-    'http.followRedirects': 'false', 'http.proxy': '', 'http.curloptResolve': `${host}:${port}:${ip.includes(':') ? `[${ip}]` : ip}`, 'http.lowSpeedLimit': '100', 'http.lowSpeedTime': String(LIMITS.quiet), 'http.sslVerify': 'true', ...(ca ? { 'http.sslCAInfo': ca } : {}) };
+    'http.followRedirects': 'false', 
+    // A server can tell Git to get a part from another address, and no setting turns that off. So everything goes by way of nowhere, but for the one server that was looked at.
+    'http.proxy': 'http://255.255.255.255:1', [`http.https://${host}:${port}/.proxy`]: '', 'http.curloptResolve': `${host}:${port}:${ip.includes(':') ? `[${ip}]` : ip}`, 'http.lowSpeedLimit': '100', 'http.lowSpeedTime': String(LIMITS.quiet), 'http.sslVerify': 'true', ...(ca ? { 'http.sslCAInfo': ca } : {}) };
   const git = (args: string[], most = 1_000_000) => program('git', [...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`]), ...args], env, over, most);
   /** An address without `.git` is sent on by some hosts. That one step is tried by ourselves. */
   const asked = async (args: (url: string) => string[], most?: number): Promise<{ out: Buffer; url: string }> => {
