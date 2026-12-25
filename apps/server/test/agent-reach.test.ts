@@ -310,6 +310,21 @@ test('an owner sees what each agent may do, when it last came, and what everyone
   assert.doesNotMatch(JSON.stringify(everyone), /Dark\.|Green\.|Nine hundred/, 'never what was written');
 });
 
+test('an agent that asks a lot at once leaves the people their turn', async () => {
+  const bot = await agent(ALL), base = (await draft(id.dusk)).revision, admin = await w.admin.connect();
+  try {
+    // Its saves all wait for this. Together they would hold every connection that the server has for drafts.
+    await admin.query('BEGIN'); await admin.query('SELECT FROM drafts WHERE id = (SELECT draft FROM site_drafts WHERE name = $1) FOR UPDATE', [id.dusk]);
+    const saves = Array.from({ length: 12 }, () => bot.save({ draftId: id.dusk, operationId: op(), baseRevision: base, fields: { summary: 'Many.' } })); await waiting();
+    const from = Date.now(); assert.equal((await draft(id.rain)).body.title, 'Rain, in steps'); assert.ok(Date.now() - from < 1500, `${Date.now() - from} ms`);
+    await admin.query('ROLLBACK');
+    const said = (await Promise.all(saves)).map(r => r.json.status); assert.deepEqual([said.filter(s => s === 'saved').length, said.filter(s => s === 'stale').length], [1, 11]);
+  } finally { admin.release(); }
+  // Past what it can wait for, it is told to come back, and what was waiting is still done.
+  const many = await Promise.all(Array.from({ length: 80 }, () => bot.site())); assert.deepEqual([...new Set(many.map(r => r.status))].sort(), [200, 503]); assert.equal((await bot.site()).status, 200);
+  await bot.end();
+});
+
 test('starting again, as an update does, changes nothing of it', async () => {
   const bot = await agent(ALL), before_ = await bot.site(); await w.stop(); w = await run(installation, entry); owner = await w.signIn(jo);
   assert.deepEqual((await bot.site()).json, before_.json); await bot.end();

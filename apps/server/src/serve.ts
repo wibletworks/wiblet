@@ -88,6 +88,7 @@ export async function serve(settings: ServerSettings) {
     });
   });
 
+  const inTurn = turns();
   type Send = (status: number, type: string, body: string | Uint8Array, headers?: Record<string, string>) => void;
   type Reply = (value: unknown, status?: number, headers?: object) => void;
   async function answer(req: IncomingMessage, send: Send, reply: Reply): Promise<void> {
@@ -105,7 +106,7 @@ export async function serve(settings: ServerSettings) {
       jsonOnly(req);
       let sent: unknown;
       try { sent = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; } // Nothing usable, which is refused and recorded.
-      const said = await agentDrafts(pool, proof.agent, site)[asks](sent);
+      const said = await inTurn<unknown>(() => agentDrafts(pool, proof.agent, site)[asks](sent));
       if (!proof.live) throw new Refused(401, 'invalid-proof');
       return reply(said);
     }
@@ -359,6 +360,20 @@ function beforeIn(req: IncomingMessage): string | null {
   const before = new URLSearchParams(req.url!.split('?', 2)[1]).get('before');
   if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
   return before;
+}
+/**
+ * What programs ask waits here, two at a time in all, so that people keep the rest of the database's few connections. A program can
+ * ask many things at once, and a search of a large site takes a second or more. Past 50 waiting it is told to come back.
+ */
+function turns() {
+  const waiting: (() => void)[] = [];
+  let free = 2;
+  return async <T>(run: () => Promise<T>): Promise<T> => {
+    if (free > 0) free--;
+    else if (waiting.length >= 50) throw new Refused(503, 'busy');
+    else await new Promise<void>(go => waiting.push(go));
+    try { return await run(); } finally { const next = waiting.shift(); if (next) next(); else free++; }
+  };
 }
 /** The same for what was done, which goes by a mark. */
 function beforeMark(asked: URLSearchParams): string | null {
