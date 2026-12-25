@@ -25,6 +25,7 @@ test('its key is B with the one modifier of that computer, on any keyboard', () 
   assert.equal(isKey({ ...ctrl, key: 'B' }, false), true, 'with Caps Lock');
   assert.equal(isKey({ ...ctrl, key: 'b', code: 'KeyN' }, false), true, 'where B has another place'); assert.equal(isKey({ ...ctrl, key: 'x' }, false), false, 'and what has its place there');
   assert.equal(isKey({ ...ctrl, key: 'и' }, false), true, 'in another alphabet');
+  const { key: _, ...none } = ctrl; assert.equal(isKey(none, false), false, 'a browser that fills in a form sends one without a key');
 });
 
 test('names that begin alike get a second letter that tells them apart', () => {
