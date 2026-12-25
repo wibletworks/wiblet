@@ -95,7 +95,7 @@ test('it is as this person left it from the first thing drawn, and nobody elseâ€
 test('signing out and the source are one press further', async () => {
   const { page, turn, close } = await open(), more = page.getByRole('button', { name: 'Sign out and source code', exact: true }), leave = page.getByRole('button', { name: 'Sign out', exact: true });
   assert.equal(await more.count(), 0); await turn('Collapse').click(); assert.equal(await leave.count(), 0);
-  await page.keyboard.press('Shift+Tab'); await page.locator('.wb-tip').getByText('Sign out and source code').waitFor(); await page.keyboard.press('Enter'); await leave.waitFor(); assert.equal(await page.locator('.wb-tip').count(), 0, 'its tip makes way');
+  await page.keyboard.press('Shift+Tab'); await page.locator('.wb-tip').getByText('Sign out and source code').waitFor(); await page.keyboard.press('Enter'); await leave.waitFor(); await page.locator('.wb-tip').waitFor({ state: 'detached' }); // It makes way.
   await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0, 'one press closes it'); await page.keyboard.press('Enter'); await leave.waitFor(); await page.getByText('jo@example.test').last().waitFor(); assert.equal(await page.getByRole('link', { name: 'Source code', exact: true }).count(), 1); await shot(page, 'sidebar-out');
   const box = await page.locator('.wb-account').boundingBox(); assert.ok(box.x >= 52 && box.y >= 0 && box.y + box.height <= 800);
   await page.keyboard.press('Tab'); assert.equal(await page.evaluate("document.activeElement.textContent"), 'Sign out', 'next for the keyboard');
