@@ -24,7 +24,9 @@ For developers. You own the pages. Editors fill in the fields you allow.
 
 ## Connect an agent
 
-For people who connect an outside program, such as an AI agent, and for the agent itself. It can read, change and add drafts, as far as an owner lets it: on the whole site or on some of it. It can’t publish.
+**A coding agent that builds a site starts [here](agents.md)** instead: what Wiblet is, where each guide is, and what to leave alone.
+
+This part is for people who connect an outside program, such as an AI agent, to a site’s drafts, and for the agent itself. It can read, change and add drafts, as far as an owner lets it: on the whole site or on some of it. It can’t publish.
 
 1. An owner [makes its token](user-guide.md#let-an-agent-work-on-your-site) on the **Agents** screen.
 2. [Connect it with MCP](../apps/server/src/mcp/README.md#connect-it).

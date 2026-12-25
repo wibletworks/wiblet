@@ -1,5 +1,7 @@
 # Repository instructions
 
+**Building or changing a site, such as a folder in `projects/`, or running Wiblet for someone? Read [docs/agents.md](docs/agents.md) instead.** What follows here, and in CONTRIBUTING.md, is only for changing Wiblet itself.
+
 Read README.md, docs/specification.md and docs/roadmap.md. Read [CONTRIBUTING.md](CONTRIBUTING.md) before the first edit. Start with `git status` and inspect any nested instructions. Preserve other writers’ changes.
 
 - G1 is authorised: G1A editing and recovery, and G1B reviewed publication and recovery to an isolated local test site with synthetic data. G0 evidence is still outstanding. G2, separate stages, and G3, the Bridge with plugins and forms, are authorised too, on one computer with synthetic data. See docs/roadmap.md for limits. No real deployment or external integrations. The code is [AGPL-3.0-only](docs/architecture/33-licensing.md); only the owner changes the licence, adds a permission to it or accepts its open points.
@@ -8,9 +10,9 @@ Read README.md, docs/specification.md and docs/roadmap.md. Read [CONTRIBUTING.md
 - A requirement is not an implemented feature. Write down unknowns and test failures. Use only synthetic data in examples.
 - Don’t copy private brand sources or customer plans here. Get explicit approval before publication or release.
 
-## Current handover
+## Where the work stands
 
-Read [Resume G1A](docs/g1a-handoff.md) before taking work. G1 scope is not a standing instruction to start agents or resume automation. Confirm the assignment and current branch first.
+The [delivery plan](docs/roadmap.md) has what each gate needs, and links what has been shown. Open pull requests have what others are changing now. An authorised gate is not a standing instruction to start agents or resume automation. Confirm the assignment and current branch first. [How to run the checks](docs/g1a-handoff.md#run-the-checks).
 
 ## Mandatory for every driver
 

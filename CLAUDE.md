@@ -1,5 +1,7 @@
 # Wiblet contributor instructions
 
+**Working on a site in `projects/`, or running Wiblet? These aren’t for you. Read [docs/agents.md](docs/agents.md) and follow that.**
+
 @AGENTS.md
 
 @CONTRIBUTING.md
