@@ -1,0 +1,13 @@
+{
+  "id": "resend",
+  "publisher": "wiblet-works",
+  "version": "0.1.0",
+  "name": "Resend",
+  "status": "offline",
+  "provides": "email.transactional",
+  "major": 1,
+  "purposes": ["submission.notice"],
+  "secrets": { "mail.key": { "scope": "stage", "permission": "sending_access", "domain": "sender" } },
+  "request": { "method": "POST", "url": "https://api.resend.com/emails", "redirect": "error", "bearer": "mail.key" },
+  "guides": ["docs/plugins/resend.md", "docs/plugins/resend-api.md"]
+}
