@@ -73,4 +73,6 @@ pnpm test:journey                           # the real Workbench, server and Pos
 docker compose build && pnpm test:container # the Docker path
 ```
 
+CI gives each test suite 40 minutes because the serial admin and server checks can still be making progress after 25 minutes. The separate Docker jobs keep their 25-minute limit.
+
 Run one database or browser suite at a time in each checkout. The journeys together need about ten minutes: don’t put a shorter limit around them. Some checks measure time and can fail on a loaded computer. Read the failure before you repeat one. Don’t delete a volume or make new logins to hide one.
