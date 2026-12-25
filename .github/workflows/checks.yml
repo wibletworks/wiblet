@@ -13,13 +13,13 @@ jobs:
   suites:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: ${{ matrix.minutes || 40 }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: Types and storage, run: 'pnpm typecheck && pnpm test', database: true }
-          - { name: Admin and server, run: 'pnpm --filter @wiblet-internal/admin test && pnpm test:server', database: true }
+          - { name: Admin and server, run: 'pnpm --filter @wiblet-internal/admin test && pnpm test:server', database: true, minutes: 60 }
           - { name: A site project on its own, run: pnpm test:site-project, database: true }
           - { name: Admin in Chromium, run: 'pnpm --filter @wiblet-internal/admin test:browser', browser: true }
           - { name: Journeys on the real server, run: 'pnpm test:journey', database: true, browser: true }

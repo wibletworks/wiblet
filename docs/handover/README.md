@@ -104,6 +104,7 @@ Raise these when they matter.
 - Never tried: Safari, Firefox, a real phone, a screen reader, a real WordPress export, a real AI model through MCP.
 - Tested on Linux. The owner runs it on a Mac with OrbStack, and each update there has shown something Linux didn’t.
 - `pnpm typecheck` doesn’t cover `apps/admin`, because React’s types aren’t installed.
+- The admin and server checks take 26 to 37 minutes on GitHub, because they run one after another. They should become two jobs side by side.
 - The admin has no Help link, because the docs aren’t on the web.
 - On a phone, the edit bubble in the full screen preview can cover the last lines of a page.
 
