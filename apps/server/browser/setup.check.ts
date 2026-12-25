@@ -87,6 +87,9 @@ test('an empty installation is claimed with a code from this computer, and is st
 
 test('a broken import changes nothing, and a sound one brings the site to the open page', async () => {
   await page.getByText('pnpm wiblet import projects/gallery', { exact: true }).waitFor();
+  const warning = await page.getByRole('region', { name: 'Bring in a site' }).innerText();
+  assert.match(warning, /Only import a project you trust.*separate process.*separate frame/s);
+  assert.doesNotMatch(warning, /runs in this admin/);
   const broken = join(dir, 'broken');
   cpSync(join(root, 'projects/gallery'), broken, { recursive: true });
   const file = join(broken, 'template/site.ts');

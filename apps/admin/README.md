@@ -238,6 +238,8 @@ An installation draws every page from [`GET /api/site`](#what-the-server-provide
 
 ### Where the site’s code runs
 
+**Only import a project you trust.** General explains where the code runs. The server uses a separate process and the browser runs the code in a worker created by a sandboxed frame. These limits do not make arbitrary projects safe.
+
 **Never in the admin’s own page.** That page has the session of whoever is signed in, and whatever runs there could approve, publish or read a secret while it is typed. So it gets the site’s code as text, hands it over a wall and has pages back.
 
 ```text
