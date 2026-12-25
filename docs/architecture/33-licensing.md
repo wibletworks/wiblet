@@ -13,7 +13,7 @@ Every package in the repository names it in its `package.json`. A new one has to
 5. **Outside contributions.** How a contributor agrees to a permission that is added later has to be settled before the first one is merged.
 6. **Who counts as a user.** The admin offers its source since 25/12/2026. Whether anyone beyond the admin has to be offered it too is [for the legal review](#the-source-link).
 
-7. **The brand in the source.** Since 26/12/2026 the admin shows The Wiblet Works’ marks, icons and drawings. They are in [one folder](../../apps/admin/src/brand/NOTICE.md) with a notice of their own, and nobody is given the right to reuse them. Whoever passes on a changed Wiblet has to know what to do with that folder. Its notice says so in plain words, and those words are for the legal review. So is the Docker image, which holds the folder with its notice. So are two cases that the notice doesn’t settle: running Wiblet unchanged, and passing on an unchanged copy or its full source with the brand in it.
+7. **The brand in the source.** Since 26/12/2026 the admin holds The Wiblet Works’ marks, icons and drawings. They are in [one folder](../../apps/admin/src/brand/NOTICE.md) with a notice of their own, and nobody is given the right to reuse them. Whoever passes on a changed Wiblet has to know what to do with that folder. Its notice says so in plain words, and those words are for the legal review. So is the Docker image, which holds the folder with its notice. So are two cases that the notice doesn’t settle: running Wiblet unchanged, and passing on an unchanged copy or its full source with the brand in it.
 
 ## Confirmed direction · 23/12/2026
 
