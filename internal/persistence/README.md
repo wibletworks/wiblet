@@ -465,6 +465,32 @@ SELECT correct_picture('north', 'jo', '0b1f6a52-…', 0, '{"label": "Port", "cre
 
 `apps/server/test/picture-storage.test.ts` checks this, with setup on a database that lacks all of it. `apps/server/test/release-pictures.test.ts` checks what a copy and a release keep.
 
+### Documents
+
+[`documents.sql`](documents.sql) runs after `pictures.sql`. A document is a row in `link_targets` of kind `_file`, a name that no collection can have, so every rule above holds for it. Its bytes aren’t here: `documents` has their SHA-256, and [a folder](../files/README.md) has a file of that name.
+
+```sql
+SELECT add_document('north', 'jo', 'op-1', 'Price list', 'pdf', 412000, '9f2c…', 2000000000);  -- 'new 5b0e…'
+SELECT remove_document('north', 'jo', '5b0e…');  -- {"status": "removed"}
+```
+
+| Call | Gives |
+| --- | --- |
+| `may_add_document(site, person)` | Whether to begin with an upload at all. The same people as for pictures |
+| `add_document(site, person, operation, name, type, bytes, sha256, most)` | `new` or `again` and the ID, `mismatch`, `denied`, or `full` if all of them would then take more than `most` bytes. The same bytes count once |
+| `list_documents(site, person)` | `{mayAdd, documents}`. Each has its `uses`, and `mayRemove`. Only with that, `used` says whether any draft has it, also one they can’t see |
+| `find_document(site, id, person)` | `{label, type, bytes, sha256}`, or null |
+| `name_document(site, person, id, base, name)` | As `correct_picture` |
+| `remove_document(site, person, id)` | `removed`, `denied`, or `used` with the places they may know of, and `more` for others |
+| `kept_files(hashes)` | Which of these files something still needs: a document that wasn’t removed, one removed less than a day ago, or a release |
+
+- **A removal is a row in `document_ends`,** because nothing in `link_targets` is ever deleted. From then on nobody may link to it, open it or see it.
+- **Removing and putting it in a draft take turns** on the grants of the people who can use it. Either the draft has it and it stays, or it is gone and that save is refused.
+- **An owner can remove any, and others what they added.** An agent can’t, and can’t add one either.
+- **The caller looks at the file.** [`src/documents.ts`](../../apps/server/src/documents.ts) says what it is.
+
+`apps/server/test/document-storage.test.ts` checks this, with setup on a database that lacks all of it.
+
 ## Storage contract
 
 At READ COMMITTED, lock one existing draft before looking up an attempt. A complete JSON object is the next draft value, not a patch. Each successful edit is also its receipt. Retry with the same draft, authenticated actor, operation ID, base revision and JSON value. Return the original revision even after later edits. Reject changed intent (`mismatch`), out-of-date new writes (`stale`), absent drafts (`missing`) and invalid input (`invalid`). Re-read and reconcile stale work rather than retrying over a newer value. Only acknowledge after transaction commit. In a `REPEATABLE READ` or `SERIALIZABLE` transaction, `save_edit` raises an error and saves nothing, because it could not see an edit committed while it waited. Correct the caller's transaction, then repeat the save.

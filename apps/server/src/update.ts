@@ -207,8 +207,8 @@ async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; li
   return { problems, lines };
 }
 
-/** Whether the target `t` is a picture that someone added in the admin. */
-const ADDED = "(t.kind = 'asset' AND EXISTS (SELECT FROM pictures x WHERE x.site = t.site AND x.id = t.id))";
+/** Whether the target `t` is a picture or a document that someone added in the admin. */
+const ADDED = "(t.kind = '_file' OR t.kind = 'asset' AND EXISTS (SELECT FROM pictures x WHERE x.site = t.site AND x.id = t.id))";
 /** Every other target: from the project, or from content. */
 const BROUGHT = `SELECT FROM link_targets t WHERE t.site = $1 AND NOT ${ADDED}`;
 async function read(client: PoolClient): Promise<Now | undefined> {

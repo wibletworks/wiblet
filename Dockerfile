@@ -27,6 +27,7 @@ COPY --from=packages /app ./
 COPY internal/persistence internal/persistence
 COPY internal/publishing internal/publishing
 COPY internal/bridge internal/bridge
+COPY internal/files internal/files
 COPY apps/admin/src apps/admin/src
 COPY apps/admin/connected apps/admin/connected
 COPY apps/server/src apps/server/src
@@ -36,7 +37,7 @@ COPY apps/site/package.json apps/site/
 COPY apps/site/src apps/site/src
 COPY --chmod=755 apps/server/docker/wiblet.sh /usr/local/bin/wiblet
 # New volumes take their owner from these.
-RUN cd /var/lib && install -d -o node -g node -m 700 wiblet wiblet-bridge/keeper wiblet-bridge/database wiblet-bridge/live/dev wiblet-bridge/live/test wiblet-bridge/live/production wiblet-links/dev wiblet-links/test wiblet-links/production wiblet-draw \
+RUN cd /var/lib && install -d -o node -g node -m 700 wiblet wiblet-media wiblet-bridge/keeper wiblet-bridge/database wiblet-bridge/live/dev wiblet-bridge/live/test wiblet-bridge/live/production wiblet-links/dev wiblet-links/test wiblet-links/production wiblet-draw \
   && install -d -o node -g node -m 755 /database /var/lib/wiblet-published /var/lib/wiblet-stages /var/lib/wiblet-stages/dev /var/lib/wiblet-stages/production
 USER node
 CMD ["wiblet", "start"]

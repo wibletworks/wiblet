@@ -14,6 +14,7 @@ import { keepBridges, type Bridges } from './bridge.ts';
 import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
+import { askDocuments, documentsOf, keepDocuments, LIBRARY, LIMITS, USUAL, type Documents } from './document-library.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
@@ -47,6 +48,10 @@ export interface ServerSettings {
   publishing?: Publishing | Publishing[] | ((pool: Pool) => Promise<Publishing | Publishing[] | undefined>) | undefined;
   /** Where what `apps/intake` takes waits to be fetched. Nothing happens until that program has made the folder. */
   intake?: Intake;
+  /** Where documents are kept. Left out, none can be added. */
+  documents?: Documents;
+  /** How many milliseconds a request may take to arrive, for a test. */
+  patience?: number;
   /** The live side of each stage. One that doesn’t run is left alone. */
   bridges?: Bridges;
 }
@@ -86,7 +91,11 @@ export async function serve(settings: ServerSettings) {
       }).end(body);
     };
     const reply = (value: unknown, status = 200, headers = {}) => send(status, 'application/json', JSON.stringify(value), headers);
-    answer(req, send, reply).catch(error => {
+    // How long a request may take to arrive, or a few that never end would hold everyone up. The answer to one can take longer.
+    let late: NodeJS.Timeout | undefined;
+    const allow = (time = settings.patience ?? USUAL) => { clearTimeout(late); late = setTimeout(() => { if (req.complete) return; if (!res.headersSent) res.writeHead(408, { connection: 'close' }).end(); req.destroy(); }, time).unref(); };
+    allow(); for (const over of ['end', 'close']) req.once(over, () => { clearTimeout(late); });
+    answer(req, res, send, reply, allow).catch(error => {
       if (res.headersSent) return void res.destroy();
       if (error instanceof SignedOut) return reply({ error: 'signed-out' }, 401);
       if (error instanceof Refused) return reply({ error: error.message }, error.status);
@@ -100,7 +109,7 @@ export async function serve(settings: ServerSettings) {
   const inTurn = turns();
   type Send = (status: number, type: string, body: string | Uint8Array, headers?: Record<string, string>) => void;
   type Reply = (value: unknown, status?: number, headers?: object) => void;
-  async function answer(req: IncomingMessage, send: Send, reply: Reply): Promise<void> {
+  async function answer(req: IncomingMessage, res: ServerResponse, send: Send, reply: Reply, allow: (time?: number) => void): Promise<void> {
     // A page on another site, or a name that resolves here, must not be able to use this session.
     if (`http://${req.headers.host}` !== origin) throw new Refused(403, 'wrong-host');
     const from = req.headers['sec-fetch-site'];
@@ -300,6 +309,12 @@ export async function serve(settings: ServerSettings) {
       if (!said) throw new Refused(404, 'not-found');
       return reply(said.answer, said.status);
     }
+    if (path === LIBRARY || path.startsWith(`${LIBRARY}/`)) {
+      const { documents } = await signedIn(req);
+      const said = await askDocuments(documents, { req, res, path, allow, query: new URL(req.url!, origin).searchParams, json: async () => { jsonOnly(req); return parse(await body(req)); } });
+      if (!said) throw new Refused(404, 'not-found');
+      return said === 'sent' ? undefined : reply(said.answer, said.status);
+    }
     const used = req.method === 'GET' && /^\/api\/entries\/([\w-]{1,100})\/uses$/.exec(path);
     if (used) { const uses = await (await signedIn(req)).uses(used[1]!); return reply(uses ? { status: 'ok', uses } : { status: 'denied' }); }
     const did = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/activity$/.exec(path);
@@ -339,22 +354,22 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), lastChanges: lastChangesOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site), whole: (have: string | null) => readSite(host, session.actor, site, have),
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), lastChanges: lastChangesOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), documents: documentsOf(host, session.actor, site, settings.documents ?? { store: null, limits: LIMITS }), ...entriesOf(host, session.actor, site), whole: (have: string | null) => readSite(host, session.actor, site, have),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = await publishing(); return p && releases(host, session, site, p); } };
   }
 
-  server.requestTimeout = 15_000;
+  server.headersTimeout = USUAL; server.requestTimeout = 0; // `allow` ends one that takes too long.
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen(settings.port, settings.listen ?? '127.0.0.1', ok); });
   origin = `http://127.0.0.1:${settings.publicPort ?? (server.address() as { port: number }).port}`;
   identity = betterAuthIdentity(accounts, origin, settings.secret);
   // Puts right a stage’s folder that doesn’t say what the record does, before anyone asks. It tells of trouble itself, and whoever publishes meets it again.
   if (typeof settings.publishing === 'function') void settings.publishing(pool).catch(() => {});
-  const intake = settings.intake && keepIntake(pool, siteNow, settings.intake), bridges = settings.bridges && keepBridges(pool, settings.bridges);
+  const intake = settings.intake && keepIntake(pool, siteNow, settings.intake), bridges = settings.bridges && keepBridges(pool, settings.bridges), kept = settings.documents?.store && keepDocuments(pool, settings.documents);
   return {
     origin, workbench: Boolean(workbench),
     async stop() {
-      const fetched = Promise.all([intake?.stop(), bridges?.stop()]);
+      const fetched = Promise.all([intake?.stop(), bridges?.stop(), kept?.stop()]);
       server.closeIdleConnections();
       await new Promise(done => { server.close(done); setTimeout(() => server.closeAllConnections(), 6000).unref(); });
       await fetched;

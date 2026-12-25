@@ -72,8 +72,9 @@ services:
     ports: ["127.0.0.1:${PORT:-4320}:4320"]
     environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DRAW: /var/lib/wiblet-draw/draw.sock, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}",
       WIBLET_LINKS: /var/lib/wiblet-links, WIBLET_STAGES: /var/lib/wiblet-stages, WIBLET_DEV_REACH: "http://site-dev:4322", WIBLET_PRODUCTION_REACH: "http://site-production:4322", DEV_PORT: "${DEV_PORT:-4323}", PRODUCTION_PORT: "${PRODUCTION_PORT:-4324}",
-      WIBLET_SOURCE: "${WIBLET_SOURCE:-}" }
-    volumes: ["private:/var/lib/wiblet", "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production",
+      WIBLET_SOURCE: "${WIBLET_SOURCE:-}",
+      WIBLET_MEDIA: /var/lib/wiblet-media, DOCUMENT_MB: "${DOCUMENT_MB:-}", DOCUMENTS_MB: "${DOCUMENTS_MB:-}" }
+    volumes: ["media:/var/lib/wiblet-media", "private:/var/lib/wiblet", "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production",
       "link-dev:/var/lib/wiblet-links/dev:ro", "link-test:/var/lib/wiblet-links/test:ro", "link-production:/var/lib/wiblet-links/production:ro", "draw:/var/lib/wiblet-draw:ro", "./projects:/app/projects:ro"]
     healthcheck:
       test: ["CMD", "node", "apps/server/docker/healthy.mjs"]
@@ -169,6 +170,7 @@ networks:
 volumes:
   private:
   database:
+  media: # Documents that people add. Only the admin has it: what is published is copied from there.
   published:
   published-dev:
   published-production:

@@ -10,6 +10,7 @@ import { adminPool, draftsPool, forServing, identityPool } from './database.ts';
 import { addPerson } from './identity.ts';
 import { importSite } from './import.ts';
 import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
+import { checkMedia, limitsFrom, openMedia } from './media.ts';
 import { prepare, prepareBridge } from './prepare.ts';
 import { preview } from './preview.ts';
 import { editable } from './parts.ts';
@@ -48,6 +49,8 @@ const checkout = () => fileURLToPath(new URL(`../../../.wiblet-local/${process.e
 /** In the container what is published has a volume of its own, so the test site never holds the private files. */
 const folders = (dir: string): Folders => ({ delivery: CONTAINED ? process.env.WIBLET_PUBLISHED ?? join(dir, 'delivery') : join(dir, 'delivery'), builds: join(dir, 'designs'),
   ...(process.env.WIBLET_STAGES ? { apart: Object.fromEntries((['dev', 'production'] as const).map(id => [id, join(process.env.WIBLET_STAGES!, id)])) } : {}) });
+/** Where documents are, with a volume of its own in the container. */
+const mediaIn = (dir: string) => CONTAINED ? process.env.WIBLET_MEDIA ?? join(dir, 'media') : join(dir, 'media');
 /** In a container each stage is another one, which this finds by name. */
 const reach: Reach = { test: process.env.WIBLET_SITE_REACH, dev: process.env.WIBLET_DEV_REACH, production: process.env.WIBLET_PRODUCTION_REACH };
 
@@ -116,8 +119,10 @@ const frontAt = (address: string): string => {
 /** Each takes the words after its name, exactly as many as `needs` allows. */
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
-    const source = sourceHere(), { dir, state, stopDatabase } = await ready();
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`), intake: { folder: join(dir, 'intake') }, ...bridged(dir) });
+    const source = sourceHere(), limits = limitsFrom(process.env.DOCUMENT_MB, process.env.DOCUMENTS_MB), { dir, state, stopDatabase } = await ready(), admin = adminPool(state.database);
+    const documents = await openMedia(mediaIn(dir), state.id, admin, limits).finally(() => admin.end());
+    if (documents.trouble) console.error(`${documents.trouble} None can be added or opened until then. Everything else goes on. ${TOOL} documents says more.`);
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`), intake: { folder: join(dir, 'intake') }, documents, ...bridged(dir) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -232,6 +237,19 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     if (which !== 'copies') liveBeside(checkout(), which === 'all' ? Object.keys(STAGES) : [which]);
     if (which === 'all' || which === 'copies') console.log(`Whole copies, opened from Wiblet: ${(await serveCopies(Object.fromEntries(Object.keys(STAGES).map(id => [id, at(id)])), COPIES_PORT)).origin}/`);
     console.log('It keeps serving when Wiblet stops. Stop it with Ctrl+C.');
+  } },
+  documents: { needs: [0, 1], how: 'documents [go-on]', async run(what) {
+    if (what !== undefined && what !== 'go-on') throw new Stop('Say nothing, to check every document, or go-on, to do without a folder that is lost. Nothing was changed.');
+    const { dir, state } = await ready(), pool = adminPool(state.database);
+    try {
+      const { store, trouble } = await openMedia(mediaIn(dir), state.id, pool, undefined, what === 'go-on');
+      if (!store) throw new Stop(`${trouble}\n${what ? 'Nothing was changed.' : `It is ${mediaIn(dir)}. docs/setup.md says how to put it back, under “Documents”. If it is lost for good, run ${TOOL} documents go-on, and add each document again.`}`);
+      const { count, bytes, missing, damaged } = await checkMedia(store, pool);
+      console.log([`${count ? `${counted(count, 'document')}, ${bytes < 1e6 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1e6).toFixed(1)} MB`} in all.` : 'There are no documents yet.'}${count && !missing.length && !damaged.length ? ' Each was read and is whole.' : ''}`,
+        ...(missing.length ? [`Missing: ${missing.join('; ')}`] : []), ...(damaged.length ? [`Damaged: ${damaged.join('; ')}`] : []), ...(missing.length || damaged.length ? ['Put them back from a copy, or add the same files again: that mends them.'] : []),
+        ...(what ? [`Restart Wiblet to use this folder.`] : [])].join('\n'));
+      if (missing.length || damaged.length) process.exitCode = 1;
+    } finally { await pool.end(); }
   } },
   'end-sessions': { needs: [1, 1], how: 'end-sessions <email>', async run(email) {
     const { state } = await ready(), { name, ended } = await endSessions(state.database, email!);

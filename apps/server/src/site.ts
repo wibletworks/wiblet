@@ -18,7 +18,7 @@ export const readSite = (host: Host, actor: string, site: string, have: string |
     SELECT md5(concat_ws('|', (SELECT string_agg(name || ' ' || field, ',' ORDER BY name, field) FROM may),
       (SELECT string_agg(DISTINCT s.name, ',' ORDER BY s.name) FROM draft_grants s WHERE s.site = $1 AND s.actor = $2 AND s.action = 'save' AND (s.expires_at IS NULL OR s.expires_at > clock_timestamp())),
       (SELECT string_agg(m.name || ' ' || coalesce((SELECT max(e.revision) FROM edits e WHERE e.draft = m.draft), 0), ',' ORDER BY m.name) FROM site_drafts m WHERE m.site = $1 AND m.name IN (SELECT name FROM may)),
-      (SELECT string_agg(concat_ws(' ', l.kind, l.id, CASE WHEN l.kind = 'asset' THEN (SELECT max(w.revision) FROM picture_words w WHERE w.site = l.site AND w.id = l.id) END), ',' ORDER BY l.kind, l.id) FROM link_grants l WHERE l.site = $1 AND l.actor = $2 AND (l.expires_at IS NULL OR l.expires_at > clock_timestamp())),
+      (SELECT string_agg(concat_ws(' ', l.kind, l.id, CASE WHEN l.kind = 'asset' THEN (SELECT max(w.revision) FROM picture_words w WHERE w.site = l.site AND w.id = l.id) WHEN l.kind = '_file' THEN (SELECT max(w.revision) FROM document_names w WHERE w.site = l.site AND w.id = l.id) END), ',' ORDER BY l.kind, l.id) FROM link_grants l WHERE l.site = $1 AND l.actor = $2 AND (l.expires_at IS NULL OR l.expires_at > clock_timestamp())),
       (SELECT string_agg(c.id || ' ' || n.revision, ',' ORDER BY c.id) FROM collections c CROSS JOIN LATERAL newest(c.site, c.id) n WHERE c.site = $1)))`, [site, actor]))!;
   if (mark === have) return { mark };
   return { mark, ...JSON.parse((await value(`WITH gone AS MATERIALIZED (
