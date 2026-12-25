@@ -1,10 +1,10 @@
 import SCHEMA from 'wiblet:collection';
 import type { Body, DrawnEntry } from './contract.ts';
-import { DrawnField, EntryField, labelOf, type Field, type Kind, type Picture } from './fields.ts';
+import { DrawnField, EntryField, labelOf, type DocumentLink, type Film, type Field, type Kind, type Picture } from './fields.ts';
 import { current, here, stop, type Named } from './now.ts';
 import type { EntryFields } from './wiblet.ts';
 
-const TYPES = { text: 'text', longText: 'long-text', date: 'date', picture: 'image', choice: 'choice' } as const;
+const TYPES = { text: 'text', longText: 'long-text', date: 'date', picture: 'image', document: 'document', video: 'video', choice: 'choice' } as const;
 /** The IDs of the fields with this type. Any word will do for the types until a project has its own list. */
 type Of<T extends string> = [keyof EntryFields] extends [never] ? string : { [id in keyof EntryFields]: EntryFields[id] extends T ? id : never }[keyof EntryFields];
 const distance = (a: string, b: string): number => {
@@ -30,6 +30,8 @@ export class Entry {
   longText(id: Of<'long-text'>): Field { return this.#field('longText', id, this.longText); }
   date(id: Of<'date'>): Field { return this.#field('date', id, this.date); }
   picture(id: Of<'image'>): Field<Picture> { return this.#field('picture', id, this.picture); }
+  document(id: Of<'document'>): Field<DocumentLink> { return this.#field('document', id, this.document); }
+  video(id: Of<'video'>): Field<Film> { return this.#field('video', id, this.video); }
   choice(id: Of<'choice'>): Field { return this.#field('choice', id, this.choice); }
   #field<V>(as: keyof typeof TYPES, id: string, made: Function): Field<V> {
     const f = FIELDS.find(f => f.id === id), now = current();
@@ -74,7 +76,7 @@ export class CollectionEntry {
     this.id = its.id; this.#its = its; this.#home = home;
     // What people write as entry.client in place of entry.text('client') gives nothing, and the check says so.
     return new Proxy(this, { get: (own, key) => {
-      if (typeof key === 'string' && !(key in own) && /^[a-z][\w-]*$/.test(key) && !/^(?:then|key|ref|props|type|toJSON)$/.test(key) && !asked.has(key)) { const at = new Error('here'); asked.set(key, { says: `entry.${key} gives nothing.`, fix: `write entry.text('${key}'), or longText, date, picture or choice, as it is in the admin.`, get stack() { return at.stack; } }); }
+      if (typeof key === 'string' && !(key in own) && /^[a-z][\w-]*$/.test(key) && !/^(?:then|key|ref|props|type|toJSON)$/.test(key) && !asked.has(key)) { const at = new Error('here'); asked.set(key, { says: `entry.${key} gives nothing.`, fix: `write entry.text('${key}'), or longText, date, picture, document, video or choice, as it is in the admin.`, get stack() { return at.stack; } }); }
       const is = Reflect.get(own, key, own) as unknown; return typeof is === 'function' ? is.bind(own) : is;
     } });
   }
@@ -86,6 +88,8 @@ export class CollectionEntry {
   longText(id: string, more?: MoreDrawn): Field { return this.#field({ type: 'long-text' }, id, more, this.longText); }
   date(id: string, more?: MoreDrawn): Field { return this.#field({ type: 'date' }, id, more, this.date); }
   picture(id: string, more?: { label?: string }): Field<Picture> { return this.#field({ type: 'image' }, id, more, this.picture); }
+  document(id: string, more?: { label?: string }): Field<DocumentLink> { return this.#field({ type: 'document' }, id, more, this.document); }
+  video(id: string, more?: { label?: string }): Field<Film> { return this.#field({ type: 'video' }, id, more, this.video); }
   /** The name of what it leads to. `target` is the ID of that collection. */
   choice(id: string, target: string, more?: MoreDrawn): Field { return this.#field({ type: 'choice', target }, id, more, this.choice); }
   #field<V>(kind: Kind, id: string, more: MoreDrawn = {}, made: Function): Field<V> {
@@ -97,7 +101,7 @@ export class CollectionEntry {
 }
 /** What stands in for an entry while Wiblet looks for fields. */
 export const standIn = (): Body => Object.fromEntries(FIELDS.map(f => [f.id, sample(f.type)]));
-export const sample = (type: string): unknown => type === 'date' ? '2027-03-06' : type === 'image' ? { asset: 'sample', alt: 'Sample' } : type === 'colour' ? '#336699' : 'Sample';
+export const sample = (type: string): unknown => type === 'date' ? '2027-03-06' : type === 'image' ? { asset: 'sample', alt: 'Sample' } : type === 'document' ? { file: 'sample-document' } : type === 'video' ? { from: 'vimeo', id: '76979871', title: 'Sample' } : type === 'colour' ? '#336699' : 'Sample';
 export const unwritten = (): Body => Object.fromEntries(SCHEMA.fields.map(f => [f.id, null]));
 export const titleOf = (values: Body): string => String(values[SCHEMA.titleField] ?? '');
 

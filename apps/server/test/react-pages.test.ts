@@ -8,6 +8,8 @@ import { withEntries, type HeldEntries } from '../../admin/src/entry-pages.ts';
 import { PAGE, wholeSite } from '../../admin/src/site.ts';
 import type { Template } from '../src/checking.ts';
 import { Broken, load as loaded, pagesAs, publicPages, sound as whole, worthALook, type Problem, type Project } from '../src/project.ts';
+import { withFilm } from '../src/releases/drawing.ts';
+import { playersIn } from '../../../internal/publishing/players.ts';
 import { templateOf } from './template-kit.ts';
 import { project, remove } from './parts-project.ts';
 import { reactSite } from './react-project.ts';
@@ -280,6 +282,36 @@ function held(p: Project, entries: HeldEntries = HELD) {
   const { parts } = p.schema, whole = withEntries(templates.get(p) as never, parts!.collections!, entries), all = wholeSite(whole, parts!.pages?.templates ?? [], {}, p.kept as never);
   return { pages: all.pages, at: (path: string, purpose: 'preview' | 'public' = 'public') => whole.render({ path, records: {}, purpose, look: (_: string, v: string) => ({ label: `the ${v}` }), ...all.at(path) } as never) as unknown as ReturnType<Template['render']> };
 }
+
+test('React pages and entries draw a document link and the exact player frame for nonempty fields', async t => {
+  const film = { from: 'vimeo', id: '76979871', title: 'Round the yard' }, sheet = { file: 'guide', words: 'Get <guide>' };
+  const p = await sound(site(t, [['{lead.filled', "<p>{document('sheet')}</p><div>{video('tour')}</div>{lead.filled"]],
+    "import { document, video } from 'wiblet';"));
+  const look = withFilm((_, id) => id === 'guide' ? { label: 'Guide', src: '/files/guide/document.pdf', about: 'PDF, 12 kB' } : 'Missing');
+  const render = (purpose: 'preview' | 'public') => templates.get(p)!.render({ path: '/', purpose, records: {}, look,
+    page: { id: 'home', path: '/', template: 'front', title: 'Home', values: { sheet, tour: film } },
+    site: { pages: {}, menus: {}, details: {}, design: {} } });
+  const page = render('public'), seen = render('preview');
+  assert.match(page.html, /<a href="\/files\/guide\/document.pdf">Get &lt;guide&gt; \(PDF, 12 kB\)<\/a>/);
+  assert.deepEqual(playersIn(page.html), ['vimeo']);
+  assert.equal(seen.html.replace(/ data-wb-occurrence="[^"]*"/g, ''), page.html);
+  for (const id of ['tour:home', 'sheet:home']) assert.ok(seen.occurrences.some(o => o.id === id));
+  const at = site(t, [["{entry.picture('cover')}", "{entry.picture('cover')}{entry.document('guide')}{entry.video('clip')}"]]);
+  const manifest = JSON.parse(readFileSync(join(at, 'wiblet.json'), 'utf8')), fixtures = JSON.parse(readFileSync(join(at, 'fixtures.json'), 'utf8'));
+  manifest.schema.fields.push({ id: 'guide', label: 'Guide', type: 'document' }, { id: 'clip', label: 'Clip', type: 'video' });
+  Object.assign(fixtures.dawn, { guide: null, clip: null });
+  Object.assign(fixtures.dusk, { guide: { file: 'sample-document' }, clip: film });
+  writeFileSync(join(at, 'wiblet.json'), JSON.stringify(manifest));
+  writeFileSync(join(at, 'fixtures.json'), JSON.stringify(fixtures));
+  const dusk = (await publicPages(await sound(at))).find(p => p.path === '/walks/dusk')!;
+  assert.match(dusk.html, /Sample document \(PDF, 240 kB\)/);
+  assert.deepEqual(playersIn(dusk.html), ['vimeo']);
+  const works = await sound(site(t, ...withWorks(WORKS.replace('{story.filled', "<p>{entry.document('sheet')}</p><div>{entry.video('tour')}</div>{story.filled"))));
+  const whole = withEntries(templates.get(works) as never, works.schema.parts!.collections!, { portfolio: { name: 'name', entries: { a: { name: 'Desk', sheet, tour: film } } } });
+  const html = (whole.render({ path: '/work/desk', records: {}, purpose: 'public', look, site: { pages: {}, menus: {}, design: {}, details: {} }, page: null } as never) as unknown as ReturnType<Template['render']>).html;
+  assert.match(html, /Get &lt;guide&gt;/);
+  assert.deepEqual(playersIn(html), ['vimeo']);
+});
 
 test('a collection made in the admin has pages and lists, and its fields are written once', async t => {
   const p = await sound(site(t, ...withWorks())), { pages, at } = held(p);

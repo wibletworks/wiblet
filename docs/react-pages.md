@@ -76,6 +76,8 @@ export const visit = page('visit', '/visit', 'Visit', Visit);
 | --- | --- |
 | `text`, `longText`, `date` | Words. `date` is 2027-03-06, and `day.as(d => inWords(d))` prints it as you like |
 | `picture` | An `<img>` with its description and crop. `asset` is an ID under `"pictures"` in `wiblet.json`. For one of your own: `photo.as(p => <img {...p} className="wide" loading="lazy" />)` |
+| `document('guide')` | A link with its name, kind and size. Add the file in Media and choose it in the field. It starts empty |
+| `video('tour')` | A [YouTube or Vimeo film](editable-pages.md#a-document-or-a-film). Give it a title and address in the admin. The preview shows a still. The player loads when a visitor presses it |
 | `option('tone', { calm: 'Calm', bold: 'Bold' }, 'calm')` | One of a few. `tone.value === 'bold'`. It is never empty when you say which one it starts with |
 | `colour`, `choice` | A colour, and one of a list under `"records"` |
 
@@ -192,7 +194,7 @@ Then add `entryPages('/work', Work, { of: works })` to the pages of `site(…)`.
 After importing the site or bringing in the update, an owner can open **Settings → Collections and fields**, choose **Make works**, check the names and press **Make the collection**. This makes Client, Story and the picture field Front together.
 
 - **The IDs are in the admin,** beside the collection and each of its fields. They stay when someone renames it. You can write the code first: an import says which collections it still waits for.
-- **There are** `text`, `longText`, `date`, `picture` and `choice`. A choice says which collection it leads to: `entry.choice('made-by', 'artist')`. Your editor can’t complete these IDs, because the project doesn’t have them. `wiblet update` says which of them the site lacks.
+- **There are** `text`, `longText`, `date`, `picture`, `document`, `video` and `choice`. A choice says which collection it leads to: `entry.choice('made-by', 'artist')`. Your editor can’t complete these IDs, because the project doesn’t have them. `wiblet update` says which of them the site lacks.
 - **`sample` is only for trying the pages.** Visitors never see it. Give one where a word decides what is listed: `.filter(w => w.text('state', { sample: 'Finished' }).value === 'Finished')`. Without it Wiblet finds no entry to try there, and misses the fields that come after. `check` lists those under **Worth a look**.
 - **An address ends with the entry’s name,** as in `/work/the-long-table`. `{ of: works, address: 'code' }` uses a field of one line instead. Without pages, `w.path` is empty.
 - **Only what your code asks for goes out to visitors.** Ask for a field that only chooses or orders in the same way: `useEntries(works).filter(w => w.date('done').value)`.
