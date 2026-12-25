@@ -8,6 +8,7 @@ What is refused for its size, number or age, and where you meet it. [What a site
 | --- | --- |
 | A picture in a project, in a file of content or imported by the code | 1 MB, which is 1,000,000 bytes |
 | A font imported by the code | 1 MB |
+| Any other file imported by the code, such as code, a style sheet, JSON or text | 5 MB |
 | A picture that someone adds under **Media** | PNG, JPEG or WebP. The browser makes it at most 2400 pixels long and 1 MB first, so the original can be larger |
 | Its name and its credit | 200 characters each |
 | Its suggested description | 500 characters |

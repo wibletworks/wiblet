@@ -62,6 +62,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | --- | --- |
 | `… isn’t the kind of file its name says`, or `is larger than 1 MB` | A template can import [fonts and pictures](#pictures-and-fonts), and this one can’t go out |
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
+| `… is larger than 5 MB` | It is a file of code, words or data, and a page design is made from it each time. Leave out what the pages don’t need |
 | `… is outside this project` | An import would leave that file behind. Copy it in |
 | `An import takes in a file that isn’t of this project` | Its path is put together from several strings. Write out one import for each file |
 | `Nothing here can read .xyz` | Import code, JSON, text, a style sheet, a picture or a font, under its usual ending |

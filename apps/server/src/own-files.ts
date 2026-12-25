@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import type { Loader, Plugin } from 'esbuild';
 import { distance } from './checking.ts';
@@ -11,13 +11,15 @@ export const inside = (dir: string, file: string): boolean => { try { return rea
 export const isLink = (file: string): boolean => { try { return lstatSync(file).isSymbolicLink(); } catch { return false; } };
 export const NOT_LINKED = 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.';
 
+const isThere = (path: string): boolean => { try { return !!lstatSync(path, { throwIfNoEntry: false }); } catch { return false; } };
 /** The likeliest file someone meant, in the folder they named. */
 export function near(dir: string, file: string): string {
   const folder = dirname(file);
-  if (relative(dir, folder).startsWith('..')) return '';
-  if (!existsSync(folder)) return ` There is no folder ${relative(dir, folder) || '.'}.`;
-  // What lies elsewhere is nobody’s business here, whichever way it leads there.
-  if (folder !== resolve(dir) && !inside(dir, folder) || !lstatSync(folder).isDirectory()) return '';
+  // What lies elsewhere is nobody’s business here, whichever way it leads there: not what is in it, and not whether it is there.
+  let known = folder; while (!isThere(known)) known = dirname(known);
+  if (known !== resolve(dir) && !inside(dir, known)) return '';
+  if (known !== folder) return ` There is no folder ${relative(dir, folder) || '.'}.`;
+  if (!lstatSync(folder).isDirectory()) return '';
   const [best] = readdirSync(folder).map(n => ({ n, far: distance(n, basename(file)) })).sort((a, b) => a.far - b.far);
   return best && best.far <= 3 ? ` The closest file there is ${best.n}.` : '';
 }
@@ -41,7 +43,7 @@ export const ownFiles = (dir: string, at: string): Plugin => ({
       const refuse = (text: string, fix: string) => ({ errors: [{ text, detail: fix }] });
       if (!/^\.\.?\//.test(path)) return refuse(`${path} isn’t a file of this project.`, 'a template can only use its own files, with a path that starts with ./ or ../. Nothing is installed or downloaded for it. Copy what you need into the project.');
       const file = resolve(resolveDir, path), out = () => refuse(`${path} is outside this project.`, 'copy it into the project. An import would leave it behind.');
-      if (relative(dir, file).startsWith('..')) return out();
+      if (/^\.\.(?:$|[\\/])/.test(relative(dir, file))) return out();
       const found = existsSync(file) && lstatSync(file).isFile();
       if (isLink(file)) return refuse(`${path} is a link.`, NOT_LINKED);
       if (!found) return refuse(`There is no ${path} beside ${relative(dir, importer)}.`, `correct the import, or create ${join(at, relative(dir, file))}.${near(dir, file)}`);
@@ -55,10 +57,13 @@ export const ownFiles = (dir: string, at: string): Plugin => ({
     });
     // The template gets its address. That is the file itself while someone edits, and a file of its own on the published site.
     b.onLoad({ filter: BROUGHT }, async ({ path }) => { const bytes = readFileSync(path); return { contents: `export default "data:${await typeOf(path, bytes)};base64,${bytes.toString('base64')}"`, loader: 'js' }; });
-    b.onLoad({ filter: /.*/, namespace: 'file' }, ({ path }) => {
-      const loader = LOADERS[extname(path)];
+    b.onLoad({ filter: /.*/, namespace: 'file' }, ({ path, with: { type } }) => {
+      const loader = type === 'text' || type === 'json' ? type : type === 'bytes' ? 'binary' : path.endsWith('.module.css') ? 'local-css' : LOADERS[extname(path)];
+      if (statSync(path).size > LARGEST_CODE) return { errors: [{ text: `${relative(dir, path)} is larger than 5 MB.`, detail: 'a page design is made from it each time. Leave out what the pages don’t need.' }] };
       return loader ? { contents: readFileSync(path), loader } : { errors: [{ text: `Nothing here can read ${extname(path) || 'a file without an ending'}.`, detail: 'import code, JSON or text. A picture or a font goes in under its usual ending.' }] };
     });
   },
 });
+/** Of code, words and data. Bundling takes many times as much memory. */
+const LARGEST_CODE = 5_000_000;
 const LOADERS: { [end: string]: Loader } = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.css': 'css', '.json': 'json', '.txt': 'text' };

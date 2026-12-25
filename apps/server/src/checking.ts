@@ -62,7 +62,7 @@ export function* origins({ at, trace }: Pick<Drawable, 'at' | 'trace'>, stack: s
   // What the room calls the code.
   for (const [, line, column] of stack.matchAll(/\bsite:\d+:(\d+):(\d+)/g)) {
     const from = map.findOrigin(Number(line), Number(column));
-    if ('fileName' in from) yield { file: join(at, from.fileName), line: from.lineNumber, column: from.columnNumber, source: trace.sources[from.fileName]?.split('\n')[from.lineNumber - 1] };
+    if ('fileName' in from) yield { file: join(at, from.fileName), line: from.lineNumber, column: from.columnNumber, source: (Object.hasOwn(trace.sources, from.fileName) ? trace.sources[from.fileName] : undefined)?.split('\n')[from.lineNumber - 1] };
   }
 }
 /** The first of them, or nothing. */
