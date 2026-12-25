@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { assertFreshProject, assertLocalBuilder, dockerEndpoint, dockerEnvironment, validateConfiguration } from './guards.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -37,12 +38,16 @@ for (const key of ['PORT', 'SITE_PORT', 'DEV_PORT', 'PRODUCTION_PORT', 'PREVIEW_
 }
 const origin = `http://127.0.0.1:${ports.PORT}`, url = `${origin}/workbench/`;
 const stageUrls = Object.fromEntries([['Development', 'DEV_PORT'], ['Test site', 'SITE_PORT'], ['Production', 'PRODUCTION_PORT']].map(([stage, key]) => [stage, `http://127.0.0.1:${ports[key]}`]));
-const env = { ...process.env, ...ports, COMPOSE_PROFILES: 'stages', WIBLET_SOURCE: '' };
-for (const key of Object.keys(env)) if (/^COMPOSE_/.test(key) && key !== 'COMPOSE_PROFILES') delete env[key];
+const inherited = { ...process.env, ...ports, COMPOSE_PROFILES: 'stages', WIBLET_SOURCE: '' };
+const env = dockerEnvironment(inherited);
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 120_000, env, ...opts });
-const docker = (...args) => run('docker', args);
-const endpoint = env.DOCKER_HOST || JSON.parse(docker('context', 'inspect', docker('context', 'show').trim()))[0].Endpoints.docker.Host;
-assert.ok(endpoint.startsWith('unix://'), 'choose a local Unix-socket Docker context for this rehearsal');
+const endpoint = dockerEndpoint(inherited, context => {
+  const chosen = context || run('docker', ['context', 'show']).trim();
+  return JSON.parse(run('docker', ['context', 'inspect', chosen]))[0].Endpoints.docker.Host;
+});
+const dockerArgs = (...args) => ['--host', endpoint, ...args];
+const docker = (...args) => run('docker', dockerArgs(...args));
+const ownedProjects = new Set();
 function exportTree(ref, destination) {
   mkdirSync(destination); const tar = join(work, `${ref}.tar`);
   execFileSync('git', ['-C', repo, 'archive', '-o', tar, ref]); run('tar', ['-xf', tar, '-C', destination]);
@@ -59,14 +64,16 @@ function configuration(dir, version, project = name) {
   writeFileSync(override, JSON.stringify({ services }), { mode: 0o600 });
   const args = [...base, '-f', override];
   const rendered = JSON.parse(docker(...args, '--profile', '*', 'config', '--format', 'json'));
-  assert.equal(rendered.name, project);
-  for (const service of Object.values(rendered.services)) {
-    assert.ok(Object.values(tags).includes(service.image));
-    for (const p of service.ports ?? []) assert.equal(p.host_ip, '127.0.0.1', 'only the host may reach a rehearsal');
-    for (const mount of service.volumes ?? []) if (mount.type === 'bind') assert.ok(mount.source.startsWith(`${dir}/`), 'only exported code may be mounted');
-  }
-  for (const v of Object.values(rendered.volumes)) assert.ok(!v.external && v.name.startsWith(`${project}_`), 'volumes must belong only to this project');
-  const compose = (...tail) => docker(...args, ...tail);
+  const validate = model => validateConfiguration(model, { project, dir, images: Object.values(tags), ports });
+  validate(rendered);
+  // Operate on one private, fully rendered Compose file, not the changing source checkout.
+  const frozen = join(work, `${project}-${version}-rendered.json`);
+  writeFileSync(frozen, JSON.stringify(rendered), { mode: 0o600 });
+  const pinned = ['compose', '--env-file', '/dev/null', '-p', project, '-f', frozen];
+  const effective = JSON.parse(docker(...pinned, '--profile', '*', 'config', '--format', 'json'));
+  validate(effective);
+  assert.deepEqual(effective, rendered, 'the private Compose model must survive re-reading without changes');
+  const compose = (...tail) => docker(...pinned, ...tail);
   return { dir, tags, project, compose, rendered, wiblet: (...tail) => compose('exec', '-T', 'wiblet', 'wiblet', ...tail),
     async healthy() {
       for (let i = 0; i < 120; i++) {
@@ -81,13 +88,13 @@ function configuration(dir, version, project = name) {
 function build(config) {
   for (const [target, tag] of [['wiblet', config.tags.app], ['database', config.tags.database]]) {
     // Never build or retag the image that the documented installation uses.
-    const proc = spawnSync('docker', ['build', '--target', target, '-t', tag, config.dir], { cwd: config.dir, env, stdio: 'inherit', timeout: 900_000 });
+    const proc = spawnSync('docker', dockerArgs('build', '--builder', 'default', '--target', target, '-t', tag, config.dir), { cwd: config.dir, env, stdio: 'inherit', timeout: 900_000 });
     assert.equal(proc.status, 0, `build failed: ${tag}`);
   }
 }
 function saveVolumes(config) {
   const volumes = docker('volume', 'ls', '--filter', `label=com.docker.compose.project=${config.project}`, '--format', '{{.Name}}').trim().split('\n').filter(Boolean);
-  assert.ok(volumes.length > 0);
+  assert.deepEqual([...volumes].sort(), Object.values(config.rendered.volumes).map(v => v.name).sort(), 'every declared old rehearsal volume must exist, and no other one may be archived');
   for (const full of volumes) {
     assert.ok(full.startsWith(`${config.project}_`));
     const suffix = full.slice(config.project.length + 1);
@@ -102,6 +109,8 @@ function saveVolumes(config) {
 }
 function restoreVolumes(config, suffixes) {
   // Compose creates new volumes belonging to this other project; no existing volume is removed or overwritten.
+  assertFreshProject(config.project, [], docker);
+  ownedProjects.add(config.project);
   config.compose('create', '--no-build', '--pull', 'never');
   for (const suffix of suffixes) {
     const wanted = `${config.project}_${suffix}`;
@@ -223,6 +232,10 @@ console.log(`Rehearsal ${name}\nScratch: ${work}\nFrom ${before}\nTo ${after}`);
 try {
   exportTree(before, old); exportTree(after, next);
   const older = configuration(old, 'before'), newer = configuration(next, 'after');
+  assertFreshProject(name, [...Object.values(older.tags), ...Object.values(newer.tags)], docker);
+  assertFreshProject(`${name}-restore`, [], docker);
+  ownedProjects.add(name);
+  assertLocalBuilder(docker('buildx', 'inspect', 'default'), endpoint);
   build(older); build(newer);
   older.up(); await older.healthy(); browser = await launch();
   const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); p.setDefaultTimeout(25_000);
@@ -269,7 +282,7 @@ try {
   await browser?.close();
   // Keep the exact scratch tree, images, volume archives and private logs. Remove only these stopped containers/networks
   // so repeated attempts cannot exhaust OrbStack's address pools or interfere with other worktrees. No volumes are removed.
-  for (const project of [name, `${name}-restore`]) {
+  for (const project of ownedProjects) {
     try {
       const filter = `label=com.docker.compose.project=${project}`;
       const get = (...args) => docker(...args, '--filter', filter, '--format', args[0] === 'ps' ? '{{.Names}}' : '{{.Name}}').trim().split('\n').filter(Boolean);
@@ -277,7 +290,7 @@ try {
       assert.ok([...running, ...containers].every(c => c.startsWith(`${project}-`)) && networks.every(n => n.startsWith(`${project}_`)));
       if (running.length) docker('stop', ...running);
       for (const c of containers) {
-        const logs = spawnSync('docker', ['logs', c], { encoding: 'utf8', env, timeout: 30_000 });
+        const logs = spawnSync('docker', dockerArgs('logs', c), { encoding: 'utf8', env, timeout: 30_000 });
         writeFileSync(join(work, `${c}.log`), `${logs.stdout ?? ''}${logs.stderr ?? ''}`, { mode: 0o600 });
       }
       if (containers.length) docker('rm', ...containers);
