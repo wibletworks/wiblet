@@ -461,7 +461,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 ### Pages
 
-[`connected/pages.tsx`](connected/pages.tsx) has the list at `#/pages`, a page that only a developer changes at `#/pages/look/<its address>`, **New page**, and the two changes to a page that ask first. [`connected/pages.css`](connected/pages.css) has the little that the shared styles don’t. A page, a menu and the site’s settings open in the editor like any entry, at `#/in/<collection>/<entry>`.
+[`connected/pages.tsx`](connected/pages.tsx) has the list at `#/pages`, a page that only a developer changes at `#/pages/look/<its address>`, **New page**, and the two changes to a page that ask first. Such a question goes with its page: when another one opens, it isn’t asked about that. [`connected/pages.css`](connected/pages.css) has the little that the shared styles don’t. A page, a menu and the site’s settings open in the editor like any entry, at `#/in/<collection>/<entry>`.
 
 - **Everything comes from [one reading of the site](#the-whole-site-around-one-draft).** The list is what the template and the kept pages make together, so it is also right for a project without pages of its own.
 - **Whether visitors have a page** comes from the comparison that counts the changes on the left, so it needs a person who takes part in publishing. On a screen under 360 pixels a row leaves out the page’s template, so that its name isn’t cut.
