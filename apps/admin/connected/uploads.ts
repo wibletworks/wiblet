@@ -52,6 +52,6 @@ export class Uploads {
     if (said.status === 'unknown' || (said.status === 'denied' && repeat)) return this.#set(key, { state: 'unclear' });
     this.#files.delete(key);
     if (said.status === 'added') return this.#set(key, { state: 'added', id: said.id });
-    this.#set(key, { state: 'refused', problem: said.status === 'denied' ? 'You can’t add pictures now. Ask a site administrator.' : said.status === 'refused' && said.message || 'That wasn’t accepted. Choose the file again.' });
+    this.#set(key, { state: 'refused', problem: said.status === 'denied' ? 'You can’t add to Media now. Ask a site administrator.' : said.status === 'refused' && said.message || 'That wasn’t accepted. Choose the file again.' });
   }
 }

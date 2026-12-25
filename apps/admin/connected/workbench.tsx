@@ -23,7 +23,7 @@ import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { EntryList, type Listed } from './entry-list.tsx';
 import { choosingWith } from './picture-dialog.tsx';
-import { PICTURES, unfinished } from './picture-library.tsx';
+import { MEDIA, renamed, unfinished } from './picture-library.tsx';
 import { PicturesScreen } from './pictures.tsx';
 import { sitePreview, type Look, type Template } from './site-preview.ts';
 import { StructureScreen } from './structure.tsx';
@@ -183,6 +183,8 @@ export const ACCOUNT = '#/account';
 /** Where an entry is edited, for a screen that knows only its collection. */
 export const editAt = (collection: Pick<Collection, 'id' | 'main'> | undefined, id: string) => !collection || collection.main ? `${LIST}/${id}` : `${IN}${collection.id}/${id}`;
 const inside = /^#\/in\/([\w-]{1,100})(?:\/([\w-]{1,100}))?$/;
+/** The address, after putting an older one of ours right. */
+const hashNow = () => { const now = renamed(location.hash); if (now !== location.hash) history.replaceState(history.state, '', now); return now; };
 const addressOf = (id: string) => id.startsWith('#') ? id : id ? `${LIST}/${id}` : LIST;
 const nothing = { subscribe: () => () => {}, get: () => null };
 const noLists: ChoiceState = {};
@@ -216,7 +218,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const pages: Screen[] = project.template && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, places, place, stage }} changes={compared?.of === place?.id ? changes : undefined} compared={answer?.of === place?.id ? answer : undefined} late={waited} owns={structure.mayChange} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
     { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} {...drawn} changes={changes} stage={stage} /> }] : [];
   /** For whoever has a field that holds one. */
-  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Pictures', href: PICTURES, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} adds={!!structure?.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={use => {
+  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Media', href: MEDIA, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => <PicturesScreen link={link} at={at} adds={!!structure?.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={use => {
     const k = kinds.find(k => k.id === use.collection) ?? main ?? kinds[0]!;
     return { href: addressOf(idOf(k, use.id)), kind: k.plural, field: k.schema.fields.find(f => f.id === use.field)?.label ?? use.field };
   }} /> }] : [];
@@ -251,8 +253,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** Where this person may publish, if anywhere, and where their changes go unless they choose. That is remembered in this tab. */
   const places = usePlaces(releases), [last, setLast] = useState(() => link.keep('place').load('changes'));
   const place = places && usual(places, last);
-  const [hash, setHash] = useState(location.hash);
-  useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
+  const [hash, setHash] = useState(hashNow);
+  useEffect(() => { const go = () => setHash(hashNow()); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
   /** Which list or entry an address of ours means. Null for any other screen. */
   const placeOf = (id: string): { kind: Kind; entry: string } | null => {
     const [, kind, entry = ''] = inside.exec(id) ?? [], found = kind ? kinds.find(k => k.id === kind) : id.startsWith('#') ? null : main;

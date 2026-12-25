@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Connection } from '../connected/connection.ts';
 import { pictureConnection, type Added, type Library, type Picture } from '../connected/picture-connection.ts';
-import { found, libraryOf, unfinished, type Show } from '../connected/picture-library.tsx';
+import { found, libraryOf, renamed, unfinished, type Show } from '../connected/picture-library.tsx';
 import { settleWords } from '../connected/picture-words.ts';
 import { pictureRoute, PicturesScreen } from '../connected/pictures.tsx';
 import { swap } from '../connected/replace.ts';
@@ -99,9 +99,14 @@ test('search looks through name, credit and description, in any case and without
   assert.deepEqual([ids(''), ids(' iris BOATS '), ids('cafe'), ids('tide dusk'), ids('', 'not-used'), ids('cafe', 'not-used'), ids('', 'no-description'), ids('iris', 'no-description')], [['sea', 'bank'], ['sea'], ['bank'], [], ['sea'], [], ['bank'], []]);
 });
 test('a filter has an address of its own, which no picture can take', () => {
-  assert.deepEqual(['#/pictures', '#/pictures/sea', '#/pictures/~not-used', '#/pictures/~not-used/sea', '#/pictures/not-used', '#/pictures/~odd'].map(at => { const { show, id, base } = pictureRoute(at); return [show, id, base]; }), [
-    [undefined, '', '#/pictures'], [undefined, 'sea', '#/pictures'], ['not-used', '', '#/pictures/~not-used'], ['not-used', 'sea', '#/pictures/~not-used'], [undefined, 'not-used', '#/pictures'], [undefined, '~odd', '#/pictures']]);
+  assert.deepEqual(['#/media', '#/media/sea', '#/media/~not-used', '#/media/~not-used/sea', '#/media/not-used', '#/media/~odd'].map(at => { const { show, id, base } = pictureRoute(at); return [show, id, base]; }), [
+    [undefined, '', '#/media'], [undefined, 'sea', '#/media'], ['not-used', '', '#/media/~not-used'], ['not-used', 'sea', '#/media/~not-used'], [undefined, 'not-used', '#/media'], [undefined, '~odd', '#/media']]);
 });
+test('the address it had as Pictures still leads there, and no other address changes', () => {
+  assert.deepEqual(['#/pictures', '#/pictures/sea', '#/pictures/~not-used/sea'].map(renamed), ['#/media', '#/media/sea', '#/media/~not-used/sea']);
+  for (const at of ['', '#/media', '#/media/pictures', '#/pictures-of-1920', '#/in/pictures', '#/in/pictures/sea']) assert.equal(renamed(at), at);
+});
+
 test('two people’s corrections go together, unless they are about the same words', () => {
   const base = { label: 'Sea', credit: '', alt: '' }, settled = (typed: object, theirs: object) => settleWords(base, { ...base, ...typed }, { ...base, ...theirs });
   assert.deepEqual(settled({ alt: 'Two boats.' }, { credit: 'Iris Calloway' }), { words: { label: 'Sea', credit: 'Iris Calloway', alt: 'Two boats.' }, clash: [] });
@@ -154,7 +159,7 @@ test('leaving asks about pictures on their way and words that aren’t saved, an
 
 test('the screen draws, and the field has its list with and without a library', () => {
   const link = { exchange: () => new Promise(() => {}) } as unknown as Connection;
-  assert.match(renderToStaticMarkup(<PicturesScreen link={link} at="#/pictures" adds place={() => ({ href: '#', field: '', kind: '' })} />), /<h1>Pictures<\/h1>.*Reading the pictures….*wb-waiting/s);
+  assert.match(renderToStaticMarkup(<PicturesScreen link={link} at="#/media" adds place={() => ({ href: '#', field: '', kind: '' })} />), /<h1>Media<\/h1>.*Reading the media….*wb-waiting/s);
   const field = { id: 'cover', label: 'Cover image', type: 'image' as const, options: [{ value: 'sea', label: 'Sea' }] };
   const drawn = (locked: boolean, library: React.ContextType<typeof PictureLibrary>) => renderToStaticMarkup(<PictureLibrary value={library}><ImageValue left={{}} field={field} value={{ asset: 'sea' }} missing="Not available" locked={locked} common={{}} set={() => {}} /></PictureLibrary>);
   assert.match(drawn(false, null), /Reading the picture….*<select/s); assert.doesNotMatch(drawn(false, null), /Choose or add/);

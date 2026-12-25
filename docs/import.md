@@ -68,7 +68,7 @@ Put it under `projects/`, where the container can read it. It holds `content.jso
 | Long text | Plain words. `\n\n` starts a new paragraph. **It isn’t HTML:** visitors would see the tags |
 | Date | `"2026-09-05"`, with no time |
 | Choice | From a list of the project, the ID in that list. From a collection, the `from` or the exact name of an entry that is here or in the same file, in any order |
-| Picture | `{ "file": "pictures/steps.jpg", "alt": "…" }`, with the path from `content.json`. `alt` says what it shows, for people who can’t see it. `label` is its name in the list of pictures; otherwise that is the file’s name. For one that is here already, `{ "asset": "<its ID>", "alt": "…" }` |
+| Picture | `{ "file": "pictures/steps.jpg", "alt": "…" }`, with the path from `content.json`. `alt` says what it shows, for people who can’t see it. `label` is its name in **Media**; otherwise that is the file’s name. For one that is here already, `{ "asset": "<its ID>", "alt": "…" }` |
 
 **A picture is a JPEG, PNG, WebP or SVG file of at most 1 MB.** Wiblet doesn’t make it smaller, because that needs another program inside it that reads files from anywhere. A copy 1600 pixels wide is nearly always small enough, and loads faster for visitors. **These replace the files, so work on a copy of your folder.** They take only the ones that are too large, in folders inside it too:
 

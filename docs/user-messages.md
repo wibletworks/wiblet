@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Media](#media) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
 
@@ -235,7 +235,7 @@ The lines about a change or about the server go by themselves once that is over.
 | **You don’t take part there** | The address names a stage you have no part in. **All releases** has yours |
 | **Can’t read what … has served** | **Try again**. The list may be out of date until it works. It also appears when answers take too long |
 
-## Pictures
+## Media
 
 | You see | What it means | What to do |
 | --- | --- | --- |
@@ -243,22 +243,22 @@ The lines about a change or about the server go by themselves once that is over.
 | **… of … added. The rest say why.** | Some files weren’t added, or nobody knows | Read what it says under each |
 | **… this may or may not have been added** | The server gave no clear answer | **Try again**. It can’t add it twice |
 | **An SVG can hold a program, so it can’t be added here** | An SVG drawing can run code in a browser | Save it as a PNG and add that. A developer can put an SVG in the site’s project |
-| **This browser can’t open it as a picture** | It isn’t a picture, it is damaged, or this browser doesn’t know its kind | Save it as a PNG or JPEG, or use another browser |
+| **This browser can’t open it as a picture** | It isn’t a picture, it is damaged, or this browser doesn’t know its kind. Video, sound and documents can’t be added yet | Save a picture as a PNG or JPEG, or use another browser |
 | **This browser couldn’t make it small enough**, **couldn’t draw it** or **couldn’t get it ready** | The browser failed at making the smaller copy | Close other tabs and add it again, or make it smaller in another program |
 | **This isn’t a PNG, JPEG or WebP picture**, **This file is damaged or cut off**, **… more than 50 million pixels** or **… 1 MB at most** | The server checked the file itself and refused it. After the browser has made its copy this is rare | Add it again, or use another file |
 | **Give the picture a name of 200 characters or fewer, on one line** | The file’s name can’t be the picture’s name | Give the file a short, plain name and add it again |
-| **You can’t add pictures now** | You may no longer create here | Ask a site administrator |
+| **You can’t add to Media now** | You may no longer create here | Ask a site administrator |
 | **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |
 | **Not used** | No draft you can open has it. Others may, and a published page may | Nothing |
 | **Your words aren’t saved**, under a picture | You wrote something about it that wasn’t saved before you looked at another | Choose the picture. It is saved then, or says why not. They are lost if you reload or close the tab, or your session ends |
 | **It has no suggested description**, on the sign over a picture | Each place that uses it starts without one, and can’t go out until someone writes it there | Choose the picture and fill in **Suggested description** |
 | **Can’t show it now** | That picture didn’t arrive | Open it, or come back to the screen |
-| **Can’t read the pictures** | The server didn’t answer | **Try again** |
+| **Can’t read the media**, or **the pictures** while you choose one | The server didn’t answer | **Try again** |
 | **You can’t see a picture at this address** | It isn’t there, or isn’t yours to use. The server doesn’t say which | Choose another from those you see |
 | **… has two values, choose one** | A colleague corrected the same words while you were writing. Nothing you typed here is saved until you choose | Choose **Use yours**, or **Keep what a colleague wrote** |
 | **Your words may not be saved** | The server gave no clear answer | **Try again**. It can’t do any harm |
 | **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it. It is saved when you leave the field |
-| **You can’t correct this now** | You may no longer add pictures, or no longer use this one | Ask a site administrator |
+| **You can’t correct this now** | You may no longer add any, or no longer use this one | Ask a site administrator |
 | **Not replaced. Someone put another picture there meanwhile** | The place you ticked no longer has the old picture | Nothing, or open that draft and look |
 | **Not replaced. Someone kept changing this draft** | Three tries each met a newer change | **Try again** in a moment |
 | **Not replaced. You can’t change this field, or can’t use the new picture in it** | Your access doesn’t include it | Ask a site administrator |

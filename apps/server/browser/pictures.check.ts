@@ -52,7 +52,7 @@ const fits = (page: any) => page.evaluate('(l => document.documentElement.scroll
 const tiles = (page: any) => page.locator('.wb-library .wb-shots a'), tile = (page: any, name: string) => tiles(page).filter({ hasText: name });
 const shown = (page: any, words: string) => page.getByRole('status').getByText(words, { exact: true }).waitFor({ state: 'attached' });
 const tells = (page: any, words: string) => page.locator('.wb-bar').getByRole('status').getByText(words, { exact: true }).waitFor();
-const filter = (page: any, name: string) => page.getByRole('navigation', { name: 'Which pictures' }).getByRole('link', { name: new RegExp(`^${name}`) });
+const filter = (page: any, name: string) => page.getByRole('navigation', { name: 'Which media' }).getByRole('link', { name: new RegExp(`^${name}`) });
 const asked = async (path: string) => owner.evaluate((path: string) => fetch(path).then(r => r.json()), path) as Promise<any>;
 const listed = async (label: string) => (await asked('/api/pictures')).pictures.find((p: any) => p.label === label);
 const until = async (yes: () => Promise<boolean>) => { for (let n = 0; !await yes(); n++) { if (n > 100) throw new Error('it never came to that'); await new Promise(r => setTimeout(r, 100)); } };
@@ -72,18 +72,18 @@ async function photograph() {
 test('several files are added at once: turned upright, made smaller, without the camera’s details, and each with its own answer', async () => {
   // The grid is as it will be before a picture has come, and they fall into their places.
   await owner.route('**/api/pictures/*', async (route: any) => { await new Promise(r => setTimeout(r, 400)); await route.continue(); });
-  await nav(owner, 'Pictures').click(); await heading(owner, 'Pictures'); await tiles(owner).first().waitFor(); assert.equal(await tiles(owner).count(), 3);
+  await nav(owner, 'Media').click(); await heading(owner, 'Media'); await tiles(owner).first().waitFor(); assert.equal(await tiles(owner).count(), 3);
   assert.deepEqual(await moved(owner, () => tiles(owner).locator('img').nth(2).waitFor()), [], 'pictures arrive without moving anything'); await owner.unroute('**/api/pictures/*');
   // The answer about the first is lost on its way. Trying again can't add it twice.
   let lose = 1;
   await owner.route('**/api/pictures?*', async (route: any) => { if (!lose) return route.continue(); lose--; assert.equal((await route.fetch()).status(), 201); await route.abort('connectionreset'); });
-  assert.deepEqual(await moved(owner, async () => { await press(owner, 'Add pictures'); await owner.getByRole('dialog', { name: 'Add pictures' }).waitFor(); }), []);
-  await owner.getByLabel('Pictures to add').setInputFiles([{ name: 'Wide wall.png', mimeType: 'image/png', buffer: png(3000, 300) }, { name: 'Harbour.jpg', mimeType: 'image/jpeg', buffer: await photograph() },
+  assert.deepEqual(await moved(owner, async () => { await press(owner, 'Add media'); await owner.getByRole('dialog', { name: 'Add media' }).waitFor(); }), []);
+  await owner.getByLabel('Files to add').setInputFiles([{ name: 'Wide wall.png', mimeType: 'image/png', buffer: png(3000, 300) }, { name: 'Harbour.jpg', mimeType: 'image/jpeg', buffer: await photograph() },
     { name: 'plan.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') }, { name: 'holiday.png', mimeType: 'image/png', buffer: Buffer.from('MZ not a picture') }]);
   await status(owner, '1 of 4 added. The rest say why.');
   for (const words of ['can hold a program', 'can’t open it as a picture', 'may or may not have been added']) await owner.getByRole('alert').filter({ hasText: words }).waitFor();
   await press(owner, 'Try again'); await status(owner, '2 of 4 added.'); await owner.unroute('**/api/pictures?*'); await shot(owner, 'pictures-adding');
-  await press(owner, 'Close'); await shown(owner, '5 of 5 shown'); assert.equal(await focused(owner), 'Add pictures');
+  await press(owner, 'Close'); await shown(owner, '5 of 5 shown'); assert.equal(await focused(owner), 'Add media');
   const wide = await listed('Wide wall'), harbour = await listed('Harbour');
   assert.deepEqual([wide.width, wide.height, wide.type], [2400, 240, 'image/webp']); assert.deepEqual([harbour.width, harbour.height], [40, 80], 'the right way up');
   const bytes = Buffer.from((await asked(`/api/pictures/${harbour.id}`)).src.split(',')[1], 'base64');
@@ -105,7 +105,7 @@ test('its words are corrected beside the others, which stay where they are, and 
   await tile(owner, 'Port').waitFor(); await shot(owner, 'picture'); // Described now, and still in the list while it is open.
   await owner.getByRole('link', { name: 'Close Port' }).click(); await shown(owner, '5 of 6 shown'); await filter(owner, 'All').click(); await tile(owner, 'Port').click(); await owner.getByRole('link', { name: 'Close Port' }).click();
   await owner.locator('.wb-library .wb-shots a:focus').filter({ hasText: 'Port' }).waitFor(); // The keyboard is where it was.
-  const search = owner.getByLabel('Search by name, credit or description'); await search.fill('calloway'); await shown(owner, '1 of 6 shown'); await search.fill('nothing like it'); await heading(owner, 'No picture matches “nothing like it”', 2); await press(owner, 'Clear the search'); await shown(owner, '6 of 6 shown');
+  const search = owner.getByLabel('Search by name, credit or description'); await search.fill('calloway'); await shown(owner, '1 of 6 shown'); await search.fill('nothing like it'); await heading(owner, 'Nothing matches “nothing like it”', 2); await press(owner, 'Clear the search'); await shown(owner, '6 of 6 shown');
 });
 
 test('two people who correct the same picture both keep their words, and settle the ones that clash', async () => {
@@ -135,7 +135,7 @@ test('two people who correct the same picture both keep their words, and settle 
   await owner.route('**/api/pictures/*', (route: any) => route.request().method() === 'POST' ? route.abort('connectionreset') : route.continue());
   await name.fill('Old port'); await name.press('Enter'); await owner.getByText('Your words may not be saved.').waitFor();
   await tile(owner, 'Wide wall').click(); await heading(owner, 'Wide wall', 2); await tile(owner, 'Port').getByText('Your words aren’t saved', { exact: true }).waitFor(); await shot(owner, 'pictures-not-saved');
-  let question = ''; owner.once('dialog', (d: any) => { question = d.message(); void d.dismiss(); }); await press(owner, 'Sign out'); assert.match(question, /aren’t saved yet/); await heading(owner, 'Pictures');
+  let question = ''; owner.once('dialog', (d: any) => { question = d.message(); void d.dismiss(); }); await press(owner, 'Sign out'); assert.match(question, /aren’t saved yet/); await heading(owner, 'Media');
   await owner.unroute('**/api/pictures/*'); assert.equal((await colleague({ base: now.revision, label: 'Harbour', credit: 'Iris Calloway', alt: 'Red above blue, at dawn.' })).status, 'saved');
   await owner.evaluate("void dispatchEvent(new Event('focus'))"); await tile(owner, 'Harbour').click(); await owner.getByRole('group', { name: 'Two values for Name' }).waitFor(); now = await listed('Harbour'); assert.equal(now.alt, 'Red above blue, at dawn.', 'nothing of theirs was undone');
   // The question is still there after looking away again.
@@ -171,7 +171,7 @@ test('in an entry a picture is chosen by how it looks, by keyboard, with its sug
 });
 
 test('it is replaced where someone wants it, with each description kept, and a colleague adds one on a phone without leaving the entry', async () => {
-  await nav(owner, 'Pictures').click(); await tile(owner, 'Port').click(); await heading(owner, 'Port', 2);
+  await nav(owner, 'Media').click(); await tile(owner, 'Port').click(); await heading(owner, 'Port', 2);
   await owner.getByRole('list', { name: /^Used in/ }).getByRole('link', { name: /^Slow granite/ }).waitFor();
   await press(owner, 'Put another in its place'); await owner.getByRole('dialog').getByRole('button', { name: 'Wide wall' }).click(); await owner.getByRole('dialog', { name: 'Replace Port with Wide wall' }).waitFor(); await shot(owner, 'replace-before');
   await owner.getByRole('checkbox', { name: /Slow granite/ }).uncheck(); assert.deepEqual(await moved(owner, async () => { await press(owner, 'Replace in 1 place'); await status(owner, 'Replaced in 1 of 1.'); }), []); await shot(owner, 'replace'); await press(owner, 'Close');
@@ -180,7 +180,8 @@ test('it is replaced where someone wants it, with each description kept, and a c
   assert.equal((await body('Slow granite')).cover.asset, port, 'the one that was unticked is as it was');
 
   await addColleague(state.database, state.secret, 'ninefold-yard', kit); const phone = await enter(kit, 390);
-  await phone.goto(`${on.origin}/workbench/#/pictures`); await heading(phone, 'Pictures'); await shown(phone, '6 of 6 shown'); assert.ok(await fits(phone), 'the grid fits a phone'); await shot(phone, 'pictures-phone');
+  await phone.goto(`${on.origin}/workbench/#/pictures`); await heading(phone, 'Media'); assert.match(phone.url(), /#\/media$/); /* Its older address, as in a kept link. */
+  await phone.evaluate("location.hash = '#/pictures/~not-used'"); await phone.waitForURL(/#\/media\/~not-used$/); await phone.goBack(); await phone.waitForURL(/#\/media$/); await shown(phone, '6 of 6 shown'); assert.ok(await fits(phone), 'the grid fits a phone'); await shot(phone, 'pictures-phone');
   assert.deepEqual(await moved(phone, async () => { await tile(phone, 'Port').click(); await heading(phone, 'Port', 2); }), [], 'it comes from below, over the grid'); assert.ok(await fits(phone), 'and so does one picture'); await shot(phone, 'picture-phone');
   for (const target of await phone.locator('.wb-one').locator('button:not(.wb-sign), input, a.wb-square').all()) assert.ok((await target.boundingBox()).height >= 43.5, 'large enough to touch');
   await phone.goto(`${on.origin}/workbench/#/exhibitions/${ids['Slow granite']}`); await heading(phone, 'Slow granite'); await press(phone, /Show fields/);
