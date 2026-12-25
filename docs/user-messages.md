@@ -49,7 +49,8 @@ One word beside the title says how the draft stands. Anything about one field is
 | **The site’s code has a newer page design** | A developer brought one, and the site still has the one before | Choose **Review and publish**, and tick **Use the new page design** |
 | **Others make the copies that go out** | You approve or publish what others prepared | Open what is listed under **Needs you** |
 | **Copy … waits for your approval**, or **Copy … can be published** | Someone made a fixed copy, and the next step is yours | Open it and read it |
-| **Stops publishing** | A menu item goes nowhere, a page needs a template, two pages have one address, or a picture has no words for people who can’t see it. It can’t go out like that | Open it and put it right |
+| **Stops publishing** | A menu item goes nowhere, a page needs a template, two pages have one address, a picture has no words for people who can’t see it, a name is empty, or a date is before the one it follows. It can’t go out like that | Open it and put it right |
+| **Not on the site** | Something has no page yet, or no page of the site shows that whole collection | Open it. The entry or the list says why, and who can change that |
 | **To begin** | The site has none of these yet | Open the list and make the first |
 | **Nothing needs you now** | No copy waits for you, and nothing you can change stops anything | Nothing |
 | **Can’t tell all that needs you now** | The copies couldn’t be read, or the site’s template stopped | Wait for the first. Tell your developer about the second |
@@ -112,7 +113,19 @@ The lines about a change or about the server go by themselves once that is over.
 | --- | --- | --- |
 | **That email and password don’t match an account** | The server refused them, or an owner took your access away | Check both. If you lost your password, ask an owner for a new sign-in link |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
-| **Changed** beside an exhibition | Its draft has something that visitors don’t see yet. With several stages it is about the one named at the foot of the screen, and **Not on … yet** means that nothing of it is there. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
+| **Published**, **Changed** or **Not published yet** beside an exhibition | Whether visitors have it, and as it is here. With several stages it is about the one named at the foot of the screen, and says **On …** or **Not on … yet**. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
+| **Not in use** beside an artist or a venue | Nothing here that goes out links to it now. Visitors may still see it where an earlier release has it | Choose it in an exhibition, if it should be there |
+| A sign beside a title in a list | Something in it is missing or odd | Point at it, tap it or go to it with Tab to read what. Then open it and put it right |
+| **No page yet**, or **You can’t see a page for it**, in that sign | Others in this list have a page and this one doesn’t | It says what to fill in, or who can say why |
+| **None** beside **Template**, and **No page of the site shows …**, for an owner | Nothing on the site shows what you write there. It is kept, and visitors don’t see it | **What to do** says what an owner or a developer can change |
+| **The site’s template stopped** | The site’s design has an error, so no page can be shown from here. What you wrote is safe | Tell whoever works on it |
+| **… on no page** beside **Fields** | No page seems to show those fields. The sign names them | Nothing, if they are only for you and your colleagues. Else ask a developer |
+| **Not shown to you** in a list | It links to something that you may not open | Ask a site administrator if you need it |
+| **No … have “…”** | Nothing in this list has those words | **Clear the search**, or try fewer words |
+| **None of the … needs a look**, or **Nothing here differs from …** | That is good: nothing is missing, or visitors have everything | Nothing |
+| **Can’t tell now what visitors have**, or **Can’t look through the … now** | What this list goes by didn’t come, or you take no part in publishing | Choose **See all …**. It is asked again by itself |
+| **Only their names could be searched** | The names are here and the rest didn’t come, so something may have been missed | Try again a little later |
+| **Can’t read what is in the …** | The names are here and the rest didn’t come | **Try again**. Each one still opens |
 | **You can’t add …** below a list | You may read this list and not add to it | Ask a site administrator |
 | **Nothing here yet** | Nobody has given you access to anything on this site, or it has no site yet | Ask a site administrator |
 | **Used in …** above an artist or a venue | These drafts link to it, as far as you can see. There may be others | Nothing. Choose one to open it |

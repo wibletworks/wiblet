@@ -38,6 +38,28 @@ test('a picture without a description is named, and one that the page doesn’t 
   assert.deepEqual([true, false].map(owns => needs({ site_details: photo }, { collections: poster, owns }).length), [1, 0]);
 });
 
+test('an empty name and dates the wrong way round are named, only to someone who can put them right', () => {
+  const id = Object.keys(content.entries).find(id => content.entries[id]!.collection === collections.find(c => c.main)!.id)!, wrong = { [id]: { title: ' ', opens: '2027-04-18', closes: '2027-03-02' } };
+  assert.deepEqual(needs(wrong), [`Untitled exhibition | Title is empty. Closes is before Opens. | #to/${id} | stop`]);
+  const entries = { ...content.entries, [id]: { ...content.entries[id]!, body: { ...content.entries[id]!.body, ...wrong[id] } } };
+  assert.deepEqual(needs({}, { content: { entries, mayChange: ['visit'] } }), []);
+});
+
+test('Site details and the design can go out without their first field', () => {
+  const empty = (part: string) => { const c = collections.find(c => c.part === part)!; return { [c.nameField!]: null }; };
+  assert.deepEqual(needs({ site_details: empty('details'), site_design: empty('design') }), []);
+});
+
+test('what has no page is named: a whole collection to an owner, and entries beside others that have one', () => {
+  const main = collections.find(c => c.main)!, portfolio = { id: 'portfolio', label: 'Portfolio', plural: 'Portfolios', nameField: 'portfolio_name', mayAdd: true, owner: 'site' as const, fields: [{ id: 'portfolio_name', label: 'Name', type: 'text' as const }] };
+  const entries = { ...content.entries, work: { collection: 'portfolio', revision: 1, body: { portfolio_name: 'Works on paper' } } }, of = (owner: object, template: object = quarry) => { const all = [...collections.map(c => c.main ? { ...c, ...owner } : c), portfolio]; return needs({}, { content: { entries }, collections: all, all: everything(template as Template, all, { entries }), address: (id: string, collection?: string) => `#to/${collection ?? ''}${id}` }); };
+  assert.deepEqual(of({ owner: 'project' }), ['Portfolios | No page of the site shows portfolios. | #to/portfolio | draft']);
+  assert.deepEqual(of({}), [], 'someone who isn’t one can’t change it, and may not see all it depends on');
+  const [first, second] = Object.keys(content.entries).filter(id => content.entries[id]!.collection === main.id), without = (...ids: string[]) => ({ ...quarry, pages: (r: never, s: never) => (quarry as unknown as Template).pages(r, s).filter(p => !ids.some(id => p.path.includes(id))) });
+  assert.match(of({ owner: 'project' }, without(first!))[0]!, new RegExp(`\\| It has no page yet\\. \\| #to/${first} \\| draft$`));
+  assert.equal(of({ owner: 'project' }, without(first!, second!))[0], `${main.plural} | 2 of 3 ${main.plural.toLowerCase()} have no page yet. | #to/${main.id}/~attention | draft`);
+});
+
 test('a copy waits only for someone who may do the next thing with it', () => {
   const of = (copies: object[], more: object = {}) => needs({}, { copies, ...more });
   assert.deepEqual(of([copy('t-2')]), ['Copy t-2 waits for your approval | Kit Example made it, with 2 changes. | #/releases/t-2 | draft']);

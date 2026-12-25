@@ -182,6 +182,13 @@ test('the list holds what the server names, and an older server has none', async
   assert.deepEqual(gone.ended, [['expired', 'none']]);
 });
 
+test('when each last changed is what the server says, and what isn’t a time is left out', async () => {
+  const last = (a: unknown) => linked({ 'GET /api/collections/exhibition/changes': () => a }).whole.lastChanges('exhibition'), kit = { at: '2027-01-02T10:00:00Z', by: 'Kit Example', agent: 'Tidy' };
+  assert.deepEqual(await last({ changes: { 'e-1': kit, 'e-2': { at: 'soon' }, 'e-3': null, 'e-4': { ...kit, mine: 'yes' } } }), { 'e-1': kit });
+  assert.equal(await last(404), null, 'an older server has no such answer');
+  for (const odd of [503, null, [], { changes: null }]) await assert.rejects(last(odd), JSON.stringify(odd));
+});
+
 test('a list answered for someone else is never used', async () => {
   let user = jo;
   const { whole, ended } = linked({ 'GET /api/auth/get-session': () => ({ user }), 'GET /api/exhibitions': () => { user = { ...jo, id: 'u-kit' }; return { entries }; } });

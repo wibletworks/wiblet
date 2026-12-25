@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
-import { activityOf, personDrafts } from '../src/activity.ts';
+import { activityOf, lastChangesOf, personDrafts } from '../src/activity.ts';
 import { agentDrafts } from '../src/agents.ts';
 import { adminPool, draftsHost, draftsPool, forServing, identityPool, setUp } from '../src/database.ts';
 import { addFixture, DRAFT, SITE } from '../src/fixture.ts';
@@ -130,4 +130,25 @@ test('over HTTP only a signed-in owner reads it, and a refusal there is on it', 
   assert.deepEqual([await ask(at, other), await ask('/api/exhibitions/nowhere/activity', other), await ask('/api/exhibitions/nowhere/activity', owner)], Array(3).fill([200, { status: 'denied' }]));
   assert.deepEqual([await ask(at), await ask(at, undefined, { authorization: `Bearer wiblet_agent_${'A'.repeat(43)}` })], Array(2).fill([401, { error: 'signed-out' }]));
   assert.deepEqual([(await ask(at, owner, { 'sec-fetch-site': 'cross-site' }))[0], (await ask(`${at}?before=%00`, owner))[0], (await ask(at, owner, {}, {}))[0]], [403, 400, 404]);
+});
+
+test('a list says when each entry last changed in what someone may read, and who did it only to an owner or to themselves', async () => {
+  const kind = (await admin.query('SELECT collection FROM entry_collections WHERE site = $1 AND name = $2', [SITE, DRAFT])).rows[0].collection, last = async (who: string) => (await lastChangesOf(draftsHost(pool, async () => {}), who, SITE)(kind) as any)[DRAFT];
+  await grant('ann', ['title', 'summary']); await grant('tim', ['title']);
+  assert.equal((await change('ann', 'ann-title', { title: 'A new title' })).status, 'saved');
+  const first = (await admin.query('SELECT max(at) AS at FROM edit_times')).rows[0].at.toISOString().replace(/\.\d+/, '');
+  assert.deepEqual([await last(jo), await last('ann'), await last('tim')], [{ at: first }, { at: first, mine: true }, { at: first }], 'ann is only an ID here, so there is no name to give');
+  // Nobody hears of a change to a field that they can’t see, not even that there was one.
+  await new Promise(r => setTimeout(r, 1100));
+  assert.equal((await change(jo, 'jo-summary', { summary: 'Words that Tim can’t read' })).status, 'saved');
+  const [mine, anns, tims] = [await last(jo), await last('ann'), await last('tim')], name = (await admin.query('SELECT name FROM identity."user" WHERE id = $1', [jo])).rows[0].name;
+  assert.deepEqual([mine.by, mine.mine, anns.by, anns.mine], [name, true, undefined, undefined]); assert.equal(mine.at, anns.at); assert.ok(mine.at > first);
+  assert.deepEqual(tims, { at: first });
+  // An agent’s work is its sponsor’s, and says which agent it was.
+  const agent = await issue(jo, ['summary']), now = await agentDrafts(pool, agent, SITE).read(DRAFT);
+  assert.ok(now.status === 'ok');
+  assert.equal((await agentDrafts(pool, agent, SITE).setField({ draftId: DRAFT, operationId: 'agent-summary', baseRevision: now.draft.revision, field: 'summary', value: 'From an agent' })).status, 'saved');
+  assert.deepEqual([(await last(jo)).agent, (await last(jo)).by, (await last('ann')).agent, await last('tim')], ['Example agent', name, undefined, { at: first }]);
+  assert.deepEqual([await last('stranger'), await last(agent)].map(x => x?.by), [undefined, undefined]);
+  assert.deepEqual(await lastChangesOf(draftsHost(pool, async () => {}), jo, SITE)('nothing'), {});
 });
