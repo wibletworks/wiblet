@@ -276,12 +276,12 @@ export async function serve(settings: ServerSettings) {
       const { people: ask } = await signedIn(req);
       jsonOnly(req);
       const people = await ask(), large = Number(req.headers['content-length']) > LIMIT && !!people && await mayBeLarge(people, path);
-      const input = parse(await body(req, large ? LARGEST_COPY : LIMIT));
+      const input = parse(await body(req, large ? LARGEST_COPY : LIMIT, large ? 'over-5mb' : 'over-200kb'));
       if (!people && path === `${RELEASES}destinations`) return reply([]);
       const said = people ? await askReleases(people, path, input) : null;
       if (said === null) throw new Refused(404, 'not-found');
       if (said === 'invalid') throw new Refused(400, 'invalid');
-      if (said === 'too-large') throw new Refused(413, 'too-large');
+      if (typeof said === 'string') throw new Refused(413, said);
       return reply(said.answer);
     }
     const opened = req.method === 'GET' && /^\/open\/(copy\/)?([\w-]{1,100})$/.exec(path);
@@ -425,9 +425,9 @@ async function sentOrNothing(req: IncomingMessage): Promise<unknown> {
 }
 function jsonOnly(req: IncomingMessage) { if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only'); }
 function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
-async function body(req: IncomingMessage, limit = LIMIT): Promise<string> {
+async function body(req: IncomingMessage, limit = LIMIT, reason = 'too-large'): Promise<string> {
   const all = await bytes(req, limit);
-  if (!all) throw new Refused(413, 'too-large');
+  if (!all) throw new Refused(413, reason);
   return all.toString('utf8');
 }
 /** Null if there is more than that. */

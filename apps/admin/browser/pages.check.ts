@@ -82,10 +82,10 @@ test('Home says so when everything is out, and what couldn’t be read', async (
 });
 
 test('a copy that is over a limit says which one, and what to do, and keeps what was ticked', async () => {
-  quarry.published.about!.page_title = 'About us'; quarry.says = { 'POST /api/release/freeze': 413, 'POST /api/release/operation': [{ status: 'not-applied' }, 200] };
+  quarry.published.about!.page_title = 'About us'; quarry.says = { 'POST /api/release/freeze': [{ error: 'over-5mb' }, 413], 'POST /api/release/operation': [{ status: 'not-applied' }, 200] };
   const { page, close } = await open('#/changes'), send = page.getByRole('button', { name: /^(Publish|Send) 1 change/ }), notice = page.locator('.wb-notice');
   await page.getByRole('checkbox', { name: /^Everything in/ }).first().check(); await send.click();
-  await notice.getByText('The copy wasn’t made. One copy can have 10,000 changes at most, and 5 MB. Tick fewer changes, and the rest after that.').waitFor(); await shot(page, 'over-limit');
+  await notice.getByText('The copy wasn’t made. This request is over 5 MB. Tick fewer changes, and the rest after that.').waitFor(); await shot(page, 'over-limit');
   quarry.says['POST /api/release/freeze'] = [{ error: 'slow' }, 503]; await send.click();
   await notice.getByText('The copy wasn’t made, because it took too long. Try again. If it stays like this: tick fewer changes, and the rest after that.').waitFor();
   quarry.says['POST /api/release/freeze'] = [{ error: 'unavailable' }, 503]; await send.click(); await notice.getByText('The copy wasn’t made. You can try again.').waitFor();

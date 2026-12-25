@@ -94,6 +94,7 @@ test('the limits in the guide are the ones in the code', () => {
     [`${IN.server}project.ts`, /LARGEST = ([\d_]+)/, 'A picture in a project, in a file of content or imported by the code', n => `${n.toLocaleString('en')} bytes`],
     [`${IN.server}content.ts`, /MOST = ([\d_]+)/, 'An entry in a file of content', n => `${n.toLocaleString('en')} bytes`],
     [`${IN.server}serve.ts`, /LIMIT = ([\d_]+)/, 'One change that someone saves', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}releases/http.ts`, /PARTS = ([\d_]+)/, 'Changes in one copy', n => `${n.toLocaleString('en')} JSON values`],
     [`${IN.server}releases/http.ts`, /MANY = ([\d_]+)/, 'Changes in one copy', n => `${n.toLocaleString('en')} fields`],
     [`${IN.server}releases/http.ts`, /LARGEST_COPY = ([\d_]+)/, 'Changes in one copy', n => `${n.toLocaleString('en')} bytes`],
     [`${IN.server}releases/http.ts`, /text\(v\.note, (\d+)\)/, 'A note for the reviewer', n => `${n.toLocaleString('en')} characters`],

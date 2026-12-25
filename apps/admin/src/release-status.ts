@@ -111,7 +111,14 @@ export interface NotMade { text: string; quoted?: true }
 /** `why` is what the request failed with, if anything. `fewer`: whoever asked chose what goes in, so they can choose less. */
 export function notMade(why?: unknown, fewer = false): NotMade {
   const { status, name, why: reason } = (why ?? {}) as { status?: unknown; name?: unknown; why?: unknown }, less = 'ick fewer changes, and the rest after that.';
-  if (status === 413) return { text: `The copy wasn’t made. One copy can have 10,000 changes at most, and 5 MB.${fewer ? ` T${less}` : ''}`, quoted: true };
+  if (status === 413) {
+    const limit = reason === 'over-5mb' ? 'This request is over 5 MB.'
+      : reason === 'over-200kb' ? 'This request is over 200 kB.'
+      : reason === 'too-many-items' ? 'One list has more than 10,000 items.'
+      : reason === 'too-many-values' ? 'This request has more than 200,000 values, including lists and groups.'
+      : 'This request is too large.';
+    return { text: `The copy wasn’t made. ${limit}${fewer ? ' Tick fewer changes, and the rest after that.' : ''}`, quoted: true };
+  }
   // The server ends what takes longer than this screen waits.
   if ((status === 503 && reason === 'slow') || name === 'TimeoutError') return { text: `The copy wasn’t made, because it took too long. Try again.${fewer ? ` If it stays like this: t${less}` : ''}`, quoted: true };
   return { text: 'The copy wasn’t made. You can try again.' };

@@ -67,11 +67,12 @@ const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: a
 export const RELEASES = '/api/release/';
 /** The one address that takes more than a save does, from someone who may prepare a copy somewhere. */
 export const mayBeLarge = async (people: People, path: string) => path === `${RELEASES}freeze` && (await people.destinations()).some(d => d.may.includes('prepare'));
-/** Null: there is no such address. `invalid`: the request could never work. `too-large`: it could with fewer things in it. Otherwise the answer, as the admin expects it. */
-export async function askReleases(people: People, path: string, input: unknown): Promise<{ answer: unknown } | 'invalid' | 'too-large' | null> {
+/** Null: there is no such address. `invalid`: the request could never work. A limit names what exceeded it. Otherwise the answer, as the admin expects it. */
+export async function askReleases(people: People, path: string, input: unknown): Promise<{ answer: unknown } | 'invalid' | 'too-many-values' | 'too-many-items' | null> {
   const name = path.slice(RELEASES.length), found = path.startsWith(RELEASES) && Object.hasOwn(ADDRESSES, name) ? ADDRESSES[name] : undefined;
   if (!found) return null;
   const [fits, ask] = found;
-  if (plain(input) && (parts(input) > PARTS || Object.values(input).some(v => Array.isArray(v) && v.length > MANY))) return 'too-large';
+  if (plain(input) && parts(input) > PARTS) return 'too-many-values';
+  if (plain(input) && Object.values(input).some(v => Array.isArray(v) && v.length > MANY)) return 'too-many-items';
   return plain(input) && fits(input) ? { answer: await ask(people, input) } : 'invalid';
 }

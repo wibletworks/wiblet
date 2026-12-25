@@ -276,11 +276,17 @@ test('hundreds of new pages, and a very long text, go out in one copy, and more 
   const c = await copy(await ask(owner, 'freeze', request)); assert.equal(c.included.length, 301 * 4);
 
   // Nothing is made of these, and that is certain.
-  for (const more of [{ changes: Array.from({ length: 10_001 }, () => changes[0]) }, { note: 'x'.repeat(5_000_000) }]) {
-    const operationId = randomUUID(), r = await on.http('POST', '/api/release/freeze', { cookie: owner, body: { ...request, operationId, ...more } });
-    assert.deepEqual([r.status, r.json], [413, { error: 'too-large' }]); assert.deepEqual(await ask(owner, 'operation', { operationId }), { status: 'not-applied' });
+  for (const [action, more, error, headers] of [
+    ['freeze', { changes: Array(10_001).fill(changes[0]) }, 'too-many-items'],
+    ['freeze', { changes: [{ ...changes[0], value: Array(200_001).fill(null) }] }, 'too-many-values'],
+    ['freeze', { note: 'x'.repeat(5_000_000) }, 'over-5mb'],
+    ['freeze', {}, 'over-200kb', { 'transfer-encoding': 'chunked' }],
+    ['bring', {}, 'over-200kb'], ['restore', {}, 'over-200kb'],
+  ] as const) {
+    const operationId = randomUUID(), r = await on.http('POST', `/api/release/${action}`, { cookie: owner, ...headers, body: { ...request, operationId, ...more } });
+    assert.deepEqual([r.status, r.json], [413, { error }]); assert.deepEqual(await ask(owner, 'operation', { operationId }), { status: 'not-applied' });
   }
-  // One who may prepare nothing isn’t read that far, and a copy that waits too long for its turn says that it was slow.
+  // Other routes keep the smaller limit. A copy that waits too long for its turn says that it was slow.
   assert.equal((await on.http('POST', '/api/release/compare', { cookie: owner, body: { destinationId: 'test', more: long.repeat(2) } })).status, 413);
   const db = await on.admin.connect(); try {
     await db.query('BEGIN'); await db.query('SELECT FROM releases.destinations FOR UPDATE');

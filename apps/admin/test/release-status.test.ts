@@ -136,7 +136,17 @@ test('findings begin with what stops a copy, and name three pages at most with h
 
 test('a copy that wasn’t made says which limit it met, and what to do where they can choose less', () => {
   const failed = (status: number, why?: string) => Object.assign(new Error('answered'), { status, why }), plain = { text: 'The copy wasn’t made. You can try again.' };
-  assert.deepEqual(notMade(failed(413), true), { text: 'The copy wasn’t made. One copy can have 10,000 changes at most, and 5 MB. Tick fewer changes, and the rest after that.', quoted: true });
+  for (const [why, limit] of [
+    ['over-5mb', 'This request is over 5 MB.'],
+    ['over-200kb', 'This request is over 200 kB.'],
+    ['too-many-items', 'One list has more than 10,000 items.'],
+    ['too-many-values', 'This request has more than 200,000 values, including lists and groups.'],
+    [undefined, 'This request is too large.'],
+  ] as const) {
+    const text = `The copy wasn’t made. ${limit}`;
+    assert.deepEqual(notMade(failed(413, why)), { text, quoted: true });
+    assert.deepEqual(notMade(failed(413, why), true), { text: text + ' Tick fewer changes, and the rest after that.', quoted: true });
+  }
   for (const late of [failed(503, 'slow'), new DOMException('', 'TimeoutError')]) assert.deepEqual(notMade(late, true), { text: 'The copy wasn’t made, because it took too long. Try again. If it stays like this: tick fewer changes, and the rest after that.', quoted: true });
   assert.equal(notMade(failed(503, 'slow')).text, 'The copy wasn’t made, because it took too long. Try again.');
   for (const other of [undefined, failed(400), failed(503, 'unavailable'), new TypeError('no answer')]) assert.deepEqual(notMade(other, true), plain);
