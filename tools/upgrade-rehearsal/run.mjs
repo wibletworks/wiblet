@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
-import { cpSync, mkdtempSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -133,12 +133,89 @@ async function publish(p, stage) {
   await p.getByRole('group', { name: 'Where the changes go' }).getByRole('button', { name: stage, exact: true }).click();
   await press(p, new RegExp(`^Publish \\d+ changes? to ${stage}$`)); await heading(p, 'Published and checked');
 }
-async function stagePage(browser, stage, id, owner) {
+async function stagePage(stage, path, owner) {
   const page = await owner.context().newPage();
   const key = { 'Development': 'dev', 'Test site': 'test', 'Production': 'production' }[stage];
   await page.goto(`${origin}/open/${key}`);
-  const result = await page.request.get(`${stageUrls[stage]}/exhibitions/${id}`);
+  const result = await page.request.get(`${stageUrls[stage]}${path}`);
   assert.equal(result.status(), 200, stage); const text = await result.text(); await page.close(); return text;
+}
+
+
+// Exactly the Gallery example in docs/editable-pages.md, applied to the old source so missing or changed lines stop the trial.
+function convertGallery(config) {
+  config.wiblet('build', 'projects/gallery', '/tmp/gallery-before');
+  const template = join(config.dir, 'projects/gallery/template');
+  const helper = join(config.dir, 'projects/quarry-steps/template');
+  for (const file of ['wiblet.ts', 'contract.ts']) cpSync(join(helper, file), join(template, file));
+  writeFileSync(join(template, 'pages.ts'), [
+    "import { declare, html, longText, page, text } from './wiblet.ts';",
+    "export const home = page('home', '/', 'Ninefold Yard', html`<h1>${text('lead', 'Three rooms round a yard.')}</h1><p>${longText('body', 'Open Thursday to Sunday, ten until five. No booking, no shop, one kettle.')}</p>`);",
+    'export const site = declare(home);', '',
+  ].join('\n'));
+  const file = join(template, 'site.ts'); let source = readFileSync(file, 'utf8');
+  function replace(was, now) { assert.equal(source.split(was).length, 2, `original gallery code differs: ${was}`); source = source.replace(was, now); }
+  replace("import type { Page, Records, Rendered, Request } from './contract.ts';", "import type { Page, Records, Rendered, Request } from './contract.ts';\nimport { site } from './pages.ts';\n\nexport const { parts } = site;");
+  replace("{ path: '/exhibitions', label: 'Exhibitions' }, { path: '/', label: 'Visit' },", "{ path: '/exhibitions', label: 'Exhibitions' },");
+  replace('const { path, records } = request, m = marks(request);', 'const { path, records, page: kept } = request, m = marks(request), show = site.show(request, m.occurrences);');
+  replace("} else if (path === '/') {", '} else if (kept) {');
+  replace("    title = 'Ninefold Yard';\n    main = `<h1>Three rooms round a yard.</h1><p>Open Thursday to Sunday, ten until five. No booking, no shop, one kettle.</p>`\n      + (next ?", "    title = kept.title || 'Page';\n    main = show(kept)\n      + (kept.id === 'home' && next ?");
+  writeFileSync(file, source);
+  assert.match(config.wiblet('check', 'projects/gallery'), /Ninefold Yard is sound/);
+  config.wiblet('build', 'projects/gallery', '/tmp/gallery-after');
+  // The fixture manifest necessarily changes with source identity; compare the actual output's page set and HTML checksums.
+  config.compose('exec', '-T', 'wiblet', 'node', '-e', `const a=require('node:assert/strict'),f=require('node:fs');
+    const get=d=>JSON.parse(f.readFileSync(d+'/wiblet-build.json','utf8')).files;
+    a.deepEqual(get('/tmp/gallery-after'),get('/tmp/gallery-before'),'fixture paths and HTML must not change');`);
+  const plan = config.wiblet('update', 'projects/gallery'); assert.match(plan, /Nothing has changed yet/);
+  assert.match(plan, /Every page looks the same as before/);
+  const code = /wiblet update projects\/gallery ([0-9a-f]{8})/.exec(plan)?.[1]; assert.ok(code, 'update plan needs an explicit confirmation code');
+  return code;
+}
+async function reviewConvertedPage(config, owner, editor, id, pages, fronts) {
+  const code = convertGallery(config);
+  // The plan has not changed either the original entry or the public front page.
+  for (const stage of Object.keys(stageUrls)) assert.equal(await stagePage(stage, '/', owner), fronts[stage]);
+  assert.match(config.wiblet('update', 'projects/gallery', code), /everything people made here is kept/);
+  const frontChanged = 'New words for the same yard.', frontDraft = 'Newer words not on any site.';
+  const openHome = async () => {
+    await owner.goto(`${url}#/pages`);
+    const row = owner.getByRole('list', { name: /^On the site/ }).getByRole('link', { name: /^Ninefold Yard/ });
+    await row.waitFor(); assert.match(await row.getAttribute('href'), /\/home$/);
+    await row.click();
+    const field = owner.locator('[data-field=lead] input'); await field.waitFor(); return field;
+  };
+  let lead = await openHome(); assert.equal(await lead.inputValue(), 'Three rooms round a yard.');
+  await lead.fill(frontChanged); await saved(owner);
+  for (const stage of ['Development', 'Test site', 'Production']) {
+    await owner.getByRole('link', { name: 'Review and publish' }).click();
+    await owner.getByRole('group', { name: 'Where the changes go' }).getByRole('button', { name: stage, exact: true }).click();
+    const all = owner.getByRole('checkbox', { name: 'Everything listed' }); await all.waitFor(); if (await all.isChecked()) await all.uncheck();
+    const home = owner.getByRole('checkbox', { name: 'Everything in Ninefold Yard' }); if (!await home.isChecked()) await home.check();
+    await owner.getByRole('checkbox', { name: 'Use the new page design' }).check();
+    await owner.getByText('1 change, staying in the draft', { exact: true }).waitFor();
+    await press(owner, new RegExp(`^Publish \\d+ changes? to ${stage}$`)); await heading(owner, 'Published and checked');
+    console.log(`Converted page and its design: ${stage} published and checked with the other draft left out.`);
+    assert.match(await stagePage(stage, '/', owner), /New words for the same yard/);
+    const entry = await stagePage(stage, `/exhibitions/${id}`, owner);
+    assert.equal(entry, pages[stage], 'the unrelated unpublished entry and its design must stay out');
+    await openHome();
+  }
+  lead = await openHome(); await lead.fill(frontDraft); await saved(owner);
+  // An old release is brought back as a reviewed new copy. Reverting it does not restore the database or the draft.
+  await owner.goto(`${url}#/releases/at/test`); await heading(owner, /^Test site serves t-2$/);
+  await press(owner, /^Bring back t-1(?: on Test site)?$/);
+  const dialog = owner.getByRole('dialog', { name: 'Bring back t-1' });
+  await dialog.getByRole('button', { name: /^(Make a copy for Test site|Make a fixed copy for approval)$/ }).click();
+  await heading(owner, 'Waiting for approval'); await press(owner, 'Approve this copy for Test site'); await heading(owner, 'Approved, not published');
+  await press(owner, 'Publish to Test site'); await heading(owner, 'Published and checked');
+  assert.equal(await stagePage('Test site', '/', owner), fronts['Test site'], 'earlier page is back byte for byte');
+  for (const stage of ['Development', 'Production']) {
+    const html = await stagePage(stage, '/', owner); assert.match(html, /New words for the same yard/); assert.doesNotMatch(html, /Newer words not on any site/);
+  }
+  assert.equal(await (await openHome()).inputValue(), frontDraft, 'release undo never rewrites the newer page draft');
+  await openEntry(editor, id); assert.equal(await editor.getByRole('textbox', { name: 'Description', exact: true }).inputValue(), draftText);
+  console.log('Guided page conversion preserved fixture output, then an edited front page went to three stages. Test site release undo preserved both newer drafts and the other stages.');
 }
 
 let browser;
@@ -156,13 +233,13 @@ try {
   const id = new URL(p.url()).hash.split('/').at(-1); assert.ok(id);
   await p.getByRole('textbox', { name: 'Room', exact: true }).fill('Earlier room'); await saved(p); older.wiblet('stages'); await p.reload(); await openEntry(p, id);
   for (const stage of ['Development', 'Test site', 'Production']) { await publish(p, stage); console.log(`Earlier release: ${stage} published and checked.`); await openEntry(p, id); }
-  const pages = {}; for (const stage of Object.keys(stageUrls)) { pages[stage] = await stagePage(browser, stage, id, p); assert.ok(pages[stage].includes('Earlier room')); }
+  const pages = {}, fronts = {}; for (const stage of Object.keys(stageUrls)) { pages[stage] = await stagePage(stage, `/exhibitions/${id}`, p); fronts[stage] = await stagePage(stage, '/', p); assert.ok(pages[stage].includes('Earlier room')); }
   // Invite a second, distinct editor through the same UI an operator uses.
   await nav(p, 'Settings').click(); await nav(p, 'People').click(); await press(p, 'Invite someone'); await fill(p, 'Their name', bo.name); await fill(p, 'Their email address', bo.email); await p.getByRole('dialog').getByRole('checkbox', { name: /^Editor/ }).check(); await press(p, 'Make the invitation link');
   const link = await p.getByRole('textbox', { name: 'Link', exact: true }).inputValue(); await press(p, 'I’ve kept it, close this');
   const editor = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); editor.setDefaultTimeout(25_000); await editor.goto(`${url}${new URL(link).hash}`); await fill(editor, 'Password', bo.password); await press(editor, 'Join'); await nav(editor, 'Exhibitions').waitFor();
   await openEntry(editor, id); await editor.getByRole('textbox', { name: 'Description', exact: true }).fill(draftText); await saved(editor);
-  assert.ok(Object.values(pages).every(html => !html.includes(draftText)));
+  for (const stage of Object.keys(stageUrls)) assert.equal(await stagePage(stage, `/exhibitions/${id}`, p), pages[stage], 'a draft must not change a served entry');
   await browser.close(); browser = undefined;
   older.compose('stop'); const suffixes = saveVolumes(older); console.log(`Backed up ${suffixes.length} stopped volumes; old release HTML and a newer draft recorded.`);
   // Keep the older source project; a platform upgrade should not silently change its site design.
@@ -171,14 +248,21 @@ try {
   newer.up(); await newer.healthy(); browser = await launch(); await assertInstallation(newer, installation);
   const ownerAfter = await enter(browser, ada), editorAfter = await enter(browser, bo);
   await openEntry(editorAfter, id); assert.equal(await editorAfter.getByRole('textbox', { name: 'Description', exact: true }).inputValue(), draftText);
-  for (const stage of Object.keys(stageUrls)) assert.equal(await stagePage(browser, stage, id, ownerAfter), pages[stage], `${stage} changed on upgrade`);
+  for (const stage of Object.keys(stageUrls)) {
+    assert.equal(await stagePage(stage, `/exhibitions/${id}`, ownerAfter), pages[stage], `${stage} entry changed on upgrade`);
+    assert.equal(await stagePage(stage, '/', ownerAfter), fronts[stage], `${stage} front page changed on upgrade`);
+  }
   console.log('Same installation, owner and editor; newer draft and all three published pages survived.');
+  await reviewConvertedPage(newer, ownerAfter, editorAfter, id, pages, fronts);
   // Restore the independent old backup under a second project and run the old binaries, not new binaries against old files.
   await browser.close(); browser = undefined; newer.compose('stop');
   const restored = configuration(old, 'before', `${name}-restore`); restoreVolumes(restored, suffixes); restored.up(); await restored.healthy(); browser = await launch(); await assertInstallation(restored, installation);
   const originalOwner = await enter(browser, ada), originalEditor = await enter(browser, bo);
   await openEntry(originalEditor, id); assert.equal(await originalEditor.getByRole('textbox', { name: 'Description', exact: true }).inputValue(), draftText);
-  for (const stage of Object.keys(stageUrls)) assert.equal(await stagePage(browser, stage, id, originalOwner), pages[stage], `${stage} changed on backup restore`);
+  for (const stage of Object.keys(stageUrls)) {
+    assert.equal(await stagePage(stage, `/exhibitions/${id}`, originalOwner), pages[stage], `${stage} entry changed on backup restore`);
+    assert.equal(await stagePage(stage, '/', originalOwner), fronts[stage], `${stage} front page changed on backup restore`);
+  }
   console.log('Backup recovery passed in a new Compose project, preserving old release HTML and the newer draft.');
   restored.compose('stop');
 } finally {
