@@ -75,4 +75,4 @@ export const Offers = ({ of, onDo }: { of: Offer[]; onDo(offer: Offer): void }) 
 
 /** For what is gone, was never there or isn’t this person’s, and for no answer. It doesn’t say which, because that would tell someone what there is. */
 export const NothingHere = ({ name, href, onAgain }: { name: string; /** Where one begins in it. */ href?: string; onAgain?(): void }) => <><PluginHead title={name} /><div className="wb-body"><Empty whole spot="search" title="There is nothing here for you" action={<>
-  {onAgain && <button type="button" className="wb-button" onClick={onAgain}>Try again</button>}{href && <a className="wb-button" href={href}>To the start of {name}</a>}</>}>It may be gone, or on another stage. If you expected something, ask an owner of this site.</Empty></div></>;
+  {onAgain && <button type="button" className="wb-button" onClick={onAgain}>Try again</button>}{href && <a className="wb-button" href={href}>Go to the start</a>}</>}>It may be gone, or on another stage. If you expected something, ask an owner of this site.</Empty></div></>;

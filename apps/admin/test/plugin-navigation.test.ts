@@ -3,25 +3,26 @@ import assert from 'node:assert/strict';
 import { addressOf, firstOf, hasMenu, onStage, placeOf, readNavigation, routeOf, viewOf, type Route } from '../src/plugin-navigation.ts';
 
 const op = (id: string, more: object = {}) => ({ id, right: 'read', version: 1, available: true, ...more });
-const item = (page: string, thing: string | undefined, label: string, more: object = {}) => ({ page, ...(thing ? { thing } : {}), label, read: op('forms.read'), actions: [op('forms.export', { right: 'export', available: false })], tabs: ['new', 'open', 'handled', 'aside'], ...more });
-/** As the server answers today, with invented names. */
-const answer = (more: object = {}) => ({ v: 1, status: 'ok', stage: { at: 'production', of: ['production'] }, plugin: 'forms', icon: 'form', place: 'visitors', settings: true,
+const item = (page: string, thing: string | undefined, label: string, more: object = {}) => ({ page, ...(thing ? { thing } : {}), label, read: op('forms.read'), actions: [op('forms.export', { right: 'export', label: 'Download entries', available: false, reason: 'not_registered' })], tabs: ['new', 'open', 'aside'], tabDetails: [{ id: 'new', label: 'New entries', tone: 'busy', count: 3 }, { id: 'open', label: 'open', tone: 'none', count: 0 }, { id: 'aside', label: 'Set aside', tone: 'none' }], ...more });
+/** As the server’s side answers at f72b4907, with invented names. */
+const answer = (more: object = {}) => ({ v: 1, status: 'ok', stage: { at: 'production', of: ['dev', 'production'] }, plugin: 'forms', title: 'Visitors’ forms', things: { one: 'form', many: 'Forms' }, icon: 'form', place: 'visitors', settings: true,
   groups: [{ items: [item('all', undefined, 'All submissions', { count: 5 })] }, { label: 'Forms', items: [item('one', 'schools', 'School visits', { count: 0 }), item('one', 'hall', 'Hire the long hall', { word: 'Closed', settings: true }), item('one', 'contact', 'contact', { count: 3 })] }], ...more });
 const asked = { plugin: 'forms', stage: 'production' } as const, read = (x: unknown) => readNavigation(x, asked);
 
 test('the answer becomes a menu, in the order of names, and leaves out nothing', () => {
   const nav = read(answer())!;
   assert.deepEqual(nav.groups.map(g => [g.label, g.items.map(i => [i.label, i.count, i.word])]), [[undefined, [['All submissions', 5, undefined]]], ['Forms', [['contact', 3, undefined], ['Hire the long hall', undefined, 'Closed'], ['School visits', 0, undefined]]]]);
-  assert.deepEqual(nav.groups[0]!.items[0]!.tabs, [{ id: 'new', label: 'New' }, { id: 'open', label: 'Open' }, { id: 'handled', label: 'Handled' }, { id: 'aside', label: 'Set aside' }]);
-  assert.deepEqual(nav.groups[0]!.items[0]!.actions, [{ id: 'forms.export', right: 'export', version: 1, label: 'Export', why: 'Not available yet' }]);
-  assert.deepEqual([nav.name, nav.things, nav.icon, nav.settings], ['Forms', { one: 'one', many: 'Forms' }, 'extension', true]);
+  assert.deepEqual(nav.groups[0]!.items[0]!.tabs, [{ id: 'new', label: 'New entries', tone: 'busy', count: 3 }, { id: 'open', label: 'Open', tone: 'none', count: 0 }, { id: 'aside', label: 'Set aside', tone: 'none' }], 'a number that is missing isn’t nothing');
+  assert.deepEqual(nav.groups[0]!.items[0]!.actions, [{ id: 'forms.export', right: 'export', version: 1, label: 'Download entries', why: 'Not available yet' }]);
+  assert.deepEqual([nav.name, nav.things, nav.icon, nav.settings, nav.stages], ['Visitors’ forms', { one: 'form', many: 'Forms' }, 'form', true, ['production', 'dev']], 'Production comes first');
 });
 
-test('names the server has are used in place of ours', () => {
-  const nav = read(answer({ name: 'Visitors’ forms', things: { one: 'form', many: 'Forms' }, icon: 'calendar', stage: { at: 'production', of: ['dev', 'production', 'test'] } }))!;
-  assert.deepEqual([nav.name, nav.things, nav.icon, nav.stages], ['Visitors’ forms', { one: 'form', many: 'Forms' }, 'calendar', ['production', 'test', 'dev']]);
-  const own = read(answer({ groups: [{ items: [item('all', undefined, 'All', { tabs: [{ id: 'ask', label: 'To confirm' }], actions: [op('b.x', { label: 'Print', available: false, why: 'away' }), op('b.y')] })] }] }))!.groups[0]!.items[0]!;
-  assert.deepEqual([own.tabs, own.actions.map(a => [a.label, a.why])], [[{ id: 'ask', label: 'To confirm' }], [['Print', 'Not available just now'], ['Y', undefined]]]);
+test('what has no name of its own gets a readable one', () => {
+  const long = `a${'b'.repeat(20)}-${'c'.repeat(39)}`, bare = { ...answer({ title: 'forms', icon: 'spaceship' }), things: undefined, stage: { at: 'production', of: ['production'] } }, nav = read(bare)!;
+  assert.deepEqual([nav.name, nav.things, nav.icon, nav.stages], ['Forms', { one: 'one', many: 'Forms' }, 'extension', ['production']]);
+  assert.equal(readNavigation({ ...bare, plugin: long, title: long }, { plugin: long, stage: 'production' })!.name, `A${long.slice(1).replace('-', ' ')}`, 'an ID can be longer than a name');
+  const own = read(answer({ groups: [{ items: [item('all', undefined, 'All', { tabDetails: [{ id: 'to-confirm', label: 'to-confirm' }, { id: 'aside' }], actions: [op('b.print-all', { label: 'print-all', available: false, reason: 'not_ready' }), op('b.y', { available: false, reason: 'the disk is full' })] })] }] }))!.groups[0]!.items[0]!;
+  assert.deepEqual([own.tabs.map(t => t.label), own.actions.map(a => [a.label, a.why])], [['To confirm', 'Set aside'], [['Print all', 'Not available just now'], ['Y', 'Not available just now']]], 'and no reason of the server’s own is passed on');
 });
 
 test('a menu is whole or it isn’t there', () => {
@@ -30,7 +31,7 @@ test('a menu is whole or it isn’t there', () => {
     'no answer': undefined, 'unavailable': { v: 1, status: 'unavailable' }, 'another version': answer({ v: 2 }), 'another plugin': answer({ plugin: 'bookings' }),
     'another stage, come late': answer({ stage: { at: 'test', of: ['test'] } }), 'a stage nobody has': answer({ stage: { at: 'production', of: ['production', 'mars'] } }), 'no groups': answer({ groups: [] }), 'a group with nothing in it': answer({ groups: [{ items: [] }] }),
     'the same page twice': group(one, one), 'a kept name': group(item('one', 'settings', 'Contact')), 'a page that is an address': group(item('https://x', undefined, 'Contact')), 'no name': group({ ...one, label: ' ' }), 'a very long name': group({ ...one, label: 'x'.repeat(41) }),
-    'half a count': group({ ...one, count: 1.5 }), 'less than nothing': group({ ...one, count: -1 }), 'no operation behind it': group({ ...one, read: undefined }), 'an action nobody declared': group({ ...one, actions: [{ label: 'Delete all' }] }), 'three actions': group({ ...one, actions: [op('a'), op('b'), op('c')] }),
+    'half a count': group({ ...one, count: 1.5 }), 'less than nothing': group({ ...one, count: -1 }), 'no operation behind it': group({ ...one, read: undefined }), 'an action nobody declared': group({ ...one, actions: [{ label: 'Delete all' }] }), 'a tone that isn’t one': group({ ...one, tabDetails: [{ id: 'new', label: 'New', tone: 'pink' }] }), 'three actions': group({ ...one, actions: [op('a'), op('b'), op('c')] }),
     'too many things': group(...Array.from({ length: 129 }, (_, n) => item('one', `f${n}`, `Form ${n}`))), 'one bad among good': group(one, item('one', 'hall', '')),
   })) assert.equal(read(x), null, why);
   assert.equal(read(group(...Array.from({ length: 128 }, (_, n) => item('one', `f${n}`, `Form ${n}`))))!.groups[0]!.items[127]!.label, 'Form 127', 'as many as there may be, counted as people do');

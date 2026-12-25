@@ -12,12 +12,12 @@ import { Offers, PluginHead, WithMenu } from '../src/ui/plugin-menu.tsx';
 import { readNavigation, routeOf, type Navigation, type Stage } from '../src/plugin-navigation.ts';
 
 /** For plugin-menu.check.ts only: a plugin with several of its thing, invented, and a server that answers when it is told to. `?things=` says how many there are and `?stages=` on how many stages. */
-const asked = new URLSearchParams(location.search), many = Number(asked.get('things') ?? 4), stages = ['production', 'test', 'dev'].slice(0, Number(asked.get('stages') ?? 3));
+const asked = new URLSearchParams(location.search), many = Number(asked.get('things') ?? 4), stages = ['dev', 'test', 'production'].slice(-Number(asked.get('stages') ?? 3));
 const NAMES = ['Kiln', 'Long hall', 'Print studio', 'Tasting table with a very long name'];
 const answer = (stage: Stage) => {
-  const op = (id: string, more: object = {}) => ({ id: `rooms.${id}`, right: 'read', version: 1, available: true, ...more }), page = (more: object) => ({ read: op('list'), actions: [op('print'), op('export', { available: false })], tabs: ['ask', 'coming'], ...more });
+  const op = (id: string, more: object = {}) => ({ id: `rooms.${id}`, right: 'read', version: 1, available: true, ...more }), page = (more: object) => ({ read: op('list'), actions: [op('print', { label: 'Print' }), op('export', { label: 'export', available: false, reason: 'not_registered' })], tabs: ['ask', 'coming'], tabDetails: [{ id: 'ask', label: 'To confirm', tone: 'busy' }, { id: 'coming', label: 'coming', tone: 'none' }], ...more });
   const things = Array.from({ length: stage === 'dev' ? 1 : many }, (_, n) => page({ page: 'one', thing: `t${n}`, label: NAMES[n] ?? `Room ${n + 1}`, settings: n === 0, ...(n === 1 ? { word: 'Closed' } : { count: stage === 'production' ? n * 700 : 0 }) }));
-  return { v: 1, status: 'ok', stage: { at: stage, of: stages }, plugin: 'rooms', name: 'Rooms', things: { one: 'room', many: 'Rooms' }, icon: 'calendar', place: 'visitors', settings: true, groups: [{ items: [page({ page: 'all', label: 'All bookings', count: 5 })] }, ...(things.length ? [{ label: 'Each room', items: things }] : [])] };
+  return { v: 1, status: 'ok', stage: { at: stage, of: stages }, plugin: 'rooms', title: asked.get('name') ?? 'Rooms', things: { one: 'room', many: 'Rooms' }, icon: 'calendar', place: 'visitors', settings: true, groups: [{ items: [page({ page: 'all', label: 'All bookings', count: 5 })] }, ...(things.length ? [{ label: 'Each room', items: things }] : [])] };
 };
 /** The check answers for the server: `reply()` with what is asked for, or with something else. */
 let reply: (x?: unknown) => void = () => {};

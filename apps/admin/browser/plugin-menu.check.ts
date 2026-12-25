@@ -67,7 +67,7 @@ test('another stage has nothing of this one while it is read, and the keyboard s
 test('nothing for this person, no answer and a wrong one look the same, and say what to do', async () => {
   const { page, menu, reply, title, close } = await open('#/plugins/rooms/one/nobody'), nothing = page.getByRole('heading', { name: 'There is nothing here for you' }); await nothing.waitFor(); await shot(page, 'plugin-menu-gone');
   assert.equal(await menu.locator('li').count(), 6, 'the menu is still there'); assert.equal(await menu.locator('[aria-current]').count(), 0);
-  await page.getByRole('link', { name: 'To the start of Rooms' }).click(); await title('All bookings');
+  await page.getByRole('link', { name: 'Go to the start' }).click(); await title('All bookings');
   for (const x of [{ v: 1, status: 'unavailable' }, null, { v: 1, status: 'ok', plugin: 'rooms' }]) { await reply(x); await nothing.waitFor(); assert.equal(await menu.count(), 0); }
   await page.getByRole('button', { name: 'Try again' }).click(); await page.getByRole('status').getByText('Asked again').waitFor(); await reply(); await title('All bookings');
   await close();
@@ -100,6 +100,15 @@ test('where there is little room the menu opens over the screen, from the name o
     await page.keyboard.press('Escape'); assert.equal(await menu.isVisible(), false); assert.equal(await on(), 'Print studio. Menu of Rooms');
     if (name !== 'narrow') { await button.click(); for (const box of await Promise.all((await link('Kiln').all()).concat(await menu.getByRole('combobox').all()).map((l: any) => l.boundingBox()))) assert.ok(box.height >= 44); await page.keyboard.press('Escape'); }
     await button.click(); await link('Kiln').click(); await page.getByRole('button', { name: 'Kiln. Menu of Rooms' }).waitFor(); assert.equal(await menu.isVisible(), false, 'choosing closes it'); await close();
+  }
+});
+
+test('the longest name there can be is cut in the menu, and moves nothing', async () => {
+  const name = 'Rooms and halls and studios to let in town';
+  for (const size of [{ width: 1280, height: 800 }, { width: 320, height: 640 }]) for (const stages of [1, 3]) {
+    const { page, title, close } = await open(`?name=${encodeURIComponent(name.slice(0, 40))}&stages=${stages}`, { viewport: size }); await title('All bookings'); if (size.width < 1000) await page.getByRole('button', { name: /^All bookings\. Menu of/ }).click();
+    const head = page.locator('.wb-second>header'); assert.equal(await head.evaluate((e: Element) => e.scrollWidth <= e.clientWidth), true); assert.equal(await head.getByRole('combobox').count(), stages > 1 ? 1 : 0); if (stages > 1) assert.ok((await head.getByRole('combobox').boundingBox()).width >= 90);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await close();
   }
 });
 

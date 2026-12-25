@@ -1,4 +1,5 @@
 import type { IconName } from './ui/icons.tsx';
+import type { Tone } from './ui/parts.tsx';
 
 // What the server says a plugin has for this person on this stage, and the addresses of it. The one place that reads that answer, so that no
 // screen has to. docs/architecture/02b-plugin-navigation.md says where it comes from. Nothing here is a right: the server checks each page,
@@ -9,7 +10,8 @@ export const STAGES = ['production', 'test', 'dev'] as const;
 export type Stage = typeof STAGES[number];
 /** One of the plugin’s operations, for whoever draws a button for it. `why` is there when it can’t be used now. */
 export interface Offer { id: string; right: string; version: number; label: string; why?: string }
-export interface Tab { id: string; label: string }
+/** One way to see less of a page. No `count` isn’t the same as 0: this person may not know. */
+export interface Tab { id: string; label: string; tone: Tone; count?: number }
 /** A page, or one page of many when it is about a `thing`, such as one form. */
 export interface Place { page: string; thing: string | null; label: string; count?: number; word?: string; read: string; tabs: Tab[]; actions: Offer[]; under?: { page: string; thing: string | null }; settings: boolean }
 export interface Navigation {
@@ -30,24 +32,30 @@ const words = (x: unknown, most: number): string => { need(typeof x === 'string'
 const segment = (x: unknown): string => { need(typeof x === 'string' && SEGMENT.test(x) && !KEPT.includes(x)); return x; };
 const list = (x: unknown, most: number): unknown[] => { need(Array.isArray(x) && x.length <= most); return x; };
 const said = (id: string) => { const last = id.split('.').at(-1)!.replaceAll('-', ' '); return last[0]!.toUpperCase() + last.slice(1); };
-/** Names a server may leave out until it has them. */
-const or = <T>(x: unknown, read: (x: unknown) => T, otherwise: T): T => x === undefined ? otherwise : read(x);
+/** A name, or an ID made readable: whoever wrote no name for something gets its ID in that place, or nothing. */
+const called = (x: unknown, id: string, most: number) => x === undefined || x === id ? said(id) : words(x, most);
+const count = (x: unknown): { count?: number } => { need(x === undefined || Number.isSafeInteger(x) && (x as number) >= 0); return x === undefined ? {} : { count: x as number }; };
+const TONES: Tone[] = ['ok', 'draft', 'busy', 'stop', 'none'];
 /** The icons a plugin may name. Any other is the general one, so that a newer server doesn’t cost someone the menu. */
-const ICONS: { [name: string]: IconName } = { entries: 'entries', structure: 'structure', person: 'person', agent: 'agent', details: 'details', document: 'document', film: 'film', calendar: 'calendar', text: 'text', lines: 'lines' };
-const WHY: { [why: string]: string } = { unbuilt: 'Not available yet', away: 'Not available just now' };
+const ICONS: { [name: string]: IconName } = { entries: 'entries', form: 'form', structure: 'structure', person: 'person', agent: 'agent', details: 'details', document: 'document', film: 'film', calendar: 'calendar', text: 'text', lines: 'lines' };
+/** Fixed words for the server’s two reasons. What went wrong there is never shown. */
+const WHY = { not_registered: 'Not available yet', not_ready: 'Not available just now' };
 
 function offer(x: unknown): Offer {
   need(plain(x) && typeof x.available === 'boolean' && Number.isSafeInteger(x.version));
   const id = words(x.id, 200);
-  return { id, right: words(x.right, 80), version: x.version as number, label: or(x.label, l => words(l, 40), said(id)), ...(x.available ? {} : { why: WHY[String(x.why)] ?? WHY.unbuilt! }) };
+  return { id, right: words(x.right, 80), version: x.version as number, label: called(x.label === id.split('.').at(-1) ? undefined : x.label, id, 40), ...(x.available ? {} : { why: WHY[x.reason === 'not_registered' ? 'not_registered' : 'not_ready'] }) };
 }
 const spot = (x: unknown) => { need(plain(x)); return { page: segment(x.page), thing: x.thing === undefined || x.thing === null ? null : segment(x.thing) }; };
+const tab = (x: unknown): Tab => {
+  need(plain(x)); const id = segment(x.id); need(x.tone === undefined || TONES.includes(x.tone as Tone));
+  return { id, label: called(x.label === undefined && id === 'aside' ? 'Set aside' : x.label, id, 24), tone: (x.tone as Tone | undefined) ?? 'none', ...count(x.count) };
+};
 function place(x: unknown): Place {
-  const at = spot(x); need(plain(x) && plain(x.read)); const count = x.count;
-  need(count === undefined || Number.isSafeInteger(count) && (count as number) >= 0);
+  const at = spot(x); need(plain(x) && plain(x.read));
   return {
-    ...at, label: words(x.label, 40), read: offer(x.read).id, settings: x.settings === true, ...(count === undefined ? {} : { count: count as number }), ...(x.word === undefined ? {} : { word: words(x.word, 24) }), ...(x.under === undefined ? {} : { under: spot(x.under) }),
-    tabs: list(x.tabs, 6).map(t => plain(t) ? { id: segment(t.id), label: words(t.label, 24) } : { id: segment(t), label: t === 'aside' ? 'Set aside' : said(segment(t)) }), actions: list(x.actions, 2).map(offer),
+    ...at, label: words(x.label, 40), read: offer(x.read).id, settings: x.settings === true, ...count(x.count), ...(x.word === undefined ? {} : { word: words(x.word, 24) }), ...(x.under === undefined ? {} : { under: spot(x.under) }),
+    tabs: list(x.tabDetails, 6).map(tab), actions: list(x.actions, 2).map(offer),
   };
 }
 const byName = (a: Place, b: Place) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }) || (a.thing! < b.thing! ? -1 : 1);
@@ -63,7 +71,7 @@ export function readNavigation(x: unknown, asked: { plugin: string; stage: Stage
     const things = x.things; need(things === undefined || plain(things));
     const many = groups.find(g => g.label && g.items.every(i => i.thing))?.label;
     return {
-      plugin: asked.plugin, name: or(x.name, n => words(n, 40), said(asked.plugin)), icon: ICONS[String(x.icon)] ?? 'extension', place: x.place, stage: asked.stage, stages: STAGES.filter(s => stages.includes(s)),
+      plugin: asked.plugin, name: called(x.title, asked.plugin, 40), icon: ICONS[String(x.icon)] ?? 'extension', place: x.place, stage: asked.stage, stages: STAGES.filter(s => stages.includes(s)),
       things: things ? { one: words(things.one, 24), many: words(things.many, 24) } : many ? { one: 'one', many } : null, groups, settings: x.settings === true,
     };
   } catch (e) { if (e instanceof Not) return null; throw e; }

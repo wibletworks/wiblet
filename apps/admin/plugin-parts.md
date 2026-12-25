@@ -40,6 +40,8 @@ What you get without asking:
 - **An address for every view,** so that a link, a reload, Back and Forward give the same.
 - **The same on a phone** and in a narrow window, where the menu opens over the page.
 
+**Names are yours to choose.** A tab can have a word and one of five tones, and an action a word, as in `{ "id": "ask", "label": "To confirm", "tone": "busy" }`. Without one the ID is shown, made readable. The plugin is called by its name in `plugin.json`, up to 40 characters.
+
 **Whatever a person can do on these pages is an operation, and an agent with the right key uses the same one.** A page can’t offer anything else, so there is nothing to build twice. Say what each operation needs, and the server holds people and agents to it.
 
 ## For whoever draws a screen in the admin
@@ -62,7 +64,7 @@ const nav = readNavigation(answer, { plugin: at.plugin, stage: at.stage }); // n
 | `viewOf`, `firstOf` | Where an address leads for this person, and where one begins |
 | `WithMenu` | The menu beside the screen it is given. While the server is asked (`nav` is undefined) the place of the menu stays, without names or numbers. Give it only the answer that belongs to the stage and the person of now |
 | `PluginHead` | The row across the top, in place of `PageHead`. Where there is no menu it has the stage and the settings, and where the menu has no room it has the button that opens it |
-| `Offers` | A button for each operation the server offers for all that a page shows. One that can’t be used keeps its place and says why. One that this person may never use isn’t in the answer |
+| `Offers` | A button for each operation the server offers for all that a page shows. One that can’t be used keeps its place and says **Not available yet** or **Not available just now**, and never what went wrong. One that this person may never use isn’t in the answer |
 | `NothingHere` | What is gone, was never there, isn’t this person’s, or didn’t come. It doesn’t say which |
 
 - **When a right ends, or can’t be told, give `null`.** Names, numbers and links then go at once. When only the numbers couldn’t be read again, leave them out and keep the names.

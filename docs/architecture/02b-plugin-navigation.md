@@ -45,8 +45,8 @@ A row in the sidebar and a page. No menu is drawn.
 | `each` | One page for each thing. Its title is the thing's name | A kind from `things` |
 | `under` | It is a sub-page of another page | One level. The trail in the head comes from it |
 | `count` | States whose records are counted beside it | States of the table it reads. Nothing is shown for 0, and 999+ above that |
-| `tabs` | States to filter by, in this order | 2 to 6. `aside` is a name that Wiblet keeps: a filter for what was set aside, never a state. Only where the operation says it can |
-| `actions` | Operations offered in the head | 2. One this person can’t use isn’t drawn. One that isn’t built yet, such as export, is left out or drawn as not available yet |
+| `tabs` | States to filter by, in this order. Each is an ID, or has a `label` and one of the five tones too | 2 to 6. Label 24 characters. `aside` is a name that Wiblet keeps: a filter for what was set aside, never a state. Only where the operation says it can |
+| `actions` | Operations offered in the head. Each is an ID, or has a `label` too | 2. Label 40 characters. One this person can’t use isn’t drawn. One that isn’t built yet, such as export, is left out or drawn as not available yet |
 | `menu` | Groups, each with pages | 3 groups, 12 pages. Label 24 characters |
 
 What a page shows (the table, its columns, what each field means) stays as in `admin-pages.md` and the record view. `actions` that need more than a press, such as export, open Wiblet's own dialog.
@@ -76,11 +76,14 @@ After a `?`: `tab=open`, `open=<reference of a record>`, `stage=test`. Productio
 The browser never gets the declaration, only what this person sees on this stage, worked out for each request:
 
 ```json
-{ "v": 1, "stage": { "at": "production", "of": ["production", "test", "development"] },
-  "groups": [ { "items": [ { "page": "all", "label": "All submissions", "count": 5 } ] },
-    { "label": "Forms", "items": [ { "page": "one", "thing": "contact", "label": "Contact", "count": 3 }, { "page": "one", "thing": "hall", "label": "Hire the long hall", "word": "Closed" } ] } ],
-  "settings": true }
+{ "v": 1, "status": "ok", "stage": { "at": "production", "of": ["dev", "test", "production"] },
+  "plugin": "forms", "title": "Forms", "things": { "one": "form", "many": "Forms" }, "icon": "form", "place": "visitors", "settings": true,
+  "groups": [ { "items": [ { "page": "all", "label": "All submissions", "count": 5,
+      "read": { "id": "forms.read", "right": "read", "version": 1, "available": true }, "tabs": ["new"],
+      "tabDetails": [ { "id": "new", "label": "New", "tone": "busy", "count": 5 } ],
+      "actions": [ { "id": "forms.export", "label": "Export", "right": "export", "version": 1, "available": false, "reason": "not_registered" } ] } ] } ] }
 ```
+- `stage.of` has the stages where this person has a menu of this plugin. The admin puts Production first. An action that can’t be used now has one of two reasons, `not_registered` or `not_ready`, and Wiblet has the words for both. A name that is missing, or is only the ID again, is made readable.
 - A page or a thing that someone may not read isn't in the answer. A count holds only records they may read, and the one beside “All” is a count of its own from the same moment, not a sum the browser makes. If counts aren't allowed or can’t be had there is no number, which isn't the same as 0. Nothing in the answer says that something was left out.
 - Numbers are read again when a page is opened and after something was moved, and the old ones stay until then. If there is no answer, the names stay and the numbers go. **If the right has ended or can’t be told, the names, numbers and links go too.**
 - Each action comes with whether it can be used now, its operation, the right it takes and its version, so the browser never works that out.
