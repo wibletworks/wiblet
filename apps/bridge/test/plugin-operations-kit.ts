@@ -4,20 +4,20 @@ import { postgresOperations, type OperationDecision } from '../src/plugin-operat
 import { validatePlugins } from '../../../internal/plugin/validate.mts';
 import type { CheckedForm } from '../../../internal/plugin/operations.mts';
 
-export function fixture(consumer = false) {
+export function fixture(consumer = false, source?: Map<string, Buffer>) {
   const guide = readFileSync(new URL('../../../docs/architecture/02a-plugin-system.md', import.meta.url), 'utf8');
-  const example = guide.split('```json\n')[1]!.split('```')[0]!;
+  const example = source?.get('plugin.json')?.toString() ?? guide.split('```json\n')[1]!.split('```')[0]!;
   const manifest = consumer ? JSON.stringify({
     ...JSON.parse(example), version: '1.1.0', settings: { office: { type: 'email', required: true } },
     uses: [{ service: 'email.transactional', major: 1, purpose: 'submission.notice', recipient: 'office',
       template: 'submission.notice.v1' }],
   }) : example;
-  const packages = [new Map([
+  const packages = [source ? new Map(source).set('plugin.json', Buffer.from(manifest)) : new Map([
     ['plugin.json', Buffer.from(manifest)], ['site/example.js', Buffer.from('throw Error()')],
     ['guides/use.md', Buffer.from('Use')], ['guides/build.md', Buffer.from('Build')],
   ])];
   const scope = {
-    site: 'workshop', stage: 'test' as const, database: randomUUID(), pin: validatePlugins(packages)[0]!,
+    site: source ? 'example' : 'workshop', stage: 'test' as const, database: randomUUID(), pin: validatePlugins(packages)[0]!,
     schema: createHash('sha256').update(JSON.stringify(JSON.parse(manifest).tables)).digest('hex'),
     candidate: 'sha256:' + 'a'.repeat(64), generation: 4, layout: 'b'.repeat(64),
   };
@@ -38,6 +38,6 @@ export function fixture(consumer = false) {
     operation: 'forms.read', view: 'standard', issued, projection: ['state', 'message'] };
   const send = { form: form.id, digest, fields: { message: "What's next?", day: '2028-02-29', private: 'Hidden' } };
   const page = { limit: 20, offset: 0, columns: ['state', 'message'] };
-  return { adapter, scope, visitor, person, send, page, digest };
+  return { adapter, scope, visitor, person, send, page, digest, manifest };
 }
 export const wire = (d: OperationDecision, input: unknown) => JSON.stringify({ operation: d.operation, input });

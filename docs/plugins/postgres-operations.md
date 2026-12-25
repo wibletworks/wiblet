@@ -50,7 +50,11 @@ node --input-type=module -e "import {localDocker, preflight} from './apps/bridge
 
 **Independent PostgreSQL 17.11 result at `176e747b75f774004d049199b93fb4f963eec395` · 1 of 1 passed.** Concurrent identical submissions produced one row and one receipt. Changed bytes were refused. Two changes at the same version had one winner. Authorised note editing, filtered export, deletion and replay after deletion passed. Four successful attempts remained. Revocation and a changed generation each blocked access.
 
-Only the driver double simulated a lost commit reply. The PostgreSQL run did not cover restart, a public Bridge receipt, notification, recovery or activation. **The expanded check with the visitor driver, audit and outbox has only been type checked.** It needs the same pinned Git object as the joined tests. After independent guard review with a free database test slot, run
+Only the driver double simulated a lost commit reply. The PostgreSQL run did not cover restart, a public Bridge receipt, notification, recovery or activation.
+
+**Independent PostgreSQL 17.11 result at `aee5ee20b2719fb2ac9783730e3db09d48456005` · 1 of 1 passed.** The expanded visitor check rolled back seven tables together. Concurrent submissions shared one receipt and one waiting job. An absent provider produced no backlog. Retry, revocation and generation change passed. This run used the earlier admission wrapper without a dispatcher.
+
+The expanded check needs the same pinned Git object as the joined tests. After independent guard review with a free database test slot, run
 
 ```sh
 node --test apps/bridge/test/plugin-operations.check.ts
@@ -59,6 +63,31 @@ node --test apps/bridge/test/plugin-operations.check.ts
 The [disposable check](../../apps/bridge/test/plugin-operations.check.ts) creates a dedicated labelled bridge network and one labelled container with a random password, tmpfs data and one ephemeral IPv4 loopback port. It verifies resource identities before use. It uses the proposed consumer based on the [documented Forms example](../architecture/02a-plugin-system.md#a-package), a fixture of Keeper's declared columns and roles, and invented grants. It checks rollback across seven tables, a single waiting job and no backlog after a missing provider. Expect a missing grant to refuse, two simultaneous submissions to return one receipt, only one concurrent change at the same version to succeed, a filtered export, a replay after deletion and refusals after revocation and a generation change.
 
 Cleanup checks the full IDs, names, labels, image, tmpfs, port and network membership before stopping and removing the exact container and its empty network. On interruption or ownership drift leave uncertain resources alone. Review the original full IDs together with `plugin-ops-<uuid>`, `plugin-ops-<uuid>-net` and the matching `org.wiblet.plugin-ops=<uuid>` label. Never remove resources by prefix or prune the host. Keep execution closed on failure.
+
+## Exercise a single mock dispatcher
+
+**Combined PostgreSQL run pending.** Two other reviews covered individual parts. The registry at `90549fb470e817084535cea76ab50e7d608199d9` passed its separate PostgreSQL check for owner and stage scope, concurrent selection, revocation, rollback, locks and switching providers without rerouting. The dispatcher at `ba6142509affc3967ea912fe6beb6a408bb40759` passed 17 independent dispatcher tests including the locked callback. The earlier `75502c84` could still start a mock after the final sending update and a revoke. Do not substitute that revision.
+
+The [pin loader](../../apps/bridge/test/plugin-dispatch-pins.ts) needs both full revisions in the local Git object database. It takes the registry adapter, registry SQL and provider rules from the first revision. The other host modules, ticket and outbox SQL, mock adapter and packages come from the second. It disables replacement objects and lazy fetch and removes its private temporary directory. It checks the complete Forms 1.0.4 and provider 0.2.1 package digests and a synthetic Forms 1.1.0 consumer digest. The test host supplies manifest hashes, owner evidence, a synthetic handle and fixed example addresses. The consumer declares only the generic capability.
+
+Run the [service-free check](../../apps/bridge/test/plugin-dispatch-pins.check.ts) first. It passed with a scripted visitor transaction and an in-memory SQLite ticket. It checked receipt replay, matching rendered bytes, one mock initiation across two dispatches and refusal after removing host approval.
+
+```sh
+node --test apps/bridge/test/plugin-dispatch-pins.check.ts
+```
+
+After review and allocation of the single disposable database slot, use the [combined check](../../apps/bridge/test/plugin-dispatch.check.ts) under the same [guard](#disposable-postgresql-guard). Run separately from the earlier database exercise.
+
+```sh
+node --test apps/bridge/test/plugin-dispatch.check.ts
+```
+
+- Start disabled. The host approves a null selection to advance registry generation zero to one and creates the disabled notice policy at one. Each change locks the registry first and advances both generations with the owner audit in one transaction. A failed change must leave both policies and audit unchanged.
+- The winning visitor transaction must persist its receipt, operation, decision, waiting payload and dispatch ticket together. Injected failure must clear all seven original tables and the ticket. Suppression must survive a new selection without creating work. A fixture trigger blocks updates and deletes of the waiting payload. Only `notice_dispatch` may claim or advance a delivery.
+- For handoff the same client locks the pairing and registry, rechecks the original decision, locks the enabled notice generation and locks the full ticket. A competing revoke must block. A revoke committed before initiation must prevent it. The synchronous callback verifies the locked revision, lease and evidence before starting the fake. The host commits and releases before supplying the fake reply. Rollback cannot undo initiation.
+- Expect one start across competing workers, no rerouting after handle rotation and no further starts after Unknown. The exercise simulates a stopped worker, a superseding ticket transition, lease expiry, a lost response and a lost gate acknowledgement. It does not kill PostgreSQL or exercise restart, real clocks or actual connection loss.
+
+The mock records only job IDs in memory. There is no credential, external request, background worker, public intake, admin approval route or production authority. A real host still needs coordinated grant and configuration locks, authenticated pairing, recovery and a single permanent delivery ledger. Keep activation off.
 
 ## Supply trusted inputs
 
