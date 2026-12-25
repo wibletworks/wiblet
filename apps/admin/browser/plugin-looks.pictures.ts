@@ -23,13 +23,14 @@ await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
 
 const LOOKS: [name: string, look: string, at: string, both?: true][] = [
-  ['forms', '', '#/forms', true], ['no-forms', 'noforms', '#/forms'], ['list', '', '#/forms/all', true], ['one-form', '', '#/forms/contact'], ['one', '', '#/forms/all/new/s14', true], ['one-with-trouble', '', '#/forms/all/new/s13'],
-  ['picked', 'picked', '#/forms/all', true], ['export', 'export', '#/forms/all'], ['reader', 'reader', '#/forms/all/new/s14'], ['empty', 'empty', '#/forms/all', true], ['nothing-left', '', '#/forms/contact/aside'], ['not-found', 'notfound', '#/forms/all'],
-  ['reading', 'reading', '#/forms/all'], ['failed', 'failed', '#/forms/all', true], ['stale', 'stale', '#/forms/all'], ['off', 'off', '#/forms/all', true], ['too-much', 'long', '#/forms/all', true], ['too-much-open', 'long', '#/forms/all/new/s99', true],
-  ['forms-settings', '', '#/settings/forms', true], ['one-settings', '', '#/settings/forms/hall', true], ['one-settings-pages', '', '#/settings/forms/contact', true], ['forms-settings-no-line', 'noline', '#/settings/forms'], ['forms-settings-no-mail', 'nomail', '#/settings/forms/hall'],
-  ['single', 'single', '#/forms', true], ['single-settings', 'single', '#/settings/forms', true], ['thirty', 'thirty', '#/forms', true], ['thirty-list', 'thirty', '#/forms/all'], ['thirty-settings', 'thirty', '#/settings/forms', true], ['kit', 'kit', '#/forms', true], ['kit-list', 'kit', '#/forms/all'], ['partial', 'partial', '#/forms/all', true], ['partial-open', 'partial', '#/forms/all/new/s14'], ['some-failed', 'some', '#/forms/all', true], ['bookings-settings', '', '#/settings/bookings', true], ['email', '', '#/settings/email', true], ['email-first', 'bare', '#/settings/email', true], ['email-refused', 'refused', '#/settings/email', true], ['email-key', 'key', '#/settings/email', true], ['email-key-refused', 'keyrefused', '#/settings/email'], ['email-failed', 'failed', '#/settings/email'], ['email-denied', 'denied', '#/settings/email'],
+  ['pages', '', '#/pages', true], ['forms', '', '#/forms', true], ['menu-open', '&open', '#/forms', true], ['one-form', '', '#/forms/contact', true], ['one', '', '#/forms/all/new/s14', true], ['thirty', 'thirty', '#/forms', true], ['thirty-open', 'thirty&open', '#/forms', true], ['stage-test', '&stage=Test', '#/forms', true], ['stage-empty', '&stage=Development', '#/forms'],
+  ['settings', '', '#/forms/settings', true], ['one-settings', '', '#/forms/hall/settings', true], ['one-settings-pages', '', '#/forms/contact/settings'], ['settings-no-mail', 'nomail', '#/forms/settings'], ['single', 'single', '#/forms', true], ['single-settings', 'single', '#/forms/settings', true], ['kit', 'kit', '#/forms', true],
+  ['bookings', '', '#/bookings', true], ['bookings-open', '&open', '#/bookings', true], ['bookings-one', '', '#/bookings/studio'], ['bookings-settings', '', '#/bookings/studio/settings', true],
+  ['instead', '&menu=instead', '#/forms', true], ['instead-one', '&menu=instead', '#/forms/all/new/s14'], ['instead-thirty', 'thirty&menu=instead', '#/forms'], ['under', '&menu=under', '#/forms', true], ['under-one', '&menu=under', '#/forms/all/new/s14'], ['under-thirty', 'thirty&menu=under', '#/forms'], ['under-pages', '&menu=under', '#/pages'],
+  ['picked', 'picked', '#/forms', true], ['empty', 'empty', '#/forms', true], ['no-forms', 'noforms', '#/forms'], ['not-found', 'notfound', '#/forms/all'], ['reading', 'reading', '#/forms/all'], ['failed', 'failed', '#/forms/all', true], ['stale', 'stale', '#/forms/all'], ['off', 'off', '#/forms/all', true], ['too-much', 'long', '#/forms/all', true], ['too-much-open', 'long', '#/forms/all/new/s99', true], ['partial', 'partial', '#/forms/all', true], ['some-failed', 'some', '#/forms/all', true],
+  ['email', '', '#/settings/email', true],
 ];
-const hand = { hasTouch: true, isMobile: true }, HOW = { day: { viewport: { width: 1280, height: 800 } }, ink: { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, phone: { viewport: { width: 390, height: 844 }, ...hand }, 'phone-ink': { viewport: { width: 390, height: 844 }, ...hand, colorScheme: 'dark' }, small: { viewport: { width: 320, height: 640 }, ...hand } };
+const hand = { hasTouch: true, isMobile: true }, HOW = { day: { viewport: { width: 1280, height: 800 } }, ink: { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, phone: { viewport: { width: 390, height: 844 }, ...hand }, narrow: { viewport: { width: 1000, height: 720 } }, 'phone-ink': { viewport: { width: 390, height: 844 }, ...hand, colorScheme: 'dark' }, small: { viewport: { width: 320, height: 640 }, ...hand } };
 const browser = await chromium.launch(); let wrong = 0;
 for (const [how, options] of Object.entries(HOW)) {
   const context = await browser.newContext(options);
@@ -40,9 +41,19 @@ for (const [how, options] of Object.entries(HOW)) {
     const wide = await tab.evaluate("[...document.querySelectorAll('html,main,.wb-body,.wb-pane-in,.wb-card,.wb-dialog')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => `${e.className || e.tagName} ${e.scrollWidth}>${e.clientWidth}`)");
     if (wide.length) { wrong++; console.error(`${name} ${how}: wider than its place: ${wide.join(', ')}`); }
     if (how !== 'small') await tab.screenshot({ path: join(folder, `${name}-${how}.png`) });
-    if (name.includes('settings') || name === 'email') { await tab.setViewportSize({ width: options.viewport.width, height: 1500 }); if (how !== 'small') await tab.screenshot({ path: join(folder, `${name}-${how}-whole.png`) }); }
+    if (name.includes('settings')) { await tab.setViewportSize({ width: options.viewport.width, height: 1500 }); if (how !== 'small') await tab.screenshot({ path: join(folder, `${name}-${how}-whole.png`) }); }
     await tab.close();
   }
   await context.close();
+}
+// Going from Pages to Forms: what in the sidebar is elsewhere afterwards, and how wide the table is.
+for (const [way, look] of [['beside', ''], ['instead', ''], ['under', ''], ['beside', 'thirty'], ['under', 'thirty']]) {
+  const tab = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const spots = async () => (await tab.evaluate("JSON.stringify([...document.querySelectorAll('.wb-side a')].map(a => [a.textContent.replace(/[0-9]+$/, ''), Math.round(a.getBoundingClientRect().x) + ',' + Math.round(a.getBoundingClientRect().y)]))")) as string;
+  await tab.goto(`${url}?look=${look}&menu=${way}#/pages`); await tab.waitForTimeout(300); const before = new Map<string, string>(JSON.parse(await spots()));
+  await tab.evaluate("location.hash = '#/forms'"); await tab.waitForTimeout(300); const after = new Map<string, string>(JSON.parse(await spots()));
+  const table = await tab.evaluate("Math.round(document.querySelector('.wb-records').getBoundingClientRect().width)"); await tab.evaluate("location.hash = '#/forms/all/new/s14'"); await tab.waitForTimeout(200);
+  const free = await tab.evaluate("Math.round(document.querySelector('.wb-pane').getBoundingClientRect().left - document.querySelector('.wb-records').getBoundingClientRect().left)");
+  console.log(`MENU ${way} ${look || 'four'}: ${[...before].filter(([k, v]) => after.get(k) !== v).length} of ${before.size} moved or gone, table ${table}, left of an open one ${free}`); await tab.close();
 }
 await browser.close(); server.close(); console.log(`${wrong} wrong`);

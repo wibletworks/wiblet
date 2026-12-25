@@ -1,5 +1,5 @@
-import { useId, useLayoutEffect, useRef } from 'react';
-import { Icon } from './icons.tsx';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Icon, type IconName } from './icons.tsx';
 import { Caution, SettingRow, Words } from './parts.tsx';
 
 // The pieces that a plugin’s screens are drawn from, beside those in parts.tsx. ../../plugin-parts.md says when to use which.
@@ -143,3 +143,40 @@ export const LongSetting = ({ title, detail, caution, after, value, onChange, on
 /** What became of things that went out or ran, a line each in a `HeadedCard`. */
 export const OutcomeRow = ({ title, detail, state, at, act }: { title: string; detail: React.ReactNode; state: React.ReactNode; at: string; act?: React.ReactNode }) =>
   <div className="wb-outcome"><SettingRow title={title} detail={detail}><span className="wb-acts">{act}{state}<small className="wb-end">{at}</small></span></SettingRow></div>;
+
+export interface MenuItem { label: string; href: string; icon?: IconName; count?: number | undefined; /** One quiet word where a number would be, such as Closed. */ word?: string | undefined; current?: boolean }
+export interface PluginMenu {
+  /** What the plugin is called in the sidebar. */
+  name: string;
+  /** Without a label, a group is just a list. One without items isn’t drawn. */
+  groups: { label?: string; items: MenuItem[] }[];
+  /** At the bottom of the same list, such as the settings. */
+  foot?: MenuItem[];
+  /** Which stage everything here is about. Left out where a site has only one. */
+  stage?: { value: string; of: string[]; onPick(stage: string): void } | undefined;
+}
+const Second = createContext<{ name: string; open: boolean; toggle(): void; button: React.RefObject<HTMLButtonElement | null> } | null>(null);
+/**
+ * A plugin’s own menu, on the sheet beside its screens. The sidebar stays as it is, so going to a plugin and back moves nothing there. Where
+ * there is little room, and on a phone, it opens over the screen from a button with the plugin’s name.
+ */
+export function WithMenu({ menu, start = false, children }: { menu: PluginMenu; /** Open at first, where it opens over the screen. */ start?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(start), [text, setText] = useState(''), button = useRef<HTMLButtonElement>(null), side = useRef<HTMLElement>(null), long = menu.groups.reduce((n, g) => n + g.items.length, 0) > 12;
+  useEffect(() => { if (open) (side.current?.querySelector<HTMLElement>('[aria-current]') ?? side.current?.querySelector<HTMLElement>('a'))?.focus(); }, [open]);
+  const fits = (i: MenuItem) => i.label.toLowerCase().includes(text.trim().toLowerCase());
+  const list = (items: MenuItem[]) => <ul>{items.map(i => <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}>{i.icon && <Icon name={i.icon} />}<b title={i.label}>{i.label}</b>{i.count ? <span>{i.count}</span> : i.word && <small>{i.word}</small>}</a></li>)}</ul>;
+  return <Second.Provider value={{ name: menu.name, open, toggle: () => setOpen(o => !o), button }}><div className="wb-two" data-open={open ? '' : undefined}>
+    <nav id="wb-second" ref={side} className="wb-second" aria-label={menu.name} onKeyDown={e => { if (e.key === 'Escape' && open) { setOpen(false); button.current?.focus(); } }} onClick={e => { if ((e.target as Element).closest('a')) setOpen(false); }}>
+      <header><h2>{menu.name}</h2>{menu.stage && <select aria-label="Stage" value={menu.stage.value} data-other={menu.stage.value === menu.stage.of[0] ? undefined : ''} onChange={e => menu.stage!.onPick(e.currentTarget.value)}>{menu.stage.of.map(s => <option key={s}>{s}</option>)}</select>}</header>
+      <div>{menu.groups.filter(g => g.items.length).map((g, n) => <section key={g.label ?? n} aria-label={g.label}>{g.label && <h3>{g.label}</h3>}
+        {g.label && long && <input type="search" aria-label={`Find in ${g.label}`} placeholder="Find" value={text} onChange={e => setText(e.currentTarget.value)} />}{list(g.label && long ? g.items.filter(fits) : g.items)}</section>)}</div>
+      {menu.foot && <footer>{list(menu.foot)}</footer>}</nav>
+    <div className="wb-two-in">{children}</div></div></Second.Provider>;
+}
+
+/** The top row of a plugin’s screen, as `PageHead` draws it. Where the menu has no room beside it, its button stands here. */
+export function PluginHead({ title, crumb, state, actions }: { title: string; crumb?: { label: string; href: string } | undefined; state?: string | undefined; actions?: React.ReactNode }) {
+  const menu = useContext(Second);
+  return <div className="wb-bar"><nav aria-label="Where you are">{menu && <button ref={menu.button} type="button" className="wb-button wb-second-open" aria-expanded={menu.open} aria-controls="wb-second" onClick={menu.toggle}>{menu.name}<Icon name="down" /></button>}
+    {crumb && <><a href={crumb.href}>{crumb.label}</a><span aria-hidden="true">/</span></>}<h1>{title}</h1></nav>{state !== undefined && <span className="wb-state" role="status">{state}</span>}{actions && <div className="wb-act">{actions}</div>}</div>;
+}

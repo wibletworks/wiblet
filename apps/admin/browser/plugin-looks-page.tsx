@@ -5,14 +5,16 @@ import '../connected/connected.css'; // As the installation has them, one after 
 import '../connected/site.css';
 import '../connected/entries.css';
 import '../connected/plugins.css';
-import { Card, Dialog, Empty, Filters, Icon, More, Notice, Notices, PageHead, Said, SettingRow, Several, Shell, Status, Waiting, Words, type NavItem, type Tone } from '../src/index.ts';
-import { Answers, Either, Facts, Happened, HeadedCard, LongSetting, Note, OutcomeRow, OwnCard, Pane, Picked, Picker, Records, StageRow, Switch, ThingRow, Things, Under, type Answer, type RecordColumn, type RecordLine } from '../src/ui/plugin-parts.tsx';
+import { Card, Dialog, Empty, Filters, Icon, More, Notice, Notices, Said, SettingRow, Several, Shell, Status, Waiting, Words, type NavItem, type Tone } from '../src/index.ts';
+import { Answers, Either, Facts, Happened, HeadedCard, LongSetting, Note, OutcomeRow, OwnCard, Pane, Picked, Picker, PluginHead, Records, StageRow, Switch, ThingRow, Things, Under, WithMenu, type Answer, type PluginMenu, type RecordColumn, type RecordLine } from '../src/ui/plugin-parts.tsx';
 
 /**
  * For plugin-looks.pictures.ts and plugin-parts.check.ts only: how Forms and Email look when they are drawn from the shared pieces. Everybody
  * and everything in it is invented, nothing is kept, and no server is asked. `?look=` names the state and the hash is where one is.
  */
-const look = new URLSearchParams(location.search).get('look') ?? '';
+const asked = new URLSearchParams(location.search), look = asked.get('look') ?? '';
+/** Three ways to draw a plugin’s menu, to compare: beside its screens, in place of the sidebar, or under its name in the sidebar. */
+const way = (asked.get('menu') ?? 'beside') as 'beside' | 'instead' | 'under';
 
 type State = 'new' | 'open' | 'handled' | 'spam' | 'aside';
 const STATES: { [s in State]: { label: string; tone: Tone } } = { new: { label: 'New', tone: 'busy' }, open: { label: 'Open', tone: 'draft' }, handled: { label: 'Handled', tone: 'ok' }, spam: { label: 'Spam', tone: 'none' }, aside: { label: 'Set aside', tone: 'none' } };
@@ -59,42 +61,57 @@ const PLACES: { label?: string; items: NavItem[] }[] = [
   { label: 'Content', items: [{ label: 'Pages', href: '#/pages', icon: 'page' }, { label: 'Exhibitions', href: '#/exhibitions', icon: 'entries' }, { label: 'Venues', href: '#/venues', icon: 'entries' }, { label: 'Media', href: '#/pictures', icon: 'picture' }] },
 ];
 const SITE: { label: string; items: NavItem[] } = { label: 'Site', items: [{ label: 'Menus', href: '#/menus', icon: 'menu' }, { label: 'Site details', href: '#/details', icon: 'details' }, { label: 'Design', href: '#/design', icon: 'design' }, { label: 'Releases', href: '#/releases', icon: 'release' }] };
-const FOOT: NavItem[] = [{ label: 'Settings', href: '#/settings/forms', icon: 'settings' }, { label: 'Jo Example', href: '#/account', icon: 'person' }];
+const FOOT: NavItem[] = [{ label: 'Settings', href: '#/settings/email', icon: 'settings' }, { label: 'Jo Example', href: '#/account', icon: 'person' }];
 const settings = (at: string): typeof PLACES => [
   { items: [{ label: 'Back to the site', href: '#/forms', icon: 'previous' }] },
   { label: 'Jo Example', items: [{ label: 'Your account', href: '#/account', icon: 'person' }] },
   { label: 'This site', items: [{ label: 'General', href: '#/general', icon: 'settings' }, { label: 'People', href: '#/people', icon: 'people' }, { label: 'Agents', href: '#/agents', icon: 'agent' }, { label: 'Collections and fields', href: '#/structure', icon: 'structure' }] },
-  { label: 'Plugins', items: [{ label: 'Forms', href: '#/settings/forms', icon: 'extension', current: at === 'forms' }, { label: 'Email', href: '#/settings/email', icon: 'extension', current: at === 'email' }, ...(at === 'bookings' ? [{ label: 'Bookings', href: '#/settings/bookings', icon: 'extension' as const, current: true }] : [])] },
+  { label: 'Plugins', items: [{ label: 'Email', href: '#/settings/email', icon: 'extension', current: at === 'email' }] },
 ];
 
+let stage = asked.get('stage') ?? 'Production';
 function Looks() {
+  const [at, setAt] = useState(stage); stage = at;
   const [hash, setHash] = useState(location.hash), [sent, setSent] = useState(look === 'empty' || look === 'noforms' ? [] : look === 'some' ? SENT.map(s => ['s14', 's12'].includes(s.id) ? { ...s, state: 'handled' as const } : s) : SENT), [done, setDone] = useState('');
   const go = (to: string) => { location.hash = to; };
   window.onhashchange = () => setHash(location.hash);
-  const [, area = 'forms', a = '', b = '', c = ''] = hash.split('/'), fresh = sent.filter(s => s.state === 'new').length;
-  const inside = area === 'settings' ? a === 'email' ? <Email /> : a === 'bookings' ? <Calendar /> : FORMS.length === 1 ? <OneForm key="only" f={FORMS[0]!} only /> : b ? <OneForm key={b} f={of(b)} /> : <FormSettings /> : !a && FORMS.length !== 1 ? <Overview sent={sent} /> : <Submissions key={a} {...{ sent, setSent, setDone, go }} form={a || FORMS[0]!.id} show={(b || 'new') as State} open={c} />;
-  return <Shell site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ role: 'jo@example.test' }} foot={area === 'settings' ? [] : FOOT}
+  const [, area = 'forms', a = '', b = '', c = ''] = hash.split('/'), fresh = SENT.filter(s => !s.stage && s.state === 'new').length, here = sent.filter(s => (s.stage ?? 'Production') === at);
+  const forms = area === 'forms' || area === 'hash', only = FORMS.length === 1, n = (f?: Form) => here.filter(s => s.state === 'new' && (!f || s.form === f.id)).length || undefined;
+  const form = a && a !== 'all' && a !== 'settings' ? a : '', set = a === 'settings' || b === 'settings';
+  const all = { label: 'All submissions', href: '#/forms/all', count: n(), current: !form && !set }, gear = { label: reads ? '' : 'Settings', href: '#/forms/settings', current: a === 'settings' };
+  const each = FORMS.map(f => ({ label: f.name, href: `#/forms/${f.id}`, count: n(f), word: f.closed ? 'Closed' : undefined, current: form === f.id }));
+  const pick = { value: at, of: ['Production', 'Test', 'Development'], onPick: setAt };
+  const menu: PluginMenu = area === 'bookings' ? { name: 'Bookings', stage: pick, groups: [{ items: [{ label: 'All bookings', href: '#/bookings', count: 2, current: !a }, { label: 'This week', href: '#/bookings/week' }] }, { label: 'Calendars', items: CALENDARS.map(c => ({ ...c, current: a !== 'settings' && c.href.endsWith(`/${a}`) })) }], foot: [{ label: 'Settings', href: '#/bookings/settings', icon: 'settings' }] }
+    : { name: 'Forms', stage: pick, groups: [{ items: [all] }, { label: 'Forms', items: each }], ...(reads ? {} : { foot: [{ ...gear, icon: 'settings' as const }] }) };
+  const screen = area === 'settings' ? a === 'email' ? <Email /> : <Email /> : area === 'pages' ? <Pages /> : area === 'bookings' ? b === 'settings' ? <Calendar /> : <Bookings one={a} />
+    : a === 'settings' ? only ? <OneForm key="only" f={FORMS[0]!} only /> : <FormSettings /> : b === 'settings' ? <OneForm key={a} f={of(a)} /> : <Submissions key={(form || 'all') + at} {...{ sent: here, setDone, go }} setSent={now => setSent(sent.map(s => now.find(x => x.id === s.id) ?? s))} form={form || (only ? FORMS[0]!.id : 'all')} show={(b || 'new') as State} open={c} />;
+  const plugin = (area === 'forms' && !only && look !== 'noforms') || area === 'bookings', swapped = plugin && way === 'instead';
+  const inside = plugin && way === 'beside' ? <WithMenu menu={menu} start={asked.has('open')}>{screen}</WithMenu> : screen;
+  const forNow = FORMS.length > 6 ? [...each.slice(0, 5), { label: `All ${FORMS.length} forms`, href: '#/forms/settings' }] : each;
+  const visitors = { label: 'From visitors', items: [{ label: 'Forms', href: '#/forms', icon: 'extension' as const, count: fresh || undefined, current: area === 'forms' && way !== 'under' }, ...(area === 'forms' && way === 'under' ? [all, ...forNow, gear] : []), ...(area === 'bookings' ? [{ label: 'Bookings', href: '#/bookings', icon: 'extension' as const, count: 2, current: true }] : [])] };
+  const own: typeof PLACES = [{ items: [{ label: 'Back to the site', href: '#/pages', icon: 'previous' }] }, { label: 'Forms', items: [{ ...all, icon: 'entries' }] }, { label: 'Each form', items: each.map(e => ({ ...e, icon: 'page' as const })) }, { items: [{ ...gear, icon: 'settings' }] }];
+  const pages = PLACES.map(g => ({ ...g, items: g.items.map(i => ({ ...i, current: area === 'pages' && i.label === 'Pages' })) }));
+  return <Shell site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ role: 'jo@example.test' }} foot={area === 'settings' || swapped ? [] : FOOT}
     account={<button type="button" className="wb-button">Sign out</button>} status={<span>{area === 'settings' ? 'Settings' : fresh ? several(fresh, 'new submission', 'new submissions') : 'Nothing new'}</span>}
-    sections={area === 'settings' ? settings(a) : [...PLACES, { label: 'From visitors', items: [{ label: 'Forms', href: '#/forms', icon: 'extension', count: fresh || undefined, current: true }] }, SITE]}>
+    sections={area === 'settings' ? settings(a) : swapped ? own : way === 'under' ? [...pages, SITE, visitors] : [...pages, visitors, SITE]}>
+    {way === 'under' && <style>{'.wb-side li a:not(:has(>.wb-icon)){padding-left:33px}'}</style>}
     {inside}{area !== 'settings' && (look === 'off' ? <Notices><Notice actions={<button type="button" className="wb-button">Turn it on</button>}><strong>Forms is off.</strong> Visitors can’t send anything. What they sent before is still here.</Notice></Notices>
       : look === 'some' ? <Notices><Notice actions={<button type="button" className="wb-button">Undo</button>}><strong>2 are handled, 1 isn’t.</strong> Kit changed the one from Wren Castellan just before, so it stayed as it was.</Notice></Notices>
       : look === 'stale' ? <Notices><Notice actions={<button type="button" className="wb-button">Try again</button>}><strong>Can’t read what is new.</strong> What you see is from 14:20.</Notice></Notices> : <Notices done={done} onClose={() => setDone('')} />)}</Shell>;
 }
 
 const partial = look === 'partial', reads = look === 'reader' || look === 'kit' || partial;
-const Gear = ({ form }: { form?: string }) => reads ? null : <a className="wb-button" href={`#/settings/forms${form && form !== 'all' && FORMS.length > 1 ? `/${form}` : ''}`} aria-label={form && form !== 'all' ? `Settings of ${of(form).name}` : 'Settings of forms'}><Icon name="settings" /><span className="wb-wide">Settings</span></a>;
-/** All forms of the site. With one form, this is left out and its submissions come straight away. */
-function Overview({ sent }: { sent: Sent[] }) {
-  const [only, setOnly] = useState<'all' | 'new' | 'closed'>('all'), [text, setText] = useState(look === 'thirty' && location.hash.endsWith('?open') ? 'open' : '');
-  const n = (f: Form, state: 'new' | 'open') => sent.filter(s => s.form === f.id && s.state === state).length + ((state === 'new' ? f.fresh : f.open) ?? 0) || '';
-  const fits = { all: () => true, new: (f: Form) => !!n(f, 'new'), closed: (f: Form) => !!f.closed }, many = FORMS.length > 10;
-  const lines = FORMS.filter(f => fits[only](f) && f.name.toLowerCase().includes(text.trim().toLowerCase())).map(f => ({ id: f.id, href: `#/forms/${f.id}`, name: f.name, cells: [where(f), n(f, 'new'), n(f, 'open'), f.last], state: look === 'off' ? <Status tone="none">Off</Status> : f.closed ? <Status tone="none">Closed</Status> : <Status tone="ok">Accepting</Status> }));
-  return <><PageHead title="Forms" state={look === 'off' ? 'Off' : ''} actions={<><Gear />{look !== 'noforms' && <a className="wb-button" data-main="" href="#/forms/all">All submissions</a>}</>} />
-    {many && <div className="wb-sift"><Either label="Which forms" value={only} onPick={v => setOnly(v as 'all')} of={[{ value: 'all', label: `All ${FORMS.length}` }, { value: 'new', label: `Something new ${FORMS.filter(fits.new).length}` }, { value: 'closed', label: `Closed ${FORMS.filter(fits.closed).length}` }]} />
-      <span className="wb-find"><input type="search" className="wb-search" aria-label="Search forms" placeholder="Search" value={text} onChange={e => setText(e.currentTarget.value)} /></span></div>}
-    <div className="wb-body wb-entries">{look === 'noforms' ? <Empty whole spot="nothing" title="No page has a form yet">A developer writes a form where it goes in the site’s code. It is listed here once that is published.</Empty>
-      : <><Things label="Forms" name="Form" lines={lines} columns={[{ key: 'where', label: 'Where it is' }, { key: 'new', label: 'New', number: 'strong' }, { key: 'open', label: 'Open', number: 'quiet' }, { key: 'last', label: 'Last received', spare: true }]} />
-        {reads && <p className="wb-after">You see the forms that an owner lets you read.</p>}</>}</div></>;
+/** To the settings of the form one is looking at. Those of every form are in the menu. With one form there is no menu, so the stage is chosen here. */
+const Gear = ({ form }: { form: string }) => reads || form === 'all' ? null : <a className="wb-button" href={FORMS.length > 1 ? `#/forms/${form}/settings` : '#/forms/settings'} aria-label={`Settings of ${of(form).name}`}><Icon name="settings" /><span className="wb-wide">Settings</span></a>;
+const CALENDARS = [{ label: 'The print studio', href: '#/bookings/studio', count: 2 }, { label: 'The long hall', href: '#/bookings/hall' }, { label: 'Tasting table', href: '#/bookings/table', word: 'Closed' }];
+const Pages = () => <><PluginHead title="Pages" actions={<button type="button" className="wb-button" data-main="">New page</button>} /><div className="wb-body wb-entries"><Things label="Pages" name="Page" columns={[{ key: 'at', label: 'Address' }, { key: 'by', label: 'Changed by', spare: true }, { key: 'last', label: 'Last change', spare: true }]} lines={[['Visit', '/visit', 'Jo', 'Today'], ['About', '/about', 'Kit', 'Yesterday'], ['Shop', '/shop', 'Kit', 'Yesterday'], ['School visits', '/learn/schools', 'Jo', '20 Mar'], ['Hire', '/hire', 'Jo', '12 Mar']].map(([name, at, by, last]) => ({ id: at!, href: '#/pages', name: name!, cells: [at, by, last], state: at === '/shop' ? <Status tone="draft">Draft</Status> : <Status tone="ok">Live</Status> }))} /></div></>;
+/** Another plugin, from the same pieces. Bookings isn’t built: this shows that nothing in them knows about forms. */
+function Bookings({ one }: { one: string }) {
+  const rows = [['b1', 'Theo Abara', 'office@fernhill.example', 'Clay for 28 children', 'The print studio', 'ask', 'Tue 30 Mar, 10:00', '#'], ['b2', 'Marta Linden', 'marta@linden.example', 'Two hours at the small press', 'The print studio', 'ask', 'Wed 31 Mar, 14:00', '#'], ['b3', 'Ines Vold', 'ines@voldandsons.example', 'Wedding lunch, forty people', 'The long hall', 'yes', 'Sat 12 Jun, 12:00', '#']].filter(r => !one || CALENDARS.find(c => c.href.endsWith(`/${one}`))?.label === r[4]);
+  const lines = rows.map((r): RecordLine => ({ id: r[0]!, href: `#/bookings/${one}`, name: r[1]!, under: r[2]!, cells: one ? [r[3]!] : [r[3]!, r[4]!], state: r[5] === 'ask' ? <Status tone="busy">To confirm</Status> : <Status tone="ok">Confirmed</Status>, at: r[6]!.split(',')[0]!, when: r[6]!, fresh: r[5] === 'ask' }));
+  return <><PluginHead title={CALENDARS.find(c => c.href.endsWith(`/${one}`) && one)?.label ?? 'All bookings'} state="" actions={one ? <a className="wb-button" href={`#/bookings/${one}/settings`}><Icon name="settings" /><span className="wb-wide">Settings</span></a> : undefined} />
+    <div className="wb-sift"><Filters label="Which bookings" items={[{ label: 'To confirm', href: '#/bookings', count: 2, current: true }, { label: 'Coming', href: '#/bookings', count: 1 }, { label: 'Past', href: '#/bookings', count: 14 }, { label: 'Cancelled', href: '#/bookings', count: 0 }]} /><span className="wb-find"><input type="search" className="wb-search" aria-label="Search bookings" placeholder="Search" /></span></div>
+    <Under open={null}><Records label="Bookings" name="Who" columns={[{ key: 'what', label: 'What for', wide: true }, ...(one ? [] : [{ key: 'where', label: 'Calendar', spare: true }])]} lines={lines} order="newest" onOrder={() => {}} picked={new Set()} onPick={() => {}} /></Under></>;
 }
 
 function Submissions({ sent, setSent, setDone, go, form, show, open }: { sent: Sent[]; setSent(s: Sent[]): void; setDone(s: string): void; go(to: string): void; form: string; show: State; open: string }) {
@@ -105,18 +122,19 @@ function Submissions({ sent, setSent, setDone, go, form, show, open }: { sent: S
   const rows = here.filter(s => kept.ids.has(s.id) && `${s.name} ${s.from} ${words(s)}`.toLowerCase().includes(text.trim().toLowerCase())), list = order === 'newest' ? rows : [...rows].reverse();
   const base = `#/forms/${form}`, at = list.findIndex(s => s.id === open), now = sent.find(s => s.id === open), title = form === 'all' ? 'All submissions' : of(form).name;
   const move = (ids: string[], to: State, said: string) => { setSent(sent.map(s => ids.includes(s.id) ? { ...s, state: to } : s)); setPicked(new Set()); setDone(said); };
-  const lines = list.map((s): RecordLine => ({ id: s.id, href: `${base}/${show}/${s.id}`, name: s.name ?? (partial ? 'Name not shown' : 'No name'), under: s.from ?? (partial ? 'You can’t see who sent it' : 'The form doesn’t ask'), stage: s.stage, cells: form === 'all' ? [words(s) || 'You can’t see the message', of(s.form).name] : [words(s) || 'You can’t see the message'], state: <Status tone={STATES[s.state].tone}>{STATES[s.state].label}</Status>, at: s.at, when: s.when, fresh: s.state === 'new', caution: s.like && 'Maybe the same as the one after it. Both are kept, because one could be real.' }));
+  const lines = list.map((s): RecordLine => ({ id: s.id, href: `${base}/${show}/${s.id}`, name: s.name ?? (partial ? 'Name not shown' : 'No name'), under: s.from ?? (partial ? 'You can’t see who sent it' : 'The form doesn’t ask'), cells: form === 'all' ? [words(s) || 'You can’t see the message', of(s.form).name] : [words(s) || 'You can’t see the message'], state: <Status tone={STATES[s.state].tone}>{STATES[s.state].label}</Status>, at: s.at, when: s.when, fresh: s.state === 'new', caution: s.like && 'Maybe the same as the one after it. Both are kept, because one could be real.' }));
   const count = (s: State) => here.filter(x => x.state === s).length;
-  return <><PageHead title={title} {...(FORMS.length > 1 ? { crumb: { label: 'Forms', href: '#/forms' } } : {})} state={look === 'off' ? 'Off' : ''} actions={<><Gear form={form} />{!reads && <button type="button" className="wb-button" aria-disabled={!rows.length} onClick={() => { if (rows.length) setExporting(true); }}>Export</button>}</>} />
+  return <><PluginHead title={title} state={look === 'off' ? 'Off' : ''} actions={<><Gear form={form} />{!reads && <button type="button" className="wb-button" aria-disabled="true" title="Not available yet">Export</button>}</>} />
     <div className="wb-sift"><Filters label="Which submissions" items={(Object.keys(STATES) as State[]).map(s => ({ label: STATES[s].label, href: `${base}/${s}`, current: s === show, ...(look === 'reading' ? {} : { count: count(s) }) }))} />
-      <span className="wb-find"><Picker label="Form" value={form} of={[{ value: 'all', label: 'All forms' }, ...FORMS.map(f => ({ value: f.id, label: f.name }))].slice(FORMS.length === 1 ? 1 : 0)} onPick={f => go(`#/forms/${f}`)} /><input type="search" className="wb-search" aria-label="Search submissions" placeholder="Search" value={text} onChange={e => setText(e.currentTarget.value)} /></span></div>
+      <span className="wb-find"><input type="search" className="wb-search" aria-label="Search submissions" placeholder="Search" value={text} onChange={e => setText(e.currentTarget.value)} /></span></div>
     <Under open={now ? <One key={now.id} s={now} reads={reads} close={() => { go(`${base}/${show}`); }} previous={at > 0 ? lines[at - 1]!.href : undefined} next={at >= 0 && at < lines.length - 1 ? lines[at + 1]!.href : undefined} onMove={(to, said) => move([now.id], to, said)} />
       : <Picked count={picked.size} what={['submission', 'submissions']} onNone={() => setPicked(new Set())}><button type="button" className="wb-button" onClick={() => move([...picked], 'handled', `${several(picked.size, 'submission is', 'submissions are')} handled.`)}>Mark handled</button><button type="button" className="wb-button" onClick={() => move([...picked], 'spam', `${several(picked.size, 'submission', 'submissions')} moved to spam.`)}>Spam</button><button type="button" className="wb-button" onClick={() => setExporting(true)}>Export</button><button type="button" className="wb-button">Delete</button></Picked>}>
       {look === 'reading' ? <Waiting label="Reading the submissions…" rows={5} />
         : look === 'failed' ? <div role="alert"><Empty title="Can’t read the submissions." action={<button type="button" className="wb-button">Try again</button>}>Where they are kept didn’t answer. Nothing that was received is lost.</Empty></div>
         : lines.length ? <Records label={title} name="From" columns={form === 'all' ? COLUMNS : COLUMNS.slice(0, 1)} {...{ lines, order }} current={open} onOrder={setOrder} {...(reads ? {} : { picked, onPick: (ids: string[], on: boolean) => setPicked(was => { const next = new Set(was); for (const id of ids) on ? next.add(id) : next.delete(id); return next; }) })} />
-        : text.trim() ? <Empty whole spot="search" title={`No submission here has “${text.trim()}”.`} action={<button type="button" className="wb-button" onClick={() => setText('')}>Clear the search</button>}>It looks through names, addresses and every answer.</Empty>
+        : text.trim() ? <Empty whole spot="search" title={`No submission here has “${text.trim()}”.`} action={<button type="button" className="wb-button" onClick={() => setText('')}>Clear the search</button>}>It looks through names and messages. Open one to see everything that was sent.</Empty>
         : sent.length ? <Empty whole spot="search" title={`Nothing is ${STATES[show].label.toLowerCase()} here.`} action={<a className="wb-button" href={`${base}/handled`}>See what was handled</a>}>What visitors send next is under New.</Empty>
+        : stage !== 'Production' && look !== 'empty' ? <Empty whole spot="nothing" title={`Nothing was sent on ${stage} yet`}>Try a form there, and what you send is kept here. Visitors never see it.</Empty>
         : <Empty whole spot="nothing" title="Nobody has sent anything yet">What visitors send with a form on the site is kept here. You can try one yourself on the draft of the page.</Empty>}
       {look === 'long' && <p className="wb-after"><button type="button" className="wb-button">Show 200 more</button></p>}</Under>
     {exporting && <Export title={title} count={picked.size || rows.length} chosen={picked.size > 0} show={show} onClose={() => setExporting(false)} />}</>;
@@ -129,7 +147,7 @@ function One({ s, reads, close, previous, next, onMove }: { s: Sent; reads: bool
       <More label={`the submission from ${name}`} items={[{ label: 'Leave it open', onSelect: () => onMove('open', `${name} is open.`), disabled: s.state === 'open' }, { label: 'Move to spam', onSelect: () => onMove('spam', `${name} was moved to spam.`) }, { label: 'Export this one', onSelect: () => {} }, { label: 'Delete for good', stop: true, onSelect: () => {} }]} /></>}>
     <Answers of={s.answers} />
     {!reads && <Note label="Note, for whoever can read this" value={note} onChange={setNote} />}
-    <Facts label="About it" of={[{ name: 'Form', value: `${of(s.form).name}, sent from ${s.page ?? of(s.form).pages[0] ?? '/whats-on'}` }, { name: 'Received', value: s.when }, ...(s.stage ? [{ name: 'Stage', value: `${s.stage}, so it isn’t from a visitor` }] : []), { name: 'Kept until', value: handled ? '26 March 2028, then it is deleted' : '26 March 2029, if nobody handles it' }]} />
+    <Facts label="About it" of={[{ name: 'Form', value: `${of(s.form).name}, sent from ${s.page ?? of(s.form).pages[0] ?? '/whats-on'}` }, { name: 'Received', value: s.when }, { name: 'Kept', value: handled ? 'A year after it was handled' : 'Two years, unless someone handles it' }]} />
     <Happened label="What happened" of={[...(handled ? [{ what: 'You marked it handled', at: 'Now' }] : []), s.id === 's13' ? { what: 'The email about it never left. There was no connection to Resend.', at: '2 hours', trouble: true, act: <button type="button" className="wb-button">Try again</button> } : { what: 'The email about it to Kit and Jo was sent', at: s.at }, { what: 'Received', at: s.at }]} /></Pane>;
 }
 
@@ -144,23 +162,27 @@ function Export({ title, count, chosen, show, onClose }: { title: string; count:
 
 type Group = 'line' | 'read' | 'told' | 'keep';
 const DOES: { [g in Group]: string } = { line: 'privacy line', read: 'who can read', told: 'who is told', keep: 'time kept' };
-const EVERY = { line: 'We use what you write only to answer you.', told: 'kit@example.test, jo@example.test', keep: { handled: '1 year', open: '2 years', spam: '30 days' } };
+const EVERY = { line: 'We use what you write only to answer you.', told: ['Jo Example (you)', 'Kit Example'], keep: { handled: '1 year', open: '2 years', spam: '30 days' } };
 type Kept = typeof EVERY.keep;
 /** What a form has for itself. What isn’t here follows every form. */
 const OWN: { [form: string]: Group[] } = { hall: ['told', 'keep'], f3: ['read'], f7: ['line', 'read', 'keep'], f12: ['told'] };
 const SAYS: { [t: string]: string } = { '30 days': '30 days', '6 months': 'six months', '1 year': 'a year', '2 years': 'two years' };
 /** Wiblet writes how long it is kept behind the line, from what is set, so the two can’t say different things. */
-const After = ({ keep }: { keep: Kept }) => <>Wiblet adds: “It is deleted {SAYS[keep.handled]} after we have dealt with it, or after {SAYS[keep.open]} if we never do.”</>;
+const After = ({ keep }: { keep: Kept }) => <>Wiblet adds: {keep.handled === keep.open ? `“It is deleted ${SAYS[keep.open]} after it came in or was dealt with.”` : `“It is deleted ${SAYS[keep.handled]} after we have dealt with it, or after ${SAYS[keep.open]} if we never do.”`}</>;
 const Line = ({ keep, saved, detail }: { keep: Kept; saved(): void; detail: string }) => { const [line, setLine] = useState(look === 'noline' ? '' : EVERY.line);
   return <LongSetting title="Line about privacy" detail={detail} caution={!line.trim() && 'Write a line about privacy. A page with a form can’t be published without one.'} after={<After keep={keep} />} value={line} onChange={setLine} onLeave={saved} />; };
 const Readers = ({ saved, follows }: { saved(): void; follows?: boolean }) => <>
   <SettingRow title="Jo Example (you)" detail="Owner">Everything</SettingRow>
   <SettingRow title="Kit Example" detail="Editor">{ids => <select {...ids} defaultValue="handle" onChange={saved}><option value="read">Only read</option><option value="handle">Read and handle</option><option value="export">Also export and delete</option><option>Take away</option></select>}</SettingRow>
   <SettingRow title="Anyone else" detail="From the people who work on this site."><button type="button" className="wb-button">{follows ? 'Can’t read them' : 'Choose someone'}</button></SettingRow></>;
-const Told = ({ is, saved }: { is: string; saved(): void }) => <SettingRow title="Tell by email" detail="Says that there is something new, and nothing of what was written." caution={look === 'nomail' && 'Email is off for Production, so nobody is told. What visitors send is still kept.'}>{ids => <input {...ids} defaultValue={is} onBlur={saved} />}</SettingRow>;
+/** People who may read the form, and addresses that belong to nobody in particular, such as the office’s. An owner approves each one, for each stage. */
+const Told = ({ is, saved }: { is: string[]; saved(): void }) => { const [on, setOn] = useState<ReadonlySet<string>>(new Set(is)); const off = look === 'nomail' && 'Email is off for Production, so nobody is told. What visitors send is still kept.';
+  return <>{[['Jo Example (you)', 'jo@example.test'], ['Kit Example', 'kit@example.test'], ['bookings@example.test', 'A shared address. Jo approved it on 12 March.']].map(([name, detail]) => <SettingRow key={name} title={name!} detail={detail} caution={on.has(name!) && off}>{ids => <Switch {...ids} on={on.has(name!)} onTurn={to => { setOn(o => { const next = new Set(o); to ? next.add(name!) : next.delete(name!); return next; }); saved(); }} />}</SettingRow>)}
+    <SettingRow title="Another address" detail="For one that several people read."><button type="button" className="wb-button">Add an address</button></SettingRow></>; };
+const SAID = 'By email. It says that there is something new, and nothing of what was written. People here can read the form.';
 const Keep = ({ keep, onKeep }: { keep: Kept; onKeep(k: Kept): void }) => <>{([['handled', 'Handled', 'From the day someone marks it.'], ['open', 'New and open', 'From the day it arrived.'], ['spam', 'Spam', 'From the day it arrived.']] as const).map(([k, title, detail]) =>
   <SettingRow key={k} title={title} detail={detail}>{ids => <select {...ids} value={keep[k]} onChange={e => onKeep({ ...keep, [k]: e.currentTarget.value })}>{Object.keys(SAYS).map(m => <option key={m}>{m}</option>)}</select>}</SettingRow>)}</>;
-const KEPT = 'After that they are deleted for good. Copies in backups go up to two weeks later.';
+const KEPT = 'After that they are deleted for good. Copies in backups go up to two weeks later.', NEXT = 'A change comes with the next release, for what is sent after it.';
 
 /** What every form of the site does, and the way to each one’s own. */
 function FormSettings() {
@@ -168,13 +190,13 @@ function FormSettings() {
   const own = FORMS.filter(f => OWN[f.id]), list = FORMS.length > 6 ? [...own, ...FORMS.filter(f => !OWN[f.id])] : FORMS;
   // Whom a change here reaches, said where it is made.
   const reach = (g: Group) => { const not = own.filter(f => OWN[f.id]!.includes(g)); return not.length === 0 ? 'Every form follows this.' : not.length < 3 ? `Every form follows this, except ${not.map(f => f.name).join(' and ')}.` : `${FORMS.length - not.length} of ${FORMS.length} forms follow this. ${not.length} have their own.`; };
-  return <><PageHead title="Forms" state={state} /><div className="wb-body"><div className="wb-column">
+  return <><PluginHead title={'Settings'} state={state} /><div className="wb-body"><div className="wb-column">
     <Card title="Each form" detail="Open one to close it, or to give it settings of its own."><Several of={list} what="forms" first={6}>{some => some.map(f =>
-      <ThingRow key={f.id} href={`#/settings/forms/${f.id}`} name={f.name} detail={where(f)} differs={OWN[f.id] && `Differs in ${OWN[f.id]!.map(g => DOES[g]).join(', ').replace(/, ([^,]*)$/, ' and $1')}`} state={f.closed ? <Status tone="none">Closed</Status> : <Status tone="ok">Accepting</Status>} />)}</Several></Card>
-    <Card title="Privacy, for every form" detail={reach('line')}><Line {...{ keep, saved }} detail="Stands under the form. Say what you do with what people send." /></Card>
+      <ThingRow key={f.id} href={`#/forms/${f.id}/settings`} name={f.name} detail={where(f)} differs={OWN[f.id] && `Differs in ${OWN[f.id]!.map(g => DOES[g]).join(', ').replace(/, ([^,]*)$/, ' and $1')}`} state={f.closed ? <Status tone="none">Closed</Status> : <Status tone="ok">Accepting</Status>} />)}</Several></Card>
+    <Card title="Privacy, for every form" detail={`${reach('line')} ${NEXT}`}><Line {...{ keep, saved }} detail="Stands under the form. Say what you do with what people send." /></Card>
     <Card title="Who can read, for every form" detail={`${reach('read')} Owners always can.`}><Readers saved={saved} /></Card>
-    <Card title="Who is told, for every form" detail={reach('told')}><Told is={EVERY.told} saved={saved} /></Card>
-    <Card title="Time kept, for every form" detail={`${reach('keep')} ${KEPT}`}><Keep keep={keep} onKeep={k => { setKeep(k); saved(); }} /></Card>
+    <Card title="Who is told, for every form" detail={`${reach('told')} ${SAID}`}><Told is={EVERY.told} saved={saved} /></Card>
+    <Card title="Time kept, for every form" detail={`${reach('keep')} ${KEPT} ${NEXT}`}><Keep keep={keep} onKeep={k => { setKeep(k); saved(); }} /></Card>
     <Card title="Turn Forms off"><SettingRow title="Forms is on" detail="Off, every form says that nothing can be sent now. What was sent stays, and you can still read it."><button type="button" className="wb-button" data-stop="">Turn off</button></SettingRow></Card>
   </div></div><Notices done="" /></>;
 }
@@ -184,14 +206,14 @@ function OneForm({ f, only }: { f: Form; only?: boolean }) {
   const [state, setState] = useState(''), saved = () => setState('Saved'), [open, setOpen] = useState(!f.closed), [own, setOwn] = useState<ReadonlySet<Group>>(new Set(OWN[f.id] ?? [])), [keep, setKeep] = useState<Kept>(OWN[f.id]?.includes('keep') ? { handled: '2 years', open: '2 years', spam: '30 days' } : EVERY.keep), [done, setDone] = useState('');
   const group = (g: Group, title: string, detail: string | undefined, inside: React.ReactNode) => only ? <Card title={title} {...(detail ? { detail } : {})}>{inside}</Card>
     : <OwnCard title={title} {...(detail ? { detail } : {})} all="As every form" own={own.has(g)} onOwn={to => { setOwn(o => { const next = new Set(o); to ? next.add(g) : next.delete(g); return next; }); if (!to && g === 'keep') setKeep(EVERY.keep); saved(); setDone(to ? '' : `${title}: as every form again.`); }}><Fragment key={String(own.has(g))}>{inside}</Fragment></OwnCard>;
-  return <><PageHead title={f.name} crumb={only ? { label: 'Forms', href: '#/forms' } : { label: 'Forms', href: '#/settings/forms' }} state={state} /><div className="wb-body"><div className="wb-column">
+  return <><PluginHead title={only ? 'Settings' : `Settings`} crumb={{ label: f.name, href: `#/forms/${f.id}` }} state={state} /><div className="wb-body"><div className="wb-column">
     <Card><SettingRow title="Takes submissions" detail="Closed, it says on the page that nothing can be sent now.">{ids => <Switch {...ids} words={['Closed', 'Accepting']} on={open} onTurn={on => { setOpen(on); saved(); }} />}</SettingRow>
       <ThingRow href={`#/forms/${f.id}`} name="What was sent" detail={`${several(SENT.filter(s => s.form === f.id && s.state === 'new').length, 'is new', 'are new')}, ${several(SENT.filter(s => s.form === f.id && s.state === 'open').length, 'is open', 'are open')}`} /></Card>
     <Card title="Where it is" detail="A developer puts it there in the site’s code. From wherever it is sent, it comes in here, and says from which page.">{f.pages.length ? f.pages.map(p => <SettingRow key={p} title={p}><span className="wb-acts">{p === f.draft ? <Status tone="draft">Draft</Status> : <Status tone="ok">Live</Status>}</span></SettingRow>) : <SettingRow title="Every page" detail="It is in the foot of the site."><Status tone="ok">Live</Status></SettingRow>}</Card>
-    {group('line', 'Privacy', undefined, <Line {...{ keep, saved }} detail="Stands under the form. Say what you do with what people send." />)}
+    {group('line', 'Privacy', NEXT, <Line {...{ keep, saved }} detail="Stands under the form. Say what you do with what people send." />)}
     {group('read', 'Who can read', 'Owners always can.', <Readers saved={saved} follows={!only && !own.has('read')} />)}
-    {group('told', 'Who is told', undefined, <Told is={own.has('told') && !only ? 'bookings@example.test' : EVERY.told} saved={saved} />)}
-    {group('keep', 'Time kept', KEPT, <Keep keep={keep} onKeep={k => { setKeep(k); saved(); }} />)}
+    {group('told', 'Who is told', SAID, <Told is={own.has('told') && !only ? ['bookings@example.test'] : EVERY.told} saved={saved} />)}
+    {group('keep', 'Time kept', `${KEPT} ${NEXT}`, <Keep keep={keep} onKeep={k => { setKeep(k); saved(); }} />)}
     {only && <Card title="Turn Forms off"><SettingRow title="Forms is on" detail="Off, the form says that nothing can be sent now. What was sent stays, and you can still read it."><button type="button" className="wb-button" data-stop="">Turn off</button></SettingRow></Card>}
   </div></div><Notices done={done} onClose={() => setDone('')} /></>;
 }
@@ -199,7 +221,7 @@ function OneForm({ f, only }: { f: Form; only?: boolean }) {
 /** Another plugin with several of its thing, from the same pieces. Bookings isn’t built: this shows that nothing in them knows about forms. */
 function Calendar() {
   const [own, setOwn] = useState(true), [other, setOther] = useState(false);
-  return <><PageHead title="The print studio" crumb={{ label: 'Bookings', href: '#/settings/bookings' }} state="" actions={<a className="wb-button" href="#/settings/bookings">Bookings</a>} /><div className="wb-body"><div className="wb-column">
+  return <><PluginHead title="Settings" crumb={{ label: 'The print studio', href: '#/bookings/studio' }} state="" /><div className="wb-body"><div className="wb-column">
     <Card><SettingRow title="Takes bookings" detail="Closed, it says on the page that nothing can be booked now.">{ids => <Switch {...ids} words={['Closed', 'Open']} on onTurn={() => {}} />}</SettingRow></Card>
     <OwnCard title="When it can be booked" all="As every calendar" own={own} onOwn={setOwn}><SettingRow title="Earliest" detail="Before the time itself.">{ids => <select {...ids}><option>2 days before</option></select>}</SettingRow><SettingRow title="Furthest ahead">{ids => <select {...ids}><option>3 months</option></select>}</SettingRow></OwnCard>
     <OwnCard title="Who is told" all="As every calendar" own={other} onOwn={setOther}><SettingRow title="Tell by email" detail="Says that there is a booking, and nothing of who made it.">{ids => <input {...ids} defaultValue="jo@example.test" />}</SettingRow></OwnCard>
@@ -221,7 +243,7 @@ function Email() {
   const at = (s: string) => !bare && s === 'Production' ? refused ? <Status tone="stop">Key refused</Status> : mail[s] === 'send' ? <Status tone="ok">Sending</Status> : <Status tone="none">Off</Status> : mail[s] === 'keep' ? <Status tone="none">Kept here</Status> : <Status tone="none">Off</Status>;
   const says = (s: string) => s === 'Production' ? bare ? 'No sender and no key yet.' : 'From office@ninefold.example. Jo entered the key on 12 March, and it was last used today.' : s === 'Test' ? 'Nothing leaves Wiblet. The last 30 are below, for you to look at.' : 'No sender and no key yet.';
   const went = WENT.filter(w => !only || w.tone === 'stop' || w.tone === 'draft');
-  return <><PageHead title="Email" state={state} />{look === 'denied' ? <div className="wb-body"><Empty title="Only owners can see this">Ask Jo Example, who owns this site, if something about email has to change.</Empty></div>
+  return <><PluginHead title="Email" state={state} />{look === 'denied' ? <div className="wb-body"><Empty title="Only owners can see this">Ask Jo Example, who owns this site, if something about email has to change.</Empty></div>
     : look === 'failed' ? <div className="wb-body" role="alert"><Empty title="Can’t read the email settings." action={<button type="button" className="wb-button">Try again</button>}>The server didn’t answer. Nothing was changed.</Empty></div>
     : <div className="wb-body"><div className="wb-column">
     <Card title="Where email goes" detail="Wiblet sends email, such as word that a form has something new, through your own account at Resend. Each stage has a sender and a key of its own.">{STAGES.map(s => { const ready = !bare && s === 'Production'; return <StageRow key={s} stage={s} state={at(s)} detail={says(s)} tone={refused && s === 'Production' ? 'stop' : 'caution'} caution={refused && s === 'Production' && 'Resend doesn’t accept this key any more. Nothing has been sent since 12:11. Enter a new one.'}
