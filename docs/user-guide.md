@@ -131,7 +131,13 @@ You don’t have to make photographs smaller first. Wiblet turns each one the ri
 
 ### Find one
 
-Type part of its name, credit or description in the search box. **No description** shows only those that still need one, and each of them has a sign. **Not used** shows those that no draft you can open has. Others may use them.
+Each one says where it is used: the name of the one place, or how many there are. Choose it to see them all.
+
+Type part of its name, credit or description in the search box, or the name of something that uses it, such as an exhibition. The list beside it sets the order: **Newest first**, **By name**, **Most used first** or **Largest first**. This tab remembers it.
+
+Under **Newest first**, what you just added comes first once you close **Add media**. If you close that before a file has finished, the picture goes to the end, so nothing moves while you look. Pictures that came with the site, or were brought in many at once, have no date or size to sort by. They come last under **Newest first** and **Largest first**.
+
+**No description** shows only those that still need one, and each of them has a sign. **Not used** shows those that no draft you can open has. Others may use them.
 
 ### Correct its words
 

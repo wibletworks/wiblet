@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Dialog, Said, type ChoiceLists, type PictureLibrary } from '../src/index.ts';
 import type { Connection } from './connection.ts';
 import { Failed } from './failed.tsx';
-import { AddOne, found, many, Search, Thumb, useLibrary } from './picture-library.tsx';
+import { AddOne, found, many, Search, Thumb, usedIn, useLibrary } from './picture-library.tsx';
 
 export interface Picked { id: string; label: string; alt: string }
 interface Choosing { link: Connection; /** The one there now. */ chosen: string | undefined; onPick(p: Picked): void | Promise<void> }
@@ -33,7 +33,7 @@ export function PictureDialog({ link, chosen, onPick, onClose }: Choosing & { on
   return createPortal(<div style={{ display: 'contents' }} onKeyDown={e => e.stopPropagation()}><Dialog title="Choose a picture" busy={!!taking} onClose={onClose}>
     <div className="wb-choosing">
       <div className="wb-sift"><Search {...{ words }} onWords={setWords} />{/* Its room is there before it is known whether they may add one. */}<span data-off={library?.mayAdd ? undefined : ''}><AddOne uploads={uploads} onOne={(id, label) => void pick({ id, label, alt: '' })} onSaid={setSaid} /></span></div>
-      <div className="wb-shots-in">{library ? shown.length ? <ul className="wb-shots">{shown.map(p => <li key={p.id}><button type="button" aria-pressed={p.id === chosen} aria-disabled={!!taking} onClick={() => void pick(p)}><Thumb id={p.id} pictures={pictures} /><b>{p.label}</b><small>{p.id === chosen ? 'Chosen now' : p.credit}</small></button></li>)}</ul>
+      <div className="wb-shots-in">{library ? shown.length ? <ul className="wb-shots">{shown.map(p => <li key={p.id}><button type="button" aria-pressed={p.id === chosen} aria-disabled={!!taking} onClick={() => void pick(p)}><Thumb id={p.id} pictures={pictures} /><b>{p.label}</b><small>{p.id === chosen ? 'Chosen now' : p.credit || usedIn(p)}</small></button></li>)}</ul>
         : <p className="wb-after">{all ? <>No picture matches “{words.trim()}”. <button type="button" className="wb-plain" onClick={() => setWords('')}>Clear the search</button></> : 'There are no pictures for you to use yet.'}</p> : unread ? <Failed what="the pictures" read={() => void read()} /> : <p className="wb-after" role="status">Reading the pictures…</p>}</div>
       {said.wrong ? <Said>{said.words}</Said> : <p role="status" className="wb-said">{taking ? `Using ${taking}…` : said.words || (!library ? '' : shown.length === all ? many(all) : `${shown.length} of ${many(all)}`)}</p>}
       <div className="wb-actions"><button type="button" className="wb-button" onClick={onClose}>Cancel</button></div>

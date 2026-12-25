@@ -4,7 +4,7 @@ import { Caution, Empty, Filters, Icon, Notice, Notices, PageHead, Row, Rows } f
 import type { Connection } from './connection.ts';
 import type { Library, Picture, Pictures, PictureUse, Words } from './picture-connection.ts';
 import { PictureDialog, type Picked } from './picture-dialog.tsx';
-import { AddPictures, found, MEDIA, Search, Thumb, under, useDrop, useLibrary, type Show, type Typed } from './picture-library.tsx';
+import { AddPictures, arranged, found, isOrder, MEDIA, ORDERS, Search, Thumb, under, usedIn, useDrop, useLibrary, type Order, type Show, type Typed } from './picture-library.tsx';
 import { ReplaceDialog, titled } from './picture-replace.tsx';
 import { PARTS, sameWords, settleWords, trimmed, wordsOf, type Part } from './picture-words.ts';
 import { when } from './when.ts';
@@ -29,10 +29,17 @@ type State = '' | 'Saving' | 'Saved' | 'Not saved';
 export function PicturesScreen({ link, at, adds, place }: { link: Connection; at: string; /** Whether they can likely add some, for the room it takes until the server has said. */ adds: boolean; place: Place }) {
   const { pictures, uploads, queue, typed, library, unread, read } = useLibrary(link), { show, id, base } = pictureRoute(at);
   const [words, setWords] = useState(''), [adding, setAdding] = useState(false), [state, setState] = useState<State>(''), [, setKept] = useState(0), last = useRef(''), side = useRef<HTMLHeadingElement>(null), order = useRef(new Map<string, number>()), mayAdd = library?.mayAdd ?? adds;
-  // Each keeps its place while this is open, also when a new name would put it elsewhere. New ones come after the rest.
-  const all = useMemo(() => { const at = order.current, now = library?.pictures ?? []; for (const p of now) if (!at.has(p.id)) at.set(p.id, at.size); return [...now].sort((a, b) => at.get(a.id)! - at.get(b.id)!); }, [library]), one = all.find(p => p.id === id);
+  /** Remembered in this tab. */
+  const [by, setBy] = useState<Order>(() => { const kept = link.keep('media').load('order'); return isOrder(kept) ? kept : 'new'; });
+  // Each keeps its place while this is open, also when a new name or another use would put it elsewhere. New ones come after the rest, until someone asks for an order or closes the box they added them in.
+  const [asked, setAsked] = useState(0), /** Those that were put in order. The others came later, so they are at the end. */ sorted = useRef(new Set<string>()), /** Added in the box that was just closed, and perhaps not in the list yet. */ came = useRef<string[]>([]), grid = useRef<HTMLDivElement>(null);
+  const all = useMemo(() => { const at = order.current, now = arranged(library?.pictures ?? [], by);
+    if (came.current.length && came.current.every(id => now.some(p => p.id === id))) { came.current = []; at.clear(); }
+    if (!at.size) sorted.current = new Set(now.map(p => p.id));
+    for (const p of now) if (!at.has(p.id)) at.set(p.id, at.size); return [...now].sort((a, b) => at.get(a.id)! - at.get(b.id)!); }, [library, by, asked]), one = all.find(p => p.id === id);
+  useEffect(() => { if (unread) came.current = []; }, [unread]); // By the time it can be read, they are looking at something.
   // One that no longer belongs in this list, because someone just described it, stays while it is open.
-  const shown = useMemo(() => { const fit = new Set(found(all, words, show).map(p => p.id)); return all.filter(p => fit.has(p.id) || p.id === id && found([p], words).length); }, [library, words, show, id]);
+  const shown = useMemo(() => { const fit = new Set(found(all, words, show).map(p => p.id)); return all.filter(p => fit.has(p.id) || p.id === id && found([p], words).length); }, [all, words, show, id]);
   const drop = useDrop(files => { if (library?.mayAdd) { uploads.add(files); setAdding(true); } });
   // The keyboard goes to the picture’s details, and back to where it was. After the screen’s own move to the top.
   useEffect(() => {
@@ -44,21 +51,23 @@ export function PicturesScreen({ link, at, adds, place }: { link: Connection; at
   const { open, now } = under(queue), again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
   const add = <button type="button" className="wb-button" onClick={() => setAdding(true)}>Add media</button>;
   const nothing = !all.length ? <Empty title="No media yet" action={library?.mayAdd && add}>{library?.mayAdd ? 'Everything you add here can be used anywhere on the site. Choose files, or drop them on this page.' : 'There are none that you can use. An owner can give you some.'}</Empty>
-    : words.trim() ? <Empty title={`Nothing matches “${words.trim()}”`} action={<button type="button" className="wb-button" onClick={() => setWords('')}>Clear the search</button>}>Search looks in names, credits and descriptions.</Empty>
+    : words.trim() ? <Empty title={`Nothing matches “${words.trim()}”`} action={<button type="button" className="wb-button" onClick={() => setWords('')}>Clear the search</button>}>Search looks in names, credits, descriptions and the names of what uses them.</Empty>
       : show === 'no-description' ? <Empty title="Every picture has a description">There is nothing left to do here.</Empty> : <Empty title="Every picture is used">Each one is in a draft that you can see.</Empty>;
   return <>
     <PageHead title="Media" state={open ? `Adding ${now} of ${queue.length}` : state} actions={mayAdd && <button type="button" className="wb-button" data-main="" aria-disabled={!library} onClick={() => { if (library) setAdding(true); }}><Icon name="add" />Add media</button>} />
-    <div className="wb-sift"><Filters label="Which media" items={FILTERS.map(f => ({ label: f.label, href: f.show ? `${MEDIA}/~${f.show}` : MEDIA, current: f.show === show, ...(library ? { count: found(all, '', f.show).length } : {}) }))} /><Search words={words} onWords={setWords} /></div>
+    <div className="wb-sift"><Filters label="Which media" items={FILTERS.map(f => ({ label: f.label, href: f.show ? `${MEDIA}/~${f.show}` : MEDIA, current: f.show === show, ...(library ? { count: found(all, '', f.show).length } : {}) }))} />
+      <select className="wb-by" aria-label="Order" value={by} onChange={e => { const to = e.currentTarget.value as Order; order.current.clear(); setBy(to); grid.current!.scrollTop = 0; try { link.keep('media').store('order', to); } catch { /* It holds until this closes. */ } }}>{Object.entries(ORDERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <Search words={words} onWords={setWords} /></div>
     <p className="wb-vh" role="status">{library ? `${shown.length} of ${all.length} shown` : unread ? '' : 'Reading the media…'}</p>
     <div className="wb-library" data-one={id ? '' : undefined}>
-      <div className="wb-shots-in" {...drop}>{!library ? unread ? <Empty title="Can’t read the media" action={again}>The server didn’t answer. Nothing was changed.</Empty> : <ul className="wb-shots wb-waiting" aria-hidden="true">{Array.from({ length: 6 }, (_, n) => <li key={n}><span className="wb-tile" /><i className="wb-bone" /></li>)}</ul>
+      <div className="wb-shots-in" ref={grid} {...drop}>{!library ? unread ? <Empty title="Can’t read the media" action={again}>The server didn’t answer. Nothing was changed.</Empty> : <ul className="wb-shots wb-waiting" aria-hidden="true">{Array.from({ length: 6 }, (_, n) => <li key={n}><span className="wb-tile" /><i className="wb-bone" /></li>)}</ul>
         : shown.length ? <ul className="wb-shots">{shown.map(p => <li key={p.id}><a id={`wb-picture-${p.id}`} href={`${base}/${p.id}`} aria-current={p.id === id ? 'true' : undefined}><Thumb id={p.id} pictures={pictures} /><b>{p.label}</b>{!p.alt && <span className="wb-vh">, no description</span>}
-          <small>{p.id !== id && typed.has(p.id) ? 'Your words aren’t saved' : p.uses.length ? `Used in ${p.uses.length} ${p.uses.length === 1 ? 'place' : 'places'}` : 'Not used'}</small></a><Caution id={`wb-bare-${p.id}`} about={p.label}>{!p.alt && NO_WORDS}</Caution></li>)}</ul> : nothing}</div>
+          <small>{p.id !== id && typed.has(p.id) ? 'Your words aren’t saved' : usedIn(p)}</small></a><Caution id={`wb-bare-${p.id}`} about={p.label}>{!p.alt && NO_WORDS}</Caution></li>)}</ul> : nothing}</div>
       <aside className="wb-one" aria-label="The chosen picture">{one ? <One key={id} {...{ link, pictures, typed, picture: one, place, read, base, heading: side }} mayCorrect={library!.mayAdd} onState={setState} onKept={() => setKept(n => n + 1)} />
         : <p className="wb-after">{!id || !library ? all.length ? 'Choose a picture to see where it is used and what is said about it.' : '' : <>You can’t see a picture at this address. It may not be there. <a href={base}>Close</a></>}</p>}</aside>
     </div>
     <Notices>{unread && library && <Notice actions={again}><strong>Can’t read the media.</strong> What you see may be out of date.</Notice>}</Notices>
-    {adding && <AddPictures uploads={uploads} onClose={() => setAdding(false)} />}
+    {adding && <AddPictures uploads={uploads} onClose={() => { setAdding(false); came.current = unread ? [] : queue.flatMap(u => u.state === 'added' && !sorted.current.has(u.id!) ? [u.id!] : []); if (came.current.length) grid.current!.scrollTop = 0; setAsked(n => n + 1); }} />}
   </>;
 }
 
