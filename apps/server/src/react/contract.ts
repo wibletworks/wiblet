@@ -1,7 +1,10 @@
 /** What Wiblet gives a template, and what it expects back. The same as a project’s own contract.ts. */
 export type Body = { [fieldId: string]: unknown };
 export type Records = { [id: string]: Body };
-export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
+export interface Look {
+  (fieldId: string, value: string): { label: string; src?: string; about?: string } | string;
+  film?(value: unknown): string;
+}
 export interface KeptPage { id: string; path: string; title: string; template: string; values: Body }
 export interface MenuLink { label: string; href: string; here: boolean }
 export interface Site { pages: { [id: string]: KeptPage }; menus: { [id: string]: MenuLink[] }; details: Body; design: Body; collections?: { [id: string]: { titleField: string; entries: DrawnEntry[] } } }

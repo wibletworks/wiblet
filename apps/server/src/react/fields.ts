@@ -3,6 +3,8 @@ import type { Body, MenuLink } from './contract.ts';
 import { current, here, stop, use, type Now } from './now.ts';
 
 export interface More { label?: string; help?: string }
+export interface DocumentLink { file: string; words?: string }
+export interface Film { from: 'youtube' | 'vimeo'; id: string; key?: string; title: string }
 export interface Picture { asset: string; alt?: string; crop?: { x: number; y: number; zoom: number } }
 export type Part = 'pages' | 'details' | 'design' | 'entries';
 export interface Kind { type: string; of?: { value: string; label: string }[]; records?: string; target?: string }
@@ -49,7 +51,7 @@ export class Field<V = string> extends Editable {
   get value(): V | null {
     const now = this.now(), v = this.body(now)[this.id];
     // What it starts with is the project’s own, and can be anything. What came later can’t.
-    if (this.part === 'design') return (this.kind.type === 'image' ? v ?? this.start : v === this.start ? v : styled(v) || this.start) as V;
+    if (this.part === 'design' && this.kind.type !== 'video' && this.kind.type !== 'document') return (this.kind.type === 'image' ? v ?? this.start : v === this.start ? v : styled(v) || this.start) as V;
     // One of a few is always chosen. A page from before the option was there has none written.
     if (this.kind.type === 'option' && isEmpty(v)) return (this.start ?? null) as V | null;
     return (isEmpty(v) ? null : v) as V | null;
@@ -60,6 +62,18 @@ export class Field<V = string> extends Editable {
     if (this.print) return this.own(now);
     const v = this.body(now)[this.id], { type } = this.kind, preview = now.purpose === 'preview';
     if (type === 'image') return h(Img, { of: this as unknown as Field<Picture> });
+    if (type === 'document') {
+      const { file, words } = v as DocumentLink, found = now.look(this.id, file);
+      if (typeof found === 'string' || !found.src) return preview ? typeof found === 'string' ? found : 'Can’t show this document' : null;
+      return h('a', { href: found.src }, (words || found.label) + (found.about ? ` (${found.about})` : ''));
+    }
+    if (type === 'video') {
+      // Only the host supplies the player markup. Never treat a field value as HTML.
+      if (now.reading) return (v as Film).title;
+      if (!now.look.film) throw new Error('The page renderer has no film player.');
+      const frame = now.look.film(v);
+      return frame ? h('span', { style: { display: 'block' }, dangerouslySetInnerHTML: { __html: frame } }) : null;
+    }
     if (type === 'choice') { const found = now.look(this.id, String(v)); return typeof found === 'string' ? preview && found : found.label; }
     if (type === 'option') return this.kind.of?.find(o => o.value === v)?.label ?? String(v);
     if (type === 'long-text') return String(v).split(/\r?\n/).flatMap((line, n) => n ? [h('br', { key: n }), line] : [line]);
@@ -69,6 +83,11 @@ export class Field<V = string> extends Editable {
   toString(): string {
     const v = this.value;
     if (this.print && v !== null) { const made = this.own(this.now()); if (typeof made !== 'string' && typeof made !== 'number') stop(`${this.id} is printed as an element, and only words can stand here.`, 'give as(…) something that makes words, or print it between tags.', this.at); return String(made); }
+    if (this.kind.type === 'video' && v !== null) return (v as Film).title;
+    if (this.kind.type === 'document' && v !== null) {
+      const link = v as DocumentLink, found = this.now().look(this.id, link.file);
+      return typeof found === 'string' ? '' : link.words || found.label;
+    }
     if (this.kind.type === 'choice' && v !== null) { const found = this.now().look(this.id, String(v)); return typeof found === 'string' ? '' : found.label; }
     if (this.kind.type === 'image') { const p = pictureOf(this as unknown as Field<Picture>, this.now()); return p && 'src' in p ? p.src : ''; }
     return v === null ? '' : String(v);
@@ -165,6 +184,8 @@ function kinds(part: Part) {
     date: function date(id: string, start?: string, more?: More): Field { return make(date, id, { type: 'date' }, start, more); },
     /** `asset` is the ID of one under "pictures" in wiblet.json. */
     picture: function picture(id: string, start?: Picture, more?: More): Field<Picture> { return make(picture, id, { type: 'image' }, start, more); },
+    document: function document(id: string, more?: More): Field<DocumentLink> { return make(document, id, { type: 'document' }, undefined, more); },
+    video: function video(id: string, start?: Film, more?: More): Field<Film> { return make(video, id, { type: 'video' }, start, more); },
     colour: function colour(id: string, start?: string, more?: More): Field { return make(colour, id, { type: 'colour' }, start, more); },
     /** One of a few, each with what to call it: { round: 'Round corners', square: 'Square corners' }. */
     option: function option<const O extends { [value: string]: string }>(id: string, of: O, start?: keyof O & string, more?: More): Field<keyof O & string> { return make(option, id, { type: 'option', of: Object.entries(of).map(([value, label]) => ({ value, label })) }, start, more); },
@@ -173,7 +194,7 @@ function kinds(part: Part) {
   };
 }
 /** Fields of a page. Each page has its own words under the same ID. */
-export const { text, longText, date, picture, colour, option, choice } = kinds('pages');
+export const { text, longText, date, picture, document, video, colour, option, choice } = kinds('pages');
 /** Kept once for the whole site, such as a phone number: details.text('phone', '01632 960 077'). */
 export const details = kinds('details');
 /** Settings of the site’s styles: design.colour('accent', '#7a3b1d'). */

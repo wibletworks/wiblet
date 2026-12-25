@@ -78,7 +78,7 @@ export const reactOptions: BuildOptions = { jsx: 'automatic', jsxImportSource: '
  */
 export function neverAsked(code: string, parts: unknown, own: string[]): { says: string; fix: string; line: number; column: number; /** It may be something else with the same words, so it stops nothing. */ perhaps?: true }[] {
   // The names that these have in this module, as the bundler gives another to one that the project uses for something else.
-  const KINDS = ['text', 'longText', 'date', 'picture', 'colour', 'option', 'choice'], N = '[\\w$]+', safe = (name: string) => name.replaceAll('$', '\\$');
+  const KINDS = ['text', 'longText', 'date', 'picture', 'document', 'video', 'colour', 'option', 'choice'], N = '[\\w$]+', safe = (name: string) => name.replaceAll('$', '\\$');
   const ours = new RegExp(`[{,]${KINDS.map(k => `${k}(?::(${N}))?`).join(',')}\\}=`).exec(code), named = (made: RegExp) => made.exec(code)?.[1];
   if (!ours) return [];
   const calls = new Map(KINDS.map((k, i) => [ours[i + 1] ?? k, k])), menu = named(/function (menu[\w$]*)\(id,label,items\)/);
@@ -90,7 +90,7 @@ export function neverAsked(code: string, parts: unknown, own: string[]): { says:
   for (const m of code.matchAll(all)) if (!known.has(m[4]!)) found(m.index, says(m[4]!, m[2] ? `${site.get(m[2])}.${m[3]}` : calls.get(m[1]!)));
   // Fields of a collection made in the admin are asked of an entry, which can have any name here.
   const collection = named(/function (collection[\w$]*)\(id,/), asked = new Set([...own, ...known, ...(p.collections ?? []).flatMap(c => c.fields.map(f => f.id))]);
-  if (collection && new RegExp(`(?<![\\w$.])${safe(collection)}\\("`).test(code)) for (const m of code.matchAll(new RegExp(`(?:(${N})|[)\\]])\\.(text|longText|date|picture|choice)\\("([a-z][\\w-]*)"`, 'g')))
+  if (collection && new RegExp(`(?<![\\w$.])${safe(collection)}\\("`).test(code)) for (const m of code.matchAll(new RegExp(`(?:(${N})|[)\\]])\\.(text|longText|date|picture|document|video|choice)\\("([a-z][\\w-]*)"`, 'g')))
     if (!asked.has(m[3]!) && !site.has(m[1] ?? '')) found(m.index, { says: `${m[3]} is asked for where no entry that Wiblet tried came by, so visitors would never see it.`, fix: `ask for it before the condition. Or give the field that chooses a sample that fits, such as entry.text('state', { sample: 'Finished' }).`, perhaps: true });
   return out;
 }
