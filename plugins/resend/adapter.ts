@@ -13,8 +13,8 @@ export type Notice = {
 export type Binding = Readonly<{
   stage: Stage;
   generation: number;
-  sender: string;
-  office: string;
+  sender?: string;
+  office?: string;
   consumer: string;
   approvedStage?: Stage;
 }>;
@@ -25,7 +25,7 @@ const route = Object.freeze({
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-function mailbox(value: string) {
+function mailbox(value: unknown) {
   if (typeof value !== 'string' || value.length > 254) return false;
   const [local, ...domain] = value.split('@');
   return local.length <= 64 && /^[a-zA-Z0-9_+-]+(?:\.[a-zA-Z0-9_+-]+)*$/.test(local)
@@ -42,11 +42,15 @@ function allowed(input: unknown): input is Notice {
     && n.recipient === 'office' && n.template === 'submission.notice.v1';
 }
 
+function validEvent(stage: Stage, job: string, binding: Binding, input: unknown) {
+  return (stage === 'dev' || stage === 'test' || stage === 'production')
+    && typeof job === 'string' && uuid.test(job) && allowed(input)
+    && binding.stage === stage && binding.consumer === 'forms'
+    && Number.isSafeInteger(binding.generation) && binding.generation > 0;
+}
+
 export function prepare(stage: Stage, job: string, binding: Binding, input: unknown) {
-  if (stage !== 'dev' && stage !== 'test' && stage !== 'production') return;
-  if (typeof job !== 'string' || !uuid.test(job) || !allowed(input)
-    || binding.stage !== stage || binding.approvedStage !== stage || binding.consumer !== 'forms'
-    || !Number.isSafeInteger(binding.generation) || binding.generation < 1
+  if (!validEvent(stage, job, binding, input) || binding.approvedStage !== stage
     || !mailbox(binding.sender) || !mailbox(binding.office)) return;
 
   // Fixed ASCII copy and two bounded mailboxes keep the entire JSON body under 1 KiB.
@@ -92,13 +96,23 @@ const windowMs = 24 * 60 * 60 * 1000;
 
 // One instance per synthetic site and stage. A real worker needs durable, atomic reservations.
 export function rehearsal(stage: Stage, fake: (request: Prepared) => Promise<Reply>, clock: () => number) {
-  const jobs = new Map<string, RecordOfJob>();
+  const jobs = new Map<string, RecordOfJob | 'suppressed'>();
   return async function attempt(job: string, binding: Binding, input: unknown) {
+    // Only the host can admit a committed event. An absent approval is Off or local capture.
+    if (!validEvent(stage, job, binding, input)
+      || (binding.approvedStage !== undefined && binding.approvedStage !== stage)) return 'denied';
+    let row = jobs.get(job);
+    if (row === 'suppressed') return row;
+    if (binding.approvedStage === undefined) {
+      if (row) return 'denied'; // A temporary suspension cannot replace an earlier decision.
+      jobs.set(job, 'suppressed');
+      return 'suppressed';
+    }
+
     const now = clock();
     const request = prepare(stage, job, binding, input);
     if (!request || !Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER - windowMs)
       return 'denied';
-    let row = jobs.get(job);
     if (!row) {
       row = { request, expires: now + windowMs, attempts: 0, due: now, state: 'waiting' };
       jobs.set(job, row);
