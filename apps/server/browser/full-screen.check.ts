@@ -173,7 +173,7 @@ test('from Pages it opens the front page, and on a touch screen the way back sta
   }; await clear(bubble(page)); await shot(page, 'phone-end');
   await bubble(page).getByRole('button', { name: 'Show fields' }).tap(); await side(page, 'Opening hours').waitFor(); await clear(beside(page)); await shot(page, 'phone-fields'); const sheet = await beside(page).boundingBox(); assert.ok(sheet.x >= 0 && sheet.width <= 390 && sheet.y > 200 && sheet.y + sheet.height <= 844, JSON.stringify(sheet));
   await side(page, 'Opening hours').getByRole('textbox').tap(); await page.keyboard.press('End'); await page.keyboard.type('!'); await kept(page, 'visit', b => /!!/.test(b.hours)); for (let n = 0; ; n++) { const seen = await site_(page).locator('[data-wb-occurrence^="hours"]').boundingBox(); if (seen && seen.y >= 0 && seen.y + seen.height <= sheet.y) break; assert.ok(n < 20, `the part they are changing is above them: ${JSON.stringify([seen, sheet])}`); await page.waitForTimeout(50); } // It is drawn anew at each letter, so for a moment there is none.
-  await toEditor(page); await heading(page, 'Visit'); assert.equal(await page.title(), 'Wiblet'); await shot(page, 'phone-way-in'); await phone.close();
+  await toEditor(page); await heading(page, 'Visit'); assert.match(await page.title(), /. · Wiblet$/); await shot(page, 'phone-way-in'); await phone.close();
   assert.deepEqual(problems, []);
 });
 

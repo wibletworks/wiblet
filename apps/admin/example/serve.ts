@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { brandFile } from '../src/brand/files.ts';
 import { served, unfinished } from './fixture.ts';
 import { MemoryDrafts } from './memory-drafts.ts';
 import { MemoryReleases } from './memory-releases.ts';
@@ -54,6 +55,7 @@ export async function start(port = 4310) {
       if (req.method === 'GET') {
         if (pathname === '/') return send('text/html; charset=utf-8', page);
         if (pathname === '/app.js') return send('text/javascript; charset=utf-8', file('.js'));
+        const mark = brandFile(pathname); if (mark) return send(mark.type, mark.bytes);
         if (pathname === '/app.css') return send('text/css; charset=utf-8', file('.css'));
         return send('text/plain', 'Not found', 404);
       }

@@ -10,7 +10,7 @@ export const MENU_LIST = '#/menus';
 /** Where the parts of the site are in the list on the left: Pages with what else is written here, and the rest with what is the whole site’s. The details and the design are one entry each, so their name opens it. `at` is the part that is open. */
 export function siteItems(collections: Collection[], entries: (collection: string) => { id: string }[], address: Site['address'], at: Collection['part']): { content: NavItem[]; site: NavItem[] } {
   const only = (part: 'details' | 'design'): NavItem[] => collections.filter(c => c.part === part).flatMap(c => entries(c.id).slice(0, 1).map(e => ({ label: c.label, href: address(e.id, c.id), icon: part, current: at === part })));
-  return { content: [{ label: 'Pages', href: PAGES, icon: 'page', current: at === 'pages' }], site: [...collections.filter(c => c.part === 'menus' && entries(c.id).length).map(c => ({ label: c.plural, href: MENU_LIST, icon: 'menu' as const, current: at === 'menus' })), ...only('details'), ...only('design')] };
+  return { content: [{ label: 'Pages', href: PAGES, icon: 'pages', current: at === 'pages' }], site: [...collections.filter(c => c.part === 'menus' && entries(c.id).length).map(c => ({ label: c.plural, href: MENU_LIST, icon: 'menu' as const, current: at === 'menus' })), ...only('details'), ...only('design')] };
 }
 
 /** Every menu, with what is in it. Its own screen puts them in order beside the page. */

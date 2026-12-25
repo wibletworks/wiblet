@@ -517,6 +517,11 @@ test('the Workbench is served from the same origin under a strict policy', async
   assert.match(page.text, /<meta name="wiblet-source" content="https:\/\/github\.com\/wibletworks\/wiblet" data-is="unknown" data-version="">/);
   assert.match(page.headers['content-security-policy'], /default-src 'none'.*connect-src 'self'.*frame-ancestors 'none'/);
   assert.match((await http('GET', '/workbench/app.js')).text, /entry ran/);
+  // Its icons come from here too, for someone who isn’t signed in, and it may read the list of them. Nothing else of that folder is given out.
+  const mark = await http('GET', '/workbench/brand/marks/wiblet-small.svg'), apps = await http('GET', '/workbench/brand/site.webmanifest');
+  assert.deepEqual([mark.status, mark.headers['content-type'], apps.status, apps.json.start_url], [200, 'image/svg+xml', 200, '/workbench/']);
+  assert.match(page.headers['content-security-policy'], /; manifest-src 'self'$/); assert.doesNotMatch(mark.headers['content-security-policy'], /manifest/);
+  for (const path of ['', 'NOTICE.md', 'icons.ts', 'files.ts', 'marks', 'marks/../icons.ts', 'marks/%2e%2e/icons.ts']) assert.equal((await http('GET', `/workbench/brand/${path}`)).status, 404, path);
   assert.equal((await http('GET', '/')).headers.location, '/workbench/');
   for (const path of ['/workbench/../package.json', '/.wiblet-local/state.json', '/workbench/state.json']) assert.equal((await http('GET', path)).status, 404);
   const bare = await serve({ ...settings, entry: entry + '.absent' });

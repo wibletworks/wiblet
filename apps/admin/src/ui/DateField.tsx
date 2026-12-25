@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { addDays, addMonths, formatDate, isDate, monthGrid, monthName, parseDate, today, weekday } from '../dates.ts';
-import { CalendarIcon, NextIcon, PreviousIcon } from './icons.tsx';
+import { Icon } from './icons.tsx';
 
 export interface DateFieldProps {
   label: string;
@@ -78,7 +78,7 @@ export function DateField({ label, labelId, value, other, order = 'dmy', disable
         }}
       />
       <button type="button" className="wb-square" disabled={disabled || readOnly} aria-label={`Choose ${label} from a calendar`}
-        aria-haspopup="dialog" aria-expanded={calendar} onClick={() => setCalendar(c => !c)}><CalendarIcon /></button>
+        aria-haspopup="dialog" aria-expanded={calendar} onClick={() => setCalendar(c => !c)}><Icon name="calendar" /></button>
       <p className={onWrong ? 'wb-vh' : problem ? 'wb-hint wb-problem' : 'wb-hint'} id={hintId} role={problem ? 'alert' : undefined}>
         {problem ?? (parsed?.ok && !readOnly ? `${formatDate(parsed.iso)}. Enter to use it.` : '')}
       </p>
@@ -142,8 +142,8 @@ function Calendar({ label, value, other, anchor, onPick, onClose, onDismiss }: C
       onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) onDismiss(); }}>
       <div className="wb-calendar-head">
         <h3 id={titleId} aria-live="polite">{label}: {monthName(day)}</h3>
-        <button type="button" className="wb-square" aria-label="Previous month" onClick={() => page(-1)}><PreviousIcon /></button>
-        <button type="button" className="wb-square" aria-label="Next month" onClick={() => page(1)}><NextIcon /></button>
+        <button type="button" className="wb-square" aria-label="Previous month" onClick={() => page(-1)}><Icon name="previous" /></button>
+        <button type="button" className="wb-square" aria-label="Next month" onClick={() => page(1)}><Icon name="next" /></button>
       </div>
       <table ref={grid} role="grid" aria-labelledby={titleId} onKeyDown={keys}>
         <thead><tr>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <th key={d} scope="col">{d}</th>)}</tr></thead>

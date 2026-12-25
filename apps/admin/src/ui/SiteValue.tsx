@@ -80,7 +80,7 @@ function MenuValue({ value, locked, typed, common, finish, hold }: ControlProps)
         <span className="wb-order"><Caution id={wrongId} about={name} tone="stop">{wrong && `${wrong} The menu isn’t saved until then.`}</Caution>
           <button type="button" className="wb-square" data-what="up" aria-label={`Move ${name} up`} disabled={locked || n === 0} onClick={() => move(n, -1)}><Icon name="down" /></button>
           <button type="button" className="wb-square" data-what="down" aria-label={`Move ${name} down`} disabled={locked || n === items.length - 1} onClick={() => move(n, 1)}><Icon name="down" /></button>
-          <button type="button" className="wb-square" data-what="remove" aria-label={`Remove ${name}`} disabled={locked} onClick={() => remove(n)}><Icon name="close" /></button></span>
+          <button type="button" className="wb-square" data-what="remove" aria-label={`Remove ${name}`} disabled={locked} onClick={() => remove(n)}><Icon name="remove" /></button></span>
         <select data-what="where" aria-label={`Where ${name} goes`} aria-describedby={at === 'where' ? wrongId : undefined} disabled={locked} value={'entry' in item ? item.entry : ELSEWHERE} onChange={e => {
           const to = e.currentTarget.value;
           put(n, to === ELSEWHERE ? { label: item.label, href: '' } : { label: item.label || nameOf(to) || '', entry: to });
