@@ -220,6 +220,11 @@ function kept(part: string, raw: Map<string, string>, names: Map<string, string>
       const checked = local === 'style' ? styles(value, false) : value;
       if (local !== 'style' && !FREE.has(local)) { css(value); if (!borrows(local, value)) no('style'); }
       if (part === 'style' && local === 'type' && !/^\s*(?:text\/css\s*)?$/i.test(value)) no('style');
+      if ((part === 'filter' || part.startsWith('fe')) && (local === 'width' || local === 'height')) {
+        const size = /^([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%|px)?$/i.exec(value.trim());
+        if (!size || Number(size[1]) > (size[2] === '%' ? 1000 : 16384)) no('heavy');
+      }
+      if (part === 'feTurbulence' && local === 'numOctaves' && (!/^\+?\d+$/.test(value.trim()) || Number(value) > 8)) no('heavy');
       found.set(of === XML ? `xml:${local}` : local, checked);
     }
   }

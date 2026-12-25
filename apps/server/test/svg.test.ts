@@ -191,3 +191,10 @@ test('a filter cannot hide repeated work behind names, skipped children or a sec
     svg(`<g style="filter:${'drop-shadow(1px 1px) '.repeat(40)}"/>`));
   assert.equal(typeof read(filtered('<feDropShadow/>'.repeat(2))), 'object');
 });
+
+test('filter regions and turbulence have finite limits before scaling', () => {
+  const region = (width: string, height: string, octaves: string) => svg(`<filter filterUnits="userSpaceOnUse" width="${width}" height="${height}"><feTurbulence numOctaves="${octaves}"/></filter>`);
+  assert.equal(typeof read(region('16384px', '1000%', '8')), 'object');
+  refused('heavy', region('1e9', '10', '1'), region('10', '1001%', '1'), region('10', '10', '999999'),
+    svg('<filter><feFlood width="2e4px"/></filter>'), svg(`<rect filter="${'drop-shadow(1px 1px) '.repeat(40)}"/>`));
+});
