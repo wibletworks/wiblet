@@ -22,11 +22,16 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [01a · Collections made in the admin](architecture/01a-collections.md) | Let an owner add linked records without code. Release a shared name only on review. |
 | [01b · Pages, menus and site settings](architecture/01b-site-parts.md) | Let people edit the whole site without a page builder. Keep one owner for each address. |
 | [02 · Plugins and the developer kit](architecture/02-plugins.md) | Give extensions public contracts, not ambient authority. |
+| [02a · The plugin system](architecture/02a-plugin-system.md) | Let a plugin say what it brings. Run its code where it can reach nothing else. |
 | [03 · Plugins extending plugins](architecture/03-composition.md) | Resolve contributions and conflicts explicitly. |
 | [04 · Site design and shell templates](architecture/04-site-design.md) | Own layout and shared shells in site code. |
 | [05 · A component library for each site](architecture/05-components.md) | Reuse components without giving up bespoke markup. |
 | [06 · Frontends and live pages](architecture/06-rendering.md) | Render one reviewed projection; hydrate only where needed. |
-| [07 · Bridge and automatic placement](architecture/07-bridge.md) | Expose narrow public actions only when required. |
+| [07 · Bridge and automatic placement](architecture/07-bridge.md) | Host the published site and its back end. Expose narrow public actions only when required. |
+| [07a · What the Bridge is made of](architecture/07a-bridge-runtime.md) | Give what visitors do a home of its own. Keep pages up whatever else fails. |
+| [07b · Secrets](architecture/07b-secrets.md) | Type a key once. Let nobody read it back. |
+| [07c · From a site’s code to a release](architecture/07c-compiler.md) | Let a developer build as usual. Compile it for the Bridge. |
+| [07d · What G3 builds](architecture/07d-what-g3-builds.md) | Never lose or double an enquiry. |
 | [08 · Publishing, version history and stages](architecture/08-publishing.md) | Freeze before approval and reconcile uncertain activation. |
 | [08a · Stages](architecture/08a-stages.md) | Give each stage its own release. Keep a live correction when tested work moves on. |
 | [09 · Workspaces](architecture/09-workspaces.md) | Share Main by default; isolate optional histories. |

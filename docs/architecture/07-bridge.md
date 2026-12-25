@@ -4,9 +4,33 @@ G0 proposal · [Live pages](06-rendering.md) · [Publishing](08-publishing.md) �
 
 **Product requirement:** a page or template author never has to name a Bridge, construct its URL, choose a runtime or write deployment glue to use a supported feature. Moving the same site between compatible targets must not change page source. This applies equally to one-off designs, shells and components written by people or external agents.
 
+## Two shapes
+
+**Decided by the owner, 25/12/2026** ([in their words](../decisions/direction.md#the-bridge-runs-the-published-site--25122026)). The Bridge hosts the published site and its back end. Whatever is live on the site goes through it, and it alone deals with the admin. Page code is the same in both shapes.
+
+**One server.** The simple installation, and what [G3 builds](07d-what-g3-builds.md).
+
+```text
+  editors ──▶ Admin: drafts, approval, PostgreSQL
+                │ releases            ▲ what was sent
+                ▼                     │ (the admin asks for it)
+ visitors ──▶ Bridge: pages, and the site’s back end
+```
+
+**With an edge.** For bigger deployments, such as with Cloudflare. A design only: nothing of it is built, and it needs no provider to be chosen now.
+
+```text
+  editors ──▶ Admin
+                │ releases            ▲ what was sent
+                ▼                     │
+ visitors ──▶ Edge: the front end ──▶ Bridge: the site’s back end
+```
+
+A site exported as plain files, with nothing live on it, needs no Bridge where it is hosted.
+
 ## Ownership and stages
 
-The Wiblet installation owns the Bridge. Design for one site per installation first. A site that needs runtime services gets one logical Bridge by default, not a new Bridge for every stage or deployment. Static-only sites need not run one. Co-location, a separate server or multiple replicas do not change ownership. No shared Bridge across unrelated installations.
+The Wiblet installation owns the Bridge. Design for one site per installation first. Every self-hosted installation has one logical Bridge, not a new Bridge for every stage or deployment. Until 25/12/2026 this said that static-only sites need not run one. Co-location, a separate server or multiple replicas do not change ownership. No shared Bridge across unrelated installations.
 
 Configure the connection once at installation level. Give each stage its own verified routing, credentials, permissions, receipts, retry keys, queues and external destinations. Resolve stage from a trusted host or route binding, never a client-supplied stage field. Unknown bindings fail closed. Test uses a sandbox inbox with live side effects off by default. Promote code and configuration definitions, never test receipts, secrets or active connections. A restored clone must pair separately before external delivery.
 
@@ -62,7 +86,18 @@ The private admin can pull pending records over an outbound authenticated connec
 
 ## Operating contract
 
-**Status words.** *Decided* means accepted in the [G0 decisions](../decisions/direction.md), which include the owner’s [25/12/2026 decision on Bridge backups](../decisions/direction.md#bridge-loss-and-operating-contract--25122026). *Proposed* means a mechanism to test that may change, including everything earlier in this guide. *Built* means code exists in this repository. *Checked* means a repeatable check passed. [What is built and checked](#what-is-built-and-checked) is the only place that says so. No Bridge implementation has been found in this repository, which is a finding from reading and searching, not a proof.
+**Status words.** *Decided* means accepted in the [G0 decisions](../decisions/direction.md), which include the owner’s [25/12/2026 decision on Bridge backups](../decisions/direction.md#bridge-loss-and-operating-contract--25122026). *Proposed* means a mechanism to test that may change, including everything earlier in this guide. *Built* means code exists in this repository. *Checked* means a repeatable check passed. [What is built and checked](#what-is-built-and-checked) is the only place that says so. When this contract was written, no Bridge implementation had been found. One part existed: [receipts](../../apps/intake/README.md), which G2 built as an experiment.
+
+**Settled since, in the design for G3.** Where this guide leaves two ways open or names an inbox that management pulls, these are the choices, and they hold over the text below:
+
+| Left open here | Chosen in |
+|---|---|
+| The Bridge’s store, and in how many databases | [Its own PostgreSQL server, a database for each stage](07a-bridge-runtime.md#the-database) |
+| Enquiries that are pulled, or live records that stay | [They stay on the Bridge](07a-bridge-runtime.md#who-holds-what). The admin asks for them |
+| Policy, pushed or fetched | [Pushed](07a-bridge-runtime.md#the-policy) |
+| Two ways to supply a secret | [Typed and sealed, or set on the server](07b-secrets.md) |
+| “Test cannot name a Production reference” | The owner decided otherwise: [a person can share a key](07a-bridge-runtime.md#which-key-a-stage-uses) |
+| Who hosts members | [The Bridge](07a-bridge-runtime.md#website-accounts), still proposed |
 
 ### Who runs what
 
@@ -70,10 +105,10 @@ The private admin can pull pending records over an outbound authenticated connec
 |---|---|---|
 | Custom site: the owner’s templates, components and form markup | Page source, design, and the form bindings it declares (form ID, fields, revision) | Secrets, host names, provider choices or a Bridge address |
 | Management: admin, API, MCP, worker and PostgreSQL | Content, approval, release records, stage bindings, grants, secret references, the policy the Bridge obeys, and the inbox once pulled and acknowledged | A place in the visitor’s read path. A public page never waits on it. No copy of members that can authorise a request |
-| Optional runtime: the Bridge | Public intake for named forms, receipts and outbox in its own durable store, a signed copy of current policy, and its own keys | A management credential, the release store, any right to edit content or publish |
-| Optional runtime: the Bridge or an approved independent account runtime, where website members are on | Proposed: member identity, status, revocations and sessions. It is the sole live authority for members, not a decision | A management session, another plugin’s records, or a second copy of the members that anyone else can authorise from |
+| The Bridge | The published pages on one server. Public intake for named forms, receipts and outbox in its own durable store, a signed copy of current policy, and its own keys | A management credential, the release store, any right to edit content or publish |
+| The Bridge or an approved independent account runtime, where website members are on | Proposed: member identity, status, revocations and sessions. It is the sole live authority for members, not a decision | A management session, another plugin’s records, or a second copy of the members that anyone else can authorise from |
 
-A static-only site needs the first two, and visitors do not need management running. The single-server profile runs all of them together and shares one failure domain.
+Visitors do not need management running. The single-server profile runs all of them together and shares one failure domain.
 
 ### Release placement
 
@@ -153,12 +188,13 @@ Decided in [16](16-identity.md#website-accounts-without-admin-accounts): members
 | Secrets are made on the computer at first start, and an agent’s token is stored only as a hash | Built | [Setup](../setup.md#what-is-kept-and-who-can-read-it) and the [server guide](../../apps/server/README.md#issue-list-and-end) |
 | A missing or mismatched volume stops the start and nothing is replaced | Built, checked | [Setup](../setup.md#if-a-volume-is-missing) and its [Docker check](../setup.md#what-was-tried-and-what-wasnt) |
 | Backup and restore | Not built | [Setup](../setup.md#if-a-volume-is-missing): “There is no backup command yet” |
-| The Bridge, form intake, outbox, pull and acknowledge, pairing, scoped management API, policy expiry, key rotation, stage secret references, a member store and high availability | No implementation found, nothing checked | The guides above, and the search below |
+| Receipts kept as files before the answer, one for each attempt, fetched and marked by management, with a policy that runs out. Made-up submissions only, off unless started, unsigned and unpaired | Built, checked | [Receipts](../../apps/intake/README.md#what-was-tried), cases A to F |
+| Pairing, a scoped management API, real forms, key rotation, stage secret references, a member store and high availability | Not built. [What G3 builds](07d-what-g3-builds.md) says which come first | The search below |
 
-Repeat the search from the repository root. No output and exit 1 means those names are not used in these paths. It does not prove nothing is built: code can use other words, sit on another branch or live outside this tree. Output means someone has started, so read it and update this table.
+Repeat the search from the repository root. No output and exit 1 means those names are not used in these paths. It does not prove nothing is built: code can use other words, sit on another branch or live outside this tree. Output means someone has started, so read it and update this table. An earlier version of this table searched before the receipts were on `main`.
 
 ```sh
-git grep -n -i -E 'outbox|intake|pairing' -- apps internal projects tools compose.yaml Dockerfile ':!*.md'
+git grep -n -i -E 'outbox|pairing' -- apps internal projects tools compose.yaml Dockerfile ':!*.md'
 ```
 
 ## Outages
@@ -184,13 +220,13 @@ git grep -n -i -E 'outbox|intake|pairing' -- apps internal projects tools compos
 
 ## Scope and proof
 
-Start with forms, not a universal edge runtime. Static plus Bridge is a candidate deployment profile, not a mandatory dependency or a replacement for the Node reference renderer. Keep the delivery contract independent of Astro and Cloudflare. The first managed profile must work self-hosted. No plugin runtime in G1.
+Start with the pages and forms on one server, not a universal edge runtime. The Bridge serves pages that were drawn when they were published. It is not a replacement for the Node reference renderer. Keep the delivery contract independent of Astro and Cloudflare. The first managed profile must work self-hosted. No plugin runtime in G1.
 
 Proposed G3 check, corrected 25/12/2026. The earlier wording stopped management and accepted an enquiry without saying which authority allowed it. That contradicted the default of no disconnected writes in [23](23-security.md#confirmed-product-decisions--23122026). It now tests the refusal and the permitted case. The [roadmap](../roadmap.md) G3 row is unchanged.
 
 Use the exact same page source on both server and file-only hosts. Verify generated actions, native submission with scripts disabled, local preview isolation, indirect component discovery, a newly enabled form on a content-only edit, missing destination and safe rollback. Then run the outage cases below. No real customer data or external sends.
 
-**Reproduce with synthetic data.** None has been run, because no Bridge implementation has been found. Use a disposable installation with the Bridge and management on separate volumes and a network with no outbound access, as in [setup](../setup.md#what-was-tried-and-what-wasnt). Stage `test`. Form `synthetic-enquiry` is designated eligible with a 120-second window. Form `synthetic-default` is not. Attempt keys are `syn-a1`, `syn-b1` and so on, and payloads read `Synthetic 001`. Email goes to the local capture inbox. Record the exact head, date, what was observed and what was not checked.
+**Reproduce with synthetic data.** None has been run on a Bridge. [The receipts](../../apps/intake/README.md#what-was-tried) passed an earlier draft of these cases. Use a disposable installation with the Bridge and management on separate volumes and a network with no outbound access, as in [setup](../setup.md#what-was-tried-and-what-wasnt). Stage `test`. Form `synthetic-enquiry` is designated eligible with a 120-second window. Form `synthetic-default` is not. Attempt keys are `syn-a1`, `syn-b1` and so on, and payloads read `Synthetic 001`. Email goes to the local capture inbox. Record the exact head, date, what was observed and what was not checked.
 
 | Case | Do | Expect |
 |---|---|---|
