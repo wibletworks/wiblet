@@ -13,7 +13,7 @@ So: every guide is true of what is on `main`, each fact has one home, a coding a
 | Pull request | Branch | Holds | Reviewed |
 | --- | --- | --- | --- |
 | 92, merged (replaces 90) | `docs/reference-and-agents` | `docs/agents.md`, the one start for coding agents. `docs/reference/` with every command, project file key, field type and limit. Clearer refusals for connected agents. Two messages in Docker. `apps/server/test/guides.test.ts` | Twice, independently. All findings mended |
-| 95 | `docs/handover` | `docs/setup.md` corrected throughout. `docs/change-a-site.md`, a new guide. The message of `wiblet publishing`. This handover | Once, independently, apart from the handover. All findings mended |
+| 95, merged | `docs/handover` | `docs/setup.md` corrected throughout. `docs/change-a-site.md`, a new guide. The message of `wiblet publishing`. This handover | Once, independently, apart from the handover. All findings mended |
 
 The branches `docs/setup-guide`, `fix/agent-words`, `docs/site-reference` and `docs/references` are older copies of the same commits. Don't merge them.
 
@@ -41,7 +41,7 @@ Three agents who had never seen Wiblet, with only the guides, before the React s
 
 ## Next steps
 
-1. Merge 95 when green.
+1. 88 is in: correct `docs/editable-pages.md` from the list above now, and bring `docs/agents.md` and the references up to it. “Pages of their own for a collection that an owner made” under “What it can't do yet” is no longer true.
 2. As 80, 88 and 83 land, correct the five guides above from the list, in one pull request for each guide.
 3. When 83 and the starter are in, build the guides round `docs/react-pages.md`: a short first guide (start, edit, check, preview, import, publish), with the plain-template way in the gallery as the second choice. Link the starter's own `AGENTS.md` to `docs/agents.md`. Add `.tsx`, pages for any collection, and SVG in Media to `docs/reference/project-files.md` and `limits.md`. Take what is no longer true from “What it can't do yet” in `docs/agents.md`.
 4. After 87, read again every sentence that says a site's code runs with the rights of whoever is signed in: `docs/setup.md`, `docs/reference/project-files.md`.

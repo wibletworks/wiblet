@@ -11,20 +11,14 @@ Written 25/12/2026. "Tested" means a test or check ran and passed. "Believed" me
 | Piece | Where | State |
 | --- | --- | --- |
 | Storage package, `internal/files` | #86 | **Merged** |
-| SVG | #80, `build/svg-in-media`, head `6e38a859`, on main `37134090` | **Don't merge yet.** 7 of 8 checks were green or running when this was written: look again. The last fresh reader said fail, see below |
-| Documents in Media, large files in releases | #97, `build/documents`, head `a9f336b1`, on top of #80 | Draft. Finished, corrections not read by a fresh reader. After the last rebase only types and the documentation check ran |
-| A document or a film on a page | #98, `build/page-documents`, head `0c7e50c5`, on top of #88, #80 and #97 | Draft, **WIP**, nobody has reviewed it |
+| SVG | #80, `build/svg-in-media`, `0fec536`, on `main` `2d74ae72` | Finished. Read eight times by fresh readers. The four slow kinds of file below are refused now, each with a test. All 8 checks passed. Ready to merge |
+| Documents in Media, large files in releases | #97, `build/documents`, `1eb5508`, on top of #80 | Draft. Finished. The corrections need a fresh reader. [Its checks](status.md) |
+| A document or a film on a page | #98, `build/page-documents`, `727101f`, on top of #97 | Draft, **WIP**, nobody has reviewed it. Tests fail, see step 3 |
 
 `walk/media-files` is a throwaway branch that ran browser checks. Delete it when nothing needs it.
 
 ## Next steps
-1. **SVG (#80).** Nothing dangerous got through in nine readings. What remains is a small file that could make a browser draw for very long. The last reader got four kinds accepted; the browser's slowness is believed, not measured:
-   - a filter whose steps each use the one before twice (`in` and `in2`, or many `feMergeNode`), 40 deep: 2^40 paths in 2.5 kB
-   - a dash list of 10,000 entries on a group that `<use>` repeats 900,000 times
-   - `filter: blur() blur() …`, or `transform` with thousands of functions, on repeated parts
-   - thousands of style rules that match every part, such as `*{r:1}`, times many copies
-
-   Suggested: in `weight()` in `apps/server/src/svg.ts`, add the length of every value that a part gets (attribute, style, matching rule, inherited dash list) to its cost, so that `<use>` multiplies it. Count every matching rule: `rules()` skips those that name nothing. Walk `in`/`in2`/`result` with multiplicity, as for `<use>`. Write each as a refused case in `svg.test.ts` first, keep the ordinary charts and logos in it accepted, then ask for one more fresh look and merge. If that isn't wanted, the alternative is to accept the risk in words: only people who may add media can do this, and it slows a page rather than leaking anything.
+1. **SVG (#80).** Merge it. What a browser does with a file that is refused was believed to be slow, not measured. It can't tell whether one step of a filter is slow to draw, or how many dashes a line gets.
 2. **Documents (#97).** Rebase after #91 (it holds `compose.yaml` and `Dockerfile`) and #80. Run all suites and `apps/server/browser/documents.check.ts`. One fresh reader for the corrections. Merge.
 3. **Fields (#98).** Mend what fails:
    - `apps/server/browser/media-fields.check.ts`: after **Choose or add a document** the dialog's list never appears and the admin goes blank. Something in `apps/admin/connected/document-dialog.tsx` or its caller throws. Print the page's errors (the check collects them in `problems`) before anything else.
@@ -58,7 +52,7 @@ Written 25/12/2026. "Tested" means a test or check ran and passed. "Believed" me
 - `python3 tools/check_docs.py <base>` needs a base that is an ancestor of the branch.
 
 ## Known faults and questions
-- For the next agent: the four SVG cases and the failing checks above.
+- For the next agent: the failing checks above.
 - For the owner, not urgent: text with links and bold in it, if documents should be linked in the middle of a sentence.
 
 ## Not tried

@@ -30,25 +30,27 @@ For whoever picks up Wiblet next, a person or an agent, with no memory of what c
 
 **On `main` already:** fields written in a page’s code (73), the Collections and fields page (75), full screen fields (70), agents for the whole site (79), a finder for silent mistakes (82), the Bridge’s live side (78), the server’s wall around a site’s code (84), Put away (85), a store for large files (86), the AGPL-3.0 licence (81), a link to Wiblet’s source in the admin (89), the references and the guide for coding agents (92).
 
-**Still open.** Head commits move, so read them from Git.
+Pages for any collection (88) and this handover (95) are in too.
+
+**Still open.** [How far each one is](status.md), with its commit, its checks and what fails, is newer than this table.
 
 | Pull request and branch | What it is | Goes in | Note |
 | --- | --- | --- | --- |
-| 88 `build/pages-for-any-collection` | Any collection can have pages of its own | First | [Fields and collections](fields-and-collections.md) |
-| 93 `build/make-what-code-asks-for` | One button makes the collections and fields the code asks for | After 88, stacked on it | [Fields and collections](fields-and-collections.md) |
+| 93 `build/make-what-code-asks-for` | One button makes the collections and fields the code asks for | When green | [Fields and collections](fields-and-collections.md) |
 | 95 `docs/handover` | This handover, the setup guide corrected, and a guide to changing a site in use | When green | [The guides](docs.md) |
 | 96 `build/big-releases` | A whole import goes out in one copy, and a refused copy says which limit it met | After 88, stacked on it. Its mended points want a second look | [Put away and releases](put-away-and-releases.md) |
 | 80 `build/svg-in-media` | SVG pictures | Not yet. Its last review found four kinds of small file that can make a browser very slow, which are being mended. Then one more look | [Media](media.md) |
-| 91 `build/bridge-visits` | What a visitor sends is taken exactly once | When its browser check passes, which failed at `4514b9c` | G3, whose note is still to come |
-| 83 `build/react-pages` | Pages in React, a starter, React collections. Reviewed | After 88, whose commits it has | [Site building](site-building.md) |
+| 91 `build/bridge-visits` | What a visitor sends is taken exactly once | When green | [G3](g3.md) |
+| 83 `build/react-pages` | Pages in React, a starter, React collections. Reviewed | When it is joined with `main` and green | [Site building](site-building.md) |
 | 94 `build/check-gaps` | Eight faults in the project check. Not reviewed yet | After 83, whose commits it has | [Site building](site-building.md) |
-| 87 `build/page-frame` | A wall around a site’s own code in the browser | When reviewed, green and joined: it conflicts with `main` | G3, whose note is still to come |
+| 87 `build/page-frame` | A wall around a site’s own code in the browser | When reviewed, green and joined: it conflicts with `main` | [G3](g3.md) |
 | 97 `build/documents` | Documents in Media, and large files in releases. Finished | After 80, whose commits it has, and 91. Then a fresh review | [Media](media.md) |
-| 98 `build/page-documents` | A document or a film on a page. Unfinished, and tests fail | After 97 and 88 | [Media](media.md) |
+| 98 `build/page-documents` | A document or a film on a page. Unfinished, and tests fail | After 97 | [Media](media.md) |
+| 99 `build/bridge-secrets` | Keys and passwords for plugins, sealed for one stage. Unfinished | After 91 and 87, a second review, and its screen | [G3](g3.md) |
 
 **Then, in this order:**
 
-1. The Bridge set up in the background, secrets, and the rest of G3 up to forms: G3, whose note is still to come.
+1. The Bridge set up in the background, secrets, and the rest of G3 up to forms: [G3](g3.md).
 2. Documents, films and what follows them: [Media](media.md).
 3. The guides held against what was built, and tried again by new agents: [The guides](docs.md).
 4. **Try the whole update** from an older installation that has content, people and releases: back up, update, convert a page, edit, publish through the three stages, undo. Connect a real AI model as an agent, which nobody has done yet. Fix what that shows.
