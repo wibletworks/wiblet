@@ -466,7 +466,7 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 ### The source link
 
-[`connected/source.tsx`](connected/source.tsx) shows **Source code** and **AGPL-3.0 licence**, with a line that says whose code it is. It is on every screen for someone who isn’t in yet, because `Door` has it, and under **Sign out** for everyone who is, which is behind the three dots while [the sidebar is collapsed](ui-guide.md#a-screen). Keep it in both: a changed Wiblet has to offer its source to [everyone who uses it over a network](../../docs/architecture/33-licensing.md#the-source-link), and whoever is at the sign-in page does already.
+[`connected/source.tsx`](connected/source.tsx) shows **Source code** and **AGPL-3.0 licence**, with a line that says whose code it is. It is on every screen for someone who isn’t in yet, because `Door` has it, at the foot of [the first launch](#the-first-launch), and under **Sign out** for everyone else, which is behind the three dots while [the sidebar is collapsed](ui-guide.md#a-screen). Keep it in all three: a changed Wiblet has to offer its source to [everyone who uses it over a network](../../docs/architecture/33-licensing.md#the-source-link), and whoever is at the sign-in page does already.
 
 It reads the address from [the page the server sends](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it), not with a request, so it is there from the first moment, moves nothing and works when the server no longer answers. Without that page, as in the checks here, it leads to Wiblet’s own repository and says that this copy may differ. Both links open a tab of their own, so nothing unsaved is lost. On a phone the menu stays open behind it.
 
@@ -480,7 +480,7 @@ It reads the address from [the page the server sends](../server/README.md#claimi
 | **Content** | **Pages** for a server that gives [the whole site](#the-whole-site-around-one-draft), each collection by its plural, and **Media** for whoever has a field that holds one | `content` |
 | **Site** | **Menus**, **Site details** and **Design**, where the site has them, and **Releases** for anyone who may take part in publishing | `site` |
 | At the foot | **Settings**, and the person’s own name, which opens **Your account**. Under them the person’s address and **Sign out**, then **Collapse sidebar**. [How that works](ui-guide.md#a-screen) | |
-| The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, People, Agents, and Collections and fields | `settings` |
+| The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, Source, People, Agents, [Keys](#keys) if a stage needs or has one, and Collections and fields | `settings` |
 
 - **What someone may not use isn’t there.** The server still decides. An address typed by hand gets the screen’s own answer.
 - **Nothing comes later and pushes the rest down.** The list appears once it is known what this person may do. If publishing or the site’s pages haven’t answered after three seconds, the rest appears without them. The count has room beside its name.

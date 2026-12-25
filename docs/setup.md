@@ -60,7 +60,7 @@ fi
 
 ## If you change Wiblet
 
-Everyone who uses Wiblet finds two links where they sign in, and again under **Sign out**: **Source code** and **AGPL-3.0 licence**. If you change Wiblet and let others use it over a network, [its licence](../LICENSE) asks you, in section 13, to offer them all the source of your version, free of charge. Put that source somewhere they can open, and give Wiblet its address:
+Everyone who uses Wiblet finds two links where they sign in, and again under **Sign out**: **Source code** and **AGPL-3.0 licence**. While you choose your site, they are at the foot of the page. If you change Wiblet and let others use it over a network, [its licence](../LICENSE) asks you, in section 13, to offer them all the source of your version, free of charge. Put that source somewhere they can open, and give Wiblet its address:
 
 - **With Docker,** put this line in the file `.env` beside `compose.yaml`, then run `docker compose up -d`. Without the file, make it.
 - **With Node,** put it before the command: `WIBLET_SOURCE='https://…' pnpm wiblet start`.
