@@ -63,7 +63,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | `… isn’t the kind of file its name says`, or `is larger than 1 MB` | A template can import [fonts and pictures](#pictures-and-fonts), and this one can’t go out |
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
 | `… is outside this project` | An import would leave that file behind. Copy it in |
-| `An import takes in a file that isn’t of this project` | The path of an import was put together from several strings, and one of the files it could mean is elsewhere, or is a link. Write each path whole |
+| `An import takes in a file that isn’t of this project` | Its path is put together from several strings. Write out one import for each file |
 | `… is a link` | The same. Put the file itself there |
 | `… could not be drawn for an editor while it is empty` | A new record has `null` in every field. `when its fields are hidden` means the key is missing, because that person may not see it |
 | `… isn’t the same page for an editor and for visitors` | `purpose` may add marks and say what is missing. It may not change the page |

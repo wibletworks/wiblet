@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { build as bundle, type Message, type Plugin } from 'esbuild';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import type { Message, Plugin } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
+import { bundleOwn, inside, isLink } from './bundle.ts';
 import { distance, origin, thrown, type check as checking, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace } from './checking.ts';
 import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
@@ -11,6 +12,7 @@ import { inspect } from './pictures.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
+export { inside };
 export type { Problem };
 export class Broken extends Stop {
   problems: Problem[];
@@ -55,7 +57,7 @@ export function readJson(dir: string, at: string, name: string, missing?: string
   }
 }
 
-/** Reads and bundles a project without changing anything. Its template is code: only load one you trust. */
+/** Reads and bundles a project without changing anything. It reads only that folder, whoever wrote what is in it. Whether its pages may go in is for whoever asks. */
 export async function load(at: string): Promise<Project> {
   const dir = resolve(at);
   if (isLink(join(dir, 'wiblet.json'))) throw new Broken([{ file: join(at, 'wiblet.json'), says: 'This is a link.', fix: NOT_LINKED }]); // What is wrong in it would be told with its line.
@@ -221,14 +223,13 @@ function readFixtures(dir: string, at: string, name: string, schema: RecordSchem
   if (problems.length) throw new Broken(problems);
   return value as Records;
 }
-export const inside = (dir: string, file: string) => { const root = realpathSync(dir) + sep; return realpathSync(file).startsWith(root); };
-const isLink = (file: string) => lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
 export const NOT_LINKED = 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.';
 
 /** The likeliest file someone meant, in the folder they named. */
 function near(dir: string, file: string): string {
   const folder = dirname(file);
-  if (!existsSync(folder)) return ` There is no folder ${relative(dir, folder) || '.'}.`;
+  if (relative(dir, folder).startsWith('..')) return ''; // What is there is nobody’s business here.
+  if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return ` There is no folder ${relative(dir, folder) || '.'}.`;
   const [best] = readdirSync(folder).map(n => ({ n, far: distance(n, basename(file)) })).sort((a, b) => a.far - b.far);
   return best && best.far <= 3 ? ` The closest file there is ${best.n}.` : '';
 }
@@ -265,10 +266,6 @@ const ownFiles = (dir: string, at: string): Plugin => ({
     b.onLoad({ filter: BROUGHT }, ({ path }) => { const bytes = readFileSync(path); return { contents: `export default "data:${typeOf(path, bytes)};base64,${bytes.toString('base64')}"`, loader: 'js' }; });
   },
 });
-/** Goes first. The bundler finds some files without asking the plugin above, such as all that a path made of several strings could mean. None of them is read before it was seen to be of this project, or a message could show a line of it. */
-const nothingElse = (dir: string): Plugin => ({ name: 'nothing-else', setup(b) { b.onLoad({ filter: /.*/, namespace: 'file' }, ({ path }) => ours(dir, path) ? undefined : STRANGE); } });
-const ours = (dir: string, file: string): boolean => existsSync(file) && inside(dir, file) && !isLink(file) && lstatSync(file).isFile();
-const STRANGE = { errors: [{ text: 'An import takes in a file that isn’t of this project.', detail: 'write the whole path of each file in its import, as one string. Copy what you need into the project.' }] };
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
 async function compile(dir: string, at: string, entry: string): Promise<{ code: string; trace: Trace; parts: unknown }> {
   const problem = ({ text, location, detail }: Message): Problem => ({
@@ -277,11 +274,8 @@ async function compile(dir: string, at: string, entry: string): Promise<{ code: 
   });
   let code: string, trace: Trace;
   try {
-    // A tsconfig.json is for whoever edits the project. Read here, it could name any file of this computer, and its words would be in the message.
-    const { outputFiles, metafile } = await bundle({ metafile: true, tsconfigRaw: {}, absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [nothingElse(dir), ownFiles(dir, at)] });
+    const { outputFiles, metafile } = await bundleOwn(dir, entry, { outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, plugins: [ownFiles(dir, at)] });
     const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
-    // Again, from what came of it. A name that is no file came from a plugin.
-    if (Object.keys(metafile.inputs).map(name => resolve(dir, name)).some(file => existsSync(file) && !ours(dir, file))) throw STRANGE;
     code = file('.js');
     const map = JSON.parse(file('.js.map')) as Trace['map'] & { sources: string[] };
     // So that a message can show the line. Fonts and pictures have none. A file can bring a map of its own, which can name any other.

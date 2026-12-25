@@ -78,30 +78,32 @@ for (const [what, from, to, says] of [
   assert.match(p!.says, says); assert.deepEqual([p!.file, p!.line], ['template/site.ts', 1]);
 });
 
-test('nothing outside the folder is read in a way that no import shows', async t => {
-  const at = copy(t), site = join(at, 'template/site.ts'), was = readFileSync(site, 'utf8'), words = 'invented-password-of-the-host', kept = join(dirname(at), 'elsewhere.json');
-  writeFileSync(kept, JSON.stringify({ words })); mkdirSync(join(at, 'data'));
-  const holds = (p: object) => JSON.stringify(p).includes(words);
-  // A path made of several strings: the bundler takes in all that it could mean.
-  for (const [path, to] of [['../../', kept], ['../../../../../../../../../../../..', kept]] as const) {
-    const start = path === '../../' ? path : `${path}${dirname(to)}/`;
-    writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`${start}\${name}.json\`);\n`);
-    const [p] = await wrong(at); assert.match(p!.says, /isn’t of this project/); assert.ok(!holds(p!));
-  }
-  writeFileSync(kept, `{ ${words} }`); writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`../../\${name}.json\`);\n`);
-  for (const p of await wrong(at)) assert.ok(!holds(p), 'nor a line of one that can’t be read'); writeFileSync(kept, JSON.stringify({ words }));
-  writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`../data/\${name}.json\`);\n`);
-  symlinkSync(kept, join(at, 'data/linked.json')); assert.match((await wrong(at))[0]!.says, /isn’t of this project/, 'by a link'); unlinkSync(join(at, 'data/linked.json'));
-  // A map in a file can say that its lines came from any other.
-  const code = `${was}\nexport const more = 1;\n`, map = { version: 3, names: [], sources: ['../../elsewhere.json'], mappings: Array(code.split('\n').length).fill('AAAA').join(';') };
-  writeFileSync(site, `${code}//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}\n`);
-  assert.ok(!holds(await sound(at)), 'by a map');
-  // Settings for an editor can build on any file, and what is wrong with that one would be told with its line.
-  writeFileSync(site, was); writeFileSync(kept, `${words} isn’t JSON`); writeFileSync(join(at, 'tsconfig.json'), '{ "extends": "../elsewhere.json", "compilerOptions": { "jsx": "nonsense" } }');
-  assert.deepEqual((await sound(at)).digest, (await sound(gallery)).digest, 'an editor’s settings are left alone');
-  // The manifest itself can be a link.
-  unlinkSync(join(at, 'wiblet.json')); symlinkSync(kept, join(at, 'wiblet.json'));
-  const [p] = await wrong(at); assert.equal(p!.says, 'This is a link.'); assert.ok(!holds(p!));
+test('nothing outside the folder is read, or shown in a message, whatever a project asks for', async t => {
+  const at = copy(t), site = join(at, 'template/site.ts'), was = readFileSync(site, 'utf8'), words = 'invented-words-of-the-host', kept = join(dirname(at), 'elsewhere.json'), { digest } = await sound(gallery);
+  mkdirSync(join(at, 'data'));
+  /** Tried with one that can be read and one that can’t, as the message about that would have its line. */
+  const each = async (what: string, run: () => Promise<Problem[]>, says?: RegExp) => { for (const text of [JSON.stringify({ words }), `{ ${words} }`]) {
+    writeFileSync(kept, text); const all = await run(); assert.ok(!JSON.stringify(all).includes(words), what);
+    if (says) { assert.equal(all.length, 1, what); assert.match(all[0]!.says, says, what); } else assert.deepEqual(all, [], what);
+  } };
+  const also = (more: string) => async () => { writeFileSync(site, `${was}\n${more}\n`); const all = await wrong(at); writeFileSync(site, was); return all; };
+  // A path made of several strings.
+  for (const start of ['../../', `../../../../../../../../../..${dirname(at)}/`, '../data/']) await each(start, also(`export const more = (name: string) => import(\`${start}\${name}.json\`);`), /isn’t of this project/);
+  symlinkSync(kept, join(at, 'data/linked.json')); await each('a link', also('export const more = (name: string) => import(`../data/${name}.json`);'), /isn’t of this project/); unlinkSync(join(at, 'data/linked.json'));
+  // Where a file says that its lines came from.
+  for (const map of ['../../elsewhere.json', kept, `file://${kept}`, '/dev/zero']) await each(map, also(`export const more = 1;\n//# sourceMappingURL=${map}`));
+  const inline = { version: 3, names: [], sources: ['../../elsewhere.json'], mappings: Array(was.split('\n').length + 3).fill('AAAA').join(';') };
+  writeFileSync(kept, words); writeFileSync(site, `${was}\nexport const more = 1;\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(inline)).toString('base64')}\n`);
+  assert.ok(!JSON.stringify(await sound(at)).includes(words)); writeFileSync(site, was);
+  // What editors and package managers keep, here and in the folder above.
+  writeFileSync(join(at, 'tsconfig.json'), '{ "extends": "../elsewhere.json", /* as an editor allows */ }'); await each('settings', () => wrong(at));
+  writeFileSync(join(at, 'tsconfig.json'), '{ "\\u0065xtends": "../elsewhere.json" }'); await each('settings, spelled another way', () => wrong(at));
+  for (const name of ['.pnp.cjs', '.pnp.js', '.pnp.data.json', 'package.json']) { symlinkSync(kept, join(at, name)); await each(name, () => wrong(at)); writeFileSync(join(dirname(at), name), `{ ${words} }`); await each(`${name} above`, () => wrong(at)); unlinkSync(join(at, name)); }
+  assert.equal((await sound(at)).digest, digest);
+  // The manifest, and what it names.
+  change(at, 'wiblet.json', '"template/site.ts"', '"../elsewher.json"'); const [p] = await wrong(at); assert.doesNotMatch(p!.fix, /elsewhere/, 'what is beside the project isn’t listed');
+  for (const odd of ['fixtures.json/x', `${'x'.repeat(300)}.ts`, 'a\\u0000b.ts']) { change(at, 'wiblet.json', /"template": "[^"]*"/, `"template": "${odd}"`); assert.ok((await wrong(at)).length, odd); }
+  unlinkSync(join(at, 'wiblet.json')); symlinkSync(kept, join(at, 'wiblet.json')); await each('the manifest is a link', () => wrong(at), /^This is a link/);
 });
 
 test('a project cannot reach outside its folder, by path or by link', async t => {
