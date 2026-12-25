@@ -85,6 +85,7 @@ An owner sees these before there is a site, and under **Settings → Source**. [
 | **No site is in the projects folder**, **There is still none** | No folder there has a `wiblet.json` | Put your site’s folder in `projects/`, then choose **Look again** |
 | **Its folder isn’t there any more** | Someone moved it | Put it back and choose **Look again**, or go back and choose its new folder |
 | **The site here is …, and this is another project** | One installation has one site, and this holds another one | Choose **Go back to that**, or have whoever runs Wiblet name the right one |
+| **Wiblet doesn’t know which one**, under **A folder on this computer** | The site came in before Wiblet kept its folder, or from outside `projects/` | Run one of [the two commands](setup.md#connect-a-repository-later) that it shows |
 | **Nothing came in from there yet** | Someone named another repository, branch or folder for this site | Look for changes there, or choose **Go back to that** |
 | **The site comes in with this key** | So it can’t be removed | Use another key for it first |
 | **The server showed something else in the meantime** | It isn’t what you compared | Compare again |

@@ -170,6 +170,7 @@ $fn$;
 -- list_agents, which decides who sees which, with who issued each one and what it was lent. An
 -- exhibition, field or choice this person may not see is left out, and nothing marks that it was. One with a reach has that in
 -- its place, by the ID of each collection and the ID and title of each entry. `lastUsed` is there once it has come with its token.
+-- One from before that was kept has the time of its last stored save there, until it comes again. A refused one doesn't count: a token that has ended can cause those.
 CREATE OR REPLACE FUNCTION drafts.lent_agents(place text, who text)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT json_build_object('owner', EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who), 'agents', coalesce(json_agg(a.one || jsonb_build_object(
@@ -187,7 +188,8 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
             WHERE p.actor = r.actor AND (c.seen_by IS DISTINCT FROM 'owners' OR EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who))),
           'entries', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.name, 'title', coalesce(drafts.entry_name(place, p.name), '')) ORDER BY p.name), '[]') FROM drafts.agent_places p JOIN drafts.entry_collections e ON e.site = p.site AND e.name = p.name
             WHERE p.actor = r.actor AND drafts.may_link(place, e.collection, p.name, who)))) FROM drafts.agent_reaches r WHERE r.actor = a.one ->> 'id'), '{}')
-      || coalesce((SELECT jsonb_build_object('lastUsed', to_char(u.last_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) FROM drafts.agent_uses u WHERE u.actor = a.one ->> 'id'), '{}') ORDER BY a.nth), '[]'))
+      || (SELECT CASE WHEN u.at IS NULL THEN '{}' ELSE jsonb_build_object('lastUsed', to_char(u.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) END
+        FROM (SELECT coalesce((SELECT l.last_at FROM drafts.agent_uses l WHERE l.actor = a.one ->> 'id'), (SELECT max(s.at) FROM drafts.delegated_saves s WHERE s.actor = a.one ->> 'id' AND s.outcome ~ '^\d+$')) AS at) u) ORDER BY a.nth), '[]'))
   FROM jsonb_array_elements(drafts.list_agents(place, who)::jsonb) WITH ORDINALITY a(one, nth);
 $fn$;
 

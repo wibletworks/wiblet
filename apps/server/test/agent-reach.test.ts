@@ -324,6 +324,18 @@ test('agents let in before this stay exactly as they were', async () => {
   await post(owner, `/api/agents/${r.json.id}/end`, {});
 });
 
+test('an agent that saved before Wiblet kept when it came isn’t called unused', async () => {
+  const bot = await agent({ whole: false, collections: ['exhibition'], entries: [], saves: true, adds: true, private: false }), idle = await agent(ALL), listed = async (which: string) => (await w.http('GET', '/api/agents', { cookie: owner })).json.agents.find((a: any) => a.id === which).lastUsed;
+  assert.equal((await bot.add({ collection: 'exhibition', operationId: 'old-1', title: 'Old' })).status, 200);
+  // As an installation from before has it: what was saved is there, and when the agent came isn’t.
+  await w.admin.query('DELETE FROM agent_uses WHERE actor = ANY ($1)', [[bot.id, idle.id]]);
+  const saved = (await w.admin.query("SELECT to_char(max(at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at FROM delegated_saves WHERE actor = $1", [bot.id])).rows[0].at;
+  assert.equal(await listed(bot.id), saved); assert.equal(await listed(idle.id), undefined);
+  // A token that has ended still leaves a refusal on record. It doesn’t make the agent look used.
+  await idle.end(); assert.equal((await idle.add({ collection: 'exhibition', operationId: 'old-2', title: 'Late' })).status, 401); assert.equal((await outcomes(idle.id)).length, 1); assert.equal(await listed(idle.id), undefined);
+  await bot.site(); assert.ok(await listed(bot.id) >= saved, 'from then on it is when it came'); await bot.end();
+});
+
 test('an owner sees what each agent may do, when it last came, and what everyone did on the whole site', async () => {
   const bot = await agent({ whole: false, collections: ['exhibition'], entries: ['about'], saves: true, adds: true, private: false }, { client: 'Night shift' }), mine = async () => (await w.http('GET', '/api/agents', { cookie: owner })).json.agents.find((a: any) => a.id === bot.id);
   assert.equal((await mine()).lastUsed, undefined, 'it hasn’t come yet');

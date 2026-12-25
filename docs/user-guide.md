@@ -352,7 +352,7 @@ It works on words and pictures, and never on where the site comes from. It can�
 4. Choose **For how long**, 30 days at the most. Read the sentence at the foot, which says all of it in words. Then choose **Make its token**.
 5. Follow the four steps in the window: copy the token, put it in a file, run the command for Claude Code, and ask your first question. **It is shown once.** Anyone who has the token can do what you chose, so keep it to yourself. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) has more, also for other programs.
 
-**Agents with access** says what each agent can reach and do, when it ends and when it was last used. **More time** lets one go on for up to 30 days from now, with the token it has. **End** stops it at once. What it changed stays, as drafts.
+**Agents with access** says what each agent can reach and do, when it ends and when it was last used. An agent from before Wiblet kept that shows its last save, or **Not used yet** if it never saved, until it comes again. **More time** lets one go on for up to 30 days from now, with the token it has. **End** stops it at once. What it changed stays, as drafts.
 
 **Who did what** lists what agents added and changed on the whole site, and the changes they were refused. What they only looked at isn’t there. Under **Show** you can choose one agent, or everyone. Before you publish, **Changes** says beside each change who made it, with the agent and the person who let it in.
 
@@ -414,7 +414,7 @@ The second one guards against mistakes, not against an owner who means to get ar
 
 ### Where the site comes from
 
-**Source**, in the same list, is for the site’s own files, which a developer looks after. It says which repository or folder they are in. If you use an agent in your own browser, do what is on this screen yourself. To Wiblet it is you: it can look for changes, use another key that is here, remove one, forget a server or go back to the place before at any time, and do the rest for ten minutes after you gave your password.
+**Source**, in the same list, is for the site’s own files, which a developer looks after. It says which repository or folder they are in. If it says **Wiblet doesn’t know which one**, whoever looks after the site’s files runs one of the lines that it shows. If you use an agent in your own browser, do what is on this screen yourself. To Wiblet it is you: it can look for changes, use another key that is here, remove one, forget a server or go back to the place before at any time, and do the rest for ten minutes after you gave your password.
 
 - **Look for changes** asks there for something newer, and lists what would change. Then **Bring them in**. What people wrote stays, and visitors see nothing until someone publishes.
 - **Keys** open a private repository. **In use** is beside the one that opens yours. Nobody can see a key’s private half. One that you add is tried at once, and used from then on if it opens the repository. For one that you make, put its public half there first, then choose **Try it, and use it** under the three dots beside it. If a new key doesn’t open it, the old one stays in use. Remove the old one when you no longer need it.
