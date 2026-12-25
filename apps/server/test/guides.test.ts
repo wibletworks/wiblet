@@ -74,3 +74,31 @@ test('the reference for a site’s files has every key and every type that a pro
   writeFileSync(join(at, 'fixtures.json'), pieces[2]!);
   assert.equal((await sound(at)).name, 'Ninefold Yard');
 });
+
+test('the limits in the guide are the ones in the code', () => {
+  const rows = new Map(guide('docs/reference/limits.md').split('\n').flatMap(line => { const [, what, limit] = /^\| (.+?) \| (.+) \|$/.exec(line) ?? []; return what ? [[what.replaceAll('*', ''), limit!] as const] : []; }));
+  const IN = { server: 'apps/server/src/', storage: 'internal/persistence/' };
+  // Where each number is, and the row that has to say it.
+  const LIMITS: [string, RegExp, string, (n: number) => string][] = [
+    [`${IN.server}project.ts`, /LARGEST = ([\d_]+)/, 'A picture in a project, in a file of content or imported by the code', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}content.ts`, /MOST = ([\d_]+)/, 'An entry in a file of content', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}serve.ts`, /LIMIT = ([\d_]+)/, 'One change that someone saves', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}releases/http.ts`, /text\(v, ([\d_]+)\)/, 'A text that goes out', n => `${n.toLocaleString('en')} characters`],
+    [`${IN.server}releases/http.ts`, /v\.length <= (\d+) && v\.every/, 'Changes in one copy', n => `${n.toLocaleString('en')} fields`],
+    [`${IN.server}releases/http.ts`, /text\(v\.note, (\d+)\)/, 'A note for the reviewer', n => `${n.toLocaleString('en')} characters`],
+    [`${IN.server}releases/gateway.ts`, /transaction_timeout', '(\d+)s'/, 'Making a copy', n => `${n} seconds`],
+    [`${IN.server}agents.ts`, /<= (\d+)\)?;\n\/\*\* How far/, 'How long an owner lets one in', n => `${n / 24} days`],
+    [`${IN.server}agents.ts`, /MOST = (\d+)/, 'New entries', n => `${n} in 24 hours`],
+    [`${IN.server}agents.ts`, /list\.length <= (\d+)/, 'Single entries it may be given', n => `${n}.`],
+    [`${IN.server}identity.ts`, /expiresIn: (\d+) \* 60 \* 60/, 'Being signed in', n => `${n} hours`],
+    [`${IN.server}installation.ts`, /interval '(\d+) minutes'/, 'A code from `wiblet claim`', n => `${n} minutes`],
+    [`${IN.server}people.sql`, /interval '(\d+) days'/, 'An invitation, or a new sign-in link', n => `${n} days`],
+    [`${IN.storage}structure.sql`, /> (\d+) THEN 'Use \d+ characters or fewer/, 'What an owner calls a collection or a field in the admin', n => `${n} characters`],
+    [`${IN.storage}draft.sql`, /jsonb_array_length\(value\) <= (\d+)/, 'A menu', n => `${n} items`],
+  ];
+  for (const [file, where, row, says] of LIMITS) {
+    const found = where.exec(guide(file))?.[1];
+    assert.ok(found, `${row}: its number isn't in ${file} any more. Correct the pattern here, and docs/reference/limits.md if it changed`);
+    assert.ok(new RegExp(`(?<![\\d,.])${says(Number(found.replaceAll('_', ''))).replace('.', '\\.')}`).test(rows.get(row) ?? ''), `${row}: the code says ${says(Number(found.replaceAll('_', '')))}, and docs/reference/limits.md ${rows.get(row) ?? 'has no such row'}`);
+  }
+});

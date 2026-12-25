@@ -139,4 +139,4 @@ They come from [a file in your project](../editable-pages.md#1-copy-the-two-file
 | People choose in a field | Under [`pictures`](#pictures) | SVG, PNG, JPEG, WebP |
 | Belongs to the design, such as a logo or a font | With an `import` in the code, [which gives its address](../../projects/gallery/README.md#pictures-and-fonts) | The same, GIF, WOFF2, WOFF, TTF and OTF |
 
-Each can be 1 MB.
+Each can be 1 MB. [All limits](limits.md).

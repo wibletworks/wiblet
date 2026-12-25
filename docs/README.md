@@ -34,6 +34,7 @@ For people who connect an outside program, such as an AI agent, and for the agen
 
 - [Every command](reference/commands.md), what it changes and what it needs.
 - [What a site’s files take](reference/project-files.md): every key, kind of field and value.
+- [Limits](reference/limits.md) on size, number and time.
 
 ## Maintain Wiblet
 
