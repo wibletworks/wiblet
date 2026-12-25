@@ -22,7 +22,7 @@ test('a key that is made is a whole one, sealed with a secret of its own, and le
   assert.match(kept.public, /^ssh-ed25519 AAAA/); assert.notEqual(kept.public, other.public); assert.deepEqual(readdirSync(w.places.secrets).sort(), [kept.id, other.id].sort()); assert.equal(statSync(join(w.places.secrets, kept.id)).mode & 0o777, 0o600);
   writeFileSync(join(w.dir, 'half.pub'), kept.public); assert.equal(fingerprint(join(w.dir, 'half.pub')), kept.fingerprint, 'as ssh-keygen has it');
   const over = new AbortController(), lent = await w.ask({ what: 'lend', for: mine, ...kept }, [], over), at = join(w.places.agents, lent.agent!), listed = () => execFileSync('ssh-add', ['-L'], { env: { ...process.env, SSH_AUTH_SOCK: at }, encoding: 'utf8' });
-  assert.ok(listed().startsWith(kept.public)); assert.throws(() => execFileSync('ssh-add', ['-s', '/usr/lib/none.so'], { env: { ...process.env, SSH_AUTH_SOCK: at, SSH_ASKPASS: '/bin/true', SSH_ASKPASS_REQUIRE: 'force' }, stdio: 'pipe' })); over.abort(); await new Promise(ok => setTimeout(ok, 50)); assert.ok(!existsSync(at)); assert.throws(listed);
+  assert.ok(listed().startsWith(kept.public)); assert.match(execFileSync('ps', ['-A', '-o', 'args='], { encoding: 'utf8' }).split('\n').find(l => l.includes(at))!, / -P none /, 'it loads no program of anyone’s'); over.abort(); await new Promise(ok => setTimeout(ok, 50)); assert.ok(!existsSync(at)); assert.throws(listed);
   // With another’s name on it, it doesn’t open: another installation, server, key or text.
   for (const wrong of [{ for: { ...mine, installation: 'other' } }, { for: { ...mine, server: 'evil.example.org' } }, { fingerprint: other.fingerprint }, { id: other.id }, { sealed: other.sealed }, { sealed: `${kept.sealed.slice(0, -4)}AAAA` }, { sealed: '' }]) assert.equal((await w.ask({ what: 'lend', for: mine, ...kept, ...wrong })).problem, 'lost-key', JSON.stringify(wrong).slice(0, 40));
   assert.equal((await w.ask({ what: 'lend', for: mine, ...kept, id: '../x' })).problem, 'failed');
@@ -42,6 +42,13 @@ test('a key of someone’s own is taken with its passphrase, in each form that O
   for (const [key, p, problem] of [[locked.private, 'wrong', 'bad-passphrase'], [locked.private, '', 'bad-passphrase'], [readFileSync(pem, 'utf8'), 'wrong', 'bad-passphrase'], [locked.public, '', 'public-half'], ['PuTTY-User-Key-File-3: ssh-ed25519\nx', '', 'putty'], ['words', '', 'bad-key'], ['', '', 'bad-key'], [rsa.private.replace(/\n[^-][^]{100}/, "\nAAAA"), "", "bad-key"], ['x'.repeat(70_000), '', 'bad-key'], [`${rsa.private}${ec.private}`, '', 'bad-key']]) assert.equal((await add(key!, p)).problem, problem, `${key!.slice(0, 30)} ${p}`);
   assert.equal(readdirSync(w.places.secrets).length, before); assert.ok(!readdirSync(tmpdir()).some(n => n.startsWith('wiblet-key-')));
   assert.match(freshKey().private, /^-----BEGIN OPENSSH PRIVATE KEY-----\n/);
+});
+
+test('a key that is slow to open leaves nothing behind when nobody waits for it any more', async t => {
+  const w = world(t), slow = join(w.dir, 'slow'); execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-a', '900', '-N', 'made up', '-f', slow]);
+  const agents = () => execFileSync('ps', ['-A', '-o', 'args='], { encoding: 'utf8' }).split('\n').filter(l => l.includes('wiblet-key-') || l.includes(w.dir)), before = agents().length;
+  const over = new AbortController(), asked = w.ask({ what: 'add', for: mine }, [readFileSync(slow, 'utf8'), 'made up'], over); for (let n = 0; n < 100 && agents().length === before; n++) await new Promise(ok => setTimeout(ok, 20)); over.abort(); const from = Date.now();
+  assert.equal((await asked).problem, 'failed'); assert.ok(Date.now() - from < 1500); assert.equal(agents().length, before); assert.ok(!readdirSync(tmpdir()).some(n => n.startsWith('wiblet-key-'))); assert.ok(!existsSync(w.places.secrets) || !readdirSync(w.places.secrets).length);
 });
 
 test('fetch gets a private repository with a lent key, each a program of its own, as Node and as Docker start them', async t => {

@@ -62,7 +62,7 @@ export async function answerAt(socket: string, answer: Answer, most: number, atO
 }
 /** For Node: the one question comes in, the answer goes out, and it ends when whoever asked closes. */
 export async function answerOnce(answer: Answer, most: number): Promise<void> {
-  const over = new AbortController(), ended = new Promise<void>(ok => { const end = () => { over.abort(); ok(); }; process.stdin.once('end', end).once('close', end); for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, end); });
+  const over = new AbortController(), ended = new Promise<void>(ok => { const end = () => { over.abort(); ok(); }; process.stdin.once('end', end).once('close', end); for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => { end(); process.stdin.destroy(); }); });
   const asked = await message(process.stdin, most);
   if (asked) { process.stdin.resume(); write(process.stdout, await answer({ ...asked, over: over.signal })); await ended; }
   await new Promise(ok => process.stdout.write('', ok));
@@ -90,5 +90,5 @@ export async function askProgram(program: Program, said: unknown, bytes: Buffer[
 export async function run(answer: Answer, { most, atOnce }: { most: number; atOnce: number }): Promise<void> {
   if (!process.argv[2]) return answerOnce(answer, most).then(() => process.exit(0), () => process.exit(1));
   const { stop } = await answerAt(process.argv[2], answer, most, atOnce);
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { void stop(); setTimeout(() => process.exit(0), 500).unref(); });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => { void stop(); setTimeout(() => process.exit(0), 500).unref(); });
 }
