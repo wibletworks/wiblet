@@ -58,6 +58,15 @@ test('every step of Git can be skipped for a new site, and nothing typed there c
     await type('Name', 'Ninefold Yard'); await button('Make it').click(); await heading('Its folder is ready'); assert.deepEqual(errors, []); await close();
   }
 });
+test('on a small screen every step grows with what is in it, and nothing lies over its buttons', async () => {
+  // A phone, and the same width in a window whose scroll bar takes some of it.
+  for (const how of [{ ...PHONE, viewport: { width: 320, height: 568 } }, { viewport: { width: 375, height: 667 } }, { viewport: { width: 390, height: 844 } }]) for (const at of ['choose', 'new', 'where', 'address', 'address-wrong', 'server', 'key', 'key-made', 'part', 'not-a-site', 'check', 'here-more']) {
+    const { page, close } = await open(at, how), over = await page.evaluate(`(() => { const app = document.querySelector('.wb-launch'), foot = document.querySelector('.wb-sheet-step>footer'), seen = [];
+      for (const top of [0, app.scrollHeight]) { app.scrollTop = top; for (const b of foot.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.bottom <= innerHeight + 1 && !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) seen.push(b.textContent + ' is covered'); } }
+      app.scrollTop = app.scrollHeight; const inside = document.querySelector('.wb-step-in').getBoundingClientRect(), say = foot.previousElementSibling.getBoundingClientRect(); if (Math.max(inside.bottom, say.bottom) > foot.getBoundingClientRect().top + 1) seen.push('it goes on under the foot'); for (const e of document.querySelectorAll('.wb-step-what>*')) if (e.getBoundingClientRect().bottom > inside.bottom + 1) seen.push(e.className + ' is cut'); return seen; })()`);
+    assert.deepEqual(over, [], `${at} at ${how.viewport.width}`); await close();
+  }
+});
 test('the password is asked for again over the step, and then the step goes on by itself', async () => {
   const { page, heading, button, type, asked, close } = await open('key'); await page.getByRole('radio', { name: 'Make a new key' }).check(); await page.evaluate('window.wbLink.guarded = true'); await button('Make a key').click();
   const dialog = page.getByRole('dialog', { name: 'Your password, once more' }); await dialog.waitFor(); assert.equal(await page.locator('.wb-worker').count(), 0);

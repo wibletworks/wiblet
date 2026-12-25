@@ -79,7 +79,7 @@ export function Check({ source, onBack, onSkip }: Here) {
 /** The whole site as it would come in, before it does. */
 export function Here({ source, onBack }: Here) {
   const s = source.state!, f = s.found!, { trouble, busy, asked } = source, many = f.pages.length, some = f.pages.slice(0, 5);
-  return <Step title={`This is ${f.name}`} lead={s.way === 'example' ? 'Everyone and everything in it is invented. Once it is in, this copy of Wiblet is for trying things out.' : 'Look at it first. Its code will run in this admin, so only bring in a site that you trust.'} trouble={trouble} back={onBack}
+  return <Step title={`This is ${f.name}`} lead={s.way === 'example' ? 'Everyone and everything in it is invented. Once it is in, this copy of Wiblet is for trying things out.' : 'Look at it first. Its code draws what people see, here and online, so only bring in a site that you trust.'} trouble={trouble} back={onBack}
     main={{ of: ['Bring it in', asked === 'look' ? 'Looking…' : 'Bringing it in…'], works: busy }} onGo={() => void source.ask({ do: 'bring-in', mark: f.mark })}>
     <div className="wb-found"><dl className="wb-facts">
       {s.way === 'git' && s.repository && <div><dt>From</dt><dd>{shortOf(s.repository.address)}{s.repository.branch && `, ${s.repository.branch}`}</dd></div>}
