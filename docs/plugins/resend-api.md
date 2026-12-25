@@ -75,6 +75,10 @@ The in-memory map models only the decisions. The host must record either a perma
 
 `rehearsal(stage, fake, clock)` returns `attempt(job, binding, input)` for one site and stage. The clock supplies integer milliseconds. No timer runs. Only a short rate limit yields `{retryAt}` for the caller to schedule. Recheck permission on every attempt. Reuse identical bytes and the [Idempotency-Key](https://resend.com/docs/dashboard/emails/idempotency-keys) `wiblet/<stage>/<job>` (below 256 characters). Stop at three attempts or before 24 hours from the first attempt, whichever comes first. Expiry while waiting becomes Unknown. A changed generation or body conflicts. In-flight duplicates return pending and completed duplicates return the saved decision.
 
+## From a queued event to the mock
+
+The [dispatcher exercise](email-dispatch.md) checks the pinned provider against a new host snapshot before every mock call. It supplies the same stable job identifier, compares the complete prepared string, and resolves only a named host operation. The shared test driver injects the provider adapter and the mock separately. A worker cannot obtain a key or choose a replacement route.
+
 ## Before integration
 
 Keep the fixture out of application processes. Use reviewed package snapshots and explicit grants for each stage. Use the isolated engine for any plugin code. Bind one provider per site and stage. Enforce suppression, rate and purpose limits, no drafts without exact human approval, local capture defaults and immediate revocation. A key change or provider switch must advance the generation. Never fall back to another provider.

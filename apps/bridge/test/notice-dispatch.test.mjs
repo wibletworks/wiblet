@@ -1,0 +1,227 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { decide, request } from '../../../internal/plugin/providers.mts';
+import { mockProvider, provider, submission } from '../../../tools/email-check/fixtures.mjs';
+import { admitDispatch, dispatch } from '../src/notice-dispatch.ts';
+
+const accepted = { status: 200, body: { id: '11111111-aaaa-4222-8000-000000000000' } };
+const rate = { status: 429, body: { name: 'rate_limit_exceeded' }, retryAfter: '7' };
+const source = { site: 'example', stage: 'test', database: 'stage-test', epoch: 1 };
+
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'notice-worker-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'worker.db');
+  const db = new DatabaseSync(path);
+  db.exec(readFileSync(new URL('../recovery/dispatch.sql', import.meta.url), 'utf8'));
+  db.close();
+
+  // Each statement returns only after closing its own connection. Model pg bigint strings.
+  const one = async (sql, args) => {
+    const conn = new DatabaseSync(path);
+    try {
+      const row = conn.prepare(sql).get(Object.fromEntries(args.map((v, i) => ['$' + (i + 1), v])));
+      if (row) for (const key of ['created', 'updated', 'due', 'lease']) row[key] = String(row[key]);
+      return row;
+    } finally { conn.close(); }
+  };
+  const data = submission('Q');
+  const { event, registry, input } = data;
+  const { decision } = decide(registry, event, true, input, 'new');
+  const selected = request(registry, event, true, decision);
+  const outbox = { source, event, decision, created: 100, payload: data.render(selected) };
+  const approval = { source, registry, external: true, sender: 'sender@example.invalid',
+    office: 'desk@example.invalid', files: new Map(provider) };
+  const calls = [], referrals = [];
+  const f = { one, outbox, approval, calls, referrals, now: 100, response: () => accepted };
+  const host = {
+    source, clock: () => f.now, adapter: mockProvider, read: async () => ({ outbox, approval }),
+    resolve: async ref => {
+      referrals.push(ref);
+      return async payload => { calls.push(payload); return f.response(); };
+    },
+  };
+  return Object.assign(f, { host, run: () => dispatch(one, event.job, host),
+    admit: () => admitDispatch(one, outbox), row: () => one('SELECT * FROM notice_dispatch WHERE job=$1', [event.job]) });
+}
+
+test('a neutral job has one committed winner across concurrent calls, no raw credential and no duplicate', async t => {
+  const f = fixture(t);
+  assert.equal(await f.run(), 'absent');
+  assert.equal(await f.admit(), true);
+  const results = await Promise.all(Array.from({ length: 12 }, f.run));
+  assert.equal(results.filter(r => r === 'accepted').length, 1);
+  assert.equal(await f.run(), 'accepted');
+  assert.deepEqual(f.calls, [f.outbox.payload]);
+  const { job } = f.outbox.event;
+  assert.deepEqual(f.referrals, [{ ...source, job, generation: 1, provider: mockProvider.pin,
+    secret: 'mail-key', method: 'POST', url: 'https://api.resend.com/emails' }]);
+  assert.equal(JSON.parse(f.calls[0]).headers['Idempotency-Key'], 'wiblet/test/' + job);
+  assert.doesNotMatch(JSON.stringify(await f.row()), /example.invalid|mail-key|api.resend/);
+  await assert.rejects(f.admit(), /UNIQUE/);
+});
+
+test('suppressed events never gain tickets and a different stage cannot touch the original', async t => {
+  const f = fixture(t);
+  for (const status of ['off', 'unavailable']) {
+    assert.equal(await admitDispatch(f.one, { ...f.outbox, decision: { ...f.outbox.decision, status } }), false);
+    assert.equal(await f.run(), 'absent');
+  }
+  assert.equal(await f.row(), undefined);
+  const other = fixture(t);
+  await other.admit();
+  for (const change of [{ site: 'other' }, { stage: 'production' }, { epoch: 2 }, { database: 'other' }])
+    assert.equal(await dispatch(other.one, other.outbox.event.job, { ...other.host, source: { ...source, ...change } }), 'absent');
+  assert.equal(other.calls.length, 0);
+  assert.equal((await other.row()).revision, 1);
+});
+
+test('fresh authority after resolution blocks changes and never reroutes old work', async t => {
+  for (const change of [
+    f => { f.approval.external = false; },
+    f => { f.approval.source = { ...source, stage: 'production' }; },
+    f => { f.approval.registry.ownerGrants = []; },
+    f => { f.approval.registry.ownerGrants[0].template = 'different'; },
+    f => { f.approval.registry.ownerGrants[0].secret = 'other'; },
+    f => { f.approval.registry.registrations[1].enabled = false; },
+    f => { f.approval.registry = submission('Q', 'test', true, 2).registry; },
+    f => { f.approval.office = 'changed@example.invalid'; },
+    f => { f.approval.sender = 'changed@example.invalid'; },
+    f => { f.approval.files.set('plugin.json', Buffer.from(provider.get('plugin.json') + ' ')); },
+    f => { f.host.adapter = { ...mockProvider, pin: { ...mockProvider.pin, id: 'other' } }; },
+    f => { f.outbox.payload += ' '; },
+    f => { f.outbox.decision = { ...f.outbox.decision, notice: { ...f.outbox.decision.notice, to: 'other' } }; },
+  ]) {
+    const f = fixture(t);
+    await f.admit();
+    const resolve = f.host.resolve;
+    f.host.resolve = async ref => { change(f); return resolve(ref); };
+    assert.equal(await f.run(), 'held');
+    assert.equal(await f.run(), 'held');
+    assert.equal(f.calls.length, 0);
+  }
+});
+
+test('lost claim can be fenced before sending, late resolver cannot act', async t => {
+  const f = fixture(t);
+  await f.admit();
+  const arrived = Promise.withResolvers(), release = Promise.withResolvers();
+  const resolve = f.host.resolve;
+  f.host.resolve = async ref => { arrived.resolve(); await release.promise; return resolve(ref); };
+  const late = f.run();
+  await arrived.promise;
+  assert.equal(await f.run(), 'pending');
+  f.now += 30000;
+  f.host.resolve = resolve;
+  assert.equal(await f.run(), 'accepted');
+  release.resolve();
+  assert.equal(await late, 'stale');
+  assert.equal(f.calls.length, 1);
+});
+
+test('expired sending lease holds Unknown across a late acceptance and subsequent replays', async t => {
+  const f = fixture(t);
+  await f.admit();
+  const arrived = Promise.withResolvers(), release = Promise.withResolvers();
+  f.response = () => { arrived.resolve(); return release.promise; };
+  const pending = f.run();
+  await arrived.promise;
+  f.now += 30000;
+  assert.equal(await f.run(), 'unknown');
+  release.resolve(accepted);
+  assert.equal(await pending, 'stale');
+  assert.equal(await f.run(), 'unknown');
+  assert.equal(f.calls.length, 1);
+});
+
+test('rate delay uses identical bytes and key, with at most three attempts', async t => {
+  const f = fixture(t);
+  await f.admit();
+  f.response = () => rate;
+  assert.equal(await f.run(), 'ready');
+  f.now += 6999;
+  assert.equal(await f.run(), 'waiting');
+  f.now++;
+  assert.equal(await f.run(), 'ready');
+  f.now += 7000;
+  assert.equal(await f.run(), 'exhausted');
+  assert.equal(await f.run(), 'exhausted');
+  assert.deepEqual(f.calls, Array(3).fill(f.outbox.payload));
+});
+
+test('reject missing credential, lost reservation acknowledgement and ambiguous responses', async t => {
+  const missing = fixture(t);
+  await missing.admit();
+  missing.host.resolve = async () => undefined;
+  assert.equal(await missing.run(), 'held');
+  assert.equal(missing.calls.length, 0);
+  const lost = fixture(t);
+  await lost.admit();
+  await assert.rejects(dispatch(async (sql, params) => {
+    const row = await lost.one(sql, params);
+    if (row.state === 'sending') throw Error('lost acknowledgement');
+    return row;
+  }, lost.outbox.event.job, lost.host), /lost acknowledgement/);
+  lost.now += 30000;
+  assert.equal(await lost.run(), 'unknown');
+  assert.equal(lost.calls.length, 0);
+  for (const [response, status] of [
+    [() => { throw Error('timeout'); }, 'unknown'],
+    [() => ({ status: 503 }), 'unknown'],
+    [() => ({ status: 409, body: { name: 'invalid_idempotent_request' } }), 'conflict'],
+    [() => ({ status: 403 }), 'failed'],
+  ]) {
+    const f = fixture(t);
+    await f.admit();
+    f.response = response;
+    assert.equal(await f.run(), status);
+    assert.equal(await f.run(), status);
+    assert.equal(f.calls.length, 1);
+  }
+});
+
+test('clock rollback and 24-hour expiry forbid replay after an explicit rate refusal', async t => {
+  for (const next of [99, 100 + 86400000]) {
+    const f = fixture(t);
+    await f.admit();
+    f.response = () => rate;
+    assert.equal(await f.run(), 'ready');
+    f.now = next;
+    assert.equal(await f.run(), 'unknown');
+    assert.equal(f.calls.length, 1);
+  }
+});
+
+test('pause after the sending reservation rechecks the exact approval and the lease', async t => {
+  for (const expiry of [false, true]) {
+    const f = fixture(t);
+    await f.admit();
+    const one = async (sql, args) => {
+      const row = await f.one(sql, args);
+      if (row.state === 'sending') {
+        if (expiry) f.now += 30000;
+        else f.approval.external = false;
+      }
+      return row;
+    };
+    assert.equal(await dispatch(one, f.outbox.event.job, f.host), expiry ? 'unknown' : 'held');
+    assert.equal(f.calls.length, 0);
+  }
+});
+
+test('a repaired grant cannot resurrect a held ticket, even after rate limiting', async t => {
+  const f = fixture(t);
+  await f.admit();
+  f.response = () => rate;
+  assert.equal(await f.run(), 'ready');
+  f.now += 7000;
+  f.approval.external = false;
+  assert.equal(await f.run(), 'held');
+  f.approval.external = true;
+  assert.equal(await f.run(), 'held');
+  assert.equal(f.calls.length, 1);
+});

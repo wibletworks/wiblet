@@ -1,0 +1,36 @@
+# Claim an enquiry notice for a mock provider
+
+[Owner guide](resend.md) · [Admission](email-admission.md) · [Provider registry](provider-registry.md) · [Adapter contract](resend-api.md)
+
+This is a local worker exercise for `email.transactional` major 1. It uses [the reviewed package fixtures](../../tools/email-check/fixtures.mjs) and an injected function that records calls in memory. No network, credential, container, running stage or actual delivery is involved.
+
+## Try it
+
+Use Node 24 in a trusted checkout and run from the repository root
+
+```sh
+node --test apps/bridge/test/notice-dispatch.test.mjs
+```
+
+The [ten tests](../../apps/bridge/test/notice-dispatch.test.mjs) passed on Node 24.22.1. Twelve concurrent attempts for one job resulted in one mock acceptance. Independent SQLite connections reopen [the worker table](../../apps/bridge/recovery/dispatch.sql) for every statement. The cases include a stale worker, a lost reservation reply, an expired send, rate limits, malformed evidence and revoked grants. Temporary files are removed on completion. PostgreSQL locking and live delivery have not been demonstrated by these tests.
+
+## Host API
+
+Only the trusted host calls [the dispatcher](../../apps/bridge/src/notice-dispatch.ts). The provider package, Forms, site code, visitors and agents have no access to these functions. An agent can run the synthetic check without receiving a grant.
+
+1. Give `admitDispatch(one, outbox)` the winning operation’s transaction. Supply the physical source identity (site, stage, database and pairing epoch), independently known event and job IDs and consumer pin, original decision, creation time in milliseconds and exact immutable prepared payload. Only a queued decision creates a ticket. Key or receipt collisions abort admission. Preserve off and unavailable outcomes in the operation store. Never call admission from polling, receipt reads or recovery.
+2. `dispatch(one, job, host)` reads only an existing ticket for this source. For this call each `one(sql, parameters)` must return a single row or undefined after its own confirmed commit. Do not wrap the worker in a transaction spanning the mock handoff. A lost commit reply must stop the caller. Read the persisted state before making another decision.
+3. The host’s `read(job)` must load the immutable outbox and fresh approved binding independently. The host supplies a single pinned adapter and a current registry, explicit external permission, exact owner-approved sender and office, and the provider file map from the trusted installed snapshot. Every routing, address, key, package or grant change must increase the generation. An off-only installation is never an enabled snapshot.
+4. The worker matches the stage, database, epoch, original event, package pins, purpose, recipient reference, template, service major and generation. It checks the complete provider inventory and the secret and sender references against the owner grant. The regenerated request must exactly match the original bytes. Changing a binding or choosing another provider cannot reroute a job.
+5. `resolve(ref)` receives only scope, provider pin, generation, job, secret name and exact method and URL. It returns an opaque host operation bound to this request or refuses. It never returns a key. The mock rechecks authority after resolution and the committed sending reservation. No second provider is consulted. Never expose the host operation or the provider response to the consumer.
+
+The table records scope, identifiers, a request fingerprint, timing, revision, attempts and status. Protect it as private operational data. Keep the exact bytes in protected outbox storage. Do not log the payload, provider answer, address or credential. The operation owner retains the relation between the receipt and the original form key.
+
+## Failures and replay
+
+- A claim lasts 30 seconds. A revision comparison on every change prevents an expired worker from advancing a newer claim. An expired claim before reservation can be reclaimed. An expired sending reservation becomes **Unknown**. A late acknowledgement cannot reopen it.
+- A changed approval, package, route or payload leaves the job held. Reconnecting does not wake it. Resolve uncertain sends manually. Acceptance alone provides no proof of delivery.
+- Only an explicit short rate refusal can schedule the same immutable job again. Wait 1–300 seconds from receipt of the refusal, with at most three attempts. The mock uses a conservative 24 hours from original admission. Expiry, an observed backward clock, timeout or ambiguous provider response leaves the job Unknown.
+- Use a trusted increasing clock. Multiple machines, reboot detection and real fencing require stronger coordination than the local exercise. A restored ledger must stay closed. Never reconstruct tickets from a scan of saved enquiries.
+
+The dispatcher owns only its own table. Do not run another worker for the same external effect. The host must still provide authenticated and transactionally consistent authority, an isolated adapter, a final gate that checks the lease and current permission at the handoff, revocation, retention and audited recovery. The injected mock is the only implementation exercised here.

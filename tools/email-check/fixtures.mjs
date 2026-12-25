@@ -37,7 +37,7 @@ const [buyer, seller] = validatePlugins([candidate, provider], original);
 assert.notEqual(buyer.digest, original[0].digest);
 assert.equal(seller.digest, 'b2803e98102bab67da1b39cb02667e954ab34c27e5497b64d2d664662f510ff8');
 // Only import the reviewed, pinned rehearsal after the package comparison succeeds.
-const { prepare } = await import('../../plugins/resend/adapter.ts');
+const { prepare, classify } = await import('../../plugins/resend/adapter.ts');
 const consumerPin = { ...buyer, contract: proposal.contract };
 const providerPin = { ...seller, contract: offered.contract };
 const [{ sender, secret }] = offered.provides;
@@ -69,4 +69,12 @@ function render(selected, office) {
   }, selected.notice));
 }
 
-export { cases, consumer, input, original, render, submission };
+// Trusted test driver only. No registration or dynamic package loading by the worker.
+export const mockProvider = {
+  pin: providerPin, classify,
+  prepare: (selected, sender, office) => JSON.stringify(prepare(selected.stage, selected.job, {
+    stage: selected.stage, approvedStage: selected.stage, consumer: selected.consumer.id,
+    generation: selected.generation, sender, office,
+  }, selected.notice)),
+};
+export { cases, consumer, input, original, render, submission, provider };

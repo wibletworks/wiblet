@@ -16,6 +16,10 @@ The [PostgreSQL check](email-admission.md#try-postgresql-with-the-forms-examples
 
 The current Forms package still works independently of email. The check uses a temporary version with optional alerts to demonstrate the future path. There is no live setting to change.
 
+## What the mock delivery check shows
+
+The [local delivery check](email-dispatch.md) simulates a provider accepting a notice. No message leaves the computer. If approval changes while an alert is waiting, the check holds the original job. Correcting the setting applies to new enquiries only. If a send might already have happened, the result is **Unknown**. Ask the operator to reconcile the original attempt before considering another message.
+
 ## Prepare for a future connection
 
 1. Decide who should receive the notice and who may read entries. Keep the mailbox under your control. A visitor cannot choose where a notice goes. Describe the notification and the data shared with the provider in your privacy information.
