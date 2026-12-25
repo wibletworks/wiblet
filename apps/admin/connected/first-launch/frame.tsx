@@ -11,7 +11,7 @@ export function Desk({ person, onSignOut, children }: { person: Person; onSignOu
     <main>{children}</main><SourceCode /></div>;
 }
 
-export interface Going { /** What the button says, then what it says while it works. */ of: string[]; works?: boolean; /** It can’t be pressed yet. */ off?: boolean }
+export interface Going { /** What the button says, then what it says while it works. */ of: string[]; /** Which of them, where a step has several buttons in one place: it is as wide as the widest from the start. Otherwise the first, or the last while it works. */ show?: number; works?: boolean; /** It can’t be pressed yet. */ off?: boolean }
 /**
  * One step: one idea, and one filled button. `trouble` has a line of its own above the foot. A step with one field puts `Say` under that field instead, and passes null.
  * A worker stands at the right for as long as nothing is wrong: `away` keeps its room.
@@ -29,7 +29,7 @@ export function Step({ crumb, title, lead, worker, away, trouble, said, back, ma
       {worker && <Worker name={worker} away={away ?? !!trouble} />}</div>
     {!worker && say}
     <footer>{back && <button type="button" className="wb-button" data-quiet="" onClick={back}>Back</button>}
-      {main && <button className="wb-button" data-main="" aria-disabled={main.works || main.off}><Words of={main.of} show={main.works ? main.of.length - 1 : 0} /></button>}{note && <p className="wb-small">{note}</p>}</footer>
+      {main && <button className="wb-button" data-main="" aria-disabled={main.works || main.off}><Words of={main.of} show={main.show ?? (main.works ? main.of.length - 1 : 0)} /></button>}{note && <p className="wb-small">{note}</p>}</footer>
   </form>;
 }
 

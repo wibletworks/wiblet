@@ -34,6 +34,7 @@ export function ServerStep({ source, onBack }: Here) {
   </Step>;
 }
 
+const ADD = 'Add it and try', MAKE = 'Make a key', TRY = 'Try it', TRYING = 'Trying…', CHECKING = 'Checking…', MAKING = 'Making…', WORDS = [ADD, MAKE, TRY, TRYING, CHECKING, MAKING];
 const WRONG: { [code: string]: 'key' | 'passphrase' | 'name' } = { 'bad-key': 'key', 'key-kind': 'key', 'bad-passphrase': 'passphrase', name: 'name' };
 /** A private repository: a key that they have, one that is made for it here, or one that is here already. No worker beside any of it. */
 export function KeyStep({ source, onBack }: Here) {
@@ -47,9 +48,9 @@ export function KeyStep({ source, onBack }: Here) {
   useEffect(() => { if (used && !used.made) { setTyped(was => ({ ...was, key: '', passphrase: '' })); setAnother(false); } }, [used?.id]);
   const about = `${id}-said`, chosen = here.find(k => k.id === picked);
   const choose = (to: typeof way) => { setWay(to); source.mend(); };
-  const main = way === 'add' && !added ? { of: ['Add it and try', asked === 'password' ? 'Checking…' : 'Trying…'], works: busy }
-    : way === 'use' ? { of: ['Try it', 'Trying…'], works: busy, off: !chosen }
-      : made || added ? { of: ['Try it', 'Trying…'], works: busy } : { of: ['Make a key', 'Making…'], works: busy };
+  // One button for the three ways, so it keeps the width of the longest.
+  const does = way === 'add' && !added ? [ADD, asked === 'password' ? CHECKING : TRYING] : way === 'make' && !made ? [MAKE, MAKING] : [TRY, TRYING];
+  const main = { of: WORDS, show: WORDS.indexOf(does[busy ? 1 : 0]!), works: busy, off: way === 'use' && !chosen };
   const go = () => void source.ask(way === 'add' && added ? { do: 'use-key', id: added.id } : way === 'add' ? { do: 'add-key', ...typed, name: typed.name.trim() } : way === 'use' ? { do: 'use-key', id: picked } : made ? { do: 'use-key', id: made.id } : { do: 'make-key', name: name.trim() });
   const card = (value: typeof way, title: string, says: string) => <label className="wb-pick"><input type="radio" name={`${id}-way`} value={value} checked={way === value} onChange={() => choose(value)} /><span><b>{title}</b><small>{says}</small></span></label>;
   return <Step crumb={GIT} title="It needs a key" lead={<><strong>{shortOf(r.address)}</strong> is private, or isn’t there. With a key, {HOSTS[r.host]} lets Wiblet read it.</>} trouble={trouble?.code === 'needs-key' ? undefined : trouble} said={about} back={onBack} main={main} onGo={go}>

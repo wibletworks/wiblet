@@ -647,7 +647,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 | `source-screen.tsx` | `SourceScreen`, for Settings: [below](#where-the-site-comes-from) |
 
 - **The screen comes from the state.** Only a form that nothing was sent from yet is in the address, `#/start/new`, `#/start/git` or `#/start/folder`. So a reload, a second window and a terminal all lead to the same step. Don’t add a step that only the browser remembers.
-- **Back always leads to the choice,** and takes nothing away. There is one filled button, always at the same place.
+- **Back always leads to the choice,** and takes nothing away. There is one filled button, always at the same place. Where a step has several uses for it, as at a key, `show` in `main` says which words are on it, and it is as wide as the longest from the start.
 - **The room for trouble is kept,** under the field it is about, or above the foot where it is about the whole step. The words are the server’s.
 - **Workers:** the Compositor at a new site, the Runner at an address and while it is fetched, the Lamplighter at the end. Nobody at a key, a server to agree to, a password, or anything wrong.
 - **A key is in the form’s memory only** until it is sent, and is cleared once it was taken. It never goes into the address or the browser’s storage.
