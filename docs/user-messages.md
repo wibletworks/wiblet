@@ -139,7 +139,7 @@ The lines about a change or about the server go by themselves once that is over.
 | **… on no page** beside **Fields** | No page seems to show those fields. The sign names them | Nothing, if they are only for you and your colleagues. Else ask a developer |
 | **Not shown to you** in a list | It links to something that you may not open | Ask a site administrator if you need it |
 | **No … have “…”** | Nothing in this list has those words | **Clear the search**, or try fewer words |
-| **None of the … needs a look**, or **Nothing here differs from …** | That is good: nothing is missing, or visitors have everything | Nothing |
+| **None of the … needs a look**, or **Nothing here differs from …**, also under **Changes** | That is good: nothing is missing, or visitors have everything | Nothing. What you change next is listed there |
 | **Can’t tell now what visitors have**, or **Can’t look through the … now** | What this list goes by didn’t come, or you take no part in publishing | Choose **See all …**. It is asked again by itself |
 | **Only their names could be searched** | The names are here and the rest didn’t come, so something may have been missed | Try again a little later |
 | **Can’t read what is in the …** | The names are here and the rest didn’t come | **Try again**. Each one still opens |
