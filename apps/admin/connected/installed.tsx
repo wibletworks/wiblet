@@ -10,6 +10,7 @@ import { FullScreen } from './full-screen.tsx';
 import { InstallationScreen } from './installation.tsx';
 import { PeopleScreen } from './people.tsx';
 import type { Template } from './site-preview.ts';
+import { SourceCode } from './source.tsx';
 import { ACCOUNT, editAt, settingsList, start, Workbench, type Inside, type Project, type Screen } from './workbench.tsx';
 
 const HERE = '#/installation';
@@ -55,7 +56,7 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   // Without a site there are only settings, and nowhere to go back to.
   const own = hash === ACCOUNT, name = person.name || person.email;
   return <Shell site={{ name: 'Wiblet', address: 'No site yet' }} person={{ role: person.email }}
-    account={<button type="button" className="wb-button" onClick={onSignOut}>Sign out</button>} status={<span role="status">No site yet</span>}
+    account={<><button type="button" className="wb-button" onClick={onSignOut}>Sign out</button><SourceCode /></>} status={<span role="status">No site yet</span>}
     sections={settingsList(name, screens.map(x => ({ label: x.label, href: x.href, icon: x.icon, current: !own })), own ? ACCOUNT : undefined)}>
     {own ? <AccountScreen person={person} link={link} onNamed={onNamed} /> : here.owner ? <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> : <Empty title="Nothing here yet">The owner hasn’t brought in a site.</Empty>}
   </Shell>;

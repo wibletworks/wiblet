@@ -222,6 +222,13 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 - **`GET /workbench/site/<digest>.js`** is the imported site’s template, as a module for the Workbench. It needs a session, and any other digest is `404`.
 - **`establish` in `src/installation.ts`** compares the ID in the private file with the one in the database before it changes anything.
 
+**Where its source is** goes into the Workbench’s page itself, as `<meta name="wiblet-source" content="<address>" data-is="given, version or unknown" data-version="<short commit>">`, for anyone who opens it, so [each screen has the link at once](../admin/README.md#the-source-link) and nothing moves. `src/source.ts` decides it once, at the start:
+
+- **`WIBLET_SOURCE`, if it is set,** is `given`. It becomes a link in everyone’s admin, so only an `http` or `https` address will do, with no sign-in, space or invisible character in it. Anything else stops the start, and the message leaves out what was typed. It is escaped in the page as well.
+- **Otherwise it is this repository.** `version` needs all of these: the folder is the top of a Git checkout, nothing in it is changed or new, whatever Git’s own settings leave out, and the commit is on the main branch of a remote that is this repository, for fetching and for pushing, going by the last fetch. A remote that pushes to a fork doesn’t count, because pushing makes the fork’s commits look like this repository’s. Only what a `.gitignore` names isn’t looked at, such as `node_modules` and a site of someone’s own in `projects/`. If any is missing, or Git is, it is `unknown` and leads to the front page. Never claim a match that wasn’t seen: the licence asks a changed copy for its own source, and someone who follows the link has no way to tell.
+
+[What a host does with it](../../docs/setup.md#if-you-change-wiblet), and [why](../../docs/architecture/33-licensing.md#the-source-link).
+
 `serve` listens on loopback. `listen` and `publicPort` are for a container, whose port is published under another address. It still answers only to `http://127.0.0.1:<public port>`.
 
 ### Who has access
@@ -671,6 +678,8 @@ It doesn't publish, because this server has no releases yet. Restarting means st
 `browser/agents.check.ts` runs with it. An owner lets an agent in from the Workbench, and the real MCP program, started from the settings on that screen, saves with that token. A page that was open all along shows the change without a reload. The owner ends the agent, its next call is refused and nothing is stored, and **Who did what** lists all four steps. Someone who doesn’t own the site is offered none of it. It keeps its own copy in `.wiblet-local/agents/`, so it can run beside the journeys.
 
 `browser/phone-controls.check.ts` tries [the example runner](../../tools/phone-controls/README.md) on made-up pages. It needs no server.
+
+A check that signs in often uses `signIn` from `test/installation-kit.ts` and not the form, because one address may try only three times without a pause. The container rehearsal clears `WIBLET_SOURCE`, so that your own `.env` doesn’t reach it.
 
 The journeys keep theirs in `.wiblet-local/journey/`. Neither touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 

@@ -514,6 +514,7 @@ test('the Workbench is served from the same origin under a strict policy', async
   const page = await http('GET', '/workbench/');
   assert.equal(page.status, 200);
   assert.match(page.text, /<div id="root"><\/div><script type="module" src="\/workbench\/app\.js">/);
+  assert.match(page.text, /<meta name="wiblet-source" content="https:\/\/github\.com\/wibletworks\/wiblet" data-is="unknown" data-version="">/);
   assert.match(page.headers['content-security-policy'], /default-src 'none'.*connect-src 'self'.*frame-ancestors 'none'/);
   assert.match((await http('GET', '/workbench/app.js')).text, /entry ran/);
   assert.equal((await http('GET', '/')).headers.location, '/workbench/');

@@ -29,10 +29,10 @@ const run = (command: string, args: string[], env: object = {}) => new Promise<S
   execFile(command, args, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: out + err }));
 });
 const docker = (...args: string[]) => run('docker', args);
-async function project(name: string) {
+async function project(name: string, env: object = {}) {
   const [PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT] = [String(await freePort()), String(await freePort()), String(await freePort()), String(await freePort())];
   // `stages` is what the line in `.env` does.
-  const ports = { PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT, COMPOSE_PROFILES: '' };
+  const ports = { PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT, COMPOSE_PROFILES: '', WIBLET_SOURCE: '', ...env };
   const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], ports);
   const good = async (...args: string[]) => { const r = await compose(...args); assert.equal(r.code, 0, r.text); return r.text; };
   return {
@@ -48,7 +48,9 @@ async function project(name: string) {
     gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`, `${name}_published-dev`, `${name}_published-production`, `${name}_draw`, ...BRIDGE.map(v => `${name}_${v}`)); },
   };
 }
-const main = await project('wiblet-rehearsal'), spare = await project('wiblet-rehearsal-spare');
+/** What a host who changed Wiblet sets. The spare one leaves it out. */
+const SOURCE = 'https://code.example.test/our-wiblet/tree/v7', source = async (p: { url: string }) => /<meta name="wiblet-source" [^>]*>/.exec(await (await fetch(p.url)).text())?.[0];
+const main = await project('wiblet-rehearsal', { WIBLET_SOURCE: SOURCE }), spare = await project('wiblet-rehearsal-spare');
 let browser: any;
 after(async () => { await browser?.close(); await main.gone(); await spare.gone(); });
 await main.gone(); await spare.gone();
@@ -64,6 +66,7 @@ test('one command starts it offline, and only this computer can reach it', { tim
   // What docs/setup.md has someone compare when another program may have the port: asked from this computer, not from inside.
   const [, which] = /installation ([0-9a-f]{8})/.exec((await main.wiblet('claim')).text)!;
   assert.equal((await (await fetch(new URL('/api/setup', main.url))).json() as { installation: string }).installation, which);
+  assert.equal(await source(main), `<meta name="wiblet-source" content="${SOURCE}" data-is="given" data-version="">`);
   const ps = await main.good('ps', '-a', '--format', 'table {{.Service}}\t{{.State}}\t{{.Ports}}');
   console.log(ps);
   assert.match(ps, /wiblet\s+running\s+127\.0\.0\.1:\d+->4320\/tcp/); assert.match(ps, /site\s+running\s+127\.0\.0\.1:\d+->4322\/tcp/); assert.match(ps, /prepare\s+exited/); assert.doesNotMatch(ps, /->5432/);
@@ -109,7 +112,7 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   const inventory = () => page.getByRole('region', { name: 'This installation' }).locator('.wb-setting').evaluateAll((rows: any[]) => rows.flatMap(r => [r.querySelector('b').textContent, r.querySelector('.wb-control').textContent])) as Promise<string[]>;
-  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed']);
+  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed', 'Source', 'Source code']);
 
   await main.inside('sh', '-c', "cp -r projects/gallery /tmp/broken; sed -i 's#components/cover.ts#components/covr.ts#' /tmp/broken/template/site.ts");
   const broken = await main.wiblet('import', '/tmp/broken');
@@ -285,6 +288,7 @@ test('a first start cut short carries on', { timeout: 200_000 }, async () => {
   assert.equal(cut.code, 9, cut.text);
   const again = await spare.up();
   assert.equal(again.code, 0, again.text); await spare.healthy();
+  assert.equal(await source(spare), '<meta name="wiblet-source" content="https://github.com/wibletworks/wiblet" data-is="unknown" data-version="">', 'an image has no Git, so it claims no version');
   const logs = await spare.good('logs', 'prepare', 'db');
   assert.match(logs, /Carrying on with a first start that did not finish/); assert.match(logs, /The first setup was interrupted/);
   assert.match((await spare.wiblet('claim')).text, /^([0-9A-Z]{4}-){2}[0-9A-Z]{4}\n/);

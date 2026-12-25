@@ -32,7 +32,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
       <a className="wb-skip" href="#wb-main" onClick={e => { e.preventDefault(); document.getElementById('wb-main')?.focus(); }}>Skip to the work area</a>
       <button ref={button} type="button" className="wb-button wb-menu" aria-expanded={menu} aria-controls="wb-side" onClick={() => setMenu(m => !m)}>Menu</button>
       <aside id="wb-side" ref={side} className="wb-side" onKeyDown={e => { if (e.key === 'Escape' && menu) { setMenu(false); button.current?.focus(); } }}
-        onClick={e => { if ((e.target as Element).closest('a')) setMenu(false); }}>
+        onClick={e => { if ((e.target as Element).closest('a:not([target])')) setMenu(false); /* One that opens a tab leaves this page as it is. */ }}>
         <div className="wb-site"><strong>{site.name}</strong><span>{site.address}</span></div>
         <nav aria-label="Admin">{sections.filter(s => s.items.length).map((s, n) => <div key={s.label ?? n}>{s.label && <h2>{s.label}</h2>}{list(s.items)}</div>)}
           {foot.length > 0 && <div className="wb-last">{list(foot)}</div>}</nav>

@@ -405,6 +405,12 @@ Serve `main.js`, `main.css` and [`connected/index.html`](connected/index.html) u
 
 For the example, the draft needs the six field IDs in [`example/fixture.ts`](example/fixture.ts): `title`, `opens`, `closes`, `artist`, `cover` as `{ asset, alt, crop }`, and `summary`. The page comes from [`example/site.ts`](example/site.ts), filled only from the draft. Its images come from the server’s list, or from the built-in examples if there is none. Nothing else from `example/` is used, and the draft’s own page is listed as **Its own page**, because a new draft has no title yet. The page shows only the selected exhibition, so the site’s list of exhibitions contains just that one, and the site’s home page is offered only for `tides`, the one it names. On a server set up for publishing, the preview can also show the page **Test site** serves.
 
+### The source link
+
+[`connected/source.tsx`](connected/source.tsx) shows **Source code** and **AGPL-3.0 licence**, with a line that says whose code it is. It is on every screen for someone who isn’t in yet, because `Door` has it, and under **Sign out** for everyone who is. Keep it in both: a changed Wiblet has to offer its source to [everyone who uses it over a network](../../docs/architecture/33-licensing.md#the-source-link), and whoever is at the sign-in page does already.
+
+It reads the address from [the page the server sends](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it), not with a request, so it is there from the first moment, moves nothing and works when the server no longer answers. Without that page, as in the checks here, it leads to Wiblet’s own repository and says that this copy may differ. Both links open a tab of their own, so nothing unsaved is lost. On a phone the menu stays open behind it.
+
 ### The list on the left
 
 [`src/ui/Shell.tsx`](src/ui/Shell.tsx) draws it, and [`connected/workbench.tsx`](connected/workbench.tsx) says what is in it. It has places, never single entries, so it stays the same length however much there is.

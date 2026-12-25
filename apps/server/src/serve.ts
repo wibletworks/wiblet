@@ -19,6 +19,7 @@ import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
 import { askRunner } from './releases/reports.ts';
 import { readSite } from './site.ts';
+import { UPSTREAM, type Source } from './source.ts';
 
 export interface ServerSettings {
   port: number;
@@ -40,6 +41,8 @@ export interface ServerSettings {
   contained?: boolean;
   /** What the operator types before a command, as in `pnpm wiblet claim`. */
   tool?: string;
+  /** Where people who use this can get its source. Left out, the page says that the version isn’t known. */
+  source?: Source;
   /** Left out, nothing can be published from here. An installation asks, because its site can be imported while this runs. */
   publishing?: Publishing | Publishing[] | ((pool: Pool) => Promise<Publishing | Publishing[] | undefined>) | undefined;
   /** Where what `apps/intake` takes waits to be fetched. Nothing happens until that program has made the folder. */
@@ -54,7 +57,10 @@ const AGENT = {
   '/api/agent/site': 'readSite', '/api/agent/entries': 'find', '/api/agent/entry': 'readEntry', '/api/agent/schema': 'readSchema',
   '/api/agent/draft/set-field': 'setField', '/api/agent/draft/save': 'saveFields', '/api/agent/entries/create': 'create',
 } as const;
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title>`
+const escaped = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+/** The source is in the page itself, so that every screen can show it at once, also when the server no longer answers. */
+const pageWith = ({ is, address, version = '' }: Source) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title>`
+  + `<meta name="wiblet-source" content="${escaped(address)}" data-is="${is}" data-version="${escaped(version)}">`
   + `<link rel="stylesheet" href="/workbench/app.css"><link rel="icon" href="data:,"></head><body><div id="root"></div><script type="module" src="/workbench/app.js"></script></body></html>`;
 // The preview is an inline frame with its own inline script and stricter policy. It inherits this one, so
 // inline script has to be allowed here. Nothing can be loaded from or sent to another origin.
@@ -66,7 +72,7 @@ class Refused extends Error { status: number; constructor(status: number, reason
 export async function serve(settings: ServerSettings) {
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
   const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts);
-  const { tool = 'pnpm wiblet' } = settings;
+  const { tool = 'pnpm wiblet' } = settings, page = pageWith(settings.source ?? { is: 'unknown', address: UPSTREAM });
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
   const publishing = async () => typeof settings.publishing === 'function' ? settings.publishing(pool) : settings.publishing;
@@ -158,7 +164,7 @@ export async function serve(settings: ServerSettings) {
     }
     switch (route) {
       case 'GET /': return send(302, 'text/plain', '', { location: '/workbench/' });
-      case 'GET /workbench/': return workbench ? send(200, 'text/html; charset=utf-8', PAGE) : send(503, 'text/plain; charset=utf-8', 'This checkout has no connected Workbench yet. The API is running.');
+      case 'GET /workbench/': return workbench ? send(200, 'text/html; charset=utf-8', page) : send(503, 'text/plain; charset=utf-8', 'This checkout has no connected Workbench yet. The API is running.');
       case 'GET /workbench/app.js': case 'GET /workbench/app.css': {
         const file = workbench?.[path.endsWith('.js') ? 'js' : 'css'];
         if (!file) throw new Refused(404, 'not-found');

@@ -344,7 +344,7 @@ Choose the person. You can’t change your own access, or that of whoever claime
 
 For owners of a site. Choose **Settings**, then **General**. People, agents, and collections and fields have places of their own in the same list.
 
-- **This installation** says which site is in Wiblet, how much of each kind it has, and its plugins.
+- **This installation** says which site is in Wiblet, how much of each kind it has, its plugins, and [where its source code is](setup.md#if-you-change-wiblet).
 - **Publishing** says where the site goes, and who may approve a change. Turning publishing on needs a command, and the screen shows which. With [three stages](setup.md#three-stages), each has its address and its own rule here. The link to a private one lets you in.
 - **Sign someone out everywhere** has the command that ends someone’s sessions.
 - **Who signed in and out** lists the newest first.
@@ -373,6 +373,8 @@ Your email address can’t be changed yet. If you lost your password, ask an own
 ## Finish
 
 Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes that.
+
+**Source code** and **AGPL-3.0 licence**, below that and where you sign in, are for anyone who wants to read, change or run Wiblet’s own code. Each opens in a tab of its own. You don’t need them for your work. The line under them says [whose code it is, and how sure that is](setup.md#if-you-change-wiblet).
 
 ## Without a mouse
 
