@@ -45,6 +45,8 @@ export interface PreviewFrameProps {
   choose?: { n: number; occurrence: string; part: string | null } | null;
   /** Where on the page someone comes to. A new `n` goes there, on this page or together with the next one. */
   land?: Land & { n: number };
+  /** How much at the foot of it something else lies over, in pixels. The end of the page can then be scrolled clear of that. */
+  foot?: number;
   /** What is said when the page can’t be drawn, or when nothing on it can be chosen, in place of the editor’s words. */
   failing?: string;
   nothing?: string;
@@ -99,7 +101,8 @@ export function PreviewFrame(p: PreviewFrameProps) {
 
   useEffect(() => {
     const el = pane.current!;
-    const watch = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }));
+    // One that fills its place is as wide as `--wb-under` says beyond it. A bar for that must not make the page shorter.
+    const watch = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.dataset.fit === 'fill' ? el.offsetHeight : el.clientHeight }));
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
@@ -141,6 +144,11 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (m.type === 'drawn') { setMarked({ key: shown.current.key, ids: m.occurrences }); return latest.current.onDrawn?.(shown.current.adapter!); }
       if (m.type === 'navigate') return latest.current.onBrowse(m.href);
       if (m.type === 'place') return setBox(m.box);
+      if (m.type === 'shown') { // Part of the page can be out of sight at the side.
+        const el = pane.current!, by = frame.current.getBoundingClientRect().width / frame.current.offsetWidth, left = Math.max(0, m.box[0] * by - 12), right = (m.box[0] + m.box[2]) * by + 12;
+        if (right > el.scrollLeft + el.clientWidth || left < el.scrollLeft) el.scrollLeft = right - left > el.clientWidth || left < el.scrollLeft ? left : right - el.clientWidth;
+        return;
+      }
       if (m.type === 'nothing') return latest.current.source.kind === 'draft' ? latest.current.onNothing?.(m.locked) : undefined;
       const to = choiceOn(shown.current.occurrences, m.occurrence, m.part);
       if (!to) return;
@@ -183,6 +191,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
     }, () => { if (generation === asked.current) setFailed(true); });
   }, [ready, send, texts, p.adapter, p.recordId, p.path, source, wanted]);
 
+  useEffect(() => { if (ready && p.foot !== undefined) send({ type: 'foot', height: p.foot }); }, [ready, send, p.foot]);
   useEffect(() => { if (p.mode === 'edit') edits.current = true; if (ready) send({ type: 'mode', mode: p.mode }); }, [ready, send, p.mode]);
   // Who may change what can move while the page stays the same, and someone else’s words can arrive in what is being typed.
   const may = JSON.stringify(texts());
@@ -241,9 +250,9 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const told = !failed && current && marked?.key === here ? marked.ids : null;
   const nothing = p.mode === 'edit' && told?.length === 0;
   return (
-    <div className="wb-preview" ref={pane} data-fit={p.fit} aria-busy={!current && !failed}>
+    <div className="wb-preview" ref={pane} data-fit={p.fit} onScroll={({ target, currentTarget: el }) => { if (target === el) { el.scrollTop = 0; el.style.setProperty('--wb-left', `${el.scrollLeft}px`); } }} aria-busy={!current && !failed}>
       <iframe key={session} ref={frame} title={p.title ?? 'Page preview'} sandbox="allow-scripts" srcDoc={frameDocument(session)} referrerPolicy="no-referrer"
-        style={{ width, height: room.h / scale, transform: `scale(${scale})`, left: Math.max(0, (room.w - width * scale) / 2) }}
+        style={p.fit === 'fill' ? { width: 'calc(100% + var(--wb-under, 0px))', height: room.h, left: 0 } : { width, height: room.h / scale, transform: `scale(${scale})`, left: Math.max(0, (room.w - width * scale) / 2) }}
         // One load is ours. Another means the frame went somewhere else, so stop talking to it.
         onLoad={() => { if (++loads.current > 1) { setReady(false); setAttempt(a => a + 1); } }} />
       <div role="status">{typing && news && <p className="wb-float">{news}</p>}</div>

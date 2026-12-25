@@ -26,6 +26,8 @@ export type ToFrame =
   /** Typing is over. With `drop`, what was typed since may not be stored, so the page shows the draft again. */
   | { type: 'stop'; n: number; drop: boolean }
   | { type: 'mode'; mode: 'edit' | 'browse' }
+  /** How much at the foot of the window something else lies over. The page can be scrolled so much further, and what is brought into view stays above it. */
+  | { type: 'foot'; height: number }
   /** Does what a click there would do now. */
   | { type: 'choose'; occurrence: string; part: string | null }
   | { type: 'select'; occurrences: string[]; part: string | null; label: string; reveal: boolean; focus: boolean; /** Something lies beside what was chosen here, so say where that is whenever it moves. */ follow: boolean };
@@ -39,6 +41,8 @@ export type FromFrame = { session: string; generation: number } & (
   | { type: 'drawn'; occurrences: string[] }
   | { type: 'select'; occurrence: string; part: string | null; box: Box }
   | { type: 'place'; box: Box }
+  /** Where the area is that was just brought into view. */
+  | { type: 'shown'; box: Box }
   /** What is being typed in one area, in full, each time it or the caret changes. `n` counts how often typing began. `drawn` is what was there then. */
   | { type: 'write'; n: number; occurrence: string; part: string | null; drawn: string; text: string; from: number; to: number; composing: boolean }
   | { type: 'done'; n: number }
@@ -68,7 +72,7 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
     case 'ready': return m as FromFrame;
     case 'drawn': return Array.isArray(m.occurrences) && m.occurrences.every(o => typeof o === 'string') ? m as FromFrame : null;
     case 'select': return typeof m.occurrence === 'string' && (m.part === null || typeof m.part === 'string') && isBox(m.box) ? m as FromFrame : null;
-    case 'place': return isBox(m.box) ? m as FromFrame : null;
+    case 'place': case 'shown': return isBox(m.box) ? m as FromFrame : null;
     case 'write': return count(m.n) && typeof m.occurrence === 'string' && (m.part === null || typeof m.part === 'string') && typeof m.drawn === 'string' && typeof m.text === 'string'
       && count(m.from) && count(m.to) && m.from <= m.to && m.to <= m.text.length && typeof m.composing === 'boolean' ? m as FromFrame : null;
     case 'done': case 'undone': return count(m.n) ? m as FromFrame : null;
@@ -230,6 +234,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
   const front = () => chosen().find(e => writing && e.contains(writing.e)) ?? chosen()[0];
   function paint() {
     document.documentElement.dataset.wbMode = mode;
+    if (footing) underfoot();
     placing();
     for (const e of all()) {
       e.toggleAttribute('data-wb-on', selection.occurrences.includes(e.dataset.wbOccurrence!));
@@ -258,6 +263,15 @@ function bridge(session: string, standIn: string, standInLines: string) {
       beside(hint, on, others.includes(zone.dataset.wbOccurrence!) ? name : `Edit ${name}`); // Another entry’s names say whose they are, and a click may only offer to open that.
     });
   }
+  /** Room after the end of the page, for what lies over its foot. A page that fits the window gets none for something small on a computer, where that could bring up a scroll bar and so make the page narrower. */
+  const foot = document.createElement('style');
+  let footing = 0, given = 0;
+  const underfoot = () => {
+    given = footing < 100 && matchMedia('(hover:hover)').matches && document.documentElement.scrollHeight - given <= innerHeight ? 0 : footing;
+    const rules = `html{scroll-padding-bottom:${footing}px}html::after{content:"";display:block;height:${given}px}`;
+    if (!foot.isConnected) document.head.append(foot);
+    if (foot.textContent !== rules) foot.textContent = rules;
+  };
   function beside(label: HTMLElement, e: HTMLElement, words: string) {
     document.documentElement.append(label); // Beside the body, so that a rule of the site’s about what comes last in it still holds.
     label.textContent = words; label.style.left = label.style.top = '0'; // So that it doesn’t count in how tall the page is, and shows where the page counts from.
@@ -561,6 +575,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
       redraw();
       send({ type: 'drawn', occurrences: all().map(n => n.dataset.wbOccurrence) });
     } else if (m.type === 'texts') { texts = m.texts; paint(); }
+    else if (m.type === 'foot') { footing = m.height; underfoot(); }
     else if (m.type === 'choose') { const zone = mode === 'edit' && all().find(e => e.dataset.wbOccurrence === m.occurrence); if (zone) pick(own(zone).find(p => p.dataset.wbPart === m.part) ?? zone, null); }
     else if (m.type === 'land') land(m.land, [scrollX, scrollY], 'auto');
     else if (m.type === 'text') {
@@ -577,7 +592,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
     else if (m.type === 'select') {
       selection = m; paint();
       const first = chosen()[0];
-      if (m.reveal) first?.scrollIntoView({ block: 'center' });
+      if (m.reveal && first) { first.scrollIntoView({ block: 'center' }); const { x, y, width, height } = first.getBoundingClientRect(); send({ type: 'shown', box: [x, y, width, height] }); }
       // The keyboard comes to this window by itself, a little before or after this. If the person has gone on to a field since, it doesn’t, and mustn’t be fetched back.
       if (m.focus) { wanted = { at: performance.now(), go: () => { place(chosen()[0], m.part)?.focus({ preventScroll: true }); if (!chosen()[0]) document.body.focus(); } }; come(); }
     }

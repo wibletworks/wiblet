@@ -201,6 +201,10 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 **A page that is only looked at keeps what someone did in it.** With `mode="browse"`, a change on the same page is worked into what is there, and what is the same isn’t touched. So an opened part, a text that was typed or selected, the scroll position and a movement stay. Two lists are matched by what is in them, so something put in at the top doesn’t turn each part into the next one. While someone edits, the page is put in whole, because its areas are listed anew each time. A `<details>` that was open then stays open, as long as the page has as many of them. It can still be opened by its heading, unless that is an area or in one.
 
 **`land` brings someone to a place on the page,** as a link or Back does. `at` is the name of a part of the page, or `''` for its top. `step` names the place in the browser’s history, and with `back` they come to where they were when they left that step. So three parts of one page are three places. A new `n` is a new visit, on the page that is there or together with the next one. A change after that moves nobody. `browser/looking.check.ts` holds this too.
+**`foot` says how much of the window’s foot something lies over,** in pixels. The frame then puts that much room after the end of the page, and keeps what it brings into view above it. On a computer, a page that fits its window gets none for something small, because the scroll bar could make it narrower.
+
+**Something at the side can cover the page without moving it.** A preview that fills its place is `--wb-under` wider than that place, so a screen that gives it less room and sets that to the same amount leaves the page exactly as it was, and it can be scrolled sideways. When the frame has brought an area into view it says where that is, in `shown`, and `PreviewFrame` scrolls sideways if it is out of sight.
+
 
 `failing` replaces the words for a page that can’t be drawn, where there are no fields to go on with.
 
