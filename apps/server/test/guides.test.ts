@@ -17,7 +17,7 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const guide = (file: string) => readFileSync(ROOT + file, 'utf8');
 /** What people and their agents build with. Plans, decisions and evidence keep the words of their day. */
 const READERS = ['README.md', ...globSync(['docs/*.md', 'docs/reference/*.md', 'projects/{gallery,quarry-steps}/*.md', 'starter/**/*.md', 'tools/phone-controls/*.md', 'apps/server/src/mcp/README.md'], { cwd: ROOT })]
-  .filter(file => !/(roadmap|specification|architecture|handoff)\.md$/.test(file));
+  .filter(file => !/(roadmap|specification|architecture)\.md$/.test(file));
 
 test('the list of commands has each one that Wiblet has, with every word it takes, and no guide names another', () => {
   const said = spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`], { encoding: 'utf8' }).stderr;

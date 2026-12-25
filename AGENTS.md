@@ -12,7 +12,7 @@ Read README.md, docs/specification.md and docs/roadmap.md. Read [CONTRIBUTING.md
 
 ## Where the work stands
 
-The [delivery plan](docs/roadmap.md) has what each gate needs, and links what has been shown. Open pull requests have what others are changing now. An authorised gate is not a standing instruction to start agents or resume automation. Confirm the assignment and current branch first. [How to run the checks](docs/g1a-handoff.md#run-the-checks).
+**Taking over? Start with [the handover](docs/handover/README.md):** what is merged, what is open, and what comes next. The [delivery plan](docs/roadmap.md) has what each gate needs, and links what has been shown. Open pull requests have what others are changing now. An authorised gate is not a standing instruction to start agents or resume automation. Confirm the assignment and current branch first. [How to run the checks](CONTRIBUTING.md#run-the-checks).
 
 ## Mandatory for every driver
 

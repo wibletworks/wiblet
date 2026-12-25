@@ -33,6 +33,10 @@ This part is for people who connect an outside program, such as an AI agent, to 
 2. [Connect it with MCP](../apps/server/src/mcp/README.md#connect-it).
 3. Read [what each answer means](../apps/server/src/mcp/README.md#the-tools) before you try again. Without MCP, there are [the same requests over HTTP](../apps/server/README.md#what-an-agent-can-ask-for).
 
+## Take over the work on Wiblet
+
+[The handover](handover/README.md) says what is merged, what is open and what comes next, for a person or an agent who carries on.
+
 ## Look something up
 
 - [Every command](reference/commands.md), what it changes and what it needs.

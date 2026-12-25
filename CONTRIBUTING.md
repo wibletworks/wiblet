@@ -6,7 +6,7 @@ Start with the [specification](docs/specification.md) and [current gate](docs/ro
 2. Distinguish agreed product requirements from proposed mechanisms. For a technical choice, use the [decision register](docs/decisions/README.md). State the competing options and how someone else can reproduce the evidence.
 3. Run `git diff --check`, open changed Markdown in preview and follow its links. Describe the outcome and any unchecked claims in the review.
 
-[How to run the checks](docs/g1a-handoff.md#run-the-checks) has the commands and what they need. Keep setup commands beside the working code. Ship editor instructions and developer contracts alongside each feature. Include a reproducible example, permissions, failure recovery and actual test results. Document how to restore a clean environment. A preview is not a production deployment.
+[How to run the checks](#run-the-checks) has the commands and what they need. Keep setup commands beside the working code. Ship editor instructions and developer contracts alongside each feature. Include a reproducible example, permissions, failure recovery and actual test results. Document how to restore a clean environment. A preview is not a production deployment.
 
 ## Atomic commits and documentation
 
@@ -57,3 +57,20 @@ Verify on GitHub before claiming enforcement: inspect effective rules on main an
 **Independent review is a working rule, not a GitHub approval gate.** Have a different contributor or agent review the current diff, read the guides and record evidence against the exact head. Recheck changes after a push. Routine work can merge after peer review and required checks without waiting for the owner. Escalate product decisions, significant architecture changes and releases to the owner.
 
 **Trust boundary.** A PR can edit its own workflow. A green job alone cannot establish that the policy ran unchanged. For workflow, checker or contributor-rule changes, inspect the actual diff and independently run the range check with a known-good checker from outside the proposed tree. Reject skipped or substituted checks. Ownership hints are advisory only.
+
+## Run the checks
+
+Use Linux, Node 24, pnpm 12.30.1 and Docker Compose, with [the PostgreSQL image](docs/setup.md#start-it-with-node) loaded. `WIBLET_PLAYWRIGHT` is the folder that holds `node_modules/playwright`, with its Chromium installed.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm typecheck
+pnpm test                                   # storage, the delivery folder and the test site
+pnpm --filter @wiblet-internal/admin test   # the admin’s logic
+pnpm test:server                            # HTTP, sign-in, setup, import, MCP and releases
+pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/connected.check.ts   # and the others there
+pnpm test:journey                           # the real Workbench, server and PostgreSQL
+docker compose build && pnpm test:container # the Docker path
+```
+
+Run one database or browser suite at a time in each checkout. The journeys together need about ten minutes: don’t put a shorter limit around them. Some checks measure time and can fail on a loaded computer. Read the failure before you repeat one. Don’t delete a volume or make new logins to hide one.
