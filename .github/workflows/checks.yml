@@ -20,6 +20,7 @@ jobs:
         include:
           - { name: Types and storage, run: 'pnpm typecheck && pnpm test', database: true }
           - { name: Admin and server, run: 'pnpm --filter @wiblet-internal/admin test && pnpm test:server', database: true }
+          - { name: A site project on its own, run: pnpm test:site-project, database: true }
           - { name: Admin in Chromium, run: 'pnpm --filter @wiblet-internal/admin test:browser', browser: true }
           - { name: Journeys on the real server, run: 'pnpm test:journey', database: true, browser: true }
           - { name: Guides as a site, run: 'node tools/docs-site/start.mts --build-only && cd tools/docs-site && pnpm typecheck && pnpm test && pnpm test:browser', browser: true }
