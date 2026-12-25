@@ -2,14 +2,15 @@
 
 For whoever changes how Wiblet reaches a repository. [The first launch](../../../../docs/architecture/22a-first-launch.md) has the design and its reasons.
 
-**Not in use yet.** These programs and their tests are here. Nothing in Wiblet starts them, and no container has them.
+[`../origin/`](../origin/origin.ts) asks them: it keeps where a site comes from, and is behind the first launch, **Settings → Source** and the commands `new`, `connect`, `pull`, `keys` and `trust`.
 
-Two programs answer the admin, each at a socket of its own in Docker. With Node each is started for one question. None has a port.
+Three programs answer it, each at a socket of its own in Docker. With Node each is started for one question. None has a port.
 
 | Program | Is asked for | Never has |
 | --- | --- | --- |
 | [`fetch.ts`](fetch.ts) | The branches of a repository, or the files of one | A key. It is lent an SSH agent that signs |
 | [`keys.ts`](keys.ts) | A new key, taking one in, lending it, forgetting it | A use for a network |
+| [`make.ts`](make.ts) | A folder for a new site in `projects/`, from [`starter/blank`](../../../../starter/blank/README.md) | A network, a secret, anything from outside but a name |
 
 | File | What |
 | --- | --- |

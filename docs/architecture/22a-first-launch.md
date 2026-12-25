@@ -1,6 +1,6 @@
 # 22a · The first launch, and a site from Git
 
-Design, 25/12/2026. **Only `fetch` and `keys` are built, and nothing starts them yet:** [their README](../../apps/server/src/git/README.md). The owner asked for “an onboarding experience for the first app launch, starting a new website project, initialising it, or importing from a git repo etc (support adding SSH keys for private stuff)”, and added: “you can add a SSH key that has auth to a private repo on github or something”, and later that Git can be skipped, and that a repository is checked for being “actually compatible with wiblet”. Extends [22](22-installation.md#from-clean-host-to-a-working-site), [21](21-source.md) and [23](23-security.md).
+Design, 25/12/2026. **Built, but for plugins that a site needs.** [What is where](../../apps/server/src/git/README.md). The owner asked for “an onboarding experience for the first app launch, starting a new website project, initialising it, or importing from a git repo etc (support adding SSH keys for private stuff)”, and added: “you can add a SSH key that has auth to a private repo on github or something”, and later that Git can be skipped, and that a repository is checked for being “actually compatible with wiblet”. Extends [22](22-installation.md#from-clean-host-to-a-working-site), [21](21-source.md) and [23](23-security.md).
 
 **You open Wiblet, make it yours, choose where your site comes from, and see its first page. Nobody has to know a command but the one that proves you are at the computer.**
 

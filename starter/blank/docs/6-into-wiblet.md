@@ -18,29 +18,19 @@ git push -u origin main
 
 ## Bring it in
 
-Someone who looks after the Wiblet does this once. [How to set one up](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md) is in Wiblet’s own guide. One Wiblet has one site, so it has to be one that has none yet. In the folder of that Wiblet:
+Someone who looks after the Wiblet does this once. [How to set one up](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md) is in Wiblet’s own guide. One Wiblet has one site, so it has to be one that has none yet. After they claim it, they choose **Bring one in from Git** and give the address of your repository. Wiblet runs the same check, shows the first page, and says what is wrong if there is something. Then people can sign in and change the words.
 
-```sh
-git clone <the address of your repository> projects/lighthouse
-docker compose exec wiblet wiblet import projects/lighthouse
-```
+**A private repository** needs an SSH key: one that opens it already, or one that Wiblet makes and you add to the repository’s deploy keys. The screen has the steps.
 
-It runs the same check, and says what is wrong if there is something. Then people can sign in and change the words.
-
-**A private repository** needs nothing more. The computer that you clone on has to be let in by GitHub, with an SSH key or however you do it for your other repositories. Wiblet only sees the folder.
+**With commands,** in the folder of that Wiblet, `docker compose exec wiblet wiblet connect <address>` does the same.
 
 **Then make the collections** that your code asks for: **Settings → Collections and fields**. Nobody sees the site until someone publishes it.
 
 ## Send a change
 
-Work on it here, run `npm run check`, commit and push. Then, in the folder of that Wiblet:
+Work on it here, run `npm run check`, commit and push. Then an owner chooses **Settings → Source → Look for changes**, or runs `docker compose exec wiblet wiblet pull`.
 
-```sh
-git -C projects/lighthouse pull
-docker compose exec wiblet wiblet update projects/lighthouse
-```
-
-**This changes nothing yet.** It says what would be new and what would go, and gives the command that does it.
+**This changes nothing yet.** It says what would be new and what would go. **Bring them in**, or the command it gives, does it.
 
 - **What people wrote stays.** Your words never go over theirs.
 - **Keep an ID, and everything under it stays,** also when you change the label or move the field. A new ID is a new field: it starts with your words on the pages in your list, and empty on those that people made. What was under the old ID no longer shows.

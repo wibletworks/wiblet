@@ -408,6 +408,16 @@ What was approved and isn’t published yet needs approval again. What visitors 
 
 The second one guards against mistakes, not against an owner who means to get around it. An owner can change this setting, and can make a sign-in link for whoever approves. **What was changed here**, under **People**, shows both.
 
+### Where the site comes from
+
+**Source**, in the same list, is for the site’s own files, which a developer looks after. It says which repository or folder they are in.
+
+- **Look for changes** asks there for something newer, and lists what would change. Then **Bring them in**. What people wrote stays, and visitors see nothing until someone publishes.
+- **Keys** open a private repository. **In use** is beside the one that opens yours. Nobody can see a key’s private half. To change keys, add or make another, choose **Try it, and use it** under its **⋯**, and then remove the old one.
+- **Servers you agreed to** are those that Wiblet didn’t know and an owner said yes to. **Forget** one if its people say that they changed its key.
+
+[How to connect one](setup.md#choose-your-site) is in the setup guide.
+
 ## Your account
 
 For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.
