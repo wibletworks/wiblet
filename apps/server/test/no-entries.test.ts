@@ -125,7 +125,7 @@ test('what Wiblet says of such a site is about its pages, and a stage that was n
   assert.match(wiblet('bridge'), /^Development: isn’t set up here, so nothing of it has to run\.\nTest site: doesn’t run\.\nProduction: isn’t set up here, so nothing of it has to run\.\n$/);
   assert.match(wiblet('bridge', 'go-on', 'dev'), /^Development isn’t waiting for that\. It isn’t set up here\. Nothing was changed\./);
   mkdirSync(join(work, 'private/bridge/dev'), { recursive: true }); peerFile.keep(join(work, 'private/bridge/dev'), newPeer('dev')); assert.match(wiblet('bridge'), /^Development: doesn’t run\./, 'one that was there before is missed');
-  assert.match(wiblet('add-colleague'), /^Kit Example, an invented second person, can change the site’s pages and menus, and add pages\./);
+  assert.match(wiblet('add-colleague'), /^Kit Example, an invented second person, can change and add to whatever owners let others edit, such as its pages\./, 'it has no menus');
   const again = await run(other, entry);
   try {
     const login = JSON.parse(readFileSync(join(work, 'private', COLLEAGUE), 'utf8')), cookie = await again.signIn(login), { draft: now } = (await again.http('GET', '/api/entries/home/draft', { cookie })).json;
