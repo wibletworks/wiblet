@@ -1,12 +1,12 @@
 name: Checks
 on:
-  pull_request:
+  push:
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.event.pull_request.number }}
+  group: checks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
