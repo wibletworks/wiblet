@@ -1,0 +1,37 @@
+# Rehearse a populated installation upgrade
+
+For developers taking over the [half-merged update](../../docs/handover/README.md#the-big-update). This is a local synthetic experiment, **not** an updater, ordinary user backup, migration instruction for anyone's site, or permission to publish. The existing [container check](../../apps/server/browser/container.rehearsal.ts) starts from empty. This one is separate because it needs two real versions and a recoverable earlier installation.
+
+## Run on a Mac or Linux development computer
+
+Use Node 24, Docker Compose with a local Unix-socket context (not a remote daemon), and the Chromium installation from the [normal checks](../../CONTRIBUTING.md#run-the-checks). Allow Docker to build both pinned images. This can take several minutes and requires network access for the build. No network integration or real content is used while running them.
+
+From the repository root, with `WIBLET_PLAYWRIGHT` pointing to a directory containing `node_modules/playwright`:
+
+```sh
+node tools/upgrade-rehearsal/run.mjs e678815 HEAD
+```
+
+If the Playwright package and installed Chromium cache differ, set `WIBLET_CHROMIUM_EXECUTABLE` to an existing, known local headless Chromium executable. A browser launch preflight runs before any Docker setup. Record the browser version when reporting evidence.
+
+`e678815` is the merge containing the G2 evidence before Bridge and the new page code. Use an exact target revision when recording evidence. The script checks both revisions exist and the older one is an ancestor of the new one; it uses `git archive` to build only tracked files in private scratch folders. It does not use the working tree's `.env`, local database, untracked site or credentials. It does not clone or alter any other checkout. It uses made-up data, addresses ending in `.test`, a new random Compose project, different random loopback ports, and separate image tags. It validates the rendered Compose configuration before starting. It never runs `docker compose down --volumes`, `git clean`, or tags an image `wiblet-local-app` or `wiblet-local-database`.
+
+## What it exercises
+
+- Start the earlier image, compare installation identity as [setup](../../docs/setup.md#if-another-page-answers) says, claim it, import Ninefold Yard and create an exhibition in the Workbench.
+- Publish the entry to Development, Test site and Production **inside the isolated rehearsal**; read the page at each destination. Create a second editor via an invitation; change the draft without publishing.
+- Stop every old service before archiving every volume under the random Compose project's label. Keep the exact old image tags, revisions, local source folder and effective port configuration. No live PostgreSQL files are copied. The scratch archives contain installation secrets, though the secrets are synthetic: don't put them in Git, logs, attachments or public storage.
+- Start the new image with those same volumes; verify identity, sign in separately as the owner and editor, read the unpublished draft by its original entry ID, and compare each served page byte-for-byte with the earlier release. Any difference stops the test. It must not be fixed by quietly republishing.
+- Stop the new installation and restore the stopped old volume set into **another** random Compose project. Only the rehearsal's new empty volumes are written. Run the old application and database images, verify both sign-ins and the same draft ID, compare served bytes again. No downgrade of the upgraded database is attempted.
+
+Keep the printed target and baseline SHAs with the result. An error is not a pass. Never hide one by recreating the affected state or changing the expectation without understanding it.
+
+This does not test a power cut, off-host encrypted recovery, real provider data, host failure, an actual model consuming MCP, or the human evidence required by [G1 and G2](../../docs/roadmap.md). The full update still needs a fresh trial against the integrated branch, using the [page conversion guide](../../docs/editable-pages.md), with page conversion and output comparison, a reviewed publish through all three destinations and a release undo preserving newer draft work. Bridge/forms receipt and recovery testing must wait for the integrated features. These limits matter: a successful older-to-newer boot and backup restore are not approval to update the owner's live installation.
+
+## After a run
+
+The script stops only the uniquely labelled projects it created and retains their containers, volumes, images, and scratch folders for debugging. It prints their locations. Keep the evidence and logs separate from source files. After confirming they are no longer needed, the operator can remove the two named scratch projects, their unique tagged images and scratch folder. Inspect `docker ps -a --filter label=com.docker.compose.project=...` and `docker volume ls --filter label=com.docker.compose.project=...` with the exact random project name first. Never remove the default `wiblet` project or unrelated volumes. Start another run with a fresh random name rather than editing or clearing the earlier run.
+
+## First evidence, 25 December 2026
+
+Passed on an ARM64 Mac with OrbStack 29.8.2, Node 24.22.1, Playwright 1.67.0-alpha-2026-12-17 using the existing Chromium headless shell from cache revision 1243. The old revision was `e678815d88fa8f82027790740e870ee91a6c7cb2`; the target was `8aad1619aa5182eb310aa409b444f69fb1d23bf5`. Both images built, all three older destinations published and checked, five old volumes were archived after stop, the newer installation preserved both people and the unpublished draft with identical served entry HTML at each destination, and the independent older-volume restore passed the same checks. The first attempts exposed a browser-install mismatch and harness-only locator/context mistakes; those were corrected, not counted as product successes. No claim is made about later pending PRs, conversion or forms.
