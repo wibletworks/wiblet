@@ -620,7 +620,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **The dialog is a `<dialog>`,** so the browser keeps the keyboard in it and gives it back to the button that opened it.
 - **In a field,** `PictureLibrary` is a React context that `ImageValue` asks for one more control below its list. The Workbench gives the button and the dialog, and reads the entry’s own list again before it sets the value, so a picture added a moment ago is never shown as missing. A suggested description is filled in only where there is none. Without the context the field is as it was.
 
-`test/pictures.test.tsx` covers all of this but the drawing. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
+`test/pictures.test.tsx` covers all of this but the drawing. Opening the chooser on a fresh page shows the first read. After a visit to Media the same connection already has a list to show while it checks again. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
 
 ### Check it against the real server
 

@@ -194,6 +194,8 @@ test('it is replaced where someone wants it, with each description kept, and a c
   await phone.evaluate("location.hash = '#/pictures/~not-used'"); await phone.waitForURL(/#\/media\/~not-used$/); await phone.goBack(); await phone.waitForURL(/#\/media$/); await shown(phone, '6 of 6 shown'); assert.ok(await fits(phone), 'the grid fits a phone'); await shot(phone, 'pictures-phone');
   assert.deepEqual(await moved(phone, async () => { await tile(phone, 'Port').click(); await heading(phone, 'Port', 2); }), [], 'it comes from below, over the grid'); assert.ok(await fits(phone), 'and so does one picture'); await shot(phone, 'picture-phone');
   for (const target of await phone.locator('.wb-one').locator('button:not(.wb-sign), input, a.wb-square').all()) assert.ok((await target.boundingBox()).height >= 43.5, 'large enough to touch');
+  // A hash change keeps the last Media list. Start a fresh page to exercise the first read.
+  await phone.goto('about:blank');
   await phone.goto(`${on.origin}/workbench/#/exhibitions/${ids['Slow granite']}`); await heading(phone, 'Slow granite'); await press(phone, /Show fields/);
   let go = () => {}; const read = new Promise<void>(ok => { go = ok; }); await phone.route('**/api/pictures', async (route: any) => { await read; await route.continue(); });
   await press(phone, 'Choose or add a picture'); const dialog = phone.getByRole('dialog'); await dialog.getByText('Reading the pictures…').waitFor(); assert.equal(await dialog.getByRole('button', { name: 'Add a new picture' }).count(), 0);
