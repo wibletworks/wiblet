@@ -4,6 +4,8 @@ What is refused for its size, number or age, and where you meet it. [What a site
 
 ## Pictures and files
 
+The bundler checks the size before reading each file, including the template named in `wiblet.json`. Naming a picture or font there keeps its 1 MB limit.
+
 | What | Limit |
 | --- | --- |
 | A picture in a project, in a file of content or imported by the code | 1 MB, which is 1,000,000 bytes |

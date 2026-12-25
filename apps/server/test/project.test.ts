@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -121,6 +121,14 @@ test('a file that stops the bundler, or a path that has it look everywhere, hold
   writeFileSync(site, `import './odd.ts';\n${was}`); writeFileSync(join(at, 'template/odd.ts'), `throw new Error('stopped');\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}\n`);
   assert.match((await wrong(at))[0]!.says, /stopped/);
   writeFileSync(site, was); assert.equal((await sound(at)).id, 'ninefold-yard');
+});
+
+test('the picture limit also applies when the manifest names a picture as the template', async t => {
+  const at = copy(t), file = join(at, 'template/entry.gif');
+  change(at, 'wiblet.json', 'template/site.ts', 'template/entry.gif');
+  writeFileSync(file, 'GIF89a');
+  truncateSync(file, 1_000_006);
+  assert.match((await wrong(at))[0]!.says, /entry\.gif is larger than 1 MB/);
 });
 
 test('a style sheet with names of its own, and a file that is asked for as words, go in as before', async t => {

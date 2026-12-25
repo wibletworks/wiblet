@@ -3,6 +3,7 @@ import { readFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Message, OnLoadArgs, Plugin } from 'esbuild';
 import type { Asked, Bundled } from './bundle.ts';
+import { LARGEST_FILE } from './embedded.ts';
 import { BROUGHT, LARGEST_CODE, ordinary, ownFiles, placed, readOwn } from './own-files.ts';
 import { framed, unframed } from './room/frame.ts';
 import { join, relative } from 'node:path';
@@ -25,7 +26,8 @@ const own = (plugins: Plugin[]): Plugin => ({ name: 'own', async setup(b) {
     if (a.namespace !== 'file') return run(a);
     const file = placed(dir, a.path);
     if (file === 'outside' || !file?.isFile() || !ordinary(dir, a.path)) return { errors: [STRANGE] };
-    if (!BROUGHT.test(a.path) && file.size > LARGEST_CODE) return { errors: [{ text: `${relative(dir, a.path)} is larger than 5 MB.`, detail: 'a page design is made from it each time. Leave out what the pages don’t need.' }] };
+    const asset = BROUGHT.test(a.path);
+    if (file.size > (asset ? LARGEST_FILE : LARGEST_CODE)) return { errors: [{ text: `${relative(dir, a.path)} is larger than ${asset ? 1 : 5} MB.`, detail: 'a page design is made from it each time. Leave out what the pages don’t need.' }] };
     read.add(relative(dir, a.path));
     const loaded = await run(a);
     if (loaded?.contents === undefined || !loaded.loader || !/^[jt]sx?$/.test(loaded.loader)) return loaded;
