@@ -1,0 +1,22 @@
+# Forms · Read and handle an enquiry
+
+**Practice only.** The inbox and submission steps below describe the planned experience. This package cannot yet receive enquiries. Use the [four invented enquiries](../checks/enquiries.json) to walk through the decisions on paper. Keep real visitor details out of tests.
+
+## Choose who can help
+
+As owner, choose the stage first. Give **Read enquiries** only to people who need to see visitor details. Being an editor gives no access. To let someone follow up, also give **Move enquiries and write notes**. Keep **Export enquiries** and **Delete enquiries permanently** separate. Check the choices again on each stage. Agents have no access.
+
+Before accepting anything, check the privacy explanation beside Send or its link. It must describe what happens to the details. Forms takes no files. Confirm how long each form keeps entries. The plan is one year after handling, or two years from receipt if unhandled. A shorter period of 30 days for spam is **only a proposal**. Agree that separately before using it.
+
+## Work through the list
+
+1. Open **Enquiries**. The number counts **New** entries. Check the stage label before acting, especially for Development and Test. Previewing a draft cannot tell you what visitors have sent.
+2. Take Sample One. Read the question and its date together. Move it to **Open** while checking the workshop hours. Add a short private note so another handler knows what remains. Other readers can see notes.
+3. Once you have answered through your agreed reply channel, mark it **Handled**. That starts the shorter retention period. Changing the state sends no message. If a colleague changed it first, reload and read their note before deciding what to save.
+4. Check **Spam** for mistakes and move genuine enquiries to **Open**. Check **Set aside in a rush** separately. A busy minute alone does not make an enquiry spam. Compare entries marked **Maybe the same as** before answering twice. Both may be genuine.
+
+A receipt means the enquiry was saved. It promises neither email nor a booking. For a correction, follow the message beside the field. If receipt is uncertain, use the retry on that page to keep the same attempt. Starting over can create another entry.
+
+If access is refused, ask the owner to check your rights on that stage. If sending is unavailable, tell the operator which stage and form failed without copying the visitor’s details. Switching Forms off should stop new submissions while leaving records available to authorised readers. Deletion is permanent. Check the stage and entry carefully and never delete just to clear the list.
+
+[Package checks and outstanding work](build.md)
