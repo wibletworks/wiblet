@@ -19,7 +19,7 @@ cp -R starter/site projects/lighthouse
 pnpm wiblet preview projects/lighthouse
 ```
 
-Open the address it prints. The page follows each time you save, and the bar at its foot also shows it as an editor has it, and before anything is written. Then, in `projects/lighthouse/wiblet.json`, give your site its own `"id"` and `"name"`. **The ID is for good** once the site is imported, and the starter’s own is refused.
+Open the address it prints, as it is. `localhost` isn’t the same one. The page follows each time you save, and the bar at its foot also shows it as an editor has it, and before anything is written. It stays that way for each page until you choose another. Then, in `projects/lighthouse/wiblet.json`, give your site its own `"id"` and `"name"`. **The ID is for good** once the site is imported, and the starter’s own is refused.
 
 [With Docker instead of Node](../projects/gallery/README.md#with-docker-instead-of-node), use `PROJECT=projects/lighthouse docker compose up preview`.
 
@@ -70,7 +70,6 @@ export const visit = page('visit', '/visit', 'Visit', Visit);
 - **`hours.filled`** is for what goes round a field. Visitors get nothing round an empty one, and an editor always does, to fill it in.
 - **`hours.value`** is what is in it, to decide something with. It is `null` when it is empty. The field itself is never empty and equals no word: write `hours.filled &&`, not `hours &&`, and `tone.value === 'bold'`.
 - **What it starts with is written once,** when this comes to your site. After that the words belong to whoever edits them.
-- **An ID is used once on a site.** Two pages can have the same field, but no page, `details`, `design` or menu can have the ID of another’s, or of a field of an entry in `wiblet.json`.
 - **IDs are for good,** and the label comes from the ID unless you give one. [The other rules for IDs and words](editable-pages.md#2-write-the-page) are the same.
 
 | Kind | |
@@ -79,6 +78,20 @@ export const visit = page('visit', '/visit', 'Visit', Visit);
 | `picture` | An `<img>` with its description and crop. `asset` is an ID under `"pictures"` in `wiblet.json`. For one of your own: `photo.as(p => <img {...p} className="wide" loading="lazy" />)` |
 | `option('tone', { calm: 'Calm', bold: 'Bold' }, 'calm')` | One of a few. `tone.value === 'bold'`. It is never empty when you say which one it starts with |
 | `colour`, `choice` | A colour, and one of a list under `"records"` |
+
+**Every ID is there once on a site,** also those of an entry in `wiblet.json`. So if a workshop has a `cover`, call the front page’s picture `photo`, and the site’s own name `siteName` if entries have a `name`. Two pages can both have `lead`: it is one field, and each page has its own words in it.
+
+### Text with several paragraphs
+
+`{summary}` prints each new line as a line break. For a paragraph at each empty line, print it your own way, inside a `<div>`:
+
+```tsx
+const paragraphs = (words: string) => words.split(/\n\s*\n/).map((part, n) => <p key={n}>{part}</p>);
+
+<div>{summary.as(paragraphs)}</div>
+```
+
+It can still be pressed. `as` works for every field, and isn’t asked when there is nothing in it.
 
 ## 3. Write what is round every page
 
@@ -141,6 +154,22 @@ function Exhibition({ entry }: { entry: Entry }) {
 ```
 
 Their fields are in `"schema"` in `wiblet.json`, as in the [plain way](../projects/gallery/README.md). Ask for each by its kind and ID. **Your editor completes the ID and marks a wrong one:** `check` and `preview` write `wiblet-env.d.ts` from `wiblet.json`, so there is no type to keep.
+
+`entry.id` is its ID, and `entry.path` its address. A page of your own can be at `/exhibitions` as well.
+
+**In groups,** by a choice. Its list is in your `wiblet.json`, which you can import. `kind.value` is the ID of what was chosen, and `{kind}` prints its label:
+
+```tsx
+import manifest from '../../wiblet.json';
+
+const all = useEntries();
+return <>{manifest.records.kinds.map(k => <section key={k.id}>
+  <h2>{k.label}</h2>
+  <ul>{all.filter(e => e.choice('kind').value === k.id).map(e => <li key={e.id}><a href={e.path}>{e.title}</a></li>)}</ul>
+</section>)}</>;
+```
+
+The heading is printed from the list and not from an entry. Otherwise someone who presses it would change that one entry.
 
 ## 5. Check it
 

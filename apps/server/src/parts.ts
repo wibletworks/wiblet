@@ -14,6 +14,8 @@ export interface Reader {
   targets: Target[];
   /** IDs that the project itself uses, for its entries and their fields. */
   taken?: string[];
+  /** The parts come from the template’s own code, and not from wiblet.json. */
+  inCode?: boolean;
 }
 /** Wiblet’s own fields and collections. A project with parts can’t use these IDs, and no owner’s field ever gets one. */
 export const RESERVED: string[] = [...Object.values(PAGE), ...Object.values(MENU), 'site_pages', 'site_menus', DETAILS, DESIGN];
@@ -22,7 +24,7 @@ const PLAIN = /^[a-z][a-z0-9-]{0,62}$/, ADDRESS = /^\/(?!-(\/|$))([A-Za-z0-9_-]+
 const HREF = /^((https?:\/\/[^\s/?#]|mailto:[^\s]|tel:[0-9+])[^\s<>"\\]*|\/([^\s<>"\\/][^\s<>"\\]*)?)$/i;
 
 /** `parts` of a manifest: the pages, menus and settings that people will edit. What is wrong goes to `wrong`, and is left out. */
-export function readParts(given: unknown, { wrong, only, field, kind, targets, taken = [] }: Reader): SiteParts | undefined {
+export function readParts(given: unknown, { wrong, only, field, kind, targets, taken = [], inCode = false }: Reader): SiteParts | undefined {
   if (!plain(given) || !Object.keys(given).length) { wrong('"parts" must have at least one part.', 'write "pages", "menus", "details", "design" or "collections" in it, or remove it.', 'parts'); return undefined; }
   only(given, ['pages', 'menus', 'details', 'design', 'collections'], '"parts"');
   const list = (value: unknown, what: string, about: string): unknown[] => { if (Array.isArray(value)) return value; wrong(`${what} must be a list.`, 'write it in square brackets.', about); return []; };
@@ -83,7 +85,7 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets, t
         if (!plain(i) || !isWords(i.label) || (i.entry === undefined) === (i.href === undefined)) { wrong(`An item of the menu ${m.id} needs a "label", and one of "entry" and "href".`, 'write { "label": "About", "entry": "about" } for a page here, or { "label": "Write", "href": "mailto:hello@example.test" }.', at, [m.id]); continue; }
         only(i, ['label', 'entry', 'href'], `An item of the menu ${m.id}`);
         if (i.entry !== undefined) {
-          if (!parts.pages?.start.some(p => p.id === i.entry)) wrong(`The menu ${m.id} goes to ${String(i.entry)}, which isn’t a page in "start".`, `use one of ${parts.pages?.start.map(p => p.id).join(', ') || 'them once there are any'}. Nothing else is there yet when a site is imported.`, at, [m.id]);
+          if (!parts.pages?.start.some(p => p.id === i.entry)) wrong(`The menu ${m.id} goes to ${String(i.entry)}, which isn’t a page ${inCode ? 'of the site' : 'in "start"'}.`, `${inCode ? 'add that page to the site’s own list of pages, or ' : ''}use one of ${parts.pages?.start.map(p => p.id).join(', ') || 'them once there are any'}. Nothing else is there yet when a site is imported.`, at, [m.id]);
           else items.push({ label: i.label, entry: i.entry as string });
         } else if (typeof i.href !== 'string' || !HREF.test(i.href) || i.href.length > 1000) wrong(`The menu ${m.id} goes to ${String(i.href).slice(0, 100)}, which isn’t an address a link can have.`, 'start it with https://, http://, mailto:, tel: or /, and keep it to 1000 characters.', at, [m.id]);
         else items.push({ label: i.label, href: i.href });

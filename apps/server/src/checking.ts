@@ -75,8 +75,16 @@ export function thrown({ at, entry, trace }: Pick<Drawable, 'at' | 'entry' | 'tr
   const { message = String(error), stack = '', fix: own, cause } = Object(error) as Error & { fix?: unknown }, from = origin({ at, trace }, stack);
   if (typeof own === 'string') { const other = cause instanceof Error ? origin({ at, trace }, cause.stack ?? '') : undefined; return { ...(from ?? { file: join(at, entry) }), says: `${message.replace(/\.$/, '')}.${other ? ` The other is at ${other.file}:${other.line}.` : ''}`, fix: own }; }
   const says = `${what}: ${message}.`;
-  return from ? { ...from, says, fix: 'correct this line. A field can be missing, null or empty while someone is still writing.' } : { file: join(at, entry), says, fix: 'look for what throws this in the template.' };
+  const strange = /^(\S+) is not defined$/.exec(message)?.[1], away = /^(process|Buffer|require|module|__dirname|fetch|WebSocket|window|document|navigator|localStorage|sessionStorage)$/;
+  return from ? { ...from, says, fix: strange && away.test(strange) ? 'take it out. A page is drawn away from any browser, network and computer, from what it is given.' : strange ? `write ${strange} above this, or import it. Nothing here has that name.` : 'correct this line. A field can be missing, null or empty while someone is still writing.' } : { file: join(at, entry), says, fix: 'look for what throws this in the template.' };
 }
+
+/** Where the project’s own code has this address first, for a message about it. */
+export const placeIn = ({ at, trace }: Pick<Drawable, 'at' | 'trace'>, address: string): Place | undefined => {
+  const said = new RegExp(`["'\`]${address.replace(/[^\w/]/g, '\\$&')}(?=["'\`?#])`);
+  for (const [s, text] of Object.entries(trace.sources)) { const lines = text.split('\n'), n = lines.findIndex(l => said.test(l)); if (n >= 0) return { file: join(at, s), line: n + 1, source: lines[n]! }; }
+  return undefined;
+};
 
 /** Fields that a component asks for, and that no page drawn so far did anything with. For after all of them are drawn. */
 export const unusedIn = (p: Loaded): Problem[] => ((Object(p.template.parts) as { unused?: { says: string; fix: string; stack?: string }[] }).unused ?? []).map(({ says, fix, stack }) => ({ file: join(p.at, p.entry), ...origin(p, stack ?? ''), says, fix }));
@@ -251,7 +259,8 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
         const c = known.has(to!) || said.has(to!) || to === samplePaper.src || p.targets.some(t => t.kind === '_file' && t.src === to) ? null : entryIn(to!), react = inReact(p.entry);
         if (c === null || c && linked.has(c.id)) continue;
         if (c) linked.add(c.id);
-        wrong(path, `links to ${to}, which isn’t a page.`, c ? `write it with ${react ? 'the path of an entry from useEntries(…)' : '\${address} in each(…)'}. The address of one of ${c.plural} is made from what people write.` : react ? 'correct the link, or add the page to the pages of site({ … }).' : `correct the link, or add the page to pages()${p.template.parts === undefined ? '' : ', or to declare() if people edit it'}.`);
+        const at = placeIn(p, to!);
+        wrong(path, `links to ${to}, which isn’t a page.${at ? ` It is written at ${at.file}:${at.line}.` : ''}`, c ? `write it with ${react ? 'the path of an entry from useEntries(…)' : '\${address} in each(…)'}. The address of one of ${c.plural} is made from what people write.` : react ? 'correct the link, or add the page to the pages of site({ … }).' : `correct the link, or add the page to pages()${p.template.parts === undefined ? '' : ', or to declare() if people edit it'}.`);
       }
       // The same page for both, but for the marks. Records with gaps are left out: an editor may be told what is missing.
       const [mine, theirs] = (['preview', 'public'] as const).map(purpose => one(path, whole, filled, purpose, on));

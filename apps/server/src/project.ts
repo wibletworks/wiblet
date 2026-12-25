@@ -190,7 +190,7 @@ export async function load(at: string): Promise<Project> {
     for (const part of Object.keys(code.parts)) if (Object.hasOwn(here, part)) wrong(`"${part}" is in wiblet.json and in the template’s code.`, `take it out of "parts" in wiblet.json. With the same IDs in the code, everything people wrote stays where it is.`);
     given = { ...here, ...code.parts };
   }
-  const parts = given === undefined ? undefined : readParts(given, { wrong, only, field: f => readField(f, true), kind: id => links.find(l => l.field === id)?.kind, targets, taken: [...fields, ...ready].map(f => f.id).concat(ownId(Object(s) as { label?: unknown }), links.map(l => l.kind)) });
+  const parts = given === undefined ? undefined : readParts(given, { wrong, only, field: f => readField(f, true), kind: id => links.find(l => l.field === id)?.kind, targets, taken: [...fields, ...ready].map(f => f.id).concat(ownId(Object(s) as { label?: unknown }), links.map(l => l.kind)), inCode: Boolean(code) });
   stop();
   // Left out when absent, so a project without it keeps the digest it was imported under.
   const { label, plural, titleField } = s as { label: string; plural?: string; titleField: string };
