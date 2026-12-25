@@ -8,7 +8,7 @@ From the repository root with Node 24 run
 node --test internal/plugin/operations.test.mts
 ```
 
-All six [examples](../../internal/plugin/operations.test.mts) passed with Node 24.22.1. They build a package from the documented manifest and exercise a second package with different operation names. A separate local check with Forms 1.0.4 at `f9c17ef` added an invented question and read back only its form and state alongside the row reference and version. Restart the exercise for an empty store. No cleanup or migration is needed.
+All seven [examples](../../internal/plugin/operations.test.mts) passed with Node 24.22.1. They build a package from the documented manifest and exercise a second package with different operation names. A separate local check with Forms 1.0.4 at `f9c17ef` added an invented question and read back only its form and state alongside the row reference and version. Restart the exercise for an empty store. No cleanup or migration is needed.
 
 ## A project dashboard
 
@@ -83,3 +83,8 @@ The fixture stores keyed comparisons, issue time and outcome for up to 10,000 at
 Trust the fixture directory, database contents, clock and host callback. The binding does not detect database rollback or tampered rows. The callback must authenticate the release and key, enforce expiry and revocation, and bind each view and operation to the current session. Two synchronous reads cannot lock an external grant authority. A stage implementation must fence concurrent policy changes through commit. The mock scans table rows and bounds returned bytes only. It has no runtime resource isolation.
 
 The [operation transaction interface](../../internal/plugin/operations.mts) uses opaque references and synchronous calls. Prepared PostgreSQL tables need a reviewed identity mapping, asynchronous transaction support and checks of the actual physical schema and roles. Durable Bridge receipts, journal, recovery, audit, jobs and atomic notification intent remain separate work. Never represent a fixture result as a visitor receipt or connect the fixture to a live stage.
+
+
+## Plan a database call
+
+A host adapter can call `operationEngine(scope, packages, forms).plan(access, text)` inside its transaction. This shares the fixture's request checks. It returns a fresh insert, projected page or single versioned change description. For example, a request for a note in a list fails before the adapter builds a query. Planning has no storage side effects. Treat the result as private because it may contain submissions. Never accept a plan from a caller. The adapter must still enforce current grants, record visibility, answer filtering, conditional writes and replay.

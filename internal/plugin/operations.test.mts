@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { syntheticOperations, type Access, type CheckedForm } from './operations.mts';
+import { operationEngine, syntheticOperations, type Access, type CheckedForm } from './operations.mts';
 import { validatePlugins } from './validate.mts';
 
 const guide = readFileSync(new URL('../../docs/architecture/02a-plugin-system.md', import.meta.url), 'utf8');
@@ -138,7 +138,8 @@ test('handle requires a visible current row and approved action, export and dele
   first.values.more[0]!.value = 'changed';
   call({ ...visitor, key: key + 'b' }, send);
   const [original, similar] = read(exporting, projection);
-  assert.equal(original!.values.more[0].value, '2028-02-29');
+  assert.ok(Array.isArray(original!.values.more));
+  assert.equal(original!.values.more[0]!.value, '2028-02-29');
   assert.equal(similar!.values.like, ref);
   assert.equal(read({ ...exporting, rows: new Set([similar!.ref]) }, projection)[0]!.values.like, null);
   call({ ...person, operation: 'forms.delete', rights: ['delete'] }, remove);
@@ -175,4 +176,16 @@ test('required Forms text rejects invisible-only answers and preserves embedded 
   const name = 'می\u200cنا';
   assert.equal(submit(message, name).result, 'added');
   assert.deepEqual(read(person, { ...page, columns: ['name', 'message'] })[0]!.values, { name, message });
+});
+
+test('planning checks a fresh projection without lending the caller a mutable declaration', () => {
+  const { scope, files, person, visitor, read } = setup();
+  const { plan } = operationEngine(scope, [files], [checked]);
+  const first = plan(person, request('forms.read', page));
+  assert.equal(first.kind, 'page');
+  first.types.state.push('invented');
+  assert.throws(() => plan(person, request('forms.read', { ...page, state: 'invented' })));
+  assert.throws(() => plan(person, request('forms.read', { ...page, columns: ['note'] })));
+  assert.equal(plan(visitor, request('forms.send', send)).kind, 'add');
+  assert.deepEqual(read(), []);
 });

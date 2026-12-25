@@ -132,8 +132,8 @@ export function operationEngine(scope: Scope, packages: Parameters<typeof valida
   requireValid(forms.size === checked.length);
   const schema = createHash('sha256').update(JSON.stringify(manifest.tables)).digest('hex');
 
-  function execute(access: Access, text: string, tx: OperationTransaction) {
-    const fingerprint = (value: unknown) => createHmac('sha256', tx.secret).update(JSON.stringify(value)).digest('hex');
+  // A fresh checked plan for either a synchronous fixture or an asynchronous database.
+  function plan(access: Access, text: string) {
     const { operation, input } = decode(text);
     requireValid(access.enabled === true && access.site === site && access.stage === stage &&
       matches(access.pin) && operation === access.operation);
@@ -148,23 +148,8 @@ export function operationEngine(scope: Scope, packages: Parameters<typeof valida
       const editable = new Set([...operations.values()].flatMap(item =>
         item.do === 'set' && item.in === target ? item.columns : []));
       const { cells, identity } = submission(input, form, access, op, table, editable);
-      const match = fingerprint(identity);
-      const attempt = 'visitor/' + access.key;
-      const proof = tx.exact ? fingerprint(text) : match;
-      if (tx.replay(attempt, proof, 'added')) return { result: tx.exact ? 'added' : 'replay' } as const;
-      const at = tx.now;
-      for (const row of tx.rows(target)) {
-        if (row.table === target && row.event.match === match && at - row.event.at < op.same.days * 86400000) {
-          cells[op.same.as] = row.ref;
-          break;
-        }
-      }
-      const ref = randomUUID();
-      const event = Object.freeze({ operation: form.to, digest: form.digest, at, match,
-        initial: access.trapped ? op.spam.then.state : form.initial });
-      tx.insert({ ref, version: 1, table: target, cells, event });
-      tx.remember(attempt, proof, 'added');
-      return { result: 'added' } as const;
+      return { kind: 'add' as const, target, cells, identity, form: form.id, digest: form.digest,
+        operation: form.to, same: { ...op.same }, initial: cells.state as string, attempt: 'visitor/' + access.key };
     }
 
     requireValid(access.kind === 'person' && typeof access.actor === 'string' && access.actor.trim() && access.table === target &&
@@ -174,8 +159,6 @@ export function operationEngine(scope: Scope, packages: Parameters<typeof valida
       view.operations.includes(access.operation) && access.rights.includes('read')));
     const allowed = (name: string) => Object.hasOwn(table.columns, name) && access.columns.includes(name) &&
       (view === 'standard' || view.columns.includes(name));
-    const visible = (row: Row) => row.table === target && (access.rows === 'all' || access.rows.has(row.ref));
-
     if (op.do === 'list' || op.do === 'export') {
       const { columns, offset, limit, state } = fields(input, 'page', ['columns', 'offset', 'limit'], ['state']);
       requireValid(Array.isArray(columns) && columns.length && columns.length <= 32 &&
@@ -184,15 +167,66 @@ export function operationEngine(scope: Scope, packages: Parameters<typeof valida
       requireValid(typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0 && offset <= 100000 &&
         typeof limit === 'number' && Number.isInteger(limit) && limit > 0 && limit <= 50);
       requireValid(state === undefined || (typeof state === 'string' && allowed('state') && table.columns.state.includes(state)));
+      return { kind: 'page' as const, target, columns: columns as string[], types: structuredClone(table.columns),
+        offset, limit, state };
+    }
+
+    const params = fields(input, 'change', ['ref', 'version', 'key',
+      ...(op.do === 'move' ? ['state'] : op.do === 'set' ? ['column', 'value'] : [])]);
+    const { ref, version, key, state, column, value } = params;
+    requireValid(typeof ref === 'string' && typeof key === 'string' && KEY.test(key) &&
+      typeof version === 'number' && Number.isSafeInteger(version) && version > 0);
+    requireValid(access.rows === 'all' || access.rows.has(ref));
+    const attempt = JSON.stringify([access.actor, key]);
+    let patch: [string, string] | undefined;
+    if (op.do === 'move') {
+      requireValid(allowed('state') && typeof state === 'string' && op.to.includes(state));
+      patch = ['state', state];
+    } else if (op.do === 'set') {
+      requireValid(typeof column === 'string' && allowed(column) && op.columns.includes(column));
+      checkText(value, table.columns[column] === 'long?' ? 'long' : 'line');
+      patch = [column, value];
+    } else requireValid(op.do === 'delete');
+    return { kind: 'change' as const, target, attempt, patch, ref, version };
+  }
+
+  function execute(access: Access, text: string, tx: OperationTransaction) {
+    const fingerprint = (value: unknown) => createHmac('sha256', tx.secret).update(JSON.stringify(value)).digest('hex');
+    const request = plan(access, text);
+    const { target } = request;
+    if (request.kind === 'add') {
+      const { cells, identity, attempt, same, operation, digest, initial } = request;
+      const match = fingerprint(identity);
+      const proof = tx.exact ? fingerprint(text) : match;
+      if (tx.replay(attempt, proof, 'added')) return { result: tx.exact ? 'added' : 'replay' } as const;
+      const at = tx.now;
+      for (const row of tx.rows(target)) {
+        if (row.table === target && row.event.match === match && at - row.event.at < same.days * 86400000) {
+          cells[same.as] = row.ref;
+          break;
+        }
+      }
+      const ref = randomUUID();
+      const event = Object.freeze({ operation, digest, at, match, initial });
+      tx.insert({ ref, version: 1, table: target, cells, event });
+      tx.remember(attempt, proof, 'added');
+      return { result: 'added' } as const;
+    }
+
+    requireValid(access.kind === 'person');
+    const visible = (row: Row) => row.table === target && (access.rows === 'all' || access.rows.has(row.ref));
+
+    if (request.kind === 'page') {
+      const { columns, types, offset, limit, state } = request;
       const page = [];
       let skipped = 0;
       for (const row of tx.rows(target)) {
         if (!visible(row) || (state !== undefined && row.cells.state !== state) || skipped++ < offset) continue;
         const values = Object.fromEntries(columns.map(c => {
           const value = row.cells[c];
-          if (table.columns[c] === 'answers' && Array.isArray(value))
+          if (types[c] === 'answers' && Array.isArray(value))
             return [c, structuredClone(value.filter(answer => tx.answerAllowed(row.event.digest, c, answer.id)))];
-          if (table.columns[c] === target + '?') {
+          if (types[c] === target + '?') {
             const linked = typeof value === 'string' && tx.get(target, value);
             return [c, linked && visible(linked) ? value : null];
           }
@@ -204,35 +238,20 @@ export function operationEngine(scope: Scope, packages: Parameters<typeof valida
       return { result: 'page', rows: page } as const;
     }
 
-    const params = fields(input, 'change', ['ref', 'version', 'key',
-      ...(op.do === 'move' ? ['state'] : op.do === 'set' ? ['column', 'value'] : [])]);
-    const { ref, version, key, state, column, value } = params;
-    requireValid(typeof ref === 'string' && typeof key === 'string' && KEY.test(key) &&
-      typeof version === 'number' && Number.isSafeInteger(version) && version > 0);
-    requireValid(access.rows === 'all' || access.rows.has(ref));
-    const attempt = JSON.stringify([access.actor, key]);
+    const { attempt, patch, ref, version } = request;
     const proof = fingerprint(text);
-    let patch: [string, string] | undefined;
-    if (op.do === 'move') {
-      requireValid(allowed('state') && typeof state === 'string' && op.to.includes(state));
-      patch = ['state', state];
-    } else if (op.do === 'set') {
-      requireValid(typeof column === 'string' && allowed(column) && op.columns.includes(column));
-      checkText(value, table.columns[column] === 'long?' ? 'long' : 'line');
-      patch = [column, value];
-    } else requireValid(op.do === 'delete');
     if (tx.replay(attempt, proof, 'changed')) return { result: 'changed' } as const;
     const row = tx.get(target, ref);
     requireValid(row && visible(row) && row.version === version);
     if (patch) {
-      requireValid(op.do !== 'move' || row.cells.state !== state);
+      requireValid(patch[0] !== 'state' || row.cells.state !== patch[1]);
       row.cells[patch[0]] = patch[1];
     }
-    tx.change(row, op.do === 'delete');
+    tx.change(row, !patch);
     tx.remember(attempt, proof, 'changed');
     return { result: 'changed' } as const;
   };
-  return { schema, execute };
+  return { schema, execute, plan };
 }
 
 /** One private synthetic repository per destination and pin. No durable acknowledgement. */
