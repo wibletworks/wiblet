@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Card, Empty, Notice, Notices, PageHead, PreviewFrame, Row, Rows, Status, Waiting, type IconName, type PreviewAdapter, type PreviewSource } from '../src/index.ts';
+import { Card, Empty, Notice, Notices, PageHead, PreviewFrame, Row, Rows, Status, Waiting, type PreviewAdapter, type PreviewSource } from '../src/index.ts';
 import type { Person } from './connection.ts';
-import { needsOf, recentOf, type Copy } from './home.ts';
+import { ICONS, needsOf, recentOf, type Copy } from './home.ts';
 import { standing, whole, type Site } from './pages.tsx';
 import type { Answered, Changes } from './release-area.tsx';
 import { openAt, prepares } from './places.ts';
@@ -11,7 +11,6 @@ import { listed, titleOf } from './site-preview.ts';
 export const HOME = '#/home';
 /** So many of what waits is listed. The rest is where it always is. */
 const FEW = 8, nothing = () => {};
-const ICONS: { [part: string]: IconName } = { pages: 'page', menus: 'menu', details: 'details', design: 'design' };
 
 export interface HomeProps extends Site {
   person: Person; releases: Releases; owns: boolean;
@@ -25,11 +24,12 @@ export function Home(p: HomeProps) {
   const copies = useCopies(releases, places, late), recent = useMemo(() => recentOf(person.id), [person.id]), [every, setEvery] = useState(false), lists = useRef<HTMLDivElement>(null);
   // The button that showed the rest is gone, so whoever pressed it goes on at the first of those.
   useEffect(() => { if (every) lists.current?.querySelectorAll<HTMLElement>('.wb-rows a')[FEW]?.focus(); }, [every]);
+  const needs = useMemo(() => content ? needsOf({ all: all ?? null, content, collections, copies: copies?.known ?? [], several: !!stage, owns, address }) : [], [all, content, collections, copies, !!stage, owns, address]);
   const off = useMemo(() => new Set(all ? listed(all).off.map(r => r.entry) : []), [all]);
   const again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
   if (!content) return <><PageHead title="Home" /><div className="wb-body wb-home">{failed ? <div role="alert"><Empty title="Can’t read the site." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the site…" rows={4} />}</div></>;
   const named = { entries: content.entries, collections }, kindOf = (id: string) => collections.find(c => c.id === content.entries[id]?.collection);
-  const needs = needsOf({ all: all ?? null, content, collections, copies: copies?.known ?? [], several: !!stage, owns, address }), last = recent.filter(id => content.entries[id]), rest = every ? 0 : needs.length - FEW;
+  const last = recent.filter(id => content.entries[id]), rest = every ? 0 : needs.length - FEW;
   /** Never say that nothing is there before that is known. */
   const unknown = all === null ? 'The site’s template stopped, so its pages and menus can’t be looked through. Whoever looks after its code has to correct that.' : copies?.all === false ? 'The server didn’t say which copies wait for someone. It is asked again by itself.' : undefined;
   /** As their own lists have it: a page can be off the site, and an artist is somewhere only where an exhibition names them. */
