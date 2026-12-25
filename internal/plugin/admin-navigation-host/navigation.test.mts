@@ -11,7 +11,7 @@ const page = {right:'read',read:'read',count:['new'],tabs:['new','open','handled
 const draft = {version:1,icon:'form',place:'visitors',things:{form:{one:'form',many:'Forms'}},
   pages:{all:{title:'All submissions',...page},one:{each:'form',...page}},
   menu:[{pages:['all']},{label:'Forms',pages:['one']}]};
-const menu = {v:1,stage:'test',action:'menu',query:'',offset:0,limit:25};
+const menu = {v:1,stage:'test',action:'menu'};
 const open = {v:1,stage:'test',action:'open',page:'one',thing:'contact'};
 const who = {actor:'reader',session:'first',grant:2};
 const revision='b'.repeat(64);
@@ -117,20 +117,27 @@ test('every request checks exact stage, current grant, pin, actor and session in
   assert.deepEqual(ask(open),missing);
   grant.enabled=true;
   grant.rights=[];
-  assert.deepEqual(ask({...menu,query:'secret'}),missing);
+  assert.deepEqual(ask(menu),missing);
   assert.deepEqual(ask(open),missing);
 });
-test('authorized search and paging stay bounded and stable across renames, reserved names and collisions fail',()=>{
+test('complete snapshot supports local search and stable routes through 128 instances, collisions and overflow fail',()=>{
   const {ask,source,grant}=setup();
   source.things=Array.from({length:128},(_,i)=>({id:'item-'+i,name:'Entry '+i,closed:false}));
   grant.operations[0]!.targets=source.things.map(x=>x.id);
   source.records=[];
-  assert.equal(ask().next,25);
-  assert.equal(ask({...menu,offset:125}).groups[0].items.length,4);
-  assert.equal(ask({...menu,query:'ENTRY 127'}).groups[0].items[0].thing,'item-127');
+  const snapshot=ask();
+  assert.equal('next' in snapshot || 'cursor' in snapshot,false);
+  const items: {thing:string;label:string}[]=snapshot.groups[1].items;
+  assert.equal(items.length,128);
+  assert.deepEqual(items.map(x=>x.thing),source.things.map(x=>x.id).sort());
+  assert.equal(items.find(x=>x.label.toLowerCase().includes('entry 127'))?.thing,'item-127');
+  for (const extra of [{offset:0},{limit:25},{query:'ENTRY 127'},{cursor:null}])
+    assert.deepEqual(ask({...menu,...extra}),missing);
   const q={...open,thing:'item-127'};
   source.things[127]!.name='Renamed';
   assert.equal(ask(q).item.label,'Renamed');
+  assert.equal(ask().groups[1].items.find((x:{thing:string})=>x.thing===q.thing).label,'Renamed');
+  assert.equal(items.find(x=>x.thing===q.thing)?.label,'Entry 127');
   source.things[127]!.id='settings';
   assert.deepEqual(ask(),missing);
   source.things[127]!.id='item-0';
@@ -205,4 +212,26 @@ test('operation availability and expiry remove privileged information even on a 
   assert.deepEqual(ask(open).item.actions,[]);
   grant.expires=500;
   assert.deepEqual(ask(open),missing);
+});
+
+test('oversized expanded menus fail as a whole without a prefix or cursor',()=>{
+  const pages=Object.fromEntries(Array.from({length:8},(_,i)=>['page-'+i,draft.pages.one]));
+  const {ask,source,grant}=setup({...draft,pages,menu:[{pages:Object.keys(pages)}]});
+  source.records=[];
+  source.things=Array.from({length:128},(_,i)=>({id:'item-'+i,name:'Item '+i,closed:false}));
+  grant.operations[0]!.targets=source.things.map(x=>x.id);
+  assert.deepEqual(ask(),missing);
+});
+test('a fresh snapshot omits revoked names and counts, unknown stage and full revocation clear all data',()=>{
+  const {ask,grant}=setup();
+  assert.equal(ask().groups[0].items[0].count,2);
+  grant.operations[0]!.targets=['hall'];
+  const reduced=ask();
+  assert.equal(reduced.groups[0].items[0].count,1);
+  assert.deepEqual(reduced.groups[1].items.map((x:{thing:string})=>x.thing),['hall']);
+  assert.doesNotMatch(JSON.stringify(reduced),/contact/i);
+  assert.deepEqual(ask(open),missing);
+  assert.deepEqual(ask({...menu,stage:'unknown'}),missing);
+  grant.enabled=false;
+  assert.deepEqual(ask(),missing);
 });

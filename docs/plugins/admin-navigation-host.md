@@ -4,7 +4,7 @@
 
 ## For owners and readers
 
-Select the intended stage before asking for pages. Look for a particular instance by name, for example a calendar or form. Renaming it keeps its identity. A closed instance can still have readable records. A closed label replaces its badge. An overall count includes only records that this reader may see, including visible records on closed instances. No count means the view did not supply one. An authorized zero is distinct.
+Select the intended stage before asking for pages. Search the complete menu locally by name, for example for a calendar or form. Search needs no further request. Renaming it keeps its identity. A closed instance can still have readable records. A closed label replaces its badge. An overall count includes only records that this reader may see, including visible records on closed instances. No count means the view did not supply one. An authorized zero is distinct.
 
 A page link can stop working after a change of access. Clear cached names, badges, routes, search text and open records on denial or when switching stage, account or grant. A hidden page and a missing page give the same unavailable result. A visible action can be temporarily unavailable. Permission to open a page never permits a change by itself.
 
@@ -38,7 +38,7 @@ The ordinary package validator alone does **not** validate sidecar semantics. A 
 The prototype takes an immutable server catalogue, current installation, independently authenticated identity, fresh operation grants, compact request JSON and trusted time. Only the JSON string may come from a client. Host inputs are synthetic. A real host must check them under the same current authority as the operation, including any stricter agent restrictions. No navigation permission or implicit owner authority is added.
 
 ```json
-{"v":1,"action":"menu","stage":"test","query":"","offset":0,"limit":25}
+{"v":1,"action":"menu","stage":"test"}
 ```
 
 ```json
@@ -47,7 +47,9 @@ The prototype takes an immutable server catalogue, current installation, indepen
 
 Every request includes the exact stage, using dev, test or production. No missing stage defaults to production. Static pages use a null thing. The server responds with only the current authorized stage, plugin identity, place, icon and projected groups or a fresh single item. A route uses stable plugin, page and optional instance IDs. URL formatting belongs to the host. A page returned by open is a description only.
 
-The fixture accepts up to 128 reviewed instances and 10,000 unique record references with host-supplied table, instance and state. It intersects the read grant with visible targets, references and permitted states. Each matching reference contributes once to a union count. An action on an aggregate page must cover every included target. A single non-instance plugin uses a null target. Filtering by name happens after authorization. Generated items sort by stable ID within a template. Use the returned next offset for pages of up to 25 items. Only matching visible items affect that offset. Refresh after changes. Responses are capped at 128 KiB.
+The fixture accepts up to 128 reviewed instances and 10,000 unique record references with host-supplied table, instance and state. It intersects the read grant with visible targets, references and permitted states. Each matching reference contributes once to a union count. An action on an aggregate page must cover every included target. A single non-instance plugin uses a null target. The menu is one complete authorized snapshot. Each template expands in stable instance ID order. Clients search the returned labels locally. The menu request accepts no query, offset, limit or cursor. There is no continuation field. Refresh after changes. The separate [record list](record-ledger-v1.md) still uses an opaque cursor with at most 25 submissions per page.
+
+The stage registry allows up to 128 instances before authorization. The reply also has a 128 KiB ceiling across all expanded templates. A registry over the limit, duplicate or reserved IDs, inconsistent instance references or an oversized reply fail the entire request. Never keep a partial menu or retry with a smaller limit. On unavailable, discard the whole previous snapshot, including any local search results. Ignore late replies for an earlier stage, identity or grant.
 
 Both clients consume the same `NavigationReply`. It includes permitted business labels, counts, tabs, settings availability, qualified read and action IDs, exact rights, versions and availability. No hidden IDs, raw record references, grant lists or instance registry cross the boundary. The caller must reauthorize every page, record and operation through the same reviewed operation registry. Never execute an action from this reply alone.
 

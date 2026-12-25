@@ -26,10 +26,9 @@ export type NavigationItem = { page: string; thing?: string; label: string; read
 const unavailable = () => ({v:1,status:'unavailable'} as const);
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
 const unique = <T,>(values:T[],max:number) => Array.isArray(values) && values.length <= max && new Set(values).size === values.length;
-const fold = (s:string) => s.normalize('NFC').toLowerCase().trim();
 type Header = {stage:{at:Scope['stage'];of:Scope['stage'][]}; plugin:string; icon:string; place:string};
 type Group = {label?:string;items:NavigationItem[]};
-type Body = Header & ({item:NavigationItem} | {groups:Group[];settings:boolean;next:number|null});
+type Body = Header & ({item:NavigationItem} | {groups:Group[];settings:boolean});
 export type NavigationReply = ReturnType<typeof unavailable> | ({v:1;status:'ok'} & Body);
 function response(body:Body):NavigationReply {
   const reply = {v:1 as const,status:'ok' as const,...body};
@@ -55,10 +54,7 @@ export function projectNavigation(catalog:Catalog | null, source:Installation, w
     const data = JSON.parse(wire);
     check(JSON.stringify(data) === wire && data.v === 1 && data.stage === scope.stage,'stage');
     if (data.action === 'menu') {
-      fields(data,'menu',['v','action','stage','query','offset','limit']);
-      check(typeof data.query === 'string' && data.query.length <= 100 && !/[\p{Cc}\p{Cs}]/u.test(data.query) &&
-        Number.isSafeInteger(data.offset) && data.offset >= 0 && data.offset <= 2048 &&
-        positive(data.limit) && data.limit <= 25,'page');
+      fields(data,'menu',['v','action','stage']);
     } else {
       fields(data,'open',['v','action','stage','page','thing']);
       check(data.action === 'open' && typeof data.page === 'string' &&
@@ -130,8 +126,7 @@ export function projectNavigation(catalog:Catalog | null, source:Installation, w
       const selected = page && item(page,data.thing);
       return selected ? response({...header,item:selected}) : unavailable();
     }
-    const query = fold(data.query);
-    let seen = 0, visible = false;
+    // Search belongs to the client after the complete authorized snapshot has been checked.
     const groups:Group[]=[];
     for (const group of catalog.groups) {
       const items:NavigationItem[]=[];
@@ -139,17 +134,12 @@ export function projectNavigation(catalog:Catalog | null, source:Installation, w
         const page = catalog.pages.get(name)!;
         for (const key of page.each ? [...things.keys()].sort() : [null]) {
           const projected = item(page,key);
-          if (!projected) continue;
-          visible = true;
-          if (!fold(projected.label).includes(query)) continue;
-          if (seen >= data.offset && seen < data.offset + data.limit) items.push(projected);
-          seen++;
+          if (projected) items.push(projected);
         }
       }
       if (items.length) groups.push({...(group.label && {label:group.label}),items});
     }
-    if (!visible) return unavailable();
-    return response({...header,groups,settings:catalog.settings && grant.settings === true,
-      next:seen>data.offset+data.limit ? data.offset+data.limit : null});
+    if (!groups.length) return unavailable();
+    return response({...header,groups,settings:catalog.settings && grant.settings === true});
   } catch { return unavailable(); }
 }
