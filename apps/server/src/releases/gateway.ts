@@ -297,7 +297,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     for (const w of found) by[w.n]!.push(w);
     return by;
   }
-  const nameOf = (a: Hand | undefined) => a && (a.client ? `${a.client}, for ${a.name ?? 'someone'}` : a.name) || undefined;
+  const nameOf = (a: Hand | undefined) => a && (a.client ? `${a.client}, an agent for ${a.name ?? 'someone'}` : a.name) || undefined;
 
   /** The entries of other collections that these bodies link to. */
   const linksOf = (s: Structure, bodies: (Body | undefined)[]) => new Set(bodies.flatMap(b => Object.entries(s.links).flatMap(([f, kind]) => s.kinds[kind] ? s.targets(f, b?.[f]).map(t => t.id) : [])));
