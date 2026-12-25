@@ -101,6 +101,15 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets }:
   return parts;
 }
 
+/** What people can edit of the site itself, for whoever wrote it: each template with its fields, and what is on every page. */
+export function editable({ schema: { parts } }: { schema: { parts?: SiteParts } }): string {
+  if (!parts) return '';
+  const names = (fields: { id: string; label: string }[]) => fields.map(f => `${f.label} (${f.id})`).join(', ') || 'its title alone', { fields = [], templates = [], start = [] } = parts.pages ?? {};
+  const lines = [...templates.map(t => { const at = start.filter(p => p.template === t.id).map(p => p.path); return `${t.label}${at.length ? `, at ${at.join(' and ')}` : ', for new pages'}: ${names(t.fields.flatMap(id => fields.find(f => f.id === id) ?? []))}`; }),
+    ...(parts.menus?.length ? [`Menus: ${names(parts.menus)}`] : []), ...(parts.details ? [`Site details: ${names(parts.details.fields)}`] : []), ...(parts.design ? [`Design: ${names(parts.design.fields)}`] : [])];
+  return `People can edit:\n${lines.map(l => `  ${l}`).join('\n')}\n`;
+}
+
 /** Every field of the parts, Wiblet’s own first. */
 export const partFields = (parts: SiteParts | undefined): Field[] => [...parts?.pages?.fields ?? [], ...parts?.details?.fields ?? [], ...parts?.design?.fields ?? []];
 const full = (fields: Field[], values: Values): Values => Object.fromEntries(fields.map(f => [f.id, values[f.id] ?? null]));
