@@ -37,6 +37,7 @@ Section 13 of the licence says that whoever **changes** Wiblet must make the cha
 **Not covered, and open for the legal review:**
 
 - **A visitor to a published site.** That site is files from a small server of Wiblet’s, and whole copies and private stages come from the same one. Once [the Bridge](07-bridge.md) answers forms and live data for visitors, the case that they use Wiblet remotely is stronger. A link on the published site changes what its owner designed, so it isn’t there. Decide this before a form is open to visitors.
+- **Whether it is prominent enough.** That is the licence’s word. The link is small text at the foot of the sign-in card and under **Sign out**, which on a phone is behind **Menu**.
 - **A program that uses Wiblet for someone,** through [MCP](../../apps/server/src/mcp/README.md) or HTTP. Its answers say nothing of the source. Whoever lent it access has the admin, but the person behind the program may be someone else.
 - **A site’s own code.** An imported template runs inside the admin. Whether a host’s offer has to include it is part of the wider question about combined works.
 - **The words themselves.** They name the licence and link to its text. They aren’t the full set of notices that section 0 calls “Appropriate Legal Notices”.

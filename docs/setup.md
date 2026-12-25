@@ -31,7 +31,7 @@ Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is 
 | See what it says | `docker compose logs wiblet` |
 | Sign someone out of every browser. They can sign in again | `docker compose exec wiblet wiblet end-sessions <their email>` |
 | Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up`. `SITE_PORT` does the same for the [test site](#publish-to-a-test-site) |
-| Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself, and starts what is new. Save your work first: coming from before 25 December 2026, everyone signs in once more |
+| Take a newer copy of this repository, and keep everything | `docker compose build`, then `docker compose up -d`. It brings an earlier installation up to date by itself, and starts what is new. If you set [`WIBLET_SOURCE`](#if-you-change-wiblet), change it too. Save your work first: coming from before 25 December 2026, everyone signs in once more |
 | Say where your own version’s source is | [`WIBLET_SOURCE` in `.env`](#if-you-change-wiblet), then `docker compose up -d` |
 | Delete it for good, with all its content | `docker compose down --volumes` |
 
@@ -56,19 +56,19 @@ Everyone who uses Wiblet finds two links where they sign in, and again under **S
 - **With Node,** put it before the command: `WIBLET_SOURCE=https://… pnpm wiblet start`.
 
 ```sh
-WIBLET_SOURCE=https://code.example.com/our-wiblet/tree/v7
+WIBLET_SOURCE='https://code.example.com/our-wiblet/tree/v7'
 ```
 
-The link then leads there in both places, and says **Given by whoever runs this copy.** Wiblet can’t check what is at the address. That is up to you: it has to be the exact version that runs, with what it takes to build it. So lead to one version, not to a branch that moves on, and change the line whenever you change Wiblet. Clear it to go back.
+The link then leads there in both places, and says **Given by whoever runs this copy.** Wiblet can’t check what is at the address. That is up to you: it has to be the exact version that runs, with what it takes to build it. So lead to one version, not to a branch that moves on, and change the line whenever you change Wiblet. Clear it to go back. Anyone who can open the sign-in page can read the address, so put no token or password in it.
 
 **If you haven’t changed anything,** there is nothing to set. The link leads to [Wiblet’s own repository](https://github.com/wibletworks/wiblet), and says how sure it is:
 
 | It says | Because |
 | --- | --- |
-| **Version 8daeb18**, or whatever yours is | You started it with Node, from a checkout with no change in it, of a commit that Wiblet’s repository had when you last fetched. The link leads to exactly that commit. Wiblet looks once, as it starts |
+| **Version 8daeb18**, or whatever yours is | You started it with Node, from a checkout with nothing changed or added, of a commit that Wiblet’s repository had when you last fetched. The link leads to exactly that commit. Wiblet looks once, as it starts |
 | **Wiblet’s own. This copy may differ.** | It can’t tell. This is always so in Docker, whose images hold no Git history, and in a checkout with changes. The link leads to the front page of the repository |
 
-To name the version in Docker too, make the address `https://github.com/wibletworks/wiblet/tree/` followed by what `git rev-parse HEAD` prints. Do that only for a copy you haven’t changed.
+To name the version in Docker too, make the address `https://github.com/wibletworks/wiblet/tree/` followed by what `git rev-parse HEAD` prints. Do that only for a copy you haven’t changed, and again each time you take a newer one.
 
 If Wiblet says `WIBLET_SOURCE has to be the web address of your source code` and doesn’t start, correct the line. It takes an address that begins with `https://` or `http://`, with no space, name or password in it. In Docker, `docker compose logs wiblet` shows this.
 
