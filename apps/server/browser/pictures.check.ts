@@ -112,7 +112,7 @@ test('its words are corrected beside the others, which stay where they are, and 
   const name = owner.getByRole('textbox', { name: 'Name', exact: true }), words = owner.getByRole('textbox', { name: 'Suggested description' }); await name.fill('Port'); await owner.getByRole('textbox', { name: 'Credit' }).fill('Iris Calloway');
   assert.deepEqual(await moved(owner, async () => { await words.fill('Red above blue.'); await words.blur(); await tells(owner, 'Saved'); }), [], 'and neither does saving'); await heading(owner, 'Port', 2);
   await tile(owner, 'Port').waitFor(); await shot(owner, 'picture'); // Described now, and still in the list while it is open.
-  await owner.getByRole('link', { name: 'Close Port' }).click(); await shown(owner, '5 of 6 shown'); await filter(owner, 'All').click(); await tile(owner, 'Port').click(); await owner.getByRole('link', { name: 'Close Port' }).click();
+  await owner.getByRole('link', { name: 'Close Port' }).click(); await shown(owner, '5 of 6 shown'); await filter(owner, 'Pictures').click(); await tile(owner, 'Port').click(); await owner.getByRole('link', { name: 'Close Port' }).click();
   await owner.locator('.wb-library .wb-shots a:focus').filter({ hasText: 'Port' }).waitFor(); // The keyboard is where it was.
   const search = owner.getByLabel('Search by name, credit, description or use'); await search.fill('calloway'); await shown(owner, '1 of 6 shown'); await search.fill('nothing like it'); await heading(owner, 'Nothing matches “nothing like it”', 2); await press(owner, 'Clear the search'); await shown(owner, '6 of 6 shown');
 });
