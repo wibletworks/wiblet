@@ -86,12 +86,74 @@ test('the reference for a site’s files has every key and every type that a pro
   assert.equal((await sound(at)).name, 'Ninefold Yard');
 });
 
+test('the project reference and React guide describe current renderers, styles and browser wall', () => {
+  const reference = guide('docs/reference/project-files.md'), react = guide('docs/react-pages.md');
+  const render = guide('apps/server/src/react/name.ts'), bundle = guide('apps/server/src/react/bundle.ts');
+  assert.match(render, /\[jt\]sx/);
+  assert.match(bundle, /\['\.tsx', '\.ts', '\.jsx', '\.js'/);
+  assert.match(reference, /`\.tsx` or `\.jsx`/);
+  assert.match(react, /`\.tsx` or `\.jsx`/);
+  assert.match(reference, /built-in `wiblet` and `react`, not arbitrary npm packages/);
+  assert.match(guide('apps/server/src/styles.ts'), /export default \$\{JSON.stringify\(text\)\}/);
+  assert.match(reference, /local `\.css` file comes in as text/);
+  assert.match(reference, /There are no CSS modules/);
+  assert.doesNotMatch(reference, /styles don’t arrive/);
+  const frame = guide('apps/admin/connected/site-code/in-frame.ts'), worker = guide('apps/admin/connected/site-code/frame.ts');
+  assert.match(frame, /setAttribute\('sandbox', 'allow-scripts'\)/);
+  assert.match(worker, /new Worker\(/);
+  assert.match(reference, /worker created by a sandboxed frame with an opaque origin/);
+  assert.match(reference, /different frame from the one that shows the drawn preview/);
+  assert.match(reference, /Only import a project you trust/);
+  assert.match(reference, /Chromium only/);
+  assert.doesNotMatch(reference, /can do there what they can/);
+  assert.match(react, /`image`, `document` or `video`/);
+  assert.match(react, /loads the player only after the visitor chooses to play it/);
+});
+
+test('agent manuals find current site helpers and offline previews without granting live authority', () => {
+  const agents = guide('docs/agents.md'), index = guide('docs/README.md'), starter = guide('starter/site/AGENTS.md');
+  assert.match(agents, /Build a site from the starter\]\(react-pages.md\)/);
+  assert.match(agents, /A plain site project\]\(\.\.\/projects\/gallery\/README.md\)/);
+  assert.match(starter, /\.\.\/\.\.\/docs\/agents.md/);
+  assert.match(agents, /`documents go-on` repair/);
+  assert.match(agents, /Never approve or publish for someone/);
+  assert.match(starter, /Never approve or publish for someone/);
+  assert.match(agents, /`document` field, and a YouTube or Vimeo film in `video`/);
+  assert.match(agents, /public offline plugin previews/);
+  assert.match(agents, /not instructions for activating a running plugin/);
+  assert.doesNotMatch(agents, /Leave out[^\n]*`docs\/plugins\/`/);
+  assert.match(index, /No plugin activation, live forms or real email is offered by these previews/);
+  for (const file of ['../plugins/forms/guides/use.md', '../plugins/forms/guides/build.md', 'plugins/resend.md', 'plugins/offline-store.md', 'plugins/declarations.md', 'plugins/operations.md', '../internal/publishing/form.md', 'plugins/forms-dashboard.md', 'plugins/admin-pages.md', '../internal/publishing/build.md', 'plugins/provider-registry.md', 'plugins/resend-api.md', 'plugins/email-admission.md']) {
+    assert.ok(index.includes(`](${file})`), file);
+    assert.ok(guide(`docs/${file}`).trim().length > 0, file);
+  }
+  assert.match(guide('docs/plugins/offline-store.md'), /only installed state here is \*\*off\*\*/);
+  assert.doesNotMatch(agents, /Some kinds of field[^\n]*a file or bold/);
+});
+
 test('the limits in the guide are the ones in the code', () => {
   const rows = new Map(guide('docs/reference/limits.md').split('\n').flatMap(line => { const [, what, limit] = /^\| (.+?) \| (.+) \|$/.exec(line) ?? []; return what ? [[what.replaceAll('*', ''), limit!] as const] : []; }));
   const IN = { server: 'apps/server/src/', storage: 'internal/persistence/' };
+  // A string in a freeze request uses the copy bound, not the former 100,000-character limit.
+  assert.match(guide(`${IN.server}releases/http.ts`), /text\(v, LARGEST_COPY\)/);
+  assert.match(rows.get('Changes in one copy') ?? '', /A text can be as long as one that is saved/);
+  const importing = guide('docs/import.md');
+  assert.match(importing, /A text can go out as long as it can be saved, within the copy limits/);
+  assert.doesNotMatch(importing, /100,000 characters/);
   // Where each number is, and the row that has to say it.
   const LIMITS: [string, RegExp, string, (n: number) => string][] = [
     [`${IN.server}project.ts`, /LARGEST = ([\d_]+)/, 'A picture in a project, in a file of content or imported by the code', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}pictures.ts`, /PIXELS = ([\d_]+)/, 'A PNG, JPEG or WebP picture imported directly by template code', n => `${n.toLocaleString('en')} pixels`],
+    ['apps/admin/connected/shrink.ts', /LONGEST = ([\d_]+)/, 'A photograph that someone adds under Media', n => `${n.toLocaleString('en')} pixels`],
+    [`${IN.server}pictures.ts`, /SENT = ([\d_]+)/, 'An SVG drawing that someone adds under Media', n => `${n.toLocaleString('en')} bytes sent`],
+    [`${IN.server}pictures.ts`, /LARGEST = ([\d_]+)/, 'An SVG drawing that someone adds under Media', n => `${n.toLocaleString('en')} bytes of the drawing kept`],
+    [`${IN.server}svg.ts`, /PIXELS = ([\d_]+)/, 'An SVG drawing that someone adds under Media', n => `${n.toLocaleString('en')} pixels`],
+    [`${IN.server}document-library.ts`, /each: ([\d_]+), all:/, 'A document that someone adds under Media', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}document-library.ts`, /each: [\d_]+, all: ([\d_]+)/, 'All retained documents together', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}media.ts`, /read\('DOCUMENT_MB', each, LIMITS.each, ([\d_]+)\)/, 'A document that someone adds under Media', n => `${(n / 1_000_000).toLocaleString('en')} MB`],
+    [`${IN.server}media.ts`, /read\('DOCUMENTS_MB', all, LIMITS.all, ([\d_]+)\)/, 'All retained documents together', n => `${(n / 1_000_000).toLocaleString('en')} MB`],
+    ['internal/files/files.ts', /spare = ([\d_]+)/, 'Free space for documents', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}document-library.ts`, /label.length > (\d+)/, 'A document’s name', n => `${n} characters`],
     [`${IN.server}content.ts`, /MOST = ([\d_]+)/, 'An entry in a file of content', n => `${n.toLocaleString('en')} bytes`],
     [`${IN.server}serve.ts`, /LIMIT = ([\d_]+)/, 'One change that someone saves', n => `${n.toLocaleString('en')} bytes`],
     [`${IN.server}releases/http.ts`, /PARTS = ([\d_]+)/, 'Changes in one copy', n => `${n.toLocaleString('en')} JSON values`],

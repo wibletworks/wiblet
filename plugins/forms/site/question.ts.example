@@ -1,0 +1,10 @@
+// Display beside Send before accepting entries.
+const privacy = 'We use your email and question to reply to you. We keep both for one year after handling it or two years if unhandled.'
+
+const question = form('question', {
+  to: 'forms.send',
+  fields: {
+    from: email('Where can we reply?'),
+    message: long('What would you like to know?'),
+  },
+})

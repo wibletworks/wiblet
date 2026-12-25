@@ -109,6 +109,12 @@ Keep one authoring space, separate approvals and release bindings, and the owner
 
 **External service keys, decided at 22:37 Sydney time.** “Allow an explicit override”. Each stage uses separate credentials by default. Only an owner may explicitly supply the same external service key for a named connection in another stage. Warn before confirmation that Development can then change real Production orders or use up the service’s quota. Seal each value separately for its destination. No fallback, copying from Production, automatic fan-out on rotation or change to the Production Bridge. This supersedes broader sharing proposals in the secrets design. Database passwords, signing, pairing and sealing keys remain independent.
 
+## Personal Development Bridges · 25/12/2026
+
+**Owner requirement recorded at 23:18 Sydney time for future work.** A developer or plugin author should be able to run a Bridge on their computer to test a site, configuration or plugin with the existing Wiblet management server. Keep the shared Development Bridge. Give each personal environment its own identity under Development, local storage, runtime and credentials. Pair only with the owner’s permission. A personal Bridge has no access to Test or Production data, keys or publication authority.
+
+The [proposed developer workflow](../architecture/21a-developer-cli.md#personal-development-bridges) describes how to test this. Command names and connectivity behind a router remain open. This feature can follow the separate stage work. It is unimplemented and grants no deployment authority.
+
 ## Review follow-up · proposed checks
 
 Claude reviewed the decision set. Carry forward the following safeguards: reserve an authoring-space identifier now; keep policy changes separately authorised and invalidate stale approvals rather than silently relaxing them; do not delegate owner self-approval to an agent. Enforce the digest and permissions server-side, including when a plugin owns the interface. Check in-process plugin coupling and contributor rights before relying on an exception. Rehearse startup with images cached and external connectivity disabled, with local secret generation and backups that cover collaborative state and retained releases. These are checks to perform, not completed tests.

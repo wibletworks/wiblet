@@ -218,7 +218,7 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 
 `failing` replaces the words for a page that can’t be drawn, where there are no fields to go on with.
 
-The frame can only say which listed areas it marks and what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Each guard has its own proof in `browser/editor.check.ts`: a real message is copied, right session and render included, and sent from the admin’s window and from a second sandboxed frame. Both are refused. For the session, a real choice is sent again from the preview’s own window with nothing else changed, because a message from any other window is refused before its session is looked at. The same message from the preview works, and stops working for an older render, another session or an area that isn’t listed. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
+The frame can only say which listed areas it marks, what was chosen, typed or followed there, and that Escape or P was pressed. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Each guard has its own proof in `browser/editor.check.ts`: a real message is copied, right session and render included, and sent from the admin’s window and from a second sandboxed frame. Both are refused. For the session, a real choice is sent again from the preview’s own window with nothing else changed, because a message from any other window is refused before its session is looked at. The same message from the preview works, and stops working for an older render, another session or an area that isn’t listed. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
 
 ### The whole site around one draft
 
@@ -466,7 +466,7 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 ### The source link
 
-[`connected/source.tsx`](connected/source.tsx) shows **Source code** and **AGPL-3.0 licence**, with a line that says whose code it is. It is on every screen for someone who isn’t in yet, because `Door` has it, and under **Sign out** for everyone who is. Keep it in both: a changed Wiblet has to offer its source to [everyone who uses it over a network](../../docs/architecture/33-licensing.md#the-source-link), and whoever is at the sign-in page does already.
+[`connected/source.tsx`](connected/source.tsx) shows **Source code** and **AGPL-3.0 licence**, with a line that says whose code it is. It is on every screen for someone who isn’t in yet, because `Door` has it, and under **Sign out** for everyone who is, which is behind the three dots while [the sidebar is collapsed](ui-guide.md#a-screen). Keep it in both: a changed Wiblet has to offer its source to [everyone who uses it over a network](../../docs/architecture/33-licensing.md#the-source-link), and whoever is at the sign-in page does already.
 
 It reads the address from [the page the server sends](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it), not with a request, so it is there from the first moment, moves nothing and works when the server no longer answers. Without that page, as in the checks here, it leads to Wiblet’s own repository and says that this copy may differ. Both links open a tab of their own, so nothing unsaved is lost. On a phone the menu stays open behind it.
 
@@ -479,7 +479,7 @@ It reads the address from [the page the server sends](../server/README.md#claimi
 | First | **Home**, for a site with a template. For someone who may prepare a release, also **Changes**, with how many entries differ from what visitors have | |
 | **Content** | **Pages** for a server that gives [the whole site](#the-whole-site-around-one-draft), each collection by its plural, and **Media** for whoever has a field that holds one | `content` |
 | **Site** | **Menus**, **Site details** and **Design**, where the site has them, and **Releases** for anyone who may take part in publishing | `site` |
-| At the foot | **Settings**, and the person’s own name, which opens **Your account** | |
+| At the foot | **Settings**, and the person’s own name, which opens **Your account**. Under them the person’s address and **Sign out**, then **Collapse sidebar**. [How that works](ui-guide.md#a-screen) | |
 | The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, People, Agents, and Collections and fields | `settings` |
 
 - **What someone may not use isn’t there.** The server still decides. An address typed by hand gets the screen’s own answer.
@@ -585,6 +585,19 @@ An installation’s owners have it at `#/people`, and one person at `#/people/<i
 - **The list is read** on opening, on returning to the window, every ten seconds and after each change. Someone who has gone from it is announced.
 
 `test/people.test.ts` holds the words and what counts as an answer. `apps/server/browser/people.check.ts` walks through it in Chromium.
+
+### Keys
+
+At `#/keys`, in the settings, for owners. **It appears if a stage needs a key, has a stored or pending key, or its requirements cannot be read,** which `GET /api/installation` says with `secrets: true`. Nothing does yet. [`connected/secrets.tsx`](connected/secrets.tsx) is the screen, [`connected/secret-access.ts`](connected/secret-access.ts) reads [the server](../server/README.md#keys-for-services) and seals, and [`connected/secret-words.ts`](connected/secret-words.ts) has what it says about each.
+
+- **A key is in one place on the page, the field it is typed in.** It is never in React’s state, an address, storage or a log. **Allow this and save** seals it with [the code that the Bridge opens it with](../../internal/bridge/seal.ts), for one destination, and empties the field before anything is sent. What is kept to ask again after no clear answer is the sealed copy.
+- **Reuse a Production service key** starts unchecked on every entry. The owner supplies the value for the destination and must acknowledge possible effects on real orders and quota. The browser sends one sealed copy. No stage is asked to confirm equality. **What was done** shows when the owner accepted this risk and for which stage. This entry does not identify the key or confirm delivery.
+- A saved removal is a request until the stage confirms it. **Stored keys** marks keys whose current purpose cannot be checked. Only a successful read can classify a key as **No longer needed**. A failed refresh never confirms removal. Turning off can take up to 30 seconds and cannot recall requests already sent. Operators can check fingerprints separately. The owner sees the addresses, with new ones marked.
+- **Without `crypto.subtle` it takes nothing** and says why. A browser has that only over HTTPS and on the computer itself. Wiblet answers only there today, so this is for later.
+- **Every change has a window,** so choosing **Off** or explicit reuse can be read before it holds.
+- **State, detail and buttons have room for the longest,** so nothing moves while a stage answers. Trouble is a sign beside the stage’s name. **What was done** has a window, because a list that grows at its top would push everything under it.
+
+`test/secrets.test.tsx` holds the words, what leaves the page and what is read out. `apps/server/browser/secrets.check.ts` enters one in Chromium, with the real server, three live sides and a made-up service, and looks for it in every request, answer, store and log. It also checks keyboard entry, a narrow screen, a stage returning and removal of a key that is no longer needed.
 
 ### Use it
 

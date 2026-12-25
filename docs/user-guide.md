@@ -16,6 +16,8 @@ The places you can go are on the left. On a phone they are under **Menu**. You s
 - **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.
 - **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
 
+For more room, choose **Collapse sidebar** at the bottom left. Only the icons stay, each where it was. Point at one, or go to it with Tab, to read its name. A kind of thing you write shows its first letter, or two if several begin alike. A number stays, small, above its icon. **Sign out**, **Source code** and **AGPL-3.0 licence** are then under the three dots, which a screen reader calls **Sign out and source code**. **Expand sidebar** brings the names back. It stays as you left it, for you in this browser. On a tablet without a mouse or a keyboard, expand it to read the names. A phone doesn’t have this.
+
 A small sign beside a field means that something is missing or wasn’t accepted. Point at it, tap it, or go to it with Tab to read what.
 
 ## Saved isn’t published
@@ -62,20 +64,20 @@ You can type a title, a description or another text right on the page. Click it,
 
 Click a date, a picture or something you choose from a list, and its field comes up beside it. Change it there. Press Escape or click anywhere else when you’ve finished. On a phone it comes up from the bottom of the screen.
 
-- Everything else you can do with a field is behind the three dots at its right end, such as **More for Opens**. It also says what visitors have now.
+- Everything else you can do with a field is behind the three dots at its right end (called **More for Opens**, for example, by a screen reader). It also says what visitors have now.
 - To take back a change, choose **Undo my change** there. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
-- For more room, open **More for this exhibition** at the top. **Hide fields** leaves only the page. **Put the fields first** gives them the room, and **Put the page first** gives it back.
+- For more room, open the three dots at the top, called **More for this exhibition** by a screen reader. **Hide fields** leaves only the page. **Put the fields first** gives them the room, and **Put the page first** gives it back.
 - Some have no page yet. The place of the page then says why, and what to do, such as **Fill in Opens**. The page comes there once that is saved. On a small screen, a sign beside the title says the same.
 - To follow links on the page, choose **Browse** above it. **Edit** makes a click choose fields again.
 - If you leave before a change is saved, Wiblet waits and then moves on by itself. If it can’t save, choose **Stay here** or **Leave anyway**.
 
 ## See it on a phone
 
-In the row above the page, change **Desktop** to **Phone**, the two small screens at the right. This shows your draft as a phone would, and changes nothing. On a small screen the page already looks like that.
+In the row above the page, choose the phone-shaped button in place of the computer-shaped one. Their accessible names are **Phone** and **Desktop**. This shows your draft as a phone would, and changes nothing. On a small screen the page already looks like that.
 
 ## See it as a visitor
 
-Open an exhibition or a page. In the row above the page, choose the sign with four corners, **Full screen preview**. To begin at the front page, choose **Pages** and then **Full screen preview**. The site opens in a tab of its own and has all of it. Its links and the browser’s Back button work. Only a small bubble lies over it, at the bottom right.
+Open an exhibition or a page. In the row above an exhibition, choose the sign with four corners. Its accessible name for a screen reader is **Full screen preview, in a new tab**; those words aren’t printed beside the icon. Above a page of its own, the same button also says **Full screen preview**. To begin at the front page, choose **Pages** and then **Full screen preview**. The site opens in a tab of its own and has all of it. Its links and the browser’s Back button work. Only a small bubble lies over it, at the bottom right.
 
 It is your draft, and the page follows it. What you type in the first tab shows here at each letter. What a colleague changes shows about two seconds after it is saved. The page stays where you have scrolled to, so you can keep it on a second screen or beside the editor.
 
@@ -184,7 +186,7 @@ Price lists, forms and programmes. Wiblet takes PDF, Word, Excel and PowerPoint 
 
 - It stays exactly as it is, with everything written in it, such as the author’s name and hidden notes. Look through it first. A PDF is best for visitors, because every phone and computer opens it.
 - Wiblet looks inside, so a program that is called a PDF isn’t taken. It can’t tell whether a real document is safe, or whether someone who can’t see it can use it. Older Word, Excel and PowerPoint files, and any with a password or macros, aren’t taken. It can’t tell that a PDF has a password, so open yours once to see that it asks for none. Save them as a PDF, or as .docx, .xlsx or .pptx.
-- **Name** is what it is called here and what the file is called when someone saves it. Choose a document to change it.
+- **Name** is what it is called here and what the file is called when someone saves it. Choose a document to change it. When you choose **Look at it** after adding one, the keyboard goes to its heading once its details arrive. Closing the details takes you back to the document in the list.
 
 ### Remove a document
 
@@ -408,6 +410,30 @@ What was approved and isn’t published yet needs approval again. What visitors 
 
 The second one guards against mistakes, not against an owner who means to get around it. An owner can change this setting, and can make a sign-in link for whoever approves. **What was changed here**, under **People**, shows both.
 
+## Keys for services
+
+For owners of a site. You see this if a stage needs or still holds a key, or Wiblet can’t check which keys it needs. Nothing does in this version, and don’t enter a real one yet.
+
+Choose **Settings**, then **Keys**. For each it says what the key is for, where it goes, and how it is on each stage.
+
+1. **Enter** opens a window. Paste the key from the service, and choose **Allow this and save**. That also allows it to be used for what the window says.
+2. Check the addresses before switching the connection **On**. On Production this allows real actions at the service. A saved key may still be waiting for its stage.
+3. When the connection is on, choose **Ask the service again** under **More** if the service supports it. **Works** means the service took the key. If it refuses a replacement, the one before stays.
+
+Nobody can read a key afterwards, not even you, so keep it where you got it. To change it, choose **Replace**. **More** has **Ask the service again**, **Allow what it is for now** and **Remove it**. **What was done**, at the top, lists who did what.
+
+Use a separate key on each stage. If you need to use the same external service key, choose **Enter** or **Replace** on the destination stage. Select the reuse option for that stage, for example **Reuse a Production service key on Development**, enter the key yourself and confirm the risk for that service. Development could change real Production orders or use up the service’s quota. **What was done** shows when the owner accepted this risk and for which stage. This entry does not identify the key or confirm delivery.
+
+Wiblet saves the key only on the stage you chose. It never checks another stage’s key for a match. When you replace or remove a key, repeat the change on each stage where you want it.
+
+**Off** can take up to 30 seconds to stop new requests. Requests already sent may finish. **Remove it** asks the stage to remove the key. Until that stage confirms, the key may still work there. To stop access now, revoke the key at the service. This affects every stage using that key.
+
+If Wiblet can’t check what a stage needs, **Stored keys** lists the keys it knows about. Check with whoever runs the service before removing one. The stage may still need it.
+
+If an address changes, check **New address** before entering the key again. **No longer needed** lists keys still stored for services that stopped asking for them. Choose **Remove** to clear one.
+
+[What each word means](user-messages.md#keys).
+
 ## Your account
 
 For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.
@@ -420,7 +446,7 @@ Your email address can’t be changed yet. If you lost your password, ask an own
 
 ## Finish
 
-Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes that.
+Choose **Sign out**, under your name, under the three dots at the bottom left if you collapsed the sidebar, or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes that.
 
 **Source code** and **AGPL-3.0 licence**, below that and where you sign in, are for anyone who wants to read, change or run Wiblet’s own code. Each opens in a tab of its own. You don’t need them for your work. The line under them says [whose code it is, and how sure that is](setup.md#if-you-change-wiblet).
 

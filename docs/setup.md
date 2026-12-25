@@ -421,6 +421,40 @@ Beside each site runs a [live side](../apps/bridge/README.md), for forms and oth
 | `has lost its database`, `isn’t the one that was paired with this Wiblet`, or `isn’t paired with this Wiblet` | One of its volumes, or `wiblet_private`, is missing, empty or from another day. For Test they are `wiblet_records-test`, `wiblet_keeper-test`, `wiblet_seed-test` and `wiblet_bridge-test`. Substitute `dev` or `production` for other stages. Check `docker compose logs prepare prepare-test` too. A refusal can stop a whole-project start. Use the scoped commands for healthy stages. Put back the ones that belong together with `wiblet_private`. **There is no other way yet.** It comes before the first form |
 | `waits for you` | This installation’s own database was put back from an earlier copy. Look under **People** at who may do what, because an earlier copy can let someone in again. Then run the command it shows |
 
+## Keys for services
+
+Later, a plugin can need a key for a service, such as one that sends mail. **Nothing in Wiblet needs one yet,** so there is no screen for it, and don’t give it a real one. This is for whoever runs the computer. [The design](architecture/07b-secrets.md) says how a key is kept, and what that doesn’t protect from.
+
+| What happened | Do |
+| --- | --- |
+| **Someone may have seen a key** | Make a new one at the service first, and give that to Wiblet. When Wiblet says that it works, end the old one at the service. Until then whoever has it can use it, whatever you do here |
+| **A stage’s folder is lost,** so each key there says **Enter it again** | Nothing can open them any more, and nothing else was lost with them. Enter each one again. If [the stage isn’t the one that was paired](#if-a-bridge-is-lost), that comes first |
+| **Someone may have seen a stage’s folder** | They can read its keys. Make new ones at each service. There is no command yet that gives the stage a new key pair |
+| **Someone may have taken over the computer or the account that Wiblet runs in** | Make new keys at every service, first the ones that you set [as a file](#a-key-as-a-file). Those they could have sent to themselves. One that was entered before opens only for the addresses that it was entered for, and one that was entered since they could have caught |
+| **Wiblet’s own database was put back from an earlier copy** | After `wiblet bridge go-on production` whatever was on its way there is let go, because something newer may be there already. **Keys** says what to enter or remove again |
+| **A stage says that it belongs to another copy of Wiblet** | Its folder came from another installation. Put back the one that belongs here. If there is none, stop the stage and preserve its files. Restore a matching backup before entering any key |
+| **You are unsure where a key will go** | Do not enter it. Ask the operator to verify the installation and stage. Wiblet has no independent fingerprint check yet. If you suspect someone has taken over the server, follow the recovery instructions above |
+
+There is **no backup command yet.** A copy of the Bridge’s database has the keys sealed, and is no use without the stage’s folder.
+
+### A key as a file
+
+Instead of typing one, you can put it on the server. Then it never goes through the admin. It wins over one that was typed, and can’t be changed on the screen. **An owner still says yes to what it may be used for,** under **More** in **Keys**, and again if it is to go to another address. One that was entered is tied to its addresses, and one in a file only to that yes. [So each has its own weakness](architecture/07b-secrets.md#what-sealing-in-the-browser-does-and-doesnt). The name says what it is for: `wiblet_<stage>_<plugin>_<secret>`, such as `wiblet_production_mail_key`. The stages are `dev`, `test` and `production`.
+
+**With Docker,** write the key into a file outside Wiblet’s folder, and add `compose.override.yaml` beside `compose.yaml`:
+
+```yaml
+services:
+  live-production: # or live for the test site, and live-dev
+    secrets: [wiblet_production_mail_key]
+secrets:
+  wiblet_production_mail_key: { file: /home/you/wiblet-keys/production-mail }
+```
+
+Then run `docker compose up -d --no-deps live-production` on a running installation. In the container user 1000 reads it. If your account has another number, make the file readable for all (`chmod 644`), in a folder that only you can open (`chmod 700`). After changing the file, run `docker compose up -d --no-deps --force-recreate live-production`.
+
+**With Node,** give each stage its own folder and start its site separately, for example `WIBLET_SECRETS=/home/you/wiblet-keys/production pnpm wiblet site production`. The variable names the folder and is never the key itself. A change of the file counts at once.
+
 ## What is kept, and who can read it
 
 `state.json` holds this installation’s ID, its database passwords and its session secret. They are made on this computer at the first start. The passwords and the secret are never printed or put in `compose.yaml`. The ID is in the database too, and Wiblet stops if the two disagree. Its first eight characters are [the installation’s name](#if-another-page-answers), which anyone on this computer can see. Knowing it opens nothing.

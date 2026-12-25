@@ -15,7 +15,7 @@
 
 > [Accepted G0 decisions](decisions/direction.md) supersede conflicting proposals below. The shared-history and independent-review scenarios describe the first test, not the only supported modes.
 
-Section 12 of the [product specification](specification.md). [G0 decision records](decisions/README.md) · [PostHog phases](plugins/posthog.md)
+Section 12 of the [product specification](specification.md). [G0 decision records](decisions/README.md) · [PostHog phases](plugins/posthog.md) · [Future plugin repositories and public SDK](decisions/009-plugin-repositories.md) (extract only after runtime and SDK acceptance)
 
 **All of G1 is authorised for local implementation, 23/12/2026. G0 evidence remains open.** The owner approved G1A, then G1B, to overlap with discovery. This supersedes the sequencing below, not the acceptance criteria.
 

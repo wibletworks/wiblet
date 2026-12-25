@@ -4,12 +4,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { assertFreshProject, assertLocalBuilder, dockerEndpoint, dockerEnvironment, rehearsalImages, validateConfiguration } from './guards.mjs';
+import { assertFreshProject, assertLocalBuilder, copyTrackedCode, dockerEndpoint, dockerEnvironment, editExampleCode, exportTrackedTree, moveExampleTree, rehearsalImages, validateConfiguration, writeNewCode } from './guards.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -49,8 +49,7 @@ const dockerArgs = (...args) => ['--host', endpoint, ...args];
 const docker = (...args) => run('docker', dockerArgs(...args));
 const ownedProjects = new Set();
 function exportTree(ref, destination) {
-  mkdirSync(destination); const tar = join(work, `${ref}.tar`);
-  execFileSync('git', ['-C', repo, 'archive', '-o', tar, ref]); run('tar', ['-xf', tar, '-C', destination]);
+  exportTrackedTree(repo, ref, join(work, `${ref}.tar`), destination);
 }
 function configuration(dir, version, project = name) {
   const base = ['compose', '--env-file', '/dev/null', '-p', project, '-f', join(dir, 'compose.yaml')];
@@ -100,7 +99,7 @@ function saveVolumes(config) {
   assert.ok(suffixes.includes('private') && suffixes.includes('database'));
   writeFileSync(join(backup, 'volumes.json'), JSON.stringify(suffixes), { mode: 0o600 });
   writeFileSync(join(backup, 'configuration.json'), JSON.stringify({ before, after, ports, tags: config.tags }), { mode: 0o600 });
-  cpSync(join(config.dir, 'projects/gallery'), join(backup, 'gallery'), { recursive: true });
+  copyTrackedCode(work, join(config.dir, 'projects/gallery'), join(backup, 'gallery'));
   return suffixes;
 }
 function restoreVolumes(config, suffixes) {
@@ -152,20 +151,21 @@ function convertGallery(config) {
   config.wiblet('build', 'projects/gallery', '/tmp/gallery-before');
   const template = join(config.dir, 'projects/gallery/template');
   const helper = join(config.dir, 'projects/quarry-steps/template');
-  for (const file of ['wiblet.ts', 'contract.ts']) cpSync(join(helper, file), join(template, file));
-  writeFileSync(join(template, 'pages.ts'), [
+  for (const file of ['wiblet.ts', 'contract.ts']) copyTrackedCode(work, join(helper, file), join(template, file), file === 'contract.ts');
+  writeNewCode(work, join(template, 'pages.ts'), [
     "import { declare, html, longText, page, text } from './wiblet.ts';",
     "export const home = page('home', '/', 'Ninefold Yard', html`<h1>${text('lead', 'Three rooms round a yard.')}</h1><p>${longText('body', 'Open Thursday to Sunday, ten until five. No booking, no shop, one kettle.')}</p>`);",
     'export const site = declare(home);', '',
   ].join('\n'));
-  const file = join(template, 'site.ts'); let source = readFileSync(file, 'utf8');
-  function replace(was, now) { assert.equal(source.split(was).length, 2, `original gallery code differs: ${was}`); source = source.replace(was, now); }
-  replace("import type { Page, Records, Rendered, Request } from './contract.ts';", "import type { Page, Records, Rendered, Request } from './contract.ts';\nimport { site } from './pages.ts';\n\nexport const { parts } = site;");
-  replace("{ path: '/exhibitions', label: 'Exhibitions' }, { path: '/', label: 'Visit' },", "{ path: '/exhibitions', label: 'Exhibitions' },");
-  replace('const { path, records } = request, m = marks(request);', 'const { path, records, page: kept } = request, m = marks(request), show = site.show(request, m.occurrences);');
-  replace("} else if (path === '/') {", '} else if (kept) {');
-  replace("    title = 'Ninefold Yard';\n    main = `<h1>Three rooms round a yard.</h1><p>Open Thursday to Sunday, ten until five. No booking, no shop, one kettle.</p>`\n      + (next ?", "    title = kept.title || 'Page';\n    main = show(kept)\n      + (kept.id === 'home' && next ?");
-  writeFileSync(file, source);
+  editExampleCode(work, join(template, 'site.ts'), source => {
+    function replace(was, now) { assert.equal(source.split(was).length, 2, `original gallery code differs: ${was}`); source = source.replace(was, now); }
+    replace("import type { Page, Records, Rendered, Request } from './contract.ts';", "import type { Page, Records, Rendered, Request } from './contract.ts';\nimport { site } from './pages.ts';\n\nexport const { parts } = site;");
+    replace("{ path: '/exhibitions', label: 'Exhibitions' }, { path: '/', label: 'Visit' },", "{ path: '/exhibitions', label: 'Exhibitions' },");
+    replace('const { path, records } = request, m = marks(request);', 'const { path, records, page: kept } = request, m = marks(request), show = site.show(request, m.occurrences);');
+    replace("} else if (path === '/') {", '} else if (kept) {');
+    replace("    title = 'Ninefold Yard';\n    main = `<h1>Three rooms round a yard.</h1><p>Open Thursday to Sunday, ten until five. No booking, no shop, one kettle.</p>`\n      + (next ?", "    title = kept.title || 'Page';\n    main = show(kept)\n      + (kept.id === 'home' && next ?");
+    return source;
+  });
   assert.match(config.wiblet('check', 'projects/gallery'), /Ninefold Yard is sound/);
   config.wiblet('build', 'projects/gallery', '/tmp/gallery-after');
   // The fixture manifest necessarily changes with source identity; compare the actual output's page set and HTML checksums.
@@ -252,8 +252,8 @@ try {
   await browser.close(); browser = undefined;
   older.compose('stop'); const suffixes = saveVolumes(older); console.log(`Backed up ${suffixes.length} stopped volumes; old release HTML and a newer draft recorded.`);
   // Keep the older source project; a platform upgrade should not silently change its site design.
-  renameSync(join(next, 'projects/gallery'), join(work, 'target-gallery'));
-  cpSync(join(backup, 'gallery'), join(next, 'projects/gallery'), { recursive: true });
+  moveExampleTree(work, join(next, 'projects/gallery'), join(work, 'target-gallery'));
+  copyTrackedCode(work, join(backup, 'gallery'), join(next, 'projects/gallery'));
   newer.up(); await newer.healthy(); browser = await launch(); await assertInstallation(newer, installation);
   const ownerAfter = await enter(browser, ada), editorAfter = await enter(browser, bo);
   await openEntry(editorAfter, id); assert.equal(await editorAfter.getByRole('textbox', { name: 'Description', exact: true }).inputValue(), draftText);

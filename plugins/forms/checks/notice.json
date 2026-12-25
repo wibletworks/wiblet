@@ -1,0 +1,16 @@
+{
+  "consumer": {
+    "plugin": "forms",
+    "uses": "email.transactional",
+    "major": 1,
+    "purpose": "submission.notice",
+    "requiredFor": "notify"
+  },
+  "input": {
+    "uses": "email.transactional",
+    "major": 1,
+    "purpose": "submission.notice",
+    "recipient": "office",
+    "template": "submission.notice.v1"
+  }
+}
