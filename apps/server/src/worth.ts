@@ -76,7 +76,7 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   const fieldOf = (id: string) => partFields(parts).find(f => f.id === id) as { of?: { value: string }[] } | undefined;
   /** Entries of the other collections that the code asks for. What it asks for there, `check` looks at itself. */
   const others = sampleEntries(parts, 'full');
-  const siteOf = (records: Records, kept: Records) => quiet(() => wholeOf(p.template, parts, records, kept, others));
+  const siteOf = (records: Records, kept: Records, those = others) => quiet(() => wholeOf(p.template, parts, records, kept, those));
   /** The first of these places, and the others in words. */
   const at = (id: string, traces: Iterable<string>): { place: Place; also: string } => { const [place = { file: main }, ...more] = placesOf(p, id, traces); return { place, also: more.length ? ` It is also read at ${listed(more.slice(0, 5).map(m => `${m.file === place.file ? 'line ' : `${m.file}:`}${m.line}`))}.` : '' }; };
 
@@ -122,7 +122,7 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   /** Two entries with something in every field. What only one of them brings is its own page. */
   const two: Records = Object.fromEntries(firstTwo.map(id => [id, full1])), one: Records = { [firstTwo[1]]: full1 };
   const put = (records: Records, kept: Records, w: Written, value: Json): [Records, Records] => w.entry === null ? [Object.fromEntries(Object.entries(records).map(([id, b]) => [id, { ...b, [w.id]: value }])), kept] : [records, { ...kept, [w.entry]: { ...kept[w.entry], [w.id]: value } }];
-  const pageOf = (records: Records, kept: Records, purpose: 'preview' | 'public' = 'public') => { const site = siteOf(records, kept), made = new Map<string, Drawn | undefined>(); return { pages: site?.pages ?? [], of: (path: string) => { if (!made.has(path)) made.set(path, site && site.pages.some(g => g.path === path) ? quiet(() => { const d: Drawn = draw(p, site, path, records, purpose); return typeof d.html === 'string' && Array.isArray(d.occurrences) ? d : undefined; }) : undefined); return made.get(path); } }; };
+  const pageOf = (records: Records, kept: Records, purpose: 'preview' | 'public' = 'public', those = others) => { const site = siteOf(records, kept, those), made = new Map<string, Drawn | undefined>(); return { pages: site?.pages ?? [], of: (path: string) => { if (!made.has(path)) made.set(path, site && site.pages.some(g => g.path === path) ? quiet(() => { const d: Drawn = draw(p, site, path, records, purpose); return typeof d.html === 'string' && Array.isArray(d.occurrences) ? d : undefined; }) : undefined); return made.get(path); } }; };
   /** What a developer calls it: a menu’s own ID, and not that of the list in it. */
   const idOf = (w: Written) => w.type === 'menu' ? w.entry!.slice(MENUS.length) : w.id;
   const code = Object.entries(p.trace.sources).filter(([s]) => !/(^|\/)wiblet\.json$/.test(s)).map(([, text]) => text).join('\n');
@@ -206,6 +206,20 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
         });
       }
     }
+  }
+  // The same two for what the code asks for of a collection made in the admin, and for the name that every entry has.
+  const asks = (parts?.collections ?? []).flatMap(c => [{ c, id: others[c.id]!.name, type: 'text', name: true, called: `The name of ${a(c.label)}` }, ...c.fields.filter(f => ['text', 'long-text', 'image'].includes(f.type)).map(f => ({ c, id: f.id, type: f.type as string, name: false, called: `${f.label} (${f.id}) of ${a(c.label)}` }))]);
+  const holding = (these: typeof asks, words: (n: number) => string) => { const all = structuredClone(others); for (const q of these) { const [body] = Object.values(all[q.c.id]!.entries); body![q.id] = q.type === 'image' ? { ...body![q.id] as object, alt: words(asks.indexOf(q)) } : words(asks.indexOf(q)); } return all; };
+  const placeOf = (q: typeof asks[number]): Place => (q.name ? undefined : written(`${q.c.id} ${q.id}`)) ?? written(q.c.id) ?? { file: main };
+  // A name is tried by itself, as it makes the address too.
+  for (const quote of ['"', "'"]) for (const { path, of } of [false, true].map(name => pageOf(p.fixtures, starts, 'public', holding(asks.filter(q => q.name === name), n => `Sample${quote} wb-${n}=${quote}<wb-${n}>`))).flatMap(site => site.pages.map(g => ({ path: g.path, of: site.of })))) {
+    const names = namesIn(of(path)?.html ?? ''); asks.forEach((q, n) => { if (!names.has(`wb-${n}`) || found.has(`${q.c.id} ${q.id}`)) return; found.add(`${q.c.id} ${q.id}`);
+      unsafe.push({ ...placeOf(q), says: `${q.type === 'image' ? `The description of ${q.called}` : q.called} goes into ${path} as it is. A <, " or ' that someone writes there can break the page.`, fix: react ? 'print it without dangerouslySetInnerHTML. React makes it safe.' : 'print the field itself, without raw(…). Then it is made safe.' }); });
+  }
+  for (const q of asks) if (q.type !== 'image') {
+    const those = holding([q], () => 'Wordsofmine'), id = Object.keys(those[q.c.id]!.entries)[0]!, now = pageOf(p.fixtures, starts, 'public', those), edits = pageOf(p.fixtures, starts, 'preview', those);
+    const reads = now.pages.filter(g => seen(now.of(g.path)?.html ?? '').includes('Wordsofmine')), marks = (path: string) => !!edits.of(path)?.occurrences.some(o => o.fieldIds?.includes(q.id)), bare = reads.find(g => g.entry === id && !marks(g.path)) ?? (reads.some(g => marks(g.path)) ? undefined : reads[0]);
+    if (bare) unmarked.push({ ...placeOf(q), says: `Nobody can press ${q.called.replace(/^The name/, 'the name')} on ${bare.path} to change it.`, fix: react ? `print the field itself, {entry.${q.name ? 'title' : `${q.type === 'text' ? 'text' : 'longText'}('${q.id}')`}}, and not its words from \`…\`, String(…) or .value.` : `print the field itself, \${${q.name ? 'title' : `….${q.type === 'text' ? 'text' : 'longText'}('${q.id}')`}}, and not what is in “values”.` });
   }
   // An address on the site that nothing is at. A page has its pictures and fonts in it until it is published.
   const lost: Problem[] = [], ours = new Set(p.targets.map(t => t.src));

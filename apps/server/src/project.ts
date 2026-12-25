@@ -27,7 +27,7 @@ export interface Project extends Drawable {
   /** `places`, asked for one. */
   written(id: string): Place | undefined;
   /** What is written in the code of a project in React and never comes on a page. The check stops at it. */
-  loose: Problem[];
+  loose: (Problem & { perhaps: boolean })[];
   /** The template and its own files as one JavaScript module. It never runs in this program. */
   code: string;
   /** Of everything an import would take. Fixtures aren't part of it. */
@@ -190,7 +190,7 @@ export async function load(at: string): Promise<Project> {
   const fixtures = readFixtures(dir, at, fixtureFile!, schema, links, targets);
   if (made instanceof Broken) throw made;
   const { code: bundled, trace } = made!, places = code?.places ?? {}, id = m.id as string, name = m.name as string;
-  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], loose: inReact(entry!) ? loose(made!, { at, entry: entry! }) : [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
+  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], loose: inReact(entry!) ? loose(made!, { at, entry: entry! }, [...schema.fields, ...schema.ready ?? []].map(f => f.id)) : [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
 }
 
 /** The ID that an import gives the site’s own collection, as drafts.fresh_id makes it. */
@@ -294,8 +294,8 @@ async function compile(dir: string, at: string, entry: string, collection: Param
   if (!is.pages || !is.render) throw new Broken([{ file: join(at, entry), says: 'The template doesn’t export both pages and render.', fix: 'export two functions with those names. See projects/gallery/README.md.' }]);
   return { code, trace, parts: is.parts };
 }
-const loose = ({ code, trace, parts }: { code: string; trace: Trace; parts: unknown }, { at, entry }: Pick<Project, 'at' | 'entry'>): Problem[] =>
-  neverAsked(code, parts).map(({ line, column, says, fix }) => ({ file: join(at, entry), ...origin({ at, trace }, `site:0:${line}:${column}`), says, fix }));
+const loose = ({ code, trace, parts }: { code: string; trace: Trace; parts: unknown }, { at, entry }: Pick<Project, 'at' | 'entry'>, own: string[]): Project['loose'] =>
+  neverAsked(code, parts, own).map(({ line, column, perhaps = false, says, fix }) => ({ perhaps, file: join(at, entry), ...origin({ at, trace }, `site:0:${line}:${column}`), says, fix }));
 /** Asks the room for something that is drawn. A project of any size may take its time: nobody waits for it but whoever typed the command. */
 async function drawn<T>(p: Drawable & { code: string }, work: string, more: object = {}, seconds = LONGEST): Promise<T> {
   const { at, entry, trace, schema, links, targets, fixtures, kept, places, sometimes, held } = p;
@@ -309,11 +309,11 @@ export const publicPages = (p: Project, seconds?: number) => drawn<{ path: strin
 /** `pagesAs` in checking.ts. */
 export const pagesAs = (p: Project, as: View, seconds?: number) => drawn<ReturnType<typeof viewing>>(p, 'view', { as }, seconds);
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
-export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).catch(error => { if (error instanceof Broken) return []; throw error; });
+export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).then(all => [...all, ...p.loose.filter(l => l.perhaps).map(({ perhaps: _, ...l }) => l)]).catch(error => { if (error instanceof Broken) return []; throw error; });
 /** `check` in checking.ts. */
 export async function check(p: Project, real = false, seconds?: number): Promise<ReturnType<typeof checking>> {
   const { problems, ...more } = await drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
-  return { problems: real ? problems : [...problems, ...p.loose.filter(l => !problems.some(q => q.says === l.says))], ...more };
+  return { problems: real ? problems : [...problems, ...p.loose.filter(l => !l.perhaps && !problems.some(q => q.says === l.says)).map(({ perhaps: _, ...l }) => l)], ...more };
 }
 /** `seen` in checking.ts, for any template that was bundled once. */
 export const seen = async (code: string, given: Parameters<typeof seeing>[1]) => (await ask<Seen[]>('seen', [code], given, LONGEST)).value;

@@ -55,7 +55,11 @@ React makes everything safe that people type between tags and in attributes, and
 
 `useEntries()` gives the site’s collection, and `entryPages('/exhibitions', Exhibition)` a page for each. `entry.date('opens')` is a field like any other. Which fields there are stays in `wiblet.json`, for [the reason in 01c](01c-fields-in-code.md#what-stays-in-the-manifest). A name that isn’t there, or that has another kind, is refused with its line when the template loads.
 
-Pages for collections that were made in the admin are a build of their own, and come here after it.
+**A collection that an owner made in the admin** is named in the code: `collection('work')`, then `useEntries(works)` and `entryPages('/work', Work, { of: works })`. `CollectionEntry` has the same methods as `Entry`, and nothing knows its fields before the code asks. While the template loads, stand-ins are drawn, and what is asked of them becomes `parts.collections`, as [pages for any collection](01d-pages-for-any-collection.md) has it. That list is also all that a release holds of an entry. So a field that is first asked for in a later drawing isn’t in it. The page goes on without, and the check stops with its line.
+
+**A stand-in can’t pass every condition.** `useEntries(works).filter(w => w.text('state').value === 'Finished')` leaves none of them, so nothing after it is asked for. No drawing can tell that either, as they are tried with the same words. The code itself still says it: an ID that is asked of anything, and that no drawing came to, is under **Worth a look** with its line. It isn’t refused, because something else in the project can have a method with that name. `{ sample: 'Finished' }` lets the stand-ins through. A choice stands for the first stand-in of the collection that it leads to, so lists that lead to each other are followed.
+
+**`{title}` on the page of an entry is the entry’s name,** in both kinds of collection, as it is in [the plain way](../editable-pages.md#7-pages-for-a-collection-made-in-the-admin).
 
 ## What someone who knows React would trip over
 

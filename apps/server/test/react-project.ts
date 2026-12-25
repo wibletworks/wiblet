@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { project } from './parts-project.ts';
 
 // The invented site of parts-project.ts, written in React.
-const NAMES = "import { design, details, entryPages, longText, menu, option, page, picture, site, template, text, title, useEntries, usePage, type Entry, type Field } from 'wiblet';\n";
+const NAMES = "import { collection, design, details, entryPages, longText, menu, option, page, picture, site, template, text, title, useEntries, usePage, type CollectionEntry, type Entry, type Field } from 'wiblet';\n";
 /** Writes it to a folder of its own. `change` is what stands in place of what, and `more` goes above the export. */
 export function reactSite(change: readonly (readonly [string, string])[] = [], more = ''): string {
   let code = SITE;
