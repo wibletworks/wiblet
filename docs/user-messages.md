@@ -94,6 +94,8 @@ One word beside the title says how the draft stands. Anything about one field is
 | **1 item goes nowhere** | A menu in the list leads to a page that is off the site, or to one that you can’t see | Open the menu to see which. Give the page an address, or take the item out |
 | **Not on any page now** | The site’s design had this menu before and has no place for it any more. What is in it is kept | Nothing, or ask a developer |
 | **There are no menus** | The site’s design has none that can be changed here, or none is shared with you | Ask a site administrator |
+| **There are no pages yet** | The site’s design makes none, and nobody has made one that you can see | Make the first one, if you may. Otherwise ask a site administrator |
+| **There is no such page** | Nothing that you can see has this address now | **See all pages** |
 | **… goes to a page that is off the site. The menu can’t be published like this** | A menu has an item whose page has no address | Give the page an address, or take the item out |
 | A sign beside an item of a menu, or **One of its items isn’t finished** | It has no words, or doesn’t lead anywhere yet. The menu isn’t saved until it does | Point at the sign, tap it or go to it with Tab to read what is missing. It comes once you have left the item |
 | **Not saved. Write a colour as #…** | That isn’t a colour | Use the colour button, or write six letters or digits, such as `#1d2526` |
@@ -147,6 +149,7 @@ The lines about a change or about the server go by themselves once that is over.
 | **Only their names could be searched** | The names are here and the rest didn’t come, so something may have been missed | Try again a little later |
 | **Can’t read what is in the …** | The names are here and the rest didn’t come | **Try again**. Each one still opens |
 | **You can’t add …** below a list | You may read this list and not add to it | Ask a site administrator |
+| **There are no … yet** | Nobody has added one that you can see | Add the first, if you may. Otherwise ask a site administrator |
 | **Nothing here yet** | Nobody has given you access to anything on this site, or it has no site yet | Ask a site administrator |
 | **Used in …** above an artist or a venue | These drafts link to it, as far as you can see. There may be others | Nothing. Choose one to open it |
 | **No name yet** in a list of choices | Someone’s artist or venue has an empty name now | Open it from the left and fill in its name |
