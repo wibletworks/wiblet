@@ -17,7 +17,7 @@ const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const jo = { id: 'u-jo', name: 'Jo Example', email: 'jo@example.test' }, TOKEN = `wiblet_agent_${'Ab3_-'.repeat(9).slice(0, 43)}`;
 const tomorrow = '2027-01-02T10:00:00Z', later = '2027-01-31T10:00:00Z';
 type Says = number | 'lost' | 'done, then lost';
-let browser: any, url = '', stop = () => {}, who: typeof jo | null, owner: boolean, agents: any[], did: any[], collections: any[], posts: { path: string; body: any }[], says: { [path: string]: Says }, held: Promise<void> | null, made: Set<string>;
+let browser: any, url = '', stop = () => {}, who: typeof jo | null, owner: boolean, agents: any[], did: any[], collections: any[], many: any[], posts: { path: string; body: any }[], says: { [path: string]: Says }, held: Promise<void> | null, made: Set<string>;
 
 before(async () => {
   const out = await build({ entryPoints: [fileURLToPath(new URL('agents-page.tsx', import.meta.url))], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
@@ -45,11 +45,11 @@ before(async () => {
     }
     switch (path) {
       case '/api/agents': return send({ owner, agents });
-      case '/api/exhibitions': return send({ entries: [{ id: 'tides', title: 'Tides' }, { id: 'banks', title: 'Banks' }] });
+      case '/api/exhibitions': return send({ entries: [{ id: 'tides', title: 'Tides' }, { id: 'banks', title: 'Banks' }, ...many] });
       case '/api/schema': return send({ mayChange: true, mark: 'm', collections });
       case '/api/collections/artists/entries': return send({ entries: [{ id: 'iris', title: 'Iris Calloway' }, { id: 'nameless', title: '' }] });
       case '/api/collections/lenders/entries': return send({ entries: [{ id: 'ulla', title: 'Ulla Private' }] });
-      case '/api/agents/activity': { const by = searchParams.get('by')!, older = did.filter(a => (!by || (by === 'agents' ? a.agent : a.agent?.id === by)) && (!searchParams.get('before') || a.id < searchParams.get('before')!)); return send({ status: 'ok', activity: older.slice(0, 100), more: older.length > 100 }); }
+      case '/api/agents/activity': if (!owner) return send({ status: 'denied' }); { const by = searchParams.get('by')!, older = did.filter(a => (!by || (by === 'agents' ? a.agent : a.agent?.id === by)) && (!searchParams.get('before') || a.id < searchParams.get('before')!)); return send({ status: 'ok', activity: older.slice(0, 100), more: older.length > 100 }); }
       default: return send({ status: 'denied' });
     }
   };
@@ -68,7 +68,7 @@ const field = (id: string, label: string, more = {}) => ({ id, label, type: 'tex
 const COLLECTIONS = [{ id: 'exhibition', label: 'Exhibition', plural: 'Exhibitions', main: true, mayAdd: true, nameField: 'title', seenBy: 'everyone', fields: [field('title', 'Title'), field('artist', 'Artist', { type: 'choice', target: 'artists' }), field('fee', 'Fee', { shared: false })] },
   { id: 'artists', label: 'Artist', plural: 'Artists', mayAdd: true, nameField: 'name', seenBy: 'everyone', fields: [field('name', 'Name')] },
   { id: 'lenders', label: 'Lender', plural: 'Lenders', mayAdd: true, nameField: 'who', seenBy: 'owners', fields: [field('who', 'Who')] }];
-beforeEach(() => { who = jo; owner = true; agents = [{ ...one }]; did = []; collections = COLLECTIONS; posts = []; says = {}; held = null; made = new Set(); });
+beforeEach(() => { who = jo; owner = true; agents = [{ ...one }]; did = []; collections = COLLECTIONS; many = []; posts = []; says = {}; held = null; made = new Set(); });
 
 async function open(size = { width: 1280, height: 900 }, more: object = {}) {
   const context = await browser.newContext({ viewport: size, ...more }), page = await context.newPage();
@@ -87,11 +87,11 @@ test('an owner lets an agent in by keyboard, and its token is shown once', async
   const { page, context, form, token, now, errors, close } = await open(undefined, { permissions: ['clipboard-read', 'clipboard-write'] }), key = (k: string) => page.keyboard.press(k);
   await page.getByRole('button', { name: 'Let an agent in', exact: true }).focus(); await key('Enter'); await form.waitFor();
   await page.keyboard.type('Label writer'); await key('Tab');
-  await form.getByText('It can read and change everything on this site, as drafts. It can’t publish.').waitFor();
+  await form.getByText('It can read and change everything on this site except what only owners see, as drafts. It can’t publish.').waitFor();
   await key('ArrowDown'); await form.getByText('Tick what it may work on.').waitFor(); // Only some of it.
   await key('Tab'); await page.keyboard.type('tid'); await form.getByLabel('Tides').waitFor(); assert.equal(await form.getByLabel('Banks').count(), 0);
   await key('Tab'); await key('Space'); assert.equal(await form.getByLabel('Tides').isChecked(), true);
-  await form.getByText('It can read and change “Tides”, as drafts. It also sees what artists are called, to link to them. It can’t publish.').waitFor();
+  await form.getByText('It can read and change “Tides” except what only owners see, as drafts. It also sees what artists are called, to link to them. It can’t publish.').waitFor();
   await key('Tab'); await key('Tab'); await key('Space'); assert.equal(await form.getByLabel('Also what only owners see').isChecked(), true, 'past adding, which one entry can’t have');
   await key('Tab'); await page.keyboard.type('8'); await key('Tab'); await key('Tab'); await key('Enter');
   await token.waitFor();
@@ -100,7 +100,7 @@ test('an owner lets an agent in by keyboard, and its token is shown once', async
   assert.equal(await token.evaluate((e: any) => e.contains(document.activeElement)), true, 'the keyboard is with it');
   await key('Escape'); assert.equal(await token.count(), 1, 'Escape would lose it for good');
   await token.getByText('It is shown once.').waitFor();
-  await token.getByText(/any program that has it can read and change “Tides”, as drafts/).waitFor();
+  await token.getByText(/any program that has it can read and change “Tides” and what only owners see, as drafts/).waitFor();
   assert.equal(await form.count(), 0, 'one at a time, so a second can’t push the first away');
   await token.getByRole('button', { name: 'Copy token' }).focus(); await key('Enter'); await token.getByText('Token copied.').waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), TOKEN);
@@ -143,14 +143,15 @@ test('everything is called what the site calls it', async () => {
 
 test('what it may do follows from where it may work, and says so in words', async () => {
   const { form, token, now, ask, fill, make, close } = await open(), sum = form.locator('.wb-sum'), adds = form.getByLabel('Also add new entries and pages'), secret = form.getByLabel('Also what only owners see');
-  await ask(); await adds.check(); assert.equal(await sum.innerText(), 'It can read and change everything on this site, as drafts, and add new entries. It can’t publish.');
+  await ask(); await adds.check(); assert.equal(await sum.innerText(), 'It can read and change everything on this site except what only owners see, as drafts, and add new entries. It can’t publish.');
   await form.getByText('Fee in exhibitions and Lenders').waitFor(); assert.equal(await secret.isChecked(), false, 'never by itself');
-  await form.getByLabel('Only read').check(); assert.deepEqual([await adds.isDisabled(), await adds.isChecked(), await sum.innerText()], [true, false, 'It can read everything on this site. It can’t publish.']);
+  await secret.check(); assert.equal(await sum.innerText(), 'It can read and change everything on this site and what only owners see, as drafts, and add new entries. It can’t publish.'); await secret.uncheck();
+  await form.getByLabel('Only read').check(); assert.deepEqual([await adds.isDisabled(), await adds.isChecked(), await sum.innerText()], [true, false, 'It can read everything on this site except what only owners see. It can’t publish.']);
   await form.getByLabel('Read and change drafts').check(); assert.equal(await adds.isChecked(), true, 'what was ticked is still there');
   await form.getByLabel('Only some of it').check(); assert.equal(await adds.isDisabled(), true); await form.getByLabel('Artists').check(); assert.equal(await adds.isChecked(), true);
   await secret.waitFor(); assert.equal(await secret.isDisabled(), true, 'nothing there is kept to them');
   await form.getByLabel('Tides').check(); assert.equal(await form.getByLabel('Iris Calloway').count(), 0, 'in a part that is ticked already');
-  assert.equal(await sum.innerText(), 'It can read and change artists and “Tides”, as drafts, and add new entries. It can’t publish.');
+  assert.equal(await sum.innerText(), 'It can read and change artists and “Tides” except what only owners see, as drafts, and add new artists. It can’t publish.');
   await form.getByLabel('Artists').uncheck(); await form.getByLabel('Untitled artist').waitFor(); await form.getByLabel('Find a single entry').fill('zzz'); await form.getByText('Nothing else is called “zzz”.').waitFor(); assert.equal(await form.getByLabel('Tides').isChecked(), true, 'what is ticked stays in sight');
   await form.getByLabel('Find a single entry').fill(''); await form.getByLabel('Artists').check(); await fill('Label writer'); await make(); await token.waitFor();
   assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['artists'], entries: ['tides'], saves: true, adds: true, private: false });
@@ -158,10 +159,41 @@ test('what it may do follows from where it may work, and says so in words', asyn
   await close();
 });
 
+test('what only owners see takes the word for it, and is never promised without it', async () => {
+  const { form, token, ask, make, close } = await open(), sum = form.locator('.wb-sum');
+  await ask(); await form.getByLabel('Name of the agent').fill('Bookkeeper'); await form.getByLabel('Only some of it').check(); await form.getByLabel('Lenders').check();
+  assert.equal(await sum.innerText(), 'Only owners see Lenders. For that, also tick “Also what only owners see”.'); await make(); await form.getByText('or leave that out.').waitFor(); assert.equal(posts.length, 0);
+  await form.getByLabel('Also what only owners see').check(); assert.equal(await sum.innerText(), 'It can read and change lenders and what only owners see, as drafts. It can’t publish.');
+  await make(); await token.waitFor(); assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['lenders'], entries: [], saves: true, adds: false, private: true }); await close();
+});
+
+test('a menu’s names are those of the pages and of the site’s own entries', async () => {
+  collections = [...COLLECTIONS, { id: 'pages', label: 'Page', plural: 'Pages', part: 'pages', templates: [], mayAdd: true, seenBy: 'everyone', fields: [field('page_title', 'Title')] }, { id: 'menus', label: 'Menu', plural: 'Menus', part: 'menus', mayAdd: false, seenBy: 'everyone', fields: [field('items', 'Items', { type: 'menu' })] }];
+  const { form, ask, close } = await open(), sum = form.locator('.wb-sum');
+  await ask(); await form.getByLabel('Only some of it').check(); await form.getByLabel('Menus').check(); assert.match(await sum.innerText(), /It also sees what exhibitions and pages are called, to link to them\./);
+  await form.getByLabel('Pages', { exact: true }).check(); assert.match(await sum.innerText(), /It also sees what exhibitions are called/); await close();
+});
+
+test('changing one’s mind loses nothing that was ticked, and of very many entries the ticked ones stay in sight', async () => {
+  many = Array.from({ length: 130 }, (_, n) => ({ id: `s-${n}`, title: `Step ${String(n).padStart(3, '0')}` }));
+  const { page, form, ask, make, close } = await open();
+  await ask(); await form.getByLabel('Only some of it').check(); await form.getByText('35 more. Find one by its name.').waitFor();
+  await form.getByLabel('Find a single entry').fill('step 129'); await form.getByLabel('Step 129').check(); await form.getByLabel('Find a single entry').fill(''); assert.equal(await form.getByLabel('Step 129').isChecked(), true);
+  says = { '/api/exhibitions': 503 }; await form.getByLabel('The whole site').check(); await form.getByLabel('Only some of it').check(); await form.getByText('Can’t read the single entries.').waitFor();
+  assert.equal(await form.getByLabel('Step 129').isChecked(), true); assert.match(await form.locator('.wb-sum').innerText(), /“Step 129”/); assert.equal(await page.getByRole('alert').filter({ hasText: 'on the site' }).count(), 0);
+  await form.getByLabel('Name of the agent').fill('Counter'); await make(); await page.getByRole('dialog', { name: 'The token for Counter' }).waitFor(); assert.deepEqual(posts[0]!.body.reach.entries, ['s-129']); await close();
+});
+
+test('an agent never looks as if it reached less than it does', async () => {
+  agents = [{ ...one, reach: { ...NONE, collections: ['artists', 'made-later'], entries: [{ id: 'tides', title: 'Tides' }] } }];
+  const { now, close } = await open(); await now.getByText('Artists, “Tides” and 1 part whose name can’t be read now').waitFor(); await now.getByText('Can only read').waitFor(); await close();
+  says = { '/api/schema': 503 }; const next = await open(); await next.now.getByText('“Tides” and 2 parts whose name can’t be read now').waitFor(); await next.close();
+});
+
 test('when what is on the site can’t be read, one can still be let in to all of it', async () => {
   says = { '/api/collections/artists/entries': 503 };
   const { form, ask, close } = await open();
-  await ask(); await form.getByLabel('Only some of it').check(); await form.getByText('Can’t read what is on the site.').waitFor();
+  await ask(); await form.getByLabel('Only some of it').check(); await form.getByText('Can’t read the single entries.').waitFor(); await form.getByLabel('Artists').waitFor();
   says = {}; await form.getByRole('button', { name: 'Try again' }).click(); await form.getByLabel('Tides').waitFor(); await close();
   says = { '/api/schema': 503 }; const next = await open(); await next.now.getByText('The whole site').waitFor(); await next.fill(); await next.make(); await next.token.waitFor(); await next.close();
 });
@@ -259,6 +291,7 @@ test('who did what reads in plain words, in order, and older ones on request', a
   says = { '/api/agents/activity': 503 }; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
   await log.getByText('Can’t read who did what. What you see may be out of date.').waitFor(); assert.equal(await rows.count(), 130);
   says = {}; await log.getByLabel('Show').selectOption('a-1'); await rows.nth(6).waitFor({ state: 'detached' }); await rows.nth(5).waitFor(); assert.equal(await rows.count(), 6, 'one agent alone');
+  owner = false; await log.getByLabel('Show').selectOption('agents'); await log.getByText('You can’t see who did what now.').waitFor(); assert.equal(await rows.count(), 0, 'nor once someone no longer owns the site');
   await close();
 });
 

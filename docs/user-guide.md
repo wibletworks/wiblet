@@ -296,7 +296,7 @@ For owners of a site. An agent is a program, such as Claude Code, that works in 
 
 1. Choose **Settings**, then **Agents**, then **Let an agent in**. Fill in **Name of the agent**.
 2. Choose **Where it may work**. **The whole site** includes what is made later. For **Only some of it**, tick whole parts, such as Pages, or find single entries by name.
-3. Choose **What it may do there**: **Only read**, or **Read and change drafts**. Adding new entries is a tick of its own. So is what only owners see, and its line says what that is.
+3. Choose **What it may do there**: **Only read**, or **Read and change drafts**. Adding new entries is a tick of its own. So is what only owners see, and its line says what that is. Parts that only owners see need it too.
 4. Choose **For how long**, 30 days at the most. Read the sentence at the foot, which says all of it in words. Then choose **Make its token**.
 5. Follow the four steps in the window: copy the token, put it in a file, run the command for Claude Code, and ask your first question. **It is shown once.** Anyone who has the token can do what you chose, so keep it to yourself. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) has more, also for other programs.
 

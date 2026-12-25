@@ -558,12 +558,13 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 - **It begins with what most people want:** the whole site, to read and to change drafts. Adding and what only owners see are never ticked by themselves.
 - **One sentence at the foot says all of it,** and changes with each choice. For some of the site, it also names what the agent will know by name because something links there.
-- **What only owners see is named,** as it is now, beside its tick. With nothing of the kind in what was chosen, the tick does nothing and isn’t sent.
-- **Single entries that are in a ticked part aren’t offered.** What is ticked stays in sight while you search. The list has its own room, so nothing under it moves.
+- **What only owners see is named,** as it is now, beside its tick. The sentence says whether it is included. A part or an entry that only owners see can’t be let in to without that tick, because the server would give nothing of it. With nothing of the kind in what was chosen, the tick does nothing and isn’t sent.
+- **Single entries that are in a ticked part aren’t offered.** What is ticked stays in sight while you search, and when the list can’t be read again. The list has its own room, so nothing under it moves.
 - **It says what the site calls its own things.** An exhibition is only the example.
 - **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. Escape doesn’t close its window. It isn’t in the settings or the command.
 - **More time** counts from now and keeps the token. **End** asks you to confirm.
 - **Who did what** is for the whole site, newest first, with a link to each entry. It opens with agents only, because that is quick on any site, and looks again every ten seconds. **Show older** gives 100 more.
+- **The list never makes an agent’s reach look smaller than it is.** A part whose name can’t be read is counted.
 - **An agent that was lent single fields,** as all were at first, is listed with those. The screen makes no more of that kind.
 
 [The messages here](../../docs/user-messages.md#agents) are in the list too.

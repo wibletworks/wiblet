@@ -81,8 +81,15 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   const one = lower(schema.label);
   const titled = (id: string) => { const e = entries.find(e => e.id === id); return e ? e.title || `Untitled ${one}` : `${a(schema.label)} you can’t open`; };
   const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label));
-  /** Where one with a reach may go. A name that this person can’t see, or that couldn’t be read, isn’t made up. */
-  const where = (r: NonNullable<Agent['reach']>) => r.whole ? 'The whole site' : few([...r.collections.map(id => kinds?.find(c => c.id === id)?.plural).filter(p => p !== undefined), ...r.entries.map(e => `“${e.title || 'Untitled'}”`)]) || 'Some parts of the site';
+  const unknown = (r: Agent['reach']) => r?.collections.filter(id => !kinds?.some(c => c.id === id)) ?? [];
+  // One was let in to a collection that was made since these were read.
+  const news = kinds ? [...new Set(seen?.agents.flatMap(a => unknown(a.reach)))].join() : '';
+  useEffect(() => { if (news) void readKinds(); }, [news, readKinds]);
+  /** Where one with a reach may go. A part whose name couldn’t be read is counted, so that it never looks like less. */
+  const where = (r: NonNullable<Agent['reach']>) => {
+    const more = unknown(r).length;
+    return r.whole ? 'The whole site' : few([...r.collections.map(id => kinds?.find(c => c.id === id)?.plural).filter(p => p !== undefined), ...r.entries.map(e => `“${e.title || 'Untitled'}”`), ...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : [])], 12) || 'Nothing you can see';
+  };
   const about = (a: Agent) => a.reach ? { where: where(a.reach), can: `Can ${doing(a.reach)}${a.reach.private ? ', also in what only owners see' : ''}` }
     : { where: a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see', can: `Can change ${a.lent.length ? 'only that' : 'single fields'}${a.choices.length ? `. May choose ${listed(a.choices)}` : ''}` };
 
@@ -99,7 +106,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   {sure && <Dialog title={`End ${sure.client}?`} detail="Its token stops working and can’t be used again. What it changed stays, as drafts." onClose={() => setSure(null)}><div className="wb-actions">
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
   {longer && <MoreTime agent={longer} access={access} onClose={() => { setLonger(null); void again(); }} onDone={until => { setLonger(null); setSaid(null); setDone(`${longer.client} now ends ${when(until)}. It keeps its token.`); void again(); }} />}
-  {asking && !token && <LetIn {...{ access, link }} kinds={kinds ?? null} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
+  {asking && !token && <LetIn {...{ access, link }} kinds={kinds} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
   {token && <TokenOnce token={token} contained={contained} onDone={() => setToken(null)} />}</>;
 }
 
@@ -147,37 +154,40 @@ type Token = Extract<Issued, { status: 'issued' }> & { client: string; may: stri
 /** Every entry there is to choose from, by its collection. */
 type All = { [collection: string]: Entry[] };
 
-function LetIn({ access, link, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; kinds: Collection[] | null; readKinds(): Promise<void>; read(): Promise<unknown>; onClose(): void; onIssued(token: Token): void }) {
+function LetIn({ access, link, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<unknown>; onClose(): void; onIssued(token: Token): void }) {
   const [client, setClient] = useState(''), [reach, setReach] = useState<Reach>({ ...FAR, whole: true, saves: true }), [hours, setHours] = useState(24);
-  const [all, setAll] = useState<All | 'reading' | 'failed'>('reading'), [find, setFind] = useState('');
+  const [all, setAll] = useState<All>(), [failed, setFailed] = useState(false), [find, setFind] = useState('');
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
-  const here = useRef(true), id = useId();
+  const here = useRef(true), turn = useRef(0), id = useId();
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const set = (more: Partial<Reach>) => setReach(r => ({ ...r, ...more }));
-  // The site’s own collection is asked for by the address it always had.
+  // The site’s own collection is asked for by the address it always had. What was read before stays until the new list has come.
   const look = async () => {
-    setAll('reading');
+    const mine = ++turn.current; setFailed(false);
     const got = await Promise.all((kinds ?? []).map(async c => [c.id, await link.entries(c.main ? undefined : c.id) ?? []] as const)).then(Object.fromEntries, () => null) as All | null;
-    if (here.current) setAll(got ?? 'failed');
+    if (here.current && mine === turn.current) { if (got) setAll(got); else setFailed(true); }
   };
-  const wanted = !reach.whole && kinds !== null, ids = kinds?.map(c => c.id).join();
+  const wanted = !reach.whole && !!kinds, ids = kinds?.map(c => c.id).join();
   useEffect(() => { if (wanted) void look(); }, [wanted, ids]);
 
   const named = (c: Collection, e: Entry) => e.title || `Untitled ${lower(c.label)}`;
-  const chosen = (kinds ?? []).filter(c => reach.collections.includes(c.id)), entries = typeof all === 'string' ? [] : (kinds ?? []).flatMap(c => reach.collections.includes(c.id) ? [] : (all[c.id] ?? []).map(e => ({ ...e, title: named(c, e), of: c })));
+  const chosen = (kinds ?? []).filter(c => reach.collections.includes(c.id)), entries = !all ? [] : (kinds ?? []).flatMap(c => reach.collections.includes(c.id) ? [] : (all[c.id] ?? []).map(e => ({ ...e, title: named(c, e), of: c })));
   const single = entries.filter(e => reach.entries.includes(e.id)), inReach = (c: Collection) => reach.whole || reach.collections.includes(c.id);
-  const mayAdd = (kinds ?? []).some(c => c.mayAdd && inReach(c)), adds = reach.saves && reach.adds && mayAdd;
+  const addable = (kinds ?? []).filter(c => c.mayAdd && inReach(c)), mayAdd = reach.whole || addable.length > 0, adds = reach.saves && reach.adds && mayAdd;
   /** What is kept to the owners, in what was chosen, by name: collections, and fields that are. */
   const kept = (kinds ?? []).filter(c => inReach(c) || single.some(e => e.of.id === c.id)).flatMap(c => isPrivate(c) ? [c.plural] : c.fields.filter(f => f.shared === false).map(f => `${f.label} in ${lower(c.plural)}`));
   const asked: Reach = { whole: reach.whole, collections: reach.whole ? [] : chosen.map(c => c.id), entries: reach.whole ? [] : single.map(e => e.id), saves: reach.saves, adds, private: reach.private && kept.length > 0 };
   const some = asked.collections.length + asked.entries.length > 0;
-  /** What it will know by name without being able to open it, because something it may work on links there. */
+  /** What was ticked and only owners see. Without the word for that, the server gives nothing of it, so it isn’t asked for. */
+  const shut = asked.private ? [] : [...chosen.filter(isPrivate).map(c => c.plural), ...single.filter(e => isPrivate(e.of)).map(e => `“${e.title}”`)];
+  /** What it will know by name without being able to open it, because something it may work on links there. A menu can go to any page, and to any entry of the site’s own collection. */
   const names = asked.whole ? [] : [...new Set((kinds ?? []).filter(c => inReach(c) || single.some(e => e.of.id === c.id)).flatMap(c => c.fields.filter(f => f.shared !== false || asked.private).flatMap(f =>
-    f.type === 'image' ? ['media'] : f.type === 'menu' ? ['pages'] : f.target && !asked.collections.includes(f.target) ? (kinds!.find(k => k.id === f.target && (!isPrivate(k) || asked.private)) ? [lower(kinds!.find(k => k.id === f.target)!.plural)] : []) : [])))];
+    f.type === 'image' ? ['media'] : kinds!.filter(k => (f.type === 'menu' ? k.part === 'pages' || k.main : k.id === f.target) && !asked.collections.includes(k.id) && (!isPrivate(k) || asked.private)).map(k => lower(k.plural)))))];
+  const owners = asked.private ? ' and what only owners see' : kept.length || reach.whole && !kinds ? ' except what only owners see' : '';
   const place = asked.whole ? 'everything on this site' : some ? `${few([...chosen.map(c => c.part === 'details' || c.part === 'design' ? `the ${lower(c.plural)}` : lower(c.plural)), ...single.map(e => `“${e.title}”`)])}` : '';
-  const may = asked.saves ? `read and change ${place}, as drafts${asked.adds ? ', and add new entries' : ''}` : `read ${place}`;
+  const may = asked.saves ? `read and change ${place}${owners}, as drafts${asked.adds ? `, and add new ${asked.whole ? 'entries' : few(addable.map(c => lower(c.plural)))}` : ''}` : `read ${place}${owners}`;
   const toggled = (list: string[], value: string) => list.includes(value) ? list.filter(v => v !== value) : [...list, value];
-  const called = (e: Entry & { of: Collection }) => `${e.title} ${e.of.label}`.toLowerCase().includes(find.trim().toLowerCase()), found = entries.filter(e => reach.entries.includes(e.id) || called(e));
+  const called = (e: Entry & { of: Collection }) => `${e.title} ${e.of.label}`.toLowerCase().includes(find.trim().toLowerCase()), found = entries.filter(e => reach.entries.includes(e.id) || called(e)), shown = found.filter((e, n) => n < 100 || reach.entries.includes(e.id));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,6 +195,8 @@ function LetIn({ access, link, kinds, readKinds, read, onClose, onIssued }: Pick
     const name = client.trim();
     if (!name) return setProblem('Give the agent a name, so you can recognise it later.');
     if (!asked.whole && !some) return setProblem('Tick at least one part or entry it may work on, or choose the whole site.');
+    if (shut.length) return setProblem(`Only owners see ${few(shut)}. Tick “Also what only owners see”, or leave that out.`);
+    if (asked.entries.length > 500) return setProblem('That is more than 500 single entries. Tick whole parts in their place.');
     setBusy(true); setProblem('');
     const said = await access.issue({ client: name, reach: asked, hours });
     if (!here.current) return; // They left. The list shows it if it was made.
@@ -204,17 +216,18 @@ function LetIn({ access, link, kinds, readKinds, read, onClose, onIssued }: Pick
         <label className="wb-pick"><input type="radio" name={`${id}-where`} checked={!reach.whole} onChange={() => set({ whole: false })} /><span>Only some of it<small>Whole parts, with what is made there later, or single entries</small></span></label></fieldset>
       {!reach.whole && <div className="wb-parts">
         <input type="search" aria-label="Find a single entry" placeholder="Find a single entry" value={find} onChange={e => setFind(e.target.value)} />
-        <div>{kinds === null || all === 'failed' ? <p role="alert">Can’t read what is on the site. <button type="button" className="wb-button" onClick={() => { if (kinds === null) void readKinds(); else void look(); }}>Try again</button></p> : <>
-          {!find.trim() && <fieldset><legend>Whole parts</legend>{kinds.map(c => <label key={c.id} className="wb-tick"><input type="checkbox" checked={reach.collections.includes(c.id)} onChange={() => set({ collections: toggled(reach.collections, c.id) })} />{c.plural}{isPrivate(c) && <small>Only owners see it</small>}</label>)}</fieldset>}
-          {all === 'reading' ? <p role="status">Reading what is on the site…</p> : <fieldset><legend>Single entries</legend>{found.slice(0, 100).map(e => <label key={e.id} className="wb-tick"><input type="checkbox" checked={reach.entries.includes(e.id)} onChange={() => set({ entries: toggled(reach.entries, e.id) })} />{e.title}<small>{e.of.label}</small></label>)}
-            {!entries.some(called) ? <p>{find.trim() ? `Nothing${single.length ? ' else' : ''} is called “${find.trim()}”.` : 'All of them are in the parts you ticked.'}</p> : found.length > 100 && <p>{found.length - 100} more. Find one by its name.</p>}</fieldset>}</>}</div></div>}</div>
+        <div>{kinds === null ? <p role="alert">Can’t read what is on the site. <button type="button" className="wb-button" onClick={() => void readKinds()}>Try again</button></p> : <>
+          {kinds && !find.trim() && <fieldset><legend>Whole parts</legend>{kinds.map(c => <label key={c.id} className="wb-tick"><input type="checkbox" checked={reach.collections.includes(c.id)} onChange={() => set({ collections: toggled(reach.collections, c.id) })} />{c.plural}{isPrivate(c) && <small>Only owners see it</small>}</label>)}</fieldset>}
+          {failed && <p role="alert">Can’t read the single entries. <button type="button" className="wb-button" onClick={() => void look()}>Try again</button></p>}
+          {!all ? !failed && <p role="status">Reading what is on the site…</p> : <fieldset><legend>Single entries</legend>{shown.map(e => <label key={e.id} className="wb-tick"><input type="checkbox" checked={reach.entries.includes(e.id)} onChange={() => set({ entries: toggled(reach.entries, e.id) })} />{e.title}<small>{e.of.label}</small></label>)}
+            {!entries.some(called) ? <p>{find.trim() ? `Nothing${single.length ? ' else' : ''} is called “${find.trim()}”.` : chosen.length ? 'All of them are in the parts you ticked.' : 'There are none yet.'}</p> : found.length > shown.length && <p>{found.length - shown.length} more. Find one by its name.</p>}</fieldset>}</>}</div></div>}</div>
       <div><fieldset><legend>What it may do there</legend>
         <label className="wb-pick"><input type="radio" name={`${id}-may`} checked={!reach.saves} onChange={() => set({ saves: false })} /><span>Only read</span></label>
         <label className="wb-pick"><input type="radio" name={`${id}-may`} checked={reach.saves} onChange={() => set({ saves: true })} /><span>Read and change drafts<small>Visitors see nothing of it until a person publishes</small></span></label>
-        <label className="wb-pick"><input type="checkbox" checked={adds} disabled={!reach.saves || !mayAdd} onChange={() => set({ adds: !reach.adds })} /><span>Also add new entries and pages<small>As drafts, and at most 100 a day</small></span></label>
-        <label className="wb-pick"><input type="checkbox" checked={asked.private} disabled={!kept.length} onChange={() => set({ private: !reach.private })} /><span>Also what only owners see<small style={{ minHeight: room(2, 2) }}>{few(kept) || 'There is nothing of the kind where it may work'}</small></span></label></fieldset>
+        <label className="wb-pick"><input type="checkbox" checked={adds} disabled={!reach.saves || !mayAdd} onChange={() => set({ adds: !reach.adds })} /><span>Also add new entries and pages<small>{!reach.saves ? 'Only with changing drafts' : !mayAdd ? 'Tick a whole part that it can add to' : 'As drafts, and at most 100 a day'}</small></span></label>
+        <label className="wb-pick"><input type="checkbox" checked={asked.private} disabled={!kept.length} onChange={() => set({ private: !reach.private })} /><span>Also what only owners see<small style={{ minHeight: room(2, 2) }}>{few(kept) || (kinds ? 'There is nothing of the kind where it may work' : kinds === null ? 'Can’t read what that is now' : '')}</small></span></label></fieldset>
       <label>For how long<Term value={hours} onChange={setHours} /></label>
-      <p className="wb-sum" role="status" style={{ minHeight: room(3, 4) }}>{asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.</> : 'Tick what it may work on.'}</p></div>
+      <p className="wb-sum" role="status" style={{ minHeight: room(4, 5) }}>{shut.length ? <>Only owners see {few(shut)}. For that, also tick “Also what only owners see”.</> : asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.</> : 'Tick what it may work on.'}</p></div>
       <Said>{problem}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
         <button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make its token', 'Making its token…']} show={busy ? 1 : 0} /></button></div>
