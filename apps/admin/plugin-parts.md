@@ -51,23 +51,24 @@ What you get without asking:
 ```tsx
 const at = routeOf(location.hash);                       // null when the address isn’t one of a plugin
 const nav = readNavigation(answer, { plugin: at.plugin, stage: at.stage }); // null when it isn’t as agreed
+const go = (href, instead) => { if (instead) location.replace(href); else location.hash = href; };
 
-<WithMenu nav={nav} at={at} name="Bookings" onGo={href => { location.hash = href; }} onAgain={ask}>
+<WithMenu who={`${person.id} ${session.grant}`} nav={nav} at={at} name="Bookings" onGo={go} onAgain={ask}>
   {(at, place) => <><PluginHead title={place?.label ?? 'Settings'} actions={place && <Offers of={place.actions} onDo={run} />} />…</>}
 </WithMenu>
 ```
 
 | Piece | For |
 | --- | --- |
-| `readNavigation` | Turns the answer into a menu, or into nothing. **It is whole or it isn’t there:** one wrong entry refuses all of it, because a menu with a page missing would say that there is none |
+| `readNavigation` | Turns the answer into a menu, or into nothing. **It is whole or it isn’t there:** one wrong entry refuses all of it, because a menu with a page missing would say that there is none. It holds every field to version 1: nothing more in it and nothing less, only this plugin’s own operations, plain text within its length, and at most 128 KiB |
 | `routeOf`, `addressOf`, `onStage` | An address, read and made. The first tab, Production and nothing open are left out, so each view has one address. An address with a stage that doesn’t exist is no address. It never becomes Production |
-| `viewOf`, `firstOf` | Where an address leads for this person, and where one begins |
-| `WithMenu` | The menu beside the screen it is given. While the server is asked (`nav` is undefined) the place of the menu stays, without names or numbers. Give it only the answer that belongs to the stage and the person of now |
+| `viewOf`, `firstOf` | Where an address leads for this person, and where one begins. A menu of another plugin or stage than the address leads nowhere |
+| `WithMenu` | The menu beside the screen it is given. While the server is asked (`nav` is undefined) the place of the menu stays, without names or numbers. A menu that isn’t the one of the address counts as none yet. **`who` is whatever changes with the person, the session or what they were granted:** what was typed and remembered goes with it. Who chooses another stage and hasn’t got the same view there comes to the nearest one, in the place of that address |
 | `PluginHead` | The row across the top, in place of `PageHead`. Where there is no menu it has the stage and the settings, and where the menu has no room it has the button that opens it |
 | `Offers` | A button for each operation the server offers for all that a page shows. One that can’t be used keeps its place and says **Not available yet** or **Not available just now**, and never what went wrong. One that this person may never use isn’t in the answer |
-| `NothingHere` | What is gone, was never there, isn’t this person’s, or didn’t come. It doesn’t say which |
+| `NothingHere` | What is gone, was never there, isn’t this person’s, or didn’t come. It doesn’t say which, and has one thing to do: go to the start on the same stage, or ask once more |
 
-- **When a right ends, or can’t be told, give `null`.** Names, numbers and links then go at once. When only the numbers couldn’t be read again, leave them out and keep the names.
+- **When a right ends, or can’t be told, give `null`.** Names, numbers, links and what was typed to find one then go at once. When only the numbers couldn’t be read again, leave them out and keep the names.
 - **A number is for what waits for someone.** Nothing stands beside what has none, and 999+ above that. A thing that is closed has a word there instead.
 - **Things come in the order of their names,** as people read numbers: 2 before 10. Other pages keep the order of the plugin.
 

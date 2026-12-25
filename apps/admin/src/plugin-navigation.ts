@@ -23,57 +23,83 @@ export interface Navigation {
 /** Where someone is. With `settings` and no page, it is the settings of all. */
 export interface Route { plugin: string; page: string | null; thing: string | null; settings: boolean; stage: Stage; tab: string | null; open: string | null }
 
-const SEGMENT = /^[a-z][a-z0-9-]{0,60}$/, KEPT = ['settings', 'site', 'plugins', 'admin', 'project'], MOST = 128;
-const plain = (x: unknown): x is { [key: string]: unknown } => !!x && typeof x === 'object' && !Array.isArray(x);
+const SEGMENT = /^[a-z][a-z0-9-]{0,60}$/, KEPT = ['settings', 'site', 'plugins', 'admin', 'project'], MOST = 128, BYTES = 128 * 1024;
+/** Any ID: of a plugin, an operation, a right or a state. `../../../docs/plugins/declarations.md` */
+const isId = (x: unknown): x is string => typeof x === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(x) && x !== 'prototype' && x !== 'constructor';
+/** The part of an address that a page or a thing has: shorter than an ID, and never a name that Wiblet keeps. */
+const isSegment = (x: unknown): x is string => isId(x) && SEGMENT.test(x) && !KEPT.includes(x);
+/** A page of the plugin itself, or one that the site’s own project adds to it, such as `site.forms.questions`. */
+const isPage = (plugin: string, x: unknown): x is string => isSegment(x) || typeof x === 'string' && x.startsWith(`site.${plugin}.`) && isSegment(x.slice(plugin.length + 6));
+/** Text that is shown as it is: nothing unseen in it, no markup and no address, as the server has it too. */
+const isText = (x: unknown, most: number): x is string => typeof x === 'string' && !!x && x === x.trim() && x.length <= most && !/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029<>]|[a-z][a-z0-9+.-]*:|\/\//iu.test(x);
+type Fields = { [key: string]: unknown };
+
 /** Stops at the first thing that isn’t as agreed. A menu is whole or it isn’t there: one with a page missing would say that there is none. */
 class Not extends Error {}
 const need = (ok: unknown): asserts ok => { if (!ok) throw new Not(); };
-const words = (x: unknown, most: number): string => { need(typeof x === 'string' && x.trim() && x.length <= most); return x; };
-const segment = (x: unknown): string => { need(typeof x === 'string' && SEGMENT.test(x) && !KEPT.includes(x)); return x; };
-const list = (x: unknown, most: number): unknown[] => { need(Array.isArray(x) && x.length <= most); return x; };
-const said = (id: string) => { const last = id.split('.').at(-1)!.replaceAll('-', ' '); return last[0]!.toUpperCase() + last.slice(1); };
-/** A name, or an ID made readable: whoever wrote no name for something gets its ID in that place, or nothing. */
-const called = (x: unknown, id: string, most: number) => x === undefined || x === id ? said(id) : words(x, most);
-const count = (x: unknown): { count?: number } => { need(x === undefined || Number.isSafeInteger(x) && (x as number) >= 0); return x === undefined ? {} : { count: x as number }; };
+/** Exactly these, and perhaps those. Anything else is from another version, or was never meant to be here. */
+const fields = (x: unknown, always: string[], perhaps: string[] = []): Fields => {
+  need(x && typeof x === 'object' && !Array.isArray(x)); const has = Object.keys(x);
+  need(always.every(k => has.includes(k)) && has.every(k => always.includes(k) || perhaps.includes(k))); return x as Fields;
+};
+const list = (x: unknown, most: number, least = 0): unknown[] => { need(Array.isArray(x) && x.length >= least && x.length <= most); return x; };
+const once = (x: string[]) => need(new Set(x).size === x.length);
+const said = (id: string) => { const text = id.replaceAll('-', ' ').trim(); return text[0]!.toUpperCase() + text.slice(1); };
+/** A name, or the ID made readable where whoever wrote it gave no name, which can be longer than a name. */
+const called = (x: unknown, id: string, most: number) => { if (x === id) return said(id); need(isText(x, most)); return x; };
+const count = (x: Fields): { count?: number } => { if (!('count' in x)) return {}; need(Number.isSafeInteger(x.count) && (x.count as number) >= 0); return { count: x.count as number }; };
 const TONES: Tone[] = ['ok', 'draft', 'busy', 'stop', 'none'];
-/** The icons a plugin may name. Any other is the general one, so that a newer server doesn’t cost someone the menu. */
+/** The icons a plugin may name that have a drawing here. Any other is the general one, so that a newer server doesn’t cost someone the menu. */
 const ICONS: { [name: string]: IconName } = { entries: 'entries', form: 'form', structure: 'structure', person: 'person', agent: 'agent', details: 'details', document: 'document', film: 'film', calendar: 'calendar', text: 'text', lines: 'lines' };
 /** Fixed words for the server’s two reasons. What went wrong there is never shown. */
-const WHY = { not_registered: 'Not available yet', not_ready: 'Not available just now' };
+const WHY: { [reason: string]: string } = { not_registered: 'Not available yet', not_ready: 'Not available just now' };
 
-function offer(x: unknown): Offer {
-  need(plain(x) && typeof x.available === 'boolean' && Number.isSafeInteger(x.version));
-  const id = words(x.id, 200);
-  return { id, right: words(x.right, 80), version: x.version as number, label: called(x.label === id.split('.').at(-1) ? undefined : x.label, id, 40), ...(x.available ? {} : { why: WHY[x.reason === 'not_registered' ? 'not_registered' : 'not_ready'] }) };
+/** One of this plugin’s own operations, and of no other’s. Gives back its ID without the plugin’s. */
+function operation(plugin: string, x: Fields): string {
+  const id = x.id, own = typeof id === 'string' && id.startsWith(`${plugin}.`) ? id.slice(plugin.length + 1) : null;
+  need(isId(own) && isId(x.right) && Number.isSafeInteger(x.version) && (x.version as number) > 0 && typeof x.available === 'boolean'); return own;
 }
-const spot = (x: unknown) => { need(plain(x)); return { page: segment(x.page), thing: x.thing === undefined || x.thing === null ? null : segment(x.thing) }; };
-const tab = (x: unknown): Tab => {
-  need(plain(x)); const id = segment(x.id); need(x.tone === undefined || TONES.includes(x.tone as Tone));
-  return { id, label: called(x.label === undefined && id === 'aside' ? 'Set aside' : x.label, id, 24), tone: (x.tone as Tone | undefined) ?? 'none', ...count(x.count) };
-};
-function place(x: unknown): Place {
-  const at = spot(x); need(plain(x) && plain(x.read));
-  return {
-    ...at, label: words(x.label, 40), read: offer(x.read).id, settings: x.settings === true, ...count(x.count), ...(x.word === undefined ? {} : { word: words(x.word, 24) }), ...(x.under === undefined ? {} : { under: spot(x.under) }),
-    tabs: list(x.tabDetails, 6).map(tab), actions: list(x.actions, 2).map(offer),
-  };
+function offer(plugin: string, x: unknown): Offer {
+  const o = fields(x, ['id', 'right', 'version', 'available', 'label'], ['reason']), own = operation(plugin, o); need(o.available ? !('reason' in o) : typeof o.reason === 'string' && Object.hasOwn(WHY, o.reason));
+  return { id: o.id as string, right: o.right as string, version: o.version as number, label: called(o.label, own, 40), ...(o.available ? {} : { why: WHY[o.reason as string]! }) };
+}
+function tab(x: unknown): Tab {
+  const t = fields(x, ['id', 'label', 'tone'], ['count']); need(isId(t.id) && TONES.includes(t.tone as Tone));
+  return { id: t.id, label: t.id === 'aside' && t.label === t.id ? 'Set aside' : called(t.label, t.id, 24), tone: t.tone as Tone, ...count(t) };
+}
+function place(plugin: string, x: unknown): Place {
+  const i = fields(x, ['page', 'label', 'read', 'actions', 'tabs', 'tabDetails'], ['thing', 'under', 'count', 'word', 'settings']), { page, label } = i, thing = 'thing' in i ? i.thing : null;
+  need(isPage(plugin, page) && (thing === null ? !('thing' in i) : isSegment(thing) && isSegment(page)) && isText(label, 40));
+  const read = fields(i.read, ['id', 'right', 'version', 'available']); operation(plugin, read); need(read.available);
+  // Only one thing has settings of its own, and what is closed has the word in place of numbers.
+  need((!('settings' in i) || i.settings === true && thing !== null) && (!('word' in i) || i.word === 'Closed' && !('count' in i)));
+  const tabs = list(i.tabDetails, 6).map(tab), ids = list(i.tabs, 6), actions = list(i.actions, 2).map(a => offer(plugin, a)); once(tabs.map(t => t.id)); once(actions.map(a => a.id));
+  need(ids.length === tabs.length && tabs.every((t, n) => t.id === ids[n]));
+  let under: Place['under']; if ('under' in i) { const u = fields(i.under, ['page', 'thing']); need(isSegment(u.page) && u.page !== page && (u.thing === null || u.thing === thing)); under = { page: u.page, thing: u.thing as string | null }; }
+  return { page, thing, label, read: read.id as string, settings: i.settings === true, ...count(i), ...('word' in i ? { word: 'Closed' } : {}), ...(under ? { under } : {}), tabs, actions };
 }
 const byName = (a: Place, b: Place) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }) || (a.thing! < b.thing! ? -1 : 1);
 
-/** The answer to `menu`, or null where there is nothing for this person or it isn’t as agreed. What was asked for has to be what it is about, so that a late answer for another stage is never shown under this one. */
+/**
+ * The answer to `menu`, or null where there is nothing for this person or it isn’t exactly as agreed. What was asked for has to be what it is about, so that a
+ * late answer for another stage or another plugin is never shown under this one.
+ */
 export function readNavigation(x: unknown, asked: { plugin: string; stage: Stage }): Navigation | null {
   try {
-    need(plain(x) && x.v === 1 && x.status === 'ok' && x.plugin === asked.plugin && plain(x.stage) && x.stage.at === asked.stage);
-    const stages = list(x.stage.of, STAGES.length); need(stages.includes(asked.stage) && stages.every(s => STAGES.includes(s as Stage)));
-    need(x.place === 'visitors' || x.place === 'content' || x.place === 'site');
-    const groups = list(x.groups, 4).map(g => { need(plain(g)); const items = list(g.items, 12 * MOST).map(place); need(items.length); return { ...(g.label === undefined ? {} : { label: words(g.label, 80) }), items: items.every(i => i.thing) ? [...items].sort(byName) : items }; });
-    const all = groups.flatMap(g => g.items); need(all.length && new Set(all.map(i => `${i.page} ${i.thing}`)).size === all.length && new Set(all.flatMap(i => i.thing ?? [])).size <= MOST);
-    const things = x.things; need(things === undefined || plain(things));
-    const many = groups.find(g => g.label && g.items.every(i => i.thing))?.label;
-    return {
-      plugin: asked.plugin, name: called(x.title, asked.plugin, 40), icon: ICONS[String(x.icon)] ?? 'extension', place: x.place, stage: asked.stage, stages: STAGES.filter(s => stages.includes(s)),
-      things: things ? { one: words(things.one, 24), many: words(things.many, 24) } : many ? { one: 'one', many } : null, groups, settings: x.settings === true,
-    };
+    const { plugin, stage: at } = asked, all = fields(x, ['v', 'status', 'stage', 'plugin', 'title', 'icon', 'place', 'groups', 'settings'], ['things']);
+    need(all.v === 1 && all.status === 'ok' && isId(plugin) && all.plugin === plugin && new TextEncoder().encode(JSON.stringify(x)).length <= BYTES);
+    const stage = fields(all.stage, ['at', 'of']), stages = list(stage.of, STAGES.length, 1) as Stage[]; once(stages); need(stage.at === at && stages.includes(at) && stages.every(s => STAGES.includes(s)));
+    need((all.place === 'visitors' || all.place === 'content' || all.place === 'site') && typeof all.icon === 'string' && typeof all.settings === 'boolean');
+    let things: Navigation['things'] = null; if ('things' in all) { const t = fields(all.things, ['one', 'many']); need(isText(t.one, 24) && isText(t.many, 24)); things = { one: t.one, many: t.many }; }
+    // Three groups are the plugin’s. A fourth, the last, is what the site’s own project adds.
+    const groups = list(all.groups, 4, 1).map((g, n, { length }) => {
+      const group = fields(g, ['items'], ['label']), items = list(group.items, 12 * MOST, 1).map(i => place(plugin, i)), own = items.every(i => isSegment(i.page));
+      need((!('label' in group) || isText(group.label, 24)) && (own ? n < 3 : n === length - 1 && 'label' in group && items.length <= 8 && !items.some(i => isSegment(i.page))));
+      return { ...('label' in group ? { label: group.label as string } : {}), items: items.every(i => i.thing) ? items.sort(byName) : items };
+    });
+    const items = groups.flatMap(g => g.items), names = items.map(i => `${i.page} ${i.thing}`), of = new Set(items.flatMap(i => i.thing ?? [])), about = new Set(items.filter(i => i.thing).map(i => i.page));
+    once(names); need(of.size <= MOST && (things || !of.size) && items.every(i => (i.thing !== null) === about.has(i.page) && (!i.under || names.includes(`${i.under.page} ${i.under.thing}`))));
+    return { plugin, name: called(all.title, plugin, 40), icon: Object.hasOwn(ICONS, all.icon) ? ICONS[all.icon]! : 'extension', place: all.place, stage: at, stages: STAGES.filter(s => stages.includes(s)), things, groups, settings: all.settings };
   } catch (e) { if (e instanceof Not) return null; throw e; }
 }
 
@@ -85,11 +111,13 @@ export const hasMenu = (nav: Navigation) => { const all = every(nav); return all
 /** Where one begins: the first page, or the thing itself where there is only one of it, which has the same in it and a name. */
 export const firstOf = (nav: Navigation): Place => { const all = every(nav); return (hasMenu(nav) ? undefined : all.find(i => i.thing)) ?? all[0]!; };
 
-/** What an address comes to for this person: where it is and the page there, or null when they have nothing at it. An address of the plugin alone is where one begins. */
+/** What an address comes to for this person: where it is and the page there, or null when they have nothing at it, a menu of another plugin or another stage among that. An address of the plugin alone is where one begins. */
 export function viewOf(nav: Navigation, at: Route): { at: Route; place: Place | null } | null {
-  if (!at.page) { if (at.settings) return nav.settings ? { at, place: null } : null; const first = firstOf(nav); return { at: { ...at, page: first.page, thing: first.thing }, place: first }; }
+  if (nav.plugin !== at.plugin || nav.stage !== at.stage) return null;
+  const has = (place: Place) => !at.tab || place.tabs.some(t => t.id === at.tab);
+  if (!at.page) { if (at.settings) return nav.settings ? { at, place: null } : null; const first = firstOf(nav); return !has(first) ? null : { at: { ...at, page: first.page, thing: first.thing }, place: first }; }
   const place = placeOf(nav, at);
-  return place && (!at.settings || place.settings) ? { at, place } : null;
+  return place && has(place) && (!at.settings || place.settings) ? { at, place } : null;
 }
 
 const ROOT = '#/plugins/';
@@ -106,8 +134,10 @@ export function routeOf(hash: string): Route | null {
   if (settings) parts.pop();
   const [plugin, page = null, thing = null] = parts, asked = new URLSearchParams(query), stage = asked.get('stage') ?? 'production', tab = asked.get('tab'), open = asked.get('open');
   // Settings are of all, or of one thing. An address that says more, or says it otherwise, isn’t one of ours.
-  if (!plugin || parts.length > 3 || !parts.every(p => SEGMENT.test(p) && !KEPT.includes(p)) || settings && !!page !== !!thing || !STAGES.includes(stage as Stage) || tab !== null && !SEGMENT.test(tab) || open !== null && !(open && open.length <= 128)) return null;
+  if (!isId(plugin) || parts.length > 3 || page !== null && !isPage(plugin, page) || thing !== null && !(isSegment(thing) && isSegment(page)) || settings && !!page !== !!thing || !STAGES.includes(stage as Stage) || tab !== null && !isId(tab) || open !== null && !(open && open.length <= 128)) return null;
   return { plugin, page, thing, settings, stage: stage as Stage, tab: settings ? null : tab, open: settings ? null : open };
 }
 /** The same place on another stage. What was open belongs to the stage it was sent on. */
 export const onStage = (at: Route, stage: Stage): string => addressOf({ ...at, stage, open: null });
+/** Where someone goes who chose another stage and hasn’t got this view there: the same page without its tab, or else where one begins on that stage. For a choice of stage only. An address that leads nowhere is left as it is. */
+export const nearest = (nav: Navigation, at: Route): string => addressOf(viewOf(nav, { ...at, tab: null }) ? { ...at, tab: null } : { plugin: at.plugin, stage: at.stage });

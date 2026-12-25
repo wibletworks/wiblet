@@ -67,10 +67,33 @@ test('another stage has nothing of this one while it is read, and the keyboard s
 test('nothing for this person, no answer and a wrong one look the same, and say what to do', async () => {
   const { page, menu, reply, title, close } = await open('#/plugins/rooms/one/nobody'), nothing = page.getByRole('heading', { name: 'There is nothing here for you' }); await nothing.waitFor(); await shot(page, 'plugin-menu-gone');
   assert.equal(await menu.locator('li').count(), 6, 'the menu is still there'); assert.equal(await menu.locator('[aria-current]').count(), 0);
+  assert.equal(await page.locator('.wb-empty').getByRole('button').count(), 0, 'one thing to do'); assert.equal(await page.locator('.wb-empty img').count(), 0, 'and no drawing, as it may be about a right');
   await page.getByRole('link', { name: 'Go to the start' }).click(); await title('All bookings');
-  for (const x of [{ v: 1, status: 'unavailable' }, null, { v: 1, status: 'ok', plugin: 'rooms' }]) { await reply(x); await nothing.waitFor(); assert.equal(await menu.count(), 0); }
+  for (const x of [{ v: 1, status: 'unavailable' }, null, { v: 1, status: 'ok', plugin: 'rooms' }]) { await reply(x); await nothing.waitFor(); assert.equal(await menu.count(), 0); assert.equal(await page.locator('.wb-empty a').count(), 0); }
   await page.getByRole('button', { name: 'Try again' }).click(); await page.getByRole('status').getByText('Asked again').waitFor(); await reply(); await title('All bookings');
   await close();
+});
+
+test('an address on another stage that leads nowhere stays on that stage', async () => {
+  const { page, reply, title, hash, close } = await open('#/plugins/rooms/one/t2?stage=dev'), nothing = page.getByRole('heading', { name: 'There is nothing here for you' }); await nothing.waitFor(); assert.equal(hash(), '#/plugins/rooms/one/t2?stage=dev', 'nobody chose that stage, so nothing is put in its place');
+  await page.getByText('This is Development.').waitFor(); await page.getByRole('link', { name: 'Go to the start' }).click(); await reply(); await title('Kiln'); assert.equal(hash(), '#/plugins/rooms?stage=dev');
+  await reply({ v: 1, status: 'unavailable' }); await nothing.waitFor(); await page.getByText('This is Development.').waitFor(); assert.equal(await page.locator('.wb-empty a').count(), 0); assert.equal(hash(), '#/plugins/rooms?stage=dev'); await close();
+});
+
+test('who chooses another stage gets the first page there when this one isn’t on it, and Back passes the one that isn’t', async () => {
+  const { page, reply, title, hash, close } = await open('#/plugins/rooms/one/t2'), stage = page.getByRole('combobox', { name: 'Stage' }); await title('Print studio');
+  await stage.selectOption('dev'); assert.equal(hash(), '#/plugins/rooms/one/t2?stage=dev'); await reply(); await title('Kiln'); assert.equal(hash(), '#/plugins/rooms?stage=dev'); assert.equal(await page.getByRole('heading', { name: 'There is nothing here for you' }).count(), 0);
+  await page.goBack(); await reply(); await title('Print studio'); assert.equal(hash(), '#/plugins/rooms/one/t2');
+  await page.evaluate(() => { location.hash = '#/plugins/rooms/all?tab=coming'; }); await title('All bookings'); await stage.selectOption('test');
+  await reply(await page.evaluate(() => { const a = (window as any).answer(); a.groups[0].items[0].tabs = ['ask']; a.groups[0].items[0].tabDetails.pop(); return a; })); await title('All bookings'); assert.equal(hash(), '#/plugins/rooms/all?stage=test', 'the page stays, without the tab that isn’t there'); await close();
+});
+
+test('nothing that was typed or read stays when the right ends, or for the next person', async () => {
+  const { page, menu, reply, close } = await open('?things=20'), find = menu.getByRole('searchbox', { name: 'Find in Each room' }), rows = menu.locator('section').nth(1).locator('li');
+  await find.fill('kiln'); assert.equal(await rows.count(), 1); await reply(); assert.equal(await find.inputValue(), 'kiln', 'the same menu, read again');
+  await reply({ v: 1, status: 'unavailable' }); await menu.waitFor({ state: 'detached' }); await reply(); assert.equal(await find.inputValue(), ''); assert.equal(await rows.count(), 20);
+  await find.fill('kiln'); await page.evaluate(() => (window as any).who('jo 2')); assert.equal(await find.inputValue(), ''); assert.equal(await rows.count(), 20);
+  await find.fill('kiln'); await menu.getByRole('combobox').selectOption('test'); await page.evaluate(() => (window as any).who('kit 1')); assert.equal(await menu.count(), 0, 'nor the stages of whoever was here before'); await close();
 });
 
 test('with many there is a field to find one, and none is left out', async () => {
