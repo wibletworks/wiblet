@@ -1,4 +1,5 @@
-import type { Body as Values, Field, Json, MenuItem, Option, PageTemplate, SiteParts } from '../../admin/src/contracts.ts';
+import type { Body as Values, DrawnCollection, DrawnField, Field, Json, MenuItem, Option, PageTemplate, SiteParts } from '../../admin/src/contracts.ts';
+import type { HeldEntries } from '../../admin/src/entry-pages.ts';
 import { DESIGN, DETAILS, MENU, MENUS, PAGE } from '../../admin/src/site.ts';
 import { isWords, plain, unfit, type Records, type Target } from './shapes.ts';
 
@@ -11,6 +12,8 @@ export interface Reader {
   /** What a field links to, once it is read. */
   kind(fieldId: string): string | undefined;
   targets: Target[];
+  /** IDs that the project itself uses, for its entries and their fields. */
+  taken?: string[];
 }
 /** Wiblet’s own fields and collections. A project with parts can’t use these IDs, and no owner’s field ever gets one. */
 export const RESERVED: string[] = [...Object.values(PAGE), ...Object.values(MENU), 'site_pages', 'site_menus', DETAILS, DESIGN];
@@ -19,9 +22,9 @@ const PLAIN = /^[a-z][a-z0-9-]{0,62}$/, ADDRESS = /^\/(?!-(\/|$))([A-Za-z0-9_-]+
 const HREF = /^((https?:\/\/[^\s/?#]|mailto:[^\s]|tel:[0-9+])[^\s<>"\\]*|\/([^\s<>"\\/][^\s<>"\\]*)?)$/i;
 
 /** `parts` of a manifest: the pages, menus and settings that people will edit. What is wrong goes to `wrong`, and is left out. */
-export function readParts(given: unknown, { wrong, only, field, kind, targets }: Reader): SiteParts | undefined {
-  if (!plain(given) || !Object.keys(given).length) { wrong('"parts" must have at least one part.', 'write "pages", "menus", "details" or "design" in it, or remove it.', 'parts'); return undefined; }
-  only(given, ['pages', 'menus', 'details', 'design'], '"parts"');
+export function readParts(given: unknown, { wrong, only, field, kind, targets, taken = [] }: Reader): SiteParts | undefined {
+  if (!plain(given) || !Object.keys(given).length) { wrong('"parts" must have at least one part.', 'write "pages", "menus", "details", "design" or "collections" in it, or remove it.', 'parts'); return undefined; }
+  only(given, ['pages', 'menus', 'details', 'design', 'collections'], '"parts"');
   const list = (value: unknown, what: string, about: string): unknown[] => { if (Array.isArray(value)) return value; wrong(`${what} must be a list.`, 'write it in square brackets.', about); return []; };
   const fields = (value: unknown, part: string) => list(value, `The fields of ${part}`, part).flatMap(f => field(f) ?? []);
   /** Those of `values` that fit, by field. */
@@ -99,7 +102,49 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets }:
     if (!of.length) wrong(`The part "${part}" has no fields.`, 'add one, or remove the part.', part);
     parts[part] = { fields: of, start: start(value.start, of, `the ${part}`, part) };
   }
+  if (given.collections !== undefined) parts.collections = readCollections(list(given.collections, 'The part "collections"', 'collections'), { wrong, only }, [...taken, ...partFields(parts).map(f => f.id)]);
   return parts;
+}
+
+const DRAWN = ['text', 'long-text', 'date', 'choice', 'image'];
+/** What the site’s code draws of collections made in the admin. `taken` are the IDs of its own fields, as each is used once on a site. */
+function readCollections(given: unknown[], { wrong, only }: Pick<Reader, 'wrong' | 'only'>, taken: string[]): DrawnCollection[] {
+  const all: DrawnCollection[] = [], ids = new Set(taken);
+  const free = (id: string, near: string[]) => { if (RESERVED.includes(id) || id in {}) wrong(`${id} is an ID of Wiblet’s own.`, 'copy the ID from Collections and fields in the admin.', id, near); else if (ids.has(id)) wrong(taken.includes(id) ? `${id} is something else on this site already.` : `${id} stands for two things.`, 'copy each ID from Collections and fields in the admin. Each is used once on a site.', id, near); ids.add(id); };
+  const odd = (x: unknown, what: string) => { const id = plain(x) ? x.id : undefined; if (typeof id !== 'string' || PLAIN.test(id)) return false; wrong(`“${id}” can’t be the ID of a ${what}.`, 'copy it from Collections and fields in the admin. It starts with a small letter and has only small letters, digits and hyphens.', id); return true; };
+  for (const c of given) {
+    if (odd(c, 'collection')) continue;
+    if (!plain(c) || typeof c.id !== 'string' || !PLAIN.test(c.id) || !isWords(c.label) || !isWords(c.plural)) { wrong('Every collection needs an "id", a "label" and a "plural".', 'copy its ID from Collections and fields in the admin.', plain(c) && typeof c.id === 'string' ? c.id : 'collections'); continue; }
+    only(c, ['id', 'label', 'plural', 'path', 'address', 'fields'], `The collection ${c.id}`);
+    free(c.id, [c.id]);
+    const fields: DrawnField[] = [], near = (f: string) => [`${c.id as string} ${f}`, f];
+    for (const f of Array.isArray(c.fields) ? c.fields : []) {
+      if (odd(f, 'field')) continue;
+      if (!plain(f) || typeof f.id !== 'string' || !PLAIN.test(f.id) || !isWords(f.label) || !DRAWN.includes(f.type as string)) { wrong(`Every field of ${c.id} needs an "id", a "label" and a "type".`, `use one of the types ${DRAWN.join(', ')}.`, plain(f) && typeof f.id === 'string' ? f.id : c.id); continue; }
+      only(f, ['id', 'label', 'type', 'target', 'sample'], `The field ${f.id}`);
+      free(f.id, near(f.id));
+      if (f.target !== undefined && (f.type !== 'choice' || typeof f.target !== 'string' || !PLAIN.test(f.target))) wrong(`The field ${f.id} can’t lead to ${String(f.target)}.`, 'only a choice leads to a collection. Name that by its ID.', f.id, near(f.id));
+      if (f.sample !== undefined && typeof f.sample !== 'string') wrong(`The sample of ${f.id} isn’t text.`, 'write words to try the pages with, or leave it out.', f.id, near(f.id));
+      fields.push(f as unknown as DrawnField);
+    }
+    if (c.path !== undefined && (typeof c.path !== 'string' || !ADDRESS.test(c.path) || c.path.length > 100)) { wrong(`The pages of ${c.id} have no address.`, 'write where they are, such as /work. Each entry’s own part comes after it.', c.id); continue; }
+    if (c.path !== undefined && all.some(x => x.path === c.path)) wrong(`${all.find(x => x.path === c.path)!.id} and ${c.id} have their pages at the same address, ${c.path as string}.`, 'give each its own.', c.id);
+    if (c.address !== undefined && !fields.some(f => f.id === c.address && f.type === 'text')) wrong(`${String(c.address)} can’t make the address of ${c.id}.`, 'use a field of one line of that collection, or leave it out to use the name.', String(c.address), near(String(c.address)));
+    all.push({ id: c.id, label: c.label, plural: c.plural, ...(typeof c.path === 'string' ? { path: c.path } : {}), ...(typeof c.address === 'string' ? { address: c.address } : {}), fields });
+  }
+  return all;
+}
+/** A choice to try the pages with leads to one of the entries they are tried with, if the code asks for that collection too. */
+export const sampleChoice = (parts: SiteParts | undefined, f: DrawnField): string => parts?.collections?.some(c => c.id === f.target) ? `sample-${f.target}-1` : `sample-${f.id}`;
+/** The name of an entry to try the pages with. No field of a site has such an ID. */
+export const SAMPLE_NAME = 'sample_name';
+/** Invented entries of these collections: two with something in everything and one with only a name, or, `only`, as many as that with nothing in them. */
+export function sampleEntries(parts: SiteParts | undefined, only?: 'empty' | 'hidden' | 'full'): HeldEntries {
+  return Object.fromEntries((parts?.collections ?? []).map(c => {
+    const values = (n: number): Values => Object.fromEntries(c.fields.map(f => [f.id, f.id === c.address && n > 1 ? `${f.sample || 'Sample words'} ${n}` : f.type === 'choice' ? sampleChoice(parts, f) : f.type === 'date' ? f.sample || `2027-03-0${n}` : f.type === 'image' ? { asset: `sample-${f.id}`, alt: 'A sample description' } : f.sample || (f.type === 'long-text' ? 'Sample words.\nOn two lines.' : 'Sample words')])), none = Object.fromEntries(c.fields.map(f => [f.id, null]));
+    const one = (n: number, body: Values, name: Json = `Sample ${c.label}${n > 1 ? ` ${n}` : ''}`): [string, Values] => [`sample-${c.id}-${n}`, { ...body, ...(only === 'hidden' ? {} : { [SAMPLE_NAME]: name }) }];
+    return [c.id, { name: SAMPLE_NAME, entries: Object.fromEntries(only === 'empty' ? [one(1, none, null)] : only === 'hidden' ? [one(1, {})] : [one(1, values(1)), one(2, values(2)), ...(only === 'full' ? [] : [one(3, none)])]) }];
+  }));
 }
 
 /** What people can edit of the site itself, for whoever wrote it: each template with its fields, and what is on every page. */
@@ -107,7 +152,8 @@ export function editable({ schema: { parts } }: { schema: { parts?: SiteParts } 
   if (!parts) return '';
   const names = (fields: { id: string; label: string }[]) => fields.map(f => `${f.label} (${f.id})`).join(', ') || 'its title alone', { fields = [], templates = [], start = [] } = parts.pages ?? {};
   const lines = [...templates.map(t => { const at = start.filter(p => p.template === t.id).map(p => p.path); return `${t.label}${at.length ? `, at ${at.join(' and ')}` : ', for new pages'}: ${names(t.fields.flatMap(id => fields.find(f => f.id === id) ?? []))}`; }),
-    ...(parts.menus?.length ? [`Menus: ${names(parts.menus)}`] : []), ...(parts.details ? [`Site details: ${names(parts.details.fields)}`] : []), ...(parts.design ? [`Design: ${names(parts.design.fields)}`] : [])];
+    ...(parts.menus?.length ? [`Menus: ${names(parts.menus)}`] : []), ...(parts.details ? [`Site details: ${names(parts.details.fields)}`] : []), ...(parts.design ? [`Design: ${names(parts.design.fields)}`] : []),
+    ...(parts.collections ?? []).map(c => `${c.plural} (${c.id})${c.path === undefined ? ', in lists' : `, at ${c.path === '/' ? '' : c.path}/…`}: ${['its name', ...c.fields.map(f => `${f.label} (${f.id})`)].join(', ')}`)];
   return `People can edit:\n${lines.map(l => `  ${l}`).join('\n')}\n`;
 }
 

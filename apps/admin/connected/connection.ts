@@ -1,4 +1,4 @@
-import type { Body, Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, Field, Option, PageTemplate, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
+import type { Body, Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, DrawnCollection, Field, Option, PageTemplate, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
 import type { Part } from '../src/site.ts';
 
 /** The admin’s same-origin server. Identity travels only in its cookie: no request names a person or a site. */
@@ -141,6 +141,8 @@ export interface Collection {
   nameField?: string;
   mayAdd: boolean;
   fields: CollectionField[];
+  /** What the site’s pages show of it, for one that an owner made. The site’s own code says it, and not the server: `drawnOn` puts it here. */
+  drawn?: DrawnCollection;
   /** The rest is only for someone who may change it. `ready` lists fields the page design can show once they exist. */
   owner?: 'project' | 'site'; revision?: number; seenBy?: 'everyone' | 'owners'; keptBy?: 'creators' | 'owners'; ready?: { id: string; label: string; type: Field['type'] }[];
   /** Its fields that an owner put away. */
@@ -174,6 +176,8 @@ const isCollection = (v: unknown): v is Collection => plain(v) && typeof v.id ==
   && typeof v.mayAdd === 'boolean' && ['string', 'undefined'].includes(typeof v.nameField) && Array.isArray(v.fields) && v.fields.every(isField) && (v.menus === undefined || (Array.isArray(v.menus) && v.menus.every(m => typeof m === 'string')))
   && (v.away === undefined || (Array.isArray(v.away) && v.away.every(isAway))) && (v.part === undefined || ['pages', 'menus', 'details', 'design'].includes(String(v.part))) && (v.part !== 'pages' || (Array.isArray(v.templates) && v.templates.every(isTemplate)));
 
+const isDrawn = (v: unknown): v is DrawnCollection => plain(v) && ['id', 'label', 'plural'].every(k => typeof v[k] === 'string') && ['string', 'undefined'].includes(typeof v.path) && ['string', 'undefined'].includes(typeof v.address) && Array.isArray(v.fields) && v.fields.every(f => plain(f) && ['id', 'label', 'type'].every(k => typeof f[k] === 'string'));
+
 /** Everything on the site that this person may read, to draw any page from. `names` are for pictures and for lists that came with the project. */
 export interface SiteContent { /** Changes when anything here does. */ mark: string; entries: { [id: string]: { collection: string; revision: number; body: Body } }; names: { [fieldId: string]: { [id: string]: string } }; /** The entries this person may change something in. A server that doesn’t say has none. */ mayChange?: string[] }
 /** A picture’s name and its bytes, as a `data:image/` address. */
@@ -186,7 +190,7 @@ const siteContent = (v: unknown): v is SiteContent => plain(v) && typeof v.mark 
 /** What an installation holds. */
 export interface Installation {
   owner: boolean;
-  site: { id: string; name: string; digest: string } | null;
+  site: { id: string; name: string; digest: string; /** What its code asks for of collections that an owner makes. */ draws?: DrawnCollection[] } | null;
   /** Only for the owner: how many entries each collection has, whoever can open them, and the plugins. */
   collections?: { id: string; label: string; plural: string; entries: number; /** It was put away. */ away?: true }[];
   plugins?: { id: string; name: string; version: string }[];
@@ -290,7 +294,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       await stillUs();
       const site = plain(said) ? said.site : undefined;
       if (plain(said) && typeof said.owner === 'boolean' && typeof said.tool === 'string' && (!said.owner || (Array.isArray(said.collections) && Array.isArray(said.plugins)))
-        && (site === null || (plain(site) && ['id', 'name', 'digest'].every(k => typeof site[k] === 'string')))) return said as unknown as Installation;
+        && (site === null || (plain(site) && ['id', 'name', 'digest'].every(k => typeof site[k] === 'string') && (site.draws === undefined || (Array.isArray(site.draws) && site.draws.every(isDrawn)))))) return said as unknown as Installation;
       throw new Error('Unexpected installation answer');
     },
     async signIns(before) {

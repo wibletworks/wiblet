@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { agreement, asAsked, choose, chooseDesign, common, compareAgain, designOf, dropped, loses, movedOn, movesTo, NOTHING, reasonOf, stillStands, takeOf, type Choosing } from '../bring.ts';
-import type { RecordSchema, RecoveryStore } from '../contracts.ts';
+import type { DrawnCollection, RecordSchema, RecoveryStore } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
 import type { Between, BringLine, BringRequest, Destination, ReleaseGateway, ReleaseHistory, StageGateway, Take } from '../release-contracts.ts';
 import { entryName, valueName } from '../release-status.ts';
@@ -13,6 +13,8 @@ export interface BringScreenProps {
   schema: RecordSchema;
   gateway: Pick<StageGateway, 'between' | 'bring'> & Pick<ReleaseGateway, 'operation'> & Pick<ReleaseHistory, 'releases'>;
   back: { label: string; href: string };
+  /** What the site’s code draws of collections made here. The address of one of those is made from what is in it. */
+  draws?: DrawnCollection[] | undefined;
   onFrozen(candidateId: string): void;
   /** Remembers a request whose answer never came, so coming back asks about it instead of making a second copy. */
   recovery?: RecoveryStore;
@@ -22,7 +24,7 @@ export interface BringScreenProps {
 const UNMADE = { text: 'The copy wasn’t made. You can try again.' };
 
 /** What one stage would get from another, line by line. Whatever both changed waits for a choice, and any line can be turned round. It makes a fixed copy and publishes nothing. */
-export function BringScreen({ from, to, schema: own, gateway, back, onFrozen, recovery, newId }: BringScreenProps) {
+export function BringScreen({ from, to, schema: own, gateway, back, draws, onFrozen, recovery, newId }: BringScreenProps) {
   /** Undefined until first read. Null: they can’t see all of both. */
   const [said, setSaid] = useState<Between | null | undefined>(undefined);
   const [choosing, setChoosing] = useState<Choosing>(NOTHING);
@@ -104,7 +106,7 @@ export function BringScreen({ from, to, schema: own, gateway, back, onFrozen, re
   });
   const track = { onFocus: (e: React.FocusEvent<HTMLElement>) => { held.current = e.target; }, onBlur: (e: React.FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target) held.current = null; } };
 
-  const settled = !!said && answered === choosing && !unread, chosen = answered ?? choosing, loss = said ? loses(said, chosen) : '';
+  const settled = !!said && answered === choosing && !unread, chosen = answered ?? choosing, loss = said ? loses(said, chosen, draws) : '';
   const reason = said && reasonOf(said, choosing, !loss || agreed === loss), able = settled && !!reason?.able && !busy && !lost;
   const words = lost ? 'Nothing else can be made until we know about the last copy.' : said === undefined ? `Comparing ${from.label} with ${to.label}…` : unread ? 'Nothing can be made until both have been read again.' : !settled ? 'Comparing again with what you chose…' : reason?.words;
   const make = async () => {
@@ -171,9 +173,9 @@ export function BringScreen({ from, to, schema: own, gateway, back, onFrozen, re
           {/* Last, because it depends on every choice above and nothing may move when it changes. */}
           <Card title={`What ${to.label} loses`} detail="Visitors get “Page not found” where a page goes, or moves away from.">
             {loseNothing && <SettingRow title="Nothing" />}
-            <Several of={said.removes} what="pages that go">{some => some.map(r => { const next = movesTo(said, chosen, r.path); return <SettingRow key={r.path} title={r.label} detail={<><code>{r.path}</code>{next && <> moves to <code>{next}</code></>}</>}>{next ? 'Stops working' : 'This page goes'}</SettingRow>; })}</Several>
+            <Several of={said.removes} what="pages that go">{some => some.map(r => { const next = movesTo(said, chosen, r.path, draws); return <SettingRow key={r.path} title={r.label} detail={<><code>{r.path}</code>{next && <> moves to <code>{next}</code></>}</>}>{next ? 'Stops working' : 'This page goes'}</SettingRow>; })}</Several>
             {dropped(said).map(f => <SettingRow key={f} title={label(f)} detail={`As in ${[...new Set(said.drops.filter(d => d.fieldId === f).map(d => d.recordTitle))].slice(0, 3).join(', ')}, where it isn’t empty. Nobody will see it there any more.`}>Stops showing</SettingRow>)}
-            {!loseNothing && <TickRow name={agreement(said, chosen, label)} title={agreement(said, chosen, label)} checked={agreed === loss} disabled={still} onTick={on => setAgreed(on ? loss : '')} />}
+            {!loseNothing && <TickRow name={agreement(said, chosen, label, draws)} title={agreement(said, chosen, label, draws)} checked={agreed === loss} disabled={still} onTick={on => setAgreed(on ? loss : '')} />}
           </Card>
         </>}
     </div></div>

@@ -25,8 +25,8 @@ export const works: { [work: string]: Work } = {
 
   // ---- Of a page design, which is a template built for publishing ----
   contract: ([site]) => ({ value: design(site).design.contract }),
-  pages: ([site], { records, parts }: Content) => ({ value: design(site).design.pages(records, parts).map(({ path, label }) => ({ path, label })) }),
-  lost: ([site], { records, parts }: Content) => ({ value: design(site).design.lost?.(records, parts) ?? [] }),
+  pages: ([site], { records, parts, entries }: Content) => ({ value: design(site).design.pages(records, parts, entries).map(({ path, label }) => ({ path, label })) }),
+  lost: ([site], { records, parts, entries }: Content) => ({ value: design(site).design.lost?.(records, parts, entries) ?? [] }),
   draw([site], content: Content) {
     const { list, pages, missing, shows, files, stopped } = drawAll(design(site), content), all = stopped ? pages : [...pages, missing];
     return { value: { list, sizes: all.map(p => p !== null), shows, own: files.map(({ path, type }) => ({ path, type })), ...(stopped ? { stopped } : {}) } satisfies DrawnAs, bytes: [...all.filter(p => p !== null), ...files.map(f => f.bytes)] };

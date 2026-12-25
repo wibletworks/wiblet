@@ -1,6 +1,6 @@
 # 01c · Fields in the page’s code
 
-Design, 25/12/2026. **Built.** The owner asked for it that day: a field should be written in the page’s code and found there, not declared a second time in `wiblet.json`. Extends [01b](01b-site-parts.md), which stays in force: what is kept, who may change it, drafts, reviews and releases are the same. Only where a project says it is new. [Let people edit a site’s own pages](../editable-pages.md) is the guide.
+Design, 25/12/2026. **Built.** The owner asked for it that day: a field should be written in the page’s code and found there, not declared a second time in `wiblet.json`. Extends [01b](01b-site-parts.md), which stays in force: what is kept, who may change it, drafts, reviews and releases are the same. Only where a project says it is new. [Let people edit a site’s own pages](../editable-pages.md) is the guide. [01d](01d-pages-for-any-collection.md) adds pages for collections made in the admin.
 
 **A developer writes a field once, where the page has it, with the words that are there now.** One line names it, says what it starts with, prints it and marks the place for [editing on the page](24a-editing-on-the-page.md).
 

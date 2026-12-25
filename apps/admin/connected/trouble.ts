@@ -3,7 +3,7 @@ import { formatDate, isDate } from '../src/dates.ts';
 import { PAGE, pageFields } from '../src/site.ts';
 import type { Collection, SiteContent } from './connection.ts';
 import { onSite, showsField, whyNoPage } from './on-site.ts';
-import type { Everything } from './site-preview.ts';
+import { madeAddress, type Everything } from './site-preview.ts';
 import { a, lower } from './words.ts';
 
 /** One thing in an entry that someone has to put right. */
@@ -13,9 +13,23 @@ type Content = Pick<SiteContent, 'entries' | 'mayChange'>;
 const bare = (v: Json | undefined) => { const { asset, alt } = Object(v) as { asset?: unknown; alt?: unknown }; return typeof asset === 'string' && !!asset && !(typeof alt === 'string' && alt.trim()); };
 const blank = (v: Json | undefined) => v === null || v === undefined || typeof v === 'string' && !v.trim();
 
-/** Whether something that goes out leads to it: an entry with a page of its own, or a part of the site. What another of an owner’s collections leads to doesn’t go out through that. */
-export const goesOut = (collections: Collection[], collection: string | undefined): boolean => { const c = collections.find(c => c.id === collection); return !!c && (!!c.main || !!c.part); };
-const isUsed = ({ entries }: Content, collections: Collection[], id: string) => Object.values(entries).some(({ collection, body }) => goesOut(collections, collection) && collections.find(c => c.id === collection)!.fields.some(f => f.target !== undefined && body[f.id] === id));
+const twice = new WeakMap<Everything, Map<string, string>>();
+/** Entries that the site’s code draws whose page has the address of another page too, each with that address. */
+function shared(all: Everything): Map<string, string> {
+  const known = twice.get(all) ?? new Map<string, string>();
+  if (twice.has(all)) return known;
+  const at = new Map<string, Everything['pages']>(), drawn = new Set(all.collections.filter(c => c.drawn).map(c => c.id));
+  for (const p of all.pages) { const there = at.get(p.path); if (there) there.push(p); else at.set(p.path, [p]); }
+  for (const [path, pages] of at) if (pages.length > 1) for (const { entry } of pages) if (entry !== undefined && drawn.has(all.entries[entry]?.collection ?? '')) known.set(entry, path);
+  twice.set(all, known);
+  return known;
+}
+
+/** Whether an entry of this collection goes out by itself: the site’s own, a part of the site, or one of those that the site’s code draws. Another of an owner’s collections goes out only as a name, where one of these leads to it. */
+export const goesOut = (collections: Collection[], collection: string | undefined): boolean => { const c = collections.find(c => c.id === collection); return !!c && (!!c.main || !!c.part || !!c.drawn); };
+/** The fields of an entry that go out with it. */
+export const outOf = (c: Collection) => c.drawn ? c.fields.filter(f => f.id === c.nameField || f.shared !== false && c.drawn!.fields.some(x => x.id === f.id)) : c.fields;
+const isUsed = ({ entries }: Content, collections: Collection[], id: string) => Object.values(entries).some(({ collection, body }) => goesOut(collections, collection) && outOf(collections.find(c => c.id === collection)!).some(f => f.target !== undefined && body[f.id] === id));
 
 /**
  * What is wrong with one entry, worked out from what this person can read. A field that they can’t see says nothing, nor does an
@@ -28,12 +42,15 @@ export function troublesOf(content: Content, collections: Collection[], id: stri
   const { body } = e, found: Trouble[] = [], sees = (f: string | undefined): f is string => f !== undefined && Object.hasOwn(body, f);
   if (c.part === 'pages' && !body[PAGE.path]) return [];
   const drawn = c.part === 'pages' ? new Set(pageFields(c.fields as never, collections.find(c => c.part === 'pages')?.templates ?? [], body[PAGE.template]).map(f => f.id)) : null;
-  const shown = (f: string) => drawn ? drawn.has(f) : !c.main || !all || showsField(all, f) !== false;
+  const shown = (f: string) => drawn ? drawn.has(f) : c.drawn ? outOf(c).some(x => x.id === f) : !c.main || !all || showsField(all, f) !== false;
   const name = c.fields.find(f => f.id === c.nameField);
   // Site details and the design go by what they are, and either can go out without its first field.
   if (name && c.part !== 'details' && c.part !== 'design' && sees(name.id) && blank(body[name.id])) found.push({ says: `${name.label} is empty.`, stops: goesOut(collections, c.id) || isUsed(content, collections, id), field: name.id,
     fix: `Give it ${a(name.label)}. ${goesOut(collections, c.id) ? 'It can’t be published without one.' : 'Nothing that uses it can be published before that.'}` });
   if (!goesOut(collections, c.id)) return found;
+  const page = all && shared(all).get(id), made = page === undefined ? null : madeAddress(c, id, body);
+  if (made) found.push({ says: `Another page has the address ${page} too.`, stops: true, field: made.field,
+    fix: `Its address is made from its ${lower(c.fields.find(f => f.id === made.field)?.label ?? 'name')}. Change that here, or give the other page another address. It can’t be published like this.` });
   for (const f of c.fields) {
     if (!sees(f.id)) continue;
     const v = body[f.id], from = f.notBefore, start = from === undefined ? undefined : body[from];

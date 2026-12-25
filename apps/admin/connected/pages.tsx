@@ -6,7 +6,7 @@ import { draftAt } from './draft-address.ts';
 import type { Changes } from './release-area.tsx';
 import { goneFrom, movedFrom, type ServedAt } from './served-at.ts';
 import { SiteStore, type SiteState } from './site-content.ts';
-import { everything, listed, look, titleOf, type Everything, type Listed, type Template } from './site-preview.ts';
+import { everything, listed, look, madeAddress, titleOf, type Everything, type Listed, type Template } from './site-preview.ts';
 import { lower } from './words.ts';
 
 export const PAGES = '#/pages', LOOK = `${PAGES}/look`;
@@ -59,9 +59,10 @@ function PageList(p: PagesProps) {
           : rows.site.length + rows.records.length + rows.off.length === 0 ? <Empty title="There are no pages yet.">{pages?.mayAdd ? 'Make the first one from a template that the site offers.' : 'The site’s template has none, and nobody has made one.'}</Empty> : <>
             {rows.site.length > 0 && <Rows label="On the site" count={rows.site.length} note={changes && stage && `compared with ${stage}`}>{rows.site.map(row)}</Rows>}
             {rows.off.length > 0 && <Rows label="Off the site" count={rows.off.length}>{rows.off.map(row)}</Rows>}
-            {main && rows.records.length > 0 && <Rows label={main.plural} count={rows.records.length}>
-              {rows.records.slice(0, FEW).map(r => <Row key={r.path} title={r.label} detail={r.path} icon="entries" href={address(r.record!)} status={<span className="wb-slot" data-stages={stage && ''} />} end={main.label} />)}
-              {rows.records.length > FEW && <Row title={`All ${rows.records.length} ${lower(main.plural)}`} icon="entries" href={address('')} />}</Rows>}
+            {collections.map(c => { const its = rows.records.filter(r => all!.entries[r.record!]?.collection === c.id); return its.length > 0 && <Rows key={c.id} label={c.plural} count={its.length}>
+              {/* One that can’t go out is never among the rest. */}
+              {its.filter((r, n) => n < FEW || r.twice).map(r => <Row key={`${r.record} ${r.path}`} title={r.label} detail={r.path} icon="entries" href={address(r.record!)} status={<span className="wb-slot" data-stages={stage && ''}>{r.twice && <Status tone="stop">Address used twice</Status>}</span>} end={c.label} />)}
+              {its.length > FEW && <Row title={`All ${its.length} ${lower(c.plural)}`} icon="entries" href={c.main ? address('') : address('', c.id)} />}</Rows>; })}
             {rows.site.some(r => r.entry === undefined) && <p className="wb-after">The words of a page in the site’s code are changed by a developer. Open one to see it as it is now.</p>}</>}
     </div>
     <Notices>{failed && content && <Notice actions={again}>Can’t read the pages. What you see may be out of date.</Notice>}
@@ -183,6 +184,8 @@ export function useSiteFields({ entry, schema, session, draft, servedAt, several
       warn(fieldId, body) {
         const path = body[PAGE.path];
         if (fieldId === PAGE.path && typeof path === 'string' && path) return (all && taken(all, path, entry)) ?? movedFrom(servedAt, path);
+        const its = collections.find(c => c.id === content?.entries[entry]?.collection), made = all && its?.drawn && madeAddress(its, entry, body);
+        if (made && made.field === fieldId) { const other = taken(all, made.path, entry); if (other) return `${other} Another ${lower(its!.fields.find(f => f.id === fieldId)?.label ?? 'name')} gives this another address. It can’t be published like this.`; if (String(body[fieldId] ?? '').trim()) return movedFrom(servedAt, made.path); }
         if (fieldId !== MENU.items || !all) return null;
         const lost = itemsOf(body[MENU.items]).filter(i => 'entry' in i && i.entry && !all.pages.some(x => x.entry === i.entry || x.path.split('/').includes(i.entry))).map(i => i.label);
         return lost.length ? `${lost.join(' and ')} ${lost.length === 1 ? 'goes to a page that is' : 'go to pages that are'} off the site. The menu can’t be published like this.` : null;

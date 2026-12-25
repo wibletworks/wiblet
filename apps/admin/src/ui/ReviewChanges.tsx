@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { PageLink, RecordSchema, RecoveryStore } from '../contracts.ts';
+import type { DrawnCollection, PageLink, RecordSchema, RecoveryStore } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
-import { carry, compose, keyOf, type ComposeInput, type Pick } from '../compose.ts';
+import { carry, compose, isName, keyOf, onlyNamed, type ComposeInput, type Pick } from '../compose.ts';
+import { movesAway } from '../moves.ts';
 import { PAGE } from '../site.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { allPartners, chosen, include, missingNames, missingParts, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
@@ -19,6 +20,8 @@ export interface ReviewChangesProps {
   where?: React.ReactNode;
   schema: RecordSchema;
   gateway: ReleaseGateway;
+  /** What the site’s code draws of collections made here. The address of one of those is made from what is in it. */
+  draws?: DrawnCollection[] | undefined;
   /** Changes to tick at the start: one field, or the contents of a copy being rebuilt. Left out, it is everything wholly the person’s own: in this entry, or in every one. */
   initial?: { recordId: string; fieldId: string; value?: Change['value'] }[] | undefined;
   /** The page design of a copy being rebuilt. */
@@ -245,8 +248,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   for (const d of comparison.differences) if (apart(d)) asking.current.add(d.recordId);
   const going = comparison.differences.filter(d => picks[keyOf(d)]), shared = going.filter(d => !d.mine), names = missingNames(given, picks), parts = redesign ? missingParts(given, picks) : [];
   /** Where a page goes that answers at this address now, if what is ticked only moves it. */
-  const movedTo = (path: string) => { const d = comparison.differences.find(d => d.fieldId === PAGE.path && d.live === path), to = d && picks[keyOf(d)]?.value; return typeof to === 'string' && to ? to : null; };
-  const nameOf = (d: Difference) => d.kind ? valueName(d, label(d.fieldId)) : label(d.fieldId);
+  const movedTo = (path: string) => { const d = comparison.differences.find(d => d.fieldId === PAGE.path && d.live === path), to = d && picks[keyOf(d)]?.value; return typeof to === 'string' && to ? to : movesAway(p.draws, path, comparison.differences.map(d => ({ recordId: d.recordId, drawn: d.drawn, fieldId: d.fieldId, was: d.live, next: picks[keyOf(d)] ? picks[keyOf(d)]!.value : d.live })), comparison.records); };
+  const nameOf = (d: Difference) => onlyNamed(d) ? valueName(d, label(d.fieldId)) : label(d.fieldId);
   /** This person may take it all the way. The server decides again at each step. */
   const alone = comparison.alone === true, count = changesOf(changes.length + Number(redesign));
   const gone = taken?.pages.length ?? 0, moving = taken?.pages.filter(l => movedTo(l.path)).length ?? 0, leaving = !moving ? 'goes' : moving === gone ? 'moves' : 'both';
@@ -282,7 +285,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
             const midway = rows.some(d => typing[keyOf(d)] && picks[keyOf(d)]), open = midway || (opened[id] ?? asking.current.has(id));
             return <Bundle key={id} name={name} entry rows={rows} picks={picks} given={given} label={d => label(d.fieldId)} disabled={still} onAll={on => setAll(rows, on)} open={open} onOpen={() => { if (!midway) setOpened(o => ({ ...o, [id]: !open })); }}
               caution={look && `${look}.`} end={look}
-              more={[changed.length > 0 && `Not as in the draft: ${few(changed.map(d => label(d.fieldId)))}.`, !!first.kind && first.live !== null && !Array.isArray(first.live) && 'Every page that shows this name changes with it.'].filter(Boolean).join(' ')}>
+              more={[changed.length > 0 && `Not as in the draft: ${few(changed.map(d => label(d.fieldId)))}.`, rows.some(d => isName(d) && d.live !== null && !Array.isArray(d.live)) && 'Every page that shows this name changes with it.'].filter(Boolean).join(' ')}>
               <Fields name={name} rows={rows} schema={schema} place={place} picks={picks} set={(d, x) => set(keyOf(d), x)} disabled={still} problems={d => problems.filter(x => x.key === keyOf(d)).map(x => x.message).join(' ')} onTyping={(d, on) => setTyping(t => ({ ...t, [keyOf(d)]: on }))} /></Bundle>;
           })}</Card>}
         {comparison.design && <Card title="Page design"><TickRow name="Use the new page design" title="Use the new page design" checked={redesign} disabled={still} onTick={on => setDesign(on ? comparison.design!.next : null)} />

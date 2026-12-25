@@ -11,7 +11,7 @@ import { addressOf, marked, sharing, Unfit, type Content, type SiteDesign } from
 import type { DrawnParts } from './site-design.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
 
-export { sharing, Unfit, type Content, type DesignParts, type Look, type Pinned, type SiteDesign } from './drawing.ts';
+export { sharing, Unfit, type Content, type DesignEntries, type DesignParts, type Look, type Pinned, type SiteDesign } from './drawing.ts';
 /** Its name, what it uses, and the code itself, which never runs here. */
 export interface Built { id: string; design: Pick<SiteDesign, 'contract'>; code: string }
 
@@ -24,9 +24,10 @@ export const buildDesign = (entry: string, folder: string): Promise<Built> => ke
 export function templateDesign(site: string, schema: RecordSchema, template: string, folder: string): Promise<Built> {
   const plain = (fields: { id: string; type: string }[]) => fields.map(({ id, type }) => ({ id, type })), ready = schema.ready ?? [], { parts } = schema;
   const drawn: DrawnParts | undefined = parts && { templates: (parts.pages?.templates ?? []).map(({ id, fields }) => ({ id, fields })), pages: plain(parts.pages?.fields ?? []), menus: (parts.menus ?? []).map(m => m.id), details: plain(parts.details?.fields ?? []), design: plain(parts.design?.fields ?? []) };
-  const made = `${drawn ? 'siteDesign' : 'designOf'}(${JSON.stringify(site)}, ${JSON.stringify({ titleField: schema.titleField, fields: plain([...schema.fields, ...ready]) })}, ${drawn ? `${JSON.stringify(drawn)}, ` : ''}template)`;
+  const has = parts?.collections?.length ? parts.collections.map(({ id, path, address, fields }) => ({ id, ...(path === undefined ? {} : { path }), ...(address === undefined ? {} : { address }), fields: fields.map(({ id, label, type }) => ({ id, label, type })) })) : undefined;
+  const inner = `${drawn ? 'siteDesign' : 'designOf'}(${JSON.stringify(site)}, ${JSON.stringify({ titleField: schema.titleField, fields: plain([...schema.fields, ...ready]) })}, ${drawn ? `${JSON.stringify(drawn)}, ` : ''}${has ? 'drawn' : 'template'})`, made = has ? `entryDesign(drawn => ${inner}, ${JSON.stringify(has)}, template)` : inner;
   return keep({
-    stdin: { contents: `${drawn ? "import { siteDesign } from './apps/server/src/releases/site-design.ts';\n" : ''}import { ${[...(drawn ? [] : ['designOf']), ...(ready.length ? ['readyFor'] : [])].join(', ')} } from './apps/server/src/releases/template.ts';\nimport * as template from 'site:template';\nexport default ${ready.length ? `readyFor(${made}, ${JSON.stringify(ready.map(r => r.id))})` : made};`, resolveDir: root, sourcefile: 'imported.ts' },
+    stdin: { contents: `${has ? "import { entryDesign } from './apps/server/src/releases/entry-design.ts';\n" : ''}${drawn ? "import { siteDesign } from './apps/server/src/releases/site-design.ts';\n" : ''}import { ${[...(drawn ? [] : ['designOf']), ...(ready.length ? ['readyFor'] : [])].join(', ')} } from './apps/server/src/releases/template.ts';\nimport * as template from 'site:template';\nexport default ${ready.length ? `readyFor(${made}, ${JSON.stringify(ready.map(r => r.id))})` : made};`, resolveDir: root, sourcefile: 'imported.ts' },
     plugins: [{ name: 'template', setup(b) {
       b.onResolve({ filter: /^site:template$/ }, () => ({ path: 'template.js', namespace: 'site' }));
       b.onLoad({ filter: /.*/, namespace: 'site' }, () => ({ contents: template, loader: 'js' }));
@@ -63,9 +64,10 @@ export async function loadDesign(id: string, folder: string): Promise<Built> {
 
 /** Text and long text hold the same thing. A project can change its mind about which one a field is. */
 const holds = (type: string) => type === 'long-text' ? 'text' : type;
-/** Why this design can’t draw this site’s records. It names both sides, so a developer can find them. `retired` are fields the site’s project no longer has, which its records still hold. `parts` are the fields of the site’s own pages and settings, those that are gone too. */
-export function mismatches({ contract }: Built['design'], schema: RecordSchema, retired: Field[] = [], parts: Field[] = []): string[] {
-  const all: [string, { type: string; ready?: true }, Field[]][] = [...Object.entries(contract.fields).map(([id, f]): [string, typeof f, Field[]] => [id, f, [...schema.fields, ...retired]]), ...Object.entries(contract.parts?.fields ?? {}).map(([id, f]): [string, typeof f, Field[]] => [id, f, parts])];
+/** Why this design can’t draw this site’s records. It names both sides, so a developer can find them. `retired` are fields the site’s project no longer has, which its records still hold. `parts` are the fields of the site’s own pages and settings, those that are gone too, and `entries` the fields of each collection made in the admin. */
+export function mismatches({ contract }: Built['design'], schema: RecordSchema, retired: Field[] = [], parts: Field[] = [], entries: { [collectionId: string]: Field[] } = {}): string[] {
+  const all: [string, { type: string; ready?: true }, Field[]][] = [...Object.entries(contract.fields).map(([id, f]): [string, typeof f, Field[]] => [id, f, [...schema.fields, ...retired]]), ...Object.entries(contract.parts?.fields ?? {}).map(([id, f]): [string, typeof f, Field[]] => [id, f, parts]),
+    ...Object.entries(contract.entries ?? {}).flatMap(([kind, { fields }]) => Object.entries(fields).map(([id, f]): [string, typeof f & { ready: true }, Field[]] => [id, { ...f, ready: true }, Object.hasOwn(entries, kind) ? entries[kind]! : []]))];
   return all.flatMap(([id, wants, among]) => {
     const has = among.find(f => f.id === id);
     return !has ? wants.ready ? [] : [`The page design “${contract.id}” needs a field “${id}”, which this site no longer has.`]
@@ -96,9 +98,9 @@ function listOf<T>({ value }: { value: T[] }, names: string[]): T[] {
   return value;
 }
 /** The addresses of its pages for this content. */
-export const pagesOf = async (built: Built, content: Pick<Content, 'records' | 'parts'>): Promise<PageLink[]> => listOf(await inRoom<PageLink[]>('pages', [built], { records: content.records, parts: content.parts }), ['path', 'label']);
+export const pagesOf = async (built: Built, content: Pick<Content, 'records' | 'parts' | 'entries'>): Promise<PageLink[]> => listOf(await inRoom<PageLink[]>('pages', [built], { records: content.records, parts: content.parts, entries: content.entries }), ['path', 'label']);
 /** What menus link to that has no page in this content. */
-export const lostIn = async (built: Built, content: Pick<Content, 'records' | 'parts'>) => built.design.contract.parts?.menus.length ? listOf(await inRoom<{ menu: string; label: string; entry: string }[]>('lost', [built], { records: content.records, parts: content.parts }), ['menu', 'label', 'entry']) : [];
+export const lostIn = async (built: Built, content: Pick<Content, 'records' | 'parts' | 'entries'>) => built.design.contract.parts?.menus.length ? listOf(await inRoom<{ menu: string; label: string; entry: string }[]>('lost', [built], { records: content.records, parts: content.parts, entries: content.entries }), ['menu', 'label', 'entry']) : [];
 /** `vanishing` in drawing.ts. `had` says where a value shows now at all. */
 export async function vanishing(before: Built, after: Built, content: Content, fieldIds: string[], had: (recordId: string, fieldId: string) => boolean = () => true) {
   const ids = Object.keys({ ...content.records, ...content.parts });
@@ -107,14 +109,14 @@ export async function vanishing(before: Built, after: Built, content: Content, f
 
 /** Draws every page. The same content and design always give the same digest. `bytes` finds a picture by its hash. */
 export async function assemble(built: Built, content: Content, bytes: (hash: string) => Promise<Buffer>): Promise<Bundle> {
-  const text = canonical(content), { parts } = content, { value: { list, sizes, shows, own, stopped }, bytes: given } = await inRoom<DrawnAs>('draw', [built], JSON.parse(text));
+  const text = canonical(content), { parts, entries } = content, { value: { list, sizes, shows, own, stopped }, bytes: given } = await inRoom<DrawnAs>('draw', [built], JSON.parse(text));
   const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>(), next = given.values();
   const keep = (data: Buffer) => { const hash = sha256(data); files.set(hash, data); return hash; };
   if (!strings(list, ['path', 'label'])) throw new Unfit('The page design gave no list of its pages. Its developer has to correct that.');
   if (!Array.isArray(sizes) || !strings(shows, ['path']) || !strings(own, ['path', 'type']) || given.length !== sizes.filter(Boolean).length + own.length) throw new Unfit('The page design gave something other than its pages. Its developer has to correct that.');
   const twice = list.find(({ path }, i) => list.findIndex(p => p.path === path) !== i);
   // With pages that people make, it needn’t be the design’s doing, and either of the two can move.
-  if (twice && parts) throw new Unfit(sharing(list, twice.path));
+  if (twice && (parts || entries)) throw new Unfit(sharing(list, twice.path));
   // Its own fonts and pictures come first, each once. A name that isn’t that of its bytes is no file of these pages.
   const pages = sizes.map(there => there ? next.next().value as Buffer : null);
   for (const { path, type } of own) {
@@ -131,6 +133,8 @@ export async function assemble(built: Built, content: Content, bytes: (hash: str
     if (lost) throw new Unfit(`The page design wrote a ${lost} into ${path} that visitors wouldn’t see. Its developer has to correct that.`);
     return keep(html);
   };
+  // Entries that the site’s code asks for are no part of this: the code says itself which of their fields it shows. A few of each stand in for all, because a menu or a setting can show on their pages, and hundreds would be drawn again for every field.
+  const few: Content['entries'] = content.entries && Object.fromEntries(Object.entries(content.entries).map(([c, h]) => [c, { ...h, entries: Object.fromEntries(Object.entries(h.entries).slice(0, 3)) }]));
   const drawn = pages.slice(0, list.length).map((html, i) => ({ path: list[i]!.path, label: list[i]!.label, file: page(list[i]!.path, html) }));
   if (stopped) throw new Unfit(stopped);
   if (twice) throw new Unfit('The page design uses one address twice.');
