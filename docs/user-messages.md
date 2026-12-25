@@ -276,10 +276,21 @@ The lines about a change or about the server go by themselves once that is over.
 | **This SVG repeats its parts so often that a browser could stop on it** | A few lines can ask for millions of copies. A map or a scan can also have too many parts by itself | Make it simpler, or save it as a PNG |
 | **This SVG doesn’t say how large it is**, **is compressed** (its name often ends in .svgz), **is damaged or cut off**, or **is larger than 4 MB** | It can’t be read whole, or a page couldn’t give it a shape | Open it in a drawing program and export it again as an ordinary SVG |
 | **It has text in it, which each visitor sees in a font of their own computer** | It was added. A drawing can’t use the site’s fonts | Nothing, if its look doesn’t matter. Otherwise turn the text into outlines and add it again |
-| **This browser can’t open it as a picture** | It isn’t a picture, it is damaged, or this browser doesn’t know its kind. Video, sound and documents can’t be added yet | Save a picture as a PNG or JPEG, or use another browser |
+| **This browser can’t open it as a picture** | It isn’t a picture, it is damaged, or this browser doesn’t know its kind. Video and sound can’t be added yet | Save a picture as a PNG or JPEG, or use another browser |
 | **This browser couldn’t make it small enough**, **couldn’t draw it** or **couldn’t get it ready** | The browser failed at making the smaller copy | Close other tabs and add it again, or make it smaller in another program |
 | **This isn’t a PNG, JPEG, WebP or SVG picture**, **This file is damaged or cut off**, **… more than 50 million pixels** or **… 1 MB at most** | The server checked the file itself and refused it. After the browser has made its copy this is rare | Add it again, or use another file |
-| **Give the picture a name of 200 characters or fewer, on one line** | The file’s name can’t be the picture’s name | Give the file a short, plain name and add it again |
+| **This isn’t a document that can be added** | It looked inside, whatever the file is called | Save it as a PDF in the program that made it |
+| **This is an older Word, Excel or PowerPoint file, or it has a password** | Wiblet can’t look inside such a file | Save it again as .docx, .xlsx or .pptx without a password, or as a PDF |
+| **This document has macros in it** | Macros are programs, and could run on a visitor’s computer | Save it without them, or as a PDF |
+| **This document has a password** | Visitors couldn’t open it. Wiblet sees this in LibreOffice’s files, and can’t in a PDF | Save it again without one |
+| **This file is empty** | There is nothing in it | Choose another, or save it again |
+| **This file was changed or moved after you chose it** | It was saved again, renamed or deleted before it could be sent | Choose it again. If it says so, look under **Documents** first |
+| **This document can’t be opened now**, on a page of its own | Its file is missing or damaged | Tell whoever runs Wiblet: [Documents](setup.md#documents) |
+| **This document is damaged or cut off** | It isn’t whole | Open it in the program that made it and save it again |
+| **A document can take up … at most** | It is too large. Whoever runs Wiblet sets this | Save the PDF smaller, for example for the web |
+| **All documents together can take up …** | There is no room left for this one | Remove documents that nothing uses, or ask whoever runs Wiblet for [more room](setup.md#documents) |
+| **The computer that Wiblet runs on is nearly full**, or **The folder for documents can’t be used now** | Nothing can be added. Everything else works | Tell whoever runs Wiblet: [Documents](setup.md#documents) |
+| **Give the picture a name of 200 characters or fewer, on one line** | The file’s name can’t be its name here. A document says the same | Give the file a short, plain name and add it again |
 | **You can’t add to Media now** | You may no longer create here | Ask a site administrator |
 | **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |
 | **Used in 1 place**, without a name | What uses it has no title yet, or you may not see it | Choose the picture. **Used in** opens the place |
@@ -287,8 +298,9 @@ The lines about a change or about the server go by themselves once that is over.
 | **Your words aren’t saved**, under a picture | You wrote something about it that wasn’t saved before you looked at another | Choose the picture. It is saved then, or says why not. They are lost if you reload or close the tab, or your session ends |
 | **It has no suggested description**, on the sign over a picture | Each place that uses it starts without one, and can’t go out until someone writes it there | Choose the picture and fill in **Suggested description** |
 | **Can’t show it now** | That picture didn’t arrive | Open it, or come back to the screen |
-| **Can’t read the media**, or **the pictures** while you choose one | The server didn’t answer | **Try again** |
-| **You can’t see a picture at this address** | It isn’t there, or isn’t yours to use. The server doesn’t say which | Choose another from those you see |
+| **New name not saved**, beside a document | The same, about its name | Choose the document |
+| **Can’t read the media**, **the documents**, or **the pictures** while you choose one | The server didn’t answer | **Try again** |
+| **You can’t see a picture**, or **a document, at this address** | It isn’t there, or isn’t yours to use. The server doesn’t say which | Choose another from those you see |
 | **… has two values, choose one** | A colleague corrected the same words while you were writing. Nothing you typed here is saved until you choose | Choose **Use yours**, or **Keep what a colleague wrote** |
 | **Your words may not be saved** | The server gave no clear answer | **Try again**. It can’t do any harm |
 | **Give this a name**, **Use … characters or fewer** or **Use one line** | That line can’t be kept as it is | Change it. It is saved when you leave the field |
@@ -298,6 +310,11 @@ The lines about a change or about the server go by themselves once that is over.
 | **Not replaced. You can’t change this field, or can’t use the new picture in it** | Your access doesn’t include it | Ask a site administrator |
 | **… may or may not have been replaced** | The server gave no clear answer about that place | **Try again**. It can’t do it twice |
 | **That is the same picture** | You chose the picture you want to replace | Close it, and choose another |
+| **It can go once no draft uses it** | A document that a draft has can’t be removed. **Used in** says where, as far as you can see | Take it out of each, then remove it. Ask an owner about what you can’t see |
+| **Something that you can’t see uses it** | A draft you may not open has the document | Ask an owner |
+| **Not removed. A draft uses it now** | Someone put it in a draft while you were being asked | Look at that draft first |
+| **Not removed. Only an owner or whoever added it can do that** | Your access changed meanwhile | Ask an owner |
+| **The server didn’t give a clear answer. Trying again is safe** | Nobody knows whether the document was removed | **Try again** |
 | **Nothing you can see uses it now** | It was replaced or taken out meanwhile, or never used | Nothing |
 
 ## Collections and fields

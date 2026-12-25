@@ -95,7 +95,7 @@ test('files go one after another, and one with no answer is asked about again wi
   uploads.again(keys[3]!); uploads.again(keys[3]!); await wait(); assert.deepEqual(states(), [['Two', 'unclear']], 'being refused a repeat says nothing about the first');
   uploads.again(keys[3]!); await wait(); assert.deepEqual([states(), uploads.get()[0]!.id], [[['Two', 'added']], 'two']);
   assert.deepEqual(sent, [['Low tide', keys[0]], ['Two', keys[3]], ['Two', keys[3]], ['Two', keys[3]]]);
-  assert.deepEqual(['IMG_20.jpeg', 'Tides', '.png', ' a\nb .webp', `${'x'.repeat(300)}.png`].map(nameOf), ['IMG_20', 'Tides', 'Picture', 'a b', 'x'.repeat(200)]);
+  assert.deepEqual(['IMG_20.jpeg', 'Tides', '.png', ' a\nb .webp', `${'x'.repeat(300)}.png`].map(n => nameOf(n)), ['IMG_20', 'Tides', 'Picture', 'a b', 'x'.repeat(200)]);
 });
 
 // ---- Finding and replacing ----

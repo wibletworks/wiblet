@@ -139,13 +139,13 @@ Beside **Template**, choose **Change**. Pick one to see the page both ways, with
 
 ## Media
 
-Choose **Media** to see every picture you can use on this site. It takes pictures and drawings: video, sound and documents can’t be added yet. You can add some if you may create exhibitions, or own the site.
+Choose **Media** to see every picture you can use on this site, and under **Documents** every [document](#documents). You can add some if you may create exhibitions, or own the site. Video and sound can’t be added yet.
 
 ### Add some
 
-1. Choose **Add media**, then **Choose files** and pick one or more. Or drop them on the box, or anywhere on the pictures.
+1. Choose **Add media**, then **Choose files** and pick one or more. Or drop them on the box, or anywhere on the list. Pictures and documents can go in together.
 2. Wait until it says how many were added. You can close the box and look at other screens meanwhile. Keep the tab open until then.
-3. Choose **Describe it** beside each. Fill in **Name**, **Credit** and **Suggested description**. Each is saved when you leave its field, and **Saved** shows at the top. Everyone who uses the site’s pictures has it now.
+3. Choose **Describe it** beside each picture. Fill in **Name**, **Credit** and **Suggested description**. Each is saved when you leave its field, and **Saved** shows at the top. Everyone who uses the site’s pictures has it now. A document has **Look at it**.
 
 You don’t have to make photographs smaller first. Wiblet turns each one the right way up and makes it at most 2400 pixels long and 1 MB. It leaves out the camera’s own details, such as where it was taken. It keeps only this smaller copy, so keep your original.
 
@@ -177,6 +177,21 @@ A picture never changes once it is here. A better version is another picture, wh
 4. Read the answer under each. **Replaced in the draft.** means it is saved as your own change. The description written there stays, so check that it fits. The framing goes, because it was for the old picture.
 
 Visitors see the new one once [a release includes it](#send-a-change-for-approval).
+
+### Documents
+
+Price lists, forms and programmes. Wiblet takes PDF, Word, Excel and PowerPoint files, and those of LibreOffice, up to 20 MB each. Whoever runs Wiblet can allow more or less. **A document can’t go on a page yet.** The field for that is being made. It will be a field of its own: long text holds no links to files.
+
+- **It stays exactly as it is,** with everything written in it, such as the author’s name and hidden notes. Look through it first. A PDF is best for visitors, because every phone and computer opens it.
+- **Wiblet looks inside,** so a program that is called a PDF isn’t taken. It can’t tell whether a real document is safe, or whether someone who can’t see it can use it. Older Word, Excel and PowerPoint files, and any with a password or macros, aren’t taken. It can’t tell that a PDF has a password, so open yours once to see that it asks for none. Save them as a PDF, or as .docx, .xlsx or .pptx.
+- **Name** is what it is called here and what the file is called when someone saves it. Choose a document to change it.
+
+### Remove a document
+
+1. Choose it. **Used in** says which drafts have it. It can go once none does, also none that is put away.
+2. Choose **Remove from Media**, then **Remove document**. **This can’t be undone.** To have it again, add the file again.
+
+Pages that visitors see already keep their copy, and so does every earlier release, so going back to one works. An owner can remove any document. Anyone else can remove what they added. Pictures can’t be removed yet.
 
 ## Work on it together
 

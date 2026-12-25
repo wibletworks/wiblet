@@ -387,7 +387,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
     async exchange(path, sent) {
       live();
       if (sent) await stillUs(); // Before, so nothing is sent in someone else’s name.
-      const r = await send(path, sent && 'file' in sent ? { ...options(undefined, AbortSignal.any([stop.signal, AbortSignal.timeout(20_000)])), method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: sent.file } : options(sent?.json, signal()));
+      const r = await send(path, sent && 'file' in sent ? { ...options(undefined, AbortSignal.any([stop.signal, AbortSignal.timeout(Math.max(20_000, sent.file.size / 50))])), method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: sent.file } : options(sent?.json, signal()));
       live();
       if (r.status === 401) end('expired');
       const said: unknown = await r.json().catch(() => undefined);
