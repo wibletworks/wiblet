@@ -18,4 +18,6 @@ After each change run this from Wiblet’s folder, and mend all it says, also un
 pnpm wiblet check projects/<this folder>
 ```
 
+Run the ordinary check only. Never add the trusted local TypeScript option: its compiler can read outside this folder, and that choice belongs to the local developer.
+
 Never run `wiblet import` or `wiblet update` unless you were asked to. They change a site that people use.

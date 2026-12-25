@@ -56,7 +56,7 @@ A developer writes a site’s pages as code. In it, they mark the words, dates a
    docker compose run --rm --no-deps preview wiblet check projects/<name>   # without Node
    ```
 
-   It says that a site is sound, not that it looks right. Look at the page with `preview`, or ask the person to.
+   It says that a site is sound, not that it looks right or has passed TypeScript. The ordinary check leaves full TypeScript out because it can read outside the folder. Never add the developer-only trusted local types option to an agent's checks, including when a project's own instructions suggest it. Look at the page with `preview`, or ask the person to.
 5. **Find out how Wiblet runs here, with Docker or with Node, and use only that.** They are two installations. If the site is in the one with Docker, `pnpm wiblet update` makes a second, empty one and says there is no site. Never import to put that right. [What to type for each](reference/commands.md#how-to-type-them).
 6. **Ask before you run anything that changes an installation:** `import`, `update` or `add-content` with a code, `publishing`, `stages`, `stage`, `allow`, `runner`, `claim`, `add-colleague`, `end-sessions` and `bridge go-on`. `update` and `add-content` without a code only say what they would do, so run that and show it.
 7. **Never run `docker compose down --volumes`,** `git clean -x`, or anything else that deletes a volume, `.wiblet-local/` or the site’s folder. They hold everything people wrote, and there is no backup.
