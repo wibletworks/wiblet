@@ -431,7 +431,7 @@ Every one is a `POST` with the token and a JSON body. Nothing in a body says who
 | Address, below `/api/agent/` | Body | `200` with |
 | --- | --- | --- |
 | `site` | `{}` | `{status: "ok", agent, until, whole, mayChange, collections}`: each collection in its reach with its fields, `mayAdd`, and `entries`, which is `all` or `some` |
-| `entries` | `{collection?, words?, after?}` | `{status: "ok", entries: [{draftId, collection, title, revision}], more, after}`, 50 at a time by title. `words` keeps only those that have every word in their title or text. While there are `more`, send the same with the `after` that came with these. It is a place in the order, so changing or renaming entries on the way loses none. One renamed to later in the order comes again |
+| `entries` | `{collection?, words?, after?}` | `{status: "ok", entries: [{draftId, collection, title, revision}], more, after}`, 50 at a time by title. A `collection` has to be one that `site` lists for this agent. Any other is `denied`, the same whether it is out of its reach, kept to the owners, put away, only there because a site always has one, or not there, so an empty list always means that nothing fits which this agent may read there. Where `site` says `some`, there can be more. `words` keeps only those that have every word in their title or text. While there are `more`, send the same with the `after` that came with these. It is a place in the order, so changing or renaming entries on the way loses none. One renamed to later in the order comes again |
 | `entry` | `{draftId}` | `{status: "ok", draftId, collection, title, revision, fields, mayChange, names}`: the draft as it is now. `names` says what each picture and entry in it is called |
 | `schema` | `{draftId}` | [What that draft may hold](#reading), with the choices for each link, and for a menu the pages it can go to |
 | `draft/save` | `{draftId, operationId, baseRevision, fields}` | `{status: "saved", revision}`. Some fields with their new values, of any type, all stored or none |
@@ -638,6 +638,8 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 - **`src/update.ts`** puts a newer version of that same project in its place, as [Update a site](../../docs/setup.md#update-a-site) describes for whoever runs it. [More below](#updating-a-site).
 - **`src/content.ts`** brings [many entries from a file](../../docs/import.md) into that site. It checks the whole folder against what is here, and then stores everything in one transaction: pictures, entries, and one first edit each by the installation’s owner, through `save_draft` like any other. It holds the turn for structure changes, which a save doesn’t need, so nobody’s work waits. `drafts.brought_entries` keeps where each came from. No address does this either.
 - **`src/preview.ts`** looks at the folder four times a second, builds one version at a time, and replaces what it shows only with a version that passed every check. Which way someone looks at it, as visitors, as an editor or before anything is written, is kept in that program, because links between the pages don’t say it.
+
+**From Git** a site is to come through [two programs of their own](src/git/README.md). Nothing starts them yet.
 
 ### Updating a site
 
