@@ -4,7 +4,7 @@ G3 · **Design, 26 December. The parts that draw menus, lists and settings are b
 
 What checks the file and answers the browser is built beside this. Read against `docs/plugins/admin-pages.md` and `plugin-pages.ts` at 28cd6a1c, `declarations.md` and `record-view-v1.md` at c35ea95c, `plugin-instances.md` at 61909552.
 
-**A plugin says what it has. Wiblet draws it, and the server decides what each person sees.** The owner chose the look on 26 December: a second column on the sheet, beside the plugin’s screens.
+**A plugin says what it has. Wiblet draws it, and the server decides what each person sees.** The owner chose the look on 26 December, from three drawings: a second column on the sheet, beside the plugin’s screens. The drawings came after a look at how form, inbox and project tools show lists, one entry and settings. What was taken is patterns, such as a bar over the foot of a list for what is picked, and an entry that opens over the list and leaves it as it is.
 
 ## Where it stands
 An optional file of its own in the package, `admin.json`, version 1, beside `plugin.json` and covered by the same digest. Contract 1 of `plugin.json` stays closed, as `admin-pages.md` asks. A plugin without the file gets what it gets now: one page for its table, no menu.

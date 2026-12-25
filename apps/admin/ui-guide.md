@@ -77,7 +77,7 @@ Design and check all of them: **loading, empty, failed, too much, and full.**
 
 ## The pieces
 
-In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They hold no data and ask no server. [`browser/parts-page.tsx`](browser/parts-page.tsx) shows all of them on one screen.
+In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They hold no data and ask no server. [`browser/parts-page.tsx`](browser/parts-page.tsx) shows all of them on one screen. A plugin’s menu, lists and settings have [pieces of their own](plugin-parts.md), which are drawn with these.
 
 | Piece | For |
 | --- | --- |
