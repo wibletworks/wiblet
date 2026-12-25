@@ -3,14 +3,14 @@ import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ADDED, MadeUp, MOMENTS } from '../browser/first-launch-link.ts';
 import type { State } from '../connected/first-launch/contract.ts';
-import { Address, KeyStep, Part, ServerStep } from '../connected/first-launch/git.tsx';
+import { Address, KeyStep, NotASite, Part, ServerStep } from '../connected/first-launch/git.tsx';
 import { Check, Choose, Folder, Getting, Here, New, Where } from '../connected/first-launch/screens.tsx';
 import type { Asking } from '../connected/first-launch/use-source.tsx';
 import { folderFor, formIn, onlyOne, placeOf, shortOf, shut, STEPS, type Place } from '../connected/first-launch/where.ts';
 import { SourceScreen } from '../connected/first-launch/source-screen.tsx';
 import { Welcome } from '../connected/first-launch/welcome.tsx';
 
-const at = (moment: string) => MOMENTS[moment]!, SCREENS = { choose: Choose, new: New, where: Where, folder: Folder, address: Address, server: ServerStep, key: KeyStep, part: Part, getting: Getting, check: Check, here: Here };
+const at = (moment: string) => MOMENTS[moment]!, SCREENS = { choose: Choose, new: New, where: Where, folder: Folder, address: Address, server: ServerStep, key: KeyStep, part: Part, none: NotASite, getting: Getting, check: Check, here: Here };
 const drawn = (moment: string, more: Partial<State> = {}) => {
   const state = { ...at(moment), ...more }, form = moment === 'new' ? 'new' : moment === 'address' ? 'git' : undefined, place = placeOf(state, form);
   const source: Asking = { state, lost: false, asked: null, busy: !!state.busy, trouble: state.trouble, ask: async () => null, read: async () => {}, mend() {}, held: null, drop() {} };
@@ -21,7 +21,7 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 const ALL = Object.keys(MOMENTS).filter(m => !['source', 'in'].includes(m));
 
 test('what the server says is enough to know the screen, so a reload lands on the same one', () => {
-  const is: { [moment: string]: Place } = { choose: 'choose', where: 'where', command: 'where', 'new-taken': 'new', 'address-wrong': 'address', server: 'server', 'other-server': 'server', key: 'key', 'key-made': 'key', 'key-refused': 'key', 'key-here': 'key', part: 'part', 'which-site': 'part', getting: 'getting', check: 'check', here: 'here', example: 'here', in: 'in' };
+  const is: { [moment: string]: Place } = { choose: 'choose', where: 'where', command: 'where', 'new-taken': 'new', 'address-wrong': 'address', server: 'server', 'other-server': 'server', key: 'key', 'key-made': 'key', 'key-refused': 'key', 'key-here': 'key', part: 'part', 'which-site': 'part', 'not-a-site': 'none', empty: 'none', getting: 'getting', check: 'check', 'check-newer': 'check', 'in-a-folder': 'here', here: 'here', example: 'here', in: 'in' };
   for (const [moment, place] of Object.entries(is)) assert.equal(placeOf(at(moment)), place, moment);
   assert.equal(placeOf(at('choose'), formIn('#/start/git')), 'address'); assert.equal(placeOf(at('choose'), formIn('#/start/new')), 'new'); assert.equal(formIn('#/pages'), undefined);
   assert.equal(placeOf(at('key'), 'new'), 'key', 'what was sent counts before the address of the page');
@@ -75,6 +75,12 @@ test('a way that this computer can’t do isn’t offered, and the example says 
   assert.doesNotMatch(words(drawn('choose', { ways: ['folder', 'example'] })), /Git|Start a new/);
   assert.match(words(drawn('choose')), /2 sites in the projects folder/); assert.match(words(drawn('choose-nothing-here')), /There is none in it now/);
   assert.match(words(drawn('example')), /is for trying things out/);
+});
+
+test('a repository that isn’t a site is said so in one sentence, with the ways on, and never as a list of errors', () => {
+  const said = words(drawn('not-a-site')); assert.match(said, /This isn’t a Wiblet site/); assert.match(said, /ninefold\/yard *, on the branch main *\. *It looks like a Next\.js project/); assert.match(said, /start a new site/i); assert.doesNotMatch(drawn('not-a-site'), /wb-faults/);
+  assert.match(drawn('not-a-site'), /<select aria-label="Branch"/); assert.match(words(drawn('empty')), /There is nothing in this repository yet/); assert.doesNotMatch(drawn('empty'), /<select/);
+  assert.match(words(drawn('check-newer')), /made with Wiblet 0\.4, and this is 0\.1/); assert.match(words(drawn('in-a-folder')), /Folder *sites\/yard/);
 });
 
 test('a stranger’s page is drawn in a frame that runs nothing and asks nobody', () => {
