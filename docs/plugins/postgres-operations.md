@@ -66,11 +66,11 @@ Cleanup checks the full IDs, names, labels, image, tmpfs, port and network membe
 
 ## Exercise a single mock dispatcher
 
-**Combined PostgreSQL run pending.** Two other reviews covered individual parts. The registry at `90549fb470e817084535cea76ab50e7d608199d9` passed its separate PostgreSQL check for owner and stage scope, concurrent selection, revocation, rollback, locks and switching providers without rerouting. The dispatcher at `ba6142509affc3967ea912fe6beb6a408bb40759` passed 17 independent dispatcher tests including the locked callback. The earlier `75502c84` could still start a mock after the final sending update and a revoke. Do not substitute that revision.
+**Historical synthetic PostgreSQL check passed at `01fea19e3e226224fd5a8b555f6f61082828058d`.** The handover at `1959da34` records the isolated result. The invented 1.1.0 digest was `8590d879eb0e561728cec05f8695de3dbdde967fd7b073f31c3d4f024aae2755`. Keep this history separate from the [versioned package](#check-the-versioned-forms-package). Two other reviews covered individual parts. The registry at `90549fb470e817084535cea76ab50e7d608199d9` passed its separate PostgreSQL check for owner and stage scope, concurrent selection, revocation, rollback, locks and switching providers without rerouting. The dispatcher at `ba6142509affc3967ea912fe6beb6a408bb40759` passed 17 independent dispatcher tests including the locked callback. The earlier `75502c84` could still start a mock after the final sending update and a revoke. Do not substitute that revision.
 
 The [pin loader](../../apps/bridge/test/plugin-dispatch-pins.ts) needs both full revisions in the local Git object database. It takes the registry adapter, registry SQL and provider rules from the first revision. The other host modules, ticket and outbox SQL, mock adapter and packages come from the second. It disables replacement objects and lazy fetch and removes its private temporary directory. It checks the complete Forms 1.0.4 and provider 0.2.1 package digests and a synthetic Forms 1.1.0 consumer digest. The test host supplies manifest hashes, owner evidence, a synthetic handle and fixed example addresses. The consumer declares only the generic capability.
 
-Run the [service-free check](../../apps/bridge/test/plugin-dispatch-pins.check.ts) first. It passed with a scripted visitor transaction and an in-memory SQLite ticket. It checked receipt replay, matching rendered bytes, one mock initiation across two dispatches and refusal after removing host approval.
+Run the [service-free check](../../apps/bridge/test/plugin-dispatch-pins.check.ts) first. This checkout runs both cases and requires the extra objects listed below. It passed with a scripted visitor transaction and an in-memory SQLite ticket. It checked receipt replay, matching rendered bytes, one mock initiation across two dispatches and refusal after removing host approval.
 
 ```sh
 node --test apps/bridge/test/plugin-dispatch-pins.check.ts
@@ -88,6 +88,29 @@ node --test apps/bridge/test/plugin-dispatch.check.ts
 - Expect one start across competing workers, no rerouting after handle rotation and no further starts after Unknown. The exercise simulates a stopped worker, a superseding ticket transition, lease expiry, a lost response and a lost gate acknowledgement. It does not kill PostgreSQL or exercise restart, real clocks or actual connection loss.
 
 The mock records only job IDs in memory. There is no credential, external request, background worker, public intake, admin approval route or production authority. A real host still needs coordinated grant and configuration locks, authenticated pairing, recovery and a single permanent delivery ledger. Keep activation off.
+
+## Check the versioned Forms package
+
+**The versioned PostgreSQL exercise is pending.** The [build check](../../apps/bridge/test/plugin-dispatch-build.ts) reads `plugins/forms-1.1.0` as data at `2df1f8b989aa06e9c5345e7927cb2e8021421771`. It uses compiler `4c23e35c72ecfbe92b0bff6035c9472d58bbb3ac` to build both disabled examples with the synthetic draw input. The question asks for email and message. The fixture binds a private preview candidate to the two fragments. It has no signed publication or approved deployment.
+
+| Checked input | SHA-256 |
+| --- | --- |
+| Preserved 1.0.4 package | `b645af4528831ff68903b284ac6e801e0ada878fcc3553b6323503a7746877bd` |
+| Versioned 1.1.0 package | `c1e4a7f7e38dade6490591c469d8a19ac4aaf21576552f94fbeac22d8d402341` |
+| Raw 1.1.0 manifest | `29b08e3157f23c18b835f8c9bf6a82fdfd17e7a7239dfc407417fe7cad385e36` |
+| Two-form build | `7d100b5b2bd05e5650cd68619cf712a1b41f2dbd7a40d3997f171d621d2d2842` |
+| Question | `c96e3ad26931808ee6a50c962f1c2210327c938430865b0f24610e2ea13a2b4e` |
+| Fixture preview candidate | `bfb5a8063e7e66f13811811f7b58d4f55ac2f9d9b66d9645028e03aaa328592d` |
+
+The service-free command above passed both cases. It derives a new synthetic grant from the validated consumer and provider declarations. It refuses conflicting same-version history. In a separate scripted transaction history, an identical 1.0.4 retry kept its receipt after switching to the 1.1.0 adapter. Reusing that key with a different form digest returned `other` and the original receipt. No old submission acquired a job or ticket. This tests Bridge receipt comparison with a retained synthetic key. It does not migrate a database or rebind storage proofs.
+
+Recovery revision `db9c3e36943c346f6876f9415003764c6e6709df` is required locally for a refusal check. Its coverage is restricted to the 1.0.0 example manifest. It refused this new package despite an unchanged table schema. Keep activation closed until recovery independently covers both versions, the exact reviewed builds, keyed attempts, grants, journals, decisions, payloads and tickets. Never requeue uncertain work during restore.
+
+With an allocated slot and the [same guard](#disposable-postgresql-guard), run only the [versioned entry point](../../apps/bridge/test/plugin-dispatch-version.check.ts) for the new package. It reuses the [stage exercise](../../apps/bridge/test/plugin-dispatch-stage.ts) and checks the persisted package, candidate and form digest alongside the original receipt. The earlier command still selects the historical reconstruction.
+
+```sh
+node --test apps/bridge/test/plugin-dispatch-version.check.ts
+```
 
 ## Supply trusted inputs
 
