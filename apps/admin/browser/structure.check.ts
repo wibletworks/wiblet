@@ -374,3 +374,28 @@ test('a site whose project says nothing of entries hears of them once there is o
   site.content.entries[own[0]!] = one!;
   const now = await open(); await now.row('Exhibitions').waitFor(); assert.equal(await menu(now.page), 1); await now.close();
 });
+
+test('the keyboard follows what was put away also when it is read late, and stays where someone went meanwhile', async () => {
+  for (const [went, at] of [[false, ''], [true, ''], [true, '/artist']] as const) {
+    const { page, close, press, dialog, focus } = await open('/exhibition' + at); const before = await (await page.request.get(`${site.url}api/schema`)).text(); let late = 0, go = () => {}; const looked = new Promise<void>(ok => { go = ok; });
+    // The first look after it began before it. The next one, a few seconds later, has it.
+    await page.route('**/api/schema', async (route: any) => {
+      if (route.request().method() !== 'GET' || !site.posts.some(p => p.path === '/api/schema')) return route.fallback();
+      if (!late++) return route.fulfill({ contentType: 'application/json', body: before });
+      await looked; await route.fallback();
+    });
+    if (!at) await press('More for Artist'); await press('Put away'); await dialog.getByRole('button', { name: 'Put away' }).and(page.locator(':not([aria-disabled=true])')).click(); await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await page.getByRole('heading', { name: 'Put away 1' }).count(), 0, 'it isn’t known yet'); if (went) await page.getByRole('navigation', { name: 'Admin' }).getByRole('link').first().focus();
+    else await page.evaluate(() => document.activeElement!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))); // As when they come back to the window.
+    const place = await focus(); go();
+    await page.getByRole('heading', { name: 'Put away 1' }).waitFor({ timeout: 15000 }); await page.waitForTimeout(200); assert.match(await focus(), went ? new RegExp(`^${place}$`) : /^Artist/); assert.ok(late > 1); await close();
+    site.change!({ make: 'back', collection: 'exhibition', base: kind('exhibition').revision, field: 'artist' }, crypto.randomUUID()); site.posts.length = 0;
+  }
+});
+
+test('the keyboard follows what was put away also when the screen is drawn late', async () => {
+  const { page, close, press, dialog, focus } = await open('/exhibition');
+  await page.evaluate(() => { window.requestAnimationFrame = f => { queueMicrotask(() => f(performance.now())); return 0; }; }); // A frame that comes before React has drawn what it was told, as on a slow computer.
+  await press('More for Artist'); await press('Put away'); await dialog.getByRole('button', { name: 'Put away' }).and(page.locator(':not([aria-disabled=true])')).click();
+  await page.getByRole('heading', { name: 'Put away 1' }).waitFor(); await until(async () => /^Artist/.test(await focus()), 'the keyboard is at it in its new place'); await close();
+});
