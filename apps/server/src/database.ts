@@ -51,15 +51,17 @@ export function draftsHost(drafts: Pool, admit: (value: Value) => Promise<void>)
     async transact(run) {
       const client = await drafts.connect();
       let broken: Error | undefined;
-      const ended = (error: Error) => { broken = error; };
+      const ended = (error: Error) => { broken ??= error; };
       client.on('error', ended); // PostgreSQL may end a stuck transaction between statements.
+      // It says why only then. What asks next hears just that the connection is gone, so pass on what it said.
+      const query = <T>(asked: Promise<T>) => asked.catch(error => { throw (error as { code?: string }).code ? error : broken ?? error; });
       try {
-        await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-        const value = async (statement: string, values: string[]) => (await client.query({ text: statement, values, rowMode: 'array' })).rows[0]?.[0] as string | undefined;
+        await query(client.query('BEGIN ISOLATION LEVEL READ COMMITTED'));
+        const value = async (statement: string, values: string[]) => (await query(client.query({ text: statement, values, rowMode: 'array' }))).rows[0]?.[0] as string | undefined;
         await admit(value);
         const result = await run(value);
         // COMMIT on a failed transaction succeeds and answers ROLLBACK.
-        if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('the transaction did not commit');
+        if ((await query(client.query('COMMIT'))).command !== 'COMMIT') throw new Error('the transaction did not commit');
         return result;
       } catch (error) {
         broken ??= error as Error;

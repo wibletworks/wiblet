@@ -105,3 +105,14 @@ export function describeRelease(s: ReleaseState, listed = false): ReleaseStatus 
   if (!c.approval) return { tone: 'busy', short: 'Waiting for approval', detail: c.approvalEnded ? `${c.approvalEnded} It needs approving again.` : `${place} still serves ${now.releaseId}.` };
   return { tone: 'busy', short: 'Approved, not published', detail: `${place} still serves ${now.releaseId}.` };
 }
+
+/** What to say when there is no copy. `quoted`: it is about what they sent, so it goes with the right to see that. */
+export interface NotMade { text: string; quoted?: true }
+/** `why` is what the request failed with, if anything. `fewer`: whoever asked chose what goes in, so they can choose less. */
+export function notMade(why?: unknown, fewer = false): NotMade {
+  const { status, name, why: reason } = (why ?? {}) as { status?: unknown; name?: unknown; why?: unknown }, less = 'ick fewer changes, and the rest after that.';
+  if (status === 413) return { text: `The copy wasn’t made. One copy can have 10,000 changes at most, and 5 MB.${fewer ? ` T${less}` : ''}`, quoted: true };
+  // The server ends what takes longer than this screen waits.
+  if ((status === 503 && reason === 'slow') || name === 'TimeoutError') return { text: `The copy wasn’t made, because it took too long. Try again.${fewer ? ` If it stays like this: t${less}` : ''}`, quoted: true };
+  return { text: 'The copy wasn’t made. You can try again.' };
+}

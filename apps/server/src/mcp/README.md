@@ -148,7 +148,7 @@ All but the first two rows have `isError: true`. For a call that changes somethi
 
 **A new page** needs three things to be on the site: its `title`, which goes in `page_title`, and in `fields` an address in `page_path` and a template in `page_template`. It is in no menu until someone puts it in one.
 
-**Some things are saved and can't be published yet:** a picture without `alt`, a date before the one that its `notBefore` names, a menu item whose name or address is empty or whose page isn't on the site, a page without a title or a template, and a text over [100,000 characters](../../../../docs/reference/limits.md#words-and-entries). Put these right first.
+**Some things are saved and can't be published yet:** a picture without `alt`, a date before the one that its `notBefore` names, a menu item whose name or address is empty or whose page isn't on the site, and a page without a title or a template. Put these right first.
 
 ## Setting one field
 

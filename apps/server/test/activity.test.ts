@@ -152,3 +152,11 @@ test('a list says when each entry last changed in what someone may read, and who
   assert.deepEqual([await last('stranger'), await last(agent)].map(x => x?.by), [undefined, undefined]);
   assert.deepEqual(await lastChangesOf(draftsHost(pool, async () => {}), jo, SITE)('nothing'), {});
 });
+
+test('a transaction that PostgreSQL ends while nothing is asked still says why', async () => {
+  const late = draftsHost(pool, async () => {}).transact(async value => {
+    await value("SELECT set_config('transaction_timeout', '100ms', true)", []); await new Promise(ok => setTimeout(ok, 400));
+    return value('SELECT 1', []);
+  });
+  await assert.rejects(late, { code: '25P04' }); assert.equal(await draftsHost(pool, async () => {}).transact(value => value('SELECT 1', [])), '1');
+});
