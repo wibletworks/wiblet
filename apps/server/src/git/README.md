@@ -1,0 +1,61 @@
+# Bringing a site in from Git
+
+For whoever changes how Wiblet reaches a repository. [The first launch](../../../../docs/architecture/22a-first-launch.md) has the design and its reasons.
+
+**Not in use yet.** These programs and their tests are here. Nothing in Wiblet starts them, and no container has them.
+
+Two programs answer the admin, each at a socket of its own in Docker. With Node each is started for one question. None has a port.
+
+| Program | Is asked for | Never has |
+| --- | --- | --- |
+| [`fetch.ts`](fetch.ts) | The branches of a repository, or the files of one | A key. It is lent an SSH agent that signs |
+| [`keys.ts`](keys.ts) | A new key, taking one in, lending it, forgetting it | A use for a network |
+
+| File | What |
+| --- | --- |
+| [`address.ts`](address.ts) | Takes an address apart, and puts it together for Git and for people. Everything else gets the parts |
+| [`servers.ts`](servers.ts) | The four hosts that Wiblet knows, with the fingerprints from their own pages, and where each has its deploy keys |
+| [`reach.ts`](reach.ts) | Which computers may be asked: public ones, and those in `WIBLET_GIT_NEARBY` |
+| [`objects.ts`](objects.ts) | Reads a commit’s list and its files out of a bare repository, and says what was left out |
+| [`wire.ts`](wire.ts) | One question and one answer on a line that stays open. Closing it ends what it was for |
+
+**`fetch` never makes a checkout.** It fetches one commit into an empty bare repository, reads the list, then the files, and answers with names and bytes. So no hook, filter, link or submodule of a stranger’s gets to run or to write. Git and SSH get none of this computer’s settings.
+
+## Set by whoever runs this computer
+
+| Variable | For |
+| --- | --- |
+| `WIBLET_GIT_NEARBY` | Servers inside your own network that may be asked, such as `git.home.example git.box.example:2222`. All others there are refused, because a browser says where to go |
+| `WIBLET_GIT_CA` | A file with the certificate of your own authority, for `https://` addresses |
+
+## Limits
+
+| What | Limit |
+| --- | --- |
+| One fetch | Two minutes in all, 15 seconds to connect, 20 with next to nothing coming. One at a time |
+| What it may unpack | 256 MB |
+| Files in a repository | 20,000 |
+| Files of a site | 2,000, with 40 MB in all. One over 5 MB is left out and named |
+| A key that is lent | Two and a half minutes |
+
+## What an answer means
+
+`fetch` gives one word for what went wrong. It never passes on what a server or Git said.
+
+| `problem` | Means |
+| --- | --- |
+| `address`, `no-branch`, `no-folder`, `no-site` | There is nothing under that name |
+| `unreachable`, `certificate`, `moved`, `inside` | The server doesn’t answer, can’t prove who it is, sends you elsewhere, or is inside this network and nobody allowed it |
+| `unknown-server`, `other-server` | Nobody said yes to this server yet, or it shows other keys than the ones that were agreed to. `shown` has their fingerprints |
+| `locked`, `refused-key`, `no-access` | It wants a key, doesn’t take this one, or has no such repository for it |
+| `too-large`, `too-long`, `busy`, `failed` | A limit, another fetch, or something else |
+
+`keys` says `bad-key`, `bad-passphrase`, `putty`, `public-half`, `key-kind` or `lost-key`. The last means that the key’s secret isn’t here, or that the sealed text belongs to another key, server or installation. It can’t tell a damaged key with a passphrase from a wrong passphrase.
+
+## Test it
+
+`test/git-fetch.test.ts` and `test/git-keys.test.ts` make a repository, an SSH server and a web server on this computer, with keys made for the one test. They need Git and OpenSSH’s server at `/usr/sbin/sshd`:
+
+```sh
+node --test apps/server/test/git-fetch.test.ts apps/server/test/git-keys.test.ts
+```
