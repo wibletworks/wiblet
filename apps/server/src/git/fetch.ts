@@ -137,6 +137,7 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
       const url = urlOf({ ...at, path }), { code, out, said } = await git(args(url), most);
       if (code === 0) return { out, url };
       over.throwIfAborted();
+      console.error('SAID', code, said);
       const problem = code === null ? 'too-large' : problemOf(said, !!key);
       if (!(problem === 'moved' && path === at.path && !path.endsWith('.git'))) throw new Stop(problem);
     }

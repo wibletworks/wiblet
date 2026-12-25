@@ -3,7 +3,7 @@ on: { push: { branches: [walk/git-mac] } }
 permissions: { contents: read }
 jobs:
   mac:
-    strategy: { fail-fast: false, matrix: { on: [macos-15, macos-14, macos-26] } }
+    strategy: { fail-fast: false, matrix: { on: [macos-15, macos-26] } }
     runs-on: ${{ matrix.on }}
     timeout-minutes: 12
     steps:

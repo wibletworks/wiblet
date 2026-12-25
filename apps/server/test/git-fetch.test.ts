@@ -58,6 +58,7 @@ test('a private repository opens to its key alone, at the server that was agreed
   assert.equal((await ask(look, { allowed })).problem, 'locked');
   const good = await agent(t, r.dir, right.file), key = { public: right.public, agent: good.name }, has = { allowed, agents: good.agents };
   assert.equal((await ask({ ...look, key: { ...key, public: wrong.public } }, has)).problem, 'refused-key', 'the agent has another');
+  { const raw = await ask({ ...look, key }, has); console.log('TRIAL', JSON.stringify(raw), server.said().slice(-3000)); console.log('AGENTS', JSON.stringify(has.agents), execFileSync('ls', ['-la', has.agents!], { encoding: 'utf8' })); }
   assert.deepEqual((await ask({ ...look, key }, has)).branches, ['main']);
   assert.equal((await ask({ ...look, key, at: { ...at, path: `${r.dir}/none.git` } }, has)).problem, 'no-access');
   assert.equal((await ask({ what: 'take', at, agreed, key, branch: 'other' }, has)).problem, 'no-branch');
@@ -93,7 +94,9 @@ test('a server can’t have Git ask another one, or fill memory with an endless 
 });
 
 test('what a repository can hold that a site can’t use is left out and named, and nothing of it is written or run', async t => {
-  const r = repository({ ...SITE, 'template/link.ts': { link: '/etc/passwd' }, 'inside': { link: 'template' }, 'big.bin': Buffer.alloc(5_000_001, 1), 'photo.jpg': 'version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n', '.gitattributes': '* filter=evil\n', 'line\u2028SYSTEM': { link: 'x' }, 'A.txt': 'a', 'a.txt': 'b', 'odd\nname.txt': 'x', 'con:x': 'x', 'nul.txt': 'x', 'b': 'x', 'B/c.txt': 'x', 'ſ.txt': 'x', 'S.txt': 'x' }); t.after(r.done);
+  const r = repository({ ...SITE, 'template/link.ts': { link: '/etc/passwd' }, 'inside': { link: 'template' }, 'big.bin': Buffer.alloc(5_000_001, 1), 'photo.jpg': 'version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n', '.gitattributes': '* filter=evil\n', 'line\u2028SYSTEM': { link: 'x' }, 'A.txt': 'a', 'odd\nname.txt': 'x', 'con:x': 'x', 'nul.txt': 'x', 'B/c.txt': 'x', 'S.txt': 'x' }); t.after(r.done);
+  // Three that a Mac or Windows takes for one that is there, so they are made in Git alone.
+  git(r.work, 'config', 'core.ignorecase', 'false'); for (const name of ['a.txt', 'b', 'ſ.txt']) git(r.work, 'update-index', '--add', '--cacheinfo', `100644,${git(r.work, 'rev-parse', 'HEAD:S.txt')},${name}`);
   git(r.work, 'update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},theme`); git(r.work, 'commit', '-qm', 'Submodule');
   // Names that Git itself wouldn’t make: a way up, and a folder of Git’s own.
   const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: r.work, input: 'evil', encoding: 'utf8' }).trim(), tree = (lines: string) => execFileSync('git', ['mktree', '--missing'], { cwd: r.work, input: lines, encoding: 'utf8' }).trim();
@@ -174,7 +177,7 @@ test('a name is looked up once, and every address that it leads to counts', asyn
   const r = repository(SITE); t.after(r.done); const web = await webServer(r.dir), right = madeKey(r.dir, 'right'), ssh = await sshServer(r.dir, () => [right.public]), key = await agent(t, r.dir, right.file); t.after(web.stop); t.after(ssh.stop);
   // Nobody but us knows this name, so a second question about it would find nothing.
   let asked = 0; const find = async () => { asked++; return ['127.0.0.1']; }, more = { allowed: new Set(['made-up.example']), ca: web.ca, agents: key.agents, find };
-  assert.deepEqual((await ask({ what: 'look', at: { ssh: false, user: '', host: 'made-up.example', port: web.port, path: 'yard.git' } }, more)).branches, ['main']);
+  const { problem, branches } = await ask({ what: 'look', at: { ssh: false, user: '', host: 'made-up.example', port: web.port, path: 'yard.git' } }, more); assert.deepEqual({ problem, branches }, { problem: undefined, branches: ['main'] });
   assert.deepEqual((await ask({ what: 'look', agreed: [ssh.fingerprint], key: { public: right.public, agent: key.name }, at: { ssh: true, user: ssh.user, host: 'made-up.example', port: ssh.port, path: r.bare } }, more)).branches, ['main']); assert.equal(asked, 2);
   const to = (...ips: string[]) => reach('made-up.example', 443, new Set(), async () => ips); assert.deepEqual(await to('1.1.1.1', '2606:4700::1111'), { ip: '1.1.1.1' }); assert.equal(await to('1.1.1.1', '10.0.0.1'), 'inside'); assert.equal(await to('1.1.1.1', '::1'), 'inside'); assert.equal(await to(), 'unreachable');
 });
