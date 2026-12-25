@@ -31,7 +31,7 @@ A developer writes a site’s pages as code, in React or in the plain template f
 | Make or change a site without React | [A plain site project](../projects/gallery/README.md) |
 | Let people change a page, a menu, the phone number or a colour | [React pages](react-pages.md) or [plain editable pages](editable-pages.md) |
 | Put a document link or a YouTube/Vimeo film on a page | [Document and film fields](user-guide.md#put-a-document-or-a-film-on-a-page), with [React](react-pages.md) or [plain page helpers](editable-pages.md#a-document-or-a-film) |
-| Work on a site that has a repository of its own | Its own `AGENTS.md`, which says everything. [How it gets into Wiblet](site-project.md) |
+| Work on a site that has a repository of its own | Its own `AGENTS.md`, which leads to the guides beside it. [How it gets into Wiblet](site-project.md) |
 | Look up a key of `wiblet.json`, a kind of field, a value or an address | [What a site’s files take](reference/project-files.md) |
 | Know what a command does before you run it | [Every command](reference/commands.md) |
 | Understand what `check` says | [Its messages](../projects/gallery/README.md#break-an-import-then-find-it), and [what stops nothing and is probably wrong](../projects/gallery/README.md#worth-a-look) |

@@ -16,7 +16,7 @@ npm run dev     # the preview. It follows each save
 npm run check   # what is wrong, with its line and how to mend it
 ```
 
-The project’s own [`AGENTS.md`](../starter/blank/AGENTS.md) says how to write pages, for people and coding agents alike. For a site with more in it, look at [`starter/site`](../starter/site) and [its guide](react-pages.md).
+**The project has its own guides,** in [`docs/`](../starter/blank/docs/README.md): from the first page to the import. They are the only place where writing pages is explained, and Wiblet’s own guides lead there. So nobody has to keep two in step, and whoever has only the clone has them all. `apps/server/test/site-guides.test.ts` runs every example in them, holds their tables against the code, and brings about each message that they explain. A coding agent begins with [`AGENTS.md`](../starter/blank/AGENTS.md). For a site with more in it, look at [`starter/site`](../starter/site) and [its guide](react-pages.md).
 
 ### Its name and ID
 

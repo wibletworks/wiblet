@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,40 +35,6 @@ test('once it has one, it is sound with nothing worth a look, and its types are 
   assert.deepEqual(wrongTypes(p, 'trusted-local'), []);
   assert.match(await checked(at), /Not checked: types, how it looks, accessibility\.$/, 'TypeScript reads more than the project, so it only runs when its developer lets it');
   assert.match(await checked(at, 'trusted-local'), /^Lighthouse is sound\. 1 page drawn[^]*Home, at \/: Heading \(heading\), Intro \(intro\)\n[^]*Not checked: how it looks, accessibility\.$/);
-});
-
-test('every example in its guide works as it is written', async t => {
-  const at = copy(t), guide = read(at, 'AGENTS.md'); settle(at);
-  const files = [...guide.matchAll(/```tsx\n\/\/ (\S+)\n([^]*?)```/g)];
-  assert.deepEqual(files.map(f => f[1]), ['template/pages/visit.tsx', 'template/pages/events.tsx']);
-  for (const [, name, text] of files) writeFileSync(join(at, name!), text!);
-  mkdirSync(join(at, 'pictures')); writeFileSync(join(at, 'pictures/door.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2"><path fill="#363" d="M0 0h3v2H0z"/></svg>'); cpSync(join(at, 'pictures/door.svg'), join(at, 'template/logo.svg'));
-  const says = (line: string) => { assert.ok(guide.includes(line), `the guide has ${line}`); return line; };
-  // What the text says to add, in the places it names.
-  change(join(at, 'wiblet.json'), '"format": 1,', `"format": 1,\n  ${says('"pictures": [{ "id": "door", "label": "The green door", "file": "pictures/door.jpg" }]').replace('.jpg', '.svg')},`);
-  const site = join(at, 'template/site.tsx');
-  change(site, "import { page, site } from 'wiblet';", "import { entryPages, longText, page, picture, site, template, title } from 'wiblet';\nimport { EventList, EventPage, events } from './pages/events';\nimport { Visit } from './pages/visit';");
-  change(site, "const home = page('home', '/', 'Home', Home);", `const home = page('home', '/', 'Home', Home);
-${says('const paragraphs = (words: string) => words.split(/\\n\\s*\\n/).map((part, n) => <p key={n}>{part}</p>);')}
-const Words = () => <article><h1>{title}</h1>${says('<div>{about.as(paragraphs)}</div>').replace('about', "longText('body')")}{${says("picture('photo', { asset: 'door', alt: 'A green door.' })")}}</article>;
-${says("const visit = page('visit', '/visit', 'Visit', Visit);")}
-${says("const words = template('words', 'Words', Words);")}
-const about = ${says("words.page('about', '/about', 'About', { body: 'What it says at first.' })")};
-const list = page('events', '/events', 'Events', () => <><h1>{title}</h1><EventList /></>);`);
-  change(site, 'layout: Layout,', `${says('layout: props => <Layout links={[home, visit]} {...props} />')},`);
-  change(site, 'pages: [home],', `pages: [home, visit, words, about, list, ${says("entryPages('/events', EventPage, { of: events })")}],`);
-  const layout = join(at, 'template/layout.tsx');
-  change(layout, "import { details, usePage } from 'wiblet';", "import { design, details, menu, usePage, type Item } from 'wiblet';\nimport logo from './logo.svg';");
-  change(layout, '{ children }: { children?: ReactNode }', '{ links, children }: { links: Item[]; children?: ReactNode }');
-  change(layout, "  return <html", `  const phone = ${says("details.text('phone', '01632 960 142')")}, accent = ${says("design.colour('accent', '#7a3b1d')")}, nav = ${says("menu('main', 'Main menu', links)")};\n  return <html`);
-  change(layout, '<style>{style}</style>', says('<style>{`:root{--accent:${accent}}`}{style}</style>'));
-  change(layout, '<header>', `<ul>{${says("nav.as(links => links.map(l => <li key={l.href}><a href={l.href} aria-current={l.here ? 'page' : undefined}>{l.label}</a></li>))")}}</ul><p>{phone}</p><header>${says('<img src={logo} alt="…" />')}`);
-  change(join(at, 'template/site.css'), 'img {', 'a { color: var(--accent) }\nimg {');
-  const p = await sound(at);
-  for (const path of ['/', '/visit', '/about', '/events']) assert.ok(p.pages.includes(path), path);
-  assert.deepEqual(p.schema.parts?.collections?.map(c => [c.id, c.plural, c.path, c.fields.map(f => `${f.id} ${f.type}`)]), [['event', 'Events', '/events', ['day date', 'about long-text', 'cover image']]]);
-  assert.deepEqual(wrongTypes(p, 'trusted-local'), []);
-  assert.deepEqual(await worthALook(p), []);
 });
 
 test('a project with only one of schema and fixtures is told of the other', async t => {
