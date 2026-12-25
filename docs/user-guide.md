@@ -78,14 +78,19 @@ Open an exhibition or a page. In the row above the page, choose the sign with fo
 
 It is your draft, and the page follows it. What you type in the first tab shows here at each letter. What a colleague changes shows about two seconds after it is saved. The page stays where you have scrolled to, so you can keep it on a second screen or beside the editor.
 
-To change something there, choose **Edit** in the bubble. The page stays as it is, and now you can press on what you want to change:
+To change something there, choose **Edit** in the bubble. The page stays as it is, and its fields come up over its right side. What you can change on the page has a dashed line round it. Change it on the page or in its field, whichever is easier. The other follows.
 
 - A title or another text: type right on the page.
 - A date, a picture or a choice: a small panel opens beside it.
-- Something that is on more pages, such as the phone number or the title of an exhibition in a list: the panel says what it belongs to, because it changes wherever it is shown. After that you can type on the page there too.
-- A menu: a line offers to open the menu, which has a screen of its own.
+- Something that is on more pages, such as the phone number or the title of an exhibition in a list: its own fields come up, and say that a change shows wherever it is shown. After that you can type on the page there too. **Back to** the page is above them.
+- A menu: its items come up among the fields.
+- **Also on this page**, under the fields, has everything else you can change there.
 
-It saves by itself, and the bubble says when it has. While you edit, links don’t lead anywhere. **Done** ends it, and they work again. **All fields** opens the page in the editor, for its address, its template and what isn’t on the page. If there is no **Edit**, there is nothing on that page that you may change.
+To see what is under the fields, scroll the page sideways, or choose **Hide fields**. They stay hidden until you choose **Show fields**. The key P does both. On a phone they are hidden at first and come from the bottom.
+
+If you click words that have no line round them, a line says why they can’t be changed here. Most often they are in the site’s code, and a developer changes them.
+
+It saves by itself, and the bubble says when it has. While you edit, links don’t lead anywhere. **Done** ends it, and they work again. To send the page for approval, or to do anything else with it, choose the three dots above the fields and then **Open it in the editor**. If there is no **Edit**, there is nothing on that page that you may change.
 
 - To go back, close the tab. The editor is still open in the first one.
 - For a clean look at the page, press Escape. The bubble goes, and Escape brings it back. On a phone it stays.
