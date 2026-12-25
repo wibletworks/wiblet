@@ -14,7 +14,7 @@ import { compare, readAll } from './findings.ts';
 import { lineage, merge, nodeOf, type Links, type Merged, type Side, type Switch } from './merge.ts';
 import { reportsOn } from './reports.ts';
 import { BEFORE, letterOf, TERMS, WITH, type Terms } from './stages.ts';
-import { structureOf, type Structure } from './structure.ts';
+import { structureOf, type Kind, type Structure } from './structure.ts';
 
 /** What the server knows about publishing to one stage. The same for everyone. */
 export interface Publishing {
@@ -42,8 +42,10 @@ type Fixed = Pick<Candidate, 'base' | 'destination' | 'preparedBy' | 'preparedAt
 interface Row { id: string; digest: string; bundle: string; content: string; baseGeneration: number; fixed: Fixed; contributors: string[] }
 interface Author { actor: string; sponsor: string | null; name: string | null; client: string | null; revision: number }
 interface Drafts { [recordId: string]: { revision: number; body: Body; /** What the draft still has in fields that an owner put away. In `body` they are empty. */ away?: Body } }
-/** What a release or a copy has of one entry: a record with pages, one that is only linked to, or one of the site’s own pages, menus and settings. */
-const bodyIn = (c: Content, recordId: string): Body | undefined => c.records[recordId] ?? c.linked?.[recordId] ?? c.parts?.[recordId];
+/** The entries that a page design draws itself, whichever collection each is in. */
+const entriesIn = (c: Content): { [recordId: string]: Body } => Object.assign({}, ...Object.values(c.entries ?? {}).map(h => h.entries));
+/** What a release or a copy has of one entry: a record with pages, one that the design draws or that is only linked to, or one of the site’s own pages, menus and settings. */
+const bodyIn = (c: Content, recordId: string): Body | undefined => c.records[recordId] ?? Object.values(c.entries ?? {}).find(h => Object.hasOwn(h.entries, recordId))?.entries[recordId] ?? c.linked?.[recordId] ?? c.parts?.[recordId];
 /** Where a value leads, as `targets` in structure.ts gives it. */
 type Target = ReturnType<Structure['targets']>[number];
 const blank = (v: Json | undefined) => v === undefined || v === null || (typeof v === 'string' && !v.trim());
@@ -79,7 +81,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     await value("SELECT set_config('transaction_timeout', '7s', true), set_config('lock_timeout', '3s', true), set_config('wiblet.terms', 'access search after together needs fronts', true)", []); // Which terms this program heeds.
     if (turn) await value('SELECT id FROM releases.destinations WHERE site = $1 AND id = ANY (ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) ORDER BY id FOR UPDATE', [site, JSON.stringify([at, ...(also === undefined ? [] : [also])])]);
     for (const stage of [at, ...(also === undefined || also === at ? [] : [also])].sort()) await (stage === at ? reconcile : other(stage)?.reconcile)?.(value, turn);
-    return work(value, await structureOf(value, site, p.schema));
+    return work(value, await structureOf(value, site, p.schema, p.design.design.contract.entries));
   });
   /** A refusal undoes whatever was written on the way to it. */
   const answered = <T>(work: Promise<T>, operationId?: string) => work.catch(async (error: unknown) => {
@@ -210,7 +212,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       }
       return now;
     })())).filter(k => k.design === m.design);
-    return Object.entries({ ...content.records, ...content.linked, ...content.parts }).flatMap(([recordId, body]) => Object.entries(body).filter(([f, v]) => !blank(v) && !known.some(k => same(bodyIn(k.content, recordId)?.[f] ?? null, v))).map(([fieldId, v]) => ({ recordId, fieldId, value: v })));
+    return Object.entries({ ...content.records, ...content.linked, ...content.parts, ...entriesIn(content) }).flatMap(([recordId, body]) => Object.entries(body).filter(([f, v]) => !blank(v) && !known.some(k => same(bodyIn(k.content, recordId)?.[f] ?? null, v))).map(([fieldId, v]) => ({ recordId, fieldId, value: v })));
   }
   /**
    * The one question about a private stage: whether this person takes part there and may see all of `bundle`. An open one hides nothing. Whoever is
@@ -254,14 +256,17 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   /** What each of these fields is now, for a screen that was opened before an owner added one. Only fields it is given values for. */
   const fieldsOf = (s: Structure, parts: { fieldId: string }[]): Field[] => [...new Set(parts.map(x => x.fieldId))].flatMap(id => s.field(id) ?? []);
   /** Whether a design has a place for this field, or for the name of an entry like this one. */
-  function shows(s: Structure, { design: { contract: { fields, parts } } }: Built, recordId: string, fieldId: string): boolean {
+  function shows(s: Structure, { design: { contract: { fields, parts, entries } } }: Built, recordId: string, fieldId: string): boolean {
     const k = s.linked(recordId), part = s.part(recordId)?.part;
     if (part) return !!parts && (part === 'menus' ? parts.menus.includes(recordId.slice(MENUS.length)) : part === 'pages' && Object.values<string>(PAGE).includes(fieldId) || Object.hasOwn(parts.fields, fieldId));
-    return k ? fieldId === k.schema.titleField && Object.keys(fields).some(f => s.links[f] === k.id) : Object.hasOwn(fields, fieldId);
+    if (!k) return Object.hasOwn(fields, fieldId);
+    const its = s.asks(entries, k.id);
+    if (fieldId !== k.schema.titleField) return !!its && Object.hasOwn(its, fieldId) && !s.closed(fieldId);
+    return !!its || [...Object.keys(fields), ...Object.values(entries ?? {}).flatMap(e => Object.keys(e.fields))].some(f => s.links[f] === k.id);
   }
-  const notShown = (s: Structure, recordId: string, fieldId: string) => { const k = s.linked(recordId); return `The page design doesn’t show ${k && fieldId === k.schema.titleField ? k.schema.plural ?? k.schema.label : s.label(fieldId)}, so this stays in the draft.`; };
+  const notShown = (s: Structure, recordId: string, fieldId: string) => { const k = s.linked(recordId); return s.drawn(recordId) && s.closed(fieldId) ? `Only owners can see ${s.label(fieldId)}, so it never goes out.` : `The page design doesn’t show ${k && fieldId === k.schema.titleField ? k.schema.plural ?? k.schema.label : s.label(fieldId)}, so this stays in the draft.`; };
   /** Says what an entry is when it has no pages of its own, in the site’s own words. */
-  const told = <T extends { recordId: string }>(s: Structure, rows: T[]): (T & { kind?: string })[] => rows.map(x => { const p = s.part(x.recordId), k = s.linked(x.recordId) ?? (p?.part === 'menus' ? p : undefined); return k ? { ...x, kind: k.schema.label } : x; });
+  const told = <T extends { recordId: string }>(s: Structure, rows: T[]): (T & { kind?: string; drawn?: string })[] => rows.map(x => { const p = s.part(x.recordId), k = s.linked(x.recordId) ?? (p?.part === 'menus' ? p : undefined); return k ? { ...x, kind: k.schema.label, ...(s.drawn(x.recordId) ? { drawn: k.schema.titleField } : {}) } : x; });
 
   // ---- Comparing drafts with what is live ----
 
@@ -271,9 +276,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       'collection', (SELECT e.collection FROM entry_collections e JOIN collections c ON c.site = e.site AND c.id = e.collection WHERE e.site = $1 AND e.name = m.name AND c.owner = 'site'))), '{}')
     FROM (SELECT DISTINCT name FROM draft_grants WHERE site = $1 AND actor = $2 AND action = 'read' OFFSET 0) m, load_draft($1, m.name, $2) d WHERE m.name ~ '^[A-Za-z0-9_-]{1,100}$'`, [site, actor]) ?? {};
     // One made since the structure was read would pass for a record with pages.
-    const mine = Object.fromEntries(Object.entries(found).filter(([id, d]) => d.collection === ((s.linked(id) ?? s.part(id))?.id ?? null) && !s.linked(id)?.gone));
+    const mine = Object.fromEntries(Object.entries(found).filter(([id, d]) => d.collection === ((s.linked(id) ?? s.part(id))?.id ?? null) && (!s.linked(id)?.gone || s.drawn(id))));
     // What was put away is empty as far as any copy goes. Whoever can’t see it isn’t told of it here either.
-    if (s.away.size) for (const [id, d] of Object.entries(mine)) if (d.collection === null) for (const f of s.away.keys()) if (Object.hasOwn(d.body, f)) { (d.away ??= {})[f] = d.body[f]!; d.body[f] = null; }
+    if (s.away.size) for (const [id, d] of Object.entries(mine)) for (const f of s.away.keys()) if (Object.hasOwn(d.body, f)) { (d.away ??= {})[f] = d.body[f]!; d.body[f] = null; }
     return mine;
   };
   /** Who changed each of these fields, newest first, since it was as it is live. Up to the revision that was read, because a later save may have landed since. */
@@ -309,14 +314,17 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     const part = s.part(id)?.part;
     return part === 'pages' ? draft[PAGE.path] === null && !live?.[PAGE.path] : part === 'menus' && !live && !p.design.design.contract.parts?.menus.includes(id.slice(MENUS.length));
   };
-  /** An entry that is only linked to counts once a record links to it, in a draft this person can read or in what is served. */
+  /** An entry that is only linked to counts once something that goes out links to it, in a draft this person can read or in what is served. */
   async function differences(value: Value, s: Structure, content: Content, drafts: Drafts, design: string): Promise<(Difference & { authors: Author[] })[]> {
     // What an owner put away is only of interest where a page has it. Anything else couldn’t be taken off, and nobody would see that it was.
     const drawn = s.away.size ? [await designed(design), p.design] : [], seen = (recordId: string, fieldId: string, live: Json) => !s.away.has(fieldId) || !blank(live) && drawn.some(b => shows(s, b, recordId, fieldId));
-    const used = linksOf(s, [...Object.entries(drafts).filter(([id]) => !s.linked(id)).map(([, d]) => d.body), ...Object.values(content.records)]);
-    const differs = Object.entries(drafts).flatMap(([recordId, { body, revision }]) => {
+    const goes = (id: string, body: Body): Body => { const can = s.counted(id, body); return Object.fromEntries(can.filter(f => Object.hasOwn(body, f.id)).map(f => [f.id, body[f.id]!])); }; // A field that no page shows leads nowhere.
+    const used = linksOf(s, [...Object.entries(drafts).filter(([id]) => !s.linked(id) || s.drawn(id)).map(([id, d]) => s.linked(id) ? goes(id, d.body) : d.body), ...Object.values(content.records), ...Object.values(entriesIn(content))]);
+    const own = entriesIn(content), differs = Object.entries(drafts).flatMap(([recordId, { body, revision }]) => {
       const had = bodyIn(content, recordId);
-      return (s.linked(recordId) && !used.has(recordId) || away(s, recordId, body, had) ? [] : s.counted(recordId, body, had)).flatMap(({ id: fieldId }) => {
+      // One that was put away is taken off with its pages. As a name it goes with what links to it.
+      if (s.linked(recordId)?.gone && !Object.hasOwn(own, recordId)) return [];
+      return (s.linked(recordId) && !s.drawn(recordId) && !used.has(recordId) || away(s, recordId, body, had) ? [] : s.counted(recordId, body, had)).flatMap(({ id: fieldId }) => {
         if (!Object.hasOwn(body, fieldId)) return []; // Withheld. It leaves no trace here either.
         const live = had?.[fieldId] ?? null, draft = body[fieldId]!;
         return same(live, draft) || live === null && none(draft) || !seen(recordId, fieldId, live) ? [] : [{ recordId, fieldId, value: live, live, draft, revision, body }];
@@ -380,7 +388,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
    * the pages to look at. A page needs an address only if its draft has one, because clearing it takes the page off the site.
    * `brought` is for a copy out of what another stage serves: which, whether its page design comes too, and what both serve, for the title of a page that the copy doesn’t have.
    */
-  async function partGaps(s: Structure, built: Built, { records, parts = {} }: Pick<Content, 'records' | 'parts'>, touched: string[], drafts: Drafts, where: string, brought?: { from: string; design: boolean; known: Content[] }): Promise<string[]> {
+  async function partGaps(s: Structure, built: Built, { records, parts = {}, entries }: Pick<Content, 'records' | 'parts' | 'entries'>, touched: string[], drafts: Drafts, where: string, brought?: { from: string; design: boolean; known: Content[] }): Promise<string[]> {
     const { templates = {} } = built.design.contract.parts ?? {}, called = (id: string) => s.title(id, bodyIn({ records, parts, links: {} }, id), ...(brought?.known ?? []).map(c => bodyIn(c, id)), drafts[id]?.body);
     const pages = touched.filter(id => s.part(id)?.part === 'pages').flatMap(id => {
       const body = parts[id] ?? {}, title = called(id), design = body[PAGE.template];
@@ -391,19 +399,46 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         : where ? `of this copy doesn’t have. Include the newer page design, or leave ${title} out` : 'there was then doesn’t have'}.`);
       return out;
     });
-    const lost = (await lostIn(built, { records, parts })).filter(l => l.entry); // One that goes nowhere yet is for unfit to name.
+    const lost = (await lostIn(built, { records, parts, ...(entries ? { entries } : {}) })).filter(l => l.entry); // One that goes nowhere yet is for unfit to name.
     return [...pages, ...lost.map(l => `${called(l.menu)}: ${l.label} goes to ${called(l.entry)}, which wouldn’t be on ${where || 'the site'}. Include that page, or take ${l.label} out of the menu.`)];
   }
-  /** The entries these records link to, each with its name out of `known`, and the links to one that isn’t there or has no name. A copy holds no others. */
-  function hold(s: Structure, records: Content['records'], known: Content['linked'] = {}): { linked?: NonNullable<Content['linked']>; without: { recordId: string; fieldId: string; id: string }[] } {
-    const held: NonNullable<Content['linked']> = {}, without: { recordId: string; fieldId: string; id: string }[] = [];
-    for (const [recordId, body] of Object.entries(records)) for (const [fieldId, kind] of Object.entries(s.links)) {
+  /** The entries these link to, each with its name out of `known`, and the links to one that isn’t there or has no name. A copy holds no others, and none that it has whole. */
+  function hold(s: Structure, { records, entries, linked: known = {} }: Pick<Content, 'records' | 'entries' | 'linked'>): { linked?: NonNullable<Content['linked']>; without: { recordId: string; fieldId: string; id: string }[] } {
+    const held: NonNullable<Content['linked']> = {}, without: { recordId: string; fieldId: string; id: string }[] = [], own = entriesIn({ records, links: {}, ...(entries ? { entries } : {}) });
+    for (const [recordId, body] of Object.entries({ ...records, ...own })) for (const [fieldId, kind] of Object.entries(s.links)) {
       const entry = s.kinds[kind], id = entry ? s.targets(fieldId, body[fieldId])[0]?.id : undefined;
       if (!id) continue;
-      const name = (s.linked(id) ? known : records)[id]?.[entry!.schema.titleField];
-      if (blank(name)) without.push({ recordId, fieldId, id }); else held[id] = { [entry!.schema.titleField]: name! };
+      const name = (own[id] ?? (s.linked(id) ? known : records)[id])?.[entry!.schema.titleField];
+      if (blank(name)) without.push({ recordId, fieldId, id }); else if (!own[id]) held[id] = { [entry!.schema.titleField]: name! };
     }
     return { ...(Object.keys(held).length ? { linked: held } : {}), without };
+  }
+  /**
+   * What this design draws of a content’s entries, and nothing else. One that was only a name until now is one of its own. A field it doesn’t ask for goes, because what no page shows
+   * is nothing that anybody can read there, and it would be public again unread as soon as a later design asked for it. An entry it doesn’t draw is a name again, for as long as something links to it.
+   */
+  function fitted(s: Structure, { design: { contract } }: Built, content: Content): Content {
+    const names: NonNullable<Content['linked']> = {}, { entries: _, linked: __, ...rest } = content, next: Content = { ...rest };
+    for (const [id, body] of [...Object.entries(content.linked ?? {}), ...Object.entries(entriesIn(content))]) {
+      const k = s.linked(id), its = k && s.asks(contract.entries, k.id);
+      if (!k) { if (content.linked?.[id]) names[id] = body; } // One of the site’s own collection.
+      // Nothing new of a collection that was put away: only an entry that has its pages already keeps them, until somebody takes those off.
+      else if (!its || k.gone && content.linked?.[id]) names[id] = { [k.schema.titleField]: body[k.schema.titleField] ?? null };
+      else inside(next, k)[id] = Object.fromEntries(Object.entries(body).filter(([f]) => f === k.schema.titleField || Object.hasOwn(its, f) && !s.closed(f)));
+    }
+    const { linked } = hold(s, { ...next, linked: names });
+    if (linked) next.linked = linked;
+    if (canonical(next) === canonical(content)) return content;
+    // And what its pictures and lists were called then, only for what is still there.
+    next.links = {};
+    for (const body of [...Object.values(next.records), ...Object.values(next.parts ?? {}), ...Object.values(entriesIn(next))]) for (const f of Object.keys(s.links)) for (const { id } of s.targets(f, body[f])) { const pin = content.links[f]?.[id]; if (pin) (next.links[f] ??= {})[id] = pin; }
+    return next;
+  }
+  const inside = (content: Content, k: Kind) => ((content.entries ??= {})[k.id] ??= { name: k.schema.titleField, entries: {} }).entries;
+  /** Whether each entry that the design draws can stand there: it needs its name. */
+  function entryGaps(s: Structure, content: Pick<Content, 'entries'>, touched: string[] | null, drafts: Drafts, where: string): string[] {
+    return Object.values(content.entries ?? {}).flatMap(({ name, entries }) => Object.entries(entries).filter(([id, body]) => (!touched || touched.includes(id)) && blank(body[name])).map(([id, body]) => { const title = s.title(id, body, drafts[id]?.body);
+      return blank(drafts[id]?.body[name]) ? `${title} needs ${s.label(name)} before it can go out.` : `${title} needs ${s.label(name)}, which is only in the draft. Include it, or leave ${title} out of ${where}.`; }));
   }
   /** Pins what each link to something that came with the project means now, and keeps what an earlier release already pinned. */
   async function pin(value: Value, s: Structure, bodies: Body[], before: Content['links']): Promise<{ links: Content['links']; fresh: Map<string, Buffer> }> {
@@ -435,7 +470,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     await value('INSERT INTO releases.contents VALUES ($1, $2) ON CONFLICT DO NOTHING', [manifest.content, canonical(m.content)]);
     await value('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [m.bundle.digest, canonical(manifest)]);
     const fixed: Fixed = { base: { releaseId: m.live.releaseId, generation: m.live.generation }, destination, preparedBy: who.name, preparedAt: new Date().toISOString(), note: m.note,
-      included: m.included, leftOut: m.leftOut, pages, removes, design: { before: m.was.design, after: manifest.design }, ...(Object.keys(s.kinds).length ? { schemas: s.revisions([...Object.keys(m.content.linked ?? {}), ...Object.keys(m.content.parts ?? {})]) } : {}), ...(m.restores ? { restores: m.restores } : {}), ...(m.brings ? { brings: m.brings } : {}) };
+      included: m.included, leftOut: m.leftOut, pages, removes, design: { before: m.was.design, after: manifest.design }, ...(Object.keys(s.kinds).length ? { schemas: s.revisions([...Object.keys(m.content.linked ?? {}), ...Object.keys(m.content.parts ?? {}), ...Object.keys(entriesIn(m.content))]) } : {}), ...(m.restores ? { restores: m.restores } : {}), ...(m.brings ? { brings: m.brings } : {}) };
     const id = await value('INSERT INTO releases.candidates (site, destination, base_generation, digest, bundle, content, fixed, contributors, heads) VALUES ($1, $2, $3::bigint, $4, $5, $6, $7::jsonb, ARRAY(SELECT jsonb_array_elements_text($8::jsonb)), $9::jsonb) RETURNING id',
       [site, at, String(m.live.generation), `sha256:${sha256(canonical({ site, bundle: m.bundle.digest, fixed }))}`, m.bundle.digest, manifest.content, JSON.stringify(fixed), JSON.stringify([...new Set(m.contributors)]), JSON.stringify(m.heads)]);
     await settle(value, actor, m.operationId, m.key, id!);
@@ -470,8 +505,8 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   const whole = (s: Structure, { design: { contract: { fields } } }: Built, records: Content['records']): Content['records'] => Object.fromEntries(Object.entries(records).map(([id, body]) =>
     [id, { ...Object.fromEntries(Object.entries(fields).filter(([f, { ready }]) => !ready && !Object.hasOwn(body, f) && s.field(f)).map(([f]) => [f, null])), ...body }]));
   const partFields = (s: Structure) => Object.values(s.parts).flatMap(k => [...k.schema.fields, ...k.retired]);
-  const awayOf = (s: Structure) => [...s.away.values()].map(a => a.field);
-  const misfits = (s: Structure, { design }: Built) => mismatches(design, s.schema, [...s.retired, ...awayOf(s)], partFields(s));
+  const awayOf = (s: Structure) => [...s.away.values()].flatMap(a => a.own ? a.field : []);
+  const misfits = (s: Structure, { design }: Built) => mismatches(design, s.schema, [...s.retired, ...awayOf(s)], partFields(s), Object.fromEntries(Object.values(s.kinds).map(k => [k.id, k.schema.fields.filter(f => !s.closed(f.id))])));
   const usable = (s: Structure, built: Built) => { const wrong = misfits(s, built); if (wrong.length) throw changed(wrong.join(' ')); return built; };
   const designed = (id: string) => id === p.design.id ? Promise.resolve(p.design) : loadDesign(id, p.builds);
 
@@ -481,12 +516,12 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     return answered(run(async (value, s) => {
       const start = await begin(value, s, r, key);
       if ('again' in start) return { status: 'frozen', candidateId: start.again };
-      const { live, was, content } = start, { label: where } = await place(value);
+      const { live, was } = start, { label: where } = await place(value);
       if (r.design !== undefined && r.design !== p.design.id) throw changed('The page design changed since you looked. Compare again.');
-      const built = usable(s, await designed(r.design ?? was.design));
+      const built = usable(s, await designed(r.design ?? was.design)), content = fitted(s, built, start.content);
 
       const drafts = await readDrafts(value, s), all = await differences(value, s, content, drafts, was.design);
-      const records = built.id === was.design ? structuredClone(content.records) : whole(s, built, structuredClone(content.records)), names = { ...content.linked }, parts = structuredClone(content.parts ?? {});
+      const records = built.id === was.design ? structuredClone(content.records) : whole(s, built, structuredClone(content.records)), names = { ...Object.fromEntries(Object.entries(start.content.entries ?? {}).flatMap(([, h]) => Object.entries(h.entries).map(([id, body]) => [id, { [h.name]: body[h.name] ?? null }]))), ...content.linked }, parts = structuredClone(content.parts ?? {}), next: Content = { records, links: {}, ...(content.entries ? { entries: structuredClone(content.entries) } : {}) };
       const included: Part[] = [], contributors = [actor], seen = new Set<string>(), wrong: string[] = [], differing = new Map(all.map(d => [`${d.recordId}.${d.fieldId}`, d]));
       // Asked for all of them at once, and used below one by one, in the order they were sent. The first line there refuses the rest.
       const real = r.changes.filter(c => { const draft = drafts[c.recordId]?.body; return draft && Object.hasOwn(draft, c.fieldId) && s.field(c.fieldId) && !s.gone(c.fieldId); });
@@ -503,7 +538,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         if (s.away.has(c.fieldId) && c.value !== null) throw changed(`${s.label(c.fieldId)} was put away, so it can only be taken off. To keep it, leave it out here, or have an owner bring it back.`);
         const known = !s.part(c.recordId) || s.counted(c.recordId, draft, bodyIn(content, c.recordId)).some(f => f.id === c.fieldId), here = known && shows(s, built, c.recordId, c.fieldId);
         if (!here) throw changed(notShown(s, c.recordId, c.fieldId) + (known && built.id !== p.design.id && shows(s, p.design, c.recordId, c.fieldId) ? ' The site’s new page design does show it, so include that too.' : ''));
-        const part = s.part(c.recordId), theirs = same(c.value, draft[c.fieldId]), kind = s.links[c.fieldId], before = bodyIn(content, c.recordId)?.[c.fieldId] ?? null, entry = s.linked(c.recordId), title = s.title(c.recordId, bodyIn(content, c.recordId), draft);
+        const part = s.part(c.recordId), theirs = same(c.value, draft[c.fieldId]), kind = s.links[c.fieldId], now = bodyIn(content, c.recordId)?.[c.fieldId] ?? null, before = bodyIn(start.content, c.recordId)?.[c.fieldId] ?? null, entry = s.linked(c.recordId), title = s.title(c.recordId, bodyIn(content, c.recordId), draft);
         // Sending a value the draft doesn’t have is writing one, so it takes the right to.
         if (!theirs && !savable.get(c.recordId)?.has(c.fieldId)) throw denied();
         if (!s.targets(c.fieldId, c.value).every(may)) throw denied();
@@ -511,31 +546,43 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         if (difference?.corrected && c.replaces !== difference.corrected.releaseId) throw changed(`${where} was corrected in ${difference.corrected.releaseId}, after the draft’s ${s.label(c.fieldId)} was written. Choose which one goes out.`);
         const unready = unfit(s, c.fieldId, c.value) ?? (part && !blank(c.value) && !fits.get(c)!.fits ? `${s.label(c.fieldId)} can’t go out like this. Choose it again.` : null) ?? (kind && !fits.get(c)!.links ? `${s.label(c.fieldId)} can’t be stored like this. Choose it again.` : null);
         if (unready) wrong.push(`${title}: ${unready}`);
-        else if (entry && blank(c.value)) wrong.push(`${title} needs ${s.label(c.fieldId)} before it can go out.`);
-        if (same(before, c.value)) continue;
-        if (entry) names[c.recordId] = { [c.fieldId]: c.value };
+        else if (entry && !entry.gone && c.fieldId === entry.schema.titleField && blank(c.value)) wrong.push(`${title} needs ${s.label(c.fieldId)} before it can go out.`);
+        if (same(now, c.value)) continue;
+        // The name of one that was put away stands for all of it: it goes from the site whole.
+        if (entry?.gone) { delete inside(next, entry)[c.recordId]; }
+        else if (entry) { if (s.asks(built.design.contract.entries, entry.id)) (inside(next, entry)[c.recordId] ??= {})[c.fieldId] = c.value; else names[c.recordId] = { [c.fieldId]: c.value }; }
         else if (part) (parts[c.recordId] ??= {})[c.fieldId] = c.value;
         else (records[c.recordId] ??= Object.fromEntries(Object.keys(built.design.contract.fields).filter(f => [...s.schema.fields, ...s.retired, ...awayOf(s)].some(x => x.id === f)).map(f => [f, null])))[c.fieldId] = c.value;
+        // Its name can stay where something still links to it. What really goes is listed below.
+        if (entry?.gone) contributors.push(...(difference?.authors ?? []).map(a => a.actor));
+        if (same(before, c.value) || entry?.gone) continue;
         included.push({ recordId: c.recordId, recordTitle: title, fieldId: c.fieldId, before, after: c.value, differsFromDraft: !theirs });
         // Also when the draft has moved on since: the value may still be theirs, and nobody can tell.
         contributors.push(...(difference?.authors ?? []).flatMap(a => a.sponsor ? [a.actor, a.sponsor] : [a.actor]));
       }
+      const { linked: held, without } = hold(s, { ...next, linked: names });
+      for (const [id, k] of Object.entries(next.entries ?? {})) if (!Object.keys(k.entries).length) delete next.entries![id];
+      if (next.entries && !Object.keys(next.entries).length) delete next.entries;
+      included.push(...takenOff(s, start.content, { ...next, ...(held ? { linked: held } : {}) }));
+      // Also what goes of an entry only because the new design has no place for it, or with one that was put away. Whoever reviews the copy sees that too.
+      for (const i of changes(s, { records, links: {}, ...(start.content.entries ? { entries: start.content.entries } : {}), ...(start.content.linked ? { linked: start.content.linked } : {}) }, { ...next, ...(held ? { linked: held } : {}) }))
+        if (s.linked(i.recordId) && !included.some(x => x.recordId === i.recordId && x.fieldId === i.fieldId)) included.push({ ...i, differsFromDraft: !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null) });
       contributors.push(...(await hadPart(value, included.map(i => ({ recordId: i.recordId, fieldId: i.fieldId, live: i.before, value: i.after })))).flat().map(a => a.actor));
       if (!await sees(value, s, included)) throw denied(); // They would make a copy they can’t open.
-      const { linked: held, without } = hold(s, records, names);
       for (const { recordId, fieldId, id } of without) {
         // Only something in this request can link to what isn’t served, so whoever sent it may see its name.
-        const field = s.label(fieldId), title = s.title(recordId, records[recordId], drafts[recordId]?.body), its = s.titleField(id), name = drafts[id]?.body[its];
+        const field = s.label(fieldId), title = s.title(recordId, bodyIn(next, recordId), drafts[recordId]?.body), its = s.titleField(id), name = drafts[id]?.body[its];
         if (!seen.has(`${id}.${its}`)) wrong.push(blank(name) ? `${title}: what ${field} links to has no ${s.label(its)} yet. Fill that in and include it, or leave ${field} out.` : `${title}: ${field} is ${name}, which is only in the draft. Include ${name} too, or leave ${field} out.`);
       }
-      for (const i of included) if (s.linked(i.recordId) && !blank(i.after) && !held?.[i.recordId]) wrong.push(`Nothing in this copy links to ${i.recordTitle}. Leave it out, or include what links to it.`);
+      for (const i of included) if (s.linked(i.recordId) && !blank(i.after) && !held?.[i.recordId] && !Object.hasOwn(entriesIn(next), i.recordId)) wrong.push(`Nothing in this copy links to ${i.recordTitle}. Leave it out, or include what links to it.`);
       // A new design can need more of every page, not only of those with a change.
       wrong.push(...gaps(s, built, records, built.id === was.design ? [...new Set(included.map(i => i.recordId))].filter(id => !s.linked(id) && !s.part(id)) : Object.keys(records), drafts, where),
-        ...await partGaps(s, built, { records, parts }, built.id === was.design ? [...new Set(included.map(i => i.recordId))] : Object.keys(parts), drafts, where));
+        ...await partGaps(s, built, { ...next, records, parts }, built.id === was.design ? [...new Set(included.map(i => i.recordId))] : Object.keys(parts), drafts, where), ...entryGaps(s, next, built.id === was.design ? included.map(i => i.recordId) : null, drafts, where));
       if (wrong.length) throw changed([...new Set(wrong)].join(' '));
 
-      const { links, fresh } = await pin(value, s, [...Object.values(records), ...Object.values(parts)], content.links), next: Content = { records, links, ...(held ? { linked: held } : {}), ...(Object.keys(parts).length ? { parts } : {}) }, stored = bytesOf(value);
-      const heads = { ...headsOf(drafts), ...await takenOff(value, s, live, drafts, included) };
+      const { links, fresh } = await pin(value, s, [...Object.values(records), ...Object.values(parts), ...Object.values(entriesIn(next))], content.links), stored = bytesOf(value);
+      Object.assign(next, { links }, held ? { linked: held } : {}, Object.keys(parts).length ? { parts } : {});
+      const heads = { ...headsOf(drafts), ...await unwritten(value, s, built, live, drafts, included) };
       return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle: await assemble(built, next, async h => fresh.get(h) ?? stored(h)), included, contributors, heads, note: r.note, removing: r.removes ?? [], leftOut: left(all, included) });
     }));
   }
@@ -562,14 +609,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         jsonb_array_elements(c.fixed -> 'included') i, LATERAL (SELECT (i ->> 'recordId') || '.' || (i ->> 'fieldId') AS k) x
       WHERE a.site = $1 AND a.destination = $2 AND a.generation <= $3::bigint${among ? ' AND k IN (SELECT jsonb_array_elements_text($4::jsonb))' : ''} ORDER BY k, a.generation DESC) n`,
     [site, at, String(upTo), ...(among ? [JSON.stringify(among.map(x => `${x.recordId}.${x.fieldId}`))] : [])]) ?? {};
-  /**
-   * Taking off what an owner put away corrects no value in the draft. If it is brought back, it can go out again like any change, unless what was
-   * served here was newer than the draft already. So this is how far the draft had got for each of those.
-   */
-  async function takenOff(value: Value, s: Structure, live: Activation, drafts: Drafts, included: Part[]): Promise<{ [field: string]: number | null }> {
-    const off = included.filter(i => s.away.has(i.fieldId) && blank(i.after)), had = await last(value, live.generation, off);
-    return Object.fromEntries(off.map(i => { const k = `${i.recordId}.${i.fieldId}`; return [k, k in had && !same(drafts[i.recordId]?.away?.[i.fieldId] ?? null, i.before) ? had[k]!.head : -1]; }));
-  }
+  /** Entries that were put away and that go here, though their names still show where something links to them. Their pages can be all that goes, so each has a line of its own. */
+  const takenOff = (s: Structure, was: Content, next: Content): Part[] => { const there = entriesIn(next); return Object.entries(entriesIn(was)).flatMap(([recordId, body]) => { const k = s.linked(recordId), fieldId = k?.schema.titleField;
+    return k?.gone && !there[recordId] && next.linked?.[recordId] ? [{ recordId, recordTitle: s.title(recordId, body), fieldId: fieldId!, before: body[fieldId!] ?? null, after: null, differsFromDraft: false, stays: true as const }] : []; }); };
   /** What changes from one content to the next, entries with only a name included. A name that goes is no longer linked to, and that is in the list already. */
   function changes(s: Structure, was: Content, next: Content): Part[] {
     const out: Part[] = [];
@@ -581,11 +623,26 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const before = was.parts?.[recordId]?.[fieldId] ?? null, after = next.parts?.[recordId]?.[fieldId] ?? null;
       if (!same(before, after) && !(none(before) && none(after))) out.push({ recordId, recordTitle: s.title(recordId, was.parts?.[recordId], next.parts?.[recordId]), fieldId, before, after, differsFromDraft: false });
     }
-    for (const [recordId, body] of Object.entries(next.linked ?? {})) if (s.linked(recordId)) for (const [fieldId, after] of Object.entries(body)) {
+    const [had, has] = [entriesIn(was), entriesIn(next)];
+    for (const recordId of new Set([...Object.keys(had), ...Object.keys(has)])) for (const fieldId of new Set([...Object.keys(had[recordId] ?? {}), ...Object.keys(has[recordId] ?? {})])) {
+      const before = bodyIn(was, recordId)?.[fieldId] ?? null, after = bodyIn(next, recordId)?.[fieldId] ?? null;
+      if (!same(before, after)) out.push({ recordId, recordTitle: s.title(recordId, bodyIn(was, recordId), bodyIn(next, recordId)), fieldId, before, after, differsFromDraft: false });
+    }
+    for (const [recordId, body] of Object.entries(next.linked ?? {})) if (s.linked(recordId) && !had[recordId]) for (const [fieldId, after] of Object.entries(body)) {
       const before = was.linked?.[recordId]?.[fieldId] ?? null;
       if (!same(before, after)) out.push({ recordId, recordTitle: s.title(recordId, was.linked?.[recordId], body), fieldId, before, after, differsFromDraft: false });
     }
     return out;
+  }
+
+  /**
+   * How far the draft counts as having got, for what goes without anybody having corrected it: what an owner put away, and what this design has no place for. If it is brought back, or a later
+   * design asks for it again, it can go out like any change, unless what was served was newer than the draft already.
+   */
+  async function unwritten(value: Value, s: Structure, built: Built, live: Activation, drafts: Drafts, included: Part[]): Promise<{ [field: string]: number | null }> {
+    const off = included.filter(({ recordId, fieldId, after }) => { const k = s.linked(recordId), its = k && s.asks(built.design.contract.entries, k.id); return blank(after) && (s.away.has(fieldId) || k && !(its && (fieldId === k.schema.titleField || Object.hasOwn(its, fieldId)))); });
+    const had = await last(value, live.generation, off);
+    return Object.fromEntries(off.map(i => { const k = `${i.recordId}.${i.fieldId}`, d = drafts[i.recordId]; return [k, k in had && !same(d?.away?.[i.fieldId] ?? d?.body[i.fieldId] ?? null, i.before) ? had[k]!.head : -1]; }));
   }
 
   /** An earlier release, or only its page design, as a new copy on top of what is live. No draft is read into it or changed. */
@@ -599,20 +656,20 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const old = await value('SELECT bundle FROM releases.activations WHERE site = $1 AND destination = $2 AND release = $3 AND generation > 0', [site, at, r.releaseId]);
       if (!old) throw changed('That release isn’t in the history of this destination.');
       const then = await manifestOf(value, old), built = usable(s, await designed(then.design));
-      const next = r.part === 'all' ? await contentOf(value, then.content) : { ...content, records: whole(s, built, content.records) };
+      const next = r.part === 'all' ? await contentOf(value, then.content) : fitted(s, built, { ...content, records: whole(s, built, content.records) });
       if (r.part === 'design') { const wrong = [...gaps(s, built, content.records, Object.keys(content.records), {}, ''), ...await partGaps(s, built, content, Object.keys(content.parts ?? {}), {}, '')]; if (wrong.length) throw changed(wrong.join(' ')); }
       const bundle = r.part === 'all' ? await bundleOf(value, old) : await assemble(built, next, bytesOf(value));
-      const included = changes(s, content, next), past = await history(value), its = past.all.find(x => x.stage === at && x.release === r.releaseId)!;
+      const included = [...takenOff(s, content, next), ...changes(s, content, next)], past = await history(value), its = past.all.find(x => x.stage === at && x.release === r.releaseId)!;
       if (!await sees(value, s, included)) throw denied();
       const drafts = await readDrafts(value, s);
       for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
-      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, past.line.ancestors(nodeOf(its)), included)], heads: { ...headsOf(drafts), ...await takenOff(value, s, live, drafts, included) }, note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, s, next, drafts, built.id), included) });
+      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, past.line.ancestors(nodeOf(its)), included)], heads: { ...headsOf(drafts), ...await unwritten(value, s, built, live, drafts, included) }, note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, s, next, drafts, built.id), included) });
     }));
   }
 
   // ---- Bringing across what another stage serves ----
 
-  interface Across { source: Activation; place: Candidate['destination']; mine: Content; live: Activation; was: Manifest; content: Content; from: Manifest; bases: (Switch | undefined)[]; line: ReturnType<typeof lineage>; merged: Merged; built: Built; included: Part[]; removes: PageLink[]; /** `covered`: those that a page’s template hides, and not the design. */ drops: Between['drops']; covered: Between['drops']; wrong: string[]; lines: BringLine[]; designSince?: string; heads: { [field: string]: Last } }
+  interface Across { source: Activation; place: Candidate['destination']; mine: Content; live: Activation; was: Manifest; content: Content; from: Manifest; bases: (Switch | undefined)[]; line: ReturnType<typeof lineage>; merged: Merged; built: Built; included: Part[]; /** The stage would stay as it is. */ nothing: boolean; removes: PageLink[]; /** `covered`: those that a page’s template hides, and not the design. */ drops: Between['drops']; covered: Between['drops']; wrong: string[]; lines: BringLine[]; designSince?: string; heads: { [field: string]: Last } }
   /** Both sides, what they have in common and what a copy would get. Null when this person takes no part in the source, or can’t see all of either side. Nothing is read from the drafts. */
   async function across(value: Value, s: Structure, fromId: string, choices: BringRequest['choices'], design: BringRequest['design']): Promise<Across | null> {
     const there = fromId === at ? undefined : other(fromId);
@@ -622,25 +679,31 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     const [from, was] = [await manifestOf(value, source.bundle), await manifestOf(value, live.bundle)], content = await contentOf(value, was.content);
     const { line } = await history(value), bases = line.nearest(nodeOf({ stage: fromId, generation: source.generation }), nodeOf({ stage: at, generation: live.generation }));
     const side = async (m: Manifest): Promise<Side> => ({ design: m.design, content: await contentOf(value, m.content) });
-    const links: Links = { targets: (f, v) => s.targets(f, v).map(t => t.id), name: id => s.linked(id)?.schema.titleField ?? null };
+    const manifests = await Promise.all(bases.map(b => b && manifestOf(value, b.bundle)));
+    const drew = new Map(await Promise.all([was, from, ...manifests.flatMap(m => m ?? [])].map(async (m): Promise<[string, Built]> => [m.design, await designed(m.design)])));
+    const links: Links = { targets: (f, v) => s.targets(f, v).map(t => t.id), name: id => s.linked(id)?.schema.titleField ?? null,
+      place: (design, id, f) => { const k = s.linked(id), its = k && design !== null && s.asks(drew.get(design)!.design.contract.entries, k.id); return !k || !!its && (f === null || f === k.schema.titleField || Object.hasOwn(its, f)); } };
     // The start they share was empty, and drawn with whatever each stage began with.
-    const [mine, theirs] = [await side(from), { design: was.design, content }], merged = merge(await Promise.all(bases.map(async b => b ? side(await manifestOf(value, b.bundle)) : { design: null, content: { records: {}, links: {} } })), mine, theirs, links, choices, design);
-    const built = await designed(merged.design?.take === 'source' ? from.design : was.design), next = merged.exact ? mine.content : { ...merged.content, records: whole(s, built, merged.content.records) };
+    const [mine, theirs] = [await side(from), { design: was.design, content }], merged = merge(await Promise.all(manifests.map(m => m ? side(m) : { design: null, content: { records: {}, links: {} } })), mine, theirs, links, choices, design);
+    const built = await designed(merged.design?.take === 'source' ? from.design : was.design), next = merged.exact ? mine.content : fitted(s, built, { ...merged.content, records: whole(s, built, merged.content.records) }), unfitted = merged.content;
     merged.content = next;
 
-    const included = changes(s, content, next), wrong = misfits(s, built), all = built.id !== was.design;
+    const included = [...takenOff(s, content, next), ...changes(s, content, next)], wrong = misfits(s, built), all = built.id !== was.design;
     for (const { fieldId, id } of merged.clash) wrong.push(`${(await namesOf(value, s, [{ fieldId, values: [s.links[fieldId] === 'asset' ? { asset: id } : id] }], next))[fieldId]?.[id] ?? s.label(fieldId)} isn’t the same picture on both sides. Take ${s.label(fieldId)} from one side wherever it is used.`);
-    for (const { recordId, fieldId } of hold(s, next.records, next.linked).without) wrong.push(`${s.title(recordId, next.records[recordId])}: ${s.label(fieldId)} links to something that isn’t in this copy. Take both from the same side.`);
+    for (const { recordId, fieldId } of hold(s, next).without) wrong.push(`${s.title(recordId, bodyIn(next, recordId))}: ${s.label(fieldId)} links to something that isn’t in this copy. Take both from the same side.`);
     const touched = [...new Set(included.map(i => i.recordId))];
-    if (!wrong.length) wrong.push(...gaps(s, built, next.records, all ? Object.keys(next.records) : touched.filter(id => next.records[id]), {}, where), ...await partGaps(s, built, next, all ? Object.keys(next.parts ?? {}) : touched.filter(id => next.parts?.[id]), {}, where, { from: origin.label, design: all, known: [mine.content, content] })); // An entry that only one side has is on the lines, so whoever can’t see its title gets none of this.
+    if (!wrong.length) wrong.push(...gaps(s, built, next.records, all ? Object.keys(next.records) : touched.filter(id => next.records[id]), {}, where), ...await partGaps(s, built, next, all ? Object.keys(next.parts ?? {}) : touched.filter(id => next.parts?.[id]), {}, where, { from: origin.label, design: all, known: [mine.content, content] }), ...entryGaps(s, next, all ? null : touched, {}, where)); // An entry that only one side has is on the lines, so whoever can’t see its title gets none of this.
     let pages: PageLink[] = was.pages;
     if (!wrong.length) try { pages = await pagesOf(built, next); } catch { wrong.push('The page design stopped while listing its pages. Its developer has to correct that.'); }
     const twice = pages.find(({ path }, n) => pages.findIndex(x => x.path === path) !== n);
-    if (twice && next.parts) wrong.push(sharing(pages, twice.path));
+    if (twice && (next.parts || next.entries)) wrong.push(sharing(pages, twice.path));
     const removes = was.pages.filter(x => !pages.some(y => y.path === x.path)).map(({ path, label }) => ({ path, label }));
     const now = await designed(was.design), called = (d: { recordId: string; fieldId: string }) => ({ ...d, recordTitle: s.title(d.recordId, bodyIn(content, d.recordId), bodyIn(next, d.recordId)) });
     const had = (id: string, f: string) => { const v = bodyIn(content, id)?.[f]; return !blank(v) && !none(v!) && (s.part(id)?.part !== 'pages' || onPage(now, bodyIn(content, id), f)); }; // What only the source has can’t stop showing here.
     const lost = wrong.length || !all ? [] : (await vanishing(now, built, next, [...s.schema.fields, ...s.retired, ...awayOf(s), ...partFields(s)].map(f => f.id).filter(f => Object.values({ ...content.records, ...content.parts }).some(b => !blank(b[f]) && !none(b[f]!))), had)).map(called);
+    // Of an entry that a design draws, the site’s code says itself what it shows. One example of each field here too.
+    const those = entriesIn(next), less = wrong.length || !all ? [] : Object.entries(entriesIn(content)).flatMap(([recordId, body]) => Object.keys(body).filter(f => !blank(body[f]) && f !== s.titleField(recordId) && !blank(bodyIn(unfitted, recordId)?.[f]) && !Object.hasOwn(those[recordId] ?? {}, f)).map(fieldId => ({ fieldId, recordId })))
+      .filter((d, n, them) => them.findIndex(x => x.fieldId === d.fieldId) === n).map(called);
     const hides = wrong.length ? [] : covered(now, built, content.parts, next.parts, path => pages.some(x => x.path === path)).filter(d => !lost.some(l => l.fieldId === d.fieldId && l.recordId === d.recordId)).map(called).sort((a, b) => a.recordTitle < b.recordTitle ? -1 : 1); // An ID says nothing about the order.
 
     /** Whether visitors will find it. The address counts by itself, because clearing it takes the page away. */
@@ -650,13 +713,13 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const held = (c: Content) => fieldId === null ? null : bodyIn(c, recordId)?.[fieldId] ?? null;
       // Of a whole entry, the newest change to any part of it.
       const [newest] = verdict === 'goes' ? [] : Object.entries(here).filter(([k, l]) => (fieldId === null ? k.startsWith(`${recordId}.`) : k === `${recordId}.${fieldId}`) && l.generation > after).map(([, l]) => l).sort((x, y) => y.generation - x.generation);
-      return { recordId, recordTitle: s.title(recordId, bodyIn(content, recordId), bodyIn(mine.content, recordId)), fieldId, ...(has ? { has } : {}), source: held(mine.content), target: held(content), take, ...(newest ? { since: newest.releaseId } : {}), ...(take === 'source' && fieldId !== null && !reaches(recordId, fieldId) ? { unseen: true as const } : {}) };
+      return { recordId, recordTitle: s.title(recordId, bodyIn(content, recordId), bodyIn(mine.content, recordId)), fieldId, ...(has ? { has } : {}), source: held(mine.content), target: held(content), take, ...(newest ? { since: newest.releaseId } : {}), ...(take === 'source' && (fieldId === null ? has === 'source' && s.linked(recordId) && !Object.hasOwn(those, recordId) : !reaches(recordId, fieldId)) ? { unseen: true as const } : {}) };
     });
     const designSince = merged.design && merged.design.verdict !== 'goes' ? await value(`SELECT a.release FROM releases.activations a JOIN releases.candidates c ON c.id = a.candidate WHERE a.site = $1 AND a.destination = $2 AND a.generation > $3::bigint
       AND c.fixed #>> '{design,before}' <> c.fixed #>> '{design,after}' ORDER BY a.generation DESC LIMIT 1`, [site, at, String(after)]) : undefined;
     // Every value on the lines, also the ones that stay behind.
     if (!await sees(value, s, [...included, ...parts(lines, mine.content, content)])) return null;
-    return { source, place: origin, mine: mine.content, live, was, content, from, bases, line, merged, built, included, removes, drops: [...lost, ...hides], covered: hides, wrong, lines, ...(designSince ? { designSince } : {}), heads };
+    return { source, place: origin, mine: mine.content, live, was, content, from, bases, line, merged, built, included, nothing: !all && canonical(content) === canonical(next), removes, drops: [...lost, ...less, ...hides], covered: hides, wrong, lines, ...(designSince ? { designSince } : {}), heads };
   }
   /** Each value on these lines, with a whole entry’s one by one. */
   const parts = (lines: BringLine[], source: Content, target: Content): Part[] => lines.flatMap(({ recordId, recordTitle, fieldId, has, source: before, target: after }) => fieldId !== null ? [{ recordId, recordTitle, fieldId, before, after, differsFromDraft: false }]
@@ -681,7 +744,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       return {
         from: { ...a.place, releaseId: a.source.releaseId, generation: a.source.generation }, to: { ...await place(value), releaseId: a.live.releaseId, generation: a.live.generation }, base: await known(value, s, named(a.bases), at, from),
         goes: of('goes'), kept: of('kept'), choose: of('choose'), ...(merged.design ? { design: { source: a.from.design, target: a.was.design, ...merged.design, ...(a.designSince ? { since: a.designSince } : {}) } } : {}),
-        exact: merged.exact, nothing: !a.included.length && built.id === a.was.design, drops: a.drops, removes: a.removes, wrong: [...new Set(a.wrong)],
+        exact: merged.exact, nothing: a.nothing, drops: a.drops, removes: a.removes, wrong: [...new Set(a.wrong)],
         fields: fieldsOf(s, [...values, ...a.drops]), names: await namesOf(value, s, values.map(x => ({ fieldId: x.fieldId, values: [x.before, x.after] })), a.merged.content, a.content, a.mine),
       };
     }, false, from);
@@ -702,7 +765,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const open = a.lines.filter(l => l.take === null);
       if (open.length || merged.design && !merged.design.take) throw changed(`${from.label} and ${where} both changed ${[...open.map(l => l.fieldId === null ? l.recordTitle : `${s.label(l.fieldId)} in ${l.recordTitle}`), ...(merged.design && !merged.design.take ? ['the page design'] : [])].join(' and ')}. Choose which one goes out.`);
       if (a.wrong.length) throw changed([...new Set(a.wrong)].join(' '));
-      if (!included.length && built.id === a.was.design) throw changed(`${where} would stay as it is. Nothing here differs from what it serves.`);
+      if (a.nothing) throw changed(`${where} would stay as it is. Nothing here differs from what it serves.`);
       const drops = [...new Set(a.drops.map(d => d.fieldId))].sort(), gone = a.drops.filter(d => !a.covered.includes(d));
       if (canonical(drops) !== canonical([...new Set(r.drops)].sort())) throw changed(drops.length ? [...(gone.length ? [`The page design this brings has no place for ${gone.map(d => s.label(d.fieldId)).join(' and ')}, which ${where} shows now.`] : []),
         ...(a.covered.length ? [`${where} shows ${a.covered.map(d => `${s.label(d.fieldId)} in ${d.recordTitle}`).join(' and ')} now, and with this copy it wouldn’t.`] : []), 'Look again and agree to that first.'].join(' ') : 'No field would stop showing now. Look again.');
@@ -711,7 +774,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const bundle = merged.exact ? await bundleOf(value, source.bundle) : await assemble(built, merged.content, bytesOf(value)), drafts = await readDrafts(value, s);
       for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
       // How far the draft had got when the source got each of these, because someone may have gone on since.
-      const heads = { ...headsOf(drafts), ...Object.fromEntries(included.flatMap(({ recordId, fieldId }) => { const k = `${recordId}.${fieldId}`, head = a.heads[k]?.head; return typeof head === 'number' ? [[k, head]] : []; })), ...await takenOff(value, s, a.live, drafts, included) };
+      const heads = { ...headsOf(drafts), ...Object.fromEntries(included.flatMap(({ recordId, fieldId }) => { const k = `${recordId}.${fieldId}`, head = a.heads[k]?.head; return typeof head === 'number' ? [[k, head]] : []; })), ...await unwritten(value, s, built, a.live, drafts, included) };
       return keep(value, s, { operationId: r.operationId, key, live: a.live, was: a.was, content: merged.content, bundle, included, heads, note: r.note, removing: r.removes,
         contributors: [actor, ...await wrote(value, a.line.ancestors(nodeOf({ stage: r.from, generation: source.generation })), included)], leftOut: left(await differences(value, s, merged.content, drafts, built.id), included),
         brings: { from: { ...from, releaseId: source.releaseId, generation: source.generation }, base: named(a.bases), exact: merged.exact, kept: a.lines.filter(l => l.take === 'target'), drops } });
@@ -995,8 +1058,8 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         if (await value('SELECT releases.owns($1, $2)', [site, actor]) !== 't') return null;
         const destination = await place(value), live = await serving(value);
         if (!live || !await clearNow(value, s)) return { destination, count: null, titles: [] };
-        const m = await manifestOf(value, live.bundle), { records } = await contentOf(value, m.content), built = await designed(m.design), fields = field === undefined ? Object.keys(s.links).filter(f => s.links[f] === collection) : [field];
-        const on = Object.entries(records).filter(([id, body]) => fields.some(f => !blank(body[f]) && shows(s, built, id, f))).map(([id, body]) => s.title(id, body)).sort((a, b) => a.localeCompare(b, 'en-GB'));
+        const m = await manifestOf(value, live.bundle), served_ = await contentOf(value, m.content), own = entriesIn(served_), built = await designed(m.design), fields = field === undefined ? Object.keys(s.links).filter(f => s.links[f] === collection) : [field];
+        const on = Object.entries({ ...served_.records, ...own }).filter(([id, body]) => field === undefined && own[id] && s.linked(id)?.id === collection || fields.some(f => !blank(body[f]) && shows(s, built, id, f))).map(([id, body]) => s.title(id, body)).sort((a, b) => a.localeCompare(b, 'en-GB'));
         return { destination, count: on.length, titles: on.slice(0, 5) };
       }, false);
     },

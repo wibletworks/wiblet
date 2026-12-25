@@ -136,7 +136,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     const kinds = [...new Set(p.targets.map(t => t.kind))].filter(k => k !== 'asset'), lists = kinds.map(kind => `${kind} (${p.targets.filter(t => t.kind === kind).length})`), { one, several } = called(p.schema);
     console.log(already ? `${p.name} is here already, from these same files. Nothing was changed.`
       : `${p.name} is imported: ${counted(p.schema.fields.length, 'field')}, ${counted(p.targets.filter(t => t.kind === 'asset').length, 'picture')}${lists.length ? ` and what its fields can choose from: ${lists.join(', ')}` : ''}.`
-        + `\nIt has no ${several} yet, because fixtures aren’t imported. The owner can create the first ${one} at http://127.0.0.1:${PORT}/workbench/.`);
+        + `${p.schema.parts?.collections ? `\nIts pages also show ${p.schema.parts.collections.map(c => `${c.plural} (${c.id})`).join(' and ')}, once the owner has made ${p.schema.parts.collections.length > 1 ? 'those collections' : 'that collection'} under Collections and fields. The ID in brackets is made from what one is called there.` : ''}\nIt has no ${several} yet, because fixtures aren’t imported. The owner can create the first ${one} at http://127.0.0.1:${PORT}/workbench/.`);
   } },
   update: { needs: [1, 2], how: 'update <project folder> [the code it gave you]', async run(at, agreed) {
     const { dir, state } = await ready(), said = await updateSite(state.database, at!, { agreed, builds: folders(dir).builds }), { name } = said.project;

@@ -118,3 +118,16 @@ test('the site’s own pages, menus and settings go value by value too, and stay
   assert.deepEqual(lines(merge([start], kept({}, { menu_main: { items: [] } }), kept({}, { menu_main: { items: null } }), links)), []);
   assert.equal('parts' in merge([start], side({ tides: { title: 'Tides' } }), side({}), links).content, false);
 });
+
+test('an entry that a newer design draws is weighed field by field, also where it was only a name', () => {
+  const drawn = (entries: { [id: string]: Body }, records: { [id: string]: Body } = {}) => side(records, { entries: { artists: { name: 'name', entries } } }, 'two'), tides = { title: 'Tides', artist: 'artist-1' };
+  const was = side({ tides }, { linked: { 'artist-1': { name: 'Ada' } } }), test = drawn({ 'artist-1': { name: 'Ada', about: 'Paper.' }, 'artist-2': { name: 'Bo' } }, { tides }), live = side({ tides }, { linked: { 'artist-1': { name: 'Ada B' } } });
+  const m = merge([was], test, live, links);
+  assert.deepEqual([lines(m), m.design?.take, m.content.linked, m.exact], [['artist-1.about goes source', 'artist-1.name kept target', 'artist-2.* goes source'], 'source', undefined, false], 'the name that was corrected live stays');
+  assert.deepEqual(m.content.entries, { artists: { name: 'name', entries: { 'artist-1': { name: 'Ada B', about: 'Paper.' }, 'artist-2': { name: 'Bo' } } } }); assert.deepEqual(m.content.records, { tides });
+  // Both have it whole, and each changed something.
+  const both = merge([drawn({ 'artist-1': { name: 'Ada', about: 'Paper.' } })], drawn({ 'artist-1': { name: 'Ada', about: 'Paper, and lamps.' } }), drawn({ 'artist-1': { name: 'Ada B', about: 'Paper.' } }), links);
+  assert.deepEqual([lines(both), both.content.entries!.artists!.entries], [['artist-1.about goes source', 'artist-1.name kept target'], { 'artist-1': { name: 'Ada B', about: 'Paper, and lamps.' } }]);
+  // The base had no such key at all, and the target has none of it.
+  assert.deepEqual(lines(merge([side({})], drawn({ 'artist-2': { name: 'Bo' } }), side({}), links)), ['artist-2.* goes source']);
+});

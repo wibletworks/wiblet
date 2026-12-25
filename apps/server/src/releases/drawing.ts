@@ -1,4 +1,5 @@
-import type { Body, PageLink } from '../../../admin/src/contracts.ts';
+import type { Body, Json, PageLink } from '../../../admin/src/contracts.ts';
+import type { HeldEntries } from '../../../admin/src/entry-pages.ts';
 import { PAGE } from '../../../admin/src/site.ts';
 import { asFiles, ENDINGS, type OwnFile } from '../embedded.ts';
 import { sha256 } from '../../../../internal/publishing/delivery.ts';
@@ -10,25 +11,28 @@ import { sha256 } from '../../../../internal/publishing/delivery.ts';
 export interface Pinned { label: string; file?: string; type?: string }
 /**
  * Everything the pages are drawn from. No drafts, people or history. `linked` has the entries these records link to, such as artists, each
- * with its name and nothing else. `parts` has the site’s own pages, menus and settings. Each is left out when there are none, so content
+ * with its name and nothing else. `parts` has the site’s own pages, menus and settings. `entries` has the entries of collections made in the admin that
+ * the design draws itself, with their name and the fields it asks for. Each is left out when there are none, so content
  * from before there could be any keeps its digest.
  */
-export interface Content { records: { [recordId: string]: Body }; links: { [fieldId: string]: { [id: string]: Pinned } }; linked?: { [recordId: string]: Body }; parts?: { [entryId: string]: Body } }
+export interface Content { records: { [recordId: string]: Body }; links: { [fieldId: string]: { [id: string]: Pinned } }; linked?: { [recordId: string]: Body }; parts?: { [entryId: string]: Body }; entries?: HeldEntries }
 export type Look = (fieldId: string, id: string) => { label: string; src?: string } | string;
 
 /** A site’s page design: code, written by a developer. It gets only what is passed in and gives back whole pages. */
 export interface SiteDesign {
   /** What it uses. A copy is refused if the site’s fields don’t provide this. A site may still lack a field marked `ready`, and the design draws it once it is there. */
-  contract: { id: string; fields: { [fieldId: string]: { type: string; required?: true; ready?: true } }; parts?: DesignParts };
-  pages(content: Content['records'], parts?: Content['parts']): PageLink[];
+  contract: { id: string; fields: { [fieldId: string]: { type: string; required?: true; ready?: true } }; parts?: DesignParts; entries?: DesignEntries };
+  pages(content: Content['records'], parts?: Content['parts'], entries?: Content['entries']): PageLink[];
   /** Null for a page there isn’t. */
-  render(path: string, content: Content['records'], look: Look, parts?: Content['parts']): string | null;
-  missing(content: Content['records'], look: Look, parts?: Content['parts']): string;
+  render(path: string, content: Content['records'], look: Look, parts?: Content['parts'], entries?: Content['entries']): string | null;
+  missing(content: Content['records'], look: Look, parts?: Content['parts'], entries?: Content['entries']): string;
   /** What menus link to that has no page in this content. Only for a design that draws menus. */
-  lost?(content: Content['records'], parts?: Content['parts']): { menu: string; label: string; entry: string }[];
+  lost?(content: Content['records'], parts?: Content['parts'], entries?: Content['entries']): { menu: string; label: string; entry: string }[];
 }
 /** What a design draws of the site’s own pages, menus and settings: the fields that each page template shows, all fields of pages and settings, and the menus. */
 export interface DesignParts { templates: { [templateId: string]: string[] }; fields: { [fieldId: string]: { type: string } }; menus: string[] }
+/** What a design draws of collections made in the admin, by their IDs. With a `path` each entry has a page. A site can lack any of it. */
+export interface DesignEntries { [collectionId: string]: { path?: string; fields: { [fieldId: string]: { type: string } } } }
 /** Why this content and this design don’t make a release, for the person who asked. */
 export class Unfit extends Error {}
 /** A design that is here, and not only its name and what it uses. */
@@ -47,6 +51,8 @@ export function marked(html: string): boolean {
   }
   return false;
 }
+/** What an entry of another collection is called in this content. */
+const nameOf = ({ linked, entries }: Content, id: string): Json | undefined => Object.values(linked?.[id] ?? {})[0] ?? Object.values(entries ?? {}).filter(h => Object.hasOwn(h.entries, id)).map(h => h.entries[id]![h.name])[0];
 /** What was drawn, before anyone looked at it. The pages up to where it stopped, if it did. */
 export interface Drawn {
   list: { path: string; label: string }[];
@@ -62,11 +68,11 @@ export interface Drawn {
 export const sharing = (pages: { path: string; label: string }[], path: string) => `Two pages have the address ${path}: ${pages.filter(p => p.path === path).map(p => p.label).sort().join(' and ')}. Give one of them another.`;
 /** Every page. The design draws from a copy, so nothing it does to it can become content nobody approved. */
 export function drawAll({ design }: Loaded, content: Content): Drawn {
-  const { records, parts }: Content = structuredClone(content), shows = new Map<string, Drawn['shows'][number]>(), files = new Map<string, OwnFile>(), brought = new Map<string, OwnFile | null>();
+  const { records, parts, entries }: Content = structuredClone(content), shows = new Map<string, Drawn['shows'][number]>(), files = new Map<string, OwnFile>(), brought = new Map<string, OwnFile | null>();
   const out: Drawn = { list: [], pages: [], missing: null, shows: [], files: [] };
   const look: Look = (fieldId, linked) => {
     // A name from the copy itself, or one pinned beside it. The design can’t tell which.
-    const [name] = Object.values(content.linked?.[linked] ?? {}), found = content.links[fieldId]?.[linked] ?? (typeof name === 'string' ? { label: name } as Pinned : undefined);
+    const name = nameOf(content, linked), found = content.links[fieldId]?.[linked] ?? (typeof name === 'string' ? { label: name } as Pinned : undefined);
     if (!found) throw new Unfit(`The page design names something in ${fieldId} that isn’t in this copy.`);
     if (!found.file) return { label: found.label };
     const path = addressOf(found);
@@ -85,11 +91,11 @@ export function drawAll({ design }: Loaded, content: Content): Drawn {
     return Buffer.from(whole);
   };
   try {
-    out.list = run('listing its pages', () => design.pages(records, parts).map(({ path, label }) => ({ path, label })));
+    out.list = run('listing its pages', () => design.pages(records, parts, entries).map(({ path, label }) => ({ path, label })));
     // With pages that people make, two with one address needn’t be the design’s doing. Whoever asked says so before any page counts.
-    if (!(parts && new Set(out.list.map(p => p.path)).size < out.list.length)) {
-      for (const { path } of out.list) out.pages.push(draw(path, () => design.render(path, records, look, parts)));
-      out.missing = draw('its “not found” page', () => design.missing(records, look, parts));
+    if (!((parts || entries) && new Set(out.list.map(p => p.path)).size < out.list.length)) {
+      for (const { path } of out.list) out.pages.push(draw(path, () => design.render(path, records, look, parts, entries)));
+      out.missing = draw('its “not found” page', () => design.missing(records, look, parts, entries));
     }
   } catch (error) { if (!(error instanceof Unfit)) throw error; out.stopped = error.message; }
   return { ...out, shows: [...shows.values()], files: [...files.values()] };
@@ -102,17 +108,19 @@ const empty = (v: unknown) => v === undefined || v === null || v === '' || Array
  */
 export function vanishing(before: Loaded, after: Loaded, content: Content, fieldIds: string[], had: (recordId: string, fieldId: string) => boolean = () => true): { fieldId: string; recordId: string }[] {
   const look: Look = (fieldId, id) => {
-    const [name] = Object.values(content.linked?.[id] ?? {}), pin = content.links[fieldId]?.[id];
+    const name = nameOf(content, id), pin = content.links[fieldId]?.[id];
     return pin ? { label: pin.label, ...(pin.file ? { src: addressOf(pin) } : {}) } : { label: String(name ?? '') };
   };
+  // Entries that the site’s code asks for are no part of this: the code says itself which of their fields it shows. A few of each stand in for all, because a menu or a setting can show on their pages, and hundreds would be drawn again for every field.
+  const few: Content['entries'] = content.entries && Object.fromEntries(Object.entries(content.entries).map(([c, h]) => [c, { ...h, entries: Object.fromEntries(Object.entries(h.entries).slice(0, 3)) }]));
   /** The digest of all its pages for a site with this one entry, because whole ones would fill the memory. Null if it stops. */
   const drawn = ({ design }: Loaded, recordId: string, body: Body): string | null => {
     // One of the site’s own pages, menus or settings shows with the rest of them, and without any record.
-    const own = Object.hasOwn(content.parts ?? {}, recordId), mine = (): [Content['records'], Content['parts']] => structuredClone(own ? [{}, { ...content.parts, [recordId]: body }] : [{ [recordId]: body }, content.parts]);
-    try { const [records, parts] = mine(); return sha256(JSON.stringify(design.pages(records, parts).map(({ path, label }) => [path, label, design.render(path, records, look, parts)]))); } catch { return null; }
+    const own = Object.hasOwn(content.parts ?? {}, recordId), mine = (): [Content['records'], Content['parts'], Content['entries']] => structuredClone(own ? [{}, { ...content.parts, [recordId]: body }, few] : [{ [recordId]: body }, content.parts, few]);
+    try { const [records, parts, entries] = mine(); return sha256(JSON.stringify(design.pages(records, parts, entries).map(({ path, label }) => [path, label, design.render(path, records, look, parts, entries)]))); } catch { return null; }
   };
   /** One of the site’s own pages by itself. Null if it stops. */
-  const alone = ({ design }: Loaded, recordId: string, body: Body, path: string): string | null => { try { return design.render(path, {}, look, structuredClone({ ...content.parts, [recordId]: body })); } catch { return null; } };
+  const alone = ({ design }: Loaded, recordId: string, body: Body, path: string): string | null => { try { return design.render(path, {}, look, structuredClone({ ...content.parts, [recordId]: body }), structuredClone(few)); } catch { return null; } };
   const all = { ...content.records, ...content.parts };
   /** Whether it makes a difference there. When it can’t be tried, whatever keeps someone from losing it unasked. */
   const reacts = (built: Loaded, whole: Map<string, string | null>, recordId: string, fieldId: string, unsure: boolean) => {
