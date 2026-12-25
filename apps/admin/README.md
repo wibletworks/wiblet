@@ -735,6 +735,7 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --import tsx browser/fi
 - **Look for changes** reads the newest version and shows what would change, in the words of `wiblet update`. Looking changes nothing. **Bring them in** sends back the mark of what was shown, so nothing else can come in. It goes into the drafts, and visitors see it once someone publishes.
 - **Keys** has each key’s server, fingerprint, when it was made or added, and when it was last used. More shows its public half, uses it or removes it. The one that the site comes in with can’t be removed. A key whose secret is gone says so beside its name. Adding and making one is for the server of the repository.
 - **Servers you agreed to** can be forgotten, and are asked about again the next time.
+- **A folder that the server doesn’t name** is one from outside `projects/`, or from before Wiblet kept it. The screen then has no **Look for changes**, and shows [the two commands](../../docs/setup.md#connect-a-repository-later) that give it one.
 
 ### Check it against the real server
 

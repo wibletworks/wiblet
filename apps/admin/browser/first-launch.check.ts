@@ -112,6 +112,15 @@ test('nobody is left without a way on: a server with new keys, another branch, n
     await page.getByText('SHA256:made-up').waitFor(); await page.evaluate("window.wbLink.next = [{ ...window.wbLink.state, repository: { ...window.wbLink.state.repository, fingerprints: undefined } }]"); await button('Yes, it’s the same').click(); await page.getByText('Visit has a new version').waitFor(); assert.deepEqual(await asked(), ['trust', 'look']); await close(); }
 });
 
+test('Source: a site whose folder Wiblet doesn’t know has two ways to look for changes, the short one first', async () => {
+  for (const size of [WIDE, PHONE]) {
+    const { page, button, errors, close } = await open('source', size); await page.evaluate("{ const { way, repository, keys, servers, ...rest } = window.wbLink.state; window.wbLink.state = { ...rest, keys: [], servers: [] }; dispatchEvent(new Event('focus')); }");
+    await page.getByText('Wiblet doesn’t know which one').waitFor(); assert.equal(await button('Look for changes').count(), 0);
+    const says = (await page.getByRole('main').innerText()).replace(/\s+/g, ' '); assert.match(says, /directly in projects\/, run wiblet update projects\/<its folder> once, and the line it ends with if it shows one\..*wiblet connect and its address/);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true); assert.deepEqual(errors, []); await close();
+  }
+});
+
 test('Source: what was there before can be had back, and changes that take long, or a password, are said to be in once they are', async () => {
   { const { page, button, asked, close } = await open('source'); await page.evaluate("window.wbLink.state.before = 'git@github.com:ninefold/yard.git, main'; dispatchEvent(new Event('focus'))"); await page.getByText('Nothing came in from there yet').waitFor(); await page.evaluate('delete window.wbLink.state.before; window.wbLink.next = [{ ...window.wbLink.state }]'); await button('Go back to that').click(); await page.getByText('Nothing came in from there yet').waitFor({ state: 'detached' }); assert.deepEqual(await asked(), ['back']); await close(); }
   const { page, button, type, close } = await open('source'); await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await page.evaluate('window.wbLink.guarded = true'); await button('Bring them in').click(); await page.getByRole('dialog', { name: 'Your password, once more' }).waitFor(); assert.equal(await page.getByText('The changes are in.').count(), 0);
