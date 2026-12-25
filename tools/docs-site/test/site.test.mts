@@ -184,6 +184,18 @@ test('any built offline preview has its own labelled search address and page not
   for (const section of index.filter(section => section.preview)) assert.ok(catalogue.some(guide => section.url.split('#', 1)[0] === guide.slug), section.url);
 });
 
+test('site authors can find current choices and public offline previews from the guides', () => {
+  const index = built();
+  assert.ok(index.some(section => section.url === '/#offline-plugin-previews'), 'public guides have a start-page entry');
+  assert.ok(pages('React starter', { near: 'build' }).some(url => url.split('#', 1)[0] === '/build/'));
+  assert.ok(pages('site without React', { near: 'build' }).some(url => url.startsWith('/build/plain/')));
+  assert.ok(pages('put a document or a film on a page', { near: 'use' }).some(url => url.startsWith('/use/#put-a-document-or-a-film-on-a-page')));
+  for (const [query, route] of [['plugin admin pages', '/build/plugins/admin-pages/'], ['project enquiry dashboard', '/build/forms/dashboard/'], ['declare a form', '/build/forms/declaration/']]) {
+    const found = search(index, query!, { near: 'build' }).found;
+    assert.ok(found.some(section => section.preview && section.url.startsWith(route!)), `${query}: ${found.map(s => s.url).slice(0, 5)}`);
+  }
+});
+
 test('ordinary questions find the right place first', () => {
   for (const [question, place] of Object.entries({
     'how do I publish': '/use/#approve-and-publish', 'undo': '/use/#change-something', 'how do i log in': '/use/', 'go back to an earlier release': '/use/#go-back-to-an-earlier-release',

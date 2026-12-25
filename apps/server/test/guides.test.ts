@@ -110,6 +110,27 @@ test('the project reference and React guide describe current renderers, styles a
   assert.match(react, /loads the player only after the visitor chooses to play it/);
 });
 
+test('agent manuals find current site helpers and offline previews without granting live authority', () => {
+  const agents = guide('docs/agents.md'), index = guide('docs/README.md'), starter = guide('starter/site/AGENTS.md');
+  assert.match(agents, /Build a site from the starter\]\(react-pages.md\)/);
+  assert.match(agents, /A plain site project\]\(\.\.\/projects\/gallery\/README.md\)/);
+  assert.match(starter, /\.\.\/\.\.\/docs\/agents.md/);
+  assert.match(agents, /`documents go-on` repair/);
+  assert.match(agents, /Never approve or publish for someone/);
+  assert.match(starter, /Never approve or publish for someone/);
+  assert.match(agents, /`document` field, and a YouTube or Vimeo film in `video`/);
+  assert.match(agents, /public offline plugin previews/);
+  assert.match(agents, /not instructions for activating a running plugin/);
+  assert.doesNotMatch(agents, /Leave out[^\n]*`docs\/plugins\/`/);
+  assert.match(index, /No plugin activation, live forms or real email is offered by these previews/);
+  for (const file of ['../plugins/forms/guides/use.md', '../plugins/forms/guides/build.md', 'plugins/resend.md', 'plugins/offline-store.md', 'plugins/declarations.md', '../internal/publishing/form.md', 'plugins/forms-dashboard.md', 'plugins/admin-pages.md', '../internal/publishing/build.md', 'plugins/provider-registry.md', 'plugins/resend-api.md', 'plugins/email-admission.md']) {
+    assert.ok(index.includes(`](${file})`), file);
+    assert.ok(guide(`docs/${file}`).trim().length > 0, file);
+  }
+  assert.match(guide('docs/plugins/offline-store.md'), /only installed state here is \*\*off\*\*/);
+  assert.doesNotMatch(agents, /Some kinds of field[^\n]*a file or bold/);
+});
+
 test('the limits in the guide are the ones in the code', () => {
   const rows = new Map(guide('docs/reference/limits.md').split('\n').flatMap(line => { const [, what, limit] = /^\| (.+?) \| (.+) \|$/.exec(line) ?? []; return what ? [[what.replaceAll('*', ''), limit!] as const] : []; }));
   const IN = { server: 'apps/server/src/', storage: 'internal/persistence/' };
