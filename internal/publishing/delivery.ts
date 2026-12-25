@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 // What one destination serves, as files. `pointer.json` alone decides that. Nothing here knows about drafts,
 // people’s rights or a database, so whatever reads it keeps working when management has stopped.
 
-export interface Page { path: string; label: string; file: string; /** It has a form that sends to this site. Left out if not, so nothing changes for the others. */ sends?: true }
+export interface Page { path: string; label: string; file: string; /** It has a form that sends to this site. Left out if not, so nothing changes for the others. */ sends?: true; players?: ('youtube' | 'vimeo')[] }
 /** With a `size` it is a large file, such as a document: never read whole into memory, and sent in parts. `name` is what a download of it is called, without its ending. */
 export interface Media { path: string; type: string; file: string; size?: number; name?: string }
 export type Large = Media & { size: number };

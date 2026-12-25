@@ -1,7 +1,7 @@
 import { door, ENTER, ticket, TICKET } from '../../../internal/publishing/access.ts';
 import { asStage, claimed, copyFolder, readCopy } from '../../../internal/publishing/copies.ts';
 import { canonical, readDelivery, sha256, type Large } from '../../../internal/publishing/delivery.ts';
-import { HIDDEN, MEDIA, NEVER, note, PAGE, pourLarge, refuse, showPages, type Listening } from './serve.ts';
+import { HIDDEN, MEDIA, NEVER, note, pageFor, pourLarge, refuse, showPages, type Listening } from './serve.ts';
 
 // Whole pages of a copy that isn’t published, for a limited time and only for someone Wiblet let in. Like a stage’s site it only reads folders.
 
@@ -44,7 +44,7 @@ export async function serveCopies(folders: { [stage: string]: string }, port: nu
       const { pages, media, missing } = await here.pages.manifest(here.copy.bundle), found = pages.find(p => p.path === path), picture = found ? undefined : media.find(m => m.path === path);
       if (picture?.size !== undefined) return await pourLarge(here.pages, picture as Large, headers, { ...HIDDEN, ...NEVER }, send, pour);
       if (picture) return send(200, { ...MEDIA, ...HIDDEN, ...NEVER, 'content-type': picture.type }, await here.pages.file(picture.file));
-      send(found ? 200 : 404, { ...PAGE, ...HIDDEN, ...NEVER }, await here.pages.file(found ? found.file : missing));
+      send(found ? 200 : 404, { ...pageFor({ players: found?.players ?? [] }), ...HIDDEN, ...NEVER }, await here.pages.file(found ? found.file : missing));
     } catch (error) {
       if (await find(held)) throw error;
       send(401, refuse, CLOSED); // It ended meanwhile.
