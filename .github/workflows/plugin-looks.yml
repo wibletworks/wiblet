@@ -1,0 +1,26 @@
+# For a throwaway branch only. Draws the plugin screens and keeps the pictures.
+name: Plugin looks
+on: push
+permissions: { contents: read }
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [sidebar, parts, admin]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: .github/prepare.sh ${{ matrix.part != 'admin' && 'browser' || '' }}
+      - if: matrix.part == 'pictures'
+        run: cd apps/admin && node --import tsx browser/plugin-looks.pictures.ts "$RUNNER_TEMP/looks"
+      - if: contains('parts sidebar', matrix.part)
+        run: mkdir -p "$RUNNER_TEMP/looks" && cd apps/admin && WIBLET_SHOTS="$RUNNER_TEMP/looks" node --import tsx --test browser/${{ matrix.part }}.check.ts
+      - if: always() && matrix.part != 'admin'
+        run: cd "$RUNNER_TEMP/looks" && tar cf - *.png | base64 -w 4000 | sed 's/^/PIC /'
+      - if: matrix.part == 'admin'
+        run: pnpm --filter @wiblet-internal/admin test 2>&1 | grep -vE "^ *✔" | tail -50
+      - if: always() && matrix.part == 'admin'
+        run: node tools/docs-site/start.mts --build-only 2>&1 | tail -30

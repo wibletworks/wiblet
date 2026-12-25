@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lettersFor, remembers } from '../src/ui/sidebar.ts';
+import { isKey, lettersFor, remembers } from '../src/ui/sidebar.ts';
 
 test('each person has the sidebar as they left it', () => {
   const kept = new Map<string, string>(), store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } };
@@ -16,6 +16,15 @@ test('without a name to remember it for, or a browser that keeps it, it still la
   for (const [person, store] of [['jo', { getItem: no, setItem: no, removeItem: no }], [undefined, { getItem: () => 'icons', setItem: no, removeItem: no }]] as const) {
     const page = remembers(store); assert.equal(page.collapsed(person), false); page.keep(person, true); assert.equal(page.collapsed(person), true); page.keep(person, false); assert.equal(page.collapsed(person), false);
   }
+});
+
+test('its key is B with the one modifier of that computer, on any keyboard', () => {
+  const no = { key: 'b', code: 'KeyB', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }, ctrl = { ...no, ctrlKey: true }, meta = { ...no, metaKey: true };
+  assert.deepEqual([isKey(ctrl, false), isKey(meta, true)], [true, true]); assert.deepEqual([isKey(meta, false), isKey(ctrl, true)], [false, false], 'never the other computer’s');
+  for (const e of [no, { ...ctrl, metaKey: true }, { ...ctrl, altKey: true }, { ...ctrl, shiftKey: true }, { ...ctrl, key: 'n', code: 'KeyN' }]) assert.equal(isKey(e, false), false);
+  assert.equal(isKey({ ...ctrl, key: 'B' }, false), true, 'with Caps Lock');
+  assert.equal(isKey({ ...ctrl, key: 'b', code: 'KeyN' }, false), true, 'where B has another place'); assert.equal(isKey({ ...ctrl, key: 'x' }, false), false, 'and what has its place there');
+  assert.equal(isKey({ ...ctrl, key: 'и' }, false), true, 'in another alphabet');
 });
 
 test('names that begin alike get a second letter that tells them apart', () => {
