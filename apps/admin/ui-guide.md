@@ -101,6 +101,7 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `Icon` | A small sign beside a word. On its own, its button needs a label. [Which one](#icons-and-drawings) |
 | `Spot` | A drawing above the heading of a first step. An empty screen has it through `Empty`. [Which one](#drawings) |
 | `Lockup`, `Mark` | Wiblet’s own logo. `Door` and `Shell` have them already, and no screen has a second one |
+| `Press` | The press and three of its workers. Only where someone makes a new installation theirs, whole and with nothing set across it. Below 544px the Runner stands there, because the press needs 480px |
 
 ## Icons and drawings
 
