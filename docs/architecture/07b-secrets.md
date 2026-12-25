@@ -1,6 +1,6 @@
 # 07b · Secrets on the Bridge
 
-Design for [G3](07d-what-g3-builds.md), 25/12/2026. **Built so far: [the sealing itself](#how-a-value-is-sealed) and [the way out](#using-one-without-seeing-it), which nothing uses yet.** The owner asked for it as a part of its own. Extends “Stage environment secrets” in [07](07-bridge.md#stage-environment-secrets), and [23](23-security.md).
+Design for [G3](07d-what-g3-builds.md), 25/12/2026. **Built so far: [the Bridge’s side](../../apps/bridge/README.md#secrets),** without a way to type one, and nothing asks for one. The owner asked for it as a part of its own. Extends “Stage environment secrets” in [07](07-bridge.md#stage-environment-secrets), and [23](23-security.md).
 
 **You type a key once for each stage. After that nobody can read it back, and only the plugin it was for can use it.**
 
@@ -68,8 +68,9 @@ That a restore asks for the values again is on purpose. The other way would be a
 
 **Without publishing.** A new value is typed and tried. If it works, it counts from then on. If it doesn’t, the old one stays and the screen says that the change isn’t finished.
 
-- **Overlap:** where a service signs messages to us, both are believed for a day, or for as long as someone sets. Then the old one is deleted. For calls we make, only the new one is used.
-- **Remove now** ends it at once, without an overlap. What needs it stops and says so.
+- **Overlap:** where a service signs messages to us, both are believed for a day. Nobody is asked for how long. Then the old one is deleted. For calls we make, only the new one is used.
+- **Every change has a number that rises,** from the admin’s database. The Bridge keeps the last one of each secret, also after a removal, and takes none that isn’t higher. So an earlier change that turns up again brings nothing back.
+- **Remove it** ends it at once, without an overlap. What needs it stops and says so.
 - **A plugin that asks for another address needs the value again,** because the one that is there opens only for what it was typed for. If the plugin goes back to what it wanted before, that one counts again.
 - **A stage never gets another’s by itself:** not by bringing work along, by a copy, by a restore or by “fill with examples”. Only a person can share one, as follows.
 
@@ -87,11 +88,13 @@ The owner wants Development to be able to use [the same keys as Production](07a-
 
 A server’s operator can supply a value as a file (`/run/secrets/…`, which Docker can do), under a name made of the stage, the plugin and the secret. Not in the environment: that can be read by any program of the same account for as long as the process runs. The screen shows **Set on the server**, and it can’t be changed there. It wins over a typed one, and the screen says that too. The Bridge doesn’t store it.
 
+**It isn’t sealed, so it isn’t tied to an address.** It is used for what an owner said yes to last, and another address needs another yes. That yes comes through the admin’s server. So [whoever has taken that server over](#what-sealing-in-the-browser-does-and-doesnt) can say it for them, and have the value sent to an address of their own. A typed one has no such yes.
+
 This is the pre-provisioned way that 07 lists. Making a value when something is published, the other way there, stays open. Nothing here needs it.
 
 ## What is on record
 
-Who did what and when: allowed, typed, tried, replaced, removed, refused, and that the server supplies it. Also on which day it was last used. **Never the value, its length, its last characters or a digest.** A digest of a short one can be guessed.
+Who did what and when: allowed, typed, tried, replaced, removed, refused, compared with Production’s, and that the server supplies it. Also on which day it was last used. **Never the value, its length, its last characters or a digest.** A digest of a short one can be guessed.
 
 An agent sees neither values nor names, and can’t type one.
 
@@ -109,6 +112,8 @@ An agent sees neither values nor names, and can’t type one.
 | --- | --- |
 | It can’t be read back | A known value typed on the real screen, then looked for in the admin’s database, logs, memory of requests, the release, the pages, the Bridge’s database, its backups, exports and every answer |
 | The wrong stage, plugin or name | A sealed value moved in the database to each of these doesn’t open. One sent for an earlier pairing isn’t taken, and one that was taken still opens after pairing again |
+| The admin’s server in other hands, later | With its own key: another address said yes to, published and tried, and the sealed value sent again for it. Nothing arrives there |
+| An earlier change again | Refused, also after a removal |
 | Publishing without one | Refused, with its name. The site stays as it is |
 | Changing one | While a job uses the old one, with a new one that is wrong, and killed at each step |
 | Restored | With and without the folder |

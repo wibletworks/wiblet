@@ -8,12 +8,15 @@ import { ageOf, instant, moments, type Clock, type Instant } from './clock.ts';
 import { FORM } from '../../../internal/bridge/visit.ts';
 import type { Acts, Open } from './acts.ts';
 import { newSelf, reachFile, selfFile, tokenFile, type Reach, type Self, type Stage } from './folder.ts';
+import { secretsOf, type Step } from './secrets.ts';
+import type { Way } from './gate.ts';
+import { areConnections, type Connections } from '../../../internal/bridge/need.ts';
 import { visits, type Moment } from './visits.ts';
 
 // The live side of one stage. It holds what visitors do. It answers the admin it is paired with at one socket, and that stage’s pages at another.
 
 /** What the admin says visitors may do, for `fresh` seconds from the moment it was told: which forms are open, each by its name. */
-export interface Policy { number: number; fresh: number; open: { [form: string]: Open } }
+export interface Policy { number: number; fresh: number; open: { [form: string]: Open }; /** Which connections to a service are on. Left out, none is. */ connections?: Connections }
 export type State =
   | 'ready'
   /** The database can’t be reached just now. */
@@ -30,10 +33,14 @@ interface Options {
   visitors?: string;
   /** What forms can lead to. */
   acts?: Acts;
-  at?: (moment: Moment) => Promise<void> | void;
+  at?: (moment: Moment | Step) => Promise<void> | void;
+  /** The folder where the server supplies secrets as files. */
+  files?: string | undefined;
+  /** How far a request with a secret may go. For tests. */
+  way?: Way;
 }
 
-export async function runLive(stage: Stage, folder: string, link: string, { clock = instant, tell = console.log, visitors, acts = {}, at }: Options = {}) {
+export async function runLive(stage: Stage, folder: string, link: string, { clock = instant, tell = console.log, visitors, acts = {}, at, files, way }: Options = {}) {
   const self = (): Self => selfFile.first(folder, () => newSelf(stage));
   if (self().stage !== stage) throw new Error(`${folder} belongs to ${self().stage}`);
   const times = moments(clock);
@@ -85,19 +92,22 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
     return { number: Number(row.number), open: row.open, age, seconds: row.fresh };
   }
 
+  const secrets = secretsOf({ stage, folder, epoch: () => self().epoch, inTurn, inLine: run => inTurn(run, 'visitors'), policyIn, tell, files, way, at });
   const calls: { [call: string]: (given: any, moment: Instant) => Promise<unknown> } = {
+    ...secrets.calls,
     async status(): Promise<Status> {
       const { epoch } = self(), { state, why, reach } = await look();
       const policy = state === 'ready' ? await inTurn(client => policyIn(client)) : null;
       return { speaks: 1, stage, epoch, name: reach?.established ? reach.name : null, state, why, policy: policy?.number ?? 0, open: policy !== null && policy.age() <= policy.seconds * 1000 };
     },
-    async 'policy.publish'({ number, fresh, open }: Policy, { wall, up, boot }) {
-      if (!Number.isSafeInteger(number) || number < 1 || !Number.isInteger(fresh) || fresh < 1 || fresh > 300 || Object(open) !== open || Array.isArray(open) || !Object.entries(open).every(opens)) throw new Refusal('policy', 'That isn’t a policy this Bridge can go by.');
+    async 'policy.publish'({ number, fresh, open, connections = {} }: Policy, { wall, up, boot }) {
+      if (!Number.isSafeInteger(number) || number < 1 || !Number.isInteger(fresh) || fresh < 1 || fresh > 300 || Object(open) !== open || Array.isArray(open) || !Object.entries(open).every(opens) || !areConnections(connections)) throw new Refusal('policy', 'That isn’t a policy this Bridge can go by.');
       return inTurn(async client => {
         await client.query(`SELECT pg_advisory_xact_lock(${POLICY})`);
         const { rowCount } = await client.query(`INSERT INTO live.policy (number, fresh, wall, up, boot, open) VALUES ($1, $2, $3, $4, $5, $6)
           ON CONFLICT (single) DO UPDATE SET number = excluded.number, fresh = excluded.fresh, wall = excluded.wall, up = excluded.up, boot = excluded.boot, open = excluded.open WHERE live.policy.number < excluded.number`, [number, fresh, wall, up, boot, open]);
         if (!rowCount) throw new Refusal('older', 'It has a newer policy already.');
+        await secrets.connect(client, number, connections);
         return { number };
       });
     },
@@ -144,7 +154,7 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
   const paths: { [path: string]: (text: string, signature: unknown) => Promise<{ status: number; text: string; signature?: string }> } = { '/ask': ask, '/pair': pair };
   const listen = (socket: string, to: typeof paths) => listenIn(socket, async (path, text, signature) => Object.hasOwn(to, path) ? to[path]!(text, signature) : { status: 404, text: '{}' }, error => tell(`${stage}: ${String((error as { code?: string }).code ?? (error as Error).message).slice(0, 80)}`));
   const servers = [await listen(link, paths), ...(visitors ? [await listen(visitors, front)] : [])];
-  return { look, async stop() { await Promise.all(servers.map(server => new Promise<void>(done => { server.close(() => done()); server.closeIdleConnections(); setTimeout(() => server.closeAllConnections(), 3000).unref(); }))); await done(); } };
+  return { look, gate: secrets.gate, lacks: secrets.lacks, async stop() { secrets.stop(); await Promise.all(servers.map(server => new Promise<void>(done => { server.close(() => done()); server.closeIdleConnections(); setTimeout(() => server.closeAllConnections(), 3000).unref(); }))); await done(); } };
 }
 
 /** The number of the lock on the policy. Any other lock of this program needs another. */

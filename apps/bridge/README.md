@@ -36,6 +36,7 @@ In a stage’s own folder, readable for its account only. None is ever in a data
 | --- | --- | --- |
 | `database.json` | Where its database is, its login, and the database’s *name*, a random one that is in the database too | Keeper |
 | `bridge.json` | Its key pair, the number of the pairing and the admin’s public key | Live |
+| `secrets.json` | The pair that opens [this stage’s secrets](#keeping-one), and the installation they are for | Live |
 | `pairing.json` | A token that works once, until the two have met | [`prepare`](../server/README.md#the-containers), or `wiblet start` and `wiblet site` with Node |
 
 The admin has `bridge/<stage>/bridge.json` with its own key pair, the Bridge’s public key and the database’s name.
@@ -87,7 +88,41 @@ await ask('policy.publish', { number: 42, fresh: 30, open: { enquiry: { to: 'for
 
 ## Secrets
 
-A key for a service is used here, and nobody gets it. [The design](../../docs/architecture/07b-secrets.md) says why.
+A key for a service is kept and used here, and nobody gets it. [The design](../../docs/architecture/07b-secrets.md) says why. **Nothing in Wiblet needs one yet,** because plugins aren’t built.
+
+### Keeping one
+
+[`secrets.ts`](src/secrets.ts) takes what [was sealed for this stage](../../internal/bridge/seal.ts), and [`secrets.sql`](src/secrets.sql) has its tables. A value is in the database only sealed. What opens it is in `secrets.json`, which a stage makes at its first start, also one that is older than this.
+
+| Call | Does |
+| --- | --- |
+| `secrets.key` | Gives the public key to seal with, and the last change that this stage knows of. The first installation that asks is the one that its values are for |
+| `secrets.allow` | An owner says yes to what a [`Need`](../../internal/bridge/need.ts) asks for. **Only for a value that the server supplies.** One that was typed is sealed for its `Need`, so it has to be typed again |
+| `secrets.put` | Takes a sealed one with its `Need`, tries it and lets it count. It says for which pairing and which key it was sealed. `turn` is its number: the same one again goes on from where it was, and one that isn’t higher than the last is refused |
+| `secrets.same` | Says whether a sealed one is the one that is used here, compared in constant time. It changes nothing and is on record. After five wrong ones in an hour it looks at no more for that secret, whoever asks |
+| `secrets.try` | Asks the service again |
+| `secrets.remove` | Takes it away at once, with a newer one that waits and an older one that is still believed. It has a `turn` too |
+| `secrets.list` | What there is: for what, works or not, who and when, the day of its last use. Never the value, how long it is, how it ends or a digest |
+| `secrets.record` | Who did what, fifty lines at a time |
+
+**Trying.** If a `Need` has a `try`, the service is asked there with the new value. A good answer means that it works, `401` or `403` that it is refused. Anything else says nothing about it, such as no answer, or a connection that is off.
+
+| The new one | With one in use | With none, or one that can’t be opened |
+| --- | --- | --- |
+| Works | Takes its place | Counts |
+| Is refused | Is thrown away. The old one stays | Is thrown away |
+| Couldn’t be tried | Waits. The old one stays, and `secrets.try` asks again | Counts, and is shown as not tried |
+| Has no way to be tried | Takes its place | Counts |
+
+- **After a change the one before is believed for a day,** but only in what a service signs. Then it is deleted.
+- **Which connections are on comes with the policy,** as `connections`, and whether each uses Production’s key or its own. One that isn’t in there is off. So nothing leaves once the admin has been away for thirty seconds. What a service signed is still looked at.
+- **`connections` also names by digest what each secret is for now.** If it was typed for something else, it isn’t used at all, and couldn’t be opened for it either. Whoever has the admin’s server later gets no further than that. [One from the server](../../docs/architecture/07b-secrets.md#from-the-server-instead) has only an owner’s yes.
+- **One that was typed for this stage alone isn’t used as Production’s,** and not the other way round, even if someone changes the setting.
+- **`lacks`** is for publishing: which of what a release needs isn’t here. Nothing calls it yet.
+
+**From the server:** a file named `wiblet_<stage>_<plugin>_<secret>` in `/run/secrets`, such as `wiblet_production_mail_key`, or in the folder that `WIBLET_SECRETS` names. It is read each time that it is needed, and it wins. Space around the value is left out. One that is there and can’t be used counts as missing, and never makes a typed one count again. It is on record from when someone first looks.
+
+[`apps/server/test/bridge-secrets.test.ts`](../server/test/bridge-secrets.test.ts) tries all this with the real programs, kills them at each step of a change, and looks for the values afterwards in everything that was kept and said.
 
 ### Using one
 
@@ -112,7 +147,7 @@ What a plugin says about its secrets is a [`Need`](../../internal/bridge/need.ts
 
 ## The database
 
-A PostgreSQL server of its own, from the same image as the admin’s, with one database for each stage. [`live.sql`](src/live.sql) is what is in them so far.
+A PostgreSQL server of its own, from the same image as the admin’s, with one database for each stage. [`live.sql`](src/live.sql) and [`secrets.sql`](src/secrets.sql) are what is in them so far.
 
 - A stage’s login can’t open another’s database, or make or change a table. It has at most twenty connections and 256 MB on the disk while it sorts. It could lift its other limits, such as eight seconds for a statement, so those are against mistakes.
 - **A database that was finished once is never made again.** If it is missing, empty or another one, Keeper leaves everything as it is and `wiblet bridge` says **lost**. The same if it was put back from an earlier copy: the admin knows the last policy that this Bridge has kept, and one that remembers less is an earlier one. So what changed in the last ten seconds before a copy can’t be told.
@@ -124,6 +159,7 @@ A PostgreSQL server of its own, from the same image as the admin’s, with one d
 node --test apps/bridge/test/*.test.ts           # clocks, signatures, tokens, sealing, the way out for a secret. No database
 node --test apps/server/test/bridge.test.ts      # the real programs and two PostgreSQL servers
 node --test apps/server/test/bridge-visits.test.ts # a visitor’s form, with everything stopped and killed on the way
+node --test apps/server/test/bridge-secrets.test.ts # a secret, from sealed to used, changed and lost
 node --test apps/server/test/bridge-local.test.ts # beside `wiblet site`
 pnpm test:container                              # in Docker, after docker compose build
 ```
