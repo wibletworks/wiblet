@@ -84,6 +84,8 @@ const WRONG: { [words: string]: readonly [file: string, text: string] } = {
   '/ has a script': home('return <><h1>{lead}</h1><iframe title="Map" src="https://maps.example.test/x" /></>;'),
   'There is a page for each entry': ['template/site.tsx', "import { entryPages, page, site } from 'wiblet';\nimport { Layout } from './layout';\nimport { Home } from './pages/home';\nexport const { parts, pages, render } = site({ layout: Layout, pages: [page('home', '/', 'Home', Home), entryPages('/events', ({ entry }) => <h1>{entry.title}</h1>)] });\n"],
   'about stands for two things': ['template/site.tsx', "import { collection, entryPages, page, site } from 'wiblet';\nimport { Layout } from './layout';\nimport { Home } from './pages/home';\nconst a = collection('a'), b = collection('b');\nexport const { parts, pages, render } = site({ layout: Layout, pages: [page('home', '/', 'Home', Home), entryPages('/a', ({ entry }) => <h1>{entry.title}{entry.text('about')}</h1>, { of: a }), entryPages('/b', ({ entry }) => <h1>{entry.title}{entry.text('about')}</h1>, { of: b })] });\n"],
+  'lead is something else': ['template/site.tsx', "import { collection, page, site, text, useEntries } from 'wiblet';\nimport { Layout } from './layout';\nconst leads = collection('lead');\nconst Home = () => <h1>{text('lead', 'Hello')}{useEntries(leads).map(e => <i key={e.id}>{e.title}</i>)}</h1>;\nexport const { parts, pages, render } = site({ layout: Layout, pages: [page('home', '/', 'Home', Home)] });\n"],
+  'isn’t the same page': home('return <h1>{lead}{Math.random()}</h1>;'),
   'lostHeading is a field of pages': ['template/pages/not-found.tsx', "import { text } from 'wiblet';\nexport const NotFound = () => <h1>{text('lostHeading', 'Not here')}</h1>;\n"],
   'The manifest can': ['wiblet.json', '{ "format": 1, "id": "lamp", "name": "Lamp", "template": "template/site.tsx", "colour": "red" }'],
   '/logo.png is': home('return <><h1>{lead}</h1><img src="/logo.png" alt="" /></>;'),
@@ -108,7 +110,9 @@ test('each message in the guide is one that the check gives, for what it says', 
 test('the guides lead only to what is there, and need nothing else of Wiblet to build a site', () => {
   const anchors = (text: string) => [...text.matchAll(/^#+ (.+)$/gm)].map(m => m[1]!.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replaceAll(' ', '-'));
   for (const [folder, name] of [...readdirSync(join(BLANK, 'docs')).map(n => ['docs', n]), ['.', 'README.md'], ['.', 'AGENTS.md']] as [string, string][]) for (const [, to] of read(BLANK, folder, name).matchAll(/\]\(([^)]+)\)/g)) {
-    if (/^https:/.test(to!)) { assert.ok(/^https:\/\/(?:nodejs\.org|git-scm\.com|github\.com\/wibletworks\/wiblet(?:\/blob\/main\/docs\/setup\.md)?)$/.test(to!), `${name} leads to ${to}`); continue; }
+    if (/^https:/.test(to!)) {
+      const there = /^https:\/\/(?:nodejs\.org|git-scm\.com|github\.com\/wibletworks\/wiblet(?:\/blob\/main\/docs\/setup\.md(?:#([\w-]+))?)?)$/.exec(to!); assert.ok(there && (!there[1] || anchors(read(BLANK, '../../docs/setup.md')).includes(there[1])), `${name} leads to ${to}`); continue;
+    }
     const [file, anchor] = to!.split('#'), at = file ? join(BLANK, folder, file) : join(BLANK, folder, name); assert.ok(existsSync(at), `${name} leads to ${to}`);
     if (anchor) assert.ok(anchors(readFileSync(at, 'utf8')).includes(anchor), `${name} leads to ${to}`);
   }

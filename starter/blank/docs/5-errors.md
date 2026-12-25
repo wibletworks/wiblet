@@ -23,8 +23,10 @@
 | / links to /visti, which isn’t a page | Correct the link, or add the page to the list in `template/site.tsx` |
 | / has a script, a frame or a `<base>` | Take it out. A film is [a field](2-pages.md#films-and-files). Link to a map |
 | There is a page for each entry, under /events, and wiblet.json says nothing of what an entry is | `entryPages` doesn’t say which collection it is of: `entryPages('/events', Event, { of: events })` |
-| about stands for two things | Two collections, or a page and a collection, have the same ID for something. [Which can be the same](3-fields.md#ids) |
+| about stands for two things | Two collections have the same ID for something. [Which can be the same](3-fields.md#ids) |
+| lead is something else on this site already | A collection has the ID of a field. Give one another ID. [Which can be the same](3-fields.md#ids) |
 | lostHeading is a field of pages, and this isn’t on one | “Page not found” and the layout have no fields of their own. Use `details.text(…)` |
+| / isn’t the same page for an editor and for visitors | Something in it follows chance or the clock, such as `Math.random()`. Take that out |
 | The manifest can’t have “colour” | There is a key in `wiblet.json` that Wiblet doesn’t know. Take it out |
 
 ## Worth a look

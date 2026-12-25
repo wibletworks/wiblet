@@ -52,7 +52,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     try { const now = await access.list(); if (mine === turn.current) { setSeen(now); setUnread(false); } return now; }
     catch { if (mine === turn.current) setUnread(true); return null; }
   }, [access]);
-  const readKinds = useCallback(() => link.structure().then(s => { setAway(s?.away ?? []); setKinds((s?.collections ?? []).filter(c => !c.unused)); }, () => setKinds(was => was ?? null)), [link]);
+  const readKinds = useCallback(() => link.structure().then(s => { setAway(s?.away ?? []); setKinds(s?.collections ?? []); }, () => setKinds(was => was ?? null)), [link]);
   useEffect(() => { document.getElementById('wb-main')?.focus(); void readKinds(); }, [readKinds]);
   useEffect(() => {
     const look = () => { if (document.visibilityState === 'visible') { void read(); setLooks(n => n + 1); } };
@@ -83,6 +83,8 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label)) || 'Something you can’t see now';
   const unknown = (r: Agent['reach']) => r?.collections.filter(id => ![...kinds ?? [], ...away].some(c => c.id === id)) ?? [];
   // One was let in to a collection that was made since these were read.
+  /** Nobody is let in to one that nobody hears of, but a key from before it was one still has its name. */
+  const offered = useMemo(() => kinds?.filter(c => !c.unused) ?? kinds, [kinds]);
   const news = kinds ? [...new Set(seen?.agents.flatMap(a => unknown(a.reach)))].join() : '';
   useEffect(() => { if (news) void readKinds(); }, [news, readKinds]);
   useEffect(() => { if (kinds === null) void readKinds(); }, [looks]);
@@ -107,7 +109,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   {sure && <Dialog title={`End ${sure.client}?`} detail="Its token stops working and can’t be used again. What it changed stays, as drafts." onClose={() => setSure(null)}><div className="wb-actions">
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
   {longer && <MoreTime agent={longer} access={access} onClose={() => { setLonger(null); void again(); }} onDone={until => { setLonger(null); setSaid(null); setDone(`${longer.client} now ends ${when(until)}. It keeps its token.`); void again(); }} />}
-  {asking && !token && <LetIn {...{ access, link }} kinds={kinds} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
+  {asking && !token && <LetIn {...{ access, link }} kinds={offered} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
   {token && <TokenOnce token={token} contained={contained} onDone={() => setToken(null)} />}</>;
 }
 

@@ -87,7 +87,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 
 ### Collections and their entries
 
-An exhibition is an entry of the collection that the site's project brought. [An owner can make others](../../internal/persistence/README.md#changing-the-structure), such as Artist. `GET /api/schema` says which there are:
+An exhibition is an entry of the collection that the site's project brought. [An owner can make others](../../internal/persistence/README.md#changing-the-structure), such as Artist. `GET /api/schema` says which there are. One with `unused` is only there because a site always has one, [nobody can make an entry in it](../../docs/reference/project-files.md#schema), and the admin doesn't show it:
 
 ```json
 { "mayChange": false, "mark": "5b0c…", "collections": [

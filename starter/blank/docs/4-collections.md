@@ -2,7 +2,7 @@
 
 A collection is for many things alike, such as events or people. One of them is an **entry**. You write how an entry looks and where they are listed. People add the entries in Wiblet.
 
-**You write it first, and make it in Wiblet later.** Your code says which fields an entry has. Once the site is in Wiblet, an owner [makes the collection](#make-it-in-wiblet) from that.
+**You write it first, and make it in Wiblet later.** Your code says which fields an entry has. Once the site is in Wiblet, an owner [makes the collection](#make-it-in-wiblet) from that. If an owner made one there already, use its IDs. **Settings → Collections and fields** shows them, as **ID in code**, for the collection and each field. They stay when someone renames it.
 
 ## Name it
 

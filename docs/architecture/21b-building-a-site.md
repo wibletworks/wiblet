@@ -33,7 +33,7 @@ On Linux with Node 24, without a Mac or a browser. Both sites and everyone in th
 
 ## Not in this round
 
-Plugins and a kit for them. `wiblet init`, `inspect` and the rest of 21a: nobody missed them. Machine-readable output: the agent worked from the words. Published packages and a licence were the owner’s decision, and came on 25/12/2026: [a site project of its own](../site-project.md).
+Plugins and a kit for them. `wiblet init`, `inspect` and the rest of 21a: nobody missed them. Machine-readable output: the agent worked from the words. Published packages and a licence are the owner’s decision. Since 25/12/2026 there are both, for [a site project of its own](../site-project.md), and the owner has said yes to publishing them.
 
 ## Shown when
 

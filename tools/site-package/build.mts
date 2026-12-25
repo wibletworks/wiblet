@@ -14,6 +14,8 @@ export const { version } = json(join(root, 'package.json')) as { version: string
 
 /** All that may be left in it from elsewhere. Anything else, such as the database, came along by mistake. */
 const NEEDS = ['esbuild-wasm', 'react', 'react-dom', 'saxes', 'typescript'];
+/** What is copied into it from elsewhere. */
+const INSIDE = ['@types/react', 'csstype'];
 /** Where a file finds another by its place, which is another one in the package. Each has to be there, once. */
 const PLACES: { [file: string]: [was: string, is: string][] } = {
   'apps/server/src/room/ask.ts': [["at('./inside.ts')", "at('./inside.js')"], [/const READS = \[.*\]\.map\(at\);/.exec(readFileSync(join(server, 'src/room/ask.ts'), 'utf8'))?.[0] ?? 'const READS', "const READS = ['./inside.js'].map(at);"]],
@@ -69,6 +71,7 @@ export async function pack(to: string): Promise<string> {
     const own = json(join(server, 'package.json')), all = { ...own.dependencies, ...own.devDependencies } as { [name: string]: string }, inside: { [name: string]: string } = {};
     const bring = (name: string, from: string) => {
       const folder = dirname(realpathSync(createRequire(from).resolve(`${name}/package.json`))), its = json(join(folder, 'package.json')) as { version: string; dependencies?: object };
+      if (!INSIDE.includes(name)) throw new Error(`${name} came along with the types of React. Look at its licence, and add it to docs/architecture/33-licensing.md and here.`);
       if (inside[name]) return; inside[name] = its.version;
       cpSync(folder, join(out, 'node_modules', name), { recursive: true, dereference: true, filter: at => !at.slice(folder.length).includes('node_modules') });
       for (const more of Object.keys(its.dependencies ?? {})) bring(more, join(folder, 'package.json'));
