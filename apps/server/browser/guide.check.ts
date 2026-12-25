@@ -49,6 +49,8 @@ const ELSEWHERE: { [words: string]: string } = {
   ...Object.fromEntries(['People', 'Who has access', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Owner', 'Make the invitation link', 'Copy link', 'Open invitations', 'Take it back', 'Save', 'Make a sign-in link', 'Take it away', 'What was changed here', 'Other access',
     'General', 'This installation', 'Publishing', 'Who may approve a change', 'The owner alone', 'Someone who didn’t work on the change', 'Change who approves', 'Sign someone out everywhere', 'Who signed in and out']
     .map(words => [words, 'apps/server/browser/people.check.ts'])),
+  ...Object.fromEntries(['Entries', 'Fields', 'What to do', 'Last change', 'Order', 'Needs a look', 'To publish', 'Not shown to you', 'Search', 'Used in']
+    .map(words => [words, 'apps/admin/browser/entries.check.ts'])),
   'Needs you': 'apps/admin/browser/pages.check.ts',
   'Where you left off': 'apps/admin/browser/pages.check.ts',
   'In the site’s code': 'apps/admin/browser/pages.check.ts',

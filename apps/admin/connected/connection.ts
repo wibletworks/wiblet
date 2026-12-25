@@ -109,6 +109,10 @@ export type Created = { status: 'created'; entry: Entry } | { status: 'denied' |
   /** `about` says what wasn’t accepted, when it wasn’t the title: the address, which another page may have, or something else it was to begin with. */
   | { status: 'refused'; about?: 'address' | 'values' };
 
+/** When an entry last changed in something this person may read. `by` and `agent` are left out unless they may know who did it. With `agent`, that agent did it for them. */
+export interface LastChange { at: string; by?: string; mine?: true; agent?: string }
+const isLast = (v: unknown): v is LastChange => plain(v) && typeof v.at === 'string' && !Number.isNaN(Date.parse(v.at)) && ['string', 'undefined'].includes(typeof v.by) && ['string', 'undefined'].includes(typeof v.agent) && (v.mine === undefined || v.mine === true);
+
 /** An ID becomes part of an address, so anything else is not one. */
 const isEntry = (v: unknown): v is { id: string; title: string } => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.title === 'string';
 
@@ -196,6 +200,8 @@ export interface Connection {
   change(operationId: string, change: StructureChange): Promise<Changed>;
   /** Without a collection, the one the site’s project brought. Null when the server has no list, only its one draft. Rejects when we can’t tell. */
   entries(collection?: string): Promise<Entry[] | null>;
+  /** When each entry of a collection last changed, by its ID. One without a time isn’t in it. Null when the server has no such answer. Rejects when we can’t tell. */
+  lastChanges(collection: string): Promise<{ [id: string]: LastChange } | null>;
   /** What every page is drawn from. With the mark of what is on screen, `same` when nothing in it has changed. Null when the server has no such answer. Rejects when we can’t tell. */
   site(mark?: string): Promise<SiteContent | 'same' | null>;
   /** One picture, which never changes, so it is asked for once. Null when this person may not see it, or there is none. Rejects when we can’t tell. */
@@ -315,6 +321,13 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       const list = plain(said) ? said.entries : undefined;
       if (!Array.isArray(list) || !list.every(isEntry) || new Set(list.map(e => e.id)).size !== list.length) throw new Error('Unexpected list answer');
       return list.map(({ id, title }) => ({ id, title }));
+    },
+    async lastChanges(collection) {
+      const { status, said } = await ask(`/api/collections/${encodeURIComponent(collection)}/changes`);
+      await stillUs();
+      if (status === 404) return null;
+      if (!plain(said) || !plain(said.changes)) throw new Error('Unexpected list of changes');
+      return Object.fromEntries(Object.entries(said.changes).filter((e): e is [string, LastChange] => isLast(e[1])));
     },
     async site(mark) {
       const { status, said } = await ask(`/api/site${mark === undefined ? '' : `?mark=${encodeURIComponent(mark)}`}`);

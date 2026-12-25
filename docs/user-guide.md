@@ -26,6 +26,17 @@ A small sign beside a field means that something is missing or wasn’t accepted
 
 Later edits never slip into a copy that was already sent for approval.
 
+## Look through a collection
+
+Choose **Exhibitions**, or any other kind of thing you write, on the left.
+
+- **At the top** is what is so for all of them: the **Template** that shows them, the **Address** of one of their pages, how many **Entries** there are and how many visitors don’t have yet, and how many **Fields** each has. If no page of the site shows them, it says so, and **What to do** says who can change that. An owner also has **Settings** there.
+- **Under it is every exhibition**, with its picture, a few of its fields, whether visitors have it, and its **Last change**. Press the head of a column to put them in that order, and again to turn it round. On a phone, choose it under **Order**.
+- **A small sign** beside a title says what is missing or odd, such as a picture without a description. **Needs a look** lists only those, and **To publish** those that visitors don’t have as they are here.
+- **Search** goes through the titles and every column.
+
+You see only what you may open. A link to something else reads **Not shown to you**.
+
 ## Add an exhibition
 
 You need the right to create one. Once an owner has given someone a job under [**People**](#people), everyone who works on the site gets what you add. Until then only you can open it.
@@ -245,7 +256,7 @@ A venue or an artist can be kept once and used in many exhibitions. Its name is 
 2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
 3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
 
-Above its fields, the venue says where it is used, as far as you can see. **No name yet** in a list of choices is one whose name is empty.
+A venue has no page of its own. Above its fields it says where it is used, as far as you can see. The list of venues has the same under **Used in**. **No name yet** in a list of choices is one whose name is empty.
 
 ## Add a collection or a field
 

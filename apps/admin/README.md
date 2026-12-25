@@ -425,6 +425,21 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
 
+### The list of a collection
+
+[`connected/entry-list.tsx`](connected/entry-list.tsx) draws it: what is so for the whole collection, then a table of its entries. [`connected/collection-list.ts`](connected/collection-list.ts) works out what stands in the table, and [`connected/trouble.ts`](connected/trouble.ts) what is wrong with an entry, both without a browser.
+
+- **Above the table** are its template and the address of one of its pages, how many entries it has and how many of them aren’t published, its fields, and one sentence from [`onSite`](#whether-an-entry-has-a-page). When no page shows the collection, that sentence says so and **What to do** opens the rest. **Settings** leads to `#/structure/<collection>`, only for someone who may change it.
+- **The columns come from the collection’s own fields.** A link comes before a date, a choice of the design and a short text, and there are three at most. An end is in the column of its start. A picture is a small box beside the name. For a collection whose entries have no pages there is also **Used in**. The columns depend on the fields alone, so none appears or goes when the entries are read.
+- **A sign beside a name** says what stops that entry from going out: an empty name, a picture without a description, an end before its start, or a link to something without a name. An entry without a page has one too, if others have a page. Where none has, it is said once, above the table. Only whoever may change an entry gets its sign. A link to something that this person can’t open is **Not shown to you**.
+- **Fewer entries have an address:** `~attention` or `~changed` after the list’s own. The order is kept in this tab for each collection, and the words someone looked for until they sign out or reload.
+- **Nothing moves as the rest is known.** The names come first, from the list. The bodies come with [the whole site](#the-whole-site-around-one-draft), the states with the comparison, and the last changes by [a request of their own](../server/README.md#when-each-entry-last-changed), again on coming back and five seconds after anything on the site has changed. Each has its place from the start.
+- **A long list** draws its first 200 rows, and the rest when someone asks. Searching and ordering go through all of them. Pictures are read as they come near the screen.
+- **On a phone** each entry is three lines under each other, and a menu named **Order** stands in for the heads of the columns.
+- **On a server that gives only names,** it is a list of names.
+
+`test/collection-list.test.tsx` holds the words, the order and who is told what. `browser/entries.check.ts` has it in Chromium at 1280 and 390 pixels, on [Ninefold Yard](../../projects/gallery/README.md) with two invented collections: that nothing moves, each state of the list, someone who can only read, and 1,000 entries.
+
 ### Home
 
 [`connected/home.tsx`](connected/home.tsx) is the screen at `#/home`, where someone lands who signs in to a site with a template, unless the address already names another screen. [`connected/home.ts`](connected/home.ts) works out what is on it, without a browser.
