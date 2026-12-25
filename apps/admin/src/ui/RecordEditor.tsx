@@ -7,7 +7,7 @@ import { Decisions } from './Decisions.tsx';
 import { FieldSheet, type FieldSheetProps } from './FieldSheet.tsx';
 import { Icon } from './icons.tsx';
 import { Caution, Empty, More, Notice, PageHead, Words, type MoreItem } from './parts.tsx';
-import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
+import { PreviewFrame, whyNot, type Fit, type Pointing } from './PreviewFrame.tsx';
 import { useFields } from './use-fields.tsx';
 
 /** `beside`: the page keeps 560px next to its fields. `narrow`: it switches to its phone layout. `compact`: fields come up from the bottom. */
@@ -222,7 +222,7 @@ export function RecordEditor(p: RecordEditorProps) {
               pointing={pointing && schema.fields.some(f => pointing.fieldIds.includes(f.id) && !NOWHERE.includes(f.type)) ? pointing : null} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
               draft={draft}
               above={above ? { label: label(above), onAway: () => shut(false), onEscape: () => shut(true), children: <FieldSheet {...sheet} only={null} just={above} onCurrent={id => setPointing(was => was && { ...was, part: id })} /> } : undefined}
-              onType={to => { setNotice(null); type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={refuse} onPoint={to => { setNotice(null); point(to); }} onOther={o => { shut(false); setNotice({ says: `${o.says} is changed on a screen of its own.`, href: o.href }); }} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
+              onType={to => { setNotice(null); type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={refuse} onPoint={to => { setNotice(null); point(to); }} onOther={o => { shut(false); setNotice({ says: `${o.says} is changed on a screen of its own.`, href: o.href }); }} onNothing={locked => { shut(false); setNotice({ says: whyNot(locked) }); }} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {
                 const target = pages.find(l => l.path === href) ?? preview.reach?.(href);
                 if (target) { setPath(href); setNotice(null); } else setNotice({ says: `${href} isn’t part of this preview.` });

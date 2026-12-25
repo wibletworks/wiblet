@@ -39,6 +39,8 @@ export interface PreviewFrameProps {
   onRefuse?(fieldId: string): void;
   /** Someone chose an area that belongs to another entry. Nothing is marked, typed or opened for it here. */
   onOther?(o: NonNullable<Occurrence['other']>, where: Pointing, occurrence: string): void;
+  /** Someone clicked something on the draft that leads to no field. `locked` where it is somebody’s to change, but not theirs. */
+  onNothing?(locked: boolean): void;
   /** Something on the page to choose for someone, as if they clicked it again. A new `n` does it. */
   choose?: { n: number; occurrence: string; part: string | null } | null;
   /** Where on the page someone comes to. A new `n` goes there, on this page or together with the next one. */
@@ -51,6 +53,9 @@ export interface PreviewFrameProps {
   onBrowse(href: string): void;
   onKey(key: 'Escape' | 'p'): void;
 }
+
+/** Why a click on the page led nowhere. Without a mark nobody knows more than that: the template may print a field and not say so. */
+export const whyNot = (locked: boolean) => locked ? 'This part belongs to something that you can’t change here. Ask a site administrator if you need to.' : 'This part isn’t set up to be changed here. A developer can change it in the site’s code, or give it a field.';
 
 const WIDTH = { desktop: 1280, 'desktop-actual': 1280, phone: 390, fill: 0 };
 
@@ -136,6 +141,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (m.type === 'drawn') { setMarked({ key: shown.current.key, ids: m.occurrences }); return latest.current.onDrawn?.(shown.current.adapter!); }
       if (m.type === 'navigate') return latest.current.onBrowse(m.href);
       if (m.type === 'place') return setBox(m.box);
+      if (m.type === 'nothing') return latest.current.source.kind === 'draft' ? latest.current.onNothing?.(m.locked) : undefined;
       const to = choiceOn(shown.current.occurrences, m.occurrence, m.part);
       if (!to) return;
       setBox(m.box);

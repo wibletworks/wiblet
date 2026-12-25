@@ -73,6 +73,8 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Not saved. Use letters, digits and dashes, as in /find-us** | That can’t be an address on this site | Correct it. The page keeps the address it had until then |
 | **… has this page at … That address stops working there once this is published** | You changed the address of a page that visitors have. With several stages, each that has it somewhere else is named | Go on if that is right. Nothing sends them on yet |
 | **The page may or may not be there** | The server gave no clear answer | Choose **Make the page** again, with nothing changed. It can’t make a second one. If you closed the box, look for it in the list first |
+| **This part isn’t set up to be changed here** | You clicked words or a picture without a dashed line round it. Most often it is in the site’s code | Ask a developer. They can change it, or [give it a field](editable-pages.md) so that you can |
+| **This part belongs to something that you can’t change here** | You clicked something that isn’t open to you, or that this page only shows | Open it from the left, if it is there. Otherwise ask a site administrator |
 | **… is changed on a screen of its own** | You chose part of the page that belongs to something else, such as the site’s phone number or an exhibition | Choose **Open it** |
 | **Choose a template to see this page** | The page has none | Choose **Change** beside **Template** |
 | **1 item goes nowhere** | A menu in the list leads to a page that is off the site, or to one that you can’t see | Open the menu to see which. Give the page an address, or take the item out |

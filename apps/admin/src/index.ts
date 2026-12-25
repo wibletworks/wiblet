@@ -8,7 +8,7 @@ export { describeRelease } from './release-status.ts';
 export * from './site.ts';
 export * from './pages.ts';
 export { same } from './json.ts';
-export { PreviewFrame, type Pointing } from './ui/PreviewFrame.tsx';
+export { PreviewFrame, whyNot, type Pointing } from './ui/PreviewFrame.tsx';
 export { Decisions } from './ui/Decisions.tsx';
 export { FieldSheet } from './ui/FieldSheet.tsx';
 export { useFields } from './ui/use-fields.tsx';

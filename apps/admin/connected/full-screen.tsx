@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import './full-screen.css';
-import { addressIn, Decisions, Notice, describeDraft, DESIGN, DETAILS, DraftSession, Empty, FieldSheet, Icon, PAGE, PictureLibrary, PreviewFrame, stateWord, Status, useFields, Words, type Pointing, type PreviewAdapter, type PreviewSource, type RecordSchema } from '../src/index.ts';
+import { addressIn, Decisions, Notice, describeDraft, DESIGN, DETAILS, DraftSession, Empty, FieldSheet, Icon, PAGE, PictureLibrary, PreviewFrame, stateWord, Status, useFields, whyNot, Words, type Pointing, type PreviewAdapter, type PreviewSource, type RecordSchema } from '../src/index.ts';
 import type { Connection, Person, SiteContent, Structure } from './connection.ts';
 import { draftAt, draftRoute, leads, type DraftRoute } from './draft-address.ts';
 import { Elsewhere } from './elsewhere.ts';
@@ -193,7 +193,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   /** Opens the field of an area beside it. */
   const point = ({ fieldIds, part }: Pointing) => {
     const ids = fieldIds.filter(id => given.fields.some(f => f.id === id) && all && !isApart(all, id)), at = part && ids.includes(part) ? part : ids[0], type = (id: string) => given.fields.find(f => f.id === id)!.type;
-    setApart(null);
+    setApart(null); setSaid('');
     if (!at) return setApart({ says: `${label(fieldIds)} is changed on a screen of its own.`, href: editor(now) });
     setPointing({ fieldIds: ids, part: at }); setAbove({ entry: now!, ids: type(at) === 'date' ? ids.filter(id => type(id) === 'date') : [at] }); go(at);
   };
@@ -209,7 +209,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
     if (now === own && occurrence !== null) setChoose(was => ({ n: (was?.n ?? 0) + 1, occurrence, part: to.at.part })); else point(to.at);
   };
   const begin = () => { setSaid(''); setEditing(true); setFocus(n => n + 1); };
-  const finish = () => { shut(false); if (inside !== null) visit(null); next.current = null; setPointing(null); setApart(null); setChosen(null); setMarked(false); setEditing(false); setFocus(n => n + 1); };
+  const finish = () => { shut(false); if (inside !== null) visit(null); next.current = null; setPointing(null); setApart(null); setSaid(''); setChosen(null); setMarked(false); setEditing(false); setFocus(n => n + 1); };
   // Another page, or nothing here to change any more.
   useEffect(() => { setAbove(null); setPointing(null); setApart(null); setChosen(null); setMarked(false); next.current = null; }, [place.key, sight.frame]);
   useEffect(() => { if (editing && all && !may && !now) finish(); }, [editing, !!all, may, now]);
@@ -259,9 +259,9 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
       draft={draft && known ? { session: draft.session, schema: given } : undefined}
       above={above && draft ? { label: named(above), onAway: () => shut(false), onEscape: () => shut(true), children: <>{whose !== null && <p className="wb-whose">{whose}. It changes wherever it is shown.</p>}
         <FieldSheet key={draft.entry} {...sheet} recordId={draft.entry} served={[]} preview={everywhere} path={place.path} current={pointing?.part ?? null} only={null} just={above} onCurrent={id => setPointing(was => was && { ...was, part: id })} onLeave={() => shut(true)} onPage={to => { shut(false); location.hash = draftAt(to); }} /></> } : undefined}
-      onPoint={point} onType={to => { setApart(null); setAbove(null); setPointing(to); visit(to.part); }} onTyped={id => { if (inside === id) visit(null); }} onRefuse={refuse}
+      onPoint={point} onType={to => { setApart(null); setSaid(''); setAbove(null); setPointing(to); visit(to.part); }} onTyped={id => { if (inside === id) visit(null); }} onRefuse={refuse} onNothing={locked => { shut(false); setApart(null); setSaid(whyNot(locked)); }}
       onOther={(o, where, occurrence) => {
-        shut(false); setPointing(null);
+        shut(false); setPointing(null); setSaid('');
         if (!o.entry || !all || where.fieldIds.every(id => isApart(all, id))) return setApart({ says: `${o.says} is changed on a screen of its own.`, href: o.href });
         setApart(null); next.current = { entry: o.entry, at: where, occurrence }; setChosen({ on: place.key, entry: o.entry });
       }} onBrowse={browse} onKey={k => { if (k === 'Escape') toggle.current(); }} />
