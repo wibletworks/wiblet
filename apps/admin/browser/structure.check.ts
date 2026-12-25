@@ -123,6 +123,12 @@ test('fields go up and down at once, by the menu or beside the details, and end 
   await close();
 });
 
+/** What a colleague does here isn’t known to the page before it sends something. It looks by itself every four seconds, and that can be at any moment. */
+const unread = async (page: Page, theirs: () => void) => {
+  let sent = () => {}; const until = new Promise<void>(ok => { sent = ok; });
+  await page.route('**/api/schema', async (route: any) => { if (route.request().method() === 'POST') sent(); else await until; await route.fallback(); }); theirs();
+  return () => page.unroute('**/api/schema');
+};
 test('an order that may not be saved says so, and one that a colleague overtook isn’t forced on them', async () => {
   const { page, close, press, notice } = await open('/artist'), names = async () => (await rows(page)).map(r => r.split(' | ')[0]);
   await page.getByText('Biography').waitFor();
@@ -133,8 +139,8 @@ test('an order that may not be saved says so, and one that a colleague overtook 
   // A colleague renames something: the order still means what it did, so it is asked for again by itself.
   kind('artist').revision!++; await press('More for Biography'); await press('Move up'); await until(() => kind('artist').fields[2]!.id === 'biography', 'it went through');
   // A colleague adds a field: now it doesn’t.
-  site.change!({ make: 'field', collection: 'artist', base: kind('artist').revision, label: 'Studio', type: 'text', shared: true }, 'theirs');
-  await press('More for Website'); await press('Move up'); await notice('The order wasn’t saved.').getByText('These fields changed meanwhile.').waitFor(); await page.getByText('Studio').waitFor();
+  let known = await unread(page, () => site.change!({ make: 'field', collection: 'artist', base: kind('artist').revision, label: 'Studio', type: 'text', shared: true }, 'theirs'));
+  await press('More for Website'); await press('Move up'); await notice('The order wasn’t saved.').getByText('These fields changed meanwhile.').waitFor(); await known(); await page.getByText('Studio').waitFor();
   assert.deepEqual(await names(), ['Name', 'Born in', 'Biography', 'Website', 'Studio']); await notice('The order wasn’t saved.').getByRole('button', { name: 'Close' }).click(); await notice('The order').waitFor({ state: 'detached' });
   assert.equal(await page.locator('.wb-bar .wb-state').textContent(), '');
   // Also when theirs has been read already, while this person’s own had no clear answer.
@@ -144,10 +150,10 @@ test('an order that may not be saved says so, and one that a colleague overtook 
   await until(async () => (await names()).join() === 'Name,Website,Studio,Biography,Born in', 'theirs shows'); await notice('The order wasn’t saved.').getByRole('button', { name: 'Close' }).click();
   // A colleague puts them in another order, or this person did and came back before that was read: neither is undone by the next move.
   const order = (...fields: string[]) => site.change!({ make: 'order', collection: 'artist', base: kind('artist').revision, fields }, crypto.randomUUID());
-  order('studio', 'website', 'born-in', 'biography'); await press('More for Born in'); await press('Move up'); await notice('The order wasn’t saved.').waitFor(); assert.equal(kind('artist').fields[1]!.id, 'studio');
+  known = await unread(page, () => order('studio', 'website', 'born-in', 'biography')); await press('More for Born in'); await press('Move up'); await notice('The order wasn’t saved.').waitFor(); await known(); assert.equal(kind('artist').fields[1]!.id, 'studio');
   await until(async () => (await names()).join() === 'Name,Studio,Website,Born in,Biography', 'theirs shows'); await notice('The order wasn’t saved.').getByRole('button', { name: 'Close' }).click();
   site.says['GET /api/schema'] = 500; await press('More for Website'); await press('Move up'); await until(() => kind('artist').fields[1]!.id === 'website', 'saved');
-  await page.goto(`${site.url}#/structure`); await page.goto(`${site.url}#/structure/artist`); await page.getByText('Studio').waitFor(); await press('More for Biography'); await press('Move up');
+  await page.goto(`${site.url}#/structure`); await page.getByRole('heading', { name: 'Collections and fields', level: 1 }).waitFor(); await page.goto(`${site.url}#/structure/artist`); await page.getByText('Studio').waitFor(); await press('More for Biography'); await press('Move up');
   await page.waitForTimeout(500); delete site.says['GET /api/schema']; await notice('The order wasn’t saved.').waitFor({ timeout: 9000 }); assert.equal(kind('artist').fields[1]!.id, 'website', 'the first move is kept');
   await close();
 });
@@ -373,4 +379,29 @@ test('a site whose project says nothing of entries hears of them once there is o
   const none = await open(); await none.page.getByText('This site has no collections yet.').waitFor(); await shot(none.page, 'structure-no-collections'); await none.close(); site.collections.splice(0, Infinity, ...all); Object.assign(site.content.entries, kept);
   site.content.entries[own[0]!] = one!;
   const now = await open(); await now.row('Exhibitions').waitFor(); assert.equal(await menu(now.page), 1); await now.close();
+});
+
+test('the keyboard follows what was put away also when it is read late, and stays where someone went meanwhile', async () => {
+  for (const [went, at] of [[false, ''], [true, ''], [true, '/artist']] as const) {
+    const { page, close, press, dialog, focus } = await open('/exhibition' + at); const before = await (await page.request.get(`${site.url}api/schema`)).text(); let late = 0, go = () => {}; const looked = new Promise<void>(ok => { go = ok; });
+    // The first look after it began before it. The next one, a few seconds later, has it.
+    await page.route('**/api/schema', async (route: any) => {
+      if (route.request().method() !== 'GET' || !site.posts.some(p => p.path === '/api/schema')) return route.fallback();
+      if (!late++) return route.fulfill({ contentType: 'application/json', body: before });
+      await looked; await route.fallback();
+    });
+    if (!at) await press('More for Artist'); await press('Put away'); await dialog.getByRole('button', { name: 'Put away' }).and(page.locator(':not([aria-disabled=true])')).click(); await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await page.getByRole('heading', { name: 'Put away 1' }).count(), 0, 'it isn’t known yet'); if (went) await page.getByRole('navigation', { name: 'Admin' }).getByRole('link').first().focus();
+    else await page.evaluate(() => document.activeElement!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))); // As when they come back to the window.
+    const place = await focus(); go();
+    await page.getByRole('heading', { name: 'Put away 1' }).waitFor({ timeout: 15000 }); await page.waitForTimeout(200); assert.match(await focus(), went ? new RegExp(`^${place}$`) : /^Artist/); assert.ok(late > 1); await close();
+    site.change!({ make: 'back', collection: 'exhibition', base: kind('exhibition').revision, field: 'artist' }, crypto.randomUUID()); site.posts.length = 0;
+  }
+});
+
+test('the keyboard follows what was put away also when the screen is drawn late', async () => {
+  const { page, close, press, dialog, focus } = await open('/exhibition');
+  await page.evaluate(() => { window.requestAnimationFrame = f => { queueMicrotask(() => f(performance.now())); return 0; }; }); // A frame that comes before React has drawn what it was told, as on a slow computer.
+  await press('More for Artist'); await press('Put away'); await dialog.getByRole('button', { name: 'Put away' }).and(page.locator(':not([aria-disabled=true])')).click();
+  await page.getByRole('heading', { name: 'Put away 1' }).waitFor(); await until(async () => /^Artist/.test(await focus()), 'the keyboard is at it in its new place'); await close();
 });
