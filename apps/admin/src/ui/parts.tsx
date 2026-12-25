@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Spot, type SpotName } from './brand.tsx';
 import { Icon, type IconName } from './icons.tsx';
 
 // The pieces every screen is made of. ../../ui-guide.md says when to use which. They hold no data and ask no server.
@@ -176,9 +177,9 @@ export function Both({ label, head, rows }: {
       <td role="cell" data-head={head[0]}>{r.was}</td><td role="cell" data-head={head[1]}>{r.now}</td>{more && <td role="cell">{r.more}</td>}</tr>; })}</tbody></table>;
 }
 
-/** In place of a list with nothing in it: what it is for, and how to begin. */
-export const Empty = ({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) =>
-  <div className="wb-empty"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
+/** In place of a list with nothing in it: what it is for, and how to begin. `spot` is the drawing for what would be here. Trouble has none. */
+export const Empty = ({ title, spot, children, action }: { title: string; spot?: SpotName; children?: React.ReactNode; action?: React.ReactNode }) =>
+  <div className="wb-empty">{spot && <Spot name={spot} />}<h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 
 /**
  * For a few fields to begin something, or for what can’t be undone. The browser keeps the keyboard inside, and gives it back

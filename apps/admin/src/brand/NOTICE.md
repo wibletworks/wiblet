@@ -16,6 +16,7 @@ If you change Wiblet and give it to others under a name of your own, put your ow
 
 ## Use it
 
+- [Which icon and which drawing go where](../../ui-guide.md#icons-and-drawings), for anyone who builds a screen.
 - **Never in a customer’s site**, by default or otherwise. No drawing beside trouble, payment, permission, security or deleting.
 - The server gives out what is in the three folders at `/workbench/brand/`, from this computer. Nothing is fetched from elsewhere. A drawing is asked for only when its screen is shown.
 
@@ -28,4 +29,4 @@ node tools/take-brand.mjs <its folder>
 pnpm --filter @wiblet-internal/admin test
 ```
 
-It copies only what is used here, and leaves out what was added to the files when the package was passed on, such as a signed record of where they came from, which can be five times the size of a drawing. The drawings themselves stay as they are. The first check in `test/brand.test.ts` then fails and prints the new sum. Look at every drawing that changed, put the sum in the check, and change the version above.
+It copies only what is used here, and leaves out what was added to the files when the package was passed on, such as a signed record of where they came from, which can be five times the size of a drawing. The drawings themselves stay as they are. The first check in `test/brand.test.ts` then fails and prints the new sum. Look at every drawing that changed, put the sum in the check, and change the version above. An icon or a drawing with a new name needs its line in the guide.

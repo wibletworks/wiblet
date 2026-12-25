@@ -33,7 +33,7 @@ Home, Changes (with a count) · Content: Pages, then each collection by its plur
 - Collections, not their entries. Entries belong to the list.
 - Settings has a sidebar of its own, starting with "Back to the site": General, People, Agents, Collections and fields, Installation.
 - Wiblet's small mark once, at the top, above the site's name.
-- Each item: icon, text label, optional count. [Which icon means what](../../apps/admin/ui-guide.md#icons). `aria-current="page"` marks the place. Hide what someone may not use.
+- Each item: icon, text label, optional count. [Which icon means what](../../apps/admin/ui-guide.md#icons-and-drawings). `aria-current="page"` marks the place. Hide what someone may not use.
 
 ## State and notices (editing, publishing)
 
@@ -47,7 +47,7 @@ Home, Changes (with a count) · Content: Pages, then each collection by its plur
 - `Rows` and `Row`: one line, 44 px, title in medium weight, quiet detail after it, status and time at the right end. On a phone two lines, 60 px.
 - Group by what differs from the live site: Changed since publishing, then On the site. Filters are a row of words under the title.
 - New goes in the top row, not in a form under the list.
-- Empty (`Empty`): what this is for in one sentence, and one button.
+- Empty (`Empty`): a drawing for what would be here (`spot`), what this is for in one sentence, and one button. Trouble has no drawing.
 
 ## Changes and publishing
 

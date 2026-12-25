@@ -95,13 +95,14 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `Several` | A long list in a `Card`: the first 30, and the rest when someone asks |
 | `TickRow` | One thing in a `Card` that goes in or stays out, with how much of it does. `name` is what its tick is called. What it holds opens under it, and only when someone asks |
 | `Both` | Two values of each field beside each other, such as what the site has and what the draft has. Each can have a tick, a `Caution` and a `More` of its own. Cut a very long value first |
-| `Empty` | Nothing yet, nothing found or nothing left |
+| `Empty` | Nothing yet, nothing found or nothing left, with the `spot` for it. Also for trouble that takes a whole screen, which has none |
 | `Dialog` | A few fields that begin something, or what can’t be undone. Nothing else. Escape closes it, except while `busy`. Its top stays where it is, so more in it only makes it longer |
 | `More` | The rest of what can be done with one thing, with a quiet line `about` it above. As the last child of a `.wb-cell` it has a place at the end of the field’s row, and shows while the field is in use or pointed at. It is a group of ordinary buttons, reached by Tab or the arrow keys. With `word` its button is a word in a sentence. Moving something by dragging also needs **Move up** and **Move down** here |
-| `Icon` | A small sign beside a word. On its own, its button needs a label. [Which one](#icons) |
+| `Icon` | A small sign beside a word. On its own, its button needs a label. [Which one](#icons-and-drawings) |
+| `Spot` | A drawing above the heading of a first step. An empty screen has it through `Empty`. [Which one](#drawings) |
 | `Lockup`, `Mark` | Wiblet’s own logo. `Door` and `Shell` have them already, and no screen has a second one |
 
-## Icons
+## Icons and drawings
 
 They are [The Wiblet Works’ own](src/brand/NOTICE.md), and nothing in the admin comes from another set. `pnpm --filter @wiblet-internal/admin test` fails for an icon that isn’t in it, for a sign that a font draws, such as × or →, and for a drawing made on the spot: [`test/icons.test.ts`](test/icons.test.ts).
 
@@ -130,6 +131,26 @@ What it has no sign for is drawn in its manner in [`icons.tsx`](src/ui/icons.tsx
 | `previous` | Back, or the one before |
 | `next` | The one after, or opens under its row |
 | `down` | Opens a list below. Turned round, it moves something up |
+
+### Drawings
+
+An empty screen has one, above its heading, through `spot` on `Empty`. A first step can have one too. They are 112px, the box has that size before the drawing comes, and nobody needs to see one to understand the screen. Each stands for one idea:
+
+| Name | The idea | The drawing |
+| --- | --- | --- |
+| `begin` | Getting started: no site yet | An ink pot |
+| `nothing` | Nothing here yet: a list that waits for its first | An empty tray |
+| `search` | Looked through, and nothing is there or nothing is left to do | A magnifier over a page |
+| `pages` | Pages and the templates they are made from | A page set in type |
+| `people` | Who may work here, people and agents | A red cap on its hook |
+| `publishing` | What goes out | Finished pages, tied up |
+| `history` | What has gone out | A chest of drawers |
+| `plugins` | Plugins | A spanner |
+| `hosting` | Where it runs | A lantern |
+
+- **None beside trouble:** not when something can’t be read, access has ended, or something is about to be deleted. Those are plain words.
+- **None while loading,** in a dialog, in a row, or beside a list that has something in it. One a screen.
+- The brand’s workers aren’t in the admin at all.
 
 ## Colours, words and sizes
 

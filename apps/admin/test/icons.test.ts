@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { BRAND_ICONS } from '../src/brand/icons.ts';
+import { SPOTS } from '../src/ui/brand.tsx';
 import { ICONS } from '../src/ui/icons.tsx';
 
 const at = (path: string) => new URL(`../${path}`, import.meta.url), read = (path: string) => readFileSync(at(path), 'utf8');
@@ -36,9 +37,10 @@ test('nothing else is drawn as an icon', () => {
   }
 });
 
-test('the guide names every icon of ours and no other', () => {
-  const [, icons] = /## Icons([\s\S]*?)\n## /.exec(guide)!, rows = (text: string) => [...text.matchAll(/^\| `([\w-]+)` \|/gm)].map(m => m[1]!).sort();
-  assert.deepEqual(rows(icons!), [...ours].sort());
+test('the guide names every icon of ours and every drawing, and no other', () => {
+  const [, icons, spots] = /## Icons and drawings([\s\S]*?)### Drawings([\s\S]*?)\n## /.exec(guide)!, rows = (text: string) => [...text.matchAll(/^\| `([\w-]+)` \|/gm)].map(m => m[1]!).sort();
+  assert.deepEqual(rows(icons!), [...ours].sort()); assert.deepEqual(rows(spots!), Object.keys(SPOTS).sort());
   for (const name of Object.keys(BRAND_ICONS)) assert.match(icons!, new RegExp(`\`${name}\``), name);
+  for (const drawing of Object.values(SPOTS)) for (const look of ['day', 'night']) assert.ok(existsSync(at(`src/brand/spots/${drawing}-${look}.svg`)), drawing);
+  assert.equal(new Set(Object.values(SPOTS)).size, Object.keys(SPOTS).length, 'one idea, one drawing');
 });
-
