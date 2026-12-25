@@ -5,174 +5,80 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
-import { AT_A_TIME, codePages, PAGES_TOOL, type PageProducer } from '../src/agent-pages.ts';
-import { NotAnAgent } from '../src/agents.ts';
-import { draftsHost, draftsPool, forServing, identityPool } from '../src/database.ts';
-import { addPerson } from '../src/identity.ts';
-import { importSite } from '../src/import.ts';
-import { newClaimCode, type Installation } from '../src/installation.ts';
+import { AT_A_TIME, codePages, PAGES_TOOL, type PageBundle } from '../src/agent-pages.ts';
 import { mcpHandler } from '../src/mcp/handler.ts';
-import { httpAsk, httpReadSchema, httpSetField } from '../src/mcp/transport.ts';
-import type { Pool } from 'pg';
-import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
+import { load, type Project } from '../src/project.ts';
 
-// What an agent hears of the pages that a site's own code makes: on Quarry Steps with a few more of them. Nothing offers the tool yet, so the tests do what the check of a key will do.
-const jo = { name: 'Jo Example', email: 'jo@example.test', password: 'a long password for jo' };
-const ana = { name: 'Ana Example', email: 'ana@example.test', password: 'a long password for ana' };
-const work = mkdtempSync(join(tmpdir(), 'wiblet-pages-')), site = join(work, 'site'), entry = join(work, 'main.ts');
-const SITE = 'quarry-steps';
-let pool: Pool, installation: Installation, w: Running, owner: string, joId: string, n = 0, artists: string, fee: string;
-const op = () => `op-${++n}`, post = (path: string, body: unknown) => w.http('POST', path, { cookie: owner, body });
-const change = async (asked: object) => { const { json } = await post('/api/schema', { operationId: op(), change: asked }); assert.equal(json.status, 'saved', JSON.stringify(json)); return json; };
-const make = async (collection: string, title: string, values = {}) => { const r = await post(`/api/collections/${collection}/entries`, { title, operationId: op(), values }); assert.equal(r.status, 201, r.text); return r.json.id as string; };
-const edit = async (id: string, more: object) => { const { draft } = (await w.http('GET', `/api/entries/${id}/draft`, { cookie: owner })).json; const { json } = await post(`/api/entries/${id}/draft`, { draftId: id, operationId: op(), baseRevision: draft.revision, body: { ...draft.body, ...more } }); assert.equal(json.status, 'saved', JSON.stringify(json)); };
-async function agent(reach: object, by = owner) {
-  const r = await w.http('POST', '/api/agents', { cookie: by, body: { client: 'Example agent', hours: 24, ...('fields' in reach ? reach : { reach: { whole: false, collections: [], entries: [], saves: false, adds: false, private: false, ...reach } }) } }); assert.equal(r.status, 201, r.text);
-  const id = r.json.id as string, token = r.json.token as string;
-  /** As the server does for every other question of an agent. */
-  const host = draftsHost(pool, async value => { if (await value('SELECT EXISTS (SELECT FROM delegations WHERE actor = $1 AND site = $2)', [id, SITE]) !== 't') throw new NotAnAgent(); });
-  const asked: { ok: boolean; statement: string; values: string[] }[] = [];
-  const ask: Parameters<PageProducer>[0] = async (ok, statement, values) => {
-    asked.push({ ok, statement, values }); if (!ok) return { status: 'invalid', next: 'x' };
-    const found = await host.transact(value => value(statement, values)); return found ? { status: 'ok', ...JSON.parse(found) } : { status: 'denied', next: 'x' };
-  };
-  const first = () => ask<object>(true, asked[0]!.statement, [SITE, id]);
-  /** As the check of a key does it: nothing goes out unless the first question still has the same answer. */
-  const pages = async (sent: unknown = {}) => {
-    asked.length = 0; let read: unknown;
-    const json = await codePages(async (...of) => { const said = await ask(...of as Parameters<typeof ask>); read ??= said; return said as never; }, SITE, id, sent) as any, questions = [...asked];
-    const kept = json.status !== 'ok' || isDeepStrictEqual(await first(), read) ? json : { status: 'denied' };
-    return { json: kept, text: JSON.stringify(kept), questions };
-  };
-  return { id, token, pages, end: () => post(`/api/agents/${id}/end`, {}) };
-}
-const paths = (r: { json: any }) => { assert.equal(r.json.status, 'ok', JSON.stringify(r.json)); return r.json.pages.map((p: any) => p.path) as string[]; };
+// The list of pages that a site’s own code makes, from a bundle with invented words. No agent has the tool yet, and there is no database here: what may be in a bundle is for the check of a key.
+type Entries = PageBundle['kinds'][string]['entries'];
+const work = mkdtempSync(join(tmpdir(), 'wiblet-pages-')), root = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
+after(() => rmSync(work, { recursive: true, force: true }));
 
+/** A site whose code is these lines. */
+const bundle = (pages: string, more: Partial<PageBundle> = {}): PageBundle => ({
+  kinds: { shows: { main: true, part: false, name: 'title', entries: { dusk: { title: 'Dusk' }, tide: { title: 'Tide' } } }, site_pages: { main: false, part: true, name: 'page_title', entries: {} }, artists: { main: false, part: false, name: 'name', entries: {} } },
+  template: `export const pages = records => { ${pages} };\nexport const render = () => ({ html: '' });`, parts: null, ...more,
+});
+const list = (pages: string, from = '') => codePages(bundle(pages), { after: from });
+/** What a project has, as an installation that was just made from it. */
+const from = (p: Project, records = p.fixtures as Entries, held: PageBundle['kinds'] = {}): PageBundle => ({ kinds: { exhibition: { main: true, part: false, name: 'title', entries: records }, site_pages: { main: false, part: true, name: 'page_title', entries: p.kept as Entries }, ...held }, template: p.code, parts: p.schema.parts ?? null });
+const paths = async (input: PageBundle) => { const said = await codePages(input, { after: '' }); assert.ok(said.status === 'ok', JSON.stringify(said)); return said.pages.map(p => p.path); };
+
+test('only addresses and names come out, in order', async () => {
+  assert.deepEqual(await list("return [{ path: '/z', label: 'Last', source: '/srv/secret.ts', password: 'x', entry: 'dusk' }, { path: '/shows/dusk', label: 'Dusk' }, { path: '/', label: 'Front' }];"),
+    { status: 'ok', pages: [{ path: '/', name: 'Front' }, { path: '/z', name: 'Last' }], more: false });
+  // An entry’s own page is the first with its ID. The others are the code’s.
+  assert.deepEqual(await list("return Object.keys(records).flatMap(id => [{ path: '/shows/' + id, label: 'x' }, { path: '/shows/' + id + '/press', label: 'Press' }]);"), { status: 'ok', pages: [{ path: '/shows/dusk/press', name: 'Press' }, { path: '/shows/tide/press', name: 'Press' }], more: false });
+  assert.deepEqual(await list("return [{ path: '/x', label: 'x'.repeat(300) }, { path: '/y', label: 7 }];"), { status: 'ok', pages: [{ path: '/x', name: 'x'.repeat(200) }, { path: '/y', name: '' }], more: false });
+  assert.deepEqual(await list('return [];'), { status: 'ok', pages: [], more: false });
+});
+
+test('the examples and the starter give what only their code makes, and none that a draft stands for', async () => {
+  const quarry = await load(root('projects/quarry-steps')), gallery = await load(root('projects/gallery')), starter = await load(root('starter/site'));
+  assert.deepEqual(await paths(from(quarry)), []); assert.deepEqual(await paths(from(gallery)), ['/', '/exhibitions']); assert.deepEqual(await paths(from(starter)), []);
+});
+
+let site: Project;
 before(async () => {
-  writeFileSync(entry, '');
-  cpSync(fileURLToPath(new URL('../../../projects/quarry-steps', import.meta.url)), site, { recursive: true });
-  // One that is always there, one for each year, one for each fee, which only owners know, and ways for the code to go wrong.
-  const at = join(site, 'template/site.ts'), was = readFileSync(at, 'utf8'), from = 'export const pages = (records: Records, site: Site): Page[] => [';
-  assert.ok(was.includes(from));
-  writeFileSync(at, was.replace(from, () => `const values = (records: Records) => Object.values(records) as { [field: string]: unknown }[];
-export const pages = (records: Records, site: Site): Page[] => {
-  const titles = values(records).map(r => String(r.title));
-  if (titles.includes('Stop here')) throw new Error('Private words in /srv/secret/site.ts');
-  if (titles.includes('Never end')) for (;;);
-  if (titles.includes('Slow')) for (const until = Date.now() + 2000; Date.now() < until;);
-  const odd = titles.find(t => t.startsWith('Odd '))?.slice(4);
-  if (odd === 'none') return null as never;
-  if (odd === 'flood') return Array.from({ length: 1_500_000 }, (_, i) => ({ path: '/f/' + i, label: '' }));
-  return [...own(records, site), { path: '/archive', label: 'Archive', entry: 'visit' } as Page,
-    ...[...new Set(values(records).flatMap(r => r.opens ? [String(r.opens).slice(0, 4)] : []))].map(year => ({ path: '/years/' + year, label: 'Shown in ' + year })),
-    ...values(records).flatMap(r => r.fee ? [{ path: '/fees/' + String(r.fee), label: 'Private fee' }] : []),
-    ...(titles.includes('Many') ? Array.from({ length: 150 }, (_, i) => ({ path: '/many/' + String(i).padStart(3, '0'), label: 'One of many' })) : []),
-    ...Object.entries(records).flatMap(([id, r]) => (r as { [field: string]: unknown }).title === 'With a press page' ? [{ path: '/exhibitions/' + id + '/press', label: 'Press' }] : []),
-    ...(odd ? [{ path: JSON.parse(odd), label: 'x' }] : [])];
-};
+  const at = join(work, 'site'), file = join(at, 'template/site.ts'), was = 'export const pages = (records: Records, site: Site): Page[] => [';
+  cpSync(root('projects/quarry-steps'), at, { recursive: true }); const code = readFileSync(file, 'utf8'); assert.ok(code.includes(was));
+  // One that is always there, marked as if it were a draft’s, and one for each fee, which only owners see.
+  writeFileSync(file, code.replace(was, () => `export const pages = (records: Records, site: Site): Page[] => [...own(records, site), { path: '/archive', label: 'Archive', entry: 'visit' } as Page,
+  ...Object.values(records).flatMap(r => 'fee' in r ? [{ path: '/fees/' + String(r.fee), label: 'Fee' }] : [])];
 const own = (records: Records, site: Site): Page[] => [`));
-  installation = await bare(); w = await run(installation, entry); pool = draftsPool(forServing(installation.database));
-  assert.equal((await w.http('POST', '/api/claim', { body: { code: await newClaimCode(installation.database), ...jo } })).status, 201);
-  await importSite(installation.database, site);
-  owner = await w.signIn(jo); joId = (await w.admin.query('SELECT id FROM identity."user" WHERE email = $1', [jo.email])).rows[0].id;
-  artists = (await change({ make: 'collection', label: 'Artist', plural: 'Artists', nameLabel: 'Name', seenBy: 'everyone', keptBy: 'creators' })).collection;
-  fee = (await change({ make: 'field', collection: 'exhibition', base: 1, label: 'Fee', type: 'text', shared: false })).field; assert.equal(fee, 'fee');
-});
-after(async () => { await pool?.end(); await w?.stop(); stopDatabase(); rmSync(work, { recursive: true, force: true }); });
-
-test('it lists the pages that the code makes, by address, and none that a draft stands for', async () => {
-  const rain = await make('exhibition', 'Rain in steps', { opens: '2027-03-06', [fee]: 'nine-hundred' }), bot = await agent({ whole: true });
-  const said = await bot.pages();
-  assert.deepEqual(said.json, { status: 'ok', pages: [{ path: '/archive', name: 'Archive' }, { path: '/years/2027', name: 'Shown in 2027' }], more: false });
-  for (const hidden of [rain, 'fee', 'nine-hundred', '/visit', 'template', '.ts', site]) assert.ok(!said.text.includes(hidden), hidden);
-  // It follows the drafts, which nobody has published.
-  await edit(rain, { opens: '2028-01-01' }); assert.deepEqual(paths(await bot.pages()), ['/archive', '/years/2028']);
-  // One let in to what is kept to the owners gets what is made of that too, and still no page of an entry.
-  const trusted = await agent({ whole: true, private: true }); assert.deepEqual(paths(await trusted.pages()), ['/archive', '/fees/nine-hundred', '/years/2028']);
-  await bot.end(); await trusted.end();
+  site = await load(at);
 });
 
-test('one let in to less than the whole site is refused', async () => {
-  const said: string[] = [];
-  for (const reach of [{ collections: ['site_pages'], private: true }, { collections: ['exhibition', artists] }, { entries: ['visit'] }, { collections: ['site_menus', 'site_details'] }]) { const bot = await agent(reach), r = await bot.pages(); assert.equal(r.json.status, 'denied'); said.push(r.text); await bot.end(); }
-  assert.equal(new Set(said).size, 1); assert.ok(!said[0]!.includes('archive'));
-  const [rain] = (await w.admin.query("SELECT name FROM entry_collections WHERE collection = 'exhibition'")).rows, single = await agent({ draftId: rain.name, fields: ['title'] }), r = await single.pages();
-  assert.equal(r.json.status, 'denied'); await single.end();
-  const gone = await agent({ whole: true }); await gone.end(); assert.equal((await gone.pages()).json.status, 'denied');
+test('a page follows from what is in the bundle, and from nothing else', async () => {
+  const [id, body] = Object.entries(site.fixtures as Entries)[0]!;
+  assert.deepEqual(await paths(from(site)), ['/archive']);
+  assert.deepEqual(await paths(from(site, { [id]: { ...body, fee: 'nine-hundred' } })), ['/archive', '/fees/nine-hundred']);
+  const artist = { artist: { main: false, part: false, name: 'name', entries: { ulla: { name: 'Ulla Example' } } } }; assert.deepEqual(await paths(from(site, {}, artist)), ['/archive'], 'a collection that the code doesn’t draw');
 });
 
-test('it takes nothing but where to go on, and changes nothing', async () => {
-  const bot = await agent({ whole: true, saves: true, adds: true }), count = async () => (await w.admin.query('SELECT (SELECT count(*) FROM edits) AS edits, (SELECT count(*) FROM delegated_saves) AS saves')).rows[0], was = await count();
-  for (const sent of [undefined === null, 'text', null, 7, [], { after: 7 }, { after: 'x'.repeat(2001) }, { stage: 'production' }, { draftId: 'visit' }]) { const r = await bot.pages(sent); assert.equal(r.json.status, 'invalid', JSON.stringify(sent)); }
-  assert.deepEqual(await count(), was); await bot.end();
+test('what goes wrong in the code is never told, and never passes for an empty list', async () => {
+  const said = await list("throw new Error('Private words in /srv/secret/site.ts');"); assert.equal(said.status, 'stopped'); assert.doesNotMatch(JSON.stringify(said), /Private|secret|\.ts|Error/);
+  const one = (path: unknown) => `return [{ path: '/ok', label: 'x' }, { path: ${JSON.stringify(path)}, label: 'x' }];`;
+  for (const pages of ['return null;', 'return 7;', 'return [null];', 'return Array.from({ length: 20001 }, (_, i) => ({ path: "/" + i, label: "" }));', ...[7, 'nowhere', 'C:/site.ts', '/a b', '//example.test/x', '/../x', '/a?b=c', '/a#b', '/-/x', '', `/${'x'.repeat(1000)}`].map(one)]) assert.deepEqual(await list(pages), said, pages.slice(0, 80));
+  assert.deepEqual(await codePages(bundle('', { template: 'This is no code.' }), { after: '' }), said);
+  // One that publishing takes is one here too.
+  assert.deepEqual((await list(one('/by/a.b')) as { pages: { path: string }[] }).pages.map(p => p.path), ['/by/a.b', '/ok']);
 });
 
-test('a long list comes in parts, with a page that the code makes beside an entry’s own', async () => {
-  const many = await make('exhibition', 'Many'), press = await make('exhibition', 'With a press page'), bot = await agent({ whole: true });
-  const first = await bot.pages(), next = await bot.pages({ after: first.json.after });
-  assert.deepEqual([paths(first).length, first.json.more, first.json.after], [AT_A_TIME, true, first.json.pages.at(-1).path]);
-  assert.deepEqual([next.json.more, next.json.after], [false, undefined]);
-  const all = [...paths(first), ...paths(next)]; assert.equal(new Set(all).size, 153); assert.deepEqual(all, [...all].sort());
-  assert.ok(all.includes(`/exhibitions/${press}/press`)); for (const no of ['/visit', `/exhibitions/${many}`, `/exhibitions/${press}`]) assert.ok(!all.includes(no), no);
-  await edit(many, { title: 'One' }); await edit(press, { title: 'Even' }); await bot.end();
+test('a long list goes on from the last address, and has no total', async () => {
+  const pages = "return Array.from({ length: 250 }, (_, i) => ({ path: '/p/' + String(i).padStart(3, '0'), label: 'Page ' + i }));", seen: string[] = []; let mark = '', rounds = 0, more = true;
+  while (more) { const said = await list(pages, mark); assert.ok(said.status === 'ok'); assert.ok(said.pages.length <= AT_A_TIME); assert.deepEqual(Object.keys(said), ['status', 'pages', 'more', ...(said.more ? ['after'] : [])]); seen.push(...said.pages.map(p => p.path)); more = said.more; mark = said.after ?? ''; rounds++; }
+  assert.deepEqual([rounds, seen.length, new Set(seen).size], [3, 250, 250]); assert.deepEqual(seen, [...seen].sort());
 });
 
-test('code that stops, or gives what is no list of pages, says so without its words, and never passes for an empty list', { timeout: 60_000 }, async () => {
-  const bad = await make('exhibition', 'Stop here'), bot = await agent({ whole: true });
-  const stopped = await bot.pages(); assert.equal(stopped.json.status, 'stopped'); assert.match(stopped.json.next, /tell the person/); assert.doesNotMatch(stopped.text, /Private|secret|site\.ts|Error/);
-  for (const odd of ['none', 'flood', '7', 'null', '"nowhere"', '"/a b"', '"//example.test/x"', '"/../x"', '"/a?b=c"', '"/-/x"', '""', JSON.stringify('/' + 'x'.repeat(1000))]) { await edit(bad, { title: `Odd ${odd}` }); assert.equal((await bot.pages()).text, stopped.text, odd); }
-  // One that publishing takes is one here too, whatever `check` says of the examples.
-  await edit(bad, { title: 'Odd "/by/a.b"' }); assert.ok(paths(await bot.pages()).includes('/by/a.b'));
-  await edit(bad, { title: 'Fine again' }); assert.ok(paths(await bot.pages()).includes('/archive')); await bot.end();
+test('code that never ends stops, and another list meanwhile hears so at once', { timeout: 30_000 }, async () => {
+  const long = list('for (;;);'); await setTimeout(500); const began = Date.now(), other = await list('return [];'); assert.equal(other.status, 'busy'); assert.ok(Date.now() - began < 500);
+  assert.equal((await long).status, 'stopped'); assert.ok(Date.now() - began < 10_000); assert.equal((await list('return [];')).status, 'ok', 'it is free again');
 });
 
-test('code that never ends holds up neither a person nor another agent', { timeout: 60_000 }, async () => {
-  const bad = await make('exhibition', 'Never end'), one = await agent({ whole: true }), two = await agent({ whole: true }), three = await agent({ whole: true });
-  const long = one.pages(); await setTimeout(1000);
-  const began = Date.now(), again = await two.pages(); assert.equal(again.json.status, 'busy'); assert.match(again.json.next, /Ask again/);
-  const more = one.pages(); assert.equal((await w.http('POST', '/api/agent/site', { origin: null, authorization: `Bearer ${three.token}`, body: {} })).json.status, 'ok'); assert.equal((await w.http('GET', '/api/schema', { cookie: owner })).status, 200); assert.ok(Date.now() - began < 3000);
-  assert.deepEqual([(await long).json.status, (await more).json.status], ['stopped', 'busy']);
-  await edit(bad, { title: 'Fine again' }); assert.ok(paths(await two.pages()).includes('/archive'), 'it is free again');
-  for (const bot of [one, two, three]) await bot.end();
-});
-
-test('one that is ended while the code runs gets nothing', { timeout: 60_000 }, async () => {
-  const slow = await make('exhibition', 'Slow'), bot = await agent({ whole: true }), asked = bot.pages(); await setTimeout(1000);
-  assert.equal((await bot.end()).status, 200); const r = await asked; assert.equal(r.json.status, 'denied', r.text); assert.ok(!r.text.includes('archive'));
-  await edit(slow, { title: 'Fine again' });
-});
-
-test('no agent has the tool: it isn’t listed, can’t be called and has no address', async () => {
-  const bot = await agent({ whole: true, saves: true, adds: true, private: true }), to = { port: Number(new URL(w.origin).port), token: bot.token };
-  const handle = mcpHandler(httpSetField(to), httpReadSchema(to), httpAsk(to)), say = async (method: string, params?: object) => JSON.parse((await handle(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })))!);
+test('no agent has the tool: it isn’t listed and can’t be called', async () => {
+  let asked = 0; const handle = mcpHandler(async () => { asked++; throw new Error(); }, async () => { asked++; throw new Error(); }, async () => { asked++; throw new Error(); }), say = async (method: string, params?: object) => JSON.parse((await handle(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })))!);
   const { tools } = (await say('tools/list')).result; assert.ok(tools.length > 5); assert.ok(!JSON.stringify(tools).includes(PAGES_TOOL.name));
-  const called = await say('tools/call', { name: PAGES_TOOL.name, arguments: {} }); assert.ok(called.error, JSON.stringify(called)); assert.ok(!JSON.stringify(called).includes('archive'));
-  const there = await w.http('POST', '/api/agent/pages', { origin: null, authorization: `Bearer ${bot.token}`, body: {} }), nowhere = await w.http('POST', '/api/agent/nowhere', { origin: null, authorization: `Bearer ${bot.token}`, body: {} });
-  assert.deepEqual([there.status, there.text], [nowhere.status, nowhere.text]); assert.notEqual(there.status, 200); await bot.end();
-});
-
-test('it asks the database twice, first for all it reads of the drafts and then for the design, and writes nothing', async () => {
-  const bot = await agent({ whole: true, saves: true, adds: true }), { questions, json } = await bot.pages(); assert.equal(json.status, 'ok');
-  assert.deepEqual(questions.map(q => q.values), [[SITE, bot.id], [SITE]]); for (const q of questions) assert.doesNotMatch(q.statement, /\b(INSERT|UPDATE|DELETE|save_|create_|releases|bridges)/i);
-  assert.match(questions[0]!.statement, /load_draft\(\$1, e\.name, \$2\)/); assert.match(questions[1]!.statement, /installation\.template/); await bot.end();
-});
-
-test('when a sponsor loses their part while the code runs, the first question no longer has the same answer', { timeout: 60_000 }, async () => {
-  const slow = await make('exhibition', 'Slow');
-  // The owner who let it in is now an editor, who doesn’t see fees, and then nobody here.
-  const accounts = identityPool(installation.database), anaId = await addPerson(accounts, installation.secret, ana); await accounts.end();
-  const give = (...jobs: string[]) => w.admin.query("SELECT give_jobs($1, $2, $3::text[], $4)", [SITE, anaId, jobs, joId]);
-  await give('owner'); const theirs = await agent({ whole: true, private: true }, await w.signIn(ana)); await edit(slow, { fee: 'secret-fee' }); assert.ok(paths(await theirs.pages()).includes('/fees/secret-fee'));
-  for (const jobs of [['editor'], []] as const) {
-    const going = theirs.pages(); await setTimeout(1000); await give(...jobs); const heard = await going; assert.equal(heard.json.status, 'denied'); assert.ok(!heard.text.includes('fee'));
-    if (jobs.length) assert.ok(!paths(await theirs.pages()).some(p => p.startsWith('/fees')));
-  }
-  await edit(slow, { title: 'Fine again', fee: null });
-});
-
-test('what is put away makes no page', async () => {
-  const id = await make('exhibition', 'With a fee', { fee: 'put-away' }), bot = await agent({ whole: true, private: true }); assert.ok(paths(await bot.pages()).includes('/fees/put-away'));
-  const base = (await w.http('GET', '/api/schema', { cookie: owner })).json.collections.find((c: any) => c.id === 'exhibition').revision;
-  await change({ make: 'away', collection: 'exhibition', base, field: 'fee' }); assert.ok(!paths(await bot.pages()).some(p => p.startsWith('/fees')), id); await bot.end();
+  const called = await say('tools/call', { name: PAGES_TOOL.name, arguments: {} }); assert.ok(called.error, JSON.stringify(called)); assert.equal(asked, 0);
+  assert.doesNotMatch(readFileSync(root('apps/server/src/serve.ts'), 'utf8'), /agent-pages|codePages|api\/agent\/pages/);
 });

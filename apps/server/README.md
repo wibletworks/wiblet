@@ -418,15 +418,14 @@ A front page, a list of every entry or an archive can be written in [the site's 
 { "status": "ok", "pages": [{ "path": "/", "name": "Exhibitions" }], "more": false }
 ```
 
-- **`codePages` is a `PageProducer`: it takes `ask`, the site, the agent that was proved and what it sent,** and never says who may use it. Whoever offers it checks before it runs whether the key has this tool, and leaves it out of the list that a key without it hears.
-- **It asks twice, and writes nothing.** The first question reads every draft that this agent can read, through `load_draft`. The second reads the code of the design that those drafts use. Before the answer goes out, the check of the key asks its own questions again and repeats the first one of these. If the answer isn't the same, the agent was ended or may read something else now, and nothing goes out.
-- **It is made of what this agent may read,** in the drafts, with the design that the drafts use. So an address that the code makes from something kept to the owners isn't there for an agent without `private`. One that is always the same is there. The list can be ahead of every stage, says nothing of what any stage serves, and never looks at Production instead.
-- **A key let in to less than the whole site is refused.** Its list would have pages missing, and nothing would say so.
+- **It reads nothing by itself.** `codePages` is a `PageProducer`: it takes one bundle, and the address to go on after. The bundle has every draft that the agent may read and the code of the design that those drafts use. It has no way to the database, and never says who may ask.
+- **The check of a key does all the rest,** and comes with its own change. It says whether this key has the tool, needs a reach of the whole site, reads the bundle in one question, and reads all of it again once the list is made. If anything differs, nothing goes out. It also leaves the tool out of the list that a key without it hears.
+- **So the list is made of what this agent may read,** in the drafts. An address that the code makes from something out of its sight isn't there. One that is always the same is there. The list can be ahead of every stage, says nothing of what any stage serves, and never looks at Production instead.
 - **An answer has addresses and names, 100 at a time, and `more`.** It has no total, no source, no file and no words of an error. Left out are the pages that people edit and each entry's own page, which is the first address with its ID.
 - **The code runs [where a site's code always does](../../internal/publishing/README.md#where-it-runs),** for 5 seconds at the most and one list at a time, so that people keep a place for publishing. Another that asks meanwhile hears `busy` at once.
-- **`stopped` says that there is no list, and not which reason of the site's own it had,** because an error can quote the code or what someone wrote. The code stopped, took longer, gave over 20,000 pages or an address over 1,000 characters long, or gave something that is no address here, such as one it made from a title with a space in it. `wiblet check` finds such a mistake only if the project's own examples have it. Without an imported site the answer is `stopped` too, and says that.
+- **`stopped` says that there is no list, and not which reason of the site's own it had,** because an error can quote the code or what someone wrote. The code stopped, took longer, gave over 20,000 pages or an address over 1,000 characters long, or gave something that is no address here, such as one it made from a title with a space in it. `wiblet check` finds such a mistake only if the project's own examples have it.
 
-`test/agent-pages-ask.test.ts` tries it with a made-up database. `test/agent-pages.test.ts` does it with a real one, with a stand-in for the check, and tries that no agent can reach it.
+`test/agent-pages.test.ts` tries it with invented bundles, the two examples and the starter, and tries that no agent has it.
 
 ### Set a field
 
