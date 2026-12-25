@@ -47,7 +47,16 @@ export function StructureScreen(p: StructureProps) {
   const draws = p.site?.code.draws ?? [], waits = draws.filter(d => !structure.collections.concat(away).some(c => c.id === d.id));
   const say = { draws, collections, all, places, ask, ...p };
   /** What was put away or brought back has another place on the screen, and what was pressed can be gone with the old one. The keyboard goes to it there. */
-  const follow = (x: Asked) => { const id = x.what === 'collection' ? x.drawn : x.collection; if (id === undefined) return; const to = at({ id }, 'field' in x && x.field ? { id: x.field } : undefined); requestAnimationFrame(() => { if (document.activeElement === document.body) (document.querySelector<HTMLElement>(`.wb-body a[href="${to}"],.wb-kindlist a[href="${to}"]`) ?? document.getElementById('wb-main'))?.focus(); }); };
+  const [follows, setFollows] = useState<{ to: string } | null>(null);
+  const follow = (x: Asked) => { const id = x.what === 'collection' ? x.drawn : x.collection; if (id !== undefined) setFollows({ to: at({ id }, 'field' in x && x.field ? { id: x.field } : undefined) }); };
+  // Once that is drawn, which can be a read later. Until then, what was pressed can still be there and have the keyboard, and then go with it. Whoever goes on somewhere else meanwhile stays there.
+  useEffect(() => {
+    if (!follows) return;
+    const end = () => setFollows(null);
+    if (document.activeElement === document.body) { (document.querySelector<HTMLElement>(`.wb-body a[href="${follows.to}"],.wb-kindlist a[href="${follows.to}"]`) ?? document.getElementById('wb-main'))?.focus(); return end(); }
+    for (const on of ['focusin', 'pointerdown']) document.addEventListener(on, end);
+    return () => { for (const on of ['focusin', 'pointerdown']) document.removeEventListener(on, end); };
+  }, [follows, structure]);
   return <>
     {c ? <KindScreen key={c.id} {...say} c={c} field={fieldId} notices={{ done, onClose: () => setDone('') }}>{notices()}</KindScreen> : gone ? <><AwayKind key={gone.id} {...say} c={gone} /><Notices done={done} onClose={() => setDone('')}>{notices()}</Notices></> : <>
       <PageHead title="Collections and fields" actions={<button type="button" className="wb-button" data-main="" aria-label="New collection" onClick={() => ask({ key: 'collection', what: 'collection' })}><Icon name="add" /><span>New<span className="wb-wide"> collection</span></span></button>} />
