@@ -93,8 +93,9 @@ test('a key of one’s own that has access already, with a passphrase, and one t
   s = await w.ask({ do: 'add-key', name: 'Other', key: readFileSync(other.file, 'utf8'), passphrase: '' }); assert.equal(s.trouble?.code, 'refused-key'); assert.equal(s.keys.length, 1);
   s = await w.ask({ do: 'add-key', name: 'Mine', key: secret, passphrase: 'made up passphrase' }); assert.equal(s.trouble, undefined); assert.deepEqual(s.repository!.branches, ['main']); assert.equal(s.keys.find(k => k.used)!.name, 'Mine');
   const all = JSON.stringify([s, (await w.on.admin.query('SELECT * FROM installation.git_keys')).rows]); for (const never of [secret.split('\n')[1]!.slice(-30), secret.split('\n')[3]!, 'made up passphrase']) assert.ok(!all.includes(never));
-  // The same key for another repository of the same server, and none for another server.
-  s = await w.ask({ do: 'connect', address: `ssh://${ssh.user}@localhost:${ssh.port}${repo.dir}/nothing.git` }); assert.equal(s.trouble?.code, 'no-access'); assert.equal(s.keys.find(k => k.used)!.name, 'Mine');
+  // Another repository of the same server gets a key only when someone picks one, and another server none.
+  const mine = s.keys.find(k => k.used)!.id; s = await w.ask({ do: 'connect', address: `ssh://${ssh.user}@localhost:${ssh.port}${repo.dir}/nothing.git` }); assert.equal(s.trouble?.code, 'needs-key', 'a key isn’t tried on another repository by itself'); assert.ok(!s.keys.some(k => k.used)); s = await w.ask({ do: 'use-key', id: mine }); assert.equal(s.trouble?.code, 'no-access');
+  s = await w.ask({ do: 'connect', address: address() }); assert.equal(s.repository!.key, undefined); await w.ask({ do: 'use-key', id: mine }); s = await w.ask({ do: 'connect', address: address() }); assert.equal(s.repository!.key, mine, 'the same repository keeps its key'); assert.equal(s.trouble, undefined);
   s = await w.ask({ do: 'connect', address: `https://localhost:${web.port}/yard.git` }); assert.equal(s.trouble, undefined); assert.equal(s.repository!.key, undefined); assert.deepEqual(s.repository!.branches, ['main']);
   const gone = s.keys.find(k => k.name === 'Other')!; s = await w.ask({ do: 'remove-key', id: gone.id }); assert.deepEqual(s.keys.map(k => k.name), ['Mine']);
   s = await w.ask({ do: 'back' }); assert.equal(s.way, undefined); assert.equal(s.keys.length, 1);
@@ -120,4 +121,25 @@ test('what goes wrong is said, and nothing is left behind', async () => {
   s = await v.ask({ do: 'back' }); assert.deepEqual([s.busy, s.trouble, s.way, left(v.at)], [undefined, undefined, undefined, []]);
   await w.ask({ do: 'folder', folder: '../..' }).then(x => assert.equal(x.trouble?.code, 'changed')); put(w.projects, { 'mine/wiblet.json': '{"name":"Mine"}', 'away': { link: '/etc' } }); assert.deepEqual((await w.it.read(w.me))!.projects, [{ folder: 'mine', name: 'Mine' }]);
   void git; void importSite;
+});
+
+test('a repository that doesn’t fit is told apart, and nothing of it comes in', async () => {
+  const site = (more: (m: { [k: string]: unknown }) => void = () => {}, files: { [name: string]: string } = {}, at = '') => { const r = repository({ [`${at}wiblet.json`]: '{}' }), to = join(r.work, at); cpSync(gallery, to, { recursive: true }); const m = JSON.parse(readFileSync(join(gallery, 'wiblet.json'), 'utf8')); more(m); writeFileSync(join(to, 'wiblet.json'), JSON.stringify(m, null, 2)); put(to, files); r.push(); return r; };
+  const code = readFileSync(join(gallery, 'template/site.ts'), 'utf8');
+  const all = {
+    next: repository({ 'next.config.js': '', 'app/page.tsx': '' }), other: repository({ 'README.md': 'x' }), empty: repository({ x: 'x' }), deep: site(() => {}, {}, 'sites/yard/'), npm: site(() => {}, { 'template/site.ts': `import _ from 'lodash';\nvoid _;\n${code}` }),
+    node: site(() => {}, { 'template/site.ts': `import { readFileSync } from 'node:fs';\nvoid readFileSync;\n${code}` }), format: site(m => { m.format = 2; }), newer: site(m => { m.seasons = []; }, { 'package.json': '{"devDependencies":{"wiblet":"^99.1.0"}}' }), older: site(() => {}, { 'package.json': '{"devDependencies":{"wiblet":"0.0.1"}}' }), scripts: site(() => {}, { 'package.json': '{"scripts":{"preinstall":"touch /tmp/wiblet-was-run","postinstall":"touch /tmp/wiblet-was-run"}}' }),
+  };
+  rmSync(all.empty.bare, { recursive: true }); git(all.empty.dir, 'init', '-q', '--bare', all.empty.bare);
+  const servers = Object.fromEntries(await Promise.all(Object.entries(all).map(async ([name, r]) => { const s = await webServer(r.dir); ends.push(() => { s.stop(); r.done(); }); return [name, s] as const; }))) as { [name: string]: Awaited<ReturnType<typeof webServer>> };
+  const was = ca, bundle = join(dir, 'all.crt'); writeFileSync(bundle, Object.values(servers).map(s => readFileSync(s.ca, 'utf8')).join('\n')); ca = bundle; const w = await world(); ca = was;
+  const look = async (name: string) => { let s = await w.ask({ do: 'connect', address: `https://localhost:${servers[name]!.port}/yard.git` }); if (s.repository?.branches) s = await w.ask({ do: 'fetch', branch: 'main' }); assert.equal((await w.on.admin.query('SELECT count(*)::int AS n FROM installation.sites')).rows[0].n, 0, name); return s; };
+  let s = await look('next'); assert.equal(s.trouble?.code, 'no-site'); assert.match(`${s.trouble.says} ${s.trouble.fix}`, /^This isn’t a Wiblet site\. It looks like a Next\.js project/); assert.equal(s.faults, undefined);
+  s = await look('other'); assert.equal(s.trouble?.code, 'no-site'); assert.match(s.trouble.fix!, /no wiblet\.json/); s = await look('empty'); assert.equal(s.trouble?.code, 'no-site'); assert.match(s.trouble.says, /nothing in this repository/);
+  s = await look('deep'); assert.equal(s.found?.name, 'Ninefold Yard'); assert.equal(s.repository!.folder, 'sites/yard');
+  s = await look('npm'); assert.match(s.faults![0]!.says, /lodash/); assert.deepEqual([s.faults![0]!.file, s.faults![0]!.line], ['template/site.ts', 1]); s = await look('node'); assert.match(s.faults![0]!.says, /node:fs/);
+  s = await look('format'); assert.match(`${s.faults![0]!.says} ${s.faults![0]!.fix}`, /format 1, not 2.*bring Wiblet up to date/i); assert.equal(s.version, undefined);
+  s = await look('newer'); assert.match(s.faults![0]!.says, /seasons/); assert.match(s.version!, /made with Wiblet 99\.1.*older/); s = await look('older'); assert.equal(s.faults, undefined); assert.match(s.found!.version!, /0\.0/);
+  s = await look('scripts'); assert.ok(s.found); assert.ok(!existsSync('/tmp/wiblet-was-run'));
+  assert.equal((await w.ask({ do: 'back' })).way, undefined); assert.deepEqual(left(w.at), []);
 });

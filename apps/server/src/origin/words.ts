@@ -15,7 +15,7 @@ export const addressTrouble = (why: Unread): Trouble => say('address', ...(({
 } as { [why in Unread]: [string, string] })[why]));
 
 /** `of` is the server, `ssh` how it was asked, `keyed` whether with a key. */
-export function fetchTrouble(problem: Problem, { of, ssh, keyed, folder }: { of: string; ssh: boolean; keyed: boolean; folder?: string }): Trouble {
+export function fetchTrouble(problem: Problem, { of, ssh, keyed, folder, which }: { of: string; ssh: boolean; keyed: boolean; folder?: string; which?: string | undefined }): Trouble {
   switch (problem) {
     case 'address': return addressTrouble('form');
     case 'unreachable': return say('unreachable', `${of} doesn’t answer.`, 'Check the address, and that this computer is online. Then try again.');
@@ -29,7 +29,9 @@ export function fetchTrouble(problem: Problem, { of, ssh, keyed, folder }: { of:
     case 'no-access': return say('no-access', keyed ? `${of} knows this key, but not for this repository. Or there is none at that address.` : 'There is no repository at that address.', keyed ? 'Add the key to this repository too, or use another.' : 'Check the address.');
     case 'no-branch': return say('no-branch', 'That branch isn’t there.', 'Choose another. A repository that nothing was pushed to yet has none.');
     case 'no-folder': return say('no-folder', `There is no site in the folder ${folder ?? ''} any more.`, 'Look at the repository again.');
-    case 'no-site': return say('no-site', 'There is no wiblet.json in this repository, so there is no site in it.', 'Commit your site’s folder, with its wiblet.json. To make a new site, go back and start one.');
+    case 'no-site': return say('no-site', 'This isn’t a Wiblet site.', which === 'HTML' ? 'It looks like a site of plain HTML files, and there is no wiblet.json in it.' : which ? `It looks like a ${which} project, which Wiblet can’t run. There is no wiblet.json in it.` : 'There is no wiblet.json in it, the file that every Wiblet site has.');
+    case 'empty': return say('no-site', 'There is nothing in this repository yet.', 'Push your site to it first.');
+    case 'old-git': return say('unavailable', 'The Git on this computer is too old to be used safely.', 'Wiblet needs 2.37 or newer for addresses that start with https://.');
     case 'too-large': return say('too-large', 'This repository is too large.', 'A site can have 2,000 files and 40 MB. Put it in a repository of its own, without what its pages don’t need.');
     case 'too-long': return say('too-long', `It took longer than two minutes, so it was stopped.`, 'Try again. If it stays so, the repository may be too large.');
     case 'busy': return BUSY;

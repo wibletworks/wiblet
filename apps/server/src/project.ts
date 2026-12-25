@@ -95,7 +95,7 @@ export async function load(at: string): Promise<Project> {
     for (const k of Object.keys(value)) if (!keys.includes(k)) wrong(`${about} can’t have “${k}”.`, `remove it. ${about} takes ${keys.join(', ')}.`, k);
   };
   if (!plain(m)) { wrong('The manifest isn’t an object.', 'start from projects/gallery/wiblet.json.'); throw new Broken(problems); }
-  if (m.format !== 1) { wrong(`This Wiblet reads format 1, not ${JSON.stringify(m.format)}.`, 'set "format": 1, or use a Wiblet made for this project.', 'format'); stop(); }
+  if (m.format !== 1) { wrong(`This Wiblet reads format 1, not ${JSON.stringify(m.format)}.`, typeof m.format === 'number' && m.format > 1 ? 'the project is for a newer Wiblet. Bring Wiblet up to date, then check it again.' : 'set "format": 1.', 'format'); stop(); }
   only(m, ['format', 'id', 'name', 'template', 'fixtures', 'schema', 'parts', 'records', 'pictures'], 'The manifest');
   if (m.id === undefined || m.id === '') wrong('The project has no ID yet.', `write one in wiblet.json, such as "id": ${JSON.stringify(idFor(dir, m.name))}. It is for good once the site is imported.`, 'id');
   else if (typeof m.id !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(m.id)) wrong('The project needs an ID.', 'set "id" to lower-case letters, digits and dashes, starting with a letter. It can’t change after an import.', 'id');

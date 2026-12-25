@@ -2,8 +2,8 @@ import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from 'node:f
 import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { adminPool, type DatabaseSettings } from '../database.ts';
-import { readAddress, serverOf, shown, type Address } from '../git/address.ts';
-import { isBranch, isFolder, type Fetched, type Question } from '../git/fetch.ts';
+import { readAddress, serverOf, shown, urlOf, type Address } from '../git/address.ts';
+import { isBranch, isFolder, KIND_NAMES, type Fetched, type Question } from '../git/fetch.ts';
 import type { For, Kept, KeySaid } from '../git/keys.ts';
 import type { MakeSaid } from '../git/make.ts';
 import { deployKeysAt, hostOf, keysOf, overSsh, type Shown } from '../git/servers.ts';
@@ -39,7 +39,7 @@ class No extends Error { trouble: Trouble; constructor(trouble: Trouble) { super
 const no = (trouble: Trouble): never => { throw new No(trouble); };
 
 /** What only this program knows: what is under way, what was found last, and what went wrong. All of it can be had again. */
-interface Now { busy?: NonNullable<State['busy']> | undefined; trouble?: Trouble | undefined; prints?: Shown[] | undefined; found?: Found | undefined; faults?: Fault[] | undefined; left?: Found['left'] | undefined; at?: string | undefined; commit?: string | undefined }
+interface Now { busy?: NonNullable<State['busy']> | undefined; trouble?: Trouble | undefined; prints?: Shown[] | undefined; found?: Found | undefined; faults?: Fault[] | undefined; left?: Found['left'] | undefined; version?: string | undefined; at?: string | undefined; commit?: string | undefined }
 
 export function origins(here: Here) {
   let pool: Pool | undefined, now: Now = {}, turn = 0, stop = new AbortController(), working: Promise<void> | undefined, can: boolean | undefined;
@@ -70,7 +70,7 @@ export function origins(here: Here) {
       ...(row.folders ? { folders: row.folders } : {}), ...(row.part !== null ? { folder: row.part } : {}), ...(now.prints ? { fingerprints: now.prints.map(({ kind, sha256 }) => ({ kind, sha256 })) } : {}) } : undefined;
     return { site: site ? { name: site.name } : null, ways, projects: projects(), ...(row.way ? { way: row.way } : {}),
       ...(row.way === 'new' && row.folder ? { folder: { path: seenBy(row.folder), made: existsSync(join(here.projects, row.folder, 'wiblet.json')) } } : {}), ...(repository && (row.way === 'git' || site) ? { repository } : {}),
-      ...(now.found ? { found: now.found } : {}), ...(now.faults ? { faults: now.faults } : {}), ...(now.left ? { left: now.left } : {}), ...(now.trouble ? { trouble: now.trouble } : {}), ...(now.busy ? { busy: now.busy } : {}),
+      ...(now.found ? { found: now.found } : {}), ...(now.faults ? { faults: now.faults } : {}), ...(now.left ? { left: now.left } : {}), ...(now.faults && now.version ? { version: now.version } : {}), ...(now.trouble ? { trouble: now.trouble } : {}), ...(now.busy ? { busy: now.busy } : {}),
       keys: keys.map(k => ({ id: k.id, name: k.name, server: k.server, public: `${k.public} wiblet`, fingerprint: k.fingerprint, made: k.made, added: k.added_at.toISOString(), ...(k.used_at ? { lastUsed: k.used_at.toISOString() } : {}), used: row.key === k.id, ...(k.lost ? { lost: true as const } : {}) })),
       servers: servers.map(s => ({ server: s.server, fingerprints: s.prints, since: s.agreed_at.toISOString(), by: by(s.agreed_by) })) };
   };
@@ -89,7 +89,7 @@ export function origins(here: Here) {
     }
     try {
       const { said, bytes, close } = await ask<Fetched>('fetch', { at, agreed, ...more, ...(k ? { key: { public: k.public, agent } } : {}) }, [], { seconds: 150, most: 50_000_000 }); close();
-      if ('problem' in said) { if (said.problem === 'unknown-server' || said.problem === 'other-server') now.prints = said.shown; no(fetchTrouble(said.problem, { of: server, ssh: at.ssh, keyed: !!k, ...(more.folder ? { folder: more.folder } : {}) })); }
+      if ('problem' in said) { if (said.problem === 'unknown-server' || said.problem === 'other-server') now.prints = said.shown; no(fetchTrouble(said.problem, { of: server, ssh: at.ssh, keyed: !!k, ...(more.folder ? { folder: more.folder } : {}), which: KIND_NAMES.find(k => k === said.which) })); }
       if (k) await db().query('UPDATE installation.git_keys SET used_at = clock_timestamp(), lost = false WHERE id = $1', [k.id]);
       return { said: said as Exclude<T, { problem: unknown }>, bytes };
     } finally { lent?.close(); }
@@ -120,12 +120,12 @@ export function origins(here: Here) {
 
   const faultsOf = (at: string, problems: Problem[]): Fault[] => problems.slice(0, 100).map(p => ({ file: inSite(at, p.file), ...(p.line ? { line: p.line } : {}), ...(p.column ? { column: p.column } : {}), ...(p.source ? { source: p.source.replace(/\p{C}+/gu, ' ').slice(0, 300) } : {}), says: p.says.replaceAll(`${at}/`, ''), fix: p.fix.replaceAll(`${at}/`, '') }));
   async function examine(row: Row): Promise<void> {
-    now.found = now.faults = now.left = undefined; looked = undefined;
+    now.found = now.faults = now.left = now.version = undefined; looked = undefined;
     if (row.way === 'git' && !row.branches) { await readBranches(row); row = await readRow(db()); }
     if (row.way === 'git' && !row.branch) { if (row.branches!.length > 1) return; await writeRow(db(), { branch: row.branches![0]! }); row = await readRow(db()); }
     const at = row.way === 'git' ? await take(row) : row.folder ? join(here.projects, row.folder) : undefined;
     if (!at) return;
-    now.busy = 'checking'; now.at = at;
+    now.busy = 'checking'; now.at = at; now.version = madeFor(at);
     try {
       const has = await siteHere(db());
       if (has) {
@@ -135,8 +135,8 @@ export function origins(here: Here) {
     } catch (error) { if (!(error instanceof Broken)) throw error instanceof Stop ? new No(others.broken(error.message.replaceAll(`${at}/`, '').replaceAll(at, row.way === 'git' ? 'the site' : seenBy(row.folder ?? '')))) : error; now.faults = faultsOf(at, error.problems); }
   }
   async function foundIn(at: string, p: Awaited<ReturnType<typeof sound>> | Awaited<ReturnType<typeof updateSite>>['project'], more: { mark: string; plan?: string }): Promise<Found> {
-    const pages = await publicPages(p), first = pages.find(x => x.path === '/') ?? pages[0], version = madeFor(at);
-    return { ...more, name: p.name, ...(looked ? { commit: looked } : {}), pages: pages.map(x => x.path).slice(0, 500), first: first && first.html.length < 8_000_000 ? first.html : '', left: now.left ?? [], worth: faultsOf(at, await worthALook(p)), ...(version ? { version } : {}) };
+    const pages = await publicPages(p), first = pages.find(x => x.path === '/') ?? pages[0];
+    return { ...more, name: p.name, ...(looked ? { commit: looked } : {}), pages: pages.map(x => x.path).slice(0, 500), first: first && first.html.length < 8_000_000 ? first.html : '', left: now.left ?? [], worth: faultsOf(at, await worthALook(p)), ...(now.version ? { version: now.version } : {}) };
   }
   async function bringIn(row: Row, mark: string, who: Who): Promise<void> {
     const { found, at } = now; if (!found || !at || found.mark !== mark) return no(others.changed);
@@ -182,7 +182,8 @@ export function origins(here: Here) {
       }
       case 'connect': {
         const at = readAddress(String(what.address).slice(0, 600)); if (typeof at === 'string') return no(addressTrouble(at));
-        const same = server === serverOf(at) && at.ssh === row.address?.ssh; drop(); now = { busy: 'reading' };
+        // A key is for the repository that someone chose it for. Another one is never shown it by itself.
+        const same = !!row.address && urlOf(at) === urlOf(row.address) && serverOf(at) === server; drop(); now = { busy: 'reading' };
         const next: Row = { ...NOTHING, way: 'git', address: at, key: same ? row.key : null, commit: site ? row.commit : null }; await writeRow(db(), next); return readBranches(next);
       }
       case 'trust': {
