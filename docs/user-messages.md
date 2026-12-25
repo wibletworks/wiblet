@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Media](#media) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Bringing in a site](#bringing-in-a-site) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Media](#media) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
 
@@ -52,6 +52,23 @@ One word beside the title says how the draft stands. Anything about one field is
 | **… changed this while you had it open** in the sign beside it | Someone saved a change, and you had nothing unsaved in it. A screen reader says so too if you are in the text | Nothing |
 | **Undo is off here…** in the sign, or **Nothing was undone** when you try | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
 | **Description has two values** | You both changed the same words | As for [any field](#editing) |
+
+## Bringing in a site
+
+An owner sees these before there is a site, and under **Settings → Source**. [Choose your site](setup.md#choose-your-site) has the steps.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **It needs a key**, or **This repository is private, or isn’t there** | The server doesn’t show it to everyone, and doesn’t say which of the two it is | Check the address. Then [add a key you have, or make one](setup.md#a-private-repository) |
+| **… doesn’t take this key** | The server doesn’t know it. Your key is kept here | Look whether its public half is there, and whole. Then try it again |
+| **… knows this key, but not for this repository** | It opens something else on that server | Add the public half to this repository too, or use another key |
+| **This isn’t a Wiblet site**, **Is this the right server?**, **This isn’t the server you agreed to** | | [What to do for each](setup.md#from-git) |
+| **… things to put right first** | The site has faults, so nothing came in. Each has its file and line | Send them to whoever builds the site. **Check again** once they are mended |
+| **It has changed since you looked, so nothing was brought in** | Someone wrote in the site’s files, or in this Wiblet, while you were looking | Look at what is new, then bring it in |
+| **Another repository was chosen in the meantime** | Someone did that in another window or in a terminal | Look at which one it is now, then go on |
+| **Your password, once more** | It has been over ten minutes since you gave it, and this step has to be sure that it’s you | Type it. The step then goes on by itself |
+| **That was wrong too often** | Five wrong passwords in five minutes | Wait five minutes |
+| **Something else is being done for this site right now** | One thing at a time | Wait a moment, and try again |
 
 ## Home
 

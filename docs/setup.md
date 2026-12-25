@@ -135,9 +135,13 @@ Wiblet looks after one site, and keeps the first that you bring in. You see it b
 | **Use a folder that is here** | A site that you put in `projects/` yourself |
 | **Try the example** | An invented gallery. This copy of Wiblet is then only for trying things out |
 
+**To build a site that you started here,** open its folder in your editor. To see each change as you save it, run `PROJECT=projects/<its folder> docker compose up preview`, or `pnpm wiblet preview projects/<its folder>` with Node. What you change is in Wiblet once you choose **Settings → Source → Look for changes** and **Bring them in**. [What goes in the folder](site-project.md).
+
 **No repository after all?** Every step of Git has **Skip, start a new site**. It needs no network and no account. A key that you added stays, and you can [connect a repository later](#connect-a-repository-later).
 
-Before a site comes in, Wiblet checks all of it and draws its first page. If something is wrong, you see the file, the line and what to do, and nothing comes in. To draw it, Wiblet runs the site’s own page code, in a closed room without a network or anything of yours. Once it is in, that code [draws what everyone sees](#import-a-site), so only bring in a site from someone you trust.
+Before a site comes in, Wiblet checks all of it and draws its first page. If something is wrong, you see the file, the line and what to do, and nothing comes in. To draw it, Wiblet runs the site’s own page code, in a closed room without a network or anything of yours. Once it is in, that code [draws what everyone sees](#import-a-site), so only bring in a site from someone you trust. The entries that you see on those pages, such as exhibitions, are examples from the site’s folder. They stay there, and people add their own.
+
+If it says that **Wiblet can’t write in the projects folder**, run `ls -ld projects` in Wiblet’s folder. Whoever owns that folder has to be able to write in it: `chmod u+w projects`. With Node, the owner also has to be the person who starts Wiblet.
 
 ### From Git
 
@@ -149,7 +153,8 @@ Copy the address from the repository’s own page, and choose **Look for it**. W
 | **There is nothing in this repository yet** | Push your site to it, then look again |
 | **… is inside the network that Wiblet runs in** | Wiblet asks only servers that anyone can reach, unless you name one of your own. Put `WIBLET_GIT_NEARBY=git.home.example` in the file `.env` beside `compose.yaml` and run `docker compose up -d`. With Node, put it before the command |
 | **Is this the right server?** | Only for a server that Wiblet doesn’t know. Compare the fingerprint with what the people who run it give out, and say yes only if it is the same. You are asked once |
-| **This isn’t the server you agreed to** | It shows another key than before. Nothing was sent to it. Ask the people who run it. If they changed it, choose **Forget** under **Settings → Source** and look again |
+| **This isn’t the server you agreed to** | It shows another key than before. Nothing was sent to it. Ask the people who run it. If they changed it, choose **Forget this server**, and compare what it shows now. Once you have a site, **Forget** is under **Settings → Source** |
+| **Checking this site took too much time or memory** | The site was too large to look at, or was made to be. The rest of Wiblet isn’t held up by it. Look for very large files in it, or for many of them |
 | It was made with a newer Wiblet, or an older one | It says which. If something in the site isn’t known here, [bring Wiblet up to date](#start-it-with-docker) first |
 | **The part of Wiblet that reads repositories doesn’t answer** | `docker compose up -d` starts it again. `docker compose logs fetch keys` says more |
 
@@ -159,7 +164,7 @@ A server of your own with a certificate of its own needs `WIBLET_GIT_CA`: a file
 
 Use the address that starts with `git@` or `ssh://`. Wiblet then asks for a key:
 
-- **Add a key you have,** if you have one that opens the repository already. Paste its private half or choose its file, such as `~/.ssh/id_ed25519`, and give its passphrase if it has one. Wiblet can then reach whatever that key reaches.
+- **Add a key you have,** if you have one that opens the repository already. Paste its private half or choose its file, such as `~/.ssh/id_ed25519`, and give its passphrase if it has one. That folder is hidden: on a Mac, press Command-Shift-. in the window where you choose the file. Wiblet can then reach whatever that key reaches.
 - **Make a new key,** for this one repository. **The safer choice.** Wiblet shows its public half. Put that among the repository’s deploy keys, for reading only. The screen has the steps for each host.
 
 Wiblet tries the key at once, and says if the server doesn’t take it. **A key is used only for the repository that you chose it for.** For another one on the same server you can pick it from the list.
@@ -172,7 +177,9 @@ Not supported: a password or token over `https://`, keys on a device such as a Y
 
 **Settings → Source** says where your site comes from, and lists your keys and the servers you agreed to. **Look for changes** fetches the newest commit and shows what would change. Nothing changes until you choose **Bring them in**, and visitors see it only once someone publishes. What people wrote stays.
 
-For a site that started here or came from a folder, push its folder to a repository, then run `wiblet connect <address>`. [The same as commands](reference/commands.md#wiblet-connect-address-branch-folder).
+If Wiblet doesn’t know the server, or you chose **Forget**, **Changes there** shows its fingerprints. Compare them, and choose **Yes, it’s the same**.
+
+For a site that started here or came from a folder, [push its folder to a repository](../starter/blank/docs/6-into-wiblet.md#push-it), then run `wiblet connect <address>`. Until then, bring in changes to a site that came in with `wiblet import` with [`wiblet update`](#update-a-site). [The same as commands](reference/commands.md#wiblet-connect-address-branch-folder).
 
 ## Import a site
 
@@ -207,6 +214,8 @@ Go back to the browser. Within a few seconds the site’s name is at the top lef
 **Have content already?** [Bring it in from a file](import.md), many entries and their pictures at once, as drafts.
 
 ## Update a site
+
+**Did your site come in through the browser, or do you have it in a repository?** Then use **Settings → Source → Look for changes**, or [`wiblet pull`](reference/commands.md#wiblet-pull-code). They do what is here, and say the same.
 
 Changed the page template, the fields or the pictures of a site you imported? Bring that in without losing anything people made. Start with the project’s own `preview` and `check`, as [its guide](../projects/gallery/README.md#fixture--preview--check--build) shows. A field that you added needs a key in every fixture, and one that you took out has to go from them all. Then, for a site that was imported from `projects/quarry-steps`:
 

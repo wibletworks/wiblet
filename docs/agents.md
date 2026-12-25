@@ -19,7 +19,7 @@ A developer writes a site’s pages as code. In it, they mark the words, dates a
 | **Template** | The page code in it |
 | **Field** | One thing that people can change, such as a title |
 | **Entry** | One of many alike, such as an exhibition, with the same fields as the others |
-| **Installation** | A running Wiblet with its database. It has one site, brought in from a project folder once |
+| **Installation** | A running Wiblet with its database. It has one site, brought in once, from a project folder or a Git repository |
 | **Draft** | What people have written there. It is not in the project folder |
 | **Release** | A fixed copy of the pages that someone approved. Visitors see the last one that was published |
 
@@ -59,7 +59,7 @@ A developer writes a site’s pages as code. In it, they mark the words, dates a
 
    It says that a site is sound, not that it looks right or has passed TypeScript. The ordinary check leaves full TypeScript out because it can read outside the folder. Never add the developer-only trusted local types option to an agent's checks, including when a project's own instructions suggest it. Look at the page with `preview`, or ask the person to.
 5. **Find out how Wiblet runs here, with Docker or with Node, and use only that.** They are two installations. If the site is in the one with Docker, `pnpm wiblet update` makes a second, empty one and says there is no site. Never import to put that right. [What to type for each](reference/commands.md#how-to-type-them).
-6. **Ask before you run anything that changes an installation:** `import`, `update` or `add-content` with a code, `publishing`, `stages`, `stage`, `allow`, `runner`, `claim`, `add-colleague`, `end-sessions` and `bridge go-on`. `update` and `add-content` without a code only say what they would do, so run that and show it.
+6. **Ask before you run anything that changes an installation:** `new`, `connect`, `trust`, `forget`, `import`, anything with `keys`, `update`, `pull` or `add-content` with a code, `publishing`, `stages`, `stage`, `allow`, `runner`, `claim`, `add-colleague`, `end-sessions` and `bridge go-on`. `update`, `pull` and `add-content` without a code only say what they would do, so run that and show it. **Never ask for a private key or its passphrase, and never read one from the computer.** A person adds it, under **Settings → Source** or with `wiblet keys add` in their own terminal.
 7. **Never run `docker compose down --volumes`,** `git clean -x`, or anything else that deletes a volume, `.wiblet-local/` or the site’s folder. They hold everything people wrote, and there is no backup.
 8. **Never approve or publish for someone,** and don’t work round a refusal.
 9. **Install nothing for a site.** A template can use no packages. Copy what it needs into the folder.

@@ -20,7 +20,7 @@ This page writes `wiblet …`. In a terminal, in your copy of the Wiblet reposit
 | Command | For | Changes |
 | --- | --- | --- |
 | [`preview`](#wiblet-preview-project-folder), [`check`](#wiblet-check-project-folder), [`build`](#wiblet-build-project-folder-new-folder) | Working on a site’s files. They need no installation | Nothing in Wiblet |
-| [`new`](#wiblet-new-name), [`connect`](#wiblet-connect-address-branch-folder), [`pull`](#wiblet-pull-code), [`keys`](#wiblet-keys), [`trust`](#wiblet-trust-server-fingerprint) | Making a site, or bringing one in from Git | See each. Only `pull` with a code changes the site |
+| [`new`](#wiblet-new-name), [`connect`](#wiblet-connect-address-branch-folder), [`pull`](#wiblet-pull-code), [`keys`](#wiblet-keys), [`trust`](#wiblet-trust-server-fingerprint), [`forget`](#wiblet-forget-server) | Making a site, or bringing one in from Git | See each. Only `pull` with a code changes the site |
 | [`import`](#wiblet-import-project-folder), [`update`](#wiblet-update-project-folder-code), [`fields`](#wiblet-fields), [`add-content`](#wiblet-add-content-folder-code) | Bringing a site and its content in | The site, or its drafts |
 | [`publishing`](#wiblet-publishing-solo-or-team), [`stages`](#wiblet-stages-solo-or-team), [`stage`](#wiblet-stage-stage-setting), [`allow`](#wiblet-allow-email-stage-rights), [`runner`](#wiblet-runner-check-remove), [`site`](#wiblet-site-stage) | Where a site goes, and who may send it there | Rights and settings. None of them publishes |
 | [`start`](#wiblet-start), [`claim`](#wiblet-claim), [`add-colleague`](#wiblet-add-colleague), [`end-sessions`](#wiblet-end-sessions-email), [`bridge`](#wiblet-bridge), [`prepare`](#wiblet-prepare) | The installation | See each |
@@ -63,7 +63,7 @@ Tries a Git repository, and keeps it as where this site comes from. Without anyt
 
 ### `wiblet pull [code]`
 
-Gets the newest commit, checks it and shows what would come in. **Without a code it changes nothing,** and ends with the same command and a code. That brings in exactly what was shown: the first time as `import` does, then as `update`. It also works for a site in a folder that you chose in the browser.
+Gets the newest commit, checks it and shows what would come in. **Without a code it changes nothing,** and ends with the same command and a code. That brings in exactly what was shown, or nothing if anything has changed since: the first time as `import` does, then as `update`. Copy the whole code, because a part of it isn’t taken. It also works for a site in a folder that you chose in the browser.
 
 ### `wiblet keys`
 
@@ -71,7 +71,7 @@ Lists the SSH keys: name, server, fingerprint, public half, and when each was la
 
 | Type | It |
 | --- | --- |
-| `wiblet keys add <name>` | Takes a key that you have, and tries it. Paste it, then type its passphrase. Neither shows. Or pipe it in: `docker compose exec -T wiblet wiblet keys add laptop < ~/.ssh/id_ed25519`. The passphrase is then the line after the key |
+| `wiblet keys add <name>` | Takes a key that you have, and tries it. Paste it, then type its passphrase. Neither shows. For a key without a passphrase you can also give its file: `docker compose exec -T wiblet wiblet keys add laptop < ~/.ssh/id_ed25519`. The site goes on with the key that it had if this one doesn’t open the repository |
 | `wiblet keys make <name>` | Makes one and prints its public half, for the repository’s deploy keys |
 | `wiblet keys use <name>` | Tries one that is here, and uses it from then on |
 | `wiblet keys remove <name>` | Deletes one for good, but not the one that the site comes in with. Take its public half off the server too |
@@ -79,6 +79,10 @@ Lists the SSH keys: name, server, fingerprint, public half, and when each was la
 ### `wiblet trust <server> <fingerprint>`
 
 Says yes to a server that Wiblet doesn’t know. Copy the server from what `connect` says, and the fingerprint **from the people who run it.** Wiblet refuses if the server shows another one.
+
+### `wiblet forget <server>`
+
+Takes that yes back, for a server whose keys changed. It is read again only after you said yes to what it shows now. Ask the people who run it first.
 
 ### `wiblet import <project folder>`
 

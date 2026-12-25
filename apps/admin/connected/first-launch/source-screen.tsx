@@ -55,7 +55,7 @@ export function SourceScreen({ link }: { link: SourceLink }) {
         </>}
     </div></div>
     <Notices done={done} onClose={() => setDone('')}>{s && source.lost && <Notice actions={<button type="button" className="wb-button" onClick={() => void source.read()}>Try again</button>}><strong>The server didn’t answer.</strong> What you see may be out of date.</Notice>}</Notices>
-    {s && open?.what === 'add' && <Add source={source} onClose={shut} onDone={name => { setOpen(null); setDone(`${name} was added.`); }} />}
+    {s && open?.what === 'add' && <Add source={source} onClose={shut} onDone={(name, used) => { setOpen(null); setDone(used ? `${name} was added, and is used from now on.` : `${name} was added, but didn’t open the repository. The one before it is still used.`); }} />}
     {s && open?.what === 'make' && <Make source={source} onClose={shut} />}
     {open?.what === 'show' && <Dialog title={open.key.name} detail="Its public half. It is no secret." onClose={shut}><div className="wb-create"><PublicHalf of={open.key} repository={open.key.server === r?.server ? r : undefined} /></div><div className="wb-actions"><button type="button" className="wb-button" onClick={shut}>Close</button></div></Dialog>}
     {open?.what === 'remove' && <Remove source={source} of={open.key} onClose={shut} onDone={() => { setOpen(null); setDone(`${open.key.name} was removed.`); }} />}
@@ -65,10 +65,10 @@ export function SourceScreen({ link }: { link: SourceLink }) {
 
 interface Form { source: Asking; onClose(): void }
 const says = ({ trouble }: Asking) => trouble && <><strong>{trouble.says}</strong>{trouble.fix && ` ${trouble.fix}`}</>;
-function Add({ source, onClose, onDone }: Form & { onDone(name: string): void }) {
+function Add({ source, onClose, onDone }: Form & { onDone(name: string, used: boolean): void }) {
   const { server, address } = source.state!.repository!, had = useState(() => source.state!.keys.length)[0], [typed, setTyped] = useState<Typed>({ ...NOTHING, name: `My key for ${server}` }), id = useId(), { busy, trouble } = source, now = source.state!.keys.length;
   // Also when it went on by itself after the password.
-  useEffect(() => { if (now > had && !busy && !trouble) onDone(typed.name.trim()); }, [now, busy, trouble]);
+  useEffect(() => { if (now > had && !busy) onDone(typed.name.trim(), !trouble); }, [now, busy, trouble]);
   return <Dialog title="Add a key you have" detail={`For ${server}. Wiblet can then reach whatever that key reaches. It is tried at once.`} busy={busy} onClose={onClose}>
     <form className="wb-create wb-stacked" method="post" onSubmit={e => { e.preventDefault(); if (!busy) void source.ask({ do: 'add-key', address, ...typed, name: typed.name.trim() }); }}>
       <KeyFields given={typed} about={id} wrong={trouble?.code === 'bad-passphrase' ? 'passphrase' : trouble?.code === 'name' ? 'name' : trouble?.code === 'bad-key' || trouble?.code === 'key-kind' ? 'key' : undefined} onChange={v => { setTyped(v); if (trouble) source.mend(); }} />

@@ -48,7 +48,7 @@ The admin asks each of the three over a socket, as it asks `draw`. Nothing else 
 
 **There is never a checkout.** `fetch` makes an empty bare repository in memory, fetches one commit of one branch into it (`--depth 1`), lists its files and reads out those of the site’s folder. It never runs `git archive`, which obeys attributes. So nothing in the repository gets to run or to write: no hook, no filter, no submodule, no attribute, no link.
 
-**What comes back is a list of names and bytes, not a folder.** The admin looks at each name and writes the files itself, as ordinary files in a new private folder. It then checks, shows and imports from that one copy. So what was looked at is what is brought in, whatever happens in the repository meanwhile, and a `fetch` that someone took over can’t put a link or a changed file there afterwards.
+**What comes back is a list of names and bytes, not a folder.** The admin looks at each name and writes the files itself, as ordinary files in a new private folder. It then checks, shows and imports from that one copy. **Reading those files is a program of its own,** [`apart`](../../apps/server/src/origin/apart.ts), started for that one look with a limit of three minutes and 320 MB. Files can be made so that reading them takes very long or a great deal of memory, and then that program ends and not the one that everybody uses. So what was looked at is what is brought in, whatever happens in the repository meanwhile, and a `fetch` that someone took over can’t put a link or a changed file there afterwards.
 
 | Danger | What stops it |
 | --- | --- |
@@ -86,7 +86,7 @@ Plugins that a site needs are to come after this, with a step of their own.
 
 ### Knowing the server
 
-For SSH, `fetch` asks the server for its keys and compares their SHA-256 fingerprints with those it knows. Those of github.com, gitlab.com, bitbucket.org and codeberg.org are in the code, taken from their own pages, and nobody can add to them. For any other the owner sees the fingerprints and says yes, once, for that host and that port. SSH then runs with only the keys whose fingerprint was agreed to as known hosts, so a server with another one is refused, and the screen says that it isn’t the server they agreed to. There is no “go on anyway” there: under **Settings** an owner can forget the server and look again.
+For SSH, `fetch` asks the server for its keys and compares their SHA-256 fingerprints with those it knows. Those of github.com, gitlab.com, bitbucket.org and codeberg.org are in the code, taken from their own pages, and nobody can add to them. For any other the owner sees the fingerprints and says yes, once, for that host and that port. SSH then runs with only the keys whose fingerprint was agreed to as known hosts, so a server with another one is refused, and the screen says that it isn’t the server they agreed to. There is no “go on anyway” there, and none of what it shows is given out to say yes to. An owner has to **forget** the server first, on that screen or under **Source**, and is then asked as at the first time.
 
 For HTTPS the usual certificates count.
 
@@ -117,7 +117,7 @@ Both have a name, and can be used again for another repository **on the same ser
 - **While it is used** the key is in the memory of the agent. It is never written to a file, with Node either.
 - **The password is asked again** for adding a key, saying yes to a server, naming another repository and bringing in, unless it was given in the last ten minutes. A session that someone left open isn’t enough.
 - **Never in** a log, an error, an address, an answer, a command line or the site’s project.
-- **Replacing** is adding another, trying it, and then using it. The old one stays until someone removes it. **Removing** deletes the sealed text and its secret, so a backup of the database can’t bring it back. The screen says that the server still knows the public half, and where to take it off.
+- **Replacing** is adding another. Once there is a site, it takes the place of the old one only when it has opened the repository. The old one stays until someone removes it. The same key once more takes its own place. **Removing** deletes the sealed text and its secret, so a backup of the database can’t bring it back. The screen says that the server still knows the public half, and where to take it off.
 - **If the secret is lost,** as when only the database is restored, each key says **Add it again**. Nothing else is lost.
 - **Not supported:** keys on a hardware token, certificates, PuTTY’s own format (the screen says how to export it), a password or token over HTTPS.
 
@@ -125,7 +125,7 @@ Both have a name, and can be used again for another repository **on the same ser
 
 `make` copies the empty site project to `projects/<folder>`, with the name and an ID in it, and makes a Git repository of it with one commit. Git gets the same empty environment there as in `fetch`. It writes to a new folder beside it first and renames that, so there is never half a site, and never touches one that is there.
 
-**With Docker the folder is on the person’s own computer from the start,** because `projects/` is the one in the folder where they run Wiblet. The screen names it, and says to open it in their editor. `make` starts as root with nothing that root can do but to become someone else, and does its work as whoever `projects/` belongs to. So the folder is theirs. Where that isn’t allowed, the screen gives the one command that does it.
+**With Docker the folder is on the person’s own computer from the start,** because `projects/` is the one in the folder where they run Wiblet. The screen names it, and says to open it in their editor. `make` starts as root with nothing that root can do but to become someone else, and does its work as whoever `projects/` belongs to. So the folder is theirs. Where that isn’t allowed, the screen says so and the setup guide says how to allow it. A command couldn’t do more, because it would run as the same person.
 
 The first commit is by `Wiblet <wiblet@localhost>`: a person’s email in a commit would go out with their first push.
 
@@ -133,7 +133,9 @@ The first commit is by `Wiblet <wiblet@localhost>`: a person’s email in a comm
 
 ## Bringing in from the browser
 
-Until now only a command could, because the server that answers requests hasn’t the database’s administrator password. That stays so. It gets one more thing it can ask for: *bring in what I showed you*, with the digest of what was shown. What does it lives beside the server in the same program, and asks again, in the transaction that stores the site, whether this person is an owner.
+Until now only a command could, because the server that answers requests hasn’t the database’s administrator password. That stays so. It gets one more thing it can ask for: *bring in what I showed you*, with the digest of what was shown. A command that fetches again goes by 48 characters of that digest, so that nobody can prepare two sites that share it. What does it lives beside the server in the same program, and asks again, in the transaction that stores the site, whether this person is an owner.
+
+**Each press says what it was for.** One about a key or a branch carries the address that was on the screen, and what was found is kept with the choice that it was found in. If someone chose another repository meanwhile, in another window or a terminal, nothing is done.
 
 It takes nothing from a request but a choice, an address and names. A folder is only one of those listed.
 
@@ -146,11 +148,27 @@ It takes nothing from a request but a choice, an address and names. A folder is 
 | `wiblet new <name>` | Makes a new site’s folder |
 | `wiblet connect <address> [branch] [folder]` | Tries it, and keeps it as where this site comes from. Without anything, says what is kept |
 | `wiblet trust <server> <fingerprint>` | Says yes to a server that Wiblet doesn’t know |
+| `wiblet forget <server>` | Takes that yes back |
 | `wiblet keys` | Lists them: name, public half, fingerprint, server, when it was last used |
 | `wiblet keys make <name>`, `keys add <name>`, `keys use <name>`, `keys remove <name>` | `add` reads the private key from the terminal or from what is piped in, and asks for its passphrase without showing it |
 | `wiblet pull [the code it gave you]` | Fetches, checks and shows. With the code, brings it in: the first time as `import`, then as `update` |
 
 They use the same records as the screens, so someone can start in one and go on in the other.
+
+## What an agent may do
+
+There are two kinds, and [a guide for each](../agents.md).
+
+**A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. It never handles a private key: a person types that.
+
+**An agent that an owner let in** works on the words of a site through `core_` tools, with a key of its own. None of this is among them, and no key that is out gets any of it:
+
+| What | Why not |
+| --- | --- |
+| Choosing a site, new or from Git, and skipping | There is no site yet, and an agent’s key is for a site |
+| Adding, making or removing an SSH key, or saying yes to a server | These give a right to something outside. Only people give rights and hold keys |
+| Naming another repository, bringing in a site or a newer version | It decides what code runs for everyone, as an approval does. An owner does that, with their password |
+| **Look for changes** | It changes nothing, so an agent could. It is to come, behind a switch of its own that an owner turns on for one agent |
 
 ## Records
 
@@ -181,3 +199,5 @@ In the `installation` schema, added beside what is there. None of the server’s
 | Nothing leaks | A known private key and passphrase, looked for in the database, logs, answers, disks and what Docker shows |
 | Nothing escapes | Each line of the table under [Fetching](#fetching), with a repository made for it |
 | Nothing shifts | `moved` on every screen |
+| A repository made to harm | Thousands of faults, one picture named 1,500 times, a huge manifest, and characters that a terminal obeys: everyone else goes on, and none of it is said |
+| Two screens at once | A key, a branch and a yes that were meant for another repository do nothing |
