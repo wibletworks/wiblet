@@ -1,13 +1,16 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { STAGES as BRIDGED, type Stage } from '../../bridge/src/folder.ts';
+import { goOnFrom, standing, type Bridges, type Standing } from './bridge.ts';
+import { bridgesHere, liveBeside } from './bridge-local.ts';
 import { COLLEAGUE, colleagueLogin, compose, freePort, PORTS, projectName, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
-import { adminPool, forServing, identityPool } from './database.ts';
+import { adminPool, draftsPool, forServing, identityPool } from './database.ts';
 import { addPerson } from './identity.ts';
 import { importSite } from './import.ts';
 import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, readInstallation, Stop, type Installation } from './installation.ts';
-import { prepare } from './prepare.ts';
+import { prepare, prepareBridge } from './prepare.ts';
 import { preview } from './preview.ts';
 import { editable } from './parts.ts';
 import { build, sound } from './project.ts';
@@ -46,6 +49,15 @@ const folders = (dir: string): Folders => ({ delivery: CONTAINED ? process.env.W
   ...(process.env.WIBLET_STAGES ? { apart: Object.fromEntries((['dev', 'production'] as const).map(id => [id, join(process.env.WIBLET_STAGES!, id)])) } : {}) });
 /** In a container each stage is another one, which this finds by name. */
 const reach: Reach = { test: process.env.WIBLET_SITE_REACH, dev: process.env.WIBLET_DEV_REACH, production: process.env.WIBLET_PRODUCTION_REACH };
+
+/** The live side of each stage. In a container they are others, and a folder for each has the socket. */
+const bridgesOf = (dir: string): Bridges => CONTAINED ? { folder: join(dir, 'bridge'), sockets: Object.fromEntries(BRIDGED.map(id => [id, join(process.env.WIBLET_LINKS ?? '/nowhere', id, 'live.sock')])) } : bridgesHere(dir);
+/** Wiblet goes on without it. */
+const bridged = (dir: string): { bridges?: Bridges } => { try { return { bridges: bridgesOf(dir) }; } catch (error) { console.error(`What is live on the site can’t be reached (${String((error as Error).message).split('\n')[0]}). Everything else goes on.`); return {}; } };
+const STANDS: { [is in Standing['is']]: string } = {
+  ready: 'runs, and nothing is open to visitors yet', absent: 'doesn’t run', new: 'is being set up', away: 'can’t be used just now', unpaired: 'isn’t paired with this Wiblet',
+  stranger: 'isn’t the one that was paired with this Wiblet', lost: 'has lost its database. Nothing was made in its place', older: 'waits for you',
+};
 
 async function here(): Promise<Here> {
   if (CONTAINED) {
@@ -104,7 +116,7 @@ const frontAt = (address: string): string => {
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
     const { dir, state, stopDatabase } = await ready();
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`), intake: { folder: join(dir, 'intake') } });
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`), intake: { folder: join(dir, 'intake') }, ...bridged(dir) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -193,6 +205,20 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     const { dir, state } = await ready(), may = [...new Set(rights.filter((r): r is Right => r !== 'nothing'))], { name, label } = await allowOn(state.database, folders(dir), email!, id!, may);
     console.log(may.length ? `${name} may ${listed(may)} on ${label}, and nothing else there.` : `${name} takes no part in ${label} any more.`);
   } },
+  bridge: { needs: [0, 2], how: 'bridge [go-on and a stage]', async run(what, id) {
+    if (what !== undefined && (what !== 'go-on' || !BRIDGED.includes(id as Stage))) throw new Stop(`Say nothing, to see how each stage’s live side is, or go-on and one of ${BRIDGED.join(', ')}. Nothing was changed.`);
+    const { dir, state } = await ready(), bridges = bridgesOf(dir), pool = draftsPool(state.database);
+    try {
+      if (what) {
+        const was = await goOnFrom(pool, bridges, id as Stage);
+        return console.log(was.is === 'older' ? `${STAGES[id as Stage].label}: what this Wiblet says counts again.` : `${STAGES[id as Stage].label} isn’t waiting for that. It ${STANDS[was.is]}. Nothing was changed.`);
+      }
+      for (const stage of BRIDGED) {
+        const { now } = await standing(pool, bridges, stage);
+        console.log(`${STAGES[stage].label}: ${STANDS[now.is]}${now.why && now.is !== 'absent' ? ` (${now.why})` : ''}.${now.is === 'older' ? `\n  Look under People at who may do what, because an older copy can let someone in again. Then run ${TOOL} bridge go-on ${stage}.` : ''}`);
+      }
+    } finally { await pool.end(); }
+  } },
   // It only reads the folder: no database, no private file, nothing of the Workbench. In the container it has one of its own.
   site: { needs: [0, 1], how: 'site [stage, copies or all]', async run(which = DESTINATION) {
     if (CONTAINED) throw new Stop(which === 'copies' ? 'Wiblet in Docker shows no whole copies yet. Look at one in the Workbench.' : `It is running already, at http://127.0.0.1:${SITE_PORT}/.`);
@@ -202,6 +228,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
       const { origin } = await serveSite(at(id), STAGE_PORTS[id]);
       console.log(`${STAGES[id].label}: ${origin}/`);
     }
+    if (which !== 'copies') liveBeside(checkout(), which === 'all' ? Object.keys(STAGES) : [which]);
     if (which === 'all' || which === 'copies') console.log(`Whole copies, opened from Wiblet: ${(await serveCopies(Object.fromEntries(Object.keys(STAGES).map(id => [id, at(id)])), COPIES_PORT)).origin}/`);
     console.log('It keeps serving when Wiblet stops. Stop it with Ctrl+C.');
   } },
@@ -213,6 +240,8 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   prepare: { needs: [0, 0], how: 'prepare, which only docker compose up runs', async run() {
     if (!CONTAINED || !process.env.WIBLET_DATABASE) throw new Stop('Only docker compose up runs this.');
     console.log(prepare(CONTAINED, process.env.WIBLET_DATABASE));
+    const own = process.env.WIBLET_BRIDGE;
+    if (own) for (const said of prepareBridge(join(CONTAINED, 'bridge'), join(own, 'live'), join(own, 'keeper'), join(own, 'database'))) console.error(said);
   } },
   // These need no installation, database, network or Git. They run the project's own code.
   preview: { needs: [1, 1], how: 'preview <project folder>', async run(at) {

@@ -13,6 +13,32 @@ x-app: &app
   mem_limit: 512m
   dns: 127.0.0.1 # Nobody there. Docker would otherwise pass on names it doesn't know, even from a network that can't reach the internet.
 
+x-database: &database
+  image: wiblet-local-database
+  build: { context: ., target: database }
+  pull_policy: never
+  depends_on: { prepare: { condition: service_completed_successfully } }
+  restart: unless-stopped
+  dns: 127.0.0.1
+  cap_drop: [ALL]
+  cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  pids_limit: 100
+  healthcheck:
+    test: ["CMD-SHELL", "test $$(cat /proc/1/comm) = postgres && pg_isready -U postgres"]
+    interval: 1s
+    timeout: 3s
+    retries: 60
+
+# The live side of one stage. It has that stage's private volume and a way to the Bridge's database, and nothing in it listens on a port.
+x-live: &live
+  <<: *app
+  depends_on: { prepare: { condition: service_completed_successfully } }
+  restart: unless-stopped
+  networks: [records]
+  mem_limit: 256m
+
 x-stage: &stage
   <<: *app
   profiles: [stages]
@@ -26,28 +52,17 @@ services:
     <<: *app
     command: [wiblet, prepare]
     network_mode: none
-    environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DATABASE: /database }
-    volumes: ["private:/var/lib/wiblet", "database:/database", "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production"] # The last three only so that they are made for the right user.
+    environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DATABASE: /database, WIBLET_BRIDGE: /var/lib/wiblet-bridge }
+    volumes: ["private:/var/lib/wiblet", "database:/database", "bridge-keeper:/var/lib/wiblet-bridge/keeper", "bridge-database:/var/lib/wiblet-bridge/database",
+      "bridge-dev:/var/lib/wiblet-bridge/live/dev", "bridge-test:/var/lib/wiblet-bridge/live/test", "bridge-production:/var/lib/wiblet-bridge/live/production",
+      # These only so that they are made for the right user.
+      "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production",
+      "link-dev:/var/lib/wiblet-links/dev", "link-test:/var/lib/wiblet-links/test", "link-production:/var/lib/wiblet-links/production"]
 
   db:
-    image: wiblet-local-database
-    build: { context: ., target: database }
-    pull_policy: never
-    depends_on: { prepare: { condition: service_completed_successfully } }
-    restart: unless-stopped
+    <<: *database
     networks: [inside]
-    dns: 127.0.0.1
-    cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
-    pids_limit: 100
     volumes: ["database:/var/lib/postgresql/data"]
-    healthcheck:
-      test: ["CMD-SHELL", "test $$(cat /proc/1/comm) = postgres && pg_isready -U postgres"]
-      interval: 1s
-      timeout: 3s
-      retries: 60
 
   wiblet:
     <<: *app
@@ -56,8 +71,9 @@ services:
     networks: [inside, front]
     ports: ["127.0.0.1:${PORT:-4320}:4320"]
     environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}",
-      WIBLET_STAGES: /var/lib/wiblet-stages, WIBLET_DEV_REACH: "http://site-dev:4322", WIBLET_PRODUCTION_REACH: "http://site-production:4322", DEV_PORT: "${DEV_PORT:-4323}", PRODUCTION_PORT: "${PRODUCTION_PORT:-4324}" }
-    volumes: ["private:/var/lib/wiblet", "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production", "./projects:/app/projects:ro"]
+      WIBLET_LINKS: /var/lib/wiblet-links, WIBLET_STAGES: /var/lib/wiblet-stages, WIBLET_DEV_REACH: "http://site-dev:4322", WIBLET_PRODUCTION_REACH: "http://site-production:4322", DEV_PORT: "${DEV_PORT:-4323}", PRODUCTION_PORT: "${PRODUCTION_PORT:-4324}" }
+    volumes: ["private:/var/lib/wiblet", "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production",
+      "link-dev:/var/lib/wiblet-links/dev:ro", "link-test:/var/lib/wiblet-links/test:ro", "link-production:/var/lib/wiblet-links/production:ro", "./projects:/app/projects:ro"]
     healthcheck:
       test: ["CMD", "node", "apps/server/docker/healthy.mjs"]
       interval: 5s
@@ -75,6 +91,32 @@ services:
     ports: ["127.0.0.1:${SITE_PORT:-4322}:4322"]
     environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${SITE_PORT:-4322}" }
     volumes: ["published:/var/lib/wiblet-published:ro"]
+
+  # What visitors do has a home of its own, apart from the admin's: a database server, a program that alone has its password, and one live
+  # side for each stage. Nothing is open to visitors yet, and the pages need none of it. docs/architecture/07a-bridge-runtime.md
+  bridge-db:
+    <<: *database
+    networks: [records]
+    volumes: ["bridge-database:/var/lib/postgresql/data"]
+  keeper:
+    <<: *live
+    command: [node, apps/bridge/src/keep.ts, /var/lib/wiblet-bridge/keeper, /var/lib/wiblet-bridge/live, bridge-db]
+    mem_limit: 128m
+    volumes: ["bridge-keeper:/var/lib/wiblet-bridge/keeper:ro", "bridge-dev:/var/lib/wiblet-bridge/live/dev", "bridge-test:/var/lib/wiblet-bridge/live/test", "bridge-production:/var/lib/wiblet-bridge/live/production"]
+  live:
+    <<: *live
+    command: [node, apps/bridge/src/main.ts, test, /var/lib/wiblet-bridge/live/test, /var/lib/wiblet-links/test/live.sock]
+    volumes: ["bridge-test:/var/lib/wiblet-bridge/live/test", "link-test:/var/lib/wiblet-links/test"]
+  live-dev:
+    <<: *live
+    profiles: [stages]
+    command: [node, apps/bridge/src/main.ts, dev, /var/lib/wiblet-bridge/live/dev, /var/lib/wiblet-links/dev/live.sock]
+    volumes: ["bridge-dev:/var/lib/wiblet-bridge/live/dev", "link-dev:/var/lib/wiblet-links/dev"]
+  live-production:
+    <<: *live
+    profiles: [stages]
+    command: [node, apps/bridge/src/main.ts, production, /var/lib/wiblet-bridge/live/production, /var/lib/wiblet-links/production/live.sock]
+    volumes: ["bridge-production:/var/lib/wiblet-bridge/live/production", "link-production:/var/lib/wiblet-links/production"]
 
   # The two stages that `wiblet stages` adds beside the test site. Only with COMPOSE_PROFILES=stages, which docs/setup.md puts in `.env`, so that `stop` and `down` know of them too. Each has a
   # volume of its own, so none can read what another serves.
@@ -106,6 +148,7 @@ networks:
   # computer that listen beyond 127.0.0.1, and Docker has no setting that closes that and keeps the way in. A preview
   # runs a project's code, so it can't reach Wiblet's containers.
   inside: { internal: true }
+  records: { internal: true } # The Bridge's database and who may ask it. The admin isn't on it, and only the database listens.
   front: &front
     driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "false" }
   apart: *front
@@ -116,3 +159,12 @@ volumes:
   published:
   published-dev:
   published-production:
+  bridge-database:
+  bridge-keeper:
+  bridge-dev:
+  bridge-test:
+  bridge-production:
+  # A socket in each, where the admin asks that stage's live side.
+  link-dev:
+  link-test:
+  link-production:

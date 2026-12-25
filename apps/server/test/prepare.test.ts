@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, un
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { keepInstallation, readInstallation } from '../src/installation.ts';
-import { prepare } from '../src/prepare.ts';
+import { peerFile, newPeer, tokenFile } from '../../bridge/src/folder.ts';
+import { prepare, prepareBridge } from '../src/prepare.ts';
 
 // Two folders in place of the two volumes. browser/container.rehearsal.ts does this with real ones.
 const pair = () => { const at = mkdtempSync(join(tmpdir(), 'wiblet-prepare-')); for (const v of ['private', 'database']) mkdirSync(join(at, v)); return [join(at, 'private'), join(at, 'database')] as const; };
@@ -51,4 +52,20 @@ for (const [what, spoil, says] of [
   const before = [all(mine), all(data)];
   assert.throws(() => prepare(mine, data), (e: Error) => says.test(e.message) && /Nothing was changed/.test(e.message));
   assert.deepEqual([all(mine), all(data)], before);
+});
+
+test('the Bridge gets a password and a token once, and a lost volume isn’t made to look whole', () => {
+  const [at] = pair(), dir = (n: string) => { const d = join(at, n); mkdirSync(d, { recursive: true }); return d; }, [admins, lives, keeper, data] = [join(at, 'bridge'), dir('live'), dir('keeper'), dir('data')];
+  const go = () => prepareBridge(admins, lives, keeper, data), word = (d: string) => readFileSync(join(d, 'password'), 'utf8');
+  go(); const password = word(data); assert.ok(password.length >= 32); assert.equal(word(keeper), password);
+  assert.equal(tokenFile.read(join(admins, 'test'))!.token, tokenFile.read(join(lives, 'test'))!.token); assert.notEqual(tokenFile.read(join(admins, 'dev'))!.token, tokenFile.read(join(admins, 'test'))!.token);
+  // Stopped between the two, Keeper's volume lost, or the database's.
+  for (const lost of [keeper, data]) { unlinkSync(join(lost, 'password')); go(); assert.deepEqual([word(keeper), word(data)], [password, password]); }
+  // The server was made with its own.
+  writeFileSync(join(keeper, 'password'), 'another'); go(); assert.equal(word(keeper), password);
+  // Once they have met, an emptied volume gets no other token.
+  peerFile.keep(join(admins, 'test'), { ...newPeer('test'), bridge: 'x', name: 'x' }); rmSync(join(lives, 'test'), { recursive: true }); go(); assert.equal(tokenFile.read(join(lives, 'test')), null);
+  // What is wrong with one is said, and holds up nothing else.
+  assert.deepEqual(go(), []); writeFileSync(join(admins, 'dev', 'pairing.json'), 'x'); unlinkSync(join(lives, 'production', 'pairing.json'));
+  const said = go(); assert.equal(said.length, 1); assert.match(said[0]!, /live side for dev .*is damaged.*The rest starts without it/); assert.ok(tokenFile.read(join(lives, 'production')));
 });

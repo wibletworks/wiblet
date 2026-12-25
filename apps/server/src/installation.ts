@@ -1,10 +1,13 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { closeSync, fsyncSync, linkSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Pool, PoolClient } from 'pg';
+import { keepPrivate, secret, Stop } from '../../../internal/bridge/private.ts';
 import { adminPool, setUp, type DatabaseSettings } from './database.ts';
 import { addPerson, within } from './identity.ts';
 import { setUpPublishing } from './releases/setup.ts';
+
+export { keepPrivate, secret, Stop };
 
 /** This installation's private file, `state.json`. Its ID is in the database too. */
 export interface Installation {
@@ -16,22 +19,10 @@ export interface Installation {
 }
 /** What a person compares to know which installation answered. Nothing is allowed because of it, so it isn’t a secret. */
 export const nameOf = ({ id }: Pick<Installation, 'id'>) => id.slice(0, 8);
-/** Something the operator can act on. Only these are printed whole. */
-export class Stop extends Error {}
-
-export const secret = () => randomBytes(24).toString('base64url');
 export const freshInstallation = (database: Pick<DatabaseSettings, 'host' | 'port'>): Installation => ({
   id: randomUUID(), established: false, secret: secret(),
   database: { ...database, database: 'postgres', adminPassword: secret(), identityPassword: secret(), draftsPassword: secret() },
 });
-/** Whole or not at all, and for this account only. `replace` must be asked for. */
-export function keepPrivate(file: string, text: string, replace = false): void {
-  const half = `${file}.${randomBytes(4).toString('hex')}`;
-  const fd = openSync(half, 'wx', 0o600);
-  try { writeSync(fd, text); fsyncSync(fd); } finally { closeSync(fd); }
-  if (replace) renameSync(half, file);
-  else try { linkSync(half, file); } finally { unlinkSync(half); }
-}
 const stateFile = (dir: string) => join(dir, 'state.json');
 export function readInstallation<T extends Installation>(dir: string): T | null {
   try { return JSON.parse(readFileSync(stateFile(dir), 'utf8')); }

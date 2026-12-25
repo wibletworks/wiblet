@@ -1,0 +1,5 @@
+{
+  "name": "@wiblet-internal/bridge-link",
+  "private": true,
+  "type": "module"
+}

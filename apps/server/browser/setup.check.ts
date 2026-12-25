@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,8 @@ async function stop() { if (server?.exitCode === null) { const gone = once(serve
 function wipe() {
   const old = readInstallation<any>(dir);
   if (old) compose(old, 'down', '--volumes');
+  const bridge = join(dir, 'bridge/keeper/state.json');
+  if (existsSync(bridge)) compose(JSON.parse(readFileSync(bridge, 'utf8')), 'down', '--volumes');
   rmSync(dir, { recursive: true, force: true });
 }
 before(async () => { wipe(); await start(); browser = await chromium.launch(); page = await visit(1440, 900); });

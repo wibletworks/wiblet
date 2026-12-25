@@ -201,6 +201,16 @@ importers:
         specifier: 4.23.15
         version: 4.23.15
 
+  apps/bridge:
+    dependencies:
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
   apps/server:
     dependencies:
       better-auth:
@@ -226,6 +236,8 @@ importers:
   apps/intake: {}
 
   apps/site: {}
+
+  internal/bridge: {}
 
   internal/persistence: {}
 
