@@ -1,11 +1,14 @@
 // An installation. Its site, with its own fields and page template, is whatever was imported into it.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Empty, Shell, type RecordSchema } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Agents } from './agents.tsx';
 import { ownership, type Entry, type Installation } from './connection.ts';
 import { Door } from './door.tsx';
 import { draftRoute } from './draft-address.ts';
+import { FirstLaunch } from './first-launch/first-launch.tsx';
+import { sourceLink } from './first-launch/link.ts';
+import { SourceScreen } from './first-launch/source-screen.tsx';
 import { FullScreen } from './full-screen.tsx';
 import { InstallationScreen } from './installation.tsx';
 import { PeopleScreen } from './people.tsx';
@@ -14,7 +17,7 @@ import { WalledCode } from './site-code/site-code.ts';
 import { SourceCode } from './source.tsx';
 import { ACCOUNT, editAt, settingsList, start, Workbench, type Inside, type Project, type Screen } from './workbench.tsx';
 
-const HERE = '#/installation';
+const HERE = '#/installation', SOURCE = '#/source';
 
 function Installed({ person, link, onSignOut, onNamed }: Inside) {
   const [here, setHere] = useState<Installation>();
@@ -24,6 +27,7 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
   const loaded = useRef(''), tries = useRef(0), code = useRef<WalledCode>(null), here_ = useRef(true);
   useEffect(() => { here_.current = true; return () => { here_.current = false; code.current?.end(); }; }, []);
+  const from = useMemo(() => sourceLink(link), [link]);
   const read = useCallback(async () => {
     try {
       const now = await link.installation(), { site } = now;
@@ -53,10 +57,13 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;
   /** Only for an owner. */
   const screens: Screen[] = here.owner ? [{ label: 'General', href: HERE, icon: 'host', under: 'settings', render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
+    ...(project ? [{ label: 'Source', href: SOURCE, icon: 'code' as const, under: 'settings' as const, render: () => <SourceScreen link={from} /> }] : []),
     ...(project ? [{ label: 'People', href: '#/people', icon: 'people' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], schema: RecordSchema, at: string) => <PeopleScreen link={link} at={at} several={schema.plural ?? `${schema.label}s`} /> },
       { label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} editAt={editAt} contained={here.contained === true} /> }] : [])] : [];
   if (here.site && project?.code && draftRoute(hash)) return <FullScreen person={person} link={link} code={project.code} editAt={editAt} />;
   if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} />;
+  // An owner without a site chooses one first. Their settings are at their own addresses until then.
+  if (here.owner && !here.site && hash !== HERE && hash !== ACCOUNT) return <FirstLaunch link={from} person={person} onOpen={() => void read()} onSignOut={onSignOut} />;
   // Without a site there are only settings, and nowhere to go back to.
   const own = hash === ACCOUNT, name = person.name || person.email;
   return <Shell site={{ name: 'No site yet', address: location.host }} person={{ role: person.email }}

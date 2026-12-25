@@ -70,7 +70,7 @@ export function origins(here: Here) {
       ...(row.folders ? { folders: row.folders } : {}), ...(row.part !== null ? { folder: row.part } : {}), ...(now.prints ? { fingerprints: now.prints.map(({ kind, sha256 }) => ({ kind, sha256 })) } : {}) } : undefined;
     return { site: site ? { name: site.name } : null, ways, projects: projects(), ...(row.way ? { way: row.way } : {}),
       ...(row.way === 'new' && row.folder ? { folder: { path: seenBy(row.folder), made: existsSync(join(here.projects, row.folder, 'wiblet.json')) } } : {}), ...(repository && (row.way === 'git' || site) ? { repository } : {}),
-      ...(now.found ? { found: now.found } : {}), ...(now.faults ? { faults: now.faults } : {}), ...(now.left ? { left: now.left } : {}), ...(now.faults && now.version ? { version: now.version } : {}), ...(now.trouble ? { trouble: now.trouble } : {}), ...(now.busy ? { busy: now.busy } : {}),
+      ...(now.found ? { found: now.found } : {}), ...(now.faults ? { faults: now.faults } : {}), ...(now.left ? { left: now.left } : {}), ...(now.faults && now.version ? { version: now.version } : {}), ...(now.trouble ? { trouble: now.trouble } : {}), ...(now.busy || working ? { busy: now.busy ?? 'reading' } : {}),
       keys: keys.map(k => ({ id: k.id, name: k.name, server: k.server, public: `${k.public} wiblet`, fingerprint: k.fingerprint, made: k.made, added: k.added_at.toISOString(), ...(k.used_at ? { lastUsed: k.used_at.toISOString() } : {}), used: row.key === k.id, ...(k.lost ? { lost: true as const } : {}) })),
       servers: servers.map(s => ({ server: s.server, fingerprints: s.prints, since: s.agreed_at.toISOString(), by: by(s.agreed_by) })) };
   };
@@ -160,6 +160,13 @@ export function origins(here: Here) {
     await db().query('INSERT INTO installation.git_keys (id, name, server, public, fingerprint, sealed, made, added_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [k.id, String(name).trim(), server, k.public, k.fingerprint, k.sealed, made, by ?? 'terminal']);
     return k.id;
   };
+  /** A new folder in `projects/`, and its name. */
+  async function making(name: unknown): Promise<string> {
+    if (!isName(name)) return no(others.name);
+    now.busy = 'making'; const { said, close } = await ask<MakeSaid>('make', { what: 'new', name: name.trim() }); close();
+    if ('problem' in said) return no(said.problem === 'taken' ? others.taken(said.folder ?? '') : said.problem === 'name' ? others.name : others.shut);
+    return 'folder' in said && isFolder(said.folder) && !said.folder.includes('/') ? said.folder : no(others.shut);
+  }
   /** Of these a session alone isn’t enough. */
   const SURE = new Set<Ask['do']>(['connect', 'trust', 'make-key', 'add-key', 'bring-in']);
   async function act(what: Ask, who: Who): Promise<void> {
@@ -173,13 +180,7 @@ export function origins(here: Here) {
         if (what.do === 'folder' && !projects().some(p => p.folder === folder)) no(others.gone);
         await writeRow(db(), { ...NOTHING, address: row.address, key: row.key, way: what.do, folder }); return examine(await readRow(db()));
       }
-      case 'new': {
-        first(); if (!isName(what.name)) no(others.name);
-        now.busy = 'making'; const { said, close } = await ask<MakeSaid>('make', { what: 'new', name: what.name.trim() }); close();
-        if ('problem' in said) return no(said.problem === 'taken' ? others.taken(said.folder ?? '') : said.problem === 'name' ? others.name : others.shut);
-        if (!('folder' in said) || !isFolder(said.folder) || said.folder.includes('/')) return no(others.shut);
-        return writeRow(db(), { ...NOTHING, address: row.address, key: row.key, way: 'new', folder: said.folder });
-      }
+      case 'new': { first(); const folder = await making(what.name); return writeRow(db(), { ...NOTHING, address: row.address, key: row.key, way: 'new', folder }); }
       case 'connect': {
         const at = readAddress(String(what.address).slice(0, 600)); if (typeof at === 'string') return no(addressTrouble(at));
         // A key is for the repository that someone chose it for. Another one is never shown it by itself.
@@ -188,8 +189,9 @@ export function origins(here: Here) {
       }
       case 'trust': {
         const seen = now.prints; if (!row.address || !server || keysOf(server) || what.server !== server) return no(others.gone);
-        if (!seen?.length || seen.length !== what.fingerprints?.length || !seen.every(s => what.fingerprints.includes(s.sha256))) return no(others.prints);
-        await db().query('INSERT INTO installation.git_servers (server, prints, agreed_by) VALUES ($1, $2, $3) ON CONFLICT (server) DO UPDATE SET prints = excluded.prints, agreed_by = excluded.agreed_by, agreed_at = clock_timestamp()', [server, JSON.stringify(seen.map(({ kind, sha256 }) => ({ kind, sha256 }))), (who === 'terminal' ? await claimedBy(db()) : who.actor) ?? 'terminal']);
+        // Someone compared some of them, or all. Only those count from then on.
+        const same = seen?.filter(s => what.fingerprints?.includes(s.sha256)) ?? []; if (!same.length || same.length !== what.fingerprints.length) return no(others.prints);
+        await db().query('INSERT INTO installation.git_servers (server, prints, agreed_by) VALUES ($1, $2, $3) ON CONFLICT (server) DO UPDATE SET prints = excluded.prints, agreed_by = excluded.agreed_by, agreed_at = clock_timestamp()', [server, JSON.stringify(same.map(({ kind, sha256 }) => ({ kind, sha256 }))), (who === 'terminal' ? await claimedBy(db()) : who.actor) ?? 'terminal']);
         return readBranches(row);
       }
       case 'forget': await db().query('DELETE FROM installation.git_servers WHERE server = $1', [what.server]); return;
@@ -243,6 +245,8 @@ export function origins(here: Here) {
       let timer: NodeJS.Timeout | undefined; await Promise.race([work, new Promise<void>(ok => { timer = setTimeout(ok, patience === Infinity ? 2 ** 31 - 1 : patience); })]); clearTimeout(timer);
       return state();
     },
+    /** For the terminal: a folder for a site of its own, also where a site is already. Nothing here comes in from it by itself. */
+    async folder(name: string): Promise<{ path: string } | { trouble: Trouble }> { try { return { path: seenBy(await making(name)) }; } catch (error) { if (error instanceof No) return { trouble: error.trouble }; throw error; } finally { now.busy = undefined; } },
     /** For what asks as long as it lives. */
     async end(): Promise<void> { stop.abort(); await working; drop(); await pool?.end(); pool = undefined; },
   };

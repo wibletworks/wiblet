@@ -14,6 +14,8 @@ import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
 import { keepBridges, type Bridges } from './bridge.ts';
 import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
+import type { Origins } from './origin/origin.ts';
+import { sourceRoutes } from './origin/routes.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
 import { askDocuments, documentsOf, keepDocuments, LIBRARY, LIMITS, USUAL, type Documents } from './document-library.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
@@ -56,6 +58,8 @@ export interface ServerSettings {
   patience?: number;
   /** The live side of each stage. One that doesn’t run is left alone. */
   bridges?: Bridges;
+  /** Where the site comes from. Only an installation has it. */
+  origins?: Origins;
 }
 
 const LIMIT = 200_000;
@@ -112,7 +116,7 @@ export async function serve(settings: ServerSettings) {
     });
   });
 
-  const inTurn = turns();
+  const inTurn = turns(), source = settings.origins && sourceRoutes(settings.origins, accounts);
   type Send = (status: number, type: string, body: string | Uint8Array, headers?: Record<string, string>) => void;
   type Reply = (value: unknown, status?: number, headers?: object) => void;
   async function answer(req: IncomingMessage, res: ServerResponse, send: Send, reply: Reply, allow: (time?: number) => void): Promise<void> {
@@ -173,6 +177,15 @@ export async function serve(settings: ServerSettings) {
         if (req.method === 'POST') { jsonOnly(req); return reply(await people.change(await sentOrNothing(req))); }
         const said = path.endsWith('/events') ? await people.events(beforeIn(req)) : path === '/api/settings' ? await people.settings() : await people.read();
         return reply(said ? { status: 'ok', ...said } : { status: 'denied' });
+      }
+      case 'GET /api/source': case 'POST /api/source': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        if (!source) throw new Refused(404, 'not-found');
+        if (req.method === 'POST') jsonOnly(req);
+        const said = await source(session, req.method === 'POST' ? parse(await body(req)) : undefined);
+        if (said === 'unreadable') throw new Refused(400, said);
+        return said ? reply(said) : reply({ error: 'denied' }, 403);
       }
       case 'GET /api/installation': {
         const session = await identity.current(request(req).headers);

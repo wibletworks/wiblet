@@ -6,9 +6,10 @@ import './pages.css';
 import './site.css';
 import './entries.css';
 import './structure.css';
+import './first-launch.css';
 import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Said, Shell, Waiting, Words, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
-import { Claim } from './claim.tsx';
+import { Welcome } from './first-launch/welcome.tsx';
 import { Door } from './door.tsx';
 import { Join } from './join.tsx';
 import { MENU_LIST, MenusScreen, siteItems } from './menus.tsx';
@@ -152,7 +153,7 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
       const left = where.link.leave();
       void leave(left === 'failed' ? lost(left).trim() : '');
     }, onNamed: name => setWhere(was => was.at === 'in' ? { ...was, person: { ...was.person, name } } : was) })}</Fragment>;
-    case 'unclaimed': return <Claim command={where.command} installation={where.installation} onIn={enter} onClosed={note => setWhere({ at: 'out', note })} />;
+    case 'unclaimed': return <Welcome command={where.command} installation={where.installation} onIn={enter} onClosed={note => setWhere({ at: 'out', note })} />;
     case 'joining': return <Join code={where.code} here={where.here} onIn={person => { gone(); enter(person); }} onLeave={note => { gone(); if (where.here && !note) enter(where.here); else setWhere({ at: 'out', note }); }} />;
     case 'out': return <SignIn note={where.note} what={what} onIn={enter} />;
     case 'stuck': return <Door title="You may still be signed in"><p role="alert">The server didn’t confirm that you signed out. The draft is gone from this screen, but someone using this browser could open it again. {where.note}</p>

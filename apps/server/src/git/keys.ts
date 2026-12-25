@@ -97,6 +97,8 @@ export async function answerKeys({ said, bytes, over }: Asked, { secrets, agents
     if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) no('lost-key');
     let opened: [string, string]; try { opened = JSON.parse(unseal(Buffer.from(readFileSync(file, 'utf8'), 'base64url'), about(id, asked.for, fingerprint), sealed)) as [string, string]; } catch { return answer({ problem: 'lost-key' }); }
     const name = randomBytes(16).toString('hex'), at = join(agents, name); mkdirSync(agents, { recursive: true, mode: 0o700 });
+    // It can be in a folder that everyone on this computer shares, and someone else could have made it first.
+    const room = lstatSync(agents); if (!room.isDirectory() || process.getuid && room.uid !== process.getuid() || room.mode & 0o077) no('failed');
     const { child, public: half } = await agent(at, ...opened, over), end = () => { clearTimeout(timer); child.kill('SIGKILL'); rmSync(at, { force: true }); }, timer = setTimeout(end, LENT * 1000);
     if (over.aborted || fingerprintOf(half) !== fingerprint) { end(); return answer({ problem: 'failed' }); }
     over.addEventListener('abort', end, { once: true });
