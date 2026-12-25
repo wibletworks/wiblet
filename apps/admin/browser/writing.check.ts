@@ -325,11 +325,13 @@ test('losing the right to change it ends typing, and unsaved words stay at the s
 });
 
 test('nothing can be typed while browsing or on a page that a destination serves', async () => {
-  const { page, title, typed, close } = await open();
+  const { page, title, text, typed, close } = await open();
   await title.click(); await typed.waitFor(); await page.getByRole('button', { name: 'Browse' }).click(); await typed.waitFor({ state: 'detached' });
   await title.click(); await settle(page); assert.equal(await typed.count(), 0);
   await page.getByRole('button', { name: 'Edit', exact: true }).click(); await menu(page, 'Show what Test site serves'); await title.getByText('Served tides').waitFor();
   await title.click(); await settle(page); assert.equal(await typed.count(), 0);
+  // Back on the draft, everything can be typed again, a text with lines too.
+  await menu(page, 'Show the draft'); await title.getByText('Served tides').waitFor({ state: 'detached' }); await settle(page); await text.click(); await typed.waitFor();
   await close();
 });
 

@@ -96,18 +96,20 @@ export function PreviewFrame(p: PreviewFrameProps) {
 
   useEffect(() => {
     loads.current = 0; has.current = new Set(); setReady(false); pages.current.clear(); tried.current = '';
-    const drafts = () => latest.current.draft!.session; // Without one there are no texts, so nothing ever begins.
+    // Without one there are no texts, so nothing ever begins. What has begun ends in the draft it began in, also when another is open by then, or none.
+    let begun: DraftSession | null = null;
+    const drafts = () => begun ?? latest.current.draft!.session;
     /** They went elsewhere before what they typed first was heard here. */
     let gone = false;
     const typist = writing.current = new PageWriting({
-      session: { edit: (f, v) => drafts().edit(f, v), clash: (f, v) => drafts().clash(f, v), compose: f => drafts().compose(f), leave: f => drafts().leave(f) }, texts: drafted, send, open: () => edits.current, long: () => longOf(latest.current.draft!.schema), saved: f => String(drafts().get().saved[f] ?? '').replace(/\r\n?/g, '\n'),
+      session: { edit: (f, v) => drafts().edit(f, v), clash: (f, v) => drafts().clash(f, v), compose: f => drafts().compose(f), leave: f => drafts().leave(f) }, texts: () => begun && begun !== latest.current.draft?.session ? {} : drafted(), send, open: () => edits.current, long: () => longOf(latest.current.draft!.schema), saved: f => String(drafts().get().saved[f] ?? '').replace(/\r\n?/g, '\n'),
       onBegin: ({ fieldIds, fieldId, late }) => {
-        const { adapter, recordId, path } = latest.current, { body } = drafts().get();
+        const from = begun = latest.current.draft!.session, { adapter, recordId, path } = latest.current, { body } = from.get();
         arrived.current = drafts().get().arrivals[fieldId]?.count ?? 0; if (late) arrived.current--; setTyping({ fieldId, others: 0 });
         if (gone && document.activeElement !== frame.current) typist.leave(); else latest.current.onType?.({ fieldIds, part: fieldId });
         adapter.showing({ recordId, fieldId, body }).then(all => setTyping(now => now?.fieldId === fieldId ? { fieldId, others: all.filter(l => l.path !== path).length } : now), () => {});
       },
-      onEnd: fieldId => { setTyping(null); setNews(''); latest.current.onTyped?.(fieldId); },
+      onEnd: fieldId => { begun = null; setTyping(null); setNews(''); latest.current.onTyped?.(fieldId); },
     });
     const hear = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
@@ -159,7 +161,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (generation !== asked.current) return;
       shown.current = { generation, key, occurrences: r.occurrences };
       if (source.kind === 'draft') pages.current.set(generation, ownAreas(r.occurrences));
-      if (way !== null) tried.current = about;
+      if (way !== undefined) tried.current = way === null ? '' : about; // Without one, the frame forgets the last.
       const pictures = Object.entries(r.pictures ?? {}).filter(([standIn]) => !has.current.has(standIn));
       for (const [standIn] of pictures) has.current.add(standIn);
       const { land } = latest.current, to = land && land.n !== landed.current ? { land: { step: land.step, at: land.at, back: land.back } } : {};
