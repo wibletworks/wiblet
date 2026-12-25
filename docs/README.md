@@ -33,6 +33,7 @@ For people who connect an outside program, such as an AI agent, and for the agen
 ## Look something up
 
 - [Every command](reference/commands.md), what it changes and what it needs.
+- [What a site’s files take](reference/project-files.md): every key, kind of field and value.
 
 ## Maintain Wiblet
 

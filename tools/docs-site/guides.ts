@@ -37,6 +37,7 @@ const PLACED: Guide[] = [
   { file: 'apps/intake/README.md', reader: 'build', slug: '/build/receipts/', label: 'Receipts' },
   { file: 'internal/persistence/README.md', reader: 'build', slug: '/build/storage/', label: 'Storage' },
   { file: 'docs/reference/commands.md', reader: 'build', slug: '/build/commands/', label: 'Every command' },
+  { file: 'docs/reference/project-files.md', reader: 'build', slug: '/build/files/', label: 'What a site’s files take' },
 
   { file: 'apps/server/src/mcp/README.md', reader: 'agents', slug: '/agents/', label: 'Connect it with MCP' },
 
