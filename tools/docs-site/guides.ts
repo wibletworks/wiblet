@@ -28,6 +28,7 @@ const PLACED: Guide[] = [
   { file: 'docs/setup.md', reader: 'use', slug: '/use/setup/', label: 'Set up Wiblet' },
   { file: 'plugins/forms/guides/use.md', reader: 'use', slug: '/use/forms/', label: 'Forms (offline preview)', preview: true },
   { file: 'docs/plugins/resend.md', reader: 'use', slug: '/use/resend/', label: 'Resend notices (offline preview)', preview: true },
+  { file: 'docs/plugins/offline-store.md', reader: 'use', slug: '/use/plugins/offline-store/', label: 'Inspect and keep a plugin off (offline preview)', preview: true },
 
   { file: 'docs/react-pages.md', reader: 'build', slug: '/build/', label: 'Build a site' },
   { file: 'projects/gallery/README.md', reader: 'build', slug: '/build/plain/', label: 'A site without React' },
@@ -47,7 +48,10 @@ const PLACED: Guide[] = [
   { file: 'docs/reference/project-files.md', reader: 'build', slug: '/build/files/', label: 'What a site’s files take' },
   { file: 'docs/reference/limits.md', reader: 'build', slug: '/build/limits/', label: 'Limits' },
   { file: 'docs/plugins/declarations.md', reader: 'build', slug: '/build/plugins/declarations/', label: 'Plugin declarations (offline preview)', preview: true },
+  { file: 'docs/plugins/admin-pages.md', reader: 'build', slug: '/build/plugins/admin-pages/', label: 'Plugin admin pages (offline preview)', preview: true },
   { file: 'plugins/forms/guides/build.md', reader: 'build', slug: '/build/forms/', label: 'Build with Forms (offline preview)', preview: true },
+  { file: 'docs/plugins/forms-dashboard.md', reader: 'build', slug: '/build/forms/dashboard/', label: 'Project enquiry dashboard (offline preview)', preview: true },
+  { file: 'internal/publishing/form.md', reader: 'build', slug: '/build/forms/declaration/', label: 'Declare a form (offline preview)', preview: true },
   { file: 'internal/publishing/build.md', reader: 'build', slug: '/build/plugins/build-contract/', label: 'Build contract (offline preview)', preview: true },
   { file: 'docs/plugins/provider-registry.md', reader: 'build', slug: '/build/plugins/provider-registry/', label: 'Provider registry (offline preview)', preview: true },
   { file: 'docs/plugins/resend-api.md', reader: 'build', slug: '/build/plugins/resend-api/', label: 'Resend provider (offline preview)', preview: true },
@@ -58,6 +62,7 @@ const PLACED: Guide[] = [
   { file: 'README.md', reader: 'maintain', slug: '/maintain/', label: 'The repository' },
   { file: 'CONTRIBUTING.md', reader: 'maintain', slug: '/maintain/contributing/' },
   { file: 'AGENTS.md', reader: 'maintain', slug: '/maintain/agents/', label: 'Rules for coding agents' },
+  { file: 'docs/plugins/email-admission.md', reader: 'maintain', slug: '/maintain/plugins/email-admission/', label: 'Notification admission (offline preview)', preview: true },
 ];
 
 // Any other folder in projects/ is a site of someone's own.

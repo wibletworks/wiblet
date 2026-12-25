@@ -35,11 +35,16 @@ test('the curated plugin guides are discoverable as offline previews, never as i
   const catalogue = [
     ['plugins/forms/guides/use.md', 'use', '/use/forms/', 'Synthetic forms operator'],
     ['docs/plugins/resend.md', 'use', '/use/resend/', 'Synthetic mail operator'],
+    ['docs/plugins/offline-store.md', 'use', '/use/plugins/offline-store/', 'Synthetic offline store operator'],
     ['docs/plugins/declarations.md', 'build', '/build/plugins/declarations/', 'Synthetic plugin declarations'],
+    ['docs/plugins/admin-pages.md', 'build', '/build/plugins/admin-pages/', 'Synthetic plugin admin pages'],
     ['plugins/forms/guides/build.md', 'build', '/build/forms/', 'Synthetic forms developer'],
+    ['docs/plugins/forms-dashboard.md', 'build', '/build/forms/dashboard/', 'Synthetic project dashboard'],
+    ['internal/publishing/form.md', 'build', '/build/forms/declaration/', 'Synthetic form declaration'],
     ['internal/publishing/build.md', 'build', '/build/plugins/build-contract/', 'Synthetic build contract'],
     ['docs/plugins/provider-registry.md', 'build', '/build/plugins/provider-registry/', 'Synthetic provider registry'],
     ['docs/plugins/resend-api.md', 'build', '/build/plugins/resend-api/', 'Synthetic provider adapter'],
+    ['docs/plugins/email-admission.md', 'maintain', '/maintain/plugins/email-admission/', 'Synthetic notification admission'],
   ] as const;
   const absent = 'plugins/forms/guides/build.md';
   const ordinaryPlan = 'docs/plugins/unbuilt-integration.md';
@@ -63,7 +68,8 @@ test('the curated plugin guides are discoverable as offline previews, never as i
       return sections(`<div class="theme-doc-markdown"><h1>Sample</h1><h2 id="example">${heading}</h2><p>Offline only.</p></div>`, guide.slug, guide.reader, guide.preview);
     });
     for (const [, reader, slug, heading] of catalogue) {
-      const found = search(index, heading, { near: reader }).found[0];
+      const found = search(index, heading, { near: reader, everything: reader === 'maintain' }).found[0];
+      if (reader === 'maintain') assert.ok(!search(index, heading).found.some(section => section.url.startsWith(slug)), 'maintainer-only fixtures remain out of ordinary search');
       assert.deepEqual([found?.url, found?.preview], [`${slug}#example`, true], heading);
     }
     // Neither a linked file nor a linked package can smuggle an installed package's guide into the built-in catalogue.
@@ -169,7 +175,11 @@ test('any built offline preview has its own labelled search address and page not
     const rendered = readFileSync(new URL(`../dist${guide.slug}index.html`, import.meta.url), 'utf8');
     assert.match(rendered, /class="preview-note"/, guide.file);
     const title = page[0]!.title;
-    assert.ok(pages(title, { near: guide.reader }).some(url => url.split('#', 1)[0] === guide.slug), title);
+    assert.ok(pages(title, { near: guide.reader, everything: guide.reader === 'maintain' }).some(url => url.split('#', 1)[0] === guide.slug), title);
+    if (guide.reader === 'maintain') {
+      assert.ok(!pages(title).some(url => url.split('#', 1)[0] === guide.slug), title);
+      assert.match(rendered, /Offline previews/, guide.file);
+    }
   }
   for (const section of index.filter(section => section.preview)) assert.ok(catalogue.some(guide => section.url.split('#', 1)[0] === guide.slug), section.url);
 });
