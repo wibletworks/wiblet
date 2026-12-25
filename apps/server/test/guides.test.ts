@@ -92,6 +92,17 @@ test('the limits in the guide are the ones in the code', () => {
   // Where each number is, and the row that has to say it.
   const LIMITS: [string, RegExp, string, (n: number) => string][] = [
     [`${IN.server}project.ts`, /LARGEST = ([\d_]+)/, 'A picture in a project, in a file of content or imported by the code', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}pictures.ts`, /PIXELS = ([\d_]+)/, 'A PNG, JPEG or WebP picture imported directly by template code', n => `${n.toLocaleString('en')} pixels`],
+    ['apps/admin/connected/shrink.ts', /LONGEST = ([\d_]+)/, 'A photograph that someone adds under Media', n => `${n.toLocaleString('en')} pixels`],
+    [`${IN.server}pictures.ts`, /SENT = ([\d_]+)/, 'An SVG drawing that someone adds under Media', n => `${n.toLocaleString('en')} bytes sent`],
+    [`${IN.server}pictures.ts`, /LARGEST = ([\d_]+)/, 'An SVG drawing that someone adds under Media', n => `${n.toLocaleString('en')} bytes of the drawing kept`],
+    [`${IN.server}svg.ts`, /PIXELS = ([\d_]+)/, 'An SVG drawing that someone adds under Media', n => `${n.toLocaleString('en')} pixels`],
+    [`${IN.server}document-library.ts`, /each: ([\d_]+), all:/, 'A document that someone adds under Media', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}document-library.ts`, /each: [\d_]+, all: ([\d_]+)/, 'All retained documents together', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}media.ts`, /read\('DOCUMENT_MB', each, LIMITS.each, ([\d_]+)\)/, 'A document that someone adds under Media', n => `${(n / 1_000_000).toLocaleString('en')} MB`],
+    [`${IN.server}media.ts`, /read\('DOCUMENTS_MB', all, LIMITS.all, ([\d_]+)\)/, 'All retained documents together', n => `${(n / 1_000_000).toLocaleString('en')} MB`],
+    ['internal/files/files.ts', /spare = ([\d_]+)/, 'Free space for documents', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}document-library.ts`, /label.length > (\d+)/, 'A document’s name', n => `${n} characters`],
     [`${IN.server}content.ts`, /MOST = ([\d_]+)/, 'An entry in a file of content', n => `${n.toLocaleString('en')} bytes`],
     [`${IN.server}serve.ts`, /LIMIT = ([\d_]+)/, 'One change that someone saves', n => `${n.toLocaleString('en')} bytes`],
     [`${IN.server}releases/http.ts`, /PARTS = ([\d_]+)/, 'Changes in one copy', n => `${n.toLocaleString('en')} JSON values`],
