@@ -342,7 +342,7 @@ for (const size of [WIDE, PHONE, SMALL]) test(`at ${size.width}px, with several 
   // They go by the place where changes go, and change with it.
   await go('#/changes'); await choose('Test site'); await go('#/pages'); await list('On the site 3, compared with Test site');
   assert.deepEqual(await rows(page, 'On the site'), ['Exhibitions | / | On Test site | Front page', 'About the quarry | /about | On Test site | Words', 'Visit | /visit | Changed | Visit']);
-  await go('#/exhibitions'); await foot('3 exhibitions, compared with Test site'); assert.equal(await page.locator('.wb-entries .wb-word').count(), 0, 'as with one stage, only what differs is marked');
+  await go('#/exhibitions'); await foot('3 exhibitions, compared with Test site'); await page.locator('.wb-entries .wb-word').getByText('On Test site', { exact: true }).nth(2).waitFor();
   await close();
 });
 
