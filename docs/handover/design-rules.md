@@ -47,7 +47,7 @@ Home, Changes (with a count) · Content: Pages, then each collection by its plur
 - `Rows` and `Row`: one line, 44 px, title in medium weight, quiet detail after it, status and time at the right end. On a phone two lines, 60 px.
 - Group by what differs from the live site: Changed since publishing, then On the site. Filters are a row of words under the title.
 - New goes in the top row, not in a form under the list.
-- Empty (`Empty`): a drawing for what would be here (`spot`), what this is for in one sentence, and one button. Trouble has no drawing.
+- Empty (`Empty`): a drawing for what would be here (`spot`), what this is for in one sentence, and one button. Where it fills the page (`whole`), one of the six workers stands there instead. Trouble has neither.
 
 ## Changes and publishing
 

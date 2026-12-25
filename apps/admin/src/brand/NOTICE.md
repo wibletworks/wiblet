@@ -9,6 +9,7 @@ If you change Wiblet and give it to others under a name of your own, put your ow
 | `marks/` | The small mark for the sidebar and the tab, and the mark with the word for sign-in, by day and by night | `marks/` |
 | `site/` | Icons for a tab and for a phone’s or a computer’s list of apps | `icons/site/` |
 | `spots/` | Nine drawings for empty screens and first steps, by day and by night | `art/spots/` |
+| `crew/` | The six Wiblets at work, for empty screens that fill the page and for the guides’ site, by day and by night | `art/crew/` |
 | `icons.ts` | The 30 interface icons | `icons/ui/` |
 | `at.ts`, `files.ts` | Wiblet’s own code, which gives the rest out. Under the software licence | |
 
@@ -17,8 +18,8 @@ If you change Wiblet and give it to others under a name of your own, put your ow
 ## Use it
 
 - [Which icon and which drawing go where](../../ui-guide.md#icons-and-drawings), for anyone who builds a screen.
-- **Never in a customer’s site**, by default or otherwise. No drawing beside trouble, payment, permission, security or deleting.
-- The server gives out what is in the three folders at `/workbench/brand/`, from this computer. Nothing is fetched from elsewhere. A drawing is asked for only when its screen is shown.
+- **Never in a customer’s site**, by default or otherwise. No worker and no drawing beside trouble, payment, permission, security or deleting.
+- The server gives out what is in the four folders at `/workbench/brand/`, from this computer. Nothing is fetched from elsewhere. A drawing is asked for only when its screen is shown.
 
 ## Take a new version
 

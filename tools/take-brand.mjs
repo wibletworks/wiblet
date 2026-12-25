@@ -19,6 +19,7 @@ function png(path) {
 
 for (const name of ['wiblet-small', 'lockup-product', 'lockup-product-night']) writeFileSync(to(`marks/${name}.svg`), svg(`marks/${name}.svg`));
 for (const name of ['bundle', 'cap', 'drawer', 'frame', 'ink-pot', 'lantern', 'proof', 'spanner', 'tray']) for (const look of ['day', 'night']) writeFileSync(to(`spots/${name}-${look}.svg`), svg(`art/spots/${name}-${look}.svg`));
+for (const name of ['archivist', 'compositor', 'editor', 'lamplighter', 'machinist', 'runner']) for (const look of ['day', 'night']) writeFileSync(to(`crew/${name}-${look}.svg`), svg(`art/crew/${name}-${look}.svg`));
 for (const name of ['apple-touch-icon', 'icon-192', 'icon-512', 'icon-maskable-512']) writeFileSync(to(`site/${name}.png`), png(`icons/site/${name}.png`));
 writeFileSync(to('site/favicon.ico'), read('icons/site/favicon.ico'));
 

@@ -134,25 +134,26 @@ What it has no sign for is drawn in its manner in [`icons.tsx`](src/ui/icons.tsx
 
 ### Drawings
 
-An empty screen has one, above its heading, through `spot` on `Empty`. A first step can have one too. They are 112px, the box has that size before the drawing comes, and nobody needs to see one to understand the screen. Each stands for one idea:
+An empty screen has one, above its heading, through `spot` on `Empty`. **Where it fills the page, say `whole` too, and the worker whose job it is stands there:** one of the six Wiblets, 160px high. In a smaller place the object stands for the same idea, at 112px. A first step can have either, as `Spot` or `Worker`. The box has its size before the drawing comes, and nobody needs to see one to understand the screen.
 
-| Name | The idea | The drawing |
-| --- | --- | --- |
-| `begin` | Getting started: no site yet | An ink pot |
-| `nothing` | Nothing here yet: a list that waits for its first | An empty tray |
-| `search` | Looked through, and nothing is there or nothing is left to do | A magnifier over a page |
-| `pages` | Pages and the templates they are made from | A page set in type |
-| `people` | Who may work here, people and agents | A red cap on its hook |
-| `publishing` | What goes out | Finished pages, tied up |
-| `history` | What has gone out | A chest of drawers |
-| `plugins` | Plugins | A spanner |
-| `hosting` | Where it runs | A lantern |
+| Name | The idea | The object | The worker |
+| --- | --- | --- | --- |
+| `begin` | Getting started: no site yet | An ink pot | The Compositor |
+| `nothing` | Nothing here yet: a list that waits for its first | An empty tray | The Archivist |
+| `search` | Looked through, and nothing is there or nothing is left to do | A magnifier over a page | The Editor |
+| `pages` | Pages and the templates they are made from | A page set in type | The Compositor |
+| `people` | Who may work here, people and agents | A red cap on its hook | Nobody |
+| `publishing` | What goes out, and what went out last | Finished pages, tied up | The Runner |
+| `history` | Earlier versions | A chest of drawers | The Archivist |
+| `plugins` | Plugins | A spanner | The Machinist |
+| `hosting` | Where it runs | A lantern | The Lamplighter |
 
-- **Which one:** a subject’s own drawing if it has one, so `pages` for a site with no pages and `history` for no releases. Everything else has `nothing`. Nothing found is always `search`, whatever was looked for.
+- **Which one:** a subject’s own drawing if it has one, so `pages` for a site with no pages and `publishing` for no releases. Everything else has `nothing`. Nothing found is always `search`, whatever was looked for.
 - **None beside trouble or permission:** not when something can’t be read, isn’t shared with this person, access has ended, or something is about to be deleted. Those are plain words.
 - **None while loading,** in a dialog, in a row, or beside a list that has something in it. One a screen.
-- The brand’s workers aren’t in the admin at all.
-- [`browser/empty.check.ts`](browser/empty.check.ts) opens seven empty screens on a computer and a phone, in Day and in Ink: the words, the right drawing, one button at most, and nothing that moves when the drawing comes late. Add yours there.
+- **A worker is busy with the job, and that is all.** It says nothing, waves at nobody, celebrates nothing and doesn’t move. Use the files as they are, one to a screen. `people` has none, because access isn’t a place for one. Never in a customer’s site or its preview.
+- **It leaves when trouble comes beside it:** `away` on `Empty` keeps the room and shows nobody, while a notice says that something can’t be read, or while a panel beside it can delete.
+- [`browser/empty.check.ts`](browser/empty.check.ts) opens seven empty screens on a computer and a phone, in Day and in Ink: the words, the right worker or object, one button at most, and nothing that moves when the drawing comes late. Add yours there. Changes and Releases have the Runner, a search the Editor, and Media the Archivist.
 - **Four are still words alone:** a collection with nothing in it (`nothing`), a site with no menus (`nothing`), one with no pages (`pages`) and an address with no page (`search`). Their lines in `entry-list.tsx`, `menus.tsx` and `pages.tsx` are being changed elsewhere, so they get theirs after that.
 
 ## Colours, words and sizes

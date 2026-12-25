@@ -46,9 +46,9 @@ export function PicturesScreen({ link, at, adds, place }: { link: Connection; at
   }, [id, !!library]);
   const { open, now } = under(queue), again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
   const add = <button type="button" className="wb-button" onClick={() => setAdding(true)}>Add media</button>;
-  const nothing = !all.length ? <Empty spot={library?.mayAdd ? 'nothing' : undefined} title="No pictures yet" action={library?.mayAdd && add}>{library?.mayAdd ? 'Every picture you add here can be used anywhere on the site. Choose files, or drop them on this page.' : 'There are none that you can use. An owner can give you some.'}</Empty>
-    : words.trim() ? <Empty spot="search" title={`Nothing matches “${words.trim()}”`} action={<button type="button" className="wb-button" onClick={() => setWords('')}>Clear the search</button>}>Search looks in names, credits, descriptions and the names of what uses them.</Empty>
-      : show === 'no-description' ? <Empty spot="search" title="Every picture has a description">There is nothing left to do here.</Empty> : <Empty spot="search" title="Every picture is used">Each one is in a draft that you can see.</Empty>;
+  const nothing = !all.length ? <Empty whole away={!!id || unread} spot={library?.mayAdd ? 'nothing' : undefined} title="No pictures yet" action={library?.mayAdd && add}>{library?.mayAdd ? 'Every picture you add here can be used anywhere on the site. Choose files, or drop them on this page.' : 'There are none that you can use. An owner can give you some.'}</Empty>
+    : words.trim() ? <Empty whole away={!!id || unread} spot="search" title={`Nothing matches “${words.trim()}”`} action={<button type="button" className="wb-button" onClick={() => setWords('')}>Clear the search</button>}>Search looks in names, credits, descriptions and the names of what uses them.</Empty>
+      : show === 'no-description' ? <Empty whole away={!!id || unread} spot="search" title="Every picture has a description">There is nothing left to do here.</Empty> : <Empty whole away={!!id || unread} spot="search" title="Every picture is used">Each one is in a draft that you can see.</Empty>;
   return <>
     <PageHead title="Media" state={open ? `Adding ${now} of ${queue.length}` : state} actions={mayAdd && <button type="button" className="wb-button" data-main="" aria-disabled={!library} onClick={() => { if (library) setAdding(true); }}><Icon name="add" />Add media</button>} />
     <div className="wb-sift"><MediaFilters pictures={library} documents={shelf} at={show} />

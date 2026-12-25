@@ -271,7 +271,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     <div {...frame}>
       {head(<button type="button" className="wb-button" data-main="" data-to="sending" style={p.where ? SEND : undefined} aria-label={send} aria-disabled={cannotSend || !!lost} aria-describedby={problemsId} onClick={() => { if (!cannotSend && !lost) void freeze(alone); }}>
         <Words of={['Making…', short]} show={busy ? 0 : 1} /></button>)}
-      <div className="wb-scroll">{nothing ? <section id={problemsId} data-sending="" tabIndex={-1} aria-label="Changes"><Empty spot="publishing" title={`Nothing here differs from ${place}`}><span role="status">{asksAgain && why}</span>{!asksAgain && <Words of={['What you change next is listed here until it is published.', 'Reading the list again…']} show={Number(waiting)} />}</Empty></section> : <div className="wb-column">
+      <div className="wb-scroll">{nothing ? <section id={problemsId} data-sending="" tabIndex={-1} aria-label="Changes"><Empty whole away={!!stale} spot="publishing" title={`Nothing here differs from ${place}`}><span role="status">{asksAgain && why}</span>{!asksAgain && <Words of={['What you change next is listed here until it is published.', 'Reading the list again…']} show={Number(waiting)} />}</Empty></section> : <div className="wb-column">
         <div><h2 className="wb-heading" tabIndex={-1}>Choose what goes in</h2></div>
         <p>This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.{recordId === null && ' Work that is wholly yours starts ticked.'}</p>
         {/* Room is kept for the longest of these words and for Compare again, so that a tick below stays where it is while they change. */}
