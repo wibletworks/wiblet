@@ -1,6 +1,6 @@
 // Opt in explicitly. Never take connection information from the caller.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { disposable, localDocker } from './plugin-operations-docker.ts';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -10,26 +10,23 @@ import type { OperationDecision } from '../src/plugin-operations.ts';
 import { fixture, wire } from './plugin-operations-kit.ts';
 
 test('one disposable PostgreSQL stage, two writers, one receipt and one winning version', async t => {
-  const endpoint = process.env.DOCKER_HOST || execFileSync('docker', ['context', 'inspect', '--format',
-    '{{.Endpoints.docker.Host}}'], { encoding: 'utf8' }).trim();
-  assert.match(endpoint, /^unix:\/\/\//);
-  const docker = (...args: string[]) => execFileSync('docker', ['--host', endpoint, ...args],
-    { encoding: 'utf8', timeout: 30000 }).trim();
-  const password = randomUUID();
-  const id = docker('run', '--rm', '--detach', '--pull=never', '--name', 'plugin-ops-' + randomUUID(),
-    '--publish', '127.0.0.1::5432', '--env', 'POSTGRES_PASSWORD=' + password, 'postgres:17.11');
-  t.after(() => { docker('stop', '--timeout', '3', id); });
-  const port = Number(docker('port', id, '5432/tcp').split(':').at(-1));
-  assert.ok(Number.isInteger(port) && port > 0);
-  for (let i = 0; i < 60; i++) {
-    try { docker('exec', id, 'pg_isready', '-q', '-h', '127.0.0.1', '-U', 'postgres'); break; }
-    catch (error) { if (i === 59) throw error; await delay(250); }
+  const cluster = disposable(localDocker()), password = randomUUID();
+  t.after(() => cluster.close());
+  const port = cluster.start(password);
+  for (let i = 0; !cluster.ready(port); i++) {
+    if (i >= 59) throw Error('Plugin operation fixture did not start');
+    await delay(250);
   }
+  cluster.verify(port);
   const options = { host: '127.0.0.1', port, password, user: 'postgres', ssl: false, connectionTimeoutMillis: 5000 };
   const admin = new Client({ ...options, database: 'postgres' });
   await admin.connect();
-  try { await admin.query('CREATE DATABASE wiblet_test TEMPLATE template0'); }
+  try {
+    cluster.verify(port);
+    await admin.query('CREATE DATABASE wiblet_test TEMPLATE template0');
+  }
   finally { await admin.end(); }
+  cluster.verify(port);
   const pool = new Pool({ ...options, database: 'wiblet_test', max: 4 });
   try {
     const { adapter, scope, visitor, person, send, page, digest } = fixture();
@@ -67,6 +64,7 @@ test('one disposable PostgreSQL stage, two writers, one receipt and one winning 
     assert.equal((await call(visitor, send)).result, 'refused');
     await approve(visitor);
     await approve(person);
+    cluster.verify(port);
     const [one, two] = await Promise.all([call(visitor, send), call(visitor, send)]);
     assert.equal(one.result, 'added');
     assert.deepEqual(two, one);
@@ -77,6 +75,7 @@ test('one disposable PostgreSQL stage, two writers, one receipt and one winning 
     const { ref, version } = listed.rows[0]!;
     const handler = { ...person, operation: 'forms.sort' };
     await approve(handler);
+    cluster.verify(port);
     const race = await Promise.all(['open', 'handled'].map(state => {
       const key = randomUUID();
       return call({ ...handler, changeKey: key }, { key, state, ref, version });

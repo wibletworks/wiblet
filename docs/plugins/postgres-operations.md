@@ -13,13 +13,28 @@ node --test apps/bridge/test/plugin-operations.test.ts
 
 Type checking and the six [driver tests](../../apps/bridge/test/plugin-operations.test.ts) passed with Node 24.22.1. They check role selection, bound values, opaque references above the safe integer range, projection and answer restrictions, conditional changes, stale or revoked decisions, receipt replay and an uncertain commit. A test double cannot verify SQL syntax, lock behaviour, permissions or persistence.
 
-**The PostgreSQL check has been type checked only.** Reserve one database test slot, a trusted local Docker socket and the locally loaded `postgres:17.11` image. Run
+## Disposable PostgreSQL guard
+
+The [test-only guard](../../apps/bridge/test/plugin-operations-docker.ts) follows the recovery rehearsal at `1882ad6b` with separate resource labels. Use the reviewed Apple Silicon OrbStack installation only. The guard checks the canonical user-owned socket, OrbStack listener, CLI, daemon and architecture. It pins the socket inode and uses an explicit local host, empty CLI configuration and restricted environment. Docker and Compose overrides, proxy settings and SSH sessions stop the exercise.
+
+The local PostgreSQL 17.11 image must match `linux/arm64`, ID `sha256:a470461db3d4079fb4cb545328a6ef7c7d1ffc33e6981f5d3e2cfda1634d297e` and repository digest `postgres@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3`. The fixture never pulls or starts an image by tag. A changed installation or image needs separate review.
+
+The [three simulated guard tests](../../apps/bridge/test/plugin-operations-docker.test.ts) and read-only preflight passed locally. Neither command creates resources.
+
+```sh
+node --test apps/bridge/test/plugin-operations-docker.test.ts
+node --input-type=module -e "import {localDocker, preflight} from './apps/bridge/test/plugin-operations-docker.ts'; preflight(localDocker())"
+```
+
+**The PostgreSQL check has been type checked only.** After independent guard review with a free database test slot, run
 
 ```sh
 node --test apps/bridge/test/plugin-operations.check.ts
 ```
 
-The [disposable check](../../apps/bridge/test/plugin-operations.check.ts) creates its own cluster with a temporary loopback port and random password. It uses the [documented Forms example](../architecture/02a-plugin-system.md#a-package), a fixture of Keeper's declared columns and roles, and invented grants. Expect a missing grant to refuse, two simultaneous submissions to return one receipt, only one concurrent change at the same version to succeed, a filtered export, a replay after deletion and refusals after revocation and a generation change. On a failure keep execution closed. The test stops only its own auto-removing container. After interruption identify the exact `plugin-ops-<uuid>` container before stopping it. Use a fresh exercise on retry.
+The [disposable check](../../apps/bridge/test/plugin-operations.check.ts) creates a dedicated labelled bridge network and one labelled container with a random password, tmpfs data and one ephemeral IPv4 loopback port. It verifies resource identities before use. It uses the [documented Forms example](../architecture/02a-plugin-system.md#a-package), a fixture of Keeper's declared columns and roles, and invented grants. Expect a missing grant to refuse, two simultaneous submissions to return one receipt, only one concurrent change at the same version to succeed, a filtered export, a replay after deletion and refusals after revocation and a generation change.
+
+Cleanup checks the full IDs, names, labels, image, tmpfs, port and network membership before stopping and removing the exact container and its empty network. On interruption or ownership drift leave uncertain resources alone. Review the original full IDs together with `plugin-ops-<uuid>`, `plugin-ops-<uuid>-net` and the matching `org.wiblet.plugin-ops=<uuid>` label. Never remove resources by prefix or prune the host. Keep execution closed on failure.
 
 ## Supply trusted inputs
 
@@ -45,3 +60,6 @@ The [shared planner](operations.md#plan-a-database-call) checks each declaration
 Keeper's layout at `dd7fd2a3` gives the scoped roles no login or members. Live cannot assume them. Only the disposable check uses its own cluster administrator to exercise role selection. Never give that account to Live or grant membership to force the check through. A reviewed execution boundary and companion table privileges are still required.
 
 The storage receipt does not acknowledge a visitor submission. Before activation reconcile it with the Bridge's existing attempt transaction, journal and eligible jobs. Recovery at `b28fb646` covers policy and attempts only. It still needs declared table data, identity sequences, companion records, key continuity, grants and their revocation history. Neither publication rollback nor an empty replacement database can substitute for recovery. No retention worker, provider dispatch or real user data belongs in this exercise.
+
+
+One row-version question remains open. Deleting a referenced row can clear a derived similarity link on another row through `ON DELETE SET NULL` without incrementing that other row's version. Do not rely on its version alone to detect link changes. Review the required refresh and concurrency behaviour before activation.
