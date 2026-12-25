@@ -1,7 +1,7 @@
 // Offline cross-branch rehearsal. Load only pinned host modules. Package files remain data.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -187,4 +187,98 @@ test('stage approval, no implicit routing, no retry backlog or redirection', () 
     assert.equal(decide(ready, event, true, input, result.decision).enqueue, false);
     assert.equal(request(unavailable, event, true, queued.decision), undefined);
   }
+});
+
+// The scoped stage adapter uses this later engine. No SQL or live intake runs here.
+const stage = host('62505d5557262475558803860c2822d71cfef326', [...validation,
+  'internal/bridge/visit.ts', 'internal/plugin/operations.mts']);
+const { syntheticOperations: stageOperations } = await stage('internal/plugin/operations.mts');
+const { issueAttempt, postedAttempt, verifyAttempt } = await build('internal/publishing/attempt.ts');
+const venue = { site: 'example', stage: 'test' };
+const common = { from: 'visitor@example.invalid', message: 'May I visit?' };
+const dated = { ...common, name: 'Sample', day: '2032-02-29' };
+
+function rehearsal(items = examples) {
+  const { snapshot: result } = compiler.compileForms({ compiler: '1.0.0', draw: hash('draw'), pin, files }, items);
+  const forms = result.build.forms.map((entry, i) => ({
+    id: entry.id, digest: result.forms[i].digest, to: entry.to, initial: 'new', answers: 'more',
+    fields: entry.fields.map(field => ({ ...field, label: items[i].fields[field.id].label })),
+  }));
+  const scope = { ...venue, pin };
+  const run = stageOperations(scope, [files], forms);
+  const secret = randomBytes(32), now = 1900000000;
+  const target = ({ id, digest }) => ({ ...venue, id, digest });
+  const issue = item => issueAttempt(target(item), secret, now, randomBytes(16)).key;
+  function submit(item, answers, token = issue(item)) {
+    const params = new URLSearchParams({ ...answers, 'wiblet-key': token });
+    const posted = postedAttempt(params, item.fields);
+    const key = verifyAttempt(target(item), secret, now, posted.key);
+    const input = { form: item.id, digest: item.digest, fields: posted.fields };
+    return run({ ...scope, enabled: true, kind: 'visitor', operation: item.to, trapped: false, key,
+      digest: item.digest }, JSON.stringify({ operation: item.to, input })).result;
+  }
+  function page(columns, rows = 'all', operation = 'forms.read', extra = {}) {
+    const rights = operation === 'forms.export' ? ['read', 'export'] : ['read'];
+    return run({ ...scope, enabled: true, operation, kind: 'person', actor: 'staff', rights,
+      table: 'enquiry', rows, columns, view: 'standard' },
+    JSON.stringify({ operation, input: { columns, offset: 0, limit: 10, ...extra } })).rows;
+  }
+  return { forms, issue, submit, page };
+}
+
+test('each reviewed form requires its own attempt, fields and answers', () => {
+  const { forms: [a, b], issue, submit, page } = rehearsal();
+  const ka = issue(a), kb = issue(b);
+  assert.throws(() => submit(b, common, ka), /Invalid or expired/);
+  assert.throws(() => submit(a, dated, kb), /Invalid or expired/);
+  assert.throws(() => submit(a, common, ka));
+  assert.throws(() => submit(b, dated, kb));
+  assert.throws(() => submit(a, { ...dated, day: '' }, ka));
+  assert.throws(() => submit(b, { ...common, message: ' ' }, kb));
+  assert.throws(() => submit(b, { ...common, from: 'invalid' }, kb));
+  assert.deepEqual(page(['form']), []);
+  assert.equal(submit(a, dated, ka), 'added');
+  assert.equal(submit(b, common, kb), 'added');
+  assert.equal(submit(b, common, kb), 'replay');
+  assert.equal(submit(a, dated, ka), 'replay');
+  assert.throws(() => submit(b, { ...common, message: 'Changed' }, kb));
+  const rows = page(['form', 'state']);
+  assert.deepEqual(rows.map(r => r.values), [{ form: 'enquiry', state: 'new' }, { form: 'question', state: 'new' }]);
+  assert.deepEqual(page(['form'], new Set([rows[1].ref])).map(r => r.values), [{ form: 'question' }]);
+  assert.throws(() => page(['more']));
+  assert.throws(() => page(['form'], 'all', 'forms.read', { form: 'question' }));
+  const exported = page(['form', 'more'], 'all', 'forms.export');
+  assert.deepEqual(exported[0].values.more, [{ id: 'day', question: 'Which day?', value: dated.day }]);
+  assert.equal(exported[1].values.more, null);
+});
+
+test('a changed required flag invalidates just that form and still requires the posted key', () => {
+  const [a, b] = examples;
+  const { form, date } = compiler;
+  const optional = form(a.id, { to: a.to, privacy: a.privacy,
+    fields: { ...a.fields, day: date(a.fields.day.label, false) } });
+  assert.throws(() => rehearsal([a, optional]));
+  const { forms: [changed, stable], submit } = rehearsal([optional, b]);
+  assert.notEqual(changed.digest, snapshot.forms[0].digest);
+  assert.equal(stable.digest, snapshot.forms[1].digest);
+  const secret = randomBytes(32), now = 1900000000;
+  const target = { ...venue, id: changed.id, digest: changed.digest };
+  const previous = { ...target, digest: snapshot.forms[0].digest };
+  const token = issueAttempt(previous, secret, now, randomBytes(16)).key;
+  assert.throws(() => verifyAttempt(target, secret, now, token), /Invalid or expired/);
+  assert.equal(verifyAttempt(previous, secret, now, token), token);
+  assert.throws(() => submit(changed, { ...common, name: dated.name }));
+  assert.equal(submit(changed, { ...dated, day: '' }), 'added');
+});
+
+test('identical answers on distinct IDs never link, independent repeats link only within a form', () => {
+  const question = examples[1];
+  const twin = compiler.form('followup', { to: question.to, fields: question.fields, privacy: question.privacy });
+  const { forms: [a, b], issue, submit, page } = rehearsal([question, twin]);
+  const ka = issue(a);
+  assert.throws(() => submit(b, common, ka), /Invalid or expired/);
+  for (const item of [a, b, a, b]) assert.equal(submit(item, common), 'added');
+  const rows = page(['form', 'like'], 'all', 'forms.export');
+  assert.deepEqual(rows.map(row => row.values.like), [null, null, rows[0].ref, rows[1].ref]);
+  assert.equal(page(['like'], new Set([rows[2].ref]), 'forms.export')[0].values.like, null);
 });

@@ -10,9 +10,9 @@ From the repository root with Node 24 and the pinned Git objects already present
 node --test tools/check-forms-upgrade.mjs
 ```
 
-The [four checks](../../tools/check-forms-upgrade.mjs) passed on Node 24.22.1. They read both package folders as data, materialise pinned host modules in a temporary directory, compare package declarations, inspect the consumer role, retain two disabled copies, compile previews, exercise in-memory enquiry operations and check simulated stage approvals. Temporary copies are removed at completion. No package code, network, live settings, mail or database is involved.
+The [seven checks](../../tools/check-forms-upgrade.mjs) passed on Node 24.22.1. They read both package folders as data, materialise pinned host modules in a temporary directory, compare package declarations, inspect the consumer role, retain two disabled copies, compile previews, exercise in-memory enquiry operations and check simulated stage approvals. Temporary copies are removed at completion. No package code, network, live settings, mail or database is involved.
 
-The host modules come from the local store and declaration revision 2ce2a1a3, consumer-aware inspector 17e08024, compiler 4c23e35c, operations 01fea19e and registry 90549fb4. Full revisions are in the checker. The earlier folder inspector at 2ce2a1a3 rejects settings and uses even though its store accepts them. A checkout missing any pinned object cannot run this cross-branch rehearsal. Use the reviewed integration checkout with those objects available. Do not substitute branch tips or relax validation.
+The [multiple-form exercise](forms-multiple.md) also uses the in-memory operation engine at 62505d55. The host modules come from the local store and declaration revision 2ce2a1a3, consumer-aware inspector 17e08024, compiler 4c23e35c, operations 01fea19e and registry 90549fb4. Full revisions are in the checker. The earlier folder inspector at 2ce2a1a3 rejects settings and uses even though its store accepts them. A checkout missing any pinned object cannot run this cross-branch rehearsal. Use the reviewed integration checkout with those objects available. Do not substitute branch tips or relax validation.
 
 ## Verify the exact bytes
 
