@@ -410,7 +410,7 @@ The second one guards against mistakes, not against an owner who means to get ar
 
 ## Keys for services
 
-For owners of a site. **You see this if a stage needs or still holds a key, or Wiblet can’t check which keys it needs.** Nothing does in this version, and don’t enter a real one yet.
+For owners of a site. You see this if a stage needs or still holds a key, or Wiblet can’t check which keys it needs. Nothing does in this version, and don’t enter a real one yet.
 
 Choose **Settings**, then **Keys**. For each it says what the key is for, where it goes, and how it is on each stage.
 
@@ -418,9 +418,9 @@ Choose **Settings**, then **Keys**. For each it says what the key is for, where 
 2. Check the addresses before switching the connection **On**. On Production this allows real actions at the service. A saved key may still be waiting for its stage.
 3. When the connection is on, choose **Ask the service again** under **More** if the service supports it. **Works** means the service took the key. If it refuses a replacement, the one before stays.
 
-**Nobody can read a key afterwards,** not even you, so keep it where you got it. To change it, choose **Replace**. **More** has **Ask the service again**, **Allow what it is for now** and **Remove it**. **What was done**, at the top, lists who did what.
+Nobody can read a key afterwards, not even you, so keep it where you got it. To change it, choose **Replace**. **More** has **Ask the service again**, **Allow what it is for now** and **Remove it**. **What was done**, at the top, lists who did what.
 
-Use a separate key on each stage. If you need to use the same external service key, choose **Enter** or **Replace** on the destination stage. Select **Reuse a Production service key**, enter the key yourself and confirm the risk for that service. Development could change real Production orders or use up the service’s quota. **What was done** shows when the owner accepted this risk and for which stage. This entry does not identify the key or confirm delivery.
+Use a separate key on each stage. If you need to use the same external service key, choose **Enter** or **Replace** on the destination stage. Select the reuse option for that stage, for example **Reuse a Production service key on Development**, enter the key yourself and confirm the risk for that service. Development could change real Production orders or use up the service’s quota. **What was done** shows when the owner accepted this risk and for which stage. This entry does not identify the key or confirm delivery.
 
 Wiblet saves the key only on the stage you chose. It never checks another stage’s key for a match. When you replace or remove a key, repeat the change on each stage where you want it.
 

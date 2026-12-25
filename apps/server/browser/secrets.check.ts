@@ -75,7 +75,8 @@ test('a key is entered by keyboard, turned on and tried, and nothing on the scre
   await dialog().getByText(/Paste a single line/).waitFor({ state: 'attached' }); assert.equal(await field.inputValue(), '');
   await field.pressSequentially('short'); assert.deepEqual(await moved(page, () => field.press('Enter')), []); await dialog().getByText(/It is too short/).waitFor({ state: 'attached' }); await page.keyboard.press('Escape'); await shut();
   await enter('Production', KEY); await word('Production', 'Not tried'); assert.equal(s.came.length, 0, 'nothing goes out while it is off');
-  await choose('Production', 'On', 'Turn it on'); assert.deepEqual(await moved(page, async () => { await press('More for Mail’s API key for Production'); await press('Ask the service again'); await word('Production', 'Works'); }), []);
+  assert.deepEqual(await row('Mail', 'Production').getByRole('combobox').locator('option').allTextContents(), ['On', 'Off']);
+  await choose('Production', 'On', 'Turn it on'); assert.deepEqual(await moved(page, async () => { await press('More for Mail’s API key for Production'); await page.getByRole('button', { name: 'Allow what it is for now', exact: true }).waitFor(); await press('Ask the service again'); await word('Production', 'Works'); }), []);
   await page.getByRole('status').filter({ hasText: 'The service takes this key.' }).waitFor(); await shot('keys');
 });
 
