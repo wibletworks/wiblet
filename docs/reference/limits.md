@@ -30,7 +30,7 @@ There is no limit to the number of entries. [Publishing](#publishing) sets one.
 
 | What | Limit |
 | --- | --- |
-| Changes in one copy | 10,000 fields, and 5,000,000 bytes in all. A text can be as long as one that is saved. An [import](../import.md) of several hundred entries goes out at once, and the time below is what stops a larger one |
+| Changes in one copy | 10,000 fields and 5,000,000 bytes for [a freeze with Content-Length and permission to prepare](../../internal/publishing/README.md#over-http). Other release requests allow 200,000 bytes. Each request allows 200,000 JSON values, including lists and objects. A text can be as long as one that is saved. An [import](../import.md) of several hundred entries goes out at once, and the time below is what stops a larger one |
 | Making a copy | 7 seconds, of which drawing every page of the site may take 6.5, with 384 MB of memory. That is enough for about 800 pages, and less with a slow template |
 | A note for the reviewer | 5,000 characters |
 | A whole copy, opened in a window of its own, with Node | An hour. [A request](../../internal/publishing/README.md#a-copy-for-a-limited-time) can ask for up to 24 |
