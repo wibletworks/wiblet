@@ -8,7 +8,7 @@ const BLANK = fileURLToPath(new URL('../../starter/blank', import.meta.url));
 /** What a preview or an npm install leaves there, which is nobody’s to have. */
 const LEFT = new Set(['node_modules', 'dist', 'package-lock.json', 'wiblet-env.d.ts', '.DS_Store']);
 
-/** `wiblet` is where npm finds the developer package, if that isn’t by its version: a file, or an address. */
+/** `wiblet` is where npm finds the developer package, if that isn’t the file on this repository’s releases: another file, address or version. */
 export function copyOut(to: string, wiblet?: string): void {
   if (existsSync(to) && readdirSync(to).some(name => name !== '.git')) throw new Error(`${to} has something in it. Name a new folder, or a repository with no files yet. Nothing was changed.`);
   mkdirSync(to, { recursive: true });

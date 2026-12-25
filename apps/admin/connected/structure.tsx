@@ -59,7 +59,7 @@ export function StructureScreen(p: StructureProps) {
         {away.length > 0 && <PutAwayList changes={p.changes}>{away.map(c => <AwayRow key={c.id} title={c.plural} icon="entries" href={at(c)} detail={`${several(c.fields.length, 'field', 'fields')}, ${several(c.entries!, 'entry', 'entries')}. Put away on ${onDay(c.at!)}`} shown={p.shown} collection={c.id} />)}</PutAwayList>}
         <p className="wb-after">Pages, menus, site details and design aren’t here. They have places of their own under the site’s name, and the site’s project says what they hold.</p></>}</div>
       <Notices done={done} onClose={() => setDone('')}>{notices()}</Notices></>}
-    {asks.map(x => <StructureForm key={x.key} asked={x} {...{ link, collections, onRead }} {...{ structure, draws, shown: p.shown, count: p.count, content: p.site?.content }} open={open === x.key} onOpen={now => setOpen(now ? x.key : null)}
+    {asks.map(x => <StructureForm key={x.key} asked={x} {...{ link, onRead }} collections={collections.filter(c => !c.unused)} {...{ structure, draws, shown: p.shown, count: p.count, content: p.site?.content }} open={open === x.key} onOpen={now => setOpen(now ? x.key : null)}
       onUnsure={title => setUnsure(was => [...(title ? [{ key: x.key, title }] : []), ...was.filter(u => u.key !== x.key)])}
       onDone={(said, made) => { setAsks(was => was.filter(y => y.key !== x.key)); setDone(said); follow(x); if (made && where.current === STRUCTURE) { setMade(made); location.hash = at({ id: made }); } }} />)}</>;
   function notices() { return unsure.map(u => <Notice key={u.key} actions={<button type="button" className="wb-button" onClick={() => reopen(u.key)}>Open it again</button>}>No clear answer came back, so “{u.title}” may or may not have been done.</Notice>); }

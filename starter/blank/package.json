@@ -7,6 +7,6 @@
     "check": "wiblet check"
   },
   "devDependencies": {
-    "wiblet": "0.1.0"
+    "wiblet": "https://github.com/wibletworks/wiblet/releases/download/v0.1.0/wiblet-0.1.0.tgz"
   }
 }

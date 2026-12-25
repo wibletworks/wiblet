@@ -50,7 +50,10 @@ export function wrongTypes(p: Project, permission?: 'trusted-local'): string[] |
   let tsc: string;
   try { tsc = join(dirname(createRequire(import.meta.url).resolve('typescript/package.json')), 'bin/tsc'); } catch { return undefined; }
   // TypeScript names files by where they really are, also when the project’s folder is a link.
-  const at = realpathSync(p.at), { file: config, done } = settings(at), run = spawnSync(process.execPath, [tsc, '--project', config, '--noEmit', '--pretty', 'false'], { cwd: at, encoding: 'utf8', timeout: 60_000, maxBuffer: 2 ** 27 });
+  const at = realpathSync(p.at);
+  let its: ReturnType<typeof settings>;
+  try { its = settings(at); } catch { return undefined; } // Nowhere to write to. `check` says that it left the types out.
+  const { file: config, done } = its, run = spawnSync(process.execPath, [tsc, '--project', config, '--noEmit', '--pretty', 'false'], { cwd: at, encoding: 'utf8', timeout: 60_000, maxBuffer: 2 ** 27 });
   done();
   if (run.error || run.status === null) return undefined;
   const said: string[] = [], source = new Map<string, string[]>(); let more = false;
