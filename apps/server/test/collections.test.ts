@@ -138,7 +138,7 @@ test('the same request gets the same answer, and every refusal says only what is
     [{ ...ARTIST, label: '  ' }, 'label', 'Give this a name.'], [{ ...ARTIST, label: 'A\nB' }, 'label', 'Use one line, with no space around it.'], [{ ...ARTIST, label: 7 }, 'label', 'Give this a name.'],
     [{ ...ARTIST, label: 'Person', plural: 'People', seenBy: null }, 'seenBy', 'Choose who can see these.'], [{ ...ARTIST, label: 'Person', plural: 'People', seenBy: 'owners' }, 'keptBy', 'Someone who can add these can see them too.'],
     [{ ...NEXT, label: 'ARTIST' }, 'label', taken], [{ ...NEXT, target: 'nothing' }, 'target', 'Choose what this links to.'], [{ ...NEXT, type: 'text' }, 'target', 'Choose what this links to.'],
-    [{ ...NEXT, type: 'image', target: undefined }, 'type', 'Choose what this holds.'], [{ ...NEXT, collection: 'nothing' }, 'collection', 'There is no such collection here.'],
+    [{ ...NEXT, type: 'image' }, 'target', 'Choose what this links to.'], [{ ...NEXT, type: 'image', target: undefined }, 'type', 'A picture field here comes only with the site’s project.'], [{ ...NEXT, type: 'menu', target: undefined }, 'type', 'Choose what this holds.'], [{ ...NEXT, collection: 'nothing' }, 'collection', 'There is no such collection here.'],
     [{ ...NEXT, ready: 'artist' }, 'ready', 'The page design has no place for this, or has one already.'],
     [{ make: 'label', collection: 'exhibition', base: 2, field: 'title', label: 'Name' }, 'label', 'This came with the site’s project, so it can only be renamed there.'],
     [{ make: 'label', collection: 'exhibition', base: 2, label: 'Show', plural: 'Shows' }, 'label', 'This came with the site’s project, so it can only be renamed there.'],
@@ -148,7 +148,7 @@ test('the same request gets the same answer, and every refusal says only what is
   assert.equal(await one("SELECT count(*)::int FROM schema_revisions WHERE site = 'asked'"), 3);
   // Refusals are on the record, without what was asked.
   assert.deepEqual(await rows("SELECT actor, name, outcome, count(*)::int FROM refused_saves WHERE site = 'asked' GROUP BY 1, 2, 3 ORDER BY 1, 3"),
-    [['jo', null, 'denied', 1], ['kit', null, 'denied', 1], ['nobody', null, 'denied', 1], ['own', null, 'invalid', 22], ['own', null, 'mismatch', 1], ['own', null, 'stale', 1]]);
+    [['jo', null, 'denied', 1], ['kit', null, 'denied', 1], ['nobody', null, 'denied', 1], ['own', null, 'invalid', 24], ['own', null, 'mismatch', 1], ['own', null, 'stale', 1]]);
   // The same for an entry: once for each request, and never as something else.
   const make = (what: string) => asServer('SELECT create_once($1, $2, $3, $4)', id, 'jo', 'once', what);
   const first = await make('artist');
@@ -246,6 +246,36 @@ test('a field the page design is ready for gets exactly that ID, once', async ()
   assert.match((await change(id, 'own', 'again', { ...LINK, base: 2, target: collection, ready: 'artist' })).issues!.ready!, /has one already/);
   assert.deepEqual((await schema(id, 'own')).collections[0].ready.map((r: any) => r.id), ['credit']);
   assert.ok(!('ready' in (await schema(id, 'jo')).collections[0]));
+});
+
+test('what the site’s code asks for is made with the IDs it has there, all of it or nothing', async () => {
+  const site = 'waited-for'; await record(site); await admin.query("INSERT INTO site_owners VALUES ($1, 'jo')", [site]); const kept = async () => one('SELECT count(*)::int FROM schema_revisions WHERE site = $1', site);
+  const work = { make: 'collection', label: 'Work', plural: 'Works', nameLabel: 'Name', seenBy: 'everyone', keptBy: 'creators', id: 'piece', fields: [{ id: 'made-by', label: 'Made by', type: 'text' }, { id: 'photo', label: 'Photo', type: 'image' }, { id: 'after', label: 'Comes after', type: 'choice', target: 'piece' }] }, had = await kept();
+  const no = async (change_: object, part: string, says: RegExp) => { const said = await change(site, 'jo', `no-${Math.random()}`, change_); assert.equal(said.status, 'invalid', JSON.stringify(change_)); assert.match(said.issues![part]!, says); };
+  await no({ ...work, id: 'title' }, 'id', /The ID title can’t be used here/); await no({ ...work, id: 'Work' }, 'id', /can’t be used/); await no({ ...work, id: 'asset' }, 'id', /can’t be used/);
+  const with_ = (...fields: object[]) => ({ ...work, fields });
+  await no(with_({ id: 'cover', label: 'Cover', type: 'text' }), 'fields', /has the ID cover already/); await no(with_({ id: 'piece', label: 'X', type: 'text' }), 'fields', /ID piece already/); await no(with_({ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'B', type: 'text' }), 'fields', /ID a already/);
+  await no(with_({ id: 'a', label: 'name', type: 'text' }), 'fields', /is called name already/); await no(with_({ id: 'a', label: 'A', type: 'text' }, { id: 'b', label: 'a', type: 'text' }), 'fields', /called a already/); await no(with_({ id: 'a', label: ' ', type: 'text' }), 'fields', /a: Give this a name/);
+  for (const f of [{ type: 'menu' }, { type: 3 }, {}]) await no(with_({ id: 'a', label: 'A', ...f }), 'fields', /a: Choose what this holds/);
+  for (const f of [{ type: 'choice' }, { type: 'choice', target: 'gone' }, { type: 'choice', target: 3 }, { type: 'text', target: 'piece' }]) await no(with_({ id: 'a', label: 'A', ...f }), 'fields', /a: Choose what this links to/);
+  for (const f of [{ label: 'A', type: 'text' }, { id: 'A', label: 'A', type: 'text' }, { id: 'a', label: 'A', type: 'text', shared: false }, 'a', null]) await no(with_(f as object), 'fields', /no ID that can be used/);
+  for (const odd of [{ ...work, fields: undefined }, { ...work, id: undefined }, { ...work, fields: {} }, { ...work, id: 3 }]) assert.deepEqual(await change(site, 'jo', 'odd', odd), { status: 'invalid' });
+  assert.deepEqual(await change(site, 'someone', 'x', work), { status: 'denied' }); assert.equal(await kept(), had, 'nothing of all that is there');
+
+  const made = await change(site, 'jo', 'make', work); assert.deepEqual(made, { status: 'saved', collection: 'piece', revision: 1 }); assert.deepEqual(await change(site, 'jo', 'make', work), made, 'the same request does it once');
+  assert.deepEqual(await rows("SELECT id, type, target, owner, shared FROM collection_fields WHERE site = $1 AND collection = 'piece' ORDER BY id COLLATE \"C\"", site), [['after', 'choice', 'piece', 'site', true], ['made-by', 'text', null, 'site', true], ['photo', 'image', 'asset', 'site', true], ['piece-name', 'text', null, 'site', true]]);
+  const read = async () => (JSON.parse(await asServer('SELECT read_schema($1, $2)', site, 'jo')) as { collections: any[] }).collections.find(c => c.id === 'piece'), now = await read();
+  assert.deepEqual([now.nameField, now.fields.map((f: any) => [f.id, f.label, f.type])], ['piece-name', [['piece-name', 'Name', 'text'], ['made-by', 'Made by', 'text'], ['photo', 'Photo', 'image'], ['after', 'Comes after', 'choice']]]);
+  const first = await artist(site, 'jo', undefined, 'piece'); assert.equal((await save(site, first, 'jo', 'one', { 'piece-name': 'One', after: first })).status, 'saved');
+
+  const more = { make: 'fields', collection: 'piece', base: 1, fields: [{ id: 'story', label: 'Story', type: 'long-text' }, { id: 'shown', label: 'Shown', type: 'date' }] };
+  await no({ ...more, fields: [...more.fields, { id: 'photo', label: 'Again', type: 'image' }] }, 'fields', /ID photo already/); await no({ ...more, fields: [{ id: 'x', label: 'Made By', type: 'text' }] }, 'fields', /called Made By already/); await no({ ...more, collection: 'exhibition' }, 'collection', /came with the site’s project/);
+  for (const fields of [[], {}, undefined]) assert.equal((await change(site, 'jo', 'odd', { ...more, fields })).status, 'invalid');
+  assert.deepEqual(await change(site, 'jo', 'more', more), { status: 'saved', collection: 'piece', revision: 2 }); assert.equal((await change(site, 'jo', 'late', { ...more, fields: [{ id: 'y', label: 'Y', type: 'text' }] })).status, 'stale');
+  assert.deepEqual(Object.keys((await body(site, first, 'jo')).body).sort(), ['after', 'made-by', 'photo', 'piece-name', 'shown', 'story'], 'an entry from before has them, empty'); assert.equal((await save(site, first, 'jo', 'two', { story: 'Long.', shown: '2027-03-06' })).status, 'saved');
+  // An owner can add a picture field without the code asking, too.
+  const own = await change(site, 'jo', 'own', { make: 'field', collection: 'piece', base: 2, label: 'Back', type: 'image', shared: true }); assert.equal(own.field, 'back'); assert.equal(await one("SELECT kind FROM link_fields WHERE site = $1 AND field = 'back'", site), 'asset');
+  assert.equal((await change(site, 'jo', 'odd-target', { make: 'field', collection: 'piece', base: 3, label: 'Side', type: 'image', target: 'piece', shared: true })).status, 'invalid');
 });
 
 test('two changes at once, and a save or an end of access beside one, leave nothing half done', async () => {

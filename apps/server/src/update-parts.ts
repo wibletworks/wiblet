@@ -156,7 +156,7 @@ export function planEntries(now: Now, p: Project, no: (reason: string, fix: stri
     else if (before.path !== c.path) lines.push(before.path === undefined ? `New: a page for each of ${called}, at ${at(c.path!)}.` : c.path === undefined ? `${called} have no pages of their own any more.` : `The pages of ${called} move from ${at(before.path)} to ${at(c.path)}. Nothing answers at the old addresses.`);
     else if (c.path !== undefined && before.address !== c.address) lines.push(`The addresses of ${called} are made from ${c.address === undefined ? 'their names' : c.fields.find(f => f.id === c.address)!.label} now. Nothing answers at the old ones.`);
     if (!here) {
-      lines.push(`There is no collection with the ID ${c.id} here, so nothing of it shows yet.`);
+      lines.push(`There is no collection with the ID ${c.id} here, so nothing of it shows yet. An owner can make it under Collections and fields, with the fields that the code asks for.`);
       // An ID is used once on a site, so the owner could never add these.
       for (const f of c.fields) if (now.known[f.id]) no(`The code asks for ${f.id} of ${called}, and on this site that is a field of something else.`, 'give it an ID that isn’t in use here.', `${c.id} ${f.id}`);
       continue;
@@ -165,7 +165,7 @@ export function planEntries(now: Now, p: Project, no: (reason: string, fix: stri
     if (here.apart) lines.push(`Only owners can see ${called}, so they have no pages and are in no list. A name still shows where something links to it.`);
     for (const f of c.fields) {
       const known = now.known[f.id];
-      if (!known) lines.push(`${here.label} has no field with the ID ${f.id} here, so nothing shows in its place yet.`);
+      if (!known) lines.push(`${here.label} has no field with the ID ${f.id} here, so nothing shows in its place yet.${here.away || here.apart ? '' : ` An owner can add it on the screen of ${called}.`}`);
       else if (known.collection !== c.id) no(`The code asks for ${f.id} of ${called}, and on this site that is a field of something else.`, 'copy the ID of the field from Collections and fields.', `${c.id} ${f.id}`);
       else if (!alike(known.type as Field['type'], f.type)) no(`The code asks for ${f.id} of ${called} as ${TYPES[f.type]}, and on this site it is ${TYPES[known.type as Field['type']]}.`, 'use the one it is.', `${c.id} ${f.id}`);
       else if (f.target !== undefined && known.target !== null && known.target !== f.target) no(`The code says that ${f.id} of ${called} leads to ${f.target}, and on this site it leads to ${known.target}.`, `write ${known.target}, which is the ID of what it leads to.`, `${c.id} ${f.id}`);

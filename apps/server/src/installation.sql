@@ -140,6 +140,9 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
     || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest, 'draws', s.schema::jsonb #> '{parts,collections}')) END)
   FROM installation.installation i LEFT JOIN installation.sites s ON true;
 $fn$;
+-- What its code asks for of collections that an owner makes, or null.
+CREATE OR REPLACE FUNCTION installation.asks()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$ SELECT schema::jsonb #> '{parts,collections}' FROM installation.sites; $fn$;
 -- Which version of it is here now: {id, digest}, or null. Asked with every request about publishing, so it reads one row.
 CREATE OR REPLACE FUNCTION installation.version()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
@@ -164,7 +167,7 @@ CREATE OR REPLACE FUNCTION installation.imported_schema(sum text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT schema FROM installation.site_versions WHERE digest = sum LIMIT 1;
 $fn$;
-REVOKE ALL ON FUNCTION installation.version, installation.owned_by, installation.imported_schema, installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
+REVOKE ALL ON FUNCTION installation.version, installation.asks, installation.owned_by, installation.imported_schema, installation.claimed, installation.try_claim, installation.finish_claim, installation.inventory, installation.site, installation.template, installation.read_sign_ins FROM PUBLIC;
 GRANT USAGE ON SCHEMA installation TO wiblet_identity, wiblet_drafts;
-GRANT EXECUTE ON FUNCTION installation.version, installation.imported_schema, installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
+GRANT EXECUTE ON FUNCTION installation.version, installation.asks, installation.imported_schema, installation.inventory, installation.site, installation.template, installation.read_sign_ins TO wiblet_drafts;
 GRANT EXECUTE ON FUNCTION installation.claimed, installation.try_claim, installation.finish_claim TO wiblet_identity;

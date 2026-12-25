@@ -39,6 +39,7 @@ export function owned(here: Stand): void {
     for (const [entry, e] of Object.entries(entries)) if (e.collection === c.id) e.body[id] = kept.get(id)![entry] ?? null;
   };
   const before = new Map<string, object>(), idOf = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const asked = (fields: { id: string; label: string; type: CollectionField['type']; target?: string }[]) => fields.map(({ id, label, type, target }) => mine(id, label, type, target ? { target } : {}));
   here.change = (change, operationId) => {
     const again = before.get(operationId), saved = (more: object) => { const said = { status: 'saved', ...more }; before.set(operationId, said); return said; };
     if (again) return again;
@@ -46,8 +47,8 @@ export function owned(here: Stand): void {
     if ('label' in change && !change.label) return wrong({ label: 'Give this a name.' });
     if (change.make === 'collection') {
       if (here.collections.some(c => [c.label, c.plural].includes(change.label))) return wrong({ label: taken });
-      const id = idOf(change.label);
-      here.collections.splice(-1, 0, made(id, change.label, change.plural, `${id}-name`, [mine(`${id}-name`, change.nameLabel, 'text', { display: 'title' })], { revision: 1, seenBy: change.seenBy, keptBy: change.keptBy }));
+      const id = change.id ?? idOf(change.label);
+      here.collections.splice(-1, 0, made(id, change.label, change.plural, `${id}-name`, [mine(`${id}-name`, change.nameLabel, 'text', { display: 'title' }), ...asked(change.fields ?? [])], { revision: 1, seenBy: change.seenBy, keptBy: change.keptBy }));
       return saved({ collection: id, revision: 1 });
     }
     if (change.base !== c!.revision) return { status: 'stale' };
@@ -81,7 +82,10 @@ export function owned(here: Stand): void {
       here.content.mark += '+'; c!.revision!++;
       return saved({ collection: c!.id, revision: c!.revision, field: id });
     }
-    if (change.make === 'order') c!.fields = [...c!.fields.filter(f => !change.fields.includes(f.id)), ...change.fields.map((id: string) => c!.fields.find(f => f.id === id)!)];
+    if (change.make === 'fields') {
+      c!.fields = [...c!.fields, ...asked(change.fields)]; here.content.mark += '+';
+      for (const e of Object.values(entries)) if (e.collection === c!.id) for (const f of change.fields) e.body[f.id] = null;
+    } else if (change.make === 'order') c!.fields = [...c!.fields.filter(f => !change.fields.includes(f.id)), ...change.fields.map((id: string) => c!.fields.find(f => f.id === id)!)];
     else if (change.field) c!.fields = c!.fields.map(f => { if (f.id !== change.field) return f; const { help, ...rest } = f, says = change.help ?? help; return { ...rest, label: change.label, ...(says ? { help: says } : {}) }; });
     else Object.assign(c!, { label: change.label, plural: change.plural });
     c!.revision!++;

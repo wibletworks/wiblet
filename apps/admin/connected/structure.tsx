@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Empty, Icon, More, Notice, Notices, PageHead, room, Row, Rows, Status, Waiting } from '../src/index.ts';
+import type { DrawnCollection } from '../src/contracts.ts';
 import type { AwayField, Collection, CollectionField, Connection, SiteContent, Structure, StructureChange } from './connection.ts';
 import { onSite, showsField, type OnSite } from './on-site.ts';
 import { outOf } from './trouble.ts';
 import { addressesOf, templateOf } from './drawn-by.ts';
 import { everything, type Everything, type Template } from './site-preview.ts';
-import { filled, holdsOf, linksTo, onPages, Still, StructureForm, useStill, type Asked, type Shown } from './structure-forms.tsx';
+import { filled, holdsOf, holdsWhat, linksTo, makeable, onPages, Still, StructureForm, useStill, waitedFor, type Asked, type Shown } from './structure-forms.tsx';
 import { onDay } from './when.ts';
 import { a, and, lower, several } from './words.ts';
 
@@ -42,19 +43,21 @@ export function StructureScreen(p: StructureProps) {
   const ask = (asked: Asked) => { opener.current = document.activeElement; setAsks(was => was.some(x => x.key === asked.key) ? was : [...was, asked]); setOpen(asked.key); };
   /** From a notice, which goes as the window opens. So the keyboard goes back to the window’s own button, or to the top. */
   const reopen = (key: string) => { const to = opener.current; (to instanceof HTMLElement && to.isConnected ? to : document.getElementById('wb-main'))?.focus(); setOpen(key); };
-  const say = { collections, all, places, ask, ...p };
+  const draws = template?.draws ?? [], waits = draws.filter(d => !structure.collections.concat(away).some(c => c.id === d.id));
+  const say = { draws, collections, all, places, ask, ...p };
   /** What was put away or brought back has another place on the screen, and what was pressed can be gone with the old one. The keyboard goes to it there. */
-  const follow = (x: Asked) => { if (x.what === 'collection') return; const to = at({ id: x.collection }, 'field' in x && x.field ? { id: x.field } : undefined); requestAnimationFrame(() => { if (document.activeElement === document.body) (document.querySelector<HTMLElement>(`.wb-body a[href="${to}"],.wb-kindlist a[href="${to}"]`) ?? document.getElementById('wb-main'))?.focus(); }); };
+  const follow = (x: Asked) => { const id = x.what === 'collection' ? x.drawn : x.collection; if (id === undefined) return; const to = at({ id }, 'field' in x && x.field ? { id: x.field } : undefined); requestAnimationFrame(() => { if (document.activeElement === document.body) (document.querySelector<HTMLElement>(`.wb-body a[href="${to}"],.wb-kindlist a[href="${to}"]`) ?? document.getElementById('wb-main'))?.focus(); }); };
   return <>
     {c ? <KindScreen key={c.id} {...say} c={c} field={fieldId} notices={{ done, onClose: () => setDone('') }}>{notices()}</KindScreen> : gone ? <><AwayKind key={gone.id} {...say} c={gone} /><Notices done={done} onClose={() => setDone('')}>{notices()}</Notices></> : <>
       <PageHead title="Collections and fields" actions={<button type="button" className="wb-button" data-main="" aria-label="New collection" onClick={() => ask({ key: 'collection', what: 'collection' })}><Icon name="add" /><span>New<span className="wb-wide"> collection</span></span></button>} />
       <div className="wb-body wb-kinds">{id && id === made ? <Made /> : id ? <Empty title="There is no such collection here." action={<a className="wb-button" href={STRUCTURE}>See them all</a>}>It may have another address, or belong to another site.</Empty> : <>
         <Rows>{collections.map(c => { const n = p.count(c), place = places.get(c.id); return <Row key={c.id} title={c.plural} icon="entries" href={at(c)} detail={`${several(c.fields.length, 'field', 'fields')}${n === undefined ? '' : `, ${several(n, 'entry', 'entries')}`}`}
           status={<span className="wb-slot">{place && <Seen place={place} />}</span>} />; })}</Rows>
+        {waits.length > 0 && <><Rows label="The site’s code asks for" count={waits.length}>{waits.map(d => <Row key={d.id} title={d.plural} icon="entries" detail={`Not here yet${d.path === undefined ? '' : `, with a page for each at ${d.path === '/' ? '' : d.path}/…`}`} actions={<button type="button" className="wb-button" aria-label={`Make ${lower(d.plural)}`} onClick={() => ask({ key: `asked ${d.id}`, what: 'collection', drawn: d.id })}>Make</button>} />)}</Rows></>}
         {away.length > 0 && <PutAwayList changes={p.changes}>{away.map(c => <AwayRow key={c.id} title={c.plural} icon="entries" href={at(c)} detail={`${several(c.fields.length, 'field', 'fields')}, ${several(c.entries!, 'entry', 'entries')}. Put away on ${onDay(c.at!)}`} shown={p.shown} collection={c.id} />)}</PutAwayList>}
         <p className="wb-after">Pages, menus, site details and design aren’t here. They have places of their own under the site’s name, and the site’s project says what they hold.</p></>}</div>
       <Notices done={done} onClose={() => setDone('')}>{notices()}</Notices></>}
-    {asks.map(x => <StructureForm key={x.key} asked={x} {...{ link, collections, onRead }} {...{ structure, shown: p.shown, count: p.count, content }} open={open === x.key} onOpen={now => setOpen(now ? x.key : null)}
+    {asks.map(x => <StructureForm key={x.key} asked={x} {...{ link, collections, onRead }} {...{ structure, draws, shown: p.shown, count: p.count, content }} open={open === x.key} onOpen={now => setOpen(now ? x.key : null)}
       onUnsure={title => setUnsure(was => [...(title ? [{ key: x.key, title }] : []), ...was.filter(u => u.key !== x.key)])}
       onDone={(said, made) => { setAsks(was => was.filter(y => y.key !== x.key)); setDone(said); follow(x); if (made && where.current === STRUCTURE) { setMade(made); location.hash = at({ id: made }); } }} />)}</>;
   function notices() { return unsure.map(u => <Notice key={u.key} actions={<button type="button" className="wb-button" onClick={() => reopen(u.key)}>Open it again</button>}>No clear answer came back, so “{u.title}” may or may not have been done.</Notice>); }
@@ -89,7 +92,7 @@ function Seen({ place: { own, problem, named } }: { place: OnSite }) {
   return own === 'all' ? <Status tone="ok">Has pages</Status> : own === 'none' && !problem && !named.length ? <Status tone="ok">On the site’s pages</Status> : own === 'some' ? <Status tone="draft">Some have pages</Status> : problem?.why === 'stopped' ? null : through ? <Status tone="ok">In {lower(through.collection.plural)}</Status> : problem ? <Status tone="draft">Not on the site</Status> : null;
 }
 
-type Kinds = StructureProps & { collections: Collection[]; all: Everything | null | undefined; places: ReadonlyMap<string, OnSite>; ask(asked: Asked): void };
+type Kinds = StructureProps & { draws: DrawnCollection[]; collections: Collection[]; all: Everything | null | undefined; places: ReadonlyMap<string, OnSite>; ask(asked: Asked): void };
 /** Those an owner added, but for the one that names an entry. The others stay before them. */
 const movable = (c: Collection) => c.fields.filter(f => f.owner === 'site' && f.id !== c.nameField);
 
@@ -97,7 +100,7 @@ const movable = (c: Collection) => c.fields.filter(f => f.owner === 'site' && f.
 function KindScreen({ c, field, notices, children, ...p }: Kinds & { c: Collection; field: string | undefined; notices: { done: string; onClose(): void }; children: React.ReactNode }) {
   const { collections, all, places, ask } = p, main = collections.find(c => c.main), order = useOrder(p.link, c, p.onRead), place = places.get(c.id);
   const shown = useLater(all, c.main ? c.fields.map(f => f.id) : [], (all, id) => all ? showsField(all, id) : undefined);
-  const fields = order.fields, away = c.away ?? [], out = away.find(f => f.id === field), one = fields.find(f => f.id === field) ?? out, side = useRef<HTMLHeadingElement>(null), last = useRef('');
+  const fields = order.fields, away = c.away ?? [], waits = waitedFor(c), can = makeable(waits, collections, c.id), out = away.find(f => f.id === field), one = fields.find(f => f.id === field) ?? out, side = useRef<HTMLHeadingElement>(null), last = useRef('');
   // The keyboard goes to the field’s details, and back to its row. After the screen’s own move to the top.
   useEffect(() => {
     const from = last.current; last.current = one?.id ?? '';
@@ -132,9 +135,11 @@ function KindScreen({ c, field, notices, children, ...p }: Kinds & { c: Collecti
         <div className="wb-kindlist">
           {came.length > 0 && <Rows label="Came with the site’s project" count={came.length}>{came.map(row)}</Rows>}
           {added.length > 0 && <Rows label={came.length ? 'Added here' : 'Fields'} count={added.length}>{added.map(row)}</Rows>}
+          {waits.length > 0 && <><Rows label="The site’s code asks for" count={waits.length}>{waits.map(f => <Row key={f.id} title={f.label} icon={holdsOf(f as CollectionField).icon} detail={`${holdsWhat(f, [...collections, ...p.structure.away ?? [], ...p.draws])}${can.includes(f) ? '' : p.structure.away?.some(x => x.id === f.target) ? ', which are put away' : ', which aren’t here yet'}`} />)}</Rows>
+            {can.length > 0 && <p className="wb-after"><button type="button" className="wb-button" onClick={() => ask({ key: `asked ${c.id}`, what: 'asked', collection: c.id })}>{can.length > 1 ? 'Add them' : 'Add it'}</button></p>}</>}
           {away.length > 0 && <PutAwayList changes={p.changes}>{away.map(f => { const kept = keptWith(f, p.structure); return <AwayRow key={f.id} title={f.label} icon={holdsOf(f).icon} href={at(c, f)} current={f === one} detail={kept ?? `${holds(f, collections)}. Put away on ${onDay(f.at)}`} shown={p.shown} collection={c.id} field={f.id}
             actions={kept ? <i className="wb-gap" /> : <More label={f.label} items={[{ label: 'Bring back', onSelect: () => bring(f) }]} />} />; })}</PutAwayList>}
-          {!came.length && !away.length && added.length === 1 && <p className="wb-after">Each {lower(c.label)} has only a {lower(added[0]!.label)} so far. Add a field for whatever else you keep about one.</p>}
+          {!came.length && !away.length && !waits.length && added.length === 1 && <p className="wb-after">Each {lower(c.label)} has only a {lower(added[0]!.label)} so far. Add a field for whatever else you keep about one.</p>}
         </div>
         <aside className="wb-beside" aria-label={`About ${lower(c.plural)}`}><AboutKind {...p} {...{ c, main, place }} /></aside>
       </div>

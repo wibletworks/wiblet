@@ -18,7 +18,7 @@ import type { Body, DrawnCollection, DrawnField, Served } from '../src/index.ts'
 
 // The screen brings its own styles, which only a browser takes.
 registerHooks({ load: (url, context, next) => url.endsWith('.css') ? { format: 'module', shortCircuit: true, source: '' } : next(url, context) });
-const { placeOf } = await import('../connected/full-screen.tsx'), { PagesScreen } = await import('../connected/pages.tsx'), { onPages, waitsFor } = await import('../connected/structure-forms.tsx');
+const { placeOf } = await import('../connected/full-screen.tsx'), { PagesScreen } = await import('../connected/pages.tsx'), { holdsWhat, makeable, onPages, waitedFor, withNames } = await import('../connected/structure-forms.tsx');
 
 // A site whose code draws two collections that an owner made in the admin: makers with a page each, and loans that are only listed.
 const makers = collection('maker', { label: 'Maker', plural: 'Makers' }), loans = collection('loan', { label: 'Loan' });
@@ -136,15 +136,14 @@ test('a site that asks for collections gets them before there is any entry', () 
   assert.deepEqual(everything(asks, collections, { entries: {} }).pages.map(p => p.path), draws.map((_, n) => `/list-${n}-0`));
 });
 
-test('a new field is told what the code waits for: its name, and what it has to hold', () => {
-  const f = (id: string, label: string, type: DrawnField['type'] = 'text', more: Partial<DrawnField> = {}) => ({ id, label, type, ...more }) as DrawnField, says = (...fields: DrawnField[]) => waitsFor(fields, collections);
-  assert.equal(says(), '');
-  assert.equal(says(f('finished', 'Finished', 'date')), ' The code asks for Finished (a date) already, and that isn’t here yet. Give it exactly that name, because the code finds it by the ID that is made from its first name.');
-  assert.match(says(f('client', 'Client'), f('about', 'About', 'long-text')), /^ The code asks for Client \(one line of text\) and About \(.+\) already, and those aren’t here yet\. Give each exactly that name,/);
-  assert.match(says(f('made-by', 'Who made it', 'choice', { target: 'maker' })), / asks for Made by \(a link to makers\) /, 'the name that gives this ID, not what the code calls it');
-  assert.match(says(f('photo', 'Photo', 'image')), /, which can’t be added here yet\) already/);
-  assert.doesNotMatch(says(f('photo', 'Photo', 'image')), /exactly/); assert.match(says(f('client', 'Client'), f('photo', 'Photo', 'image')), /Give Client exactly that name/);
-  const odd = says(f('2_x', 'Second')); assert.match(odd, /asks for Second \(/); assert.doesNotMatch(odd, /exactly that name/, 'no name gives this ID');
+test('what the code asks for and isn’t here is offered with its own ID, a name that is free, and only if it can be made', () => {
+  const f = (id: string, label: string, type: DrawnField['type'] = 'text', more: Partial<DrawnField> = {}) => ({ id, label, type, sample: 'x', ...more }) as DrawnField, asked = [f('client', 'Client'), f('photo', 'Photo', 'image'), f('made-by', 'Made by', 'choice', { target: 'maker' }), f('after', 'After', 'choice', { target: 'work' }), f('shop', 'Shop', 'choice', { target: 'shop' })];
+  const c = { fields: [{ id: 'name', label: 'Name', type: 'text' }, { id: 'photo', label: 'Photo', type: 'image' }], away: [{ id: 'client' }], drawn: { id: 'work', label: 'Work', plural: 'Works', fields: asked } } as never;
+  assert.deepEqual(waitedFor(c).map(x => x.id), ['made-by', 'after', 'shop'], 'neither what is there nor what was put away'); assert.deepEqual(waitedFor({ fields: [] }), []);
+  assert.deepEqual(makeable(asked, collections, 'work').map(x => x.id), ['client', 'photo', 'made-by', 'after'], 'a link needs what it goes to, and that can be itself');
+  assert.deepEqual(withNames([asked[0]!, asked[2]!, f('client-2', ' client '), f('long', 'x'.repeat(70)), f('longer', 'x'.repeat(80))], ['Name', 'CLIENT']), [{ id: 'client', label: 'Client (2)', type: 'text' }, { id: 'made-by', label: 'Made by', type: 'choice', target: 'maker' }, { id: 'client-2', label: 'client (3)', type: 'text' }, { id: 'long', label: `${'x'.repeat(59)}…`, type: 'text' }, { id: 'longer', label: `${'x'.repeat(49)}… (2)`, type: 'text' }]);
+  assert.equal(withNames([f('party', `${'y'.repeat(58)}🎉🎉🎉`)], [])[0]!.label, `${'y'.repeat(58)}🎉…`, 'no letter is cut in two');
+  assert.deepEqual([asked[2]!, asked[4]!, asked[1]!].map(x => holdsWhat(x, collections)), ['A link to makers', 'A link to shop', 'A picture']);
 });
 
 test('what still shows something is counted in pages once an entry with a page of its own can show it', () => {

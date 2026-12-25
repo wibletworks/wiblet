@@ -154,10 +154,14 @@ export interface Collection {
 export interface AwayField extends CollectionField { at: string; with?: string }
 export interface Structure { mayChange: boolean; /** Changes when this answer does. */ mark: string; collections: Collection[]; /** Those an owner put away. Only for someone who may bring them back. */ away?: Collection[] }
 /** One change to it. `base` is the collection’s revision it was decided on. */
+/** A field with the ID that the site’s code asks for. */
+export type AskedField = Pick<DrawnField, 'id' | 'label' | 'type' | 'target'>;
 export type StructureChange =
-  | { make: 'collection'; label: string; plural: string; nameLabel: string; seenBy: 'everyone' | 'owners'; keptBy: 'creators' | 'owners' }
-  | { make: 'field'; collection: string; base: number; label: string; help?: string; type: 'text' | 'long-text' | 'date' | 'choice'; target?: string; ready?: string; shared: boolean }
+  | { make: 'collection'; label: string; plural: string; nameLabel: string; seenBy: 'everyone' | 'owners'; keptBy: 'creators' | 'owners'; /** Both, for one that the site’s code asks for: it gets this ID, and these fields theirs. */ id?: string; fields?: AskedField[] }
+  | { make: 'field'; collection: string; base: number; label: string; help?: string; type: 'text' | 'long-text' | 'date' | 'choice' | 'image'; target?: string; ready?: string; shared: boolean }
   | { make: 'label'; collection: string; base: number; label: string; plural?: string; field?: string; /** With a field. Left out it stays, and an empty one takes it away. */ help?: string }
+  /** What the site’s code asks for of a collection that an owner made, with the IDs it has there. */
+  | { make: 'fields'; collection: string; base: number; fields: AskedField[] }
   /** Every field that was added there, but for the one that names an entry. */
   | { make: 'order'; collection: string; base: number; fields: string[] }
   /** Out of everyone’s sight, with everything in it kept. For a collection, `links` names every field elsewhere that links to it, because those go too. */

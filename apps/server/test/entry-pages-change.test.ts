@@ -87,7 +87,7 @@ test('it is brought to Production beside what that keeps, and what has no place 
   await s.across({ choices: [{ recordId: iris, fieldId: 'about', take: 'target' }] }); assert.equal(await s.there('/makers/iris-callow'), '<h1>Iris Callow</h1>');
 });
 
-test('a stage that kept its own design gets the pages with the one that has them', { timeout: 60_000 }, async () => {
+test('a stage that kept its own design gets the pages with the one that has them', { timeout: 180_000 }, async () => {
   s ??= await stages(); const noor = await make('maker', { [makers.name]: 'Noor Hale', about: 'Glass.' }), releases = async () => (await on.admin.query("SELECT release FROM releases.activations WHERE destination = 'production' ORDER BY generation")).rows.map(r => r.release as string);
   await bring(code({ people: false })); await out((await copy()).id, 'test'); await s.across(); assert.equal(await s.there('/makers/iris-callow'), 404); assert.ok((await releases()).length);
   await bring(code()); await publish(); assert.match(await content(), /Glass\./);

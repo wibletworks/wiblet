@@ -617,9 +617,10 @@ CREATE OR REPLACE FUNCTION %1$I.check_link_field() RETURNS trigger LANGUAGE plpg
 SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
   IF EXISTS (
-    SELECT FROM %1$I.site_drafts m CROSS JOIN LATERAL %1$I.read_draft(m.draft) d
+    -- What read_draft gives, but for the fields it would fill in with nothing. Asked of every draft at once, because a site can have thousands.
+    SELECT FROM %1$I.site_drafts m CROSS JOIN LATERAL (SELECT e.body FROM %1$I.edits e WHERE e.draft = m.draft ORDER BY e.revision DESC LIMIT 1) d
       CROSS JOIN LATERAL %1$I.linked(NEW.kind, d.body -> NEW.field) x(id)
-    WHERE m.site = NEW.site AND (NOT %1$I.link_shaped(NEW.kind, coalesce(d.body -> NEW.field, 'null')) -- a draft without the field is fine
+    WHERE m.site = NEW.site AND d.body ? NEW.field AND (NOT %1$I.link_shaped(NEW.kind, coalesce(d.body -> NEW.field, 'null')) -- a draft without the field is fine
       OR x.id IS NOT NULL AND NOT EXISTS (SELECT FROM %1$I.link_targets t WHERE t.site = NEW.site AND t.kind = NEW.kind AND t.id = x.id)
         AND NOT EXISTS (SELECT FROM %1$I.entry_collections e WHERE e.site = NEW.site AND e.collection = NEW.kind AND e.name = x.id))) THEN
     RAISE EXCEPTION 'a draft already holds a value in this field that links to nothing';

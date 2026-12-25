@@ -299,8 +299,8 @@ test('a save that is under way and an update wait for each other, and one held u
     assert.equal(await Promise.race([done, new Promise(ok => setTimeout(ok, 700, 'waits'))]), 'waits');
     await saver.query('COMMIT');
     assert.equal((await done).status, 'done');
+    const again = shown(await update(quarry)); // First, because the database ends a transaction that is idle for eight seconds.
     await saver.query('BEGIN'); await saver.query('SELECT FROM drafts.drafts d JOIN drafts.site_drafts m ON m.draft = d.id WHERE m.name = $1 FOR UPDATE OF d', [slow]);
-    const again = shown(await update(quarry));
     await assert.rejects(update(quarry, again.mark), (e: Error) => e instanceof Stop && /held this up for too long\. Nothing was changed/.test(e.message));
   } finally { await saver.query('ROLLBACK').catch(() => {}); saver.release(); }
 });
