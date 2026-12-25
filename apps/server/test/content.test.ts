@@ -288,3 +288,20 @@ test('a file brings none of the site’s own pages, menus and settings, and isn�
   assert.doesNotMatch(await describeContent(state.database), /site_pages|page_path/);
   await assert.rejects(add(folder([{ from: 'a page', collection: 'site_pages', fields: { page_title: 'Contact' } }])), (e: Error) => e instanceof Broken && /There is no collection “site_pages” here/.test(JSON.stringify(e.problems)) && !/use one of[^"]*site_/.test(JSON.stringify(e.problems)));
 });
+
+test('a file can’t fill in what an owner put away, and is told to have it brought back', async () => {
+  const revision = async (what: string) => Number((await on.admin.query('SELECT revision FROM drafts.newest($1, $2)', [SITE, what])).rows[0].revision);
+  const refused = (one: object, says: RegExp) => assert.rejects(add(folder([one])), (e: Error) => e instanceof Broken && says.test(JSON.stringify(e.problems)));
+  const { field } = await structure({ make: 'field', collection: 'exhibition', base: await revision('exhibition'), label: 'Season', type: 'text', shared: true });
+  await structure({ make: 'away', collection: 'exhibition', base: await revision('exhibition'), field });
+  await refused({ from: 'away/1', fields: { title: 'In spring', [field]: 'Spring' } }, /Season \(season\) was put away here.*bring it back under Collections and fields first, or leave it out/);
+  const known = { from: 'away/3', collection: artists, fields: { name: 'Known Before' } }; await bring(folder([known]));
+  await structure({ make: 'away', collection: artists, base: await revision(artists), links: ['artist'] });
+  await add(folder([known])); // The same file again changes nothing, so it isn’t in the way.
+  await refused({ from: 'away/2', collection: artists, fields: { name: 'Someone' } }, /Artists were put away here/);
+  assert.doesNotMatch(await describeContent(state.database), /season|Artists/i);
+  await structure({ make: 'back', collection: artists, base: await revision(artists) });
+  await structure({ make: 'back', collection: 'exhibition', base: await revision('exhibition'), field });
+  await bring(folder([{ from: 'away/1', fields: { title: 'In spring', [field]: 'Spring' } }]));
+  assert.equal((await titled('In spring')).body[field], 'Spring');
+});

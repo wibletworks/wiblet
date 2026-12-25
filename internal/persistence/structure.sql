@@ -8,6 +8,11 @@ CREATE OR REPLACE FUNCTION drafts.newest(place text, what text)
 RETURNS TABLE (revision bigint, definition jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT r.revision, r.definition FROM drafts.schema_revisions r WHERE r.site = place AND r.space = 'main' AND r.collection = what ORDER BY r.revision DESC LIMIT 1;
 $fn$;
+-- Whether an owner put this collection away.
+CREATE OR REPLACE FUNCTION drafts.is_away(place text, what text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT coalesce((SELECT n.definition ? 'putAway' FROM drafts.newest(place, what) n), false);
+$fn$;
 -- What the site's details, or its design settings, are called. There is one entry of each, and no field in it is a name. Null
 -- for every other collection.
 CREATE OR REPLACE FUNCTION drafts.whole_part(place text, what text)
@@ -86,7 +91,7 @@ $fn$;
 --   and text and long text can take each other's place, because they hold the same thing.
 --   A new one is added empty, and starts closed as open_field says.
 --   One that the project no longer has is retired: it leaves the form and every value stays. It comes back if a later version has it.
---   What an owner made is left alone, and so is every entry.
+--   What an owner made is left alone, put away or not, and so is every entry.
 -- It refuses, by stopping, whatever would change what a stored value means. The command says why before it comes to that.
 CREATE OR REPLACE FUNCTION drafts.update_project(place text, given jsonb, links jsonb)
 RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
@@ -115,7 +120,7 @@ BEGIN
     END IF;
   END LOOP;
   -- The project's fields in its own order, then what owners added in theirs.
-  fresh := jsonb_strip_nulls(jsonb_build_object('ready', given -> 'ready', 'retired', (
+  fresh := jsonb_strip_nulls(jsonb_build_object('ready', given -> 'ready', 'away', about.definition -> 'away', 'retired', (
       SELECT jsonb_agg(o.value ORDER BY o.part, o.nth) FROM (
         SELECT 1 AS part, x.value, x.nth FROM jsonb_array_elements(about.definition -> 'retired') WITH ORDINALITY x(value, nth)
         UNION ALL SELECT 2, x.value, x.nth FROM jsonb_array_elements(about.definition -> 'fields') WITH ORDINALITY x(value, nth)
@@ -132,7 +137,7 @@ BEGIN
 END;
 $fn$;
 
--- Whether someone may make an entry in this collection now. Null is the project's own. The rows behind a yes stay held
+-- Whether someone may make an entry in this collection now. Null is the project's own. Nobody may in one that was put away. The rows behind a yes stay held
 -- until the transaction ends. An agent may where it was let in to add, and only while its sponsor may add there too.
 CREATE OR REPLACE FUNCTION drafts.may_add(place text, who text, what text)
 RETURNS boolean LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
@@ -150,6 +155,7 @@ BEGIN
   IF NOT FOUND AND what IS NOT NULL THEN RETURN false; END IF;
   -- A site has the menus its design has a place for, and its details and design settings once.
   IF EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = what AND p.part <> 'pages') THEN RETURN false; END IF;
+  IF drafts.is_away(place, what) THEN RETURN false; END IF;
   IF about.owner = 'site' THEN
     PERFORM 1 FROM drafts.site_owners o WHERE o.site = place AND o.actor = who FOR SHARE;
     IF FOUND THEN RETURN true; ELSIF about.kept_by = 'owners' THEN RETURN false; END IF;
@@ -277,6 +283,88 @@ BEGIN
 END;
 $fn$;
 
+-- A definition with one of its fields put away: out of the form, and kept whole in `away`, with who did it and when, and with
+-- which fields came before it. One that is away already and came before counts too, so that several go back in the order they had.
+CREATE OR REPLACE FUNCTION drafts.without_field(about jsonb, fid text, more jsonb)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  WITH f AS (SELECT x.value, x.nth, x.value ->> 'id' AS id FROM jsonb_array_elements(about -> 'fields') WITH ORDINALITY x(value, nth)), its AS (SELECT * FROM f WHERE id = fid)
+  SELECT about || jsonb_build_object('fields', (SELECT jsonb_agg(f.value ORDER BY f.nth) FROM f WHERE f.id <> fid),
+    'away', coalesce(about -> 'away', '[]') || jsonb_build_array(its.value || more || jsonb_build_object('at', to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'before',
+      coalesce((SELECT jsonb_agg(f.id ORDER BY f.nth) FROM f WHERE f.nth < its.nth), '[]') || coalesce((SELECT jsonb_agg(a -> 'id') FROM jsonb_array_elements(about -> 'away') a WHERE NOT a -> 'before' ? fid), '[]')))) FROM its;
+$fn$;
+-- The same definition with it back under this name, after the last of the fields it came after. What names an entry and what the project brought stay first.
+CREATE OR REPLACE FUNCTION drafts.with_field(place text, about jsonb, fid text, called jsonb)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT (about - 'away') || jsonb_strip_nulls(jsonb_build_object('away', (SELECT jsonb_agg(a.value ORDER BY a.nth) FROM jsonb_array_elements(about -> 'away') WITH ORDINALITY a(value, nth) WHERE a.value ->> 'id' <> fid)))
+    || jsonb_build_object('fields', jsonb_insert(about -> 'fields', ARRAY[(
+      SELECT count(*) FROM jsonb_array_elements(about -> 'fields') WITH ORDINALITY f(value, nth) WHERE f.nth <= (
+        SELECT coalesce(max(p.nth), 0) FROM jsonb_array_elements(about -> 'fields') WITH ORDINALITY p(value, nth) JOIN drafts.collection_fields c ON c.site = place AND c.id = p.value ->> 'id' JOIN drafts.collections k ON k.site = c.site AND k.id = c.collection
+          WHERE c.owner = 'project' OR c.id = k.name_field OR slot.value -> 'before' ? c.id))::text], (slot.value - '{by,at,before,with}'::text[]) || jsonb_build_object('label', called)))
+  FROM jsonb_array_elements(about -> 'away') slot(value) WHERE slot.value ->> 'id' = fid;
+$fn$;
+-- The fields of other collections that link to this one, in the form now, with the collection each is in. Those of a collection that is away count too.
+CREATE OR REPLACE FUNCTION drafts.links_to(place text, what text)
+RETURNS TABLE (collection text, field text, owner text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT f.collection, f.id, f.owner FROM drafts.collection_fields f CROSS JOIN LATERAL drafts.newest(place, f.collection) n
+  WHERE f.site = place AND f.target = what AND f.collection <> what AND EXISTS (SELECT FROM jsonb_array_elements(n.definition -> 'fields') d WHERE d ->> 'id' = f.id) ORDER BY f.collection, f.id;
+$fn$;
+
+-- Takes a field or a whole collection that an owner added out of sight, for decide_change, which has asked everything else. No value, no entry, no
+-- grant and no release changes. Fields elsewhere that link to the collection go with it, and `links` has to name them all, so that nobody
+-- does that without being told. What came with the project stays: the page design counts on it.
+CREATE OR REPLACE FUNCTION drafts.put_away(place text, who text, attempt text, asked jsonb, made_by text, called text, base bigint, about jsonb)
+RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  what text := asked ->> 'collection';
+  fid text := asked ->> 'field';
+  link record;
+BEGIN
+  IF fid IS NOT NULL THEN
+    IF NOT EXISTS (SELECT FROM jsonb_array_elements(about -> 'fields') f WHERE f ->> 'id' = fid) THEN
+      RETURN '{"status": "invalid", "issues": {"field": "There is no such field here."}}'; END IF;
+    IF EXISTS (SELECT FROM drafts.collection_fields c WHERE c.site = place AND c.id = fid AND c.owner = 'project') THEN
+      RETURN '{"status": "invalid", "issues": {"field": "This came with the site’s project, so it can only be taken out there."}}'; END IF;
+    IF fid = called THEN RETURN '{"status": "invalid", "issues": {"field": "This is what each entry is called, so it has to stay."}}'; END IF;
+    about := drafts.without_field(about, fid, jsonb_build_object('by', who));
+  ELSE
+    IF made_by = 'project' THEN RETURN '{"status": "invalid", "issues": {"collection": "This came with the site’s project, so it can only be taken out there."}}'; END IF;
+    IF EXISTS (SELECT FROM drafts.links_to(place, what) l WHERE l.owner = 'project') THEN
+      RETURN '{"status": "invalid", "issues": {"links": "A field that came with the site’s project links to these, so they have to stay."}}'; END IF;
+    IF (SELECT coalesce(jsonb_agg(l ORDER BY l), '[]') FROM jsonb_array_elements(asked -> 'links') l) <> (SELECT coalesce(jsonb_agg(to_jsonb(l.field) ORDER BY to_jsonb(l.field)), '[]') FROM drafts.links_to(place, what) l) THEN RETURN '{"status": "stale"}'; END IF;
+    FOR link IN SELECT * FROM drafts.links_to(place, what) LOOP
+      -- Asked anew for each, because one collection can have several.
+      INSERT INTO drafts.schema_revisions (site, collection, revision, definition)
+        SELECT place, link.collection, n.revision + 1, drafts.without_field(n.definition, link.field, jsonb_build_object('by', who, 'with', what)) FROM drafts.newest(place, link.collection) n;
+    END LOOP;
+    about := about || jsonb_build_object('putAway', jsonb_build_object('by', who, 'at', to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')));
+  END IF;
+  INSERT INTO drafts.schema_revisions (site, collection, revision, definition, actor, operation, request) VALUES (place, what, base + 1, about, who, attempt, asked);
+  RETURN jsonb_build_object('status', 'saved', 'collection', what, 'revision', base + 1);
+END;
+$fn$;
+-- Brings one back as it was, with everything in it. `named` has the name it goes by now, and `request` is what was asked. A field elsewhere that went
+-- with a collection comes back with it, unless something there has its name by now: that one stays away, on its own from then on.
+CREATE OR REPLACE FUNCTION drafts.bring_back(place text, who text, attempt text, request jsonb, named jsonb, base bigint, about jsonb)
+RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  what text := named ->> 'collection';
+  link record;
+BEGIN
+  IF named ? 'field' THEN about := drafts.with_field(place, about, named ->> 'field', named -> 'label');
+  ELSE
+    about := (about - 'putAway') || jsonb_build_object('label', named -> 'label', 'plural', named -> 'plural');
+    FOR link IN SELECT c.id AS collection, a ->> 'id' AS field, a -> 'label' AS label FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n CROSS JOIN LATERAL jsonb_array_elements(n.definition -> 'away') a WHERE c.site = place AND a ->> 'with' = what ORDER BY c.id, a ->> 'id' LOOP
+      INSERT INTO drafts.schema_revisions (site, collection, revision, definition)
+        SELECT place, link.collection, n.revision + 1, CASE WHEN EXISTS (SELECT FROM jsonb_array_elements(n.definition -> 'fields') f WHERE lower(f ->> 'label') = lower(link.label #>> '{}'))
+          THEN jsonb_set(n.definition, '{away}', (SELECT jsonb_agg(CASE WHEN a.value ->> 'id' = link.field THEN a.value - 'with' ELSE a.value END ORDER BY a.nth) FROM jsonb_array_elements(n.definition -> 'away') WITH ORDINALITY a(value, nth)))
+          ELSE drafts.with_field(place, n.definition, link.field, link.label) END FROM drafts.newest(place, link.collection) n;
+    END LOOP;
+  END IF;
+  INSERT INTO drafts.schema_revisions (site, collection, revision, definition, actor, operation, request) VALUES (place, what, base + 1, about, who, attempt, request);
+  RETURN jsonb_build_object('status', 'saved', 'collection', what, 'revision', base + 1);
+END;
+$fn$;
+
 -- One change to a site's structure, for an owner. See change_structure, and call that.
 CREATE OR REPLACE FUNCTION drafts.decide_change(place text, who text, attempt text, asked jsonb)
 RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
@@ -291,6 +379,7 @@ DECLARE
   slot jsonb;
   issues jsonb := '{}';
   taken text;
+  request jsonb := asked;
 BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
     RAISE EXCEPTION 'change_structure requires READ COMMITTED';
@@ -306,6 +395,9 @@ BEGIN
     WHEN 'label' THEN asked - '{make,collection,base,field,label,plural,help}'::text[] = '{}' AND asked ?& '{collection,base,label}' AND CASE WHEN asked ? 'field' THEN jsonb_typeof(asked -> 'field') = 'string' AND NOT asked ? 'plural' ELSE asked ? 'plural' AND NOT asked ? 'help' END
       AND coalesce(jsonb_typeof(asked -> 'help'), 'string') = 'string'
     WHEN 'order' THEN asked - '{make,collection,base,fields}'::text[] = '{}' AND asked ?& '{collection,base,fields}' AND jsonb_typeof(asked -> 'fields') = 'array'
+    WHEN 'away' THEN CASE WHEN asked ? 'field' THEN asked - '{make,collection,base,field}'::text[] = '{}' AND asked ?& '{collection,base}' AND jsonb_typeof(asked -> 'field') = 'string'
+      ELSE asked - '{make,collection,base,links}'::text[] = '{}' AND asked ?& '{collection,base,links}' AND jsonb_typeof(asked -> 'links') = 'array' END
+    WHEN 'back' THEN asked - '{make,collection,base,field,label,plural}'::text[] = '{}' AND asked ?& '{collection,base}' AND CASE WHEN asked ? 'field' THEN jsonb_typeof(asked -> 'field') = 'string' AND NOT asked ? 'plural' ELSE (asked ? 'label') = (asked ? 'plural') END
     ELSE false END) THEN RETURN '{"status": "invalid"}'; END IF;
   PERFORM pg_advisory_xact_lock(drafts.structure_turn(place));
 
@@ -323,6 +415,23 @@ BEGIN
     IF asked -> 'base' <> to_jsonb(about.revision) THEN RETURN '{"status": "stale"}'; END IF;
     IF EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = what) THEN
       RETURN '{"status": "invalid", "issues": {"label": "The site’s project says what this holds, so it can only be changed there."}}'; END IF;
+    IF about.definition ? 'putAway' AND (make <> 'back' OR fid IS NOT NULL) THEN
+      RETURN '{"status": "invalid", "issues": {"collection": "This collection is put away. Bring it back first."}}'; END IF;
+  END IF;
+
+  IF make = 'away' THEN RETURN drafts.put_away(place, who, attempt, asked, about.owner, about.name_field, about.revision, about.definition); END IF;
+  IF make = 'back' THEN
+    -- It goes by what it was called, or by the name given now if something else took that.
+    IF fid IS NULL THEN
+      IF NOT about.definition ? 'putAway' THEN RETURN '{"status": "invalid", "issues": {"collection": "This collection isn’t put away."}}'; END IF;
+      asked := jsonb_build_object('label', about.definition -> 'label', 'plural', about.definition -> 'plural') || asked;
+    ELSE
+      SELECT f INTO slot FROM jsonb_array_elements(about.definition -> 'away') f WHERE f ->> 'id' = fid;
+      IF NOT FOUND THEN RETURN '{"status": "invalid", "issues": {"field": "This field isn’t put away."}}'; END IF;
+      IF EXISTS (SELECT FROM drafts.collection_fields c WHERE c.site = place AND c.id = fid AND drafts.is_away(place, c.target)) THEN
+        RETURN '{"status": "invalid", "issues": {"field": "It links to a collection that is put away. Bring that back first."}}'; END IF;
+      asked := jsonb_build_object('label', slot -> 'label') || asked;
+    END IF;
   END IF;
 
   -- What an owner added, but for the field that names an entry. That one stays first, and the project's fields stay before the rest, in the project's order.
@@ -348,14 +457,16 @@ BEGIN
     || CASE WHEN asked ? 'help' AND (length(asked ->> 'help') > 300 OR asked ->> 'help' ~ '[\u0001-\u001f\u007f-\u009f\u2028\u2029]') THEN '{"help": "Use one line of 300 characters or fewer."}'::jsonb ELSE '{}' END);
   IF issues <> '{}' THEN RETURN jsonb_build_object('status', 'invalid', 'issues', issues); END IF;
 
-  -- Two things with one name can't be told apart, whichever ID each has.
+  -- Two things with one name can't be told apart, whichever ID each has. What is put away doesn't hold on to its name.
   IF make = 'collection' OR asked ? 'plural' THEN
     SELECT k INTO taken FROM unnest('{label,plural}'::text[]) k WHERE EXISTS (SELECT FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n
-      WHERE c.site = place AND c.id IS DISTINCT FROM what AND lower(asked ->> k) IN (lower(n.definition ->> 'label'), lower(n.definition ->> 'plural'))) LIMIT 1;
+      WHERE c.site = place AND c.id IS DISTINCT FROM what AND NOT n.definition ? 'putAway' AND lower(asked ->> k) IN (lower(n.definition ->> 'label'), lower(n.definition ->> 'plural'))) LIMIT 1;
   ELSIF EXISTS (SELECT FROM jsonb_array_elements(about.definition -> 'fields') f WHERE f ->> 'id' IS DISTINCT FROM fid AND lower(f ->> 'label') = lower(asked ->> 'label')) THEN
     taken := 'label';
   END IF;
   IF taken IS NOT NULL THEN RETURN jsonb_build_object('status', 'invalid', 'issues', jsonb_build_object(taken, 'Something here has that name already.')); END IF;
+
+  IF make = 'back' THEN RETURN drafts.bring_back(place, who, attempt, request, asked, about.revision, about.definition); END IF;
 
   IF make = 'collection' THEN
     what := drafts.fresh_id(place, asked ->> 'label', 'collection');
@@ -368,7 +479,7 @@ BEGIN
   END IF;
 
   IF make = 'label' THEN
-    IF fid IS NOT NULL AND NOT EXISTS (SELECT FROM drafts.collection_fields f WHERE f.site = place AND f.collection = what AND f.id = fid) THEN
+    IF fid IS NOT NULL AND NOT EXISTS (SELECT FROM jsonb_array_elements(about.definition -> 'fields') f WHERE f ->> 'id' = fid) THEN
       RETURN '{"status": "invalid", "issues": {"field": "There is no such field here."}}'; END IF;
     IF fid IS NULL AND about.owner = 'project' OR EXISTS (SELECT FROM drafts.collection_fields f WHERE f.site = place AND f.id = fid AND f.owner = 'project') THEN
       RETURN '{"status": "invalid", "issues": {"label": "This came with the site’s project, so it can only be renamed there."}}'; END IF;
@@ -383,7 +494,7 @@ BEGIN
   IF asked ->> 'type' NOT IN ('text', 'long-text', 'date', 'choice') OR jsonb_typeof(asked -> 'type') <> 'string' THEN
     RETURN '{"status": "invalid", "issues": {"type": "Choose what this holds."}}'; END IF;
   IF (asked ->> 'type' = 'choice') <> EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = asked ->> 'target'
-       AND NOT EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = c.id)) OR asked ->> 'type' <> 'choice' AND asked ? 'target' THEN
+       AND NOT EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = c.id) AND NOT drafts.is_away(place, c.id)) OR asked ->> 'type' <> 'choice' AND asked ? 'target' THEN
     RETURN '{"status": "invalid", "issues": {"target": "Choose what this links to."}}'; END IF;
   IF asked ? 'ready' THEN
     SELECT f INTO slot FROM jsonb_array_elements(drafts.ready_fields(place)) f WHERE f ->> 'id' = asked ->> 'ready' AND f ->> 'type' = asked ->> 'type';
@@ -402,13 +513,16 @@ BEGIN
 END;
 $fn$;
 
--- Makes a collection, adds a field, changes a label or puts fields in order. Answers {status, and collection, revision and field, or issues}. The
+-- Makes a collection, adds a field, changes a label, puts fields in order, or puts something away and brings it back. Answers {status, and collection, revision and field, or issues}. The
 -- same request again gets the same answer and does nothing. Nothing else writes a site's structure.
 --   {make: 'collection', label, plural, nameLabel, seenBy: 'everyone' | 'owners', keptBy: 'creators' | 'owners'}
 --   {make: 'field', collection, base, label, help?, type, target?, ready?, shared}
 --   {make: 'label', collection, base, label, and plural, or field and help?}: without help it stays, and an empty one takes it away
 --   {make: 'order', collection, base, fields}: every field an owner added there, but for the one that names an entry.
 --     The order there is already is answered and not kept, so that request sent again later is asked anew
+--   {make: 'away', collection, base, field}: one that an owner added, but not the one that names an entry
+--   {make: 'away', collection, base, links}: a whole collection that an owner made, naming every field elsewhere that links to it. They go with it
+--   {make: 'back', collection, base, and field or nothing, and label (and plural) if it needs another name}
 CREATE OR REPLACE FUNCTION drafts.change_structure(place text, who text, attempt text, asked jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
@@ -422,7 +536,8 @@ END;
 $fn$;
 
 -- The collections and fields someone has a use for: everything for an owner, and otherwise what they can read in an
--- entry now or would get in one that is made. Nothing marks what was left out. `mark` changes when the answer does. Only an
+-- entry now or would get in one that is made. What was put away is only told to an owner, apart from the rest: `away` has the collections, and in
+-- each collection its fields. Nothing marks what was left out. `mark` changes when the answer does. Only an
 -- owner gets revision numbers, because a number that jumps tells of a hidden field.
 CREATE OR REPLACE FUNCTION drafts.read_schema(place text, who text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
@@ -431,27 +546,31 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
       EXISTS (SELECT FROM drafts.members m WHERE m.site = place AND m.actor = who AND cardinality(m.jobs) > 0) AS works
   ), kinds AS (
     SELECT c.*, n.revision, n.definition, CASE WHEN c.owner = 'project' THEN me.creates ELSE me.owns OR me.creates AND c.kept_by = 'creators' END AND coalesce(p.part = 'pages', true) AS adds, p.part
-    FROM me, drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n LEFT JOIN drafts.site_parts p ON p.site = c.site AND p.collection = c.id WHERE c.site = place
+    FROM me, drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n LEFT JOIN drafts.site_parts p ON p.site = c.site AND p.collection = c.id WHERE c.site = place AND (me.owns OR NOT n.definition ? 'putAway')
   ), fields AS (
     SELECT f.* FROM me, drafts.collection_fields f JOIN kinds k ON k.id = f.collection WHERE f.site = place
-      AND NOT EXISTS (SELECT FROM jsonb_array_elements(k.definition -> 'retired') r WHERE r ->> 'id' = f.id) AND (me.owns
+      AND EXISTS (SELECT FROM jsonb_array_elements(k.definition -> 'fields') d WHERE d ->> 'id' = f.id) AND (me.owns
       OR me.works AND f.shared AND k.seen_by IS DISTINCT FROM 'owners' -- also before there is an entry
       OR k.adds AND f.shared AND k.owner = 'site'
       OR k.adds AND k.owner = 'project' AND f.id IN (SELECT unnest(c.granted) FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who)
       OR f.id IN (SELECT g.field FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read' AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))
   ), seen AS (
-    SELECT k.owner, k.id, jsonb_strip_nulls(jsonb_build_object('id', k.id, 'label', k.definition -> 'label', 'plural', k.definition -> 'plural', 'main', CASE WHEN k.owner = 'project' THEN true END, 'mayAdd', k.adds,
+    SELECT k.owner, k.id, k.definition ? 'putAway' AS gone, jsonb_strip_nulls(jsonb_build_object('id', k.id, 'label', k.definition -> 'label', 'plural', k.definition -> 'plural', 'main', CASE WHEN k.owner = 'project' THEN true END, 'mayAdd', k.adds,
       'part', k.part, 'menus', k.definition -> 'menus', 'templates', (SELECT jsonb_agg(t.value || jsonb_build_object('fields', (SELECT coalesce(jsonb_agg(u.value ORDER BY u.nth), '[]') FROM jsonb_array_elements(t.value -> 'fields') WITH ORDINALITY u(value, nth) WHERE u.value #>> '{}' IN (SELECT f.id FROM fields f))) ORDER BY t.nth)
         FROM jsonb_array_elements(k.definition -> 'templates') WITH ORDINALITY t(value, nth)),
       'nameField', (SELECT f.id FROM fields f WHERE f.id = k.name_field),
       'owner', CASE WHEN me.owns THEN k.owner END, 'revision', CASE WHEN me.owns THEN k.revision END, 'seenBy', CASE WHEN me.owns THEN k.seen_by END, 'keptBy', CASE WHEN me.owns THEN k.kept_by END,
       'ready', CASE WHEN me.owns THEN (SELECT jsonb_agg(r.value ORDER BY r.nth) FROM jsonb_array_elements(k.definition -> 'ready') WITH ORDINALITY r(value, nth)
         WHERE NOT EXISTS (SELECT FROM drafts.collection_fields f WHERE f.site = place AND f.id = r.value ->> 'id')) END,
+      'at', k.definition #> '{putAway,at}', 'entries', CASE WHEN k.definition ? 'putAway' THEN (SELECT count(*) FROM drafts.entry_collections e WHERE e.site = place AND e.collection = k.id) END,
+      'away', CASE WHEN me.owns THEN (SELECT jsonb_agg((a.value - '{by,before}'::text[]) || jsonb_strip_nulls(jsonb_build_object('target', f.target, 'owner', f.owner, 'shared', f.shared)) ORDER BY a.nth)
+        FROM jsonb_array_elements(k.definition -> 'away') WITH ORDINALITY a(value, nth) JOIN drafts.collection_fields f ON f.site = place AND f.id = a.value ->> 'id') END,
       'fields', (SELECT jsonb_agg(CASE WHEN EXISTS (SELECT FROM fields o WHERE o.id = d.value ->> 'notBefore') THEN d.value ELSE d.value - 'notBefore' END || jsonb_strip_nulls(jsonb_build_object('target', CASE WHEN EXISTS (SELECT FROM fields t WHERE t.collection = f.target) THEN f.target END,
           'owner', CASE WHEN me.owns THEN f.owner END, 'shared', CASE WHEN me.owns THEN f.shared END)) ORDER BY d.nth)
         FROM jsonb_array_elements(k.definition -> 'fields') WITH ORDINALITY d(value, nth) JOIN fields f ON f.id = d.value ->> 'id'))) AS one
     FROM me, kinds k WHERE EXISTS (SELECT FROM fields f WHERE f.collection = k.id)
-  ), said AS (SELECT jsonb_build_object('mayChange', me.owns, 'collections', coalesce((SELECT jsonb_agg(s.one ORDER BY s.owner, lower(s.one ->> 'label'), s.id) FROM seen s), '[]')) AS all_ FROM me)
+  ), said AS (SELECT jsonb_build_object('mayChange', me.owns, 'collections', coalesce((SELECT jsonb_agg(s.one ORDER BY s.owner, lower(s.one ->> 'label'), s.id) FROM seen s WHERE NOT s.gone), '[]'))
+    || jsonb_strip_nulls(jsonb_build_object('away', (SELECT jsonb_agg(s.one ORDER BY lower(s.one ->> 'label'), s.id) FROM seen s WHERE s.gone))) AS all_ FROM me)
   SELECT all_ || jsonb_build_object('mark', md5(all_::text)) FROM said;
 $fn$;
 
@@ -472,7 +591,7 @@ $fn$;
 CREATE OR REPLACE FUNCTION drafts.agent_site(place text, who text)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT jsonb_build_object('agent', d.client, 'until', to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'whole', r.whole, 'mayChange', r.saves, 'collections', coalesce((
-      SELECT jsonb_agg((c.one - '{owner,revision,seenBy,keptBy,ready,menus,mayAdd,fields}'::text[]) || jsonb_build_object('mayAdd', k.every AND r.adds AND (c.one -> 'mayAdd')::boolean, 'entries', CASE WHEN k.every THEN 'all' ELSE 'some' END,
+      SELECT jsonb_agg((c.one - '{owner,revision,seenBy,keptBy,ready,menus,mayAdd,fields,away}'::text[]) || jsonb_build_object('mayAdd', k.every AND r.adds AND (c.one -> 'mayAdd')::boolean, 'entries', CASE WHEN k.every THEN 'all' ELSE 'some' END,
           'fields', (SELECT coalesce(jsonb_agg(CASE WHEN f.value ? 'target' AND NOT drafts.reaches_link(place, f.value ->> 'target', who) THEN f.value - '{owner,shared,target}'::text[] ELSE f.value - '{owner,shared}'::text[] END ORDER BY f.nth), '[]')
             FROM jsonb_array_elements(c.one -> 'fields') WITH ORDINALITY f(value, nth) JOIN drafts.collection_fields x ON x.site = place AND x.id = f.value ->> 'id' WHERE x.shared OR r.private)) ORDER BY c.nth)
       FROM jsonb_array_elements(drafts.read_schema(place, d.sponsor) -> 'collections') WITH ORDINALITY c(one, nth)
@@ -540,9 +659,10 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
       FROM (SELECT draft, revision, field, site, target FROM drafts.entry_links WHERE target = label UNION ALL SELECT draft, revision, field, site, target FROM drafts.menu_links WHERE target = label) l JOIN drafts.site_drafts m ON m.draft = l.draft AND m.site = place
         JOIN drafts.entry_collections x ON x.site = m.site AND x.name = m.name JOIN drafts.collections c ON c.site = x.site AND c.id = x.collection
         CROSS JOIN LATERAL (SELECT drafts.granted_fields(place, m.name, who, 'read') AS fields OFFSET 0) may
-      WHERE l.site = place AND l.target = label AND l.revision = (SELECT max(e.revision) FROM drafts.edits e WHERE e.draft = l.draft) AND l.field = ANY (may.fields)) u)
+      -- What was put away isn't in any form, so there is nothing to look at.
+      WHERE l.site = place AND l.target = label AND l.field <> ALL (drafts.away_fields(place, x.collection)) AND l.revision = (SELECT max(e.revision) FROM drafts.edits e WHERE e.draft = l.draft) AND l.field = ANY (may.fields)) u)
   FROM drafts.entry_collections e WHERE e.site = place AND e.name = label AND drafts.may_link(place, e.collection, label, who);
 $fn$;
 
-REVOKE ALL ON FUNCTION drafts.fresh_id, drafts.record_project, drafts.update_project, drafts.hold_entries, drafts.open_field, drafts.may_add, drafts.make_entry, drafts.create_entry, drafts.let_create, drafts.end_access, drafts.decide_change, drafts.change_structure, drafts.read_schema, drafts.agent_made FROM PUBLIC;
+REVOKE ALL ON FUNCTION drafts.fresh_id, drafts.record_project, drafts.update_project, drafts.hold_entries, drafts.open_field, drafts.may_add, drafts.make_entry, drafts.create_entry, drafts.let_create, drafts.end_access, drafts.put_away, drafts.bring_back, drafts.decide_change, drafts.change_structure, drafts.read_schema, drafts.agent_made FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION drafts.change_structure, drafts.read_schema, drafts.agent_made TO wiblet_drafts;

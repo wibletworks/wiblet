@@ -163,5 +163,7 @@ export interface Served {
   /** Whether the served pages were read back and matched the approved copy. */
   check: 'matched' | 'failed' | 'unknown';
   body: Body;
+  /** Fields that an owner put away, and that it still serves something in. They aren’t in `body`. */
+  away?: string[];
 }
 export interface PublishedGateway { served(recordId: string): Promise<Served[]> }

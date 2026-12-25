@@ -71,6 +71,24 @@ test('two new names need a choice, and an artist only Test links to comes along'
   assert.deepEqual([await by('/exhibitions/granite'), await by('/exhibitions/rain')], ['Iris Calloway-Reve', 'Tomas Reve']);
 });
 
+test('what an owner put away goes along as Test has it, and each stage says that it still has it', async () => {
+  for (const artist of [tomas, iris]) await w.edit('ana', 'rain', { artist });
+  await publish(await freeze('test', [w.change('rain', 'artist', iris)]));
+  const artists = await w.one('SELECT target FROM collection_fields WHERE site = $1 AND id = $2', w.SITE, 'artist') as string, base = async () => Number(await w.one('SELECT revision FROM newest($1, $2)', w.SITE, artists));
+  await w.structure({ make: 'away', collection: artists, base: await base(), links: ['artist'] });
+  assert.deepEqual((await between()).goes.map(l => [l.recordId, l.fieldId, l.source]), [['rain', 'artist', iris]]);
+  await publish(await copy(await bring({ choices: [{ recordId: iris, fieldId: 'name', take: 'target' }] })));
+  assert.equal(await by('/exhibitions/rain'), 'Iris Calloway-Reve');
+  assert.deepEqual((await as('jo').still({ collection: artists }))!.map(s => [s.destination.id, s.count]), [['test', 2], ['production', 2]]);
+  for (const destinationId of ['test', 'production']) assert.deepEqual((await as('jo').compare({ destinationId }))!.differences.filter(d => d.away).map(d => [d.recordId, d.draft]), [['granite', null], ['rain', null]], destinationId);
+  // Taken off on one, the other still has it.
+  await publish(await freeze('test', [w.change('rain', 'artist', null)])); assert.deepEqual((await as('jo').still({ collection: artists }))!.map(s => s.count), [1, 2]);
+  // Taking it off goes from stage to stage too, and nothing needs a choice once it is back.
+  await publish(await copy(await bring({ choices: [{ recordId: iris, fieldId: 'name', take: 'target' }] }))); assert.deepEqual((await as('jo').still({ collection: artists }))!.map(s => s.count), [1, 1]);
+  await w.structure({ make: 'back', collection: artists, base: await base() });
+  for (const destinationId of ['test', 'production'] as const) { assert.deepEqual((await as('jo').compare({ destinationId }))!.differences.filter(d => d.fieldId === 'artist').map(d => [d.recordId, d.draft, d.corrected]), [['rain', iris, undefined]], destinationId); await publish(await freeze(destinationId, [w.change('rain', 'artist', iris)])); }
+});
+
 test('someone who can’t see an artist gets nothing of either side', async () => {
   await w.admin.query("DELETE FROM draft_grants WHERE actor = 'jo' AND name = $1 AND action = 'read'", [iris]);
   await w.admin.query("DELETE FROM site_owners WHERE actor = 'jo'");

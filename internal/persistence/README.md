@@ -104,7 +104,7 @@ A draft on a site with no collection stays exactly as it was. Storage tests use 
 
 ### Changing the structure
 
-`change_structure` makes a collection, adds a field, changes a label or puts fields in order, for an owner of the site. After the import, only it and [a newer version of the project](#a-newer-version-of-the-project) write these tables.
+`change_structure` makes a collection, adds a field, changes a label, puts fields in order, or [puts something away](#putting-something-away) and brings it back, for an owner of the site. After the import, only it and [a newer version of the project](#a-newer-version-of-the-project) write these tables.
 
 ```sql
 SELECT change_structure('north', 'ana', 'op-1', '{"make": "collection", "label": "Artist", "plural": "Artists",
@@ -129,12 +129,35 @@ SELECT change_structure('north', 'ana', 'op-6', '{"make": "order", "collection":
 | `denied` | They don't own the site, or this is an agent |
 
 - **An ID is made from the first label and never changes.** If a collection, a field or a kind of link on the site has it, a few random letters follow. That goes for the project's own collection too. Labels can change as often as someone likes, and no entry or link is touched. What came with the project can only be renamed there.
-- **A field's type and target can't change,** and nothing can be removed. A field an owner adds can be `text`, `long-text`, `date` or `choice`. A choice links to a collection. Adding image fields isn't built.
+- **A field's type and target can't change,** and nothing can be removed for good. A field an owner adds can be `text`, `long-text`, `date` or `choice`. A choice links to a collection. Adding image fields isn't built.
 - **`help`** goes with a field's label. Left out, it stays as it is. An empty one takes it away.
 - **`order` names every field that was added here,** once. The project's fields stay before them, in the project's order, and so does the field that names an entry. That is where [a newer version of the project](#a-newer-version-of-the-project) puts them too, so an update never undoes someone's order. Anything else in the list is `invalid`. The order there is already makes no new revision.
 - **`ready`** gives a field exactly the ID that the site's page design is waiting for. The design's list is part of what the project brought.
 - **A new field starts closed.** Owners get it in every entry whose name they have. With `shared`, so does everyone else who has that name: the same right, with the same end. Agents never do.
 - **A refusal is on record** in `refused_saves`, without what was asked.
+
+#### Putting something away
+
+An owner can take a field, or a whole collection, out of everyone's sight and bring it back. **Nothing in any entry changes:** no value, edit, grant or link, and no release.
+
+```sql
+SELECT change_structure('north', 'ana', 'op-7', '{"make": "away", "collection": "exhibition", "base": 5, "field": "lender"}');
+SELECT change_structure('north', 'ana', 'op-8', '{"make": "back", "collection": "exhibition", "base": 6, "field": "lender"}');
+-- A whole collection, naming every field elsewhere that links to it. They go away with it, and come back with it.
+SELECT change_structure('north', 'ana', 'op-9', '{"make": "away", "collection": "artist", "base": 2, "links": ["artist-k3f9a"]}');
+SELECT change_structure('north', 'ana', 'op-10', '{"make": "back", "collection": "artist", "base": 3, "label": "Maker", "plural": "Makers"}');
+```
+
+- **It is kept in the definition.** A field goes from `fields` to `away`, whole, with who did it, when, and which fields came `before` it. A collection gets `putAway`. Every earlier definition stays, so there is a history of it.
+- **`links` has to name them all,** or the answer is `stale`. So nobody takes a field out of another form without having been told.
+- **What came with the project stays,** and so does a collection that one of the project's fields links to. The page design counts on them. So does the field that names an entry.
+- **Its name is free meanwhile.** If something else has it by then, `back` needs a `label`, and for a collection a `plural` too. A field that would come back with its collection, but whose name is taken, stays away on its own. An ID is never given out again.
+- **Until it is back, nothing else about it can change.** A field that links to a collection that is away comes back only after that one.
+- **A person's open form can still save such a field,** for the same reason as [a retired one](#a-newer-version-of-the-project). An agent can neither read nor write one. Nobody can make an entry in a collection that is away.
+- **`read_schema` gives it to owners only,** as `away`: the collections there, with `at` and how many `entries` they have, and in each collection its fields. `entry_uses` leaves out what is away.
+- **A newer version of the project** leaves it as it is.
+
+`apps/server/test/put-away.test.ts` checks this, with changes that wait for each other. What [publishing](../publishing/README.md#what-an-owner-put-away) does with it has a test of its own.
 
 **Who gets a new entry** follows the collection's two choices, when it is made. Owners get everything. With `keptBy` `creators`, everyone who can create drafts can read and save its shared fields. With `seenBy` `everyone`, so can everyone who can read the name of an entry in the project's collection, to read. Each end is copied too. Someone who joins later gets nothing by themselves. `create_entry` does this. An entry of the project's own collection still goes [only to whoever made it](#letting-someone-create-drafts). Once an owner has given someone [a job](#giving-people-a-job), the team gets every new entry as well.
 
