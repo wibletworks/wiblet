@@ -9,6 +9,7 @@ export * from './site.ts';
 export * from './pages.ts';
 export { same } from './json.ts';
 export { PreviewFrame } from './ui/PreviewFrame.tsx';
+export { useFields } from './ui/use-fields.tsx';
 export { RecordEditor } from './ui/RecordEditor.tsx';
 export type { Chosen } from './selection.ts';
 export { PictureLibrary } from './ui/ImageValue.tsx';
