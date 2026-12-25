@@ -16,8 +16,8 @@ For people who look after a site’s words and pictures. You need no technical k
 
 For developers. You own the pages. Editors fill in the fields you allow.
 
-1. [Build a site](../starter/blank/docs/README.md): six short guides, from the first page to the import. They come with an empty project.
-2. [Where that project is, and how it gets into Wiblet](site-project.md). Not published yet.
+1. [Build a site](../starter/blank/docs/README.md): six short guides, from the first page to the import. They come with an empty project, which isn’t published yet.
+2. [Where that project is, and how it gets into Wiblet](site-project.md).
 3. [Start from the fuller example](react-pages.md) inside this repository.
 4. [Run the local example](../apps/server/README.md#run-it) if you want to change Wiblet itself. The same guide lists the HTTP requests.
 5. [Write a site without React](../projects/gallery/README.md), from the example gallery.

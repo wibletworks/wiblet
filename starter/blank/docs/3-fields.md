@@ -29,7 +29,7 @@ There is no second place to list a field in. Wiblet draws your pages once and fi
 
 - **Ask for a field at the top of a component, like a hook.** Then use it below, in any condition or loop. In a component that is only drawn sometimes, Wiblet wouldn’t find it, and the check says so. Ask for it above, and hand it down.
 - **Any field can be empty.** Draw the page so that it still makes sense.
-- **An ID means one thing on the whole site.** It begins with a small letter, and has letters, digits, `-` and `_`. Two pages can both have `lead`, each with its own words in it, but it is one kind of field with one label. A page and the site details can’t share one, nor can a page and [an entry](4-collections.md).
+- **An ID means one thing on the whole site.** [Which can be the same](#ids).
 - **An ID is for good** once the site is in use, because people’s words are kept under it. Change the label as you like.
 - **What a field starts with is for a new site.** Once the site is in Wiblet the words belong to its editors, and yours never write over them.
 - **Text is plain.** There are no links or bold words in a field. Write those in the code, with a field before, in and after them.
@@ -39,10 +39,12 @@ There is no second place to list a field in. Wiblet draws your pages once and fi
 | Write | What you get |
 | --- | --- |
 | `{hours}` | Prints it. People can press it on the page to change it |
-| `hours.filled` | Whether to draw what is round it. For visitors: whether there is something in it. For an editor always true, so that they see where it goes |
+| `hours.filled` | Whether to draw what is round it. For visitors: whether there is something in it. For an editor always true, so that they see where it goes. **So `value` can be `null` all the same** |
 | `hours.value` | What is in it, or `null`. To decide something with, not to print |
 | `{hours.as(words => …)}` | Prints it your own way, and people can still press it. It isn’t asked when the field is empty |
 | `` `${hours}` `` | Only its words. For an attribute, `<title>` or a style |
+
+For an address, that is `` {phone.value && <a href={`tel:${phone.value.replaceAll(' ', '')}`}>{phone}</a>} ``.
 
 **`hours` itself is an object.** So `hours && …` is always true, and `hours === 'x'` never is. Write `hours.filled && …` and `hours.value === 'x'`.
 
@@ -78,7 +80,27 @@ For `choice`, the list is in `wiblet.json`:
 
 In a picture’s `crop`, `x` and `y` say which point to keep in sight, in per cent, and `zoom` is from 100 to 400. `asset` is the ID of one of [the project’s pictures](2-pages.md#pictures).
 
-**The label comes from the ID** when you give none: `openingHours` is “Opening hours”.
+**The label comes from the ID** when you give none: `openingHours` is “Opening hours”. People find the fields of a page in the order in which it prints them.
+
+## What works where
+
+| | On a page | `details`, `design` | [An entry](4-collections.md#an-entry) | “Page not found” |
+| --- | --- | --- | --- | --- |
+| `text`, `longText`, `date`, `picture`, `document`, `video` | Yes | Yes | Yes | Only as `details` |
+| `choice` | From a list in `wiblet.json` | The same | An entry of another collection | Only as `details` |
+| `option`, `colour` | Yes | Yes | No | Only as `details` |
+| `label` | Yes | Yes | Yes | |
+| `help`, and what it starts with | Yes | Yes | No. It has `sample` | |
+
+## IDs
+
+| | Written with | Can be the same as |
+| --- | --- | --- |
+| A field of a page | A small letter first, then letters, digits, `-` and `_` | The same field on another page. Each page has its own words in it, and it is one kind with one label |
+| In `details` or `design`, and a menu | The same | Nothing else |
+| A page, a collection, a field of an entry | Small letters, digits and `-` | Nothing else. **Two collections can’t both have `about`:** call one `bio` |
+
+The check says so when two meet.
 
 ## What the whole site has once
 

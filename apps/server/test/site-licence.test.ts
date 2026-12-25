@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sound } from '../src/project.ts';
 import { templateDesign } from '../src/releases/design.ts';
+import { film, withFilm } from '../src/releases/drawing.ts';
+import { filmFrame } from '../../../internal/publishing/film-frame.ts';
 
 // Whoever makes a site owes nobody their code. So all of Wiblet’s that ends up in one is under the MIT licence, each file says so at its top, and
 // docs/architecture/33-licensing.md names them. Everything else here is under the AGPL, and may not get into a site.
@@ -30,8 +32,15 @@ export const { parts, pages, render } = site({ layout: ({ children }) => <html l
   // What a stage keeps of the site and draws its pages with. The bundler says above each part of it where that comes from.
   const plain = await templateDesign(p.id, { ...p.schema, parts: undefined, ready: [] } as unknown as typeof p.schema, p.code, folder), whole = await templateDesign(p.id, { ...p.schema, ready: [{ id: 'later', label: 'Later', type: 'text' }] } as typeof p.schema, p.code, folder);
   const beside = [plain, whole].flatMap(({ code }) => [...code.matchAll(/^\/\/ (\S+)$/gm)].map(m => m[1]!)).filter(name => !/^(?:site:template\.js|imported\.ts)$/.test(name));
+  // What joins them says only which site it is.
+  for (const { code } of [plain, whole]) assert.match(code.split('// imported.ts\n')[1]!.split('\nexport {')[0]!, /^var imported_default = (?:readyFor\()?(?:entryDesign\(\(\w+\) => )?(?:designOf|siteDesign)\([^;]*\);$/);
   assert.deepEqual([...new Set([...ours, ...beside, ...NOT_BUNDLED])].sort(), freed);
   assert.deepEqual(all.filter(name => !name.startsWith('wiblet:') && !/^template\//.test(name)), [], 'and nothing without a name of its own');
+});
+
+test('round a film a page has what that file gives, and nothing else', () => {
+  const it = { from: 'vimeo', id: '1', title: 'Up the stairs' } as const;
+  assert.equal(film(it), filmFrame(it)); assert.equal(withFilm((() => '') as unknown as Parameters<typeof withFilm>[0]).film!(it), filmFrame(it));
 });
 
 test('what is under it takes in nothing else, and the documents name each file', () => {

@@ -9,11 +9,12 @@ The folder’s name becomes the site’s name and ID, so choose it with care: `l
 ```sh
 git clone https://github.com/wibletworks/wiblet-site lighthouse
 cd lighthouse
-rm -rf .git && git init    # a history of your own
+rm -rf .git && git init -b main    # a history of your own
 npm install
+npx wiblet name "Lighthouse & Sons"
 ```
 
-To say the name yourself, run `npx wiblet name "Lighthouse & Sons"` now. Otherwise the next command takes it from the folder. Either way it is in `wiblet.json`, with the ID. You can change both there until the site is in a Wiblet. After that **the ID is for good.**
+Without the last line, the first preview or check takes the name from the folder. Either way it is in `wiblet.json`, with the ID. Put your own heading in `README.md`. You can change both there until the site is in a Wiblet. After that **the ID is for good.**
 
 ## See it
 
@@ -23,7 +24,7 @@ npm run dev
 
 It keeps running and prints an address. **Open that address as it is,** and not with `localhost`. The page follows each time you save a file.
 
-The bar at the foot of the page shows the same page in three ways: as visitors get it, as an editor has it, with a mark round each field, and before anything is written. It stays that way until you choose another.
+The bar at the foot of the page shows the same page in three ways: as visitors get it, as an editor has it, with a mark round each field, and before anything is written. It stays that way until you choose another. For a program that reads a page, put `?as=visitors`, `?as=editor` or `?as=empty` after its address.
 
 ## Change something
 

@@ -4,14 +4,14 @@
 
 Wiblet is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3 only, as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but **without any warranty**; without even the implied warranty of merchantability or fitness for a particular purpose. See the [licence](LICENSE) for the details. Its identifier is `AGPL-3.0-only`.
 
-This covers everything in this repository, the guides and the example sites included, except what a site’s developer gets, the brand and other people’s work, named below. The admin’s icons and the examples’ pictures and letters are part of it.
+This covers everything in this repository, the guides and the example sites included, except what a site is made of, the brand and other people’s work, named below. The admin’s icons and the examples’ pictures and letters are part of it.
 
-**What a site’s developer gets.** This is under the MIT licence instead, with the same copyright, so that whoever makes a site owes nobody their code:
+**What a site is made of.** This is under the MIT licence instead, with the same copyright, so that whoever makes a site owes nobody their code:
 
 - [`starter/blank`](starter/blank), the empty project that people copy to make a site of their own, with its guides: [its licence](starter/blank/LICENSE).
-- The files of Wiblet’s that are built into every site. They begin with `SPDX-License-Identifier: MIT`, and [the whole list](docs/architecture/33-licensing.md#what-wiblet-builds-into-a-site) is in the licensing chapter: [their licence](apps/server/src/react/LICENSE).
+- The files of Wiblet’s that are built into sites, and the types that go with them. They begin with `SPDX-License-Identifier: MIT`, and [the whole list](docs/architecture/33-licensing.md#what-wiblet-builds-into-a-site) is in the licensing chapter: [their licence](apps/server/src/react/LICENSE).
 
-Nothing else is, and the rest stays `AGPL-3.0-only`.
+Nothing else is, and the rest stays `AGPL-3.0-only`, the `wiblet` package for developers included.
 
 **The brand.** The Wiblet name, the logos, the crew and the other brand artwork belong to The Wiblet Works. The software licence gives no right to use them, and no public licence is given for any of them. Ask before you reuse or redistribute them. The licence’s own terms still let you say truthfully where the code came from.
 
