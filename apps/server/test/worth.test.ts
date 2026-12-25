@@ -217,3 +217,15 @@ test('the check lists them after what is sound, and ends well', () => {
     assert.match(run(), /is sound\.[\s\S]*\nWorth a look\. .*\n.*site\.ts:\d+:\d+: The template asks for titel, which is no field of a seed, so it gets nothing\.\n.*\n {2}To fix it: write title, or add titel to wiblet\.json\.\n[\s\S]*Not checked: types/);
   } finally { rmSync(at, { recursive: true, force: true }); }
 });
+
+test('what the published site would refuse is told, as it looks right in the preview’s code', async t => {
+  const odd = (html: string, more = '') => said(t, { 'site.ts': [["main = part('h1', 'lead'", `main = ${JSON.stringify(html)} + part('h1', 'lead'`], ['<style>a{', `${more}<style>a{`]] });
+  for (const [html, says] of [
+    ['<img src="https://pictures.example/a.jpg" alt="">', '/ has a picture from another site, https://pictures.example/a.jpg, and visitors wouldn’t see it.'],
+    ['<p style="background:url(//pictures.example/b.png)">x</p>', '/ has a picture from another site, //pictures.example/b.png, and visitors wouldn’t see it.'],
+    ['<form action="/send"><input name="a"></form>', '/ has a form, and sending it does nothing.'], ['<button onclick="go()">x</button>', '/ has onclick, and nothing would happen.'],
+    ['<video src="/a.mp4"></video>', '/ has <video>, and nothing would play.'], ['<link rel="stylesheet" href="https://styles.example/a.css">', '/ asks for a style sheet, https://styles.example/a.css, and a browser wouldn’t load it.'],
+  ] as const) { const all = await odd(html); assert.deepEqual(all.map(x => [x.where, x.says]), [[`site.ts:${line("main = part('h1', 'lead'")}`, says]]); assert.ok(all[0]!.fix); }
+  assert.match((await odd('', '<style>@import "a.css";@font-face{font-family:x;src:url(https://fonts.example/x.woff2)}</style>')).map(x => x.says).join(), /a font from another site, https:\/\/fonts\.example\/x\.woff2.*asks for a style sheet, @import/s);
+  assert.deepEqual(await odd('<p>Write &lt;form&gt; or onclick= as words, and <a href="https://example.test/a.jpg">a link</a>.</p><!-- <form> -->'), []);
+});
