@@ -16,15 +16,18 @@ export function embedded(html: string): Set<'picture' | 'font'> {
 
 /** What a page asks a browser for that the published site’s policy refuses, though it looks right in the code. `name` is an address, or else how it is written. */
 export interface Refused { what: 'picture' | 'font' | 'style sheet' | 'film or sound' | 'form' | 'script'; name: string }
+const EVENT = /^on(?:abort|animation|auxclick|before|blur|cancel|canplay|change|click|close|contextmenu|copy|cut|dblclick|drag|drop|ended|error|focus|form|hashchange|input|invalid|key|load|message|mouse|page|paste|pause|play|pointer|popstate|progress|reset|resize|scroll|select|submit|toggle|touch|transition|unload|wheel)/;
 export function refused(html: string): Refused[] {
   const found = new Map<string, Refused>(), add = (what: Refused['what'], name: string) => found.set(`${what} ${name}`, { what, name }), away = /^(?:https?:)?\/\//i;
   asks(html, (written, font) => { if (away.test(plain(written))) add(font ? 'font' : 'picture', plain(written)); }, (tag, has) => {
     if (tag === 'form') add('form', '<form');
     else if (/^(?:video|audio)$/.test(tag)) add('film or sound', `<${tag}`);
     else if (tag === 'link' && /(?:^|\s)stylesheet(?:\s|$)/i.test(has.get('rel') ?? '')) add('style sheet', has.get('href') ?? '<link');
-    for (const name of has.keys()) if (/^on[a-z]+$/.test(name)) add('script', name);
+    else if (tag === '@import') add('style sheet', tag);
+    else if (tag === 'use') { const to = has.get('href') ?? has.get('xlink:href') ?? ''; if (away.test(to)) add('picture', to); }
+    if (/^\s*javascript:/i.test(has.get('href') ?? '')) add('script', 'javascript:');
+    for (const [name, value] of has) if (value && EVENT.test(name)) add('script', name);
   });
-  for (const [, css] of html.matchAll(/<style[^>]*>([^]*?)<\/style/gi)) if (/@import\s/i.test(css!.replace(/\/\*[^]*?\*\//g, ''))) add('style sheet', '@import');
   return [...found.values()];
 }
 
@@ -70,7 +73,7 @@ function fileOf(address: string, font: boolean): OwnFile | null {
   if (address.includes('\\') || /&(?!(?:lt|gt|amp|quot|apos);)[a-z]\w*;/i.test(address) || !bytes?.length || bytes.length > LARGEST_FILE || !is || font !== is.startsWith('font/')) return null;
   return { path: `/media/${createHash('sha256').update(bytes).digest('hex')}.${ENDINGS[is]}`, type: is, bytes };
 }
-/** Gives `see` each address where a page asks for a picture or a font, as a browser reads it, with where in the page each place of it is, and `each` every tag with its attributes. It reads what a browser would, and no words, comments or scripts. */
+/** Gives `see` each address where a page asks for a picture or a font, as a browser reads it, with where in the page each place of it is, and `each` every tag with its attributes, and `@import` where a style brings another sheet. It reads what a browser would, and no words, comments or scripts. */
 export function asks(html: string, see: (written: string, font: boolean, at: (place: number) => number) => void, each: (name: string, has: ReadonlyMap<string, string>) => void = () => {}): void {
   const css = (given: Reading) => {
     // What looks like a comment inside a string or an address is part of that. A quote or a bracket written as a number begins and ends nothing, and `fileOf` sees by the backslash that it isn’t read here.
@@ -80,6 +83,7 @@ export function asks(html: string, see: (written: string, font: boolean, at: (pl
     for (const found of plain.matchAll(CSS)) {
       const [all, double, single, bare, opens, quoted, alsoQuoted] = found, end = found.index + all.length;
       if (/^@font-face$/i.test(all)) font = true;
+      else if (/^@import/i.test(all)) each('@import', new Map());
       else if (all === '}') font = false;
       else if (all === ')') inside.pop();
       else if (opens !== undefined) inside.push(opens);
@@ -129,7 +133,7 @@ function reading(from: Reading, what: RegExp, as: (found: RegExpExecArray) => st
   const more = (place: number) => { let [low, high] = [0, after.length]; while (low < high) { const middle = (low + high) >> 1; if (after[middle]!.place <= place) low = middle + 1; else high = middle; } return low ? after[low - 1]!.more : 0; };
   return { text: text + from.text.slice(done), at: place => from.at(place + more(place)) };
 }
-const CSS = /\\[\s\S]|@font-face|@import\s*(?:url\(\s*)?(?:"[^"]*"|'[^']*'|[^)]*)|url\(\s*(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'|([^"')\s][^)]*))|(?<![\w-])([\w-]*)\(|\)|\}|"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/gi;
+const CSS = /\\[\s\S]|@font-face|@namespace[^;]*|@import\s*(?:url\(\s*)?(?:"[^"]*"|'[^']*'|[^)]*)|url\(\s*(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'|([^"')\s][^)]*))|(?<![\w-])([\w-]*)\(|\)|\}|"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/gi;
 /** Where a tag names a picture by itself. A style sheet, a sound or a video from such an address is shown nowhere. */
 const PICTURE = new Map([['src', /^(?:img|input)$/], ['poster', /^video$/], ['background', /./], ['href', /^(?:image|feimage|link)$/], ['xlink:href', /^(?:image|feimage)$/]]);
 const character = (n: number) => n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd';
