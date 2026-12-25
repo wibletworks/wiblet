@@ -158,12 +158,13 @@ const isCollection = (v: unknown): v is Collection => plain(v) && typeof v.id ==
   && (v.part === undefined || ['pages', 'menus', 'details', 'design'].includes(String(v.part))) && (v.part !== 'pages' || (Array.isArray(v.templates) && v.templates.every(isTemplate)));
 
 /** Everything on the site that this person may read, to draw any page from. `names` are for pictures and for lists that came with the project. */
-export interface SiteContent { /** Changes when anything here does. */ mark: string; entries: { [id: string]: { collection: string; revision: number; body: Body } }; names: { [fieldId: string]: { [id: string]: string } } }
+export interface SiteContent { /** Changes when anything here does. */ mark: string; entries: { [id: string]: { collection: string; revision: number; body: Body } }; names: { [fieldId: string]: { [id: string]: string } }; /** The entries this person may change something in. A server that doesn’t say has none. */ mayChange?: string[] }
 /** A picture’s name and its bytes, as a `data:image/` address. */
 export interface Picture { label: string; src: string }
 const siteContent = (v: unknown): v is SiteContent => plain(v) && typeof v.mark === 'string' && plain(v.entries) && plain(v.names)
   && Object.entries(v.entries).every(([id, e]) => /^[\w-]{1,100}$/.test(id) && plain(e) && typeof e.collection === 'string' && Number.isInteger(e.revision) && plain(e.body))
-  && Object.values(v.names).every(n => plain(n) && Object.values(n).every(l => typeof l === 'string'));
+  && Object.values(v.names).every(n => plain(n) && Object.values(n).every(l => typeof l === 'string'))
+  && (v.mayChange === undefined || (Array.isArray(v.mayChange) && v.mayChange.every(id => typeof id === 'string')));
 
 /** What an installation holds. */
 export interface Installation {
@@ -321,7 +322,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       if (status === 404) return null;
       if (mark !== undefined && plain(said) && said.mark === mark) return 'same';
       if (!siteContent(said)) throw new Error('Unexpected site answer');
-      return { mark: said.mark, entries: said.entries, names: said.names };
+      return { mark: said.mark, entries: said.entries, names: said.names, mayChange: said.mayChange ?? [] };
     },
     async picture(id) {
       live();

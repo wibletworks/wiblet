@@ -60,15 +60,25 @@ In the row above the page, change **Desktop** to **Phone**, the two small screen
 
 ## See it as a visitor
 
-Open an exhibition or a page. In the row above the page, choose the sign with four corners, **Full screen preview**. To begin at the front page, choose **Pages** and then **Full screen preview**. The site opens in a tab of its own and has all of it. Its links and the browser’s Back button work. For a few seconds a small bar lies over its foot.
+Open an exhibition or a page. In the row above the page, choose the sign with four corners, **Full screen preview**. To begin at the front page, choose **Pages** and then **Full screen preview**. The site opens in a tab of its own and has all of it. Its links and the browser’s Back button work. Only a small bubble lies over it, at the bottom right.
 
 It is your draft, and the page follows it. What you type in the first tab shows here at each letter. What a colleague changes shows about two seconds after it is saved. The page stays where you have scrolled to, so you can keep it on a second screen or beside the editor.
 
-- To go back, close the tab. The editor is still open in the first one. Or choose **Edit this page** in the bar, which opens the editor in this tab. If the bar has gone, press Escape to bring it back. On a phone, tap **Draft** in the corner.
+To change something there, choose **Edit** in the bubble. The page stays as it is, and now you can press on what you want to change:
+
+- A title or another text: type right on the page.
+- A date, a picture or a choice: a small panel opens beside it.
+- Something that is on more pages, such as the phone number or the title of an exhibition in a list: the panel says what it belongs to, because it changes wherever it is shown. After that you can type on the page there too.
+- A menu: a line offers to open the menu, which has a screen of its own.
+
+It saves by itself, and the bubble says when it has. While you edit, links don’t lead anywhere. **Done** ends it, and they work again. **All fields** opens the page in the editor, for its address, its template and what isn’t on the page. If there is no **Edit**, there is nothing on that page that you may change.
+
+- To go back, close the tab. The editor is still open in the first one.
+- For a clean look at the page, press Escape. The bubble goes, and Escape brings it back. On a phone it stays.
 - To hide the browser’s own bars too, use its full screen: F11 on Windows and Linux, Control-Command-F on a Mac. Some browsers on a Mac keep their address bar until you turn it off in their View menu.
 - You can send its address to a colleague. They have to sign in, and see what they may read.
 
-Nothing you do here changes the draft or the site. It shows everything in the draft, also what nobody has approved. To see exactly what would go out, look at [the copy that waits for approval](#approve-and-publish) instead.
+What you change here goes to the draft, never straight to the site. The preview shows everything in the draft, also what nobody has approved. To see exactly what would go out, look at [the copy that waits for approval](#approve-and-publish) instead.
 
 ## Frame the cover
 

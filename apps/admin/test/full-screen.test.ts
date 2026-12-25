@@ -3,13 +3,16 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import type { Body } from '../src/index.ts';
 import { draftAt, draftOf, draftRoute, leads } from '../connected/draft-address.ts';
-import { visited, type Template } from '../connected/site-preview.ts';
+import { anyPage, shownOn, visited, type Template } from '../connected/site-preview.ts';
+import { Pictures } from '../connected/site-content.ts';
+import type { OpenDraft } from '../connected/open-drafts.ts';
+import type { SessionState } from '../src/index.ts';
 import { quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
 // The screen brings its own styles, which only a browser takes.
 registerHooks({ load: (url, context, next) => url.endsWith('.css') ? { format: 'module', shortCircuit: true, source: '' } : next(url, context) });
-const { hides, placeOf } = await import('../connected/full-screen.tsx');
+const { hides, placeOf, stateOf } = await import('../connected/full-screen.tsx');
 
 test('each page of the draft has an address, which a reload and a colleague can use', () => {
   assert.deepEqual(['/', '/visit', '/exhibitions/a_b-1'].map(p => draftRoute(draftAt(p))), [{ path: '/', at: null }, { path: '/visit', at: null }, { path: '/exhibitions/a_b-1', at: null }]);
@@ -51,4 +54,23 @@ test('the page is begun anew when anything that could be read can’t be any mor
   // The name of what a field has counts too. One that nothing has any more isn’t a loss.
   const named = (artist: string, ids: { [id: string]: string }) => one({ artist, cover: { asset: 'dune' } }, { artist: ids, cover: { dune: 'A dune' } });
   assert.equal(hides(named('kit', { kit: 'Kit' }), named('kit', {})), true); assert.equal(hides(named('kit', { kit: 'Kit' }), named('sam', { sam: 'Sam' })), false); assert.equal(hides(named('kit', {}), { ...named('kit', {}), names: {} }), true);
+});
+
+test('while editing, a page has the areas of every entry that this person may change, and of no other', async () => {
+  const [show] = Object.keys(content.entries), areas = async (entry: string, mayChange: string[]) => {
+    const page = anyPage({ template, collections, content: { ...content, mayChange }, pictures: new Pictures(async () => null), lists: {}, entry: { id: entry, collection: content.entries[entry]?.collection ?? '' }, address: id => `#${id}`, served: () => Promise.reject(new Error('no')) });
+    const { occurrences } = await page.render({ recordId: 'any', path: '/', source: { kind: 'draft', body: content.entries[entry]?.body ?? {} } }); return occurrences;
+  };
+  const all = await areas('home', Object.keys(content.entries)); assert.equal(all.find(o => o.id === 'lead:home')!.other, undefined); assert.equal(all.find(o => o.id === `card-title:${show}`)!.other!.entry, show); assert.ok(all.some(o => o.other?.entry === 'site_details'));
+  assert.deepEqual([...new Set((await areas('home', [show!])).map(o => o.other?.entry))], [show], 'not even the page’s own, if that is locked');
+  assert.ok((await areas('', ['home'])).every(o => o.other?.entry === 'home'), 'nothing is open yet, so each says whose it is'); assert.deepEqual(await areas('home', []), []);
+});
+test('what a page shows says whether there is anything to change on it', () => {
+  const on = (path: string) => shownOn(site(), path, id => id === 'menu_items'); assert.deepEqual(on('/visit').sort(), ['site_details', 'visit']); assert.deepEqual(on('/nowhere'), ['site_details']);
+  assert.ok(on('/').includes(Object.keys(content.entries)[0]!)); assert.equal(on('/').includes('menu_main'), false, 'a menu has a screen of its own');
+  assert.deepEqual(shownOn(visited({ template: { ...template, render: () => { throw new Error('stopped'); } }, collections, content }), '/', () => false), []);
+});
+test('one word speaks for all the drafts that are open, and the worst comes first', () => {
+  const open = (...phases: Partial<SessionState>[]) => stateOf(phases.map(p => ({ session: { get: () => ({ conflicts: {}, typed: {}, unsure: {}, unsaved: [], ...p }) } }) as unknown as OpenDraft)), [WRONG, SAVING, , SAVED, DRAFT] = [0, 1, 2, 3, 4];
+  assert.equal(open(), DRAFT); assert.equal(open({ phase: 'loading' }), DRAFT); assert.equal(open({ phase: 'saved' }, { phase: 'loading' }), SAVED); assert.equal(open({ phase: 'saved' }, { phase: 'waiting' }), SAVING); assert.equal(open({ phase: 'saving' }, { phase: 'rejected' }, { phase: 'saved' }), WRONG);
 });

@@ -135,10 +135,12 @@ test('by keyboard: Enter begins at the end, Escape keeps what was typed, and Tab
 });
 
 test('on a phone a tap begins typing, and the fields don’t come up over it', async () => {
-  const { page, title, typed, side, until, places, close } = await open('plain', phone);
+  const { page, title, line, typed, side, until, places, frame, close } = await open('plain', phone);
   const before = await places(); await title.tap(); await typed.waitFor(); assert.deepEqual(await places(), before);
   await page.keyboard.press('End'); await page.keyboard.type(' out'); await until('Tides out'); assert.equal(await side('Title').isVisible(), false);
   await shot(page, 'typing-phone');
+  // The next tap ends that and chooses something else, though the page is drawn again as the typing ends.
+  for (const n of [1, 2, 3]) { await line.tap(); await frame.locator('.line[contenteditable]').waitFor(); await page.keyboard.type(String(n)); await title.tap(); await typed.waitFor(); await page.keyboard.press('End'); }
   await page.keyboard.press('Enter'); await page.getByRole('button', { name: /Show fields/ }).click(); assert.equal(await side('Title').inputValue(), 'Tides out');
   await close();
 });
@@ -187,6 +189,13 @@ test('the page is drawn again around the words, so a slow or changed page never 
   await is('Tixyzdes in a much longer title|'); assert.equal(await inner.evaluate(() => (document.querySelector('[contenteditable]') as any).same), true);
   await page.keyboard.type('!'); await page.keyboard.press('Enter'); await until('Tixyzdes in a much longer title!'); await settle(page);
   assert.equal(await title.innerText(), 'Tixyzdes in a much longer title!');
+  await close();
+});
+
+test('typing in an opened part of the page, or beside one, closes neither', async () => {
+  const { title, typed, page, frame, until, close } = await open('folded'), kept = frame.getByText('Kept open'); // The page itself says that the first is closed again, once the title is another.
+  await frame.getByText('Second').click(); await kept.waitFor(); await title.click(); await typed.waitFor(); await page.keyboard.press('End'); await page.keyboard.type(' out'); await until('Tides out'); await settle(page); assert.ok(await kept.isVisible()); assert.ok(await title.isVisible());
+  await page.keyboard.type(' now'); await until('Tides out now'); await page.keyboard.press('Escape'); await typed.waitFor({ state: 'detached' }); await settle(page); assert.ok(await kept.isVisible()); assert.ok(await title.isVisible());
   await close();
 });
 
@@ -316,11 +325,13 @@ test('losing the right to change it ends typing, and unsaved words stay at the s
 });
 
 test('nothing can be typed while browsing or on a page that a destination serves', async () => {
-  const { page, title, typed, close } = await open();
+  const { page, title, text, typed, close } = await open();
   await title.click(); await typed.waitFor(); await page.getByRole('button', { name: 'Browse' }).click(); await typed.waitFor({ state: 'detached' });
   await title.click(); await settle(page); assert.equal(await typed.count(), 0);
   await page.getByRole('button', { name: 'Edit', exact: true }).click(); await menu(page, 'Show what Test site serves'); await title.getByText('Served tides').waitFor();
   await title.click(); await settle(page); assert.equal(await typed.count(), 0);
+  // Back on the draft, everything can be typed again, a text with lines too.
+  await menu(page, 'Show the draft'); await title.getByText('Served tides').waitFor({ state: 'detached' }); await settle(page); await text.click(); await typed.waitFor();
   await close();
 });
 

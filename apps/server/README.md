@@ -110,11 +110,13 @@ A collection someone can't see is an empty list, like one that doesn't exist. Cr
 ```json
 { "mark": "3451b5f8…",
   "entries": { "about": { "collection": "site_pages", "revision": 4, "body": { "page_title": "About", "page_path": "/about", "…": null } } },
-  "names": { "cover": { "lamp": "Lamp" } } }
+  "names": { "cover": { "lamp": "Lamp" } },
+  "mayChange": ["about"] }
 ```
 
 - **`entries`** has the newest draft of every entry this person can open, of every collection. A field they can’t see is left out, as in a draft of its own, and so is one that the project no longer has.
 - **`names`** has what a value is called, by field, for the pictures and the project’s own lists that these bodies use, with a picture’s [corrected name](#pictures). An entry’s name is in its own body.
+- **`mayChange`** has the entries in which this person may save at least one field, so that a screen can offer it. It decides nothing: a draft says which of its fields are locked, and each save is checked.
 - **`mark`** changes when anything else in the answer would. Send it back as `?mark=`, and the answer is only `{ "mark" }` if nothing did. That takes about 15 ms with 1,000 entries, and the whole answer half a second on the computer this was measured on, on 24/12/2026.
 - **It is for a signed-in person.** An agent’s token gets `401` here, because it was lent one draft.
 
@@ -634,7 +636,7 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `browser/pages.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md) and changes the site itself. Its owner corrects the front page, makes a page, changes its template and puts it in the menu, changes the phone number and a colour once, publishes it all and reads every page as a visitor. Then they take the page away again, which a menu that still leads there stops, and bring the release with it back. A second person may only read. Last it looks at the pages of [Ninefold Yard](../../projects/gallery/README.md), which are in its code.
 
-`browser/full-screen.check.ts` opens the full screen preview of [Quarry Steps](../../projects/quarry-steps/README.md) from the editor and follows it while the draft changes: letters typed in the other tab, a change saved elsewhere, a page that moves or goes, a template that stops, a server that doesn’t answer. It publishes the draft and compares six pages with the ones visitors get, word by word and place by place, at 1440 and 390 pixels. A second person may read less, and then less again. It uses the tests’ own copy too.
+`browser/full-screen.check.ts` opens the full screen preview of [Quarry Steps](../../projects/quarry-steps/README.md) from the editor and follows it while the draft changes: letters typed in the other tab, a change saved elsewhere, a page that moves or goes, a template that stops, a server that doesn’t answer. It publishes the draft and compares six pages with the ones visitors get, word by word and place by place, at 1440 and 390 pixels. Then it edits there: a title, a picture, the phone number and an exhibition’s date are changed on the page and read back from the draft, two people’s values are asked about, and no position changes when editing begins. A second person may read less, change one page only, and then read less again. It uses the tests’ own copy too.
 
 `browser/sessions.check.ts` ends a colleague’s sessions while their Workbench is open, which closes it and leaves nothing of the exhibition in that tab, and reads **Who signed in and out** as the owner, at phone width too. It also loses the answer to a real creation, and **Try again** finds the one that was made. Last, the owner’s own name, a refused password and their other sessions, from a phone. It uses the tests’ own copy, so don’t run it beside `pnpm test:server`.
 

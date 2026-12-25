@@ -1,15 +1,14 @@
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Field, PreviewAdapter, PreviewSource, RecordSchema, Served } from '../contracts.ts';
-import { namedBy, withChoices, type ChoiceLists, type ChoiceState } from '../choice-lists.ts';
+import type { ChoiceLists } from '../choice-lists.ts';
 import { accessOf, type DraftSession } from '../draft-session.ts';
-import { fieldNote, settleNotes, type FieldNotes } from '../field-note.ts';
 import { describeDraft, stateWord } from '../status.ts';
 import { Decisions } from './Decisions.tsx';
 import { FieldSheet, type FieldSheetProps } from './FieldSheet.tsx';
-import { FieldToolsContext } from './field-tools.ts';
 import { Icon } from './icons.tsx';
 import { Caution, Empty, More, Notice, PageHead, Words, type MoreItem } from './parts.tsx';
 import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
+import { useFields } from './use-fields.tsx';
 
 /** `beside`: the page keeps 560px next to its fields. `narrow`: it switches to its phone layout. `compact`: fields come up from the bottom. */
 type Room = 'beside' | 'narrow' | 'compact';
@@ -40,22 +39,11 @@ export interface RecordEditorProps {
   onReview?(fieldId: string): void;
 }
 
-const noLists: ChoiceState = {};
-const none = { subscribe: () => () => {}, get: () => noLists };
-
 /** Fields that a page can’t have an area for: it is only different with another value. */
 const NOWHERE = ['address', 'option', 'colour', 'menu'];
 export function RecordEditor(p: RecordEditorProps) {
-  const { session, preview, recordId, choices } = p, { warn } = useContext(FieldToolsContext);
-  const lists = useSyncExternalStore((choices ?? none).subscribe, (choices ?? none).get, (choices ?? none).get);
-  const schema = useMemo(() => withChoices(p.schema, lists), [p.schema, lists]);
-  const state = useSyncExternalStore(session.subscribe, session.get, session.get);
-  // The draft can name something newer than the list, and a refused choice means the list is out of date.
-  useEffect(() => {
-    for (const f of p.schema.fields) for (const from of [state.body, state.saved, { [f.id]: state.conflicts[f.id]?.theirs ?? null }]) choices?.see(f.id, namedBy(f, from[f.id]));
-  }, [choices, lists, p.schema, state.body, state.saved, state.conflicts]);
-  const refused = state.phase === 'held' || state.phase === 'rejected';
-  useEffect(() => { if (refused) void choices?.read(); }, [choices, refused]);
+  const { session, preview, recordId, choices } = p, root = useRef<HTMLDivElement>(null);
+  const { schema, state, label, go, inside, visit, notes, refuse, said, ...edited } = useFields({ session, choices, schema: p.schema, all: p.all, root });
   // When a field goes out of sight, start the page afresh. Drawing it again can be slow or fail, and the old page would still show it.
   const keys = Object.keys(state.saved).sort().join('\n');
   const [sight, setSight] = useState({ keys, frame: 0 });
@@ -73,9 +61,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [everything, setEverything] = useState(true); // On a phone, only choosing an area on the page narrows the fields to its own.
   const [reveal, setReveal] = useState(0);
   const [pageFocus, setPageFocus] = useState(0);
-  const [fieldFocus, setFieldFocus] = useState<{ id: string; n: number; wrong: boolean } | null>(null);
   const [notice, setNotice] = useState<{ says: string; href?: string } | null>(null);
-  const root = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room>('beside');
 
   useLayoutEffect(() => {
@@ -86,12 +72,6 @@ export function RecordEditor(p: RecordEditorProps) {
     watch.observe(root.current!);
     return () => watch.disconnect();
   }, []);
-  useEffect(() => {
-    if (!fieldFocus) return;
-    const at = `[data-field="${CSS.escape(fieldFocus.id)}"]`, find = (what: string) => root.current!.querySelector<HTMLElement>(`${at} ${what}`);
-    ((fieldFocus.wrong && find('[data-wrong]')) || find('[data-focus]:not(:disabled)') || find('[data-lock]'))?.focus();
-  }, [fieldFocus]);
-
   // Leaving with unsent work is worth a question; the browser words it.
   const unsent = state.unsaved.length > 0;
   useEffect(() => {
@@ -101,13 +81,8 @@ export function RecordEditor(p: RecordEditorProps) {
     return () => removeEventListener('beforeunload', ask);
   }, [unsent]);
 
-  const label = (ids: string[]) => ids.map(id => schema.fields.find(f => f.id === id)?.label ?? id).join(', ');
   const current = pointing ? pointing.part ?? pointing.fieldIds[0]! : null;
-  /** `wrong` goes to the part of the field that needs correcting. */
-  const go = useCallback((id: string, wrong = false) => setFieldFocus(f => ({ id, n: (f?.n ?? 0) + 1, wrong })), []);
-
   // A date, a choice or a picture isn’t printed as it is stored, so there is nothing to type on. Its field comes up beside it, above the page.
-  const leftPictures = useRef<FieldSheetProps['leftPictures']>({});
   const [above, setAbove] = useState<string[] | null>(null), draftShown = showing === 'draft';
   const shut = useCallback((back: boolean) => {
     // Leaving the box is what uses a date that was typed, so leave it before it goes.
@@ -162,35 +137,11 @@ export function RecordEditor(p: RecordEditorProps) {
     return () => removeEventListener('keydown', key);
   }, [toggle]);
 
-  // A newer version of the site can drop a field while someone is asked about it. Then nothing on screen could settle it.
-  const names = useRef<{ [fieldId: string]: string }>({}), [gone, setGone] = useState<{ [label: string]: boolean }>({});
-  useEffect(() => {
-    for (const f of p.schema.fields) names.current[f.id] = f.label;
-    const settled = Object.entries(session.retire([...new Set([...state.unsaved, ...Object.keys(state.conflicts), ...Object.keys(state.typed)])].filter(id => !(p.all ?? p.schema.fields).some(f => f.id === id))));
-    if (settled.length) setGone(was => ({ ...was, ...Object.fromEntries(settled.map(([id, kept]) => [names.current[id] ?? 'one of its fields', kept])) }));
-  }, [p.schema, p.all, session, state]);
-  const status = describeDraft(state), leftOutId = useId(), readList = async (id: string) => { await choices?.read(id); };
+  /** The field someone was in last. */
+  const last = useRef('');
+  if (inside !== null) last.current = inside;
+  const status = describeDraft(state), leftOutId = useId();
   const look = (to: 'page' | 'sheet') => { setView(to); p.onView?.(to); if (to === 'page') setFields(room === 'beside'); };
-  // The signs beside the fields. One that comes while someone is in that field waits until they leave it.
-  const [inside, setInside] = useState<string | null>(null), [mistyped, setMistyped] = useState<{ [fieldId: string]: string | null }>({}), [dropped, setDropped] = useState<{ [fieldId: string]: number }>({});
-  // How much of what others put into each text was there when this person last came to it, and when something of theirs was last put together with it.
-  const joined = useRef<{ [fieldId: string]: number }>({});
-  for (const [id, a] of Object.entries(state.arrivals)) if (a.how === 'joined') joined.current[id] = a.count;
-  const [read, setRead] = useState<{ [fieldId: string]: number }>({}), [refusedUndo, setRefusedUndo] = useState<string | null>(null), last = useRef('');
-  const visit = (id: string | null) => {
-    if (id === inside) return;
-    setInside(id);
-    if (id !== null) { last.current = id; setRefusedUndo(was => was === id ? was : null); setRead(was => ({ ...was, [id]: state.arrivals[id]?.count ?? 0 })); }
-  };
-  const shownNotes = useRef<FieldNotes>({});
-  const notes = useMemo(() => settleNotes(shownNotes.current, Object.fromEntries(schema.fields.flatMap((f): [string, FieldNotes[string]][] => {
-    const why = accessOf(state, f.id) === 'edit' && mistyped[f.id], note = why ? { tone: 'stop' as const, text: `Not saved. ${why}` } : fieldNote(f, state, schema, lists[f.id], { inside: inside === f.id, unread: inside !== f.id && (joined.current[f.id] ?? 0) > (read[f.id] ?? 0), warn: warn(f.id, state.body) });
-    return note ? [[f.id, note]] : [];
-  })), inside), [schema, state, lists, mistyped, inside, read, warn]);
-  useEffect(() => { shownNotes.current = notes; }, [notes]);
-  // Someone who asks to choose is taken there, once it is on screen.
-  const [asked, setAsked] = useState<{ id: string; n: number } | null>(null);
-  useEffect(() => { if (asked) root.current!.querySelector<HTMLElement>(`[data-choice="${CSS.escape(asked.id)}"]`)?.focus(); }, [asked]);
   const wrong = schema.fields.filter(f => notes[f.id] && notes[f.id]!.tone !== 'help' && !notes[f.id]!.waits).map(f => f.id);
   const servedFrom = p.served?.find(s => s.destination.id === showing);
   const source = useMemo<PreviewSource>(() => servedFrom ? { kind: 'served', destinationId: servedFrom.destination.id } : { kind: 'draft', body: state.body }, [servedFrom, state.body]);
@@ -226,26 +177,14 @@ export function RecordEditor(p: RecordEditorProps) {
     else { if (inside !== null) { session.leave(inside); visit(null); } setPageFocus(n => n + 1); }
   }, [sight.frame, room, view, path, mode, showing]);
   const sheet: Omit<FieldSheetProps, 'only' | 'onCurrent'> = {
+    ...edited.sheet,
     recordId,
-    schema,
-    session,
-    state,
     served: p.served,
     preview,
     path,
-    lists,
-    onReadList: readList,
-    notes,
-    dropped,
-    leftPictures: leftPictures.current,
     current,
-    onInside: visit,
-    onWrong: (id, why) => setMistyped(was => (was[id] ?? null) === why ? was : { ...was, [id]: why }),
     onLeave: leave,
-    onReturn: go,
     onReview: p.onReview,
-    onChoose: id => setAsked(was => ({ id, n: (was?.n ?? 0) + 1 })),
-    onRefuse: setRefusedUndo,
     onPage: (to, id) => { setPath(to); setView('page'); setPointing({ fieldIds: [id], part: id }); setReveal(r => r + 1); },
   };
 
@@ -258,7 +197,7 @@ export function RecordEditor(p: RecordEditorProps) {
         {views.length > 0 && <More label={`this ${schema.label.toLowerCase()}`} items={views} />}
         {p.actions}</>} />
       {/* Before the fields, so that Tab gets here from the top. It is drawn over the foot of the sheet. */}
-      {(ready || p.ask) && <Decisions chosen={asked} leaving={!!p.ask} first={(p.ask || refusedUndo !== null || Object.keys(gone).length > 0) && <>{p.ask}{refusedUndo !== null && <Notice actions={<button type="button" className="wb-button" onClick={() => setRefusedUndo(null)}>OK</button>}><strong>Nothing was undone.</strong> {label([refusedUndo])} may include someone else’s words. Change it by hand instead.</Notice>}{Object.entries(gone).map(([name, kept]) => <Notice key={name} actions={<button type="button" className="wb-button" onClick={() => setGone(({ [name]: _, ...rest }) => rest)}>OK</button>}><strong>This site no longer has {name}.</strong> {kept ? 'What you wrote there goes to the draft, and the other value is in its history.' : 'What wasn’t saved there has been dropped.'}</Notice>)}</>} schema={schema} session={session} state={state} lists={lists} onReadList={readList} onReturn={id => { if (showSheet) go(schema.fields.find(f => f.id === (id || last.current))?.id ?? schema.fields[0]!.id); else root.current!.querySelector<HTMLElement>('.wb-tools :is(.wb-button,select)')?.focus(); }} onDrop={id => setDropped(was => ({ ...was, [id]: (was[id] ?? 0) + 1 }))} />}
+      {(ready || p.ask) && <Decisions {...edited.asks} leaving={!!p.ask} first={(p.ask || said) && <>{p.ask}{said}</>} onReturn={id => { if (showSheet) go(schema.fields.find(f => f.id === (id || last.current))?.id ?? schema.fields[0]!.id); else root.current!.querySelector<HTMLElement>('.wb-tools :is(.wb-button,select)')?.focus(); }} />}
       {!ready ? state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
         : <div role="alert"><Empty title={status.short} action={status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}>{status.detail}</Empty></div> : (
         <div className="wb-work">
@@ -283,7 +222,7 @@ export function RecordEditor(p: RecordEditorProps) {
               pointing={pointing && schema.fields.some(f => pointing.fieldIds.includes(f.id) && !NOWHERE.includes(f.type)) ? pointing : null} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
               draft={draft}
               above={above ? { label: label(above), onAway: () => shut(false), onEscape: () => shut(true), children: <FieldSheet {...sheet} only={null} just={above} onCurrent={id => setPointing(was => was && { ...was, part: id })} /> } : undefined}
-              onType={to => { setNotice(null); type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={setRefusedUndo} onPoint={to => { setNotice(null); point(to); }} onOther={o => { shut(false); setNotice({ says: `${o.says} is changed on a screen of its own.`, href: o.href }); }} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
+              onType={to => { setNotice(null); type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={refuse} onPoint={to => { setNotice(null); point(to); }} onOther={o => { shut(false); setNotice({ says: `${o.says} is changed on a screen of its own.`, href: o.href }); }} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {
                 const target = pages.find(l => l.path === href) ?? preview.reach?.(href);
                 if (target) { setPath(href); setNotice(null); } else setNotice({ says: `${href} isn’t part of this preview.` });

@@ -26,7 +26,6 @@ let server: ChildProcess | undefined, site: ChildProcess | undefined, browser: a
 /** Bold in the guide, but not met below. Each needs something this walk doesn’t arrange, and is shown by the check named, for another release than t-1. */
 const ELSEWHERE: { [words: string]: string } = {
   'Full screen preview': 'apps/server/browser/full-screen.check.ts',
-  'Edit this page': 'apps/server/browser/full-screen.check.ts',
   'Use the new page design': 'apps/admin/browser/releases.check.ts',
   'Use only the page design of t-1': 'apps/admin/browser/releases.check.ts',
   'Not available to you': 'apps/server/browser/journey.check.ts',

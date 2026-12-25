@@ -2,9 +2,9 @@
 
 Design, 25/12/2026. Asked for by the owner that day. Extends [24 · Admin and preview editing](24-admin.md), and stands beside [24a · Editing on the page](24a-editing-on-the-page.md). [What is built](#order-of-work) is at the end.
 
-**The whole window is the site, as a visitor would have it, and it is the draft.** Links lead from page to page. When something in the draft changes, the page changes with it, without a reload. Nothing can be edited in it, and nothing is published by it.
+**The whole window is the site, as a visitor would have it, and it is the draft.** Links lead from page to page. When something in the draft changes, the page changes with it, without a reload. [**Edit**](#editing-in-it) lets someone change the page right there. Nothing is published by it.
 
-It is for keeping open while someone works: on a second screen, or in a narrow window beside the editor.
+It is for going through the site and putting right what you see, and for keeping open while someone works: on a second screen, or in a narrow window beside the editor.
 
 ## Three ways to see a site
 
@@ -22,7 +22,7 @@ The first answers “how does it look now?”. Only the second is what an approv
 
 **Where it opens from.** **Full screen preview** is above the page in the editor of an entry, a page, a menu, the site details and the design, on the **Pages** screen, and on a page that is in the site’s code. It is an ordinary link. It opens in a tab of its own, at the page that was on screen, so what someone was doing stays where it was.
 
-**How to get back.** The editor is still in the tab it was in. A small bar over the foot of the page says that this is the draft, and has **Edit this page**. It goes away by itself after a few seconds. Escape brings it back. Tab from the end of the page comes to a small **Draft** button that does the same. On a touch screen, which has neither, a small **Draft** stays in the corner. The tab’s own name begins with **Draft**, so it can always be told from the site.
+**One small bubble.** At the bottom right it says **Draft**, and beside that **Edit**, for someone who may change anything on that page. It is the only control on screen and lies over the page. Escape hides it and brings it back, for a clean look at the site. Tab from the end of the page comes to it too. A touch screen has no such key, so there it stays. The tab’s own name begins with **Draft**, so it can always be told from the site. The editor is still in the tab it was in.
 
 **Whose changes show, and when.**
 
@@ -42,6 +42,29 @@ Your unsaved words go from tab to tab inside the browser, and nowhere else. They
 **A page that can’t be drawn.** The last drawing stays, and a line at the foot says that the newest change isn’t in it. A page that isn’t on screen when that happens says so in its place. When the server doesn’t answer, what is there stays, and the line says that it may be out of date. There is one line at a time, and both go by themselves.
 
 **Who can open it.** Whoever may use the admin. It asks the server the same questions as the editor, as the same person, and gets the same answers: a field someone may not read is left out here too. There is no new right, no new address on the server and no link for people without an account. When a session ends, the page goes and the sign-in is there. When a right to read something ends, the page is begun anew, so that the old drawing can’t stay.
+
+## Editing in it
+
+Asked for by the owner the same day: “a little edit bubble on the bottom right; then we can live edit”.
+
+**Edit** turns the page that is there into one that can be changed, and **Done** turns it back. It is [editing on the page](24a-editing-on-the-page.md) without the fields at the side: the same draft, the same rights, the same way of saving, and the same handling of what someone else changes. While it is on, the bubble has the word of state in place of **Draft**, then **All fields**, which leads to the editor, and **Done**.
+
+| A click on | Does |
+| --- | --- |
+| A text that is printed as it is stored | Puts the caret there, as in the editor |
+| A date, a choice, a picture, or a text that the template changes or shortens | Opens its field in a small panel beside it. On a phone too, because there is no sheet of fields to come up |
+| Something of another entry, such as the site’s phone number, or an exhibition’s title on the front page | Opens its field in the same panel, which says whose it is: **Phone in Site details**. From then on that entry’s texts on this page can be typed in too |
+| A menu | Changes nothing. A line says that it is changed on a screen of its own, and offers to open that |
+| Something of an entry they may change, in a field that is locked for them | Opens that field, with the sign that says so, as in the editor |
+| Something of an entry they may not change at all, or that isn’t marked | Nothing. It has no outline |
+
+In the editor, something of another entry [only offers to open that](24a-editing-on-the-page.md#the-rule-underneath). There the entry is what someone came for. Here it is the page, so a click opens the field at once. The first click still never types into it, because the change shows wherever that is printed, and the panel says whose it is first. Coming back to the page’s own text, a click types there at once.
+
+- **The page doesn’t move** when editing is turned on or off, and the place and an opened part stay. There is one exception: something that is still missing, such as a date, has nowhere to click on a visitor’s page. While editing it has its words, “No date yet”, and the room for them.
+- **Links lead nowhere while editing,** because a click chooses. **Done** first, and they work again. Back still goes back, and editing stays on if that page has something they may change.
+- **Who gets it.** The server says which entries someone may change, together with what they may read. On a page where that is nothing, the bubble has only the word **Draft**. The server still decides at each save.
+- **Several entries can be changed in one visit.** Each has its own draft, which goes on saving after someone has gone on to the next. The word of state is about all of them, and something that has to be decided, such as two values for one field, is asked wherever they are. So is something typed that can’t be used, such as half a date, once its field is closed. They stay open until the preview is left. **All fields** and **Open it**, which lead to a screen in the same tab, wait until everything is saved, and ask if that takes longer. What isn’t saved then stays in the tab, as when someone leaves the editor. Where the browser can’t keep a copy, the question says that it would be lost. The browser’s own Back to such a screen doesn’t ask, and keeps it too. The browser asks before the tab is closed.
+- **What stays in the editor:** a page’s address and template, menus, colours, making and removing things, the history, and sending for approval.
 
 ## What differs from the published site, and why
 
@@ -79,7 +102,10 @@ A link for people without an account, comments on the page, a choice between sev
 | Changes worked into the page, places kept, and the page as visitors get it | Built, 25/12/2026. [How it works](../../apps/admin/README.md#previewing-the-site) |
 | What another tab is typing | Built, 25/12/2026. [How it works](../../apps/admin/README.md#what-is-typed-in-another-tab) |
 | The preview, and the ways into it | Built, 25/12/2026. [How it works](../../apps/admin/README.md#full-screen-preview) |
+| Editing in it | Built, 25/12/2026. [How it works](../../apps/admin/README.md#full-screen-preview) |
 
 **Shown when,** in a real browser at 1440 and 390 pixels: nothing of the admin is on screen; its pages are what the test site serves once all is published; a letter typed in one tab shows in the other and neither its scroll position nor an opened part changes; a colleague’s saved change comes by itself; Back returns to the place; a page follows its address; someone who may not read a field doesn’t see it; and a template that stops leaves the last page there. That a tab can’t bring in a field that was withheld here is shown without a browser, in `test/elsewhere.test.ts`. A newer version of the project arriving while the preview is open hasn’t been tried.
 
-**Needs a person:** Safari, Firefox, a real phone and a screen reader.
+**Editing is shown when,** in a real browser at 1440 and 390 pixels: nothing moves when it is turned on, or off again on the computer, on a finished page; Back, **Done** and a right that ends leave the page there, also from the middle of a word; a title, a date, a picture and the site’s phone number are changed on one page and are in the draft; a colleague’s change to the same title is asked about; someone who may change nothing isn’t offered it, and someone who may change one entry can’t choose the others; and links lead nowhere while it is on and work again after.
+
+**Needs a person:** Safari, Firefox, a real phone and its keyboard, and a screen reader.

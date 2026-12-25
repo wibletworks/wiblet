@@ -9,7 +9,7 @@ export function toFrame(listed: Occurrence[], nameOf: (fieldId: string) => strin
 }
 
 /** What choosing an area on the page means. Null for one that wasn’t listed. */
-export function choiceOn(listed: Occurrence[], occurrence: string, part: string | null): { other: NonNullable<Occurrence['other']> } | { fieldIds: string[]; part: string | null } | null {
+export function choiceOn(listed: Occurrence[], occurrence: string, part: string | null): { fieldIds: string[]; part: string | null; other?: NonNullable<Occurrence['other']> } | null {
   const o = listed.find(x => x.id === occurrence);
-  return !o ? null : o.other ? { other: o.other } : { fieldIds: o.fieldIds, part: part && o.fieldIds.includes(part) ? part : null };
+  return !o ? null : { fieldIds: o.fieldIds, part: part && o.fieldIds.includes(part) ? part : null, ...(o.other ? { other: o.other } : {}) };
 }

@@ -12,7 +12,7 @@ const drafts = new MemoryDrafts({ tides: { title: 'Tides', line: '', opens: '202
 const session = new DraftSession({ draftId: 'tides', gateway: drafts.as('Jo'), merges: ['summary'] }), other = new DraftSession({ draftId: 'banks', gateway: drafts.as('Jo'), merges: ['summary'] });
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-/** How the title is printed. Only `plain`, `part`, `linked`, `inline`, `close`, `crowded` and `shouted` print it as it is. In `close` the lines around it are right against it, and in `crowded` the one above also fills its width, on a page that counts from its body. */
+/** How the title is printed. Only `plain`, `part`, `linked`, `inline`, `close`, `crowded`, `folded` and `shouted` print it as it is. In `close` the lines around it are right against it, and in `crowded` the one above also fills its width, on a page that counts from its body. */
 const heading: { [way: string]: (t: string, mark: string) => string } = {
   plain: (t, mark) => `<h1${mark}>${t}</h1>`,
   part: (t, mark) => `<h1${mark}>The show “<span data-wb-part="title">${t}</span>”</h1>`,
@@ -20,6 +20,7 @@ const heading: { [way: string]: (t: string, mark: string) => string } = {
   inline: (t, mark) => `<p>Next: <b${mark}>${t}</b>, in both rooms and in the yard for as long as the weather holds.</p>`,
   close: (t, mark) => `<style>p,h1{margin:0!important}</style><h1${mark}>${t}</h1>`,
   crowded: (t, mark) => `<style>p,h1{margin:0!important}body{position:relative;margin:20px!important}[data-wb-occurrence^=date]{white-space:nowrap;letter-spacing:calc((100vw - 220px)/10)}</style><h1${mark}>${t}</h1>`,
+  folded: (t, mark) => `<details${t === 'Tides' ? ' open' : ''}><summary>First</summary><h1${mark}>${t}</h1></details><details><summary>Second</summary><i>Kept open</i></details>`,
   shouted: (t, mark) => `<h1${mark} style="text-transform:uppercase">${t}</h1>`,
   prefixed: (t, mark) => `<h1${mark}>Show: ${t}</h1>`,
   upper: (t, mark) => `<h1${mark}>${t.toUpperCase()}</h1>`,

@@ -26,6 +26,8 @@ export type ToFrame =
   /** Typing is over. With `drop`, what was typed since may not be stored, so the page shows the draft again. */
   | { type: 'stop'; n: number; drop: boolean }
   | { type: 'mode'; mode: 'edit' | 'browse' }
+  /** Does what a click there would do now. */
+  | { type: 'choose'; occurrence: string; part: string | null }
   | { type: 'select'; occurrences: string[]; part: string | null; label: string; reveal: boolean; focus: boolean; /** Something lies beside what was chosen here, so say where that is whenever it moves. */ follow: boolean };
 /** One step on someone’s way through the site. `at` is the name of a part of the page, and '' its top. With `back` they were at this step before, and come to the place they left. */
 export interface Land { step: string; at: string | null; back: boolean }
@@ -513,6 +515,9 @@ function bridge(session: string, standIn: string, standInLines: string) {
       wear(document.documentElement, next.documentElement); wear(document.body, next.body);
     };
     const [x, y] = [scrollX, scrollY];
+    // Which parts a visitor opened isn’t the page’s to say. With as many as before, each is the same one.
+    const parts = [...document.querySelectorAll('details')], again = [...next.querySelectorAll('details')];
+    if (samePage && parts.length === again.length) again.forEach((d, i) => { d.open = parts[i]!.open; });
     if (writing) { if (!around(next)) return; styles(); paint(); return scrollTo(x, y); }
     const held = document.activeElement?.closest<HTMLElement>('[data-wb-occurrence]')?.dataset.wbOccurrence, part = (document.activeElement as HTMLElement | null)?.dataset.wbPart;
     styles();
@@ -540,6 +545,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
       redraw();
       send({ type: 'drawn', occurrences: all().map(n => n.dataset.wbOccurrence) });
     } else if (m.type === 'texts') { texts = m.texts; paint(); }
+    else if (m.type === 'choose') { const zone = mode === 'edit' && all().find(e => e.dataset.wbOccurrence === m.occurrence); if (zone) pick(own(zone).find(p => p.dataset.wbPart === m.part) ?? zone, null); }
     else if (m.type === 'land') land(m.land, [scrollX, scrollY], 'auto');
     else if (m.type === 'text') {
       const w = writing;
@@ -573,17 +579,20 @@ function bridge(session: string, standIn: string, standInLines: string) {
   const inside = (e: Event) => !!writing && e.target instanceof Node && writing.e.contains(e.target);
   addEventListener('click', e => {
     const link = e.target instanceof Element ? e.target.closest('a,area') : null;
-    if (link || mode === 'edit') e.preventDefault();
+    // A part of the page can be opened and closed while editing too, by its heading, unless that is something to choose.
+    if (link || mode === 'edit' && !(e.target instanceof Element && e.target.closest('summary') && !at(e.target))) e.preventDefault();
     if (inside(e)) return;
     if (mode === 'edit') pick(e.target, e.detail ? { x: e.clientX, y: e.clientY } : null);
     else if (link?.hasAttribute('href')) send({ type: 'navigate', href: link.getAttribute('href')! }); // One without it leads nowhere.
   }, true);
   addEventListener('auxclick', e => e.preventDefault(), true);
   addEventListener('submit', e => e.preventDefault(), true);
-  addEventListener('pointerdown', e => { pressed = e.target; }, true);
+  // After a tap, the press that ends typing and chooses comes only once the finger is up.
+  for (const type of ['pointerdown', 'mousedown'] as const) addEventListener(type, e => { pressed = e.target; }, true);
   // After the click that this press may be.
   const up = () => { setTimeout(() => { pressed = null; if (due) redraw(); }); };
-  addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('blur', up);
+  for (const type of ['pointerup', 'mouseup', 'pointercancel'] as const) addEventListener(type, up, true);
+  addEventListener('blur', up);
 
   addEventListener('input', e => {
     if (!inside(e)) return;
