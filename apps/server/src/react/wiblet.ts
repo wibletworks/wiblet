@@ -2,7 +2,7 @@
 import { createElement as h, isValidElement, type ComponentType, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import type { Body, KeptPage, Occurrence, Records, Rendered, Request, Site } from './contract.ts';
-import { Entry, EntryPages, sample, standIn, titleOf, unwritten } from './entries.ts';
+import { asked, Entry, EntryPages, sample, standIn, titleOf, unwritten } from './entries.ts';
 import { EntryField, Field, labelOf, Menu, type Kind, type More, type Part } from './fields.ts';
 import { hidden } from './words.ts';
 import { current, drawable, during, here, stop, use, type LeftOut, type Now } from './now.ts';
@@ -173,7 +173,7 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
   };
   if (menus.size) parts.menus = [...menus.values()].map(({ id, label, start }) => ({ id, label, start }));
   for (const part of ['details', 'design'] as const) { const own = of(part); if (own.length) parts[part] = { fields: own.map(field), start: Object.fromEntries(own.filter(f => f.start !== undefined).map(f => [f.id, f.start])) }; }
-  Object.defineProperties(parts, { where: { value: where }, leftOut: { value: leftOut }, unused: { get: () => [...fields.values(), ...menus.values(), ...entries.values()].filter(c => !used.has(c.id)).map(c => ({ says: `${c.id} is asked for, and nothing is drawn or decided with it on any page.`, fix: `print it, {${idIn(c.id)}}, or decide something with ${idIn(c.id)}.value or .filled. Compared by itself, it is never equal to a word and never empty.`, stack: c.at.stack })) } });
+  Object.defineProperties(parts, { where: { value: where }, leftOut: { value: leftOut }, unused: { get: () => [...asked.values(), ...[...fields.values(), ...menus.values(), ...entries.values()].filter(c => !used.has(c.id)).map(c => ({ says: `${c.id} is asked for, and nothing is drawn or decided with it on any page.`, fix: `print it, {${idIn(c.id)}}, or decide something with ${idIn(c.id)}.value or .filled. Compared by itself, it is never equal to a word and never empty.`, stack: c.at.stack }))] } });
 
   /** `open` is the design of the page that is drawn. A field that another page has isn’t on this one. */
   const knows = (c: { id: string }, open: Template | null | undefined): boolean => c instanceof EntryField || c instanceof Menu && menus.has(c.id) || c instanceof Field && (c.kind.type === 'page-title' || fields.get(c.id)?.part === c.part && (c.part !== 'pages' || !!open && !!seenOf.get(open)?.fields.includes(c.id))) || lost(c as Field | Menu);

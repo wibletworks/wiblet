@@ -42,6 +42,13 @@ export class Entry {
     return field;
   }
 }
+/** What people write as entry.name in place of entry.text('name'). They get nothing, and the check says so. A component can ask on purpose, to tell an entry from something else. */
+export const asked = new Map<string, { says: string; fix: string; stack: string | undefined }>();
+for (const { id, type } of FIELDS) if (!(id in Entry.prototype) && id !== 'path') Object.defineProperty(Entry.prototype, id, { get() {
+  const as = Object.entries(TYPES).find(([, t]) => t === type)?.[0], at = new Error('here');
+  if (!asked.has(id)) asked.set(id, { says: `${id} is a field of an entry, and entry.${id} gives nothing.`, fix: `write entry.${as}('${id}').`, get stack() { return at.stack; } });
+  return undefined;
+} });
 /** What stands in for an entry while Wiblet looks for fields. */
 export const standIn = (): Body => Object.fromEntries(FIELDS.map(f => [f.id, sample(f.type)]));
 export const sample = (type: string): unknown => type === 'date' ? '2027-03-06' : type === 'image' ? { asset: 'sample', alt: 'Sample' } : type === 'colour' ? '#336699' : 'Sample';
