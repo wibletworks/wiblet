@@ -134,12 +134,32 @@ test('an answer that comes too late is a “can’t confirm”, and the same at 
 });
 
 test('fifty at once, each with its own words: every one that was confirmed is there', async () => {
-  const from = Date.now(), all = await Promise.all(Array.from({ length: 50 }, (_, i) => send({ message: `crowd ${i}` })));
-  const took = Date.now() - from; for (const r of all) await confirmed(r);
-  assert.equal((await rows()).filter(m => m.startsWith('crowd')).length, 50); console.log(`fifty at once: ${took} ms`); assert.ok(took < 3000);
-  // More than sixty in a minute for one form are taken too, and marked.
-  for (let i = 0; i < 8; i++) await confirmed(await send({ message: `rush ${i}` }));
-  const { rows: [marked] } = await w.top.query("SELECT count(*) FILTER (WHERE rush) AS rush, count(*) FILTER (WHERE NOT rush) AS calm FROM live.trial", 'wiblet_test'); assert.ok(Number(marked.rush) > 0 && Number(marked.calm) >= 60, JSON.stringify(marked));
+  // Count one fresh form. The address test above has already marked some enquiries.
+  await say('test', { 'rush-check': { to: 'trial' } });
+  const path = FORM.replace('enquiry', 'rush-check');
+  const messages = Array.from({ length: 50 }, (_, i) => `crowd ${i}`);
+  const from = Date.now();
+  const all = await Promise.all(messages.map(message => send({ message }, { path })));
+  const took = Date.now() - from;
+  console.log(`fifty at once: ${took} ms`); assert.ok(took < 3000);
+  const locations = new Set<string>();
+  for (const r of all) locations.add(await confirmed(r));
+  assert.equal(locations.size, 50);
+  const committed = async () => (await w.top.query("SELECT receipt, message, rush FROM live.trial WHERE form = 'rush-check'", 'wiblet_test')).rows;
+  const first = await committed();
+  assert.equal(first.length, 50);
+  assert.deepEqual(new Set(first.map(row => `/-/received/${row.receipt}`)), locations);
+  assert.deepEqual(first.map(row => row.message).sort(), messages.sort());
+
+  // Cross the threshold one commit at a time within the same rolling minute.
+  for (let i = 0; i < 10; i++) await confirmed(await send({ message: `calm ${i}` }, { path }));
+  const calm = await committed();
+  assert.equal(calm.length, 60); assert.ok(calm.every(row => row.rush === false));
+  for (let i = 0; i < 8; i++) await confirmed(await send({ message: `rush ${i}` }, { path }));
+  const final = await committed();
+  assert.ok(Date.now() - from < 60_000);
+  assert.equal(final.filter(row => !row.rush).length, 60);
+  assert.deepEqual(final.filter(row => row.rush).map(row => row.message).sort(), Array.from({ length: 8 }, (_, i) => `rush ${i}`));
 });
 
 test('A to D: without the admin a form closes by itself, a low-risk one after its own time, and a word that arrives counts at once', async () => {
