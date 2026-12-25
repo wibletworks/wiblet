@@ -4,7 +4,7 @@ import { columnsOf, found, lately, pictureField, pictureIn, sorted, usedIn, WORD
 import type { Collection, Connection, Entry, LastChange } from './connection.ts';
 import { draftAt } from './draft-address.ts';
 import { templateOf } from './drawn-by.ts';
-import { onSite, pagesByEntry, showsField, untold, type NoPage, type OnSite } from './on-site.ts';
+import { onSite, pagesByEntry, seesAll, showsField, untold, type NoPage, type OnSite } from './on-site.ts';
 import { standing, type Site } from './pages.tsx';
 import { libraryOf, Thumb } from './picture-library.tsx';
 import type { Changes } from './release-area.tsx';
@@ -131,6 +131,8 @@ export function EntryList({ kind, mayAdd, entries, around, href, show: asked, se
   const status = (l: Line) => c?.main || c?.drawn || !c || changes === undefined || out?.has(l.id) || l.state ? c ? standing(l.state ? new Map([[l.id, l.state]]) : changes, l.id, stage) : l.state && <Status tone="draft">{stage && l.state === 'new' ? `Not on ${stage} yet` : 'Changed'}</Status> : owns && content ? <Status tone="none">Not in use</Status> : null;
 
   const again = <button type="button" className="wb-button" onClick={onRead}>Try again</button>, none = entries?.length === 0, failed = unread ? `Can’t read the list of ${many}` : '';
+  /** Something beside the list says that it can’t be read or shown, so nobody stands there. */
+  const amiss = unread || !!around?.state.failed || untold(site?.problem);
   const add = (mayAdd || !entries) && <button type="button" className="wb-button" data-main="" style={mayAdd ? undefined : { visibility: 'hidden' }} aria-disabled={!!busy} onClick={() => { if (!busy) setAsking(true); }}><Icon name="add" /><Words of={[`New ${one}`, 'Creating…']} show={busy ? 1 : 0} /></button>;
   const clear = <button type="button" className="wb-button" onClick={() => { look(''); document.querySelector<HTMLElement>('.wb-look-for')?.focus(); }}>Clear the search</button>;
   return <><PageHead title={kind.plural} actions={!none && add} />
@@ -155,11 +157,11 @@ export function EntryList({ kind, mayAdd, entries, around, href, show: asked, se
           <td role="cell" data-col="state"><span className="wb-slot" data-stages={stage && ''}>{status(l)}</span></td>
           {around && <td role="cell" data-col="last" title={l.last && when(l.last.at)}>{lately(l.last)}</td>}</tr>)}</tbody></table>
         : waits ? <Waiting label="Reading the list…" rows={Math.min(lines!.length, 8)} />
-        : some ? none ? <Empty title={`There are no ${many} yet.`} action={add}>{mayAdd !== false ? 'What you add starts as a draft. Visitors see it once a release includes it.' : `You can’t add ${a(kind.label)}. Ask a site administrator if you need to.`}</Empty>
+        : some ? none ? <Empty whole away={amiss} spot={mayAdd === false || !seesAll(collections) ? undefined : 'nothing'} title={`There are no ${many} yet.`} action={add}>{mayAdd !== false ? 'What you add starts as a draft. Visitors see it once a release includes it.' : `You can’t add ${a(kind.label)}. Ask a site administrator if you need to.`}</Empty>
           : show === 'attention' && (reading || content && !wrong) || show === 'changed' && comparing && !changes ? <Waiting label="Looking through them…" rows={4} />
           : show === 'attention' && !content || show === 'changed' && !changes ? <Empty title={show === 'changed' ? 'Can’t tell now what visitors have.' : `Can’t look through the ${many} now.`} action={<a className="wb-button" href={href}>See all {many}</a>}>{show === 'changed' ? 'The server hasn’t said, or you take no part in publishing.' : 'The server hasn’t said. It is asked again by itself.'}</Empty>
-          : text.trim() ? <Empty whole away={unread || !!around?.state.failed} spot="search" title={`No ${many} have “${text.trim()}”${show && ' here'}.`} action={clear}>{show ? 'Look through all of them, or search for something else.' : content || !around ? 'It looks through each name and the fields beside it. Try fewer words.' : 'Only their names could be searched, because the rest can’t be read now.'}</Empty>
-            : <Empty whole away={unread || !!around?.state.failed} spot="search" title={show === 'changed' ? `Nothing here differs from ${stage ?? 'what visitors have'}.` : `None of the ${many} needs a look.`} action={<a className="wb-button" href={href}>See all {many}</a>}>{show === 'changed' ? 'What you change next is listed here until it is published.' : 'Missing descriptions, empty names and dates the wrong way round are listed here.'}</Empty>
+          : text.trim() ? <Empty whole away={amiss} spot="search" title={`No ${many} have “${text.trim()}”${show && ' here'}.`} action={clear}>{show ? 'Look through all of them, or search for something else.' : content || !around ? 'It looks through each name and the fields beside it. Try fewer words.' : 'Only their names could be searched, because the rest can’t be read now.'}</Empty>
+            : <Empty whole away={amiss} spot="search" title={show === 'changed' ? `Nothing here differs from ${stage ?? 'what visitors have'}.` : `None of the ${many} needs a look.`} action={<a className="wb-button" href={href}>See all {many}</a>}>{show === 'changed' ? 'What you change next is listed here until it is published.' : 'Missing descriptions, empty names and dates the wrong way round are listed here.'}</Empty>
           : failed ? <div role="alert"><Empty title={`${failed}.`} action={again}>The server didn’t answer. Nothing has been lost.</Empty></div> : <Waiting label="Reading the list…" rows={4} />}
       {rest > 0 && <p className="wb-after"><button type="button" className="wb-button" onClick={() => { pressed.current = true; seen.all = true; setEvery(true); }}>Show {rest} more</button></p>}
       {!!entries?.length && mayAdd === false && <p className="wb-after">You can’t add {a(kind.label)}. Ask a site administrator if you need to.</p>}
