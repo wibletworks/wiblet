@@ -439,15 +439,27 @@ function bridge(session: string, standIn: string, standInLines: string) {
     return true;
   };
 
+  /** Gives an element the attributes of its twin on the new page. Ours stay. */
+  const wear = (e: Element, like: Element) => {
+    // Whether a visitor has opened it is theirs, and not the page’s.
+    const ours = (name: string) => ['data-wb-mode', 'data-wb-on', 'data-wb-type'].includes(name) || name === 'open' && e.localName === 'details';
+    for (const { name } of [...e.attributes]) if (!ours(name) && !like.hasAttribute(name)) e.removeAttribute(name);
+    // As nodes: a page may have names that setAttribute refuses.
+    for (const a of [...like.attributes]) if (!ours(a.name) && e.getAttribute(a.name) !== a.value) e.setAttributeNode(a.cloneNode() as Attr);
+  };
+
   const redraw = () => {
     if (!latest) return;
     if (pressed && !(writing && pressed instanceof Node && writing.e.contains(pressed))) { due = true; return; } // Replacing what is being pressed would lose the click.
     due = false;
     const m = latest, next = listed(m.html), samePage = page === m.page;
     const styles = () => {
-      document.querySelectorAll('head [data-wb-site]').forEach(n => n.remove());
-      next.querySelectorAll('head style').forEach(n => { n.setAttribute('data-wb-site', ''); document.head.append(n); });
-      document.title = next.title; document.documentElement.lang = next.documentElement.lang;
+      const old = [...document.querySelectorAll('head [data-wb-site]')], now = [...next.querySelectorAll('head style,head meta[name=color-scheme]')];
+      now.forEach(n => n.setAttribute('data-wb-site', ''));
+      // The same rules put in again would begin every movement on the page anew.
+      if (old.length !== now.length || old.some((n, i) => !n.isEqualNode(now[i]!))) { old.forEach(n => n.remove()); document.head.append(...now); }
+      document.title = next.title;
+      wear(document.documentElement, next.documentElement); wear(document.body, next.body);
     };
     const [x, y] = [scrollX, scrollY];
     if (writing) { if (!around(next)) return; styles(); paint(); return scrollTo(x, y); }
