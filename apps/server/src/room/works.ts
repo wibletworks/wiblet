@@ -1,14 +1,29 @@
+import { check, publicPages, seen, type Drawable, type Template } from '../checking.ts';
 import { drawAll, vanishing, type Content, type Drawn, type SiteDesign } from '../releases/drawing.ts';
+import { worthALook } from '../worth.ts';
 
 // What can be asked of a site’s own code. Each gets the modules that came along and what is given, both as copies.
 
 export type Site = { default?: unknown; [name: string]: unknown };
-type Work = (sites: Site[], given: any) => { value: unknown; bytes?: Buffer[] } | Promise<{ value: unknown; bytes?: Buffer[] }>;
+/** `codes` are the same modules, to read. */
+type Work = (sites: Site[], given: any, codes: string[]) => { value: unknown; bytes?: Buffer[] } | Promise<{ value: unknown; bytes?: Buffer[] }>;
 const design = (site: Site | undefined) => ({ id: '', design: site!.default as SiteDesign });
 
 /** `Drawn`, with its pages, the “not found” page after them and its files apart. `sizes` says for each page whether there is one. */
 export interface DrawnAs { list: Drawn['list']; sizes: boolean[]; shows: Drawn['shows']; own: { path: string; type: string }[]; stopped?: string }
 export const works: { [work: string]: Work } = {
+  // ---- Of a project’s template ----
+  template([site, again]) {
+    const { pages, render, parts } = site as Partial<Template>, where = (Object(parts) as { where?: unknown }).where;
+    // Written down, `where` would be left out: it isn’t part of what people edit.
+    return { value: { pages: typeof pages === 'function', render: typeof render === 'function', ...(parts === undefined ? {} : { parts: Object(parts) === parts ? { ...JSON.parse(JSON.stringify(parts) ?? 'null'), where } : parts }), again: JSON.stringify(parts) === JSON.stringify(again!.parts) } };
+  },
+  check: ([site], { p, real }: { p: Drawable; real: boolean }) => ({ value: check({ ...p, template: site as unknown as Template }, real) }),
+  public: ([site], { p }: { p: Drawable }) => ({ value: publicPages({ ...p, template: site as unknown as Template }) }),
+  worth: ([site], { p, manifest }: { p: Drawable; manifest: string }, [code]) => ({ value: worthALook({ ...p, template: site as unknown as Template }, { code: code!, manifest }) }),
+  seen: ([site], given: Parameters<typeof seen>[1]) => ({ value: seen(site as unknown as Template, given) }),
+
+  // ---- Of a page design, which is a template built for publishing ----
   contract: ([site]) => ({ value: design(site).design.contract }),
   pages: ([site], { records, parts }: Content) => ({ value: design(site).design.pages(records, parts).map(({ path, label }) => ({ path, label })) }),
   lost: ([site], { records, parts }: Content) => ({ value: design(site).design.lost?.(records, parts) ?? [] }),

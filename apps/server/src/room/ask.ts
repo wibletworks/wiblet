@@ -8,12 +8,21 @@ import { framed, unframed, whole, type Message } from './frame.ts';
 
 /** How long one question may take if whoever asks doesn’t say less, how much memory it may use, and how large its answer may be. */
 export const LIMITS = { seconds: 30, memory: 384, answer: 400_000_000 };
+/** In seconds, for whoever typed a command. */
+export const LONGEST = 600;
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 /** All that it can read. A checkout’s private files are in none of these, and neither is an installation’s. */
-const READS = ['../', '../../package.json', '../../../admin/src/', '../../../admin/package.json', '../../../../internal/publishing/', '../../../../internal/bridge/'].map(at);
+const READS = ['../', '../../package.json', '../../../admin/src/', '../../../admin/connected/words.ts', '../../../admin/package.json', '../../../../internal/publishing/', '../../../../internal/bridge/'].map(at);
 
 /** The site’s code stopped. `stack` has the place in it, and the words can quote what someone wrote. */
-export class Stopped extends Error { loading: boolean; constructor(message: string, stack: string, loading: boolean) { super(message); this.stack = stack; this.loading = loading; } }
+export class Stopped extends Error {
+  loading: boolean;
+  /** What the error itself brought: how to put it right, and as its cause another line that it is about. */
+  fix?: string;
+  constructor({ message, stack, fix, cause }: Told, loading: boolean) { super(String(message)); this.stack = String(stack); this.loading = loading; if (typeof fix === 'string') this.fix = fix; if (typeof cause === 'string') this.cause = Object.assign(new Error(), { stack: cause }); }
+}
+/** An error as it can be written down. */
+export interface Told { message: string; stack: string; fix?: string; cause?: string }
 /** It took too long or too much memory, or nothing sensible came back. */
 export class NoAnswer extends Error {}
 
@@ -37,8 +46,8 @@ export async function ask<T>(work: string, codes: string[], given: unknown, seco
     const child = room(seconds);
     try { all = child.stdin && child.stdout ? await exchange(child.stdin, child.stdout, question) : null; } finally { child.kill('SIGKILL'); }
   }
-  const answer = all && unframed(all), said = answer?.said as { value?: T; stopped?: { message?: unknown; stack?: unknown }; loading?: boolean } | undefined;
-  if (said?.stopped) throw new Stopped(String(said.stopped.message), String(said.stopped.stack), said.loading === true);
+  const answer = all && unframed(all), said = answer?.said as { value?: T; stopped?: Told; loading?: boolean } | undefined;
+  if (said?.stopped) throw new Stopped(said.stopped, said.loading === true);
   if (!said || !('value' in said)) throw new NoAnswer(`it took more than ${seconds} seconds or too much memory, or it ended by itself`);
   return { value: said.value as T, bytes: answer!.bytes };
 }

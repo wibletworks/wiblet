@@ -3,6 +3,7 @@
 // checked by whoever asked, because the site’s code could have written it.
 import { readFileSync, writeSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import type { Told } from './ask.ts';
 import { framed, unframed, type Message } from './frame.ts';
 import { works, type Site } from './works.ts';
 
@@ -33,10 +34,10 @@ Object.defineProperty(globalThis, 'console', { value: Object.freeze(Object.fromE
 
 const loaded = new Map<string, Site>();
 try { for (const address of new Set(addresses)) loaded.set(address, await import(address)); } catch (error) { say({ said: { stopped: told(error), loading: true }, bytes: [] }); }
-try { const { value, bytes: out = [] } = await works[work]!(addresses.map(a => loaded.get(a)!), given); say({ said: { value }, bytes: out }); } catch (error) { say({ said: { stopped: told(error) }, bytes: [] }); }
+try { const { value, bytes: out = [] } = await works[work]!(addresses.map(a => loaded.get(a)!), given, codes); say({ said: { value }, bytes: out }); } catch (error) { say({ said: { stopped: told(error) }, bytes: [] }); }
 
 /** Enough to find the line. Whoever asked decides whether anyone is told the words, which can quote what someone wrote. */
-function told(error: unknown): { message: string; stack: string } {
-  const { message, stack } = Object(error) as Error;
-  return { message: String(message ?? error).slice(0, 2000), stack: String(stack ?? '').slice(0, 20_000) };
+function told(error: unknown): Told {
+  const { message, stack, fix, cause } = Object(error) as Error & { fix?: unknown }, short = (text: unknown, most: number) => String(text ?? '').slice(0, most);
+  return { message: short(message ?? error, 2000), stack: short(stack, 20_000), ...(typeof fix === 'string' ? { fix: short(fix, 2000) } : {}), ...(cause instanceof Error ? { cause: short(cause.stack, 20_000) } : {}) };
 }

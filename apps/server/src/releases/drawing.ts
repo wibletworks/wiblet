@@ -36,6 +36,17 @@ export interface Loaded { id: string; design: SiteDesign }
 
 export const addressOf = ({ file, type }: Pinned) => `/media/${file}.${ENDINGS[type!]}`;
 
+/** Marks are attributes. The same letters in someone’s words are only words. */
+export function marked(html: string): boolean {
+  // One attribute at a time, as a browser reads them: quotes, slashes and missing spaces included.
+  const attribute = /[\s/]*([^\s/>=]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?/y;
+  for (const tag of html.matchAll(/<[a-z][^\s/>]*/gi)) for (attribute.lastIndex = tag.index + tag[0].length; ;) {
+    const found = attribute.exec(html);
+    if (!found?.[0]) break;
+    if (/^data-wb-/i.test(found[1]!)) return true;
+  }
+  return false;
+}
 /** What was drawn, before anyone looked at it. The pages up to where it stopped, if it did. */
 export interface Drawn {
   list: { path: string; label: string }[];

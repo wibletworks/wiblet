@@ -65,7 +65,7 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 
 | | Piece | Shows |
 | --- | --- | --- |
-| 1 | **The server’s wall around a site’s code.** Loading, checking and drawing in a process for each call, with Docker in a service without a network. One call for a copy | A page can’t read Wiblet’s passwords or start anything. It stands without the rest. [Built for releases](../../internal/publishing/README.md#where-it-runs). `check`, `import` and `update` are to join |
+| 1 | **The server’s wall around a site’s code.** Loading, checking and drawing in a process for each call, with Docker in a service without a network. One call for a copy | A page can’t read Wiblet’s passwords or start anything. It stands without the rest. [Built](../../internal/publishing/README.md#where-it-runs) |
 | 2 | **The Bridge has a live side:** Live, Keeper and their database beside the pages. Paired, with a policy, and nothing open. [Built](../../apps/bridge/README.md) | Pages go on, whatever is wrong with the rest. An emptied database is noticed |
 | 3 | **Taking something once, jobs** with their timer and **Unknown,** and **backup** with a lost Bridge. With made-up forms, as `apps/intake` has now, which then goes | Cases A to F. What can be missing after a loss, measured |
 | 4 | **Secrets.** Needs 5 before a real one is typed | A value can’t be read back, moved or left out |

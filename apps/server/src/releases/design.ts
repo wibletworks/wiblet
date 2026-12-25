@@ -7,7 +7,7 @@ import { PAGE, partOf } from '../../../admin/src/site.ts';
 import { embedded, ENDINGS, fontType, held, LARGEST_FILE } from '../embedded.ts';
 import { ask, NoAnswer, Stopped } from '../room/ask.ts';
 import type { DrawnAs } from '../room/works.ts';
-import { addressOf, sharing, Unfit, type Content, type SiteDesign } from './drawing.ts';
+import { addressOf, marked, sharing, Unfit, type Content, type SiteDesign } from './drawing.ts';
 import type { DrawnParts } from './site-design.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
 
@@ -78,17 +78,6 @@ export function picture(url: string): { type: string; bytes: Buffer } {
   const found = held(url);
   if (!found || !found.type.startsWith('image/') || !ENDINGS[found.type]) throw new Unfit('A picture here is of a kind that can’t be published. Use SVG, PNG, JPEG, WebP or GIF.');
   return found;
-}
-/** Marks are attributes. The same letters in someone’s words are only words. */
-export function marked(html: string): boolean {
-  // One attribute at a time, as a browser reads them: quotes, slashes and missing spaces included.
-  const attribute = /[\s/]*([^\s/>=]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?/y;
-  for (const tag of html.matchAll(/<[a-z][^\s/>]*/gi)) for (attribute.lastIndex = tag.index + tag[0].length; ;) {
-    const found = attribute.exec(html);
-    if (!found?.[0]) break;
-    if (/^data-wb-/i.test(found[1]!)) return true;
-  }
-  return false;
 }
 /** The database ends whoever holds a stage’s turn after seven. */
 const SECONDS = 6.5;

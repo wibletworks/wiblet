@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { asFiles, embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
 import { Broken, build, publicPages, sound, type Problem } from '../src/project.ts';
+import { templateOf } from './template-kit.ts';
 import { templateDesign } from '../src/releases/design.ts';
 
 // No database, network or Git: only the project in the repository, copied and then broken in one way at a time.
@@ -49,8 +50,8 @@ test('a project keeps the digest it was imported under until it says something n
 });
 
 test('a crop frames the picture in the same place for an editor and for visitors', async () => {
-  const p = await sound(gallery), look = (field: string, value: string) => ({ label: value, ...(field === 'cover' ? { src: 'data:image/png;base64,x' } : {}) });
-  const draw = (cover: unknown, purpose: 'preview' | 'public') => p.template.render({ path: '/exhibitions/one', records: { one: { ...p.fixtures['paper-weather'], cover } }, purpose, look }).html;
+  const p = await sound(gallery), template = await templateOf(p), look = (field: string, value: string) => ({ label: value, ...(field === 'cover' ? { src: 'data:image/png;base64,x' } : {}) });
+  const draw = (cover: unknown, purpose: 'preview' | 'public') => template.render({ path: '/exhibitions/one', records: { one: { ...p.fixtures['paper-weather'], cover } }, purpose, look }).html;
   for (const purpose of ['preview', 'public'] as const) {
     assert.match(draw({ asset: 'x', crop: { x: 12, y: 80, zoom: 250 } }, purpose), /<img [^>]*style="object-position:12% 80%;transform-origin:12% 80%;transform:scale\(2.5\)">/);
     assert.match(draw({ asset: 'x', alt: 'Words' }, purpose), /<img src="data:image\/png;base64,x" alt="Words"><\/div>/, 'without one the site’s own framing stands');
@@ -208,7 +209,7 @@ test('a page with thousands of escapes, entities and addresses is read in one go
 });
 
 test('a template brings its own font and picture as files, and hears what is wrong with one', async t => {
-  const p = await sound(quarry), html = publicPages(p)[0]!.html(), { files } = asFiles(html);
+  const p = await sound(quarry), html = (await publicPages(p))[0]!.html, { files } = asFiles(html);
   assert.deepEqual(files.map(f => f.type).sort(), ['font/woff', 'image/svg+xml']); assert.ok(files.some(f => f.bytes.equals(readFileSync(join(quarry, 'brand/letters.woff')))), 'its own bytes');
   const at = join(mkdtempSync(join(tmpdir(), 'wiblet-brand-')), 'site'); t.after(() => rmSync(dirname(at), { recursive: true })); cpSync(quarry, at, { recursive: true });
   const says = async () => { const [first] = await wrong(at); return [first!.file.split('/').slice(-2).join('/'), first!.line, first!.says]; };
@@ -222,10 +223,10 @@ test('a template brings its own font and picture as files, and hears what is wro
 test('the letters of the example are what its own program draws', async () => assert.ok((await import(new URL('../../../projects/quarry-steps/brand/letters.mjs', import.meta.url).href) as { letters(): Buffer }).letters().equals(readFileSync(join(quarry, 'brand/letters.woff')))));
 
 test('a project can be ready for a field its site doesn’t have, and is tried with and without it', async () => {
-  const p = await sound(quarry), at = '/exhibitions/slow-granite';
+  const p = await sound(quarry), template = await templateOf(p), at = '/exhibitions/slow-granite';
   assert.deepEqual([p.schema.plural, p.schema.ready, p.schema.fields.some(f => f.id === 'artist'), p.targets.every(t => t.kind === 'asset')],
     ['Exhibitions', [{ id: 'artist', label: 'Artist', type: 'choice', sample: 'Iris Calloway' }], false, true]);
-  const draw = (body: object, purpose: 'preview' | 'public') => p.template.render({ path: at, records: { 'slow-granite': { ...p.fixtures['slow-granite'], ...body } }, purpose, look: () => ({ label: 'Oona <Blyth>' }), site: { pages: {}, menus: {}, details: {}, design: {} }, page: null });
+  const draw = (body: object, purpose: 'preview' | 'public') => template.render({ path: at, records: { 'slow-granite': { ...p.fixtures['slow-granite'], ...body } }, purpose, look: () => ({ label: 'Oona <Blyth>' }), site: { pages: {}, menus: {}, details: {}, design: {} }, page: null });
   for (const purpose of ['preview', 'public'] as const) assert.doesNotMatch(draw({}, purpose).html, /artist|class="by"/i, 'nothing to see, or to fill in, before the site has the field');
   assert.match(draw({ artist: 'x' }, 'public').html, /<p class="by">Oona &#60;Blyth&#62;<\/p>/);
   assert.match(draw({ artist: null }, 'preview').html, /No artist yet/); assert.doesNotMatch(draw({ artist: null }, 'public').html, /class="by"/);
@@ -339,4 +340,12 @@ test('the commands need only Node, and fail with a status a script can see', asy
   assert.equal(broken.code, 1); assert.match(broken.out, /^site\/template\/site\.ts:1:23: There is no/);
   for (const args of [['check'], ['check', 'site', 'more'], ['deploy', 'site'], ['toString']]) { const r = await wiblet(...args); assert.equal(r.code, 1); assert.match(r.out, /Use one of:/); }
   assert.match((await wiblet('check', 'nowhere')).out, /nowhere\/wiblet\.json: There is no such file/);
+});
+
+test('a template can’t get at the computer that checks it, and one that never ends is said', async t => {
+  const tried = async (code: string) => { const at = copy(t); writeFileSync(join(at, 'template/site.ts'), `${code}\n${readFileSync(join(at, 'template/site.ts'), 'utf8')}`); try { await sound(at); return 'sound'; } catch (error) { return (error as Broken).message; } };
+  process.env.WIBLET_TEST_SECRET = 'not-for-templates'; t.after(() => { delete process.env.WIBLET_TEST_SECRET; });
+  const [env, net, late, ends] = await Promise.all([tried("const all = process.env;"), tried("await fetch('http://127.0.0.1:1/');"), tried("await import(['node', 'fs'].join(':'));"), tried('await new Promise(() => {});')]);
+  assert.match(env, /site\.ts:1:\d+: The template stopped while loading: process is not defined\./); assert.match(net, /fetch is not defined/); assert.match(late, /The template stopped while loading: A page can’t import anything\./);
+  assert.match(ends, /The template didn’t finish loading/);
 });

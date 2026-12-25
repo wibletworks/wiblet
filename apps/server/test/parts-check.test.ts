@@ -13,7 +13,7 @@ async function wrong(t: TestContext, given: Parameters<typeof project>[0]): Prom
 }
 
 test('a project’s pages are drawn with its records’, with the menus and settings it starts with', async t => {
-  const p = await sound(at(t)), drawn = Object.fromEntries(publicPages(p).map(({ path, label, html }) => [path, { label, html: html() }]));
+  const p = await sound(at(t)), drawn = Object.fromEntries((await publicPages(p)).map(({ path, label, html }) => [path, { label, html }]));
   assert.deepEqual(Object.entries(drawn).map(([path, { label }]) => [path, label]), [['/', 'Tonight'], ['/about', 'About'], ['/walks/dusk', 'Dusk'], ['/walks/dawn', 'Dawn']]);
   assert.match(drawn['/']!.html, /<a href="\/" aria-current="page">Tonight<\/a><a href="\/about">About<\/a><a href="mailto:hello@example.test">Write<\/a>/);
   assert.match(drawn['/']!.html, /<h1>Tonight<\/h1><p>Bring a coat\.<\/p><img src="data:image\/svg\+xml;base64,[^"]+" alt="A paper lamp"><ul><li><a href="\/walks\/dusk">Dusk/);

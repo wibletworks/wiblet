@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { dirname } from 'node:path';
-import { LIMITS, room } from './ask.ts';
+import { LONGEST, room } from './ask.ts';
 
 // For Docker: draws for the admin in a container that has no network, no secret and no volume but the one with this socket. Each question gets a
 // program of its own, so a page without an end holds up nobody else’s.
@@ -28,7 +28,7 @@ export async function serveRoom(socket: string) {
   const server = createServer({ allowHalfOpen: true }, line => {
     line.on('error', () => line.destroy());
     // First how long whoever asks will wait. The other end can be gone without this one hearing of it, and nobody’s page may keep a place for longer.
-    const begin = () => { const ms = line.read(4) as Buffer | null; if (!ms) return; line.off('readable', begin); waiting.push({ line, until: Date.now() + Math.min(ms.readUInt32BE(), LIMITS.seconds * 1000) }); next(); };
+    const begin = () => { const ms = line.read(4) as Buffer | null; if (!ms) return; line.off('readable', begin); waiting.push({ line, until: Date.now() + Math.min(ms.readUInt32BE(), LONGEST * 1000) }); next(); };
     line.on('readable', begin);
   });
   mkdirSync(dirname(socket), { recursive: true, mode: 0o700 }); rmSync(socket, { force: true });
