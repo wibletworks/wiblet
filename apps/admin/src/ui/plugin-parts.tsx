@@ -71,7 +71,7 @@ export function Pane({ title, under, state, actions, previous, next, onClose, ch
 }) {
   const id = useId(), head = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => { head.current?.focus({ preventScroll: true }); }, [title]);
-  const step = (to: string | undefined, label: string, icon: 'previous' | 'next') => to ? <a className="wb-square" href={to} aria-label={label}><Icon name={icon} /></a> : <span className="wb-square" aria-hidden="true" data-none=""><Icon name={icon} /></span>;
+  const step = (to: string | undefined, label: string, icon: 'previous' | 'next') => to ? <a className="wb-square" href={to} aria-label={label} onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); location.replace(to); } /* In the place of this one, so that Back closes it. */ }}><Icon name={icon} /></a> : <span className="wb-square" aria-hidden="true" data-none=""><Icon name={icon} /></span>;
   return <section className="wb-pane" aria-labelledby={id} onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
     <header><div><h2 id={id} ref={head} tabIndex={-1} dir="auto">{title}</h2>{under && <small>{under}</small>}</div>{step(previous, 'The one before', 'previous')}{step(next, 'The one after', 'next')}<button type="button" className="wb-square" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
     <div className="wb-pane-act">{state}<span>{actions}</span></div>
@@ -80,7 +80,7 @@ export function Pane({ title, under, state, actions, previous, next, onClose, ch
 
 export interface Answer { question: string; answer: string; /** Someone wrote at length, so it is set to be read. */ long?: boolean }
 /** What was asked and what was answered, in the order of the form. Questions stay as they were when it was sent. */
-export const Answers = ({ of }: { of: Answer[] }) => <dl className="wb-answers">{of.map(a => <div key={a.question} data-long={a.long ? '' : undefined}><dt dir="auto">{a.question}</dt><dd dir="auto">{a.answer || <i>Not answered</i>}</dd></div>)}</dl>;
+export const Answers = ({ of }: { of: Answer[] }) => <dl className="wb-answers">{of.map((a, n) => <div key={n} data-long={a.long ? '' : undefined}><dt dir="auto">{a.question}</dt><dd dir="auto">{a.answer || <i>Not answered</i>}</dd></div>)}</dl>;
 
 /** A few facts, a line each. */
 export const Facts = ({ label, of }: { label: string; of: { name: string; value: React.ReactNode }[] }) => <section className="wb-known"><h3>{label}</h3><dl>{of.map(f => <div key={f.name}><dt>{f.name}</dt><dd>{f.value}</dd></div>)}</dl></section>;

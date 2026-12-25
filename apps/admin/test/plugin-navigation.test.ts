@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addressOf, firstOf, hasMenu, nearest, onStage, placeOf, readNavigation, routeOf, viewOf, type Route } from '../src/plugin-navigation.ts';
+import { addressOf, firstOf, hasMenu, nearest, onStage, placeOf, readNavigation, readPage, routeOf, trailOf, viewOf, type Route } from '../src/plugin-navigation.ts';
 
 const op = (id: string, more: object = {}) => ({ id: `forms.${id}`, right: 'read', version: 1, available: true, ...more });
 const DETAILS = [{ id: 'new', label: 'New entries', tone: 'busy', count: 3 }, { id: 'open', label: 'open', tone: 'none', count: 0 }, { id: 'aside', label: 'aside', tone: 'none' }];
@@ -72,9 +72,23 @@ test('an answer is at most 128 KiB, counted in bytes and not in letters', () => 
 
 test('one page about one thing has no menu, and begins with that thing', () => {
   const nav = (...groups: unknown[][]) => read(answer({ groups: groups.map(items => ({ items })) }))!, all = item('all', undefined, 'All submissions'), contact = item('one', 'contact', 'Contact'), hall = item('one', 'hall', 'Hire');
-  for (const [n, has, first] of [[nav([all]), false, 'All submissions'], [nav([all], [contact]), false, 'Contact'], [nav([contact]), false, 'Contact'], [nav([all], [contact, hall]), true, 'All submissions'], [nav([contact, hall]), true, 'Contact'], [nav([all, item('week', undefined, 'This week')]), true, 'All submissions']] as const)
+  for (const [n, has, first] of [[nav([all]), false, 'All submissions'], [nav([all], [contact]), false, 'Contact'], [nav([contact]), false, 'Contact'], [nav([all], [contact, hall]), true, 'All submissions'], [nav([contact, hall]), true, 'Contact'], [nav([all, item('week', undefined, 'This week')]), true, 'All submissions'], [nav([contact, item('two', 'contact', 'Contact')]), true, 'Contact'], [nav([item('week', undefined, 'This week', { read: op('week') })], [contact]), true, 'This week'], [read(answer({ groups: [{ items: [contact] }, { label: 'Site', items: [item('site.forms.questions', undefined, 'Questions')] }] }))!, true, 'Contact']] as const)
     assert.deepEqual([hasMenu(n), firstOf(n).label], [has, first]);
   assert.equal(placeOf(nav([all], [contact]), { page: 'one', thing: 'hall' }), null); assert.equal(placeOf(nav([all], [contact]), { page: 'one', thing: 'contact' })!.label, 'Contact');
+});
+
+test('things stand in the order of their names wherever the plugin puts them, and pages stay where they are', () => {
+  const nav = read(answer({ groups: [{ items: [item('all', undefined, 'All'), item('one', 'f10', 'Form 10'), item('one', 'f2', 'form 2'), item('one', 'b', 'Archive'), item('last', undefined, 'Aardvark')] }] }))!;
+  assert.deepEqual(nav.groups[0]!.items.map(i => i.label), ['All', 'Archive', 'form 2', 'Form 10', 'Aardvark']);
+});
+
+test('a page that isn’t in the menu is read by itself, and only under a page that is', () => {
+  const { groups, settings, ...head } = answer(), nav = read(answer())!, asks = { ...asked, page: 'day', thing: 'hall' }, day = (more: object = {}) => ({ ...head, item: item('day', 'hall', 'Tuesday', { under: { page: 'one', thing: 'hall' }, ...more }) }), at = routeOf('#/plugins/forms/day/hall')!;
+  assert.equal(viewOf(nav, at), null); const sub = readPage(day(), asks)!; assert.equal(viewOf(nav, at, sub)!.place!.label, 'Tuesday'); assert.deepEqual([trailOf(nav, at, sub)!.label, trailOf(nav, at, sub)!.href], ['Hire the long hall', '#/plugins/forms/one/hall']);
+  assert.equal(viewOf(nav, routeOf('#/plugins/forms/day/contact')!, sub), null, 'another address'); assert.equal(viewOf(nav, at, readPage(day({ under: undefined }), asks)), null);
+  for (const [why, x] of Object.entries({ 'under nothing that is there': { ...head, item: item('day', 'hall', 'Tuesday') } })) assert.equal(viewOf(nav, at, readPage(x, asks)), null, why);
+  for (const [why, x] of Object.entries({ 'another page': day({ page: 'week' }), 'another thing': day({ thing: 'contact', under: { page: 'one', thing: 'contact' } }), 'another stage': { ...day(), stage: { at: 'test', of: ['test'] } }, 'the whole menu': answer(), 'both': { ...day(), groups, settings }, 'more in it': day({ html: '' }), 'unavailable': { v: 1, status: 'unavailable' }, 'nothing yet': undefined })) assert.equal(readPage(x, asks), null, why);
+  const hall = placeOf(nav, { page: 'one', thing: 'hall' }); assert.equal(trailOf(nav, routeOf('#/plugins/forms/one/hall/settings')!, hall)!.href, '#/plugins/forms/one/hall'); assert.equal(trailOf(nav, routeOf('#/plugins/forms/one/hall')!, hall), null);
 });
 
 test('an address leads to a page this person has, or to nothing', () => {
