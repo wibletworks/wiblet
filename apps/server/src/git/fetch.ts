@@ -27,6 +27,8 @@ export type Fetched = { problem: Problem; shown?: Shown[]; /** With `no-site`: w
 /** What else a repository can be, by a file that such a project always has. Only names are looked at. The first that fits counts, so what builds on another comes before it. */
 const KINDS: [string, RegExp][] = [['Next.js', /^next\.config\.\w+$/], ['Nuxt', /^nuxt\.config\.\w+$/], ['Astro', /^astro\.config\.\w+$/], ['SvelteKit', /^svelte\.config\.\w+$/], ['Gatsby', /^gatsby-config\.\w+$/], ['Remix', /^remix\.config\.\w+$/], ['Angular', /^angular\.json$/], ['Eleventy', /^(?:\.eleventy|eleventy\.config)\.\w+$/],
   ['WordPress', /^(?:wp-(?:config|config-sample|login)\.php|wp-content\/.+|theme\.json)$/], ['Laravel', /^artisan$/], ['Django', /^manage\.py$/], ['Jekyll', /^_config\.ya?ml$/], ['Hugo', /^(?:hugo\.(?:toml|ya?ml|json)|archetypes\/.+)$/], ['Vite', /^vite\.config\.\w+$/]];
+/** What can be said to people. Whoever asks takes only one of these from an answer. */
+export const KIND_NAMES = [...KINDS.map(([name]) => name), 'HTML'];
 export const kindOf = (names: string[]): string | undefined => KINDS.find(([, is]) => names.some(name => is.test(name)))?.[0] ?? (names.includes('index.html') ? 'HTML' : undefined);
 
 class Stop extends Error { said: Fetched; constructor(problem: Problem, more: { shown?: Shown[]; which?: string } = {}) { super(problem); this.said = { problem, ...more }; } }

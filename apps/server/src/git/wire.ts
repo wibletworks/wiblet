@@ -70,7 +70,7 @@ export async function answerOnce(answer: Answer, most: number): Promise<void> {
 
 export class NobodyThere extends Error {}
 /** Asks one of them. Null if it took too long or nothing sensible came. `close` ends whatever it still holds, such as a key that was lent. */
-export async function askProgram(program: Program, said: unknown, bytes: Buffer[] = [], { seconds = 30, most = 1_000_000, env = {} as { [name: string]: string } } = {}): Promise<{ answer: Message | null; close(): void }> {
+export async function askProgram(program: Program, said: unknown, bytes: Buffer[] = [], { seconds = 30, most = 1_000_000, env = {} as { [name: string]: string }, signal = undefined as AbortSignal | undefined } = {}): Promise<{ answer: Message | null; close(): void }> {
   const socket = process.env[`WIBLET_${program.toUpperCase()}`];
   let to: Writable, from: Readable, close: () => void;
   if (socket) {
@@ -83,8 +83,9 @@ export async function askProgram(program: Program, said: unknown, bytes: Buffer[
     // It puts away what it holds, and is ended if it doesn’t.
     to = child.stdin; from = child.stdout; close = () => { child.stdin.end(); child.stdout.resume(); setTimeout(() => child.kill('SIGKILL'), 3000).unref(); };
   }
-  const timer = setTimeout(close, seconds * 1000);
-  try { write(to, { said, bytes }); return { answer: await message(from, most), close: () => { clearTimeout(timer); close(); } }; } finally { clearTimeout(timer); }
+  const timer = setTimeout(close, seconds * 1000); signal?.addEventListener('abort', close, { once: true }); if (signal?.aborted) close();
+  const done = () => { signal?.removeEventListener('abort', close); close(); };
+  try { write(to, { said, bytes }); return { answer: await message(from, most), close: done }; } finally { clearTimeout(timer); }
 }
 /** Starts whichever way it was started: with a socket to answer at, or for one question. */
 export async function run(answer: Answer, { most, atOnce }: { most: number; atOnce: number }): Promise<void> {
