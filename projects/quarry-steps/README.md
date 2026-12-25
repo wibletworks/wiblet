@@ -36,7 +36,12 @@ pnpm wiblet check projects/quarry-steps
 
 Say you want a line about the way in, on pages that use **Words**:
 
-1. In `pages.ts`, write it in the design where it should be: `${text('way', undefined, { label: 'Way in' }).unlessEmpty(way => html`<p>${way}</p>`)}`. To start About with one, add `way: 'Through the lower gate.'` to its words.
+1. In `pages.ts`, write it in the design, where it should be. To start About with one, add `way: 'Through the lower gate.'` to its words.
+
+   ```ts
+   ${text('way', undefined, { label: 'Way in' }).unlessEmpty(way => html`<p>${way}</p>`)}
+   ```
+
 2. Run `check`. It draws every page with the field filled in, empty and out of sight, and lists **Way in (way)** among what people can edit.
 3. On a site that has this project already, [bring the new version in](../../docs/setup.md#update-a-site). The field has its words on About and is empty on the others, and visitors see it once someone publishes with the new page design.
 

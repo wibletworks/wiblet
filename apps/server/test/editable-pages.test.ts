@@ -54,6 +54,21 @@ test('the guide’s steps make the example’s front page editable, and visitors
   for (const [path, html] of Object.entries(after)) assert.equal(html.replace('<span>01632 960 077</span> ', ''), before[path], path);
 });
 
+test('the other code that the guide shows works as it stands', async t => {
+  const at = example(t); follow(at, n => n <= 4);
+  const shown = [...guide.matchAll(/```ts\n([\s\S]*?)\n```/g)].map(m => m[1]!).filter(code => !code.startsWith('import')), pieces = shown.filter(c => /^(html|menu)/.test(c)), whole = shown.filter(c => !pieces.includes(c));
+  assert.deepEqual([pieces.length, whole.length], [2, 3]);
+  writeFileSync(join(at, 'template/pages.ts'), `import { css, declare, design, html, longText, menu, page, raw, template, text, title, when, type Now } from './wiblet.ts';
+const team = [{ name: 'Iris' }, { name: 'Oona' }], list = (now: Now) => '<ul>' + Object.keys(now.records).map(id => '<li>' + id + '</li>').join('') + '</ul>';
+${whole.join('\n').replace("page('about', '/about', 'About us', html", "page('us', '/us', 'Us', html").replace('export const about = page', 'const us = page')}
+const home = page('home', '/', 'Home', ${pieces.find(c => c.startsWith('html'))}), way = ${pieces.find(c => c.startsWith('menu'))};
+export const site = declare(home, about, us, way);`);
+  assert.match((await sound(at).then(() => '', (e: Error) => e.message)), /has description, and its page is the same without it/, 'a head that was forgotten is found');
+  const file = join(at, 'template/site.ts'); writeFileSync(file, readFileSync(file, 'utf8').replace('page(path, title, main)', "page(path, title, main).replace('</title>', () => `</title>${kept ? show(kept, 'head') : ''}`)"));
+  const p = await sound(at), front = publicPages(p).find(x => x.path === '/')!.html(); assert.match(front, /<ul><li>Fri 11–6<\/li><li>Sat 10–4<\/li><\/ul>\s*<ul><li>Iris<\/li><li>Oona<\/li><\/ul>\s*<h2>Now showing<\/h2>\s*<ul><li>paper-weather/); assert.doesNotMatch(front, /class="note"/);
+  assert.match(editable(p), /Person 1 name \(person1Name\)/);
+});
+
 test('a site that has pages in its code gets them to edit in Wiblet, and visitors see it once they publish', { timeout: 90_000 }, async t => {
   const at = example(t), folders = { delivery: join(at, '../delivery'), builds: join(at, '../designs') }, ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' };
   const site = await serveSite(join(folders.delivery, 'test'), await freePort()), state = await bare(), on = await run(state, join(root, 'apps/admin/connected/installed.tsx'), { publishing: installedPublishing(folders) });

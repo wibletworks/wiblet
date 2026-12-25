@@ -9,7 +9,9 @@ For whoever looks after a site’s project, by hand or with a coding agent. A pa
 
 That one line names the field, says what it starts with, prints it and lets people press it. There is no second place to list it in.
 
-**Your pages look the same afterwards.** Before you begin, write them out with `pnpm wiblet build <your project> before`. Do it again into another folder at the end, and compare the two. The steps are done on [Ninefold Yard](../projects/gallery/README.md), the invented site in this repository, whose front page is written in its template. Lines with `-` go, and lines with `+` come. Your own project has the same parts under other names. [Quarry Steps](../projects/quarry-steps/template/pages.ts) has all of this and more.
+**Your pages look the same afterwards.** Before you begin, write them out with `pnpm wiblet build <your project> before`. After each page, do it again into another folder, and read what `diff -r` says between the two yourself: `check` can’t tell that a page looks different. Four differences are normal: `&amp;` written another way, a character in place of `&nbsp;` or `&mdash;`, no line breaks between the items of a list, and a `<span>` [round some fields](#4-the-rest-of-your-pages). Anything else is a mistake, such as a description that is gone.
+
+The steps are done on [Ninefold Yard](../projects/gallery/README.md), the invented site in this repository, whose front page is written in its template. Lines with `-` go, and lines with `+` come. Your own project has the same parts under other names. [Quarry Steps](../projects/quarry-steps/template/pages.ts) has all of this and more.
 
 ## 1. Copy the two files that do it
 
@@ -35,9 +37,9 @@ export const site = declare(home);
 `page` takes an ID, the address, the title and the page. `text` takes an ID and the words that are there now.
 
 - **What it starts with is written once,** when this comes to your site. From then on the words belong to the people who edit them, and a later version of your code never writes over them.
-- **IDs are for good.** Words are kept under them. Start one with a small letter, then use letters, digits, `-` and `_`. Two pages can both have `lead`: each has its own words in it. No page, exhibition or artist may have the ID of another.
+- **IDs are for good.** Words are kept under them. Start one with a small letter, then use letters, digits, `-` and `_`. Two pages can both have `lead`. It is one field, with one kind and one label, and each page has its own words in it. No page, exhibition or artist may have the ID of another.
 - **The label comes from the ID:** `openingHours` is **Opening hours**. For another one, or a line of help, write `text('lead', 'Three rooms…', { label: 'Opening words', help: 'One short sentence.' })`. You can change both at any time.
-- **Text is plain.** Words that are bold or a link stay in your code, with a field on each side of them.
+- **Text is plain.** Write the characters and not HTML’s names for them: `&` for `&amp;`, `—` for `&mdash;`, `\u00a0` for `&nbsp;`. Words that are bold or a link stay in your code, with a field before, in and after them.
 
 ## 3. Draw it, and let Wiblet find it
 
@@ -78,6 +80,14 @@ Take the page out of your own list, because Wiblet lists the pages it keeps. Pri
 
 `show` prints a page that is kept in Wiblet, whichever it is, so the next page needs only step 2. The list that you return as `occurrences` is what `show` writes its marks in: give it the same one.
 
+**What a page has in its `<head>`,** such as a description for search engines, is a field of that page too. Give it to the page beside its HTML, and print it where your code had it, for the pages that are kept: `kept ? show(kept, 'head') : …`. `check` finds one that you forgot to print, and `diff` one that you left out altogether.
+
+```ts
+export const about = page('about', '/about', 'About us', html`<h1>${title}</h1>`, {
+  head: html`<meta name="description" content="${text('description', 'Three rooms round a yard, and who looks after them.')}">`,
+});
+```
+
 Now try it. This is your project’s own check, and it needs nothing but the files:
 
 ```sh
@@ -101,18 +111,33 @@ Do one page at a time, and check after each. A page that you haven’t done goes
 | --- | --- |
 | One line of words | `${text('lead', 'The words.')}` |
 | Several lines | `${longText('body', 'One line.\nAnother.')}`. Each new line is a `<br>` |
-| The page’s own title | `${title}` |
-| A picture | `${picture('photo', { asset: 'cut-stone', alt: 'Three pale steps.' })}` in place of the `<img>`. `asset` is the ID of one under `"pictures"` in `wiblet.json`, so that people can choose it elsewhere too |
+| The page’s own title | `${title}`. In `<title>`, words can follow each other: `${title} | ${name}` |
+| A picture | `${picture('photo', { asset: 'cut-stone', alt: 'Three pale steps.' }, { attributes: 'class="wide" width="600"' })}` in place of the `<img>`, with whatever else yours had as `attributes`. `asset` is the ID of one under `"pictures"` in `wiblet.json`. Add yours there, so that people can choose it elsewhere too |
 | A date, a colour, one of a few | `${date('opens', '2027-03-06')}`, `${colour('ink', '#1d2526')}`, `${option('shape', { round: 'Round', square: 'Square' }, 'round')}` |
-| Something in an attribute | The same, with quotes round it: `<a href="${text('ticketLink', 'https://example.test')}">` |
-| Something to print in your own way | `${longText('hours', 'Fri 11–6\nSat 10–4').as(hours => hours.split('\n').map(day => html`<li>${day}</li>`))}` |
-| Something to leave out when it is empty | `${text('note').unlessEmpty(note => html`<p class="note">${note}</p>`)}` |
-| Something that shows only sometimes | `${when(now => Object.keys(now.records).length > 0, html`<p>${text('open', 'We are open.')}</p>`)}`. A third value is for when it isn’t so |
-| Something your code makes from the entries | `${now => raw(list(now))}`, with a function of yours that gives HTML. `now` is the request, and `now.occurrences` the list for its marks |
+| Something in an attribute | The same, with quotes round it: `href="${text('ticketLink', 'https://example.test')}"` |
 
-- **Write every field in the `html` of the page itself,** or in `when`, never in a function after `now =>`. Wiblet reads the page once, when it loads your project, so it knows the field in the part that isn’t drawn today too. One made while a page is drawn is refused, with its line.
-- **Words are made safe.** `<` in a field is a `<` on the page. `raw(…)` is for HTML of your own, never for what someone typed.
-- **Where a field is all that its element holds,** as in `<h1>${…}</h1>`, nothing is added to the page. Between other words it gets a `<span>`.
+For the rest, a piece of `html` stands inside another:
+
+```ts
+html`
+  ${text('note').unlessEmpty(note => html`<p class="note">${note}</p>`)}
+  <ul>${longText('hours', 'Fri 11–6\nSat 10–4').as(hours => hours.split('\n').map(day => html`<li>${day}</li>`))}</ul>
+  <ul>${team.map((person, n) => html`<li>${text(`person${n + 1}Name`, person.name)}</li>`)}</ul>
+  ${when(now => Object.keys(now.records).length > 0, html`<h2>${text('newsHeading', 'Now showing')}</h2>`, html`<p>${text('noNews', 'We are between shows.')}</p>`)}
+  ${now => raw(list(now))}
+`
+```
+
+1. **`unlessEmpty`** leaves out what is round a field when there is nothing in it. Use it for whatever someone might clear, so that visitors don’t get an empty heading or button. An editor still sees the place.
+2. **`as`** prints a field your own way. A line for each row is the simplest list that people can add to.
+3. **A loop** in your code makes a field for each thing in it: `person1Name` is **Person 1 name**. People change those, and can’t add another or put them in another order.
+4. **`when`** shows one thing or another. Both are read when your project loads, so Wiblet knows the fields in the one that isn’t drawn today too.
+5. **A function** prints what your code makes from the entries. `now` is what `render` gets, and `raw` says that you wrote the HTML. If it marks anything, it writes in `now.occurrences`, the list that `show` was given. What it needs has to be in a file that `pages.ts` can import.
+
+- **Write every field in the `html` of the page itself, or in `when`,** never in a function after `now =>`. One made while a page is drawn is refused, with its line.
+- **Words are made safe.** `<` in a field is a `<` on the page. Never give `raw` what someone typed. Styles and attributes of your own need `raw` round them too.
+- **Where a field is all that its element holds,** as in `<h1>${title}</h1>`, nothing is added to the page. Between other words it gets a `<span>`, for visitors too. Look for `span`, `:first-child` and flex or grid rules in your styles that would catch it, or put an element of your own round it. In an SVG drawing that has to be a `<tspan>`.
+- **Links in your code keep the address you wrote,** also when someone moves the page they lead to. Those of a [menu](#5-the-menu-and-the-phone-number) follow it.
 
 **Several pages with one design:** write the design once, and give each page its words by the fields’ IDs. People can choose it for a new page.
 
@@ -121,7 +146,7 @@ const words = template('words', 'Words', html`<h1>${title}</h1><p>${longText('bo
 export const about = words.page('about', '/about', 'About us', { body: 'We began with two lamps.' });
 ```
 
-A page with a design of its own can be chosen for a new page too, under its title. `{ template: 'front', label: 'Front page', help: '…' }` after its HTML gives that another ID and name.
+A page with a design of its own can be chosen for a new page too, under its title, and such a page begins empty. `{ template: 'front', label: 'Front page', help: '…' }` after its HTML gives that another ID and name.
 
 ## 5. The menu and the phone number
 
@@ -142,7 +167,7 @@ What is on every page goes in the same way, once for the whole site: `details.te
 +export const site = declare(home, way, phone);
 ```
 
-A menu item leads to a kept page by its ID, so it follows when someone moves that page. In `template/components/page.ts`:
+A menu item leads to a kept page by its ID, so it follows when someone moves that page. If the page is written further down, name it as `entry: 'home'`. Links to other places, such as a club’s social pages, can be a menu of their own. In `template/components/page.ts`:
 
 ```diff
  import { text } from './marks.ts';
@@ -167,6 +192,12 @@ And in `template/site.ts`:
 +  return { html: page(show, title, main), occurrences: m.occurrences };
 ```
 
+**Your own HTML for a menu** goes in `as`, which gets its links:
+
+```ts
+menu('main', 'Main menu', [home, about]).as(links => links.map(link => html`<li><a href="${link.href}"${link.here && raw(' class="active"')}>${link.label}</a></li>`))
+```
+
 **In styles,** use `css` in place of `html`, give it to `declare`, and print it with `show` between `<style>` and `</style>`. Until someone sets a colour, and for whoever may not see it, the page has the one it starts with.
 
 ```ts
@@ -174,6 +205,8 @@ export const look = css`:root{--accent:${design.colour('accent', '#7a3b1d')}}`;
 ```
 
 ## 6. Bring it into your site
+
+This is for a site that was imported already. A new one starts with `wiblet import`. [Which way you type these](setup.md#import-a-site) depends on how Wiblet runs: with Docker it is `docker compose exec wiblet wiblet update …`.
 
 Keep the project’s earlier files, in version control or as a copy. Then see what it would do. Nothing changes yet:
 
@@ -191,7 +224,7 @@ It draws every page with what is really on your site, and lists what is new. Run
 
 | You | On the site |
 | --- | --- |
-| Put more of a page in a field | The new field starts with your words on that page. Someone publishes it like any other change |
+| Put more of a page in a field | The field starts with your words on that page, also when another page had it already. Someone publishes it like any other change |
 | Change what a field starts with | Nothing. The words there are someone’s |
 | Take a field out | It leaves the form. What was in it is kept, and is there again when you write the same ID |
 | Give a field another ID | That is a new field, and the old one leaves the form. To call it something else, change its label |
@@ -202,5 +235,11 @@ It draws every page with what is really on your site, and lists what is new. Run
 Projects from before had `"parts"` in `wiblet.json`, and printed each field with `m.at` and `m.value`. **That goes on working as it is.** To move over, do steps 1 to 5 with **the same IDs** for pages, templates, fields and menus, and take what you moved out of `"parts"`. Pages, menus, details and design can each move by themselves, but one of them is in one place only. `wiblet update` then says **Every page looks the same as before**, or names what differs. No draft changes, so nobody’s words are touched.
 
 **What stays in `wiblet.json`:** the site’s ID and name, the fields of its entries, such as an exhibition’s, the pictures and the lists that people choose from. [Why](architecture/01c-fields-in-code.md#what-stays-in-the-manifest).
+
+## What this can’t do yet
+
+- **A list that people add to, take from and put in order,** such as a team with a picture for each. A `longText` with a line for each row does for simple ones, and a collection for things with pages or several fields.
+- **Bold words and links inside a text.** Splitting a paragraph into fields works, but is awkward to edit. Leave a paragraph that hardly changes in your code.
+- **A background picture in a style** as a field.
 
 [`editable-pages.test.ts`](../apps/server/test/editable-pages.test.ts) does these steps to a copy of the example as they are written here, compares every page before and after, and then does step 6 to an imported site, where it publishes an edit and tries the design without the pages.
