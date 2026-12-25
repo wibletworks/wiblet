@@ -29,10 +29,10 @@ const GENERAL: { [icon in IconName]?: true } = { entries: true, extension: true 
 const beside = () => matchMedia('(min-width:821px)').matches;
 
 /** The name of what has the pointer or the keyboard, while the sidebar is icons only. A screen reader has it from the place itself. */
-function SideTip({ at, onShut }: { at: HTMLElement; onShut(): void }) {
-  const box = useRef<HTMLSpanElement>(null), { tip, more, press } = at.dataset;
+function SideTip({ at, words, more, press, onShut }: { at: HTMLElement; words: string; more?: string | undefined; press?: string; onShut(): void }) {
+  const box = useRef<HTMLSpanElement>(null);
   useAbove(true, { current: at }, box, 'beside', onShut);
-  return <span ref={box} popover="manual" className="wb-tip" data-beside="" aria-hidden="true">{tip}{press && <> <kbd>{press}</kbd></>}{more && <small>{more}</small>}</span>;
+  return <span ref={box} popover="manual" className="wb-tip" data-beside="" aria-hidden="true">{words}{press && <> <kbd>{press}</kbd></>}{more && <small>{more}</small>}</span>;
 }
 
 export function Shell({ site, sections, foot = [], person, account, status, children }: ShellProps) {
@@ -70,9 +70,12 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   const general = [...sections.flatMap(s => s.items), ...foot].filter(i => !i.icon || GENERAL[i.icon]), named = JSON.stringify(general.map(i => i.label));
   const letters = useMemo(() => lettersFor(JSON.parse(named) as string[]), [named]);
   const list = (items: NavItem[]) => <ul>{items.map(i => (
-    <li key={i.href + i.label}><a href={i.href} aria-current={i.current ? 'page' : undefined} aria-label={i.name} data-tip={i.name ?? i.label} data-more={i.count || undefined}>
+    <li key={i.href + i.label}><a href={i.href} aria-current={i.current ? 'page' : undefined} aria-label={i.name} data-tip={`${i.href} ${i.label}`}>
       {general.includes(i) && <i className="wb-letter" data-letter={letters[general.indexOf(i)]} aria-hidden="true" />}{i.icon && <Icon name={i.icon} />}<span className="wb-place"><span>{i.label}</span>{i.count !== undefined && <span className="wb-count">{i.count}</span>}</span>{!!i.count && <i className="wb-tally" data-tally={i.count > 99 ? '99+' : i.count} aria-hidden="true" />}</a></li>))}</ul>;
   const who = <><p>{person.name}<span>{person.role}</span></p>{account}</>, does = collapsed ? 'Expand sidebar' : 'Collapse sidebar', behind = account ? 'Sign out and source code' : 'Who is signed in';
+  // What the tip says is what is so now, and not what stood there when it opened: a number or a whole place can go while someone points at it.
+  const about = tipped?.dataset.tip, its = about ? [...sections.flatMap(s => s.items), ...foot].find(i => `${i.href} ${i.label}` === about) : undefined;
+  const tip: { words: string; more?: string; press?: string } | undefined = about === 'site' ? { words: site.name, more: site.address } : about === 'behind' ? { words: behind } : about === 'does' ? { words: does, press: '[' } : its && { words: its.name ?? its.label, ...(its.count ? { more: String(its.count) } : {}) };
   return (
     <div className="wb-app" data-menu={menu ? '' : undefined} data-icons={collapsed ? '' : undefined}>
       <a className="wb-skip" href="#wb-main" onClick={e => { e.preventDefault(); document.getElementById('wb-main')?.focus(); }}>Skip to the work area</a>
@@ -80,15 +83,15 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
       <aside id="wb-side" ref={side} className="wb-side" onScroll={e => { if (collapsed) e.currentTarget.scrollLeft = 0; /* Looking for a word in the page can go to a name that isn’t seen. */ }} onKeyDown={e => { if (e.key === 'Escape' && menu) { setMenu(false); button.current?.focus(); } }}
         onPointerOver={e => come(e.target, e.pointerType !== 'touch')} onPointerLeave={() => setTipped(null)} onPointerDown={() => setTipped(null)} onFocus={e => { const at = e.target; if (at.matches(':focus-visible')) setTimeout(() => { if (at === document.activeElement) come(at, true); }); /* Not at once: a box that closes gives the keyboard back before it is gone, and until then no tip can open. */ }} onBlur={() => setTipped(null)}
         onClick={e => { if ((e.target as Element).closest('a:not([target])')) setMenu(false); /* One that opens a tab leaves this page as it is. */ }}>
-        <a className="wb-brand" href="#/" aria-label="Wiblet, home" data-tip={site.name} data-more={site.address}><Mark />Wiblet</a>
+        <a className="wb-brand" href="#/" aria-label="Wiblet, home" data-tip="site"><Mark />Wiblet</a>
         <div className="wb-site"><strong>{site.name}</strong><span>{site.address}</span></div>
         <nav aria-label="Admin">{sections.filter(s => s.items.length).map((s, n) => <div key={s.label ?? n}>{s.label && <h2><span>{s.label}</span></h2>}{list(s.items)}</div>)}
           {foot.length > 0 && <div className="wb-last">{list(foot)}</div>}</nav>
         <div ref={self} className="wb-self"><div className="wb-person">{who}</div>
-          {collapsed && <><button type="button" className="wb-square" popoverTarget={out} aria-label={behind} data-tip={behind}><Icon name="more" /></button>
+          {collapsed && <><button type="button" className="wb-square" popoverTarget={out} aria-label={behind} data-tip="behind"><Icon name="more" /></button>
             <div ref={box} id={out} popover="auto" className="wb-person wb-account" onBeforeToggle={e => { if (e.newState === 'open') setTipped(null); }} onBlur={e => { if (e.relatedTarget && !self.current?.contains(e.relatedTarget)) e.currentTarget.hidePopover(); }}>{who}</div></>}</div>
-        <button ref={fold} type="button" className="wb-fold" aria-keyshortcuts="[" data-tip={does} data-press="[" onClick={turn}><Icon name="sidebar" /><span className="wb-place"><span>{does}</span></span><kbd aria-hidden="true">[</kbd></button>
-        {collapsed && tipped && <SideTip key={`${tipped.getAttribute('href')} ${tipped.dataset.tip}`} at={tipped} onShut={() => setTipped(null)} />}
+        <button ref={fold} type="button" className="wb-fold" aria-keyshortcuts="[" data-tip="does" onClick={turn}><Icon name="sidebar" /><span className="wb-place"><span>{does}</span></span><kbd aria-hidden="true">[</kbd></button>
+        {collapsed && tipped && tip && <SideTip key={tipped.dataset.tip} at={tipped} {...tip} onShut={() => setTipped(null)} />}
       </aside>
       <main id="wb-main" tabIndex={-1}>{children}</main>
       <footer className="wb-status">{status}</footer>
