@@ -39,6 +39,15 @@ x-runtime: &runtime
   cpus: 1
   mem_limit: 256m
 
+# With Git and SSH, which the admin has no use for.
+x-outside: &outside
+  <<: *app
+  image: ${WIBLET_IMAGE_PREFIX:-wiblet-local}-outside
+  build: { context: ., target: outside }
+  depends_on: { prepare: { condition: service_completed_successfully } }
+  restart: unless-stopped
+  read_only: true
+
 services:
   # Runs once at each `up`, before the database. It makes the secrets and stops if the two volumes don't belong together.
   prepare:
@@ -51,7 +60,8 @@ services:
       # These only so that they are made for the right user.
       "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production",
       "link-dev:/var/lib/wiblet-links/dev", "link-test:/var/lib/wiblet-links/test", "link-production:/var/lib/wiblet-links/production", "draw:/var/lib/wiblet-draw",
-      "visits-dev:/var/lib/wiblet-visits/dev", "visits-test:/var/lib/wiblet-visits/test", "visits-production:/var/lib/wiblet-visits/production"]
+      "visits-dev:/var/lib/wiblet-visits/dev", "visits-test:/var/lib/wiblet-visits/test", "visits-production:/var/lib/wiblet-visits/production",
+      "ask-fetch:/var/lib/wiblet-ask/fetch", "ask-keys:/var/lib/wiblet-ask/keys", "ask-make:/var/lib/wiblet-ask/make", "keys:/var/lib/wiblet-keys", "agents:/var/lib/wiblet-agents"]
 
   db:
     <<: *database
@@ -67,9 +77,11 @@ services:
     environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DRAW: /var/lib/wiblet-draw/draw.sock, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}",
       WIBLET_LINKS: /var/lib/wiblet-links, WIBLET_STAGES: /var/lib/wiblet-stages, WIBLET_DEV_REACH: "http://site-dev:4322", WIBLET_PRODUCTION_REACH: "http://site-production:4322", DEV_PORT: "${DEV_PORT:-4323}", PRODUCTION_PORT: "${PRODUCTION_PORT:-4324}",
       WIBLET_SOURCE: "${WIBLET_SOURCE:-}",
+      WIBLET_FETCH: /var/lib/wiblet-ask/fetch/fetch.sock, WIBLET_KEYS: /var/lib/wiblet-ask/keys/keys.sock, WIBLET_MAKE: /var/lib/wiblet-ask/make/make.sock, WIBLET_PLACE: "${PWD:-}",
       WIBLET_MEDIA: /var/lib/wiblet-media, DOCUMENT_MB: "${DOCUMENT_MB:-}", DOCUMENTS_MB: "${DOCUMENTS_MB:-}" }
     volumes: ["media:/var/lib/wiblet-media", "private:/var/lib/wiblet", "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production",
-      "link-dev:/var/lib/wiblet-links/dev:ro", "link-test:/var/lib/wiblet-links/test:ro", "link-production:/var/lib/wiblet-links/production:ro", "draw:/var/lib/wiblet-draw:ro", "./projects:/app/projects:ro"]
+      "link-dev:/var/lib/wiblet-links/dev:ro", "link-test:/var/lib/wiblet-links/test:ro", "link-production:/var/lib/wiblet-links/production:ro", "draw:/var/lib/wiblet-draw:ro", "./projects:/app/projects:ro",
+      "ask-fetch:/var/lib/wiblet-ask/fetch:ro", "ask-keys:/var/lib/wiblet-ask/keys:ro", "ask-make:/var/lib/wiblet-ask/make:ro"]
     healthcheck:
       test: ["CMD", "node", "apps/server/docker/healthy.mjs"]
       interval: 5s
@@ -87,6 +99,37 @@ services:
     read_only: true
     mem_limit: 1280m # Two at once, of 384 MB and what Node and the pages themselves take.
     volumes: ["draw:/var/lib/wiblet-draw"]
+
+  # The next three bring in a site, and the admin asks each at a socket. docs/architecture/22a-first-launch.md says why there are three.
+  # Reads a repository. The only one that reaches the internet, with nothing in it that is worth taking: no key, no secret, no database, no site.
+  fetch:
+    <<: *outside
+    command: [node, apps/server/src/git/fetch.ts, /var/lib/wiblet-ask/fetch/fetch.sock]
+    networks: [outside]
+    dns: []
+    mem_limit: 768m # With what it unpacks, which is in memory too.
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    environment: { WIBLET_PRIVATE: /nonexistent, WIBLET_AGENTS: /var/lib/wiblet-agents, WIBLET_GIT_NEARBY: "${WIBLET_GIT_NEARBY:-}", WIBLET_GIT_CA: "${WIBLET_GIT_CA:-}" }
+    volumes: ["ask-fetch:/var/lib/wiblet-ask/fetch", "agents:/var/lib/wiblet-agents:ro"]
+  # Opens SSH keys, and lends one to `fetch` as an agent that signs. It has the secrets, and the admin has the sealed keys.
+  keys:
+    <<: *outside
+    command: [node, apps/server/src/git/keys.ts, /var/lib/wiblet-ask/keys/keys.sock]
+    network_mode: none
+    mem_limit: 256m
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    environment: { WIBLET_SECRETS: /var/lib/wiblet-keys, WIBLET_AGENTS: /var/lib/wiblet-agents }
+    volumes: ["ask-keys:/var/lib/wiblet-ask/keys", "keys:/var/lib/wiblet-keys", "agents:/var/lib/wiblet-agents"]
+  # Makes the folder of a new site in ./projects, as whoever that folder belongs to. As root it can do that one thing, and nothing from outside reaches it.
+  make:
+    <<: *outside
+    command: [node, apps/server/src/git/make.ts, /var/lib/wiblet-ask/make/make.sock]
+    network_mode: none
+    user: "0:0"
+    cap_add: [SETUID, SETGID]
+    mem_limit: 256m
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    volumes: ["ask-make:/var/lib/wiblet-ask/make", "./projects:/app/projects"]
 
   # Test. Pages need neither the database nor Live.
   site:
@@ -232,7 +275,9 @@ services:
     volumes: ["./projects:/app/projects:ro"]
 
 networks:
-  # None reaches the internet. The last two let this computer in. A container on any of them can reach programs on this
+  # Only `outside` reaches the internet, and only `fetch` is on it.
+  outside: {}
+  # None of these does. The last two let this computer in. A container on any of them can reach programs on this
   # computer that listen beyond 127.0.0.1, and Docker has no setting that closes that and keeps the way in. A preview
   # runs a project's code, so it can't reach Wiblet's containers.
   inside: { internal: true }
@@ -277,3 +322,10 @@ volumes:
   visits-production:
   # The same, where it has pages drawn.
   draw:
+  # The same, where it brings in a site.
+  ask-fetch:
+  ask-keys:
+  ask-make:
+  # The secret of each SSH key, without the keys. Then where one is lent.
+  keys:
+  agents:

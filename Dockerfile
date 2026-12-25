@@ -1,4 +1,4 @@
-# The two images compose.yaml uses. Building needs a network once; running them doesn't. See docs/setup.md.
+# The three images compose.yaml uses. Building needs a network once; running them doesn't. See docs/setup.md.
 
 FROM postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 AS database
 COPY --chmod=755 apps/server/docker/database.sh /usr/local/bin/wiblet-database
@@ -37,7 +37,15 @@ COPY apps/site/package.json apps/site/
 COPY apps/site/src apps/site/src
 COPY --chmod=755 apps/server/docker/wiblet.sh /usr/local/bin/wiblet
 # New volumes take their owner from these.
-RUN cd /var/lib && install -d -o node -g node -m 700 wiblet wiblet-media wiblet-bridge/seed/dev wiblet-bridge/seed/test wiblet-bridge/seed/production wiblet-bridge/keeper wiblet-bridge/live/dev wiblet-bridge/live/test wiblet-bridge/live/production wiblet-links/dev wiblet-links/test wiblet-links/production wiblet-draw wiblet-visits/dev wiblet-visits/test wiblet-visits/production \
+RUN cd /var/lib && install -d -o node -g node -m 700 wiblet wiblet-media wiblet-bridge/seed/dev wiblet-bridge/seed/test wiblet-bridge/seed/production wiblet-bridge/keeper wiblet-bridge/live/dev wiblet-bridge/live/test wiblet-bridge/live/production wiblet-links/dev wiblet-links/test wiblet-links/production wiblet-draw wiblet-visits/dev wiblet-visits/test wiblet-visits/production wiblet-ask/fetch wiblet-ask/keys wiblet-keys wiblet-agents \
+  && install -d -o root -g node -m 750 wiblet-ask/make \
   && install -d -o node -g node -m 755 /database /var/lib/wiblet-bridge/database /var/lib/wiblet-published /var/lib/wiblet-stages /var/lib/wiblet-stages/dev /var/lib/wiblet-stages/production
 USER node
 CMD ["wiblet", "start"]
+
+# For what brings in a site: Git, SSH, and the empty site project. Debian signs its packages.
+FROM wiblet AS outside
+USER root
+RUN apt-get update && apt-get install --yes --no-install-recommends git openssh-client ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY starter/blank starter/blank
+USER node

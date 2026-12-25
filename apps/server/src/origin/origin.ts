@@ -52,7 +52,8 @@ export function origins(here: Here) {
     return { said: line.answer.said as T, bytes: line.answer.bytes, close: line.close };
   };
   const whose = (server: string): For => ({ installation: here.installation, server });
-  const makes = async () => can ??= await ask<MakeSaid>('make', { what: 'can' }).then(a => { a.close(); return 'can' in a.said && a.said.can; }, () => false);
+  /** Asked again until it can: with Docker it may start a moment later. */
+  const makes = async () => can ||= await ask<MakeSaid>('make', { what: 'can' }).then(a => { a.close(); return 'can' in a.said && a.said.can; }, () => false);
 
   /** Sites in the projects folder. A link there leads elsewhere, so it isn’t one. */
   const projects = (): { folder: string; name: string }[] => {

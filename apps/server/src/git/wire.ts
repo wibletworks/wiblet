@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync } from 'node:fs';
 import { connect, createServer, type Socket } from 'node:net';
 import { dirname } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
@@ -58,6 +58,8 @@ export async function answerAt(socket: string, answer: Answer, most: number, atO
   });
   mkdirSync(dirname(socket), { recursive: true, mode: 0o700 }); rmSync(socket, { force: true });
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen(socket, ok); });
+  // Only `make` starts as root, and the admin isn’t. The folder says who gets to it.
+  if (process.getuid?.() === 0) chmodSync(socket, 0o666);
   return { stop: () => new Promise<void>(done => { for (const line of lines) line.destroy(); server.close(() => done()); }) };
 }
 /** For Node: the one question comes in, the answer goes out, and it ends when whoever asked closes. */
