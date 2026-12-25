@@ -32,7 +32,8 @@ Loading, empty, failed, too much, full.
 Home, Changes (with a count) · Content: Pages, then each collection by its plural, Media · Site: Menus, Design, Releases · at the bottom Settings and the person.
 - Collections, not their entries. Entries belong to the list.
 - Settings has a sidebar of its own, starting with "Back to the site": General, People, Agents, Collections and fields, Installation.
-- Each item: icon, text label, optional count. `aria-current="page"` marks the place. Hide what someone may not use.
+- Wiblet's small mark once, at the top, above the site's name.
+- Each item: icon, text label, optional count. [Which icon means what](../../apps/admin/ui-guide.md#icons-and-drawings). `aria-current="page"` marks the place. Hide what someone may not use.
 
 ## State and notices (editing, publishing)
 
@@ -46,7 +47,7 @@ Home, Changes (with a count) · Content: Pages, then each collection by its plur
 - `Rows` and `Row`: one line, 44 px, title in medium weight, quiet detail after it, status and time at the right end. On a phone two lines, 60 px.
 - Group by what differs from the live site: Changed since publishing, then On the site. Filters are a row of words under the title.
 - New goes in the top row, not in a form under the list.
-- Empty (`Empty`): what this is for in one sentence, and one button.
+- Empty (`Empty`): a drawing for what would be here (`spot`), what this is for in one sentence, and one button. Where it fills the page (`whole`), one of the six workers stands there instead. Trouble has neither.
 
 ## Changes and publishing
 
@@ -96,7 +97,7 @@ The owner: an icon beside it, not a box, with a tooltip, so nothing shifts.
 `<Caution id about tone>words or nothing</Caution>` from parts.tsx, right after the field's name and outside the `<label>`. Always render it, so it keeps its 24 px. Add its `id` to the control's `aria-describedby` while it has words.
 - `caution` (amber): missing or odd, and saved. Say what is missing and what it stops: "Add a description for people who can't see this picture. You can't publish without it."
 - `stop` (red): not accepted, said first: "Not saved. A web address starts with https://"
-- `help` (quiet i): what the field is for.
+- `help` (quiet question mark): what the field is for.
 - **The field gets an outline in the sign's colour by itself** (the owner's wish), as long as the control's `aria-describedby` holds the sign's `id`. It takes no room. While someone is in the field it looks like any other field in use. `aria-invalid="true"` gets the red one too.
 - The tip opens on hover, keyboard focus and tap, closes with Escape, and is read out with the field. That is all built in.
 - It comes when the person leaves the field, never while they type, and goes as soon as it is right. What is missing already shows on opening.

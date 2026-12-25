@@ -7,7 +7,7 @@ import { PAGE } from '../site.ts';
 import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } from '../release-contracts.ts';
 import { allPartners, chosen, include, missingNames, missingParts, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
 import { DateField } from './DateField.tsx';
-import { Both, Card, Dialog, More, Notice, Notices, PageHead, SettingRow, TickRow, Words, room } from './parts.tsx';
+import { Both, Card, Dialog, Empty, More, Notice, Notices, PageHead, SettingRow, TickRow, Words, room } from './parts.tsx';
 import { entryName, notMade, valueName } from '../release-status.ts';
 import { same } from '../json.ts';
 import { showValue } from '../values.ts';
@@ -171,7 +171,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     held.current = null;
     if (document.activeElement !== document.body) return;
     const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
-    ((was.dataset.keep && find(`[data-keep="${was.dataset.keep}"]`)) || find(was.dataset.to ? '[data-sending]' : '.wb-heading') || find('.wb-loading'))?.focus();
+    ((was.dataset.keep && find(`[data-keep="${was.dataset.keep}"]`)) || find(was.dataset.to ? '[data-sending]' : '.wb-heading, [data-sending]') || find('.wb-loading'))?.focus();
   });
   const watch = {
     ref: root,
@@ -257,6 +257,8 @@ export function ReviewChanges(p: ReviewChangesProps) {
   const gone = taken?.pages.length ?? 0, moving = taken?.pages.filter(l => movedTo(l.path)).length ?? 0, leaving = !moving ? 'goes' : moving === gone ? 'moves' : 'both';
   const records = [...new Set(comparison.differences.map(d => d.recordId))].sort((a, b) => Number(b === recordId) - Number(a === recordId));
 
+  /** All that is here is the same as what visitors have. What was being made, or isn’t in the draft yet, still has to be seen to first. */
+  const nothing = !comparison.differences.length && !comparison.design && !busy && !lost && !p.kept?.length && !unsent.length;
   // The button is named whole and shown short, so that there is room for it on a phone. Where it goes is in the first line.
   const still = busy || !!lost;
   const send = busy ? 'Making a fixed copy…' : alone ? `Publish ${count} to ${place}` : `Send ${count} for approval${p.where ? ` on ${place}` : ''}`, short = `${alone ? 'Publish' : 'Send'} ${changes.length + Number(redesign)}`;
@@ -269,7 +271,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     <div {...frame}>
       {head(<button type="button" className="wb-button" data-main="" data-to="sending" style={p.where ? SEND : undefined} aria-label={send} aria-disabled={cannotSend || !!lost} aria-describedby={problemsId} onClick={() => { if (!cannotSend && !lost) void freeze(alone); }}>
         <Words of={['Making…', short]} show={busy ? 0 : 1} /></button>)}
-      <div className="wb-scroll"><div className="wb-column">
+      <div className="wb-scroll">{nothing ? <section id={problemsId} data-sending="" tabIndex={-1} aria-label="Changes"><Empty whole away={!!stale} spot="publishing" title={`Nothing here differs from ${place}`}><span role="status">{asksAgain && why}</span>{!asksAgain && <Words of={['What you change next is listed here until it is published.', 'Reading the list again…']} show={Number(waiting)} />}</Empty></section> : <div className="wb-column">
         <div><h2 className="wb-heading" tabIndex={-1}>Choose what goes in</h2></div>
         <p>This starts from what {place} serves now ({comparison.serving.releaseId}) and adds only what you tick. Everything else stays in the draft.{recordId === null && ' Work that is wholly yours starts ticked.'}</p>
         {/* Room is kept for the longest of these words and for Compare again, so that a tick below stays where it is while they change. */}
@@ -293,7 +295,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
         {comparison.design && <Card title="Page design"><TickRow name="Use the new page design" title="Use the new page design" checked={redesign} disabled={still} onTick={on => setDesign(on ? comparison.design!.next : null)} />
           <div className="wb-opened"><p>The site’s code has a newer design than the one {place} serves. Including it can change every page. Left out, this copy keeps the design {place} has.{p.initialDesign && p.initialDesign !== comparison.design.next ? ' It has changed again since the copy you started from.' : ''}</p></div></Card>}
         <Card title="Note"><SettingRow title={alone ? 'Note for the history (optional)' : 'Note for the reviewer (optional)'} detail="It stays with the copy.">{ids => <textarea {...ids} value={note} onChange={e => setNote(e.currentTarget.value)} />}</SettingRow></Card>
-      </div></div>
+      </div>}</div>
       <Notices>
         {question}
         {stale && <Notice actions={<button type="button" className="wb-button" data-keep="compare" data-to="sending" onClick={compareAgain}>Compare again</button>}>{why} This list may be out of date.</Notice>}

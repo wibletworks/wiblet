@@ -42,6 +42,26 @@ for (const [name, viewport] of [['a computer', WIDE], ['a phone', PHONE]] as con
   await close();
 });
 
+for (const colorScheme of ['light', 'dark'] as const) test(`the logo and the tab’s icon come with the site in the ${colorScheme} scheme`, async () => {
+  const { page, wrong, close } = await visit('/use/', { colorScheme }), logo = page.locator('.navbar__logo img:visible');
+  await page.getByRole('link', { name: 'Wiblet', exact: true }).first().waitFor();
+  assert.deepEqual(await logo.evaluateAll((all: any[]) => all.map(e => [e.currentSrc.split('/').pop(), e.naturalWidth > 0, e.offsetHeight])), [[colorScheme === 'dark' ? 'lockup-product-night.svg' : 'lockup-product.svg', true, 32]]);
+  for (const href of await page.locator('link[rel*=icon]').evaluateAll((all: any[]) => all.map(e => e.href))) { const said = await page.request.get(href); assert.equal(said.status(), 200, href); assert.match(said.headers()['content-type'], /^image\//, href); }
+  await picture(page, `logo-${colorScheme}`); assert.deepEqual(wrong, []); await close();
+});
+
+for (const [colorScheme, viewport] of [['light', WIDE], ['dark', PHONE]] as const) test(`each part opens with its worker in the ${colorScheme} scheme at ${viewport.width}px, and no other guide has one`, async () => {
+  const { page, wrong, close } = await visit('/', { colorScheme, viewport }), seen = async () => page.locator('.worker:visible').evaluateAll((all: any[]) => all.map(e => [e.currentSrc.split('/').pop(), e.naturalWidth > 0, e.offsetHeight, e.alt]));
+  const look = colorScheme === 'dark' ? 'night' : 'day';
+  for (const [slug, name] of [['/', 'runner'], ['/use/', 'editor'], ['/build/', 'compositor'], ['/agents/', 'machinist'], ['/maintain/', 'lamplighter'], ['/use/messages/', '']] as const) {
+    await page.goto(site.origin + slug); assert.deepEqual(await seen(), name ? [[`${name}-${look}.svg`, true, 160, '']] : [], slug); assert.equal(await page.locator('h1').count(), 1);
+    await picture(page, `opens-${slug.replaceAll('/', '') || 'start'}-${colorScheme}`);
+  }
+  assert.deepEqual(wrong, []);
+  await page.goto(`${site.origin}/no-such-guide/`); await page.getByRole('heading', { name: 'There is no guide here', level: 1 }).waitFor(); assert.deepEqual(await seen(), [[`editor-${look}.svg`, true, 160, '']]);
+  assert.equal(await page.title(), 'There is no guide here | Wiblet'); await picture(page, `lost-${colorScheme}`); await page.getByRole('link', { name: 'the start' }).click(); await page.waitForURL(`${site.origin}/`); await close();
+});
+
 for (const colorScheme of ['light', 'dark'] as const) test(`text can be read in the ${colorScheme} scheme`, async () => {
   const { page, close } = await visit('/', { colorScheme });
   for (const path of ['/', '/use/', '/build/', '/build/server/', '/maintain/architecture/01-core/']) {

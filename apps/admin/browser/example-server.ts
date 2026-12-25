@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { Body, DrawnCollection } from '../src/contracts.ts';
+import { brandFile } from '../src/brand/files.ts';
 import { same } from '../src/json.ts';
 import { PAGE } from '../src/site.ts';
 import type { Collection, LastChange } from '../connected/connection.ts';
@@ -125,6 +126,7 @@ export async function stand(name: string): Promise<Stand> {
     if (ext) return send(ext === 'js' ? 'text/javascript' : 'text/css', app.outputFiles.find(f => f.path.endsWith(`.${ext}`))!.contents);
     if (pathname === '/workbench/site/example.js') return send('text/javascript', site);
     if (pathname === '/') return send('text/html; charset=utf-8', '<!doctype html><html lang="en"><title>Wiblet</title><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/a.css"><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/a.js"></script></html>');
+    const mark = req.method === 'GET' && brandFile(pathname); if (mark) return send(mark.type, mark.bytes);
     let text = ''; for await (const c of req) text += c;
     const body = text ? JSON.parse(text) : undefined, now = here.says[`${req.method} ${pathname}`];
     if (req.method === 'POST') here.posts.push({ path: pathname, body });

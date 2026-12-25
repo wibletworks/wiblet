@@ -164,7 +164,7 @@ export function BringScreen({ from, to, schema: own, gateway, back, draws, onFro
       <p id={whyId} role="status" style={{ minHeight: room(2, 4) }}>{said === null ? '' : words}</p>
       {said === undefined ? !unread && <Waiting label={`Comparing ${from.label} with ${to.label}…`} rows={4} />
         : said === null ? <Empty title="You can’t bring this now">You need a part in both stages, and to be able to see everything they serve. Ask a site administrator.</Empty>
-        : !said.goes.length && !said.kept.length && !said.choose.length && !design ? <Empty title={`${to.label} has everything that ${from.label} has`} action={<a className="wb-button" href={back.href}>{back.label}</a>}>There is nothing to bring.</Empty>
+        : !said.goes.length && !said.kept.length && !said.choose.length && !design ? <Empty whole spot="publishing" title={`${to.label} has everything that ${from.label} has`} action={<a className="wb-button" href={back.href}>{back.label}</a>}>There is nothing to bring.</Empty>
         : <>
           <Card title="Needs a choice" detail={`Both changed these, or nobody can say what they were before.`}>{said.choose.length ? table('Needs a choice', said.choose, true) : <SettingRow title="Nothing" />}</Card>
           {design && <Card title="Page design" detail={`${design.verdict === 'goes' ? `Only ${from.label} changed it.` : design.verdict === 'kept' ? `Only ${to.label} changed it.` : 'Both changed it, so choose one.'} It can change every page.`}>

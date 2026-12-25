@@ -53,8 +53,8 @@ export function DocumentsScreen({ link, at, adds, place }: { link: Connection; a
     return () => cancelAnimationFrame(frame);
   }, [id, !!shelf]);
   const { open, now } = under(queue), again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
-  const nothing = !all.length ? <Empty title="No documents yet" action={shelf?.mayAdd && <button type="button" className="wb-button" onClick={() => setAdding(true)}>Add media</button>}>{shelf?.mayAdd ? 'Price lists, forms and programmes go here, such as a PDF. Choose files, or drop them on this page.' : 'There are none that you can use. An owner can give you some.'}</Empty>
-    : <Empty title={`Nothing matches “${words.trim()}”`} action={<button type="button" className="wb-button" onClick={() => setWords('')}>Clear the search</button>}>Search looks in names, kinds and the names of what uses them.</Empty>;
+  const nothing = !all.length ? <Empty whole away={!!id || unread} spot={shelf?.mayAdd ? 'nothing' : undefined} title="No documents yet" action={shelf?.mayAdd && <button type="button" className="wb-button" onClick={() => setAdding(true)}>Add media</button>}>{shelf?.mayAdd ? 'Price lists, forms and programmes go here, such as a PDF. Choose files, or drop them on this page.' : 'There are none that you can use. An owner can give you some.'}</Empty>
+    : <Empty whole away={!!id || unread} spot="search" title={`Nothing matches “${words.trim()}”`} action={<button type="button" className="wb-button" onClick={() => setWords('')}>Clear the search</button>}>Search looks in names, kinds and the names of what uses them.</Empty>;
   return <>
     <PageHead title="Media" state={open ? `Adding ${now} of ${queue.length}` : state} actions={mayAdd && <button type="button" className="wb-button" data-main="" aria-disabled={!shelf} onClick={() => { if (shelf) setAdding(true); }}><Icon name="add" />Add media</button>} />
     <div className="wb-sift"><MediaFilters pictures={library} documents={shelf} at="documents" />

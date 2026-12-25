@@ -1,7 +1,7 @@
 /* Screens of an installation. Colours, controls and lists come from ../src/ui/admin.css. */
 html,body{height:100%;margin:0}#root{height:100dvh}
 .wb-app.wb-door{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:safe center;padding:24px;overflow-y:auto}
-.wb-door main{width:min(400px,100%);display:grid;gap:14px;padding:32px;border:1px solid var(--rule);border-radius:12px;box-shadow:var(--lift)}.wb-door h1{font:600 24px/30px var(--title);letter-spacing:-.015em}
+.wb-door main{width:min(400px,100%);display:grid;gap:14px;padding:32px;border:1px solid var(--rule);border-radius:12px;box-shadow:var(--lift)}.wb-lockup{display:block;width:131px;height:36px;margin-bottom:10px}.wb-door h1{font:600 24px/30px var(--title);letter-spacing:-.015em}
 .wb-door p{color:var(--ink-2)}.wb-door form{display:grid;gap:14px}.wb-door label{display:grid;gap:4px;color:var(--ink-2)}
 .wb-door input{height:44px;font-size:16px}.wb-door .wb-button{min-height:44px;font-size:14px}
 .wb-door pre,.wb-column pre{margin:0;padding:10px 12px;overflow-x:auto;border:1px solid var(--rule);border-radius:var(--round);background:var(--wash)}

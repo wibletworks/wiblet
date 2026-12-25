@@ -50,17 +50,17 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   if (!here) return <Door title="Wiblet">{old ? <><p role="alert">The server didn’t say what is on this installation.</p>
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;
   /** Only for an owner. */
-  const screens: Screen[] = here.owner ? [{ label: 'General', href: HERE, icon: 'installation', under: 'settings', render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
+  const screens: Screen[] = here.owner ? [{ label: 'General', href: HERE, icon: 'host', under: 'settings', render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
     ...(project ? [{ label: 'People', href: '#/people', icon: 'people' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], schema: RecordSchema, at: string) => <PeopleScreen link={link} at={at} several={schema.plural ?? `${schema.label}s`} /> },
       { label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} editAt={editAt} contained={here.contained === true} /> }] : [])] : [];
   if (here.site && project?.template && draftRoute(hash)) return <FullScreen person={person} link={link} template={project.template} editAt={editAt} />;
   if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} />;
   // Without a site there are only settings, and nowhere to go back to.
   const own = hash === ACCOUNT, name = person.name || person.email;
-  return <Shell site={{ name: 'Wiblet', address: 'No site yet' }} person={{ role: person.email }}
+  return <Shell site={{ name: 'No site yet', address: location.host }} person={{ role: person.email }}
     account={<><button type="button" className="wb-button" onClick={onSignOut}>Sign out</button><SourceCode /></>} status={<span role="status">No site yet</span>}
     sections={settingsList(name, screens.map(x => ({ label: x.label, href: x.href, icon: x.icon, current: !own })), own ? ACCOUNT : undefined)}>
-    {own ? <AccountScreen person={person} link={link} onNamed={onNamed} /> : here.owner ? <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> : <Empty title="Nothing here yet">The owner hasn’t brought in a site.</Empty>}
+    {own ? <AccountScreen person={person} link={link} onNamed={onNamed} /> : here.owner ? <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> : <Empty whole spot="begin" title="Nothing here yet">The owner hasn’t brought in a site.</Empty>}
   </Shell>;
 }
 

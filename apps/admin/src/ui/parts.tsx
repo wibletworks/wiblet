@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Spot, WORKERS, Worker, type SpotName } from './brand.tsx';
 import { Icon, type IconName } from './icons.tsx';
 
 // The pieces every screen is made of. ../../ui-guide.md says when to use which. They hold no data and ask no server.
@@ -61,7 +62,7 @@ export function Caution({ tone = 'caution', id, about, children }: { tone?: 'cau
   });
   return <span className="wb-caution" data-tone={tone} onPointerEnter={e => { if (e.pointerType === 'mouse') setOpen(true); }} onPointerLeave={e => { if (e.pointerType === 'mouse' && document.activeElement !== sign.current) setOpen(false); }}>
     {says && <><button ref={sign} type="button" className="wb-sign" aria-label={tone === 'help' ? `About ${about}` : `${about} ${tone === 'stop' ? 'wasn’t accepted' : 'needs attention'}`} aria-describedby={id}
-      onClick={() => setOpen(true)} onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setOpen(true); }} onBlur={() => setOpen(false)}><Icon name={tone === 'help' ? 'details' : 'caution'} /></button>
+      onClick={() => setOpen(true)} onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setOpen(true); }} onBlur={() => setOpen(false)}><Icon name={tone === 'help' ? 'help' : 'warning'} /></button>
       <span ref={tip} id={id} role="tooltip" popover="manual" className="wb-tip">{children}</span></>}</span>;
 }
 
@@ -76,7 +77,7 @@ export const Waiting = ({ label, rows = 3 }: { label: string; rows?: number }) =
   <ul className="wb-rows" aria-hidden="true">{Array.from({ length: rows }, (_, n) => <li key={n} className="wb-row"><div><i className="wb-pic" /><i className="wb-bone" style={{ '--long': `${[220, 150, 190][n % 3]}px` } as React.CSSProperties} /></div></li>)}</ul></div>;
 
 /** What a form as a whole has to say, such as why it wasn’t accepted, in a line that is kept for it above its button. Point the field it is about at `id`. */
-export const Said = ({ id, children }: { id?: string; children?: React.ReactNode }) => <p id={id} className="wb-said" role="alert">{children && <><Icon name="caution" /><span>{children}</span></>}</p>;
+export const Said = ({ id, children }: { id?: string; children?: React.ReactNode }) => <p id={id} className="wb-said" role="alert">{children && <><Icon name="warning" /><span>{children}</span></>}</p>;
 
 /** For what someone must decide or know before going on. It lies over the foot of the sheet, inside `Notices`, and stays until it is settled. It is read out once. What is said about it later goes in `news`, which is read out by itself, and the values are read when someone comes to them. `choice` is for two values of which one stays. */
 export const Notice = ({ children, news, actions, choice, box }: { children: React.ReactNode; /** More for its own element, such as a name for all of it. */ box?: React.ComponentProps<'div'> & { [data: `data-${string}`]: string }; news?: string; actions?: React.ReactNode; choice?: { label: string; of: { value: React.ReactNode; does: string; onSelect(): void; disabled?: boolean }[] } }) =>
@@ -176,9 +177,9 @@ export function Both({ label, head, rows }: {
       <td role="cell" data-head={head[0]}>{r.was}</td><td role="cell" data-head={head[1]}>{r.now}</td>{more && <td role="cell">{r.more}</td>}</tr>; })}</tbody></table>;
 }
 
-/** In place of a list with nothing in it: what it is for, and how to begin. */
-export const Empty = ({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) =>
-  <div className="wb-empty"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
+/** In place of a list with nothing in it: what it is for, and how to begin. `spot` is the drawing for what would be here, and `whole` says that this fills the page, so that a worker can stand there. Trouble has neither: `away` keeps the worker’s room, so that nothing moves, while something beside this can’t be read or can be deleted. */
+export const Empty = ({ title, spot, whole, away, children, action }: { title: string; spot?: SpotName | undefined; whole?: boolean; away?: boolean; children?: React.ReactNode; action?: React.ReactNode }) =>
+  <div className="wb-empty">{spot && (whole && WORKERS[spot] ? <Worker name={WORKERS[spot]} away={away} /> : <Spot name={spot} />)}<h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 
 /**
  * For a few fields to begin something, or for what can’t be undone. The browser keeps the keyboard inside, and gives it back
