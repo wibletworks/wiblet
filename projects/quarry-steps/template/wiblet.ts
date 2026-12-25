@@ -72,7 +72,7 @@ function kinds(part: Part) {
     /** As 2027-03-06, unless `as` prints it otherwise. */
     date: function date(id: string, start?: string, more?: More): Field { return make(date, id, { type: 'date' }, start, more); },
     /** `asset` is the ID of one under "pictures" in wiblet.json. */
-    picture: function picture(id: string, start?: Picture, more?: MorePicture): Field<Picture> { return make<Picture>(picture, id, { type: 'image' }, start, more); },
+    picture: function picture(id: string, start?: Picture, more?: MorePicture): Field<Picture> { const own = /(?:^|\s)(style|src|srcset|alt)\s*=/i.exec(more?.attributes ?? '')?.[1]; if (own) stop(`${id} has ${own} among the attributes of its picture, and Wiblet writes that itself.`, own === 'style' ? 'give it a class, and put the style there.' : own === 'alt' ? 'write it in what the picture starts with: { asset, alt }.' : 'take it out.', here(picture)); return make<Picture>(picture, id, { type: 'image' }, start, more); },
     colour: function colour(id: string, start?: string, more?: More): Field { return make(colour, id, { type: 'colour' }, start, more); },
     /** One of a few, each with what to call it: { round: 'Round corners', square: 'Square corners' }. */
     option: function option(id: string, of: { [value: string]: string }, start?: string, more?: More): Field { return make(option, id, { type: 'option', of: Object.entries(of).map(([value, label]) => ({ value, label })) }, start, more); },
@@ -162,7 +162,7 @@ export function declare(...things: (Page | Template | Content)[]): Site {
     else if (c instanceof Menu) {
       const had = menus.get(c.id);
       if (had && JSON.stringify([had.label, had.start]) !== JSON.stringify([c.label, c.start])) stop(`There are two menus with the ID ${c.id}.`, 'give one of them another ID, or use one menu in both places.', c.at, had.at);
-      if (!had) { menus.set(c.id, c); where.push({ id: c.id, stack: c.at.stack }); }
+      if (!had) { menus.set(c.id, c); where.push({ id: c.id, stack: c.at.stack }); for (const { label } of c.start) literal(`A link of the menu ${c.id}`, label, c.at); }
     } else if (c instanceof Field && c.at !== title.at) {
       known(c);
       if (c.part !== 'pages') return;
@@ -175,8 +175,8 @@ export function declare(...things: (Page | Template | Content)[]): Site {
       t.start[c.id] ??= c;
     }
   };
-  const design_ = (t: Template) => { if (templates.has(t)) return; templates.set(t, { fields: [], always: new Set(), start: {} }); where.push({ id: t.id, stack: t.at.stack }); walk(t.body, t); walk(t.more.head, t); };
-  for (const thing of things) if (thing instanceof Page) { design_(thing.template); pages.push(thing); where.push({ id: thing.id, stack: thing.at.stack });
+  const design_ = (t: Template) => { if (templates.has(t)) return; templates.set(t, { fields: [], always: new Set(), start: Object.create(null) }); where.push({ id: t.id, stack: t.at.stack }); walk(t.body, t); walk(t.more.head, t); };
+  for (const thing of things) if (thing instanceof Page) { design_(thing.template); pages.push(thing); where.push({ id: thing.id, stack: thing.at.stack }); literal(`The name of ${thing.id}`, thing.title, thing.at);
     // Each value of a page by both IDs, so that a message finds the line it was written on.
     for (const [id, f] of Object.entries(templates.get(thing.template)!.start)) where.push({ id: `${thing.id} ${id}`, stack: f.at.stack });
     for (const [id, value] of Object.entries(thing.values)) { where.push({ id: `${thing.id} ${id}`, stack: thing.at.stack }); literal(id, value, thing.at); }
@@ -202,13 +202,16 @@ export function declare(...things: (Page | Template | Content)[]): Site {
     const kept = (c: unknown): c is KeptPage => typeof c === 'object' && c !== null && !(c instanceof Page) && 'template' in c && 'values' in c;
     return (c, part) => {
       const t = c instanceof Page ? c.template : kept(c) ? bodies.get(c.template) : undefined;
-      return c instanceof Page || kept(c) ? print(part ? t?.more.head : t?.body, d, { is: 'text' }) : print(c, d, { is: c instanceof Html && c.style ? 'style' : 'text' });
+      const was = drawing; drawing = true;
+      try { return c instanceof Page || kept(c) ? print(part ? t?.more.head : t?.body, d, { is: 'text' }) : print(c, d, { is: c instanceof Html && c.style ? 'style' : 'text' }); }
+      finally { drawing = was; }
     };
   } };
 }
 /** Words that a field starts with are letters, so HTML in them would be read as it is written. */
 function literal(id: string, value: unknown, at: Error): void {
-  const found = typeof value === 'string' ? /&(#\d+|#x[\da-f]+|[a-z]+\d*);|<\/?(a|b|br|em|i|p|small|span|strong|sup|u)(\s[^>]*)?\/?>/i.exec(value)?.[0] : undefined;
+  if (value && typeof value === 'object' && 'alt' in value) literal(`The description of ${id}`, value.alt, at);
+  const found = typeof value === 'string' ? /&(#\d+|#x[\da-f]+|amp|lt|gt|quot|apos|nbsp|[mn]dash|hellip|copy|reg|trade|[lrsb][sad]quo|bull|middot|times|deg|euro|pound|cent|yen|frac\d\d|[a-z](acute|grave|circ|uml|tilde|cedil|ring|slash)|(ae|sz|oe)lig);|<\/?(a|b|br|em|i|p|small|span|strong|sup|u)(\s[^>]*)?\/?>/i.exec(value)?.[0] : undefined;
   if (found) stop(`${id} starts with ${found}, and visitors would read those letters.`, found.startsWith('&') ? 'write the character itself: & for &amp;, — for &mdash;, and \\u00a0 for &nbsp;.' : 'a field holds plain words. Leave bold words and links in the code, with a field for the words before, in and after them, or use longText for new lines.', at);
 }
 
@@ -219,12 +222,14 @@ function literal(id: string, value: unknown, at: Error): void {
  * several, `lead` is how much is before the first, and `tail` how much is after the last, so that it can be looked at as a whole.
  */
 type Place = { is: 'text'; alone?: boolean } | { is: 'tag' } | { is: 'value'; link: boolean; style: boolean; lead?: number; tail?: number } | { is: 'words' } | { is: 'style' };
-interface Drawing { now: Now; /** The html`…` that is being printed, for a message about what is in it. */ at: Error; /** Inside a field’s own `as`, where words can be what someone typed. */ typed?: boolean; knows(c: AnyField | Menu): boolean; label(f: AnyField): string }
+interface Drawing { now: Now; /** The html`…` that is being printed, for a message about what is in it. */ at: Error; /** Whether a style left out what someone typed, so that what the site came with stands there. */ dropped?: boolean; knows(c: AnyField | Menu): boolean; label(f: AnyField): string }
 
 export class Html extends Piece {
   readonly strings: readonly string[]; readonly holes: Content[]; readonly places: Place[]; readonly style: boolean;
-  constructor(strings: readonly string[], holes: Content[], style: boolean, at: Error) { super(at); this.strings = strings; this.holes = holes; this.style = style; this.places = placed(strings, style, at); holes.forEach((hole, n) => fits(hole, this.places[n]!, `${strings[n]!.trimStart().slice(-40)}\${…}`, at)); }
+  constructor(strings: readonly string[], holes: Content[], style: boolean, at: Error) { super(at); this.strings = strings; this.holes = holes; this.style = style; this.places = placed(strings, style, at); holes.forEach((hole, n) => fits(hole, this.places[n]!, before(strings[n]!), at)); }
 }
+/** The end of what stands before a hole, for a message. */
+const ending = (s: string) => s.replace(/\s+/g, ' ').trimStart().slice(-40), before = (s: string) => `${ending(s)}${'${…}'}`;
 /** HTML with what people can edit in it. Quotes round every attribute that holds something. */
 export function html(strings: TemplateStringsArray, ...holes: Content[]): Html { return new Html(strings, holes, false, here(html)); }
 /** The same for styles, which have no marks and take only plain values: css`:root{--accent:${design.colour('accent', '#7a3b1d')}}`. */
@@ -235,11 +240,17 @@ function fits(c: unknown, place: Place, near: string, at: Error): void {
   if (Array.isArray(c)) for (const x of c) fits(x, place, near, at);
   else if (c instanceof When) { fits(c.then, place, near, at); fits(c.otherwise, place, near, at); }
   else if (c instanceof Filled) { fits(c.field, place, near, at); fits(c.inside, place, near, at); }
+  else if (typeof c === 'string' && c && place.is === 'tag') stop(`“${c.slice(0, 40)}” stands between the attributes of a tag, at ${near}.`, 'write raw(…) round it, if you wrote it yourself.', at);
+  else if (typeof c === 'string' && c && !drawing && inStyle(place) && !styled(c)) stop(`“${c.trim().slice(0, 40)}” has more in it than a value of a style, at ${near}.`, 'write raw(…) round styles of your own.', at);
+  else if (c instanceof Field && !c.draw && typeof c.start === 'string' && c.start && inStyle(place) && c.kind.type !== 'image' && !styled(c.start)) stop(`${c.id} starts with “${c.start.slice(0, 40)}”, which has more in it than a value of a style.`, 'a style takes letters, numbers and # % . , + - from a field. Make it an option, and print what each means with as(value => raw(…)).', c.at);
   else if (c instanceof Html && c.style !== (place.is === 'style')) stop(c.style ? `css\`…\` stands outside a style, at ${near}.` : `html\`…\` stands in ${place.is === 'style' ? 'a style' : place.is === 'text' ? 'styles' : 'an attribute or a title'}, at ${near}.`, c.style ? 'put it between <style> and </style>.' : place.is === 'style' ? 'use css`…` there.' : 'only words can stand there. Write several one after the other, or in a list: [title, \' | \', name].', at);
   else if (c instanceof Html && place.is !== 'text' && place.is !== 'style') stop(`html\`…\` stands in an attribute or a title, at ${near}.`, 'only words can stand there. Write several one after the other, or in a list: [title, \' | \', name].', at);
   else if ((c instanceof Field || c instanceof Menu) && place.is === 'tag') stop(`${c.id} stands between the attributes of a tag, at ${near}.`, 'put it in one, with quotes: class="${…}". For an attribute that is there only sometimes, use when(…, raw(\' hidden\')).', at);
 }
 
+/** Words in the code are the project’s own while the template loads. While a page is drawn they can be what someone typed. */
+let drawing = false;
+const inStyle = (place: Place) => place.is === 'style' || place.is === 'value' && place.style;
 const VOID = /^(area|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
 /** Reads the HTML round the holes once, when the template loads. */
 function placed(strings: readonly string[], style: boolean, at: Error): Place[] {
@@ -262,14 +273,15 @@ function placed(strings: readonly string[], style: boolean, at: Error): Place[] 
       else { // In a tag.
         const c = s[i++]!;
         if (c === '>') { inside = !closing && /^(style|title|textarea|script)$/.test(name) ? 'words' : 'text'; opened = !closing && !VOID.test(name) && !name.startsWith('!') && !attribute.endsWith('/'); }
-        else if ((c === '"' || c === "'") && attribute.endsWith('=')) { inside = 'value'; quote = c; from = i; }
-        else if (/\s/.test(c)) { if (/\S/.test(s.slice(i).charAt(0)) && !/^\s*=/.test(s.slice(i)) && !attribute.endsWith('=')) attribute = ''; }
+        else if ((c === '"' || c === "'") && /^[^=]+=$/.test(attribute)) { inside = 'value'; quote = c; from = i; }
+        else if (/\s/.test(c)) { if (/=./.test(attribute) || /\S/.test(s.slice(i).charAt(0)) && !/^\s*=/.test(s.slice(i)) && !attribute.endsWith('=')) attribute = ''; }
         else if (c !== '/' || attribute.includes('=')) attribute += c;
         else attribute = '/';
       }
     }
-    if (n === strings.length - 1) return;
-    const attr = attribute.replace(/=.*$/s, '').replace(/^\/+/, '').toLowerCase(), near = `${s.trimStart().slice(-40)}\${…}`;
+    if (inside === 'text' && /<\/?$/.test(s)) stop(`A < stands right before something else: ${before(s)}.`, 'write &lt; where people read a <. A tag’s name is written out, or its first letter is: <h${raw(\'2\')}>.', at);
+    if (n === strings.length - 1) return inside === 'text' ? undefined : stop(`An html\`…\` ends in the middle of ${inside === 'comment' ? 'a comment' : inside === 'words' ? `<${name}>` : 'a tag'}: ${ending(s)}.`, 'close it in the same html`…`.', at);
+    const attr = attribute.replace(/=.*$/s, '').replace(/^\/+/, '').toLowerCase(), near = before(s);
     if (inside === 'text') { places.push({ is: 'text', alone: opened && /^\s*<\//.test(strings[n + 1]!) }); opened = false; }
     else if (inside === 'comment') stop(`Something stands in a comment of the page, where nobody would see it: ${near}.`, 'take it out of the comment.', at);
     else if (inside === 'words') { if (name === 'script') stop(`Something stands in a script, and pages can’t have any: ${near}.`, 'take the script out.', at); places.push({ is: name === 'style' ? 'style' : 'words' }); }
@@ -287,6 +299,7 @@ const styled = (value: unknown) => { const s = String(value ?? ''); return /^[\w
 /** Whether a whole address, as a browser reads it, would run something. */
 const runs = (address: string) => /^(javascript:|vbscript:|data:(?!image\/|font\/|,))/i.test(address.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|colon|tab|newline));?/gi, (_, ten, six, named) => ten ? String.fromCodePoint(Math.min(+ten, 0x10ffff)) : six ? String.fromCodePoint(Math.min(parseInt(six, 16), 0x10ffff)) : { amp: '&', colon: ':' }[String(named).toLowerCase()] ?? '').replace(/[\s\p{C}]/gu, ''));
 
+const linksOf = (m: Menu, { site }: Request) => Object.hasOwn(site.menus, m.id) ? site.menus[m.id] : undefined;
 function valueOf(f: AnyField, { page: own, site }: Request): { has: boolean; value: unknown; entry: string } {
   const body: Body = f.part !== 'pages' ? site[f.part] : !own ? {} : f.at === title.at ? { [title.id]: own.title } : own.values;
   return { has: Object.hasOwn(body, f.id), value: body[f.id], entry: f.part === 'pages' ? own?.id ?? '' : `site_${f.part}` };
@@ -304,7 +317,7 @@ function print(c: Content, d: Drawing, place: Place): string {
   if (c instanceof When) { if (c.test instanceof Is) known(c.test.field, d); return print((c.test instanceof Is ? valueOf(c.test.field, now).value === c.test.value : c.test(now)) ? c.then : c.otherwise, d, place); }
   if (c instanceof Filled) {
     known(c.field, d);
-    if (c.field instanceof Menu) return isEmpty(now.site.menus[c.field.id]) ? '' : print(c.inside, d, place);
+    if (c.field instanceof Menu) return isEmpty(linksOf(c.field, now)) ? '' : print(c.inside, d, place);
     const { has, value } = valueOf(c.field, now);
     return has && (preview || !isEmpty(value)) ? print(c.inside, d, place) : '';
   }
@@ -336,8 +349,16 @@ function print(c: Content, d: Drawing, place: Place): string {
   if (typeof c === 'object') return stop(`${Object.prototype.toString.call(c).slice(8, -1)} isn’t something a page can hold.`, 'give it html`…`, a field or words.', d.at);
   const words = String(c);
   if (place.is === 'tag') return words && stop(`“${words.slice(0, 40)}” stands between the attributes of a tag.`, 'write raw(…) round it, if you wrote it yourself.', d.at);
-  if (place.is === 'style') return styled(words) || (words && !d.typed ? stop(`“${words.trim().slice(0, 40)}” has more in it than a value of a style.`, 'write raw(…) round styles of your own.', d.at) : '');
-  return text_(place.is === 'value' && place.style ? styled(words) : words);
+  if (!inStyle(place) || !words || styled(words)) return text_(words);
+  // What someone typed never stops a page: it is left out. The project’s own words say so, each time they are drawn.
+  if (!typedIn([now.page, now.site, now.records], words)) stop(`“${words.trim().slice(0, 40)}” has more in it than a value of a style.`, 'write raw(…) round styles of your own.', d.at);
+  d.dropped = true;
+  return '';
+}
+/** Whether something that people wrote is in these words, and is why a style can’t take them. */
+function typedIn(kept: unknown, words: string): boolean {
+  if (typeof kept === 'string') return kept !== '' && !styled(kept) && words.includes(kept);
+  return typeof kept === 'object' && kept !== null && Object.values(kept).some(x => typedIn(x, words));
 }
 /** One that is all its element holds is marked on that element, so the page needs nothing more. */
 function marked(out: string, hole: Content, d: Drawing): string {
@@ -357,14 +378,16 @@ function field(c: AnyField | Menu, d: Drawing, place: Place): { words: string | 
     return ` data-wb-occurrence="${text_(id)}"`;
   };
   if (c instanceof Menu) {
-    const links = now.site.menus[c.id];
+    const links = linksOf(c, now);
     return links ? { mark: mark('menu', `menu_${c.id}`, 'menu_items'), words: print(c.draw(links, now), d, place.is === 'text' ? { is: 'text' } : place) } : nothing;
   }
   const { has, value, entry } = valueOf(c, now);
   // A style has to say something, so it goes on as the site came until someone sets it.
   if (place.is === 'style') {
-    const { typed = false } = d, said = (v: unknown) => isEmpty(v) ? '' : print(c.draw ? c.draw(v, now) : c.kind.type === 'image' ? raw(usual(c, v, now, place)) : String(v), d, place);
-    d.typed = true; const words = said(value) || said(c.start) || (c.draw ? '' : 'inherit'); d.typed = typed;
+    const said = (v: unknown) => isEmpty(v) ? '' : print(c.draw ? c.draw(v, now) : c.kind.type === 'image' ? raw(usual(c, v, now, place)) : String(v), d, place);
+    d.dropped = false;
+    let words = said(value);
+    if (isEmpty(value) || d.dropped || !words && !c.draw) words = said(c.start) || (c.draw ? '' : 'inherit');
     return { words, mark: '' };
   }
   if (!has) return nothing;
@@ -381,7 +404,7 @@ function usual(c: AnyField, value: unknown, { look, purpose }: Now, place: Place
     return place.is === 'text' ? `<img src="${text_(found.src)}" alt="${text_(alt)}"${c.more.attributes ? ` ${c.more.attributes}` : ''}${crop ? ` style="object-position:${point};transform-origin:${point};transform:scale(${Number(crop.zoom) / 100})"` : ''}>` : text_(found.src);
   }
   if (c.kind.type === 'choice') { const found = look(c.id, String(value)); return typeof found === 'string' ? missing(found) : put(found.label); }
-  if (c.kind.type === 'option' && place.is === 'text') return text_(c.kind.of?.find(o => o.value === value)?.label ?? value);
+  if (c.kind.type === 'option' && (place.is === 'text' || place.is === 'words')) return text_(c.kind.of?.find(o => o.value === value)?.label ?? value);
   const words = put(String(value));
   return c.kind.type === 'long-text' && place.is === 'text' ? words.replace(/\r?\n/g, '<br>') : words;
 }

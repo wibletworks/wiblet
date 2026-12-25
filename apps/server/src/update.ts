@@ -234,7 +234,9 @@ async function read(client: PoolClient): Promise<Now | undefined> {
     FROM installation.sites s JOIN collections c ON c.site = s.id AND c.owner = 'project' CROSS JOIN LATERAL newest(s.id, c.id) n`);
   if (!r) return undefined;
   const { definition: { label, plural, fields, retired = [], ready = [] }, ...rest } = r;
-  return { ...rest, label, plural, fields, retired, ready, agents: rest.agents.map((a: Now['agents'][number]) => ({ ...a, fields: a.fields ?? [] })) };
+  // An ID can be a word that every object has, such as constructor.
+  const own = <T extends object>(o: T): T => Object.assign(Object.create(null), o);
+  return { ...rest, known: own(rest.known), past: own(rest.past), ever: own(rest.ever), label, plural, fields, retired, ready, agents: rest.agents.map((a: Now['agents'][number]) => ({ ...a, fields: a.fields ?? [] })) };
 }
 
 /** The parts are in it only on a site that has them. A page that is made or moved then changes it, like an entry does. */

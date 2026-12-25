@@ -112,7 +112,7 @@ Do one page at a time, and check after each. A page that you haven’t done goes
 | One line of words | `${text('lead', 'The words.')}` |
 | Several lines | `${longText('body', 'One line.\nAnother.')}`. Each new line is a `<br>` |
 | The page’s own title | `${title}`. In `<title>`, words can follow each other: `${title} | ${name}` |
-| A picture | `${picture('photo', { asset: 'cut-stone', alt: 'Three pale steps.' }, { attributes: 'class="wide" width="600"' })}` in place of the `<img>`, with whatever else yours had as `attributes`. `asset` is the ID of one under `"pictures"` in `wiblet.json`. Add yours there, so that people can choose it elsewhere too |
+| A picture | `${picture('photo', { asset: 'cut-stone', alt: 'Three pale steps.' }, { attributes: 'class="wide" width="600"' })}` in place of the `<img>`, with whatever else yours had as `attributes`, except a `style`: give it a class for that. `asset` is the ID of one under `"pictures"` in `wiblet.json`. Add yours there, so that people can choose it elsewhere too |
 | A date, a colour, one of a few | `${date('opens', '2027-03-06')}`, `${colour('ink', '#1d2526')}`, `${option('shape', { round: 'Round', square: 'Square' }, 'round')}` |
 | Something in an attribute | The same, with quotes round it: `href="${text('ticketLink', 'https://example.test')}"` |
 
@@ -135,7 +135,7 @@ html`
 5. **A function** prints what your code makes from the entries. `now` is what `render` gets, and `raw` says that you wrote the HTML. If it marks anything, it writes in `now.occurrences`, the list that `show` was given. What it needs has to be in a file that `pages.ts` can import.
 
 - **Write every field in the `html` of the page itself, or in `when`,** never in a function after `now =>`. One made while a page is drawn is refused, with its line.
-- **Words are made safe.** `<` in a field is a `<` on the page. Never give `raw` what someone typed. Styles and attributes of your own need `raw` round them too.
+- **Words are made safe.** `<` in a field is a `<` on the page. Never give `raw` what someone typed. Styles and attributes of your own need `raw` round them too: `style="${raw('width:50%')}"`. Right before a hole, write a `<` as `&lt;`.
 - **Where a field is all that its element holds,** as in `<h1>${title}</h1>`, nothing is added to the page. Between other words it gets a `<span>`, for visitors too. Look for `span`, `:first-child` and flex or grid rules in your styles that would catch it, or put an element of your own round it. In an SVG drawing that has to be a `<tspan>`.
 - **Links in your code keep the address you wrote,** also when someone moves the page they lead to. Those of a [menu](#5-the-menu-and-the-phone-number) follow it.
 
