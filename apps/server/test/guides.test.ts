@@ -118,3 +118,20 @@ test('the guide to setting up names the database image that Wiblet starts', () =
   const image = /image: (postgres:\S+)/.exec(guide('apps/server/compose.yaml'))![1]!;
   assert.ok(guide('docs/setup.md').includes(`docker pull ${image}\n`), image);
 });
+
+test('the steps to add a field work as they are written', () => {
+  const said = guide('docs/change-a-site.md'), at = join(mkdtempSync(join(tmpdir(), 'wiblet-guide-')), 'my-site'); cpSync(`${ROOT}projects/gallery`, at, { recursive: true });
+  const fence = (kind: string) => new RegExp(`\`\`\`${kind}\\n([^]*?)\\n *\`\`\``).exec(said)![1]!.trim();
+  const edit = (file: string, change: (was: string) => string) => writeFileSync(join(at, file), change(readFileSync(join(at, file), 'utf8')));
+  const check = () => { const { status, stdout, stderr } = spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`, 'check', at], { encoding: 'utf8' }); return { status, says: stdout + stderr }; };
+  try {
+    edit('wiblet.json', was => { const site = JSON.parse(was); site.schema.fields.push(JSON.parse(fence('json'))); return JSON.stringify(site); });
+    assert.match(check().says, /leaves out price/);
+    edit('fixtures.json', was => JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(was)).map(([id, body], i) => [id, { ...body as object, price: i ? null : '£6' }]))));
+    const undrawn = check(); assert.equal(undrawn.status, 0, undrawn.says); assert.match(undrawn.says, /No page shows Price/);
+    const room = "'No room yet')}</p>"; edit('template/site.ts', was => { assert.ok(was.includes(room)); return was.replace(room, () => room + fence('ts')); });
+    const drawn = check(); assert.equal(drawn.status, 0, drawn.says); assert.doesNotMatch(drawn.says, /Worth a look/);
+    const built = join(at, '..', 'built'); assert.equal(spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`, 'build', at, built]).status, 0);
+    assert.match(readFileSync(join(built, 'exhibitions/paper-weather/index.html'), 'utf8'), /<p class="price">£6<\/p>/);
+  } finally { rmSync(join(at, '..'), { recursive: true }); }
+});

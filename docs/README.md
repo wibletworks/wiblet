@@ -20,7 +20,8 @@ For developers. You own the pages. Editors fill in the fields you allow.
 2. [Run the local example](../apps/server/README.md#run-it) if you want to change Wiblet itself. The same guide lists the HTTP requests.
 3. [Let people edit the site’s own pages](editable-pages.md), its menu and its phone number, when they are still written in your template.
 4. [Bring in content you already have](import.md), such as from WordPress: many entries with pictures from one file.
-5. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
+5. [Change a site that is in use](change-a-site.md): add a field, look at what an update would do, and bring it in.
+6. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
 
 ## Connect an agent
 
