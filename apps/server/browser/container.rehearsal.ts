@@ -32,7 +32,7 @@ const docker = (...args: string[]) => run('docker', args);
 async function project(name: string, env: object = {}) {
   const [PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT] = [String(await freePort()), String(await freePort()), String(await freePort()), String(await freePort())];
   // `stages` is what the line in `.env` does.
-  const ports = { PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT, COMPOSE_PROFILES: '', ...env };
+  const ports = { PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT, COMPOSE_PROFILES: '', WIBLET_SOURCE: '', ...env };
   const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], ports);
   const good = async (...args: string[]) => { const r = await compose(...args); assert.equal(r.code, 0, r.text); return r.text; };
   return {

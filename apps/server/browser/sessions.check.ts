@@ -122,7 +122,8 @@ test('the source that whoever runs it gave is one step away, before signing in a
   await page.goto(`${on.origin}/workbench/`);
   const leads = async (link: any) => { const [tab] = await Promise.all([page.waitForEvent('popup'), link.click()]); await tab.getByText('The source').waitFor(); assert.equal(tab.url(), SOURCE); await tab.close(); };
   await page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor(); await page.getByText('Given by whoever runs this copy.', { exact: true }).waitFor(); await leads(links); await shot(page, 'source-sign-in');
-  await page.getByLabel('Email').fill(ada.email); await page.getByLabel('Password').fill(ada.password); await page.getByRole('button', { name: 'Sign in' }).click();
+  // Not with the form: this file has used up what one address may try.
+  const [name, value] = (await on.signIn(ada)).split('=') as [string, string]; await page.context().addCookies([{ name, value, url: on.origin }]); await page.reload();
   await page.locator('.wb-person').getByText(ada.email).waitFor(); await nav(page, 'Settings').click(); await nav(page, 'General').click(); await page.getByRole('heading', { name: 'General', level: 1 }).waitFor();
   await leads(page.locator('.wb-person').getByRole('link', { name: 'Source code', exact: true }));
   await leads(page.getByRole('region', { name: 'This installation' }).getByRole('link', { name: 'Source code', exact: true })); await shot(page, 'source-inside');

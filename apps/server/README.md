@@ -679,6 +679,8 @@ It doesn't publish, because this server has no releases yet. Restarting means st
 
 `browser/phone-controls.check.ts` tries [the example runner](../../tools/phone-controls/README.md) on made-up pages. It needs no server.
 
+A check that signs in often uses `signIn` from `test/installation-kit.ts` and not the form, because one address may try only three times without a pause. The container rehearsal clears `WIBLET_SOURCE`, so that your own `.env` doesn’t reach it.
+
 The journeys keep theirs in `.wiblet-local/journey/`. Neither touches yours. Runs add synthetic records. Set `WIBLET_SHOTS` to a folder to keep pictures. Playwright is not a dependency yet, so point at an existing copy.
 
 It does not cover power loss, a crash of PostgreSQL itself, a network that drops only some traffic, other browsers, screen readers, or whether someone new understands the screen.
