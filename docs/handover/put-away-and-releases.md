@@ -15,19 +15,17 @@ Written 25 December 2026. **Tested** means that a check ran. **Believed** means 
 | --- | --- | --- |
 | Collections and fields page | 75 | Merged |
 | Put away | 85, main at `37134090` | Merged. All 8 checks passed on `abe552a9`, joined with 84 |
-| Big releases | 96, `build/big-releases`, head `ffa992a4`, on 88's branch `build/pages-for-any-collection` at `096d4ea4` | Draft. One review, six points mended, not looked at again |
+| Big releases | 96 | All eight checks passed on `4b4df87`. The pull request describes two reviews of earlier work |
 
-**Tested for 96:** `release-site`, `release-http` and `room` tests, 528 unit tests of the admin, types, documentation check. The browser checks `pages`, `release`, `releases` and `stages` pass on the mended version too (tested on a trial branch, before it was moved onto 88's newest head).
+**Tested for 96:** `release-site`, `release-http`, `release-many`, `activity`, `guides` and `room` tests, the admin’s unit tests, and the browser checks. The full run on GitHub has the rest.
 
 Old branches that can go once somebody has looked: `build/put-away`, `build/put-away-with-wall`, `build/structure-screens`. `walk/structure-screens` is for trials only and must never be merged.
 
-## Next steps for 96
+## Next steps
 
-1. Look at its checks on GitHub.
-2. Have somebody who didn't write it look at what was mended after the review: `mayBeLarge` and `parts` in `releases/http.ts`, `SLOW` in `serve.ts`, `notMade` in `release-status.ts`, and `unmade` in the three screens.
-3. When 88 is in, move the branch: `git rebase --onto origin/main <88's old head> build/big-releases`, set the pull request's base to `main`, run everything, merge with a merge commit.
+Review the changes since `4b4df87` and run the full checks on the integrated head. The server now checks a list’s length before copying its contents to the validation queue. The limit applies after JSON parsing. The admin names the specific limit only when the server reports it.
 
-It waits for 88 and nothing waits for it. It touches `gateway.ts`, `serve.ts` and `connection.ts`, which others change as well.
+To repeat the checks, run `node --test apps/server/test/release-http.test.ts` for the counting boundary, then `node --test apps/server/test/release-site.test.ts` for one copy of 301 pages and six refusals with no operation applied. The latter uses multiple loopback addresses for sign-in. On the Mac the test needed a process-only mapping from `127.0.1.*` to `127.0.0.1`. Repeat on Linux with the original addresses.
 
 ## Put away, in short
 
@@ -41,7 +39,7 @@ It waits for 88 and nothing waits for it. It touches `gateway.ts`, `serve.ts` an
 ## Big releases, in short
 
 - Before, one copy could have 1,000 changes, 200 kB and no text over 100,000 characters, and nobody was told which. About 260 imported entries were over it.
-- Now 10,000 changes and 5 MB, only for `freeze` and only for somebody who may prepare a copy. Over 200,000 things in one request are refused, because a small request can hold enough empty lists to use up the server's memory. The review showed that with 10 MB and no such limit (tested, the program was ended at 512 MB).
+- Now 10,000 changes and 5 MB for `freeze` with Content-Length and permission to prepare a copy. Other release requests have [200 kB](../../internal/publishing/README.md#over-http). Over 200,000 things in one request are refused, because a small request can hold enough empty lists to use up the server's memory. The review showed that with 10 MB and no such limit (tested, the program was ended at 512 MB).
 - `503` now says `slow` when PostgreSQL ended it or it waited too long for its turn. Only then does a screen say that it took too long.
 - **Not changed: 7 seconds for a copy and 6.5 for drawing.** Every copy draws every page. Measured on 4 slow processors: 260 new entries 1.9 s, 700 6.5 s, 1,000 10 s and so refused. A longer time would let 1,000 through, but holds that stage's turn, one of 5 connections and one of 2 places for drawing for as long. Mending it properly means changing how a page design gets its records, and every imported site would then have to approve a new page design once.
 
@@ -50,6 +48,8 @@ It waits for 88 and nothing waits for it. It touches `gateway.ts`, `serve.ts` an
 - Server tests need Docker. Two set-ups at the same moment can clash ("tuple concurrently updated"). Run the file again by itself. `authority`, `intake`, `release-late`, `bridge` and `server` stop the database, so nothing else may use it meanwhile.
 - The page and the fields of an entry are read in two answers, in any order. A browser check has to wait for the one that it uses next. One such check failed 1 time in 11 until 85.
 - A random ID can hold any short word. Look for an ID in its quotes.
+- On GitHub, `docker compose stop db` followed by `up` once said that the database was running while it had just ended (“exited (0)”). `agent-access` and `authority` then fail together. It was seen in one run, and both pass by themselves.
+- `docs/reference/limits.md` is held to the code by `guides.test.ts`. Whoever changes a limit changes both.
 - Each commit needs a `Docs:` line that names a guide it changes. Check with `python3 tools/check_docs.py origin/main`.
 - Chromium was not available where this was written, so all browser checks ran on GitHub.
 

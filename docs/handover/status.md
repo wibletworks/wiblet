@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | 91 What a visitor sends, taken once | `1c3ca84` | “Admin and server”, “Admin in Chromium” and “Journeys” running after it was moved onto `main`, the others passed | Green checks. The commit before it failed one test in “Admin in Chromium”, “where an entry has no page…” in `pages.check.ts`. 91 changes nothing in the admin, and the test passed elsewhere, so it was taken for chance and not proven |
 | 93 Make what the code asks for | `232b500` | “Container path” on x86-64 is running again: GitHub had lost the connection while it built the image, before any test. The others passed | That check green |
-| 96 A whole import in one copy | `4b4df87` | “Admin and server”, “Admin in Chromium”, “Journeys” and one container path running, the others passed | Green checks. It was reviewed twice |
+| 96 A whole import in one copy | `4b4df87` | All eight passed on this head | [Review and rerun on the integrated changes](put-away-and-releases.md#next-steps) |
 | 83 Pages in React, and the starter | `d54b2be` | All passed | Move it onto `main`: it clashes in `docs/README.md` and `tools/docs-site/guides.ts`, where the lines of both stay. Then green checks |
 
 **Not ready:**

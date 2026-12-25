@@ -21,7 +21,6 @@ What is refused for its size, number or age, and where you meet it. [What a site
 | What an owner calls a collection or a field in the admin | 60 characters, and 300 for its help |
 | An entry in a file of content | 150,000 bytes, with everything in it |
 | One change that someone saves | 200,000 bytes, with the whole entry |
-| **A text that goes out** | **100,000 characters.** A longer one can be saved, and not published |
 | The address of a page | 200 characters |
 | A menu | 50 items, each with a name of 200 characters and an address of 1,000 |
 
@@ -31,7 +30,7 @@ There is no limit to the number of entries. [Publishing](#publishing) sets one.
 
 | What | Limit |
 | --- | --- |
-| Changes in one copy | 1,000 fields, and 200,000 bytes in all, of which each field takes about 100 for itself. After a large [import](../import.md), publish in parts of 200 entries or so |
+| Changes in one copy | 10,000 fields and 5,000,000 bytes for [a freeze with Content-Length and permission to prepare](../../internal/publishing/README.md#over-http). Other release requests allow 200,000 bytes. Each request allows 200,000 JSON values, including lists and objects. A text can be as long as one that is saved. An [import](../import.md) of several hundred entries goes out at once, and the time below is what stops a larger one |
 | Making a copy | 7 seconds, of which drawing every page of the site may take 6.5, with 384 MB of memory. That is enough for about 800 pages, and less with a slow template |
 | A note for the reviewer | 5,000 characters |
 | A whole copy, opened in a window of its own, with Node | An hour. [A request](../../internal/publishing/README.md#a-copy-for-a-limited-time) can ask for up to 24 |

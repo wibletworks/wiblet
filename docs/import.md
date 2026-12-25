@@ -1,6 +1,6 @@
 # Bring in content you already have
 
-Move many entries with their pictures into a site at once, for example from WordPress. You or a coding agent write one file, `wiblet add-content` says what it would make, and then makes it. **Everything arrives as a draft. Nothing is published.**
+Move many entries with their pictures into a site at once, for example from WordPress. You or a coding agent write one file, `wiblet add-content` says what it would make, and then makes it. **Everything arrives as a draft. Nothing is published.** To publish them, open **Changes** in the admin. Several hundred can go out in one copy. If it is too much, [a message there](user-messages.md) says so and what to do.
 
 This is for whoever runs the installation, in its terminal. The site has to be [imported](setup.md#import-a-site) and claimed first. As everywhere in this version, that is on one computer and without backup, so keep the content where it is now too.
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askReleases } from '../src/releases/http.ts';
+import { askReleases, LARGEST_COPY, mayBeLarge } from '../src/releases/http.ts';
 
 const asked: [string, unknown[]][] = [];
 const people = new Proxy({}, { get: (_t, name: string) => async (...args: unknown[]) => { asked.push([name, args]); return null; } }) as Parameters<typeof askReleases>[0];
@@ -18,6 +18,23 @@ test('each address asks its one question with exactly what was sent', async () =
     assert.notEqual(await askReleases(people, `/api/release/${name}`, input), 'invalid', name);
     assert.deepEqual(asked, [[method, args]]);
   }
+});
+
+test('a text can be as long as a request, and too many things are told apart from what could never work', async () => {
+  asked.length = 0;
+  const ask = (changes: unknown[]) => askReleases(people, '/api/release/freeze', { ...freeze, changes }), change = freeze.changes[0]!;
+  for (const changes of [[{ ...change, value: 'x'.repeat(LARGEST_COPY - 1000) }], Array(10_000).fill(change)]) assert.deepEqual(await ask(changes), { answer: null });
+  assert.equal(await ask(Array(10_001).fill(change)), 'too-many-items');
+  for (const changes of [[{ ...change, value: Array(200_001).fill({}) }], Array(5000).fill({ ...change, value: Array(50).fill(null) })]) assert.equal(await ask(changes), 'too-many-values');
+  // Six request values and four per change, including its value array.
+  assert.deepEqual(await ask([{ ...change, value: Array(199_990).fill(null) }]), { answer: null });
+  const wide = Array(199_991).fill(null);
+  Object.defineProperty(wide, 0, { get() { throw new Error('an oversized list must not be copied'); } });
+  assert.equal(await ask([{ ...change, value: wide }]), 'too-many-values');
+  assert.equal(asked.length, 3);
+  // Only a copy is large, and only for someone who may prepare one. Nothing else is read that far.
+  const may = (...may: string[]) => ({ destinations: async () => [{ may: [] }, { may }] }) as unknown as typeof people;
+  for (const [who, path, yes] of [[may('prepare'), 'freeze', true], [may('approve'), 'freeze', false], [may('prepare'), 'compare', false]] as const) assert.equal(await mayBeLarge(who, `/api/release/${path}`), yes);
 });
 
 test('anything else is refused before it reaches the releases', async () => {

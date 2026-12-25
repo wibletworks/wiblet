@@ -280,13 +280,13 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
     const r = await send(path, options(body, signal()));
     live();
     if (r.status === 401) end('expired');
-    const said: unknown = r.ok ? await r.json() : undefined, refusal: unknown = r.status === 422 ? await r.json().catch(() => null) : null;
+    const said: unknown = r.ok ? await r.json() : undefined, refusal: unknown = [413, 422, 503].includes(r.status) ? await r.json().catch(() => null) : null;
     live();
     return { status: r.status, said, ...(plain(refusal) ? { why: refusal.error } : {}) };
   };
   const answered = async (path: string, body?: unknown): Promise<unknown> => {
-    const { status, said } = await ask(path, body);
-    if (said === undefined) throw Object.assign(new Error(`${path} answered ${status}`), { status });
+    const { status, said, why } = await ask(path, body);
+    if (said === undefined) throw Object.assign(new Error(`${path} answered ${status}`), { status, why });
     return said;
   };
 

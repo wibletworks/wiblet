@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Candidate, Finding, Report } from '../src/release-contracts.ts';
 import type { ReleaseState } from '../src/release-session.ts';
-import { byWeight, describeCheck, describeRelease, foundOn, pageAt, pageWords } from '../src/release-status.ts';
+import { byWeight, describeCheck, describeRelease, foundOn, notMade, pageAt, pageWords } from '../src/release-status.ts';
 
 const on = (generation: number) => ({ releaseId: `t-${generation}`, generation });
 const base: Candidate = {
@@ -132,4 +132,22 @@ test('findings begin with what stops a copy, and name three pages at most with h
   assert.deepEqual(byWeight(all).map(f => f.message), ['stops', 'new', 'new too', 'there', 'fixed']); assert.equal(all[0]!.message, 'fixed', 'and the list it was given stays');
   const pages = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `/${i}`, label: '' }));
   assert.equal(foundOn(finding('', { pages: pages(1) })), '/0'); assert.equal(foundOn(finding('', { pages: pages(3), on: 3 })), '/0, /1 and /2'); assert.equal(foundOn(finding('', { pages: pages(10), on: 300 })), '/0, /1, /2 and 297 more');
+});
+
+test('a copy that wasn’t made says which limit it met, and what to do where they can choose less', () => {
+  const failed = (status: number, why?: string) => Object.assign(new Error('answered'), { status, why }), plain = { text: 'The copy wasn’t made. You can try again.' };
+  for (const [why, limit] of [
+    ['over-5mb', 'This request is over 5 MB.'],
+    ['over-200kb', 'This request is over 200 kB.'],
+    ['too-many-items', 'One list has more than 10,000 items.'],
+    ['too-many-values', 'This request has more than 200,000 values, including lists and groups.'],
+    [undefined, 'This request is too large.'],
+  ] as const) {
+    const text = `The copy wasn’t made. ${limit}`;
+    assert.deepEqual(notMade(failed(413, why)), { text, quoted: true });
+    assert.deepEqual(notMade(failed(413, why), true), { text: text + ' Tick fewer changes, and the rest after that.', quoted: true });
+  }
+  for (const late of [failed(503, 'slow'), new DOMException('', 'TimeoutError')]) assert.deepEqual(notMade(late, true), { text: 'The copy wasn’t made, because it took too long. Try again. If it stays like this: tick fewer changes, and the rest after that.', quoted: true });
+  assert.equal(notMade(failed(503, 'slow')).text, 'The copy wasn’t made, because it took too long. Try again.');
+  for (const other of [undefined, failed(400), failed(503, 'unavailable'), new TypeError('no answer')]) assert.deepEqual(notMade(other, true), plain);
 });

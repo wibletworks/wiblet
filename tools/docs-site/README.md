@@ -74,7 +74,7 @@ pnpm --dir tools/docs-site test           # places, links, search on the built g
 pnpm --dir tools/docs-site test:browser   # the built site, with WIBLET_PLAYWRIGHT set as for the admin
 ```
 
-`test:browser` opens every guide at computer and phone width, and checks that none is wider than the screen and that nothing is requested from anywhere else. On five pages it checks that text has a contrast of at least 4.5 in both colour schemes. It also checks that search, the menu and the way past it work by keyboard. Set `WIBLET_PICTURES` to a folder to keep pictures. After following a link, a check waits for the new page’s heading: Docusaurus changes the address first, and shows the old page until the next one has loaded.
+`test:browser` opens every guide at computer and phone width, and checks that none is wider than the screen and that nothing is requested from anywhere else. On five pages it checks that text has a contrast of at least 4.5 in both colour schemes. It also checks that search, the menu and the way past it work by keyboard. The keyboard check uses two invented words for the empty result. A real word can start matching a new guide through its stem, which correctly gives a partial result instead. Set `WIBLET_PICTURES` to a folder to keep pictures. After following a link, a check waits for the new page’s heading: Docusaurus changes the address first, and shows the old page until the next one has loaded.
 
 ## Not done
 

@@ -11,7 +11,7 @@ const world = {
   design: 'd2' as string | null,
   releases: [past(3, { current: true }), past(2, { otherDesign: true, note: 'Second' }), past(1, { removes: [{ path: '/exhibitions/banks', label: 'Banks' }] })] as PastRelease[] | null,
   copies: [{ candidateId: 'c-7', preparedBy: 'Jo', preparedAt: '2026-12-24T10:00:00Z', note: 'Please look', changes: 2, approved: false, mayApprove: true }] as WaitingCopy[],
-  answer: { status: 'frozen', candidateId: 'c-9' } as FreezeResult | 'lost',
+  answer: { status: 'frozen', candidateId: 'c-9' } as FreezeResult | 'lost' | 'slow',
   operation: { status: 'applied', candidateId: 'c-9' } as Awaited<ReturnType<ReleaseGateway['operation']>>,
   sent: [] as unknown[], went: '',
   /** The answer to a copy that was asked for waits for this. */
@@ -26,7 +26,9 @@ const world = {
   asked: 0, kept: null as string | null, again: null as unknown,
 };
 Object.assign(window, { world, past });
-const reply = async (r: unknown): Promise<FreezeResult> => { world.sent.push(structuredClone(r)); await world.until; if (world.answer === 'lost') throw new Error('lost'); return world.answer; };
+/** What the server answers, or how it fails to. */
+const answer = () => { if (world.answer === 'lost') throw new Error('lost'); if (world.answer === 'slow') throw Object.assign(new Error('slow'), { status: 503, why: 'slow' }); return world.answer; };
+const reply = async (r: unknown): Promise<FreezeResult> => { world.sent.push(structuredClone(r)); await world.until; return answer(); };
 const compare = async (): Promise<Comparison> => ({ destination, serving: { releaseId: 't-3', generation: 3 }, blockers: [], differences: [], records: { tides: served.tides! }, ...(world.design ? { design: { live: 'd1', next: world.design } } : {}), ...(location.search === '?review-alone' ? { alone: true as const } : {}) });
 const gateway = { compare, freeze: reply, restore: reply, operation: async () => { world.asked++; return world.operation; }, candidate: async () => ({ status: 'ok', candidate: structuredClone(world.copy) }),
   releases: async () => { const said = world.releases, wait = world.slow.shift(); if (wait) await new Promise(r => setTimeout(r, Math.abs(wait))); if (wait && wait < 0) throw new Error('no answer'); return said; }, waiting: async () => world.releases && world.copies } as unknown as ReleaseGateway & Parameters<typeof ReleaseList>[0]['gateway'];

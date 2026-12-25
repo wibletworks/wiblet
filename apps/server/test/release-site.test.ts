@@ -265,3 +265,31 @@ test('pages, menus and settings go on to another stage value by value, and what 
     await out(await bring()); assert.equal((await see('/about')).status, 404); assert.doesNotMatch((await see('/')).text, /Who we are/);
   } finally { await production.stop(); await dev.stop(); }
 });
+
+test('hundreds of new pages, and a very long text, go out in one copy, and more than a copy can have is said as such', async () => {
+  const words = 'Lamps along the water, and a coat for the wind. '.repeat(20), long = 'A long walk home. '.repeat(8000);
+  for (let n = 0; n < 300; n += 10) await Promise.all(Array.from({ length: 10 }, (_, i) => make('site_pages', `Walk ${n + i}`, { page_path: `/walk-${n + i}`, page_template: 'plain', lead: words })));
+  const book = await make('site_pages', 'The book', { page_path: '/book', page_template: 'plain', lead: long });
+  const { serving, differences } = await compare(), changes = differences.filter(d => String(d.recordTitle).startsWith('Walk ') || d.recordId === book).map(({ recordId, fieldId, draft }) => ({ recordId, fieldId, value: draft }));
+  const request = { operationId: randomUUID(), destinationId: 'test', expectedGeneration: serving.generation, note: '', changes };
+  assert.equal(changes.length, 301 * 4); assert.ok(JSON.stringify(request).length > 400_000 && long.length > 100_000);
+  const c = await copy(await ask(owner, 'freeze', request)); assert.equal(c.included.length, 301 * 4);
+
+  // Nothing is made of these, and that is certain.
+  for (const [action, more, error, headers] of [
+    ['freeze', { changes: Array(10_001).fill(changes[0]) }, 'too-many-items'],
+    ['freeze', { changes: [{ ...changes[0], value: Array(200_001).fill(null) }] }, 'too-many-values'],
+    ['freeze', { note: 'x'.repeat(5_000_000) }, 'over-5mb'],
+    ['freeze', {}, 'over-200kb', { 'transfer-encoding': 'chunked' }],
+    ['bring', {}, 'over-200kb'], ['restore', {}, 'over-200kb'],
+  ] as const) {
+    const operationId = randomUUID(), r = await on.http('POST', `/api/release/${action}`, { cookie: owner, ...headers, body: { ...request, operationId, ...more } });
+    assert.deepEqual([r.status, r.json], [413, { error }]); assert.deepEqual(await ask(owner, 'operation', { operationId }), { status: 'not-applied' });
+  }
+  // Other routes keep the smaller limit. A copy that waits too long for its turn says that it was slow.
+  assert.equal((await on.http('POST', '/api/release/compare', { cookie: owner, body: { destinationId: 'test', more: long.repeat(2) } })).status, 413);
+  const db = await on.admin.connect(); try {
+    await db.query('BEGIN'); await db.query('SELECT FROM releases.destinations FOR UPDATE');
+    const r = await on.http('POST', '/api/release/freeze', { cookie: owner, body: { ...request, operationId: randomUUID(), changes: changes.slice(0, 4) } }); assert.deepEqual([r.status, r.json], [503, { error: 'slow' }]);
+  } finally { await db.query('ROLLBACK'); db.release(); }
+});
