@@ -63,6 +63,7 @@ test('trouble is said where it is, with what to do, and the field that it is abo
 
 test('both ways to a key say what they reach, and one that is here comes first only for its own server', () => {
   const both = words(drawn('key')); assert.match(both, /Add a key you have.*whatever that key reaches.*Make a new key.*one repository.*safer choice/); assert.doesNotMatch(both, /Use one that is here/);
+  assert.match(drawn('key'), /checked="" value="add"/, 'the owner wanted the key they have first'); assert.match(drawn('key-here'), /checked="" value="use"/);
   assert.match(words(drawn('key-here')), /Use one that is here.*My key for github\.com.*Last used 20 Dec 2026/);
   assert.doesNotMatch(words(drawn('key', { keys: [{ ...ADDED, server: 'gitlab.com' }] })), /Use one that is here/);
   const made = drawn('key-made'); assert.match(made, /ssh-ed25519 AAAA/); assert.match(made, /href="https:\/\/github\.com\/ninefold\/yard\/settings\/keys"/); assert.match(words(made), /Leave “Allow write access” off/);

@@ -29,7 +29,7 @@ test('a private repository: a wrong step at a time, a key made for it, and the s
   const { page, errors, button, heading, type, asked, frame, focused, close } = await open('choose');
   await page.getByRole('link', { name: /^Bring one in from Git/ }).press('Enter'); await heading('Where is its repository?'); assert.equal(await focused(), 'h1 Where is its repository?');
   const at = await frame(); await type('Address', 'git@github.com:ninefold/yard.git'); await page.keyboard.press('Enter'); await heading('It needs a key'); assert.deepEqual(await frame(), at);
-  await button('Make a key').click(); await page.getByText(/^ssh-ed25519 /).waitFor(); assert.deepEqual(await frame(), at);
+  assert.deepEqual(await moved(page, () => page.getByRole('radio', { name: 'Make a new key' }).check()), []); await button('Make a key').click(); await page.getByText(/^ssh-ed25519 /).waitFor(); assert.deepEqual(await frame(), at);
   assert.deepEqual(await moved(page, async () => { await button('Copy public half').click(); await page.getByText('Public half copied.').waitFor({ state: 'attached' }); }), []); assert.match(await page.evaluate('navigator.clipboard.readText()'), /^ssh-ed25519 /);
   await button('Try it').click(); await heading('This is Ninefold Yard'); assert.deepEqual(await frame(), at);
   assert.deepEqual(await asked(), ['connect', 'make-key', 'use-key', 'fetch'], 'one branch, so nothing was asked about it');
@@ -41,14 +41,15 @@ test('a private repository: a wrong step at a time, a key made for it, and the s
 test('a key of their own is pasted or taken from its file, and nothing of it stays in the page or the browser', async () => {
   const { page, button, heading, type, close } = await open('key');
   assert.deepEqual(await page.locator('.wb-pick').evaluateAll((all: any[]) => { const [a, b] = all.map(e => e.getBoundingClientRect()); return [a.width === b.width, a.height === b.height, a.top === b.top]; }), [true, true, true], 'both ways are the same size');
-  assert.deepEqual(await moved(page, () => page.getByRole('radio', { name: 'Add a key you have' }).check()), []);
+  // The first of them is chosen, a pasted key can be read, and its box ends where the fields beside it do.
+  assert.equal(await page.getByRole('radio', { name: 'Add a key you have' }).isChecked(), true); const ends = await page.locator('.wb-keyfields :is(textarea, input:not([type=file]))').evaluateAll((all: any[]) => all.map(e => e.getBoundingClientRect()).map(r => [Math.round(r.height), Math.round(r.bottom)])); assert.ok(ends[0][0] >= 110); assert.equal(ends[0][1], ends[2][1]);
   await page.getByLabel('Choose its file').setInputFiles({ name: 'id_yard', mimeType: 'text/plain', buffer: Buffer.from('synthetic key, not a real one') }); assert.equal(await page.getByLabel('Private key', { exact: true }).inputValue(), 'synthetic key, not a real one'); await page.getByText('From id_yard').waitFor();
   await type('Passphrase', 'synthetic passphrase'); await button('Add it and try').click(); await heading('This is Ninefold Yard');
   assert.doesNotMatch(await page.evaluate('document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + location.href'), /synthetic (key|passphrase)/); await close();
 });
 
 test('the password is asked for again over the step, and then the step goes on by itself', async () => {
-  const { page, heading, button, type, asked, close } = await open('key'); await page.evaluate('window.wbLink.guarded = true'); await button('Make a key').click();
+  const { page, heading, button, type, asked, close } = await open('key'); await page.getByRole('radio', { name: 'Make a new key' }).check(); await page.evaluate('window.wbLink.guarded = true'); await button('Make a key').click();
   const dialog = page.getByRole('dialog', { name: 'Your password, once more' }); await dialog.waitFor(); assert.equal(await page.locator('.wb-worker').count(), 0);
   await type('Password', 'wrong'); assert.deepEqual(await moved(page, async () => { await page.keyboard.press('Enter'); await dialog.getByText('That isn’t your password.').waitFor(); }), []);
   await type('Password', 'synthetic words for jo'); await page.keyboard.press('Enter'); await dialog.waitFor({ state: 'detached' }); await page.getByText(/^ssh-ed25519 /).waitFor(); await heading('It needs a key');

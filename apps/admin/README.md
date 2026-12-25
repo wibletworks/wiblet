@@ -650,6 +650,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **Back always leads to the choice,** and takes nothing away. There is one filled button, always at the same place. Where a step has several uses for it, as at a key, `show` in `main` says which words are on it, and it is as wide as the longest from the start.
 - **The room for trouble is kept,** under the field it is about, or above the foot where it is about the whole step. The words are the server’s.
 - **Workers:** the Compositor at a new site, the Runner at an address and while it is fetched, the Lamplighter at the end. Nobody at a key, a server to agree to, a password, or anything wrong.
+- **A key that they have comes first** and is chosen from the start, as the owner asked, unless one is here already. The card beside it says that a new one is for this repository alone, and is the safer choice.
 - **A key is in the form’s memory only** until it is sent, and is cleared once it was taken. It never goes into the address or the browser’s storage.
 - **The first page is a stranger’s.** It is drawn in a frame with an empty `sandbox`, and `shut` puts a policy before anything in it, so that it runs nothing and asks nobody. Its pictures and fonts have to be in it, as `data:`.
 - **`Welcome` looks at the code only at the end,** because the server takes all four answers together. A wrong code leads back to its own field, and the rest stays typed.

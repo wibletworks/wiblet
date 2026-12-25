@@ -16,7 +16,7 @@ const SHOTS: { name: string; at: string; looks?: string[]; act?: (page: Page) =>
   { name: '1-welcome', at: 'welcome', looks: ALL },
   { name: '1b-welcome-you', at: 'welcome', act: async page => { await type('Code', 'K7QM-2WXR-9PLD')(page); await page.getByRole('button', { name: 'Go on' }).click(); await type('Your name', 'Jo Example')(page); await type('Email', 'jo@example.test')(page); } },
   { name: '2-choose', at: 'choose' }, { name: '3-git-address', at: 'address', act: type('Address', 'git@github.com:ninefold/yard.git') },
-  { name: '4-key', at: 'key', looks: ALL }, { name: '4b-key-add', at: 'key', looks: ['desktop-light', 'phone-light'], act: page => page.getByRole('radio', { name: 'Add a key you have' }).check() }, { name: '4c-key-made', at: 'key-made', looks: ['desktop-light', 'desktop-dark', 'phone-light'] },
+  { name: '4-key', at: 'key', looks: ALL }, { name: '4b-key-make', at: 'key', looks: ['desktop-light', 'phone-light'], act: page => page.getByRole('radio', { name: 'Make a new key' }).check() }, { name: '4c-key-made', at: 'key-made', looks: ['desktop-light', 'desktop-dark', 'phone-light'] },
   { name: '4d-key-refused', at: 'key-refused' }, { name: '4e-key-here', at: 'key-here' }, { name: '5-new', at: 'new', act: type('Name', 'Ninefold Yard') }, { name: '5b-new-folder', at: 'where' }, { name: '5c-new-command', at: 'command' },
   { name: '6-server', at: 'server' }, { name: '6b-other-server', at: 'other-server' }, { name: '7-branch', at: 'part' }, { name: '7b-getting', at: 'getting' }, { name: '8-check', at: 'check' }, { name: '9-here', at: 'here', looks: ['desktop-light', 'desktop-dark', 'phone-light'] }, { name: '9b-here-more', at: 'here-more' },
   { name: '10-ready', at: 'ready', looks: ['desktop-light', 'phone-light'] },

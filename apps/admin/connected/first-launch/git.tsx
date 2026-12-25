@@ -42,7 +42,7 @@ export function KeyStep({ source, onBack }: Here) {
   // One that is made while this is open has its own place, so it doesn’t also turn up among those that were here.
   const [were] = useState(() => new Set(s.keys.filter(k => k.server === r.server && !(k.id === r.key && k.made)).map(k => k.id))), here = s.keys.filter(k => were.has(k.id));
   const made = used?.made && !were.has(used.id) ? used : undefined, [another, setAnother] = useState(false), added = used && !used.made && !were.has(used.id) && !another ? used : undefined;
-  const [way, setWay] = useState<'use' | 'add' | 'make'>(made ? 'make' : here.length ? 'use' : 'make');
+  const [way, setWay] = useState<'use' | 'add' | 'make'>(made ? 'make' : here.length ? 'use' : 'add');
   const [typed, setTyped] = useState<Typed>({ ...NOTHING, name: `My key for ${r.server}` }), [name, setName] = useState(shortOf(r.address)), [picked, setPicked] = useState(used && were.has(used.id) ? used.id : here[0]?.id ?? '');
   // A key that was taken isn’t kept here.
   useEffect(() => { if (used && !used.made) { setTyped(was => ({ ...was, key: '', passphrase: '' })); setAnother(false); } }, [used?.id]);
