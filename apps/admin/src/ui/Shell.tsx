@@ -49,7 +49,7 @@ export function DraftLine({ state, served, beside }: { state: SessionState; serv
   const there = served?.find(s => s.destination.id === beside) ?? served?.[0], now = there?.body;
   // Without a draft on screen there is nothing to compare, and zero or “all” would both be untrue. A field left out isn’t known to differ.
   const known = now && Object.keys(state.body).length > 0;
-  const notServed = known ? Object.keys(state.body).filter(f => Object.hasOwn(now, f) && !same(state.body[f], now[f])).length : 0;
+  const notServed = known ? Object.keys(state.body).filter(f => Object.hasOwn(now, f) && !same(state.body[f], now[f])).length + (there!.away?.length ?? 0) : 0;
   return <>
     {notServed > 0 && <span className="wb-wide">{notServed} {notServed === 1 ? 'field differs' : 'fields differ'} from {there?.destination.label}</span>}
     <i />

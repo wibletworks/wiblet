@@ -1,5 +1,5 @@
 import type { PublishedGateway, RecoveryStore, Served } from '../src/contracts.ts';
-import type { Between, Candidate, Comparison, Destination, FreezeResult, ActResult, PastRelease, ReleaseGateway, ReleaseHistory, StageGateway, Together, WaitingCopy } from '../src/release-contracts.ts';
+import type { Between, Candidate, Comparison, Destination, FreezeResult, ActResult, PastRelease, ReleaseGateway, ReleaseHistory, StageGateway, StillServed, Together, WaitingCopy } from '../src/release-contracts.ts';
 
 /** What the signed-in connection lends to publishing. It ends with that connection, and so does everything kept through it. */
 export interface Line {
@@ -24,6 +24,8 @@ export interface Releases extends ReleaseGateway, ReleaseHistory, PublishedGatew
   /** A page as a copy, or the release it starts from, has it. Null when it can’t be shown to this person. */
   page(candidateId: string, side: 'before' | 'after', path: string): Promise<string | null>;
   servedPage(path: string, destinationId: string): Promise<string | null>;
+  /** What every stage still serves of a field, or of a collection through the fields that link to it. Null for whoever isn’t an owner, and from a server that can’t say. */
+  still(what: { collection: string; field?: string }): Promise<StillServed[] | null>;
 }
 
 const plain = (v: unknown): v is { [k: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -110,6 +112,10 @@ export function releaseConnection(line: Line): Releases {
     async served(recordId) {
       const v = await ask('served', { recordId });
       return check<{ served: Served[] }>(v, plain(v) && Array.isArray(v.served) && v.served.every(s => plain(s) && destination(s.destination) && texts(s, 'releaseId', 'activatedAt') && plain(s.body))).served;
+    },
+    async still(what) {
+      const v = await ask('still', what).catch(none);
+      return v === null ? null : check<{ stages: StillServed[] | null }>(v, plain(v) && (v.stages === null || (Array.isArray(v.stages) && v.stages.every(s => plain(s) && destination(s.destination) && (s.count === null || Number.isInteger(s.count)) && strings(s.titles))))).stages;
     },
     page: (candidateId, side, path) => html('page', { candidateId, side, path }),
     servedPage: (path, destinationId) => html('served-page', { path, destinationId }),

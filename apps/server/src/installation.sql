@@ -133,7 +133,7 @@ CREATE OR REPLACE FUNCTION installation.inventory(who text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT json_strip_nulls(json_build_object('owner', installation.owned_by(who),
     'collections', CASE WHEN installation.owned_by(who) THEN (SELECT coalesce(json_agg(json_build_object('id', c.id, 'label', n.definition ->> 'label', 'plural', n.definition ->> 'plural',
-        'entries', (SELECT count(*) FROM drafts.entry_collections e WHERE e.site = c.site AND e.collection = c.id)) ORDER BY c.owner, lower(n.definition ->> 'label'), c.id), '[]')
+        'away', CASE WHEN n.definition ? 'putAway' THEN true END, 'entries', (SELECT count(*) FROM drafts.entry_collections e WHERE e.site = c.site AND e.collection = c.id)) ORDER BY c.owner, lower(n.definition ->> 'label'), c.id), '[]')
       FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(c.site, c.id) n WHERE c.site = s.id -- There is always one of each of these.
         AND NOT EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = c.site AND p.collection = c.id AND p.part IN ('details', 'design'))) END,
     'plugins', CASE WHEN installation.owned_by(who) THEN (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name, p.id), '[]') FROM installation.plugins p) END))::jsonb

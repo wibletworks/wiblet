@@ -16,10 +16,12 @@ export interface Now {
   /** The project’s own collection. `fields` are all of its fields in order, with the ones an owner added. */
   collection: string; revision: number; label: string; plural: string; titleField: string;
   fields: Field[]; retired: Field[]; ready: ReadyField[];
+  /** Fields that an owner put away. They keep their IDs, and not their names. */
+  away: Field[];
   /** Every field ID on the site. Each is used once, for good. */
   known: { [fieldId: string]: { collection: string; owner: 'project' | 'site'; type: string; target: string | null } };
-  /** The collections an owner made, and their entries by name. */
-  others: { id: string; label: string; plural: string; entries: { id: string; name: string }[] }[];
+  /** The collections an owner made, and their entries by name. One that was put away keeps its ID and its entries, and not its name. */
+  others: { id: string; label: string; plural: string; away: boolean; entries: { id: string; name: string }[] }[];
   /** What each earlier version of the project said a field is, in the form or only ready for. A release can still be drawn with that design. */
   past: { [fieldId: string]: string[] };
   /** What a field can link to. `sum` is of a picture’s bytes. `added`: someone added it here, so no version of the project has it. */
@@ -80,7 +82,7 @@ export function planUpdate(now: Now, given: Project): Plan {
       fields.push(`New: ${f.label}, ${TYPES[f.type]}. It is empty in ${now.entries.length ? n(now.entries.length) : `every new ${one}`}.`);
     } else if (has.owner === 'site') {
       const here = has.collection === now.collection;
-      no(`${f.id} is a field that an owner added in the admin${here ? '' : ' to another collection'}, so the project can’t bring one with that ID.`,
+      no(`${f.id} is a field that an owner added in the admin${here ? '' : ' to another collection'}${now.away.some(x => x.id === f.id) ? ' and put away' : ''}, so the project can’t bring one with that ID.`,
         here && (f.type !== 'image') ? `keep it under "ready", where the page design can use it, or give the project’s field another ID.` : 'give the project’s field another ID.');
     } else if (has.collection !== now.collection) no(`${f.id} is a field of ${Object.values(now.parts).find(x => x.collection === has.collection)?.label ?? has.collection} on this site, so ${several} can’t have one with that ID.`, 'give the field another ID. Each is used once on a site.');
     else if (!was || (has.target !== target(f.id)) || !alike(was.type, f.type)) {
@@ -129,17 +131,18 @@ export function planUpdate(now: Now, given: Project): Plan {
     if (was) no(`The design is ready for ${r.id} as ${TYPES[r.type]}, and an earlier version’s was as ${TYPES[was]}. Nobody could go back to a release made with that one.`, 'match its type, or give this another ID.');
     if (has && (has.collection !== now.collection || !alike(has.type, r.type))) no(`The design is ready for ${r.id} as ${TYPES[r.type]}, but on this site that is ${has.collection === now.collection ? TYPES[has.type] : 'a field of another collection'}.`, 'match its type, or give this another ID.');
     else if (now.others.some(c => c.id === r.id) || r.id === now.collection || (has?.owner !== 'project' && now.targets.some(t => t.kind === r.id))) no(`The design is ready for ${r.id}, but that is the ID of something else on this site.`, 'give this another ID. Each is used once on a site.');
+    else if (now.away.some(x => x.id === r.id)) { if (!now.ready.some(x => x.id === r.id)) ready.push(`The pages can show ${now.away.find(x => x.id === r.id)!.label}, once an owner brings it back.`); }
     else if (has?.owner === 'site' && !now.ready.some(x => x.id === r.id)) ready.push(`The pages can show ${now.fields.find(f => f.id === r.id)?.label ?? r.label}, which an owner added.`);
     else if (!has && !now.ready.some(x => x.id === r.id)) ready.push(`An owner can add ${r.label} under Collections and fields, and the pages show it.`);
   }
-  for (const r of now.ready) if (now.known[r.id]?.owner !== 'project' && !mine.has(r.id) && !schema.ready?.some(x => x.id === r.id)) ready.push(now.known[r.id] ? `The pages no longer show ${now.fields.find(f => f.id === r.id)?.label ?? r.label}. The field and what is in it stay.` : `The pages are no longer ready for ${r.label}.`);
+  for (const r of now.ready) if (now.known[r.id]?.owner !== 'project' && !mine.has(r.id) && !schema.ready?.some(x => x.id === r.id)) ready.push(now.known[r.id] ? `The pages no longer show ${[...now.fields, ...now.away].find(f => f.id === r.id)?.label ?? r.label}. The field and what is in it stay.` : `The pages are no longer ready for ${r.label}.`);
 
   // ---- Names, pictures and lists ----
   const names: string[] = [];
   if (now.name !== p.name) names.push(`The site is now called ${p.name}.`);
   const plural = schema.plural ?? `${schema.label}s`;
   if (now.label !== schema.label || now.plural !== plural) names.push(`${now.plural} are now called ${plural}, and one of them ${lower(schema.label)}.`);
-  for (const c of now.others) if ([schema.label, plural].some(w => [c.label, c.plural].some(x => x.toLowerCase() === w.toLowerCase()))) no(`The project calls its entries ${plural}, and an owner made a collection called ${c.plural}.`, 'give one of them another name.');
+  for (const c of now.others) if (!c.away && [schema.label, plural].some(w => [c.label, c.plural].some(x => x.toLowerCase() === w.toLowerCase()))) no(`The project calls its entries ${plural}, and an owner made a collection called ${c.plural}.`, 'give one of them another name.');
   const added = p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)), kinds = new Set(now.targets.map(t => t.kind));
   for (const kind of new Set([...added.map(t => t.kind), ...p.links.map(l => l.kind)])) if (kind !== 'asset' && !kinds.has(kind) && (now.others.some(c => c.id === kind) || kind === now.collection || now.known[kind]?.owner === 'site')) no(`The list ${kind} has the ID of something an owner made on this site.`, 'give the list another name. Each ID is used once on a site.');
     else if (kind !== 'asset' && !kinds.has(kind) && now.past[kind] && !now.known[kind] && !schema.fields.some(f => f.id === kind)) no(`The list ${kind} has the ID of a field that an earlier version was ready for. Nobody could go back to that version.`, 'give the list another name.');
@@ -179,7 +182,7 @@ function installed(now: Now, given: Project): Project {
 }
 /** Draws every page with what is really here, as `check` does with the fixtures, and says which pages come, go or change. */
 async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; lines: string[] }> {
-  const site = installed(now, p), real = Object.fromEntries(now.entries.map(e => [e.id, e.body])), named = (words: string) => now.entries.reduce((s, { id, body }) => s.replaceAll(id, () => `<${nameIn(body, now.titleField) || id}>`), words);
+  const site = installed(now, p), off = new Set((now.away ?? []).map(f => f.id)), real = Object.fromEntries(now.entries.map(e => [e.id, Object.fromEntries(Object.entries(e.body).filter(([f]) => !off.has(f)))])), named = (words: string) => now.entries.reduce((s, { id, body }) => s.replaceAll(id, () => `<${nameIn(body, now.titleField) || id}>`), words);
   const problems = now.entries.length || p.schema.parts ? (await check(site, true)).problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` })) : [];
   if (problems.length) return { problems, lines: [] };
   const drawn = async (code: string, given: Parameters<typeof seen>[1]) => new Map((await seen(code, given)).map(page => [page.path, page]));
@@ -206,7 +209,7 @@ const BROUGHT = `SELECT FROM link_targets t WHERE t.site = $1 AND NOT ${ADDED}`;
 async function read(client: PoolClient): Promise<Now | undefined> {
   const { rows: [r] } = await client.query(`SELECT s.id, s.name, s.digest, s.template, c.id AS collection, n.revision::int, c.name_field AS "titleField", n.definition,
       (SELECT json_object_agg(f.id, json_build_object('collection', f.collection, 'owner', f.owner, 'type', f.type, 'target', f.target)) FROM collection_fields f WHERE f.site = s.id) AS known,
-      (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', m.definition ->> 'label', 'plural', m.definition ->> 'plural',
+      (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', m.definition ->> 'label', 'plural', m.definition ->> 'plural', 'away', m.definition ? 'putAway',
         'entries', (SELECT coalesce(json_agg(json_build_object('id', e.name, 'name', entry_name(s.id, e.name)) ORDER BY e.name), '[]') FROM entry_collections e WHERE e.site = s.id AND e.collection = o.id)) ORDER BY o.id), '[]')
         FROM collections o CROSS JOIN LATERAL newest(s.id, o.id) m WHERE o.site = s.id AND o.owner = 'site' AND NOT EXISTS (SELECT FROM site_parts x WHERE x.site = s.id AND x.collection = o.id)) AS others,
       s.schema -> 'parts' AS given,
@@ -229,10 +232,10 @@ async function read(client: PoolClient): Promise<Now | undefined> {
           || coalesce(v.schema #> '{parts,pages,fields}', '[]') || coalesce(v.schema #> '{parts,details,fields}', '[]') || coalesce(v.schema #> '{parts,design,fields}', '[]')) f GROUP BY f ->> 'id') x) AS past
     FROM installation.sites s JOIN collections c ON c.site = s.id AND c.owner = 'project' CROSS JOIN LATERAL newest(s.id, c.id) n`);
   if (!r) return undefined;
-  const { definition: { label, plural, fields, retired = [], ready = [] }, ...rest } = r;
+  const { definition: { label, plural, fields, retired = [], ready = [], away = [] }, ...rest } = r;
   // An ID can be a word that every object has, such as constructor.
   const own = <T extends object>(o: T): T => Object.assign(Object.create(null), o);
-  return { ...rest, known: own(rest.known), past: own(rest.past), ever: own(rest.ever), label, plural, fields, retired, ready, agents: rest.agents.map((a: Now['agents'][number]) => ({ ...a, fields: a.fields ?? [] })) };
+  return { ...rest, known: own(rest.known), past: own(rest.past), ever: own(rest.ever), label, plural, fields, retired, ready, away, agents: rest.agents.map((a: Now['agents'][number]) => ({ ...a, fields: a.fields ?? [] })) };
 }
 
 /** The parts are in it only on a site that has them. A page that is made or moved then changes it, like an entry does. */

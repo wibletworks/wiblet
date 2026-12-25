@@ -12,7 +12,7 @@ const only = (v: Input, ...keys: string[]) => Object.keys(v).every(k => keys.inc
 /** A field’s value, small and shallow, with nothing in it that can’t be stored. */
 const value = (v: unknown, depth = 0): boolean => v === null || typeof v === 'boolean' || Number.isFinite(v) || text(v, 100_000)
   || depth < 10 && (Array.isArray(v) ? v.every(x => value(x, depth + 1)) : plain(v) && Object.entries(v).every(([k, x]) => text(k) && value(x, depth + 1)));
-const change = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'value', 'replaces') && id(v.recordId) && id(v.fieldId) && value(v.value) && (v.replaces === undefined || id(v.replaces));
+const change = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'value', 'replaces', 'away') && id(v.recordId) && id(v.fieldId) && value(v.value) && (v.replaces === undefined || id(v.replaces)) && (v.away === undefined || v.away === true);
 const list = (v: unknown, each: (x: unknown) => boolean) => Array.isArray(v) && v.length <= 1000 && v.every(each);
 const side = (v: unknown) => v === 'source' || v === 'target';
 const choice = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'take') && id(v.recordId) && (v.fieldId === null || id(v.fieldId)) && side(v.take);
@@ -34,6 +34,7 @@ const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: a
   history: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ releases: await p.releases(v.destinationId) })],
   waiting: [v => only(v, 'destinationId') && id(v.destinationId), async (p, v) => ({ copies: await p.waiting(v.destinationId) })],
   served: [v => only(v, 'recordId') && id(v.recordId), async (p, v) => ({ served: await p.served(v.recordId) })],
+  still: [v => only(v, 'collection', 'field') && id(v.collection) && (v.field === undefined || id(v.field)), async (p, v) => ({ stages: await p.still(v) })],
   page: [v => only(v, 'candidateId', 'side', 'path') && id(v.candidateId) && (v.side === 'before' || v.side === 'after') && id(v.path), async (p, v) => ({ html: await p.page(v.candidateId, v.side, v.path) })],
   'served-page': [v => only(v, 'path', 'destinationId') && id(v.path) && (v.destinationId === undefined || id(v.destinationId)), async (p, v) => ({ html: await p.servedPage(v.path, v.destinationId) })],
   preview: [v => only(v, 'candidateId', 'hours') && id(v.candidateId) && (v.hours === undefined || count(v.hours) && (v.hours as number) >= 1 && (v.hours as number) <= 24), (p, v) => p.preview(v)],

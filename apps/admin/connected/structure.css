@@ -11,6 +11,8 @@
 /* What a field holds: each choice with what it means. */
 .wb-app .wb-holds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;border:0;min-width:0}.wb-holds legend{padding:0 0 6px;color:var(--ink-2)}.wb-holds .wb-pick>span{flex:1;min-width:0}.wb-holds .wb-icon{margin-top:2px;color:var(--ink-3)}.wb-holds>small{grid-column:1/-1}.wb-dialog:has(.wb-holds){width:min(540px,calc(100vw - 24px))}
 .wb-app .wb-who{display:grid;gap:12px;margin:0;padding:0;border:0;min-width:0}.wb-who legend{padding:0 0 8px;color:var(--ink)}.wb-who legend small{display:block}
+/* What putting something away comes to: a name and a line or two for each. */
+.wb-app .wb-facts{display:grid;gap:8px;margin:0}.wb-facts>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px}.wb-facts dt{color:var(--ink-2);overflow-wrap:anywhere}.wb-facts dd{margin:0;color:var(--ink);overflow-wrap:anywhere}.wb-app .wb-few{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:2lh;font-size:inherit;color:var(--ink-2)}.wb-line{display:block}.wb-field>.wb-under{margin-top:8px}
 @media (max-width:1000px){.wb-kind{grid-template-columns:minmax(0,1fr) 300px}}
 @media (max-width:820px){
   /* One column. A field comes from below, over the list, which stays where it was. */

@@ -183,6 +183,25 @@ test('a second person has the same collections, sees a rename and a new field wh
   assert.deepEqual(problems, []);
 });
 
+test('a field that is put away leaves every form at once, says where visitors still have it, goes when that is published, and comes back whole', async () => {
+  const page = await enter(kit); await open(page, 'Exhibitions', 'A ladder for rain'); await page.getByRole('combobox', { name: 'Made by', exact: true }).waitFor();
+  const send = async () => { await open(owner, 'Exhibitions', 'A ladder for rain'); await owner.getByRole('link', { name: 'Review and publish' }).click(); await heading(owner, 'Review changes'); await owner.getByRole('checkbox', { name: 'Everything in A ladder for rain' }).waitFor();
+    if (await owner.getByRole('button', { name: 'Show changes in A ladder for rain' }).getAttribute('aria-expanded') === 'false') await press(owner, 'Show changes in A ladder for rain'); assert.equal(await owner.getByRole('checkbox', { name: /Made by/ }).isChecked(), true, 'it starts ticked, with no choice to make'); await shot(owner, 'put-away-review');
+    await owner.getByRole('button', { name: /^Publish \d+ changes? to Test site$/ }).click(); await owner.getByText('Published and checked').first().waitFor({ timeout: 20_000 }); };
+  const window = owner.getByRole('dialog'), about = owner.getByRole('complementary', { name: 'The chosen field' }), title = () => owner.locator('.wb-rows').getByRole('link', { name: /^Made by/ });
+  await owner.setViewportSize({ width: 1440, height: 900 }); await owner.keyboard.press('Escape'); await fields(owner, 'Exhibitions'); await press(owner, 'More for Made by'); await press(owner, 'Put away');
+  await window.getByText('In 2 of 2 exhibitions').waitFor(); await window.getByText('On 2 exhibitions.').waitFor(); await window.getByText('A ladder for rain and Slow granite').waitFor(); await window.getByRole('button', { name: 'Put away' }).click();
+  await status(owner, 'Made by is put away. Test site still has it, until you publish that under Changes.'); await owner.getByText('Still on the site').waitFor();
+  await page.getByRole('combobox', { name: 'Made by', exact: true }).waitFor({ state: 'detached', timeout: 20_000 }); assert.equal(await page.getByText('Put away').count(), 0, 'nobody else is told of it');
+  for (const id of [slow, rain]) assert.match(await visit(`/exhibitions/${id}`), /Iris Calloway/, 'the site stays as it is');
+  await send(); assert.doesNotMatch(await visit(`/exhibitions/${rain}`), /Iris Calloway/); assert.match(await visit(`/exhibitions/${slow}`), /Iris Calloway/);
+  await fields(owner, 'Exhibitions'); await title().click(); await about.getByText('On 1 exhibition.').waitFor(); await about.getByText('Slow granite').waitFor();
+  await about.getByRole('button', { name: 'Bring back' }).click(); await window.getByRole('button', { name: 'Bring back' }).click(); await status(owner, 'Made by is back, with everything in it.');
+  await page.getByRole('combobox', { name: 'Made by', exact: true }).waitFor({ timeout: 20_000 }); assert.equal(await page.getByRole('combobox', { name: 'Made by', exact: true }).evaluate((s: any) => s.selectedOptions[0].text), 'Iris Galloway', 'with what was in it');
+  await send(); assert.match(await visit(`/exhibitions/${rain}`), /Iris Calloway/);
+  assert.deepEqual(problems, []);
+});
+
 test('with management stopped, visitors still have both pages', async () => {
   await on.stop();
   for (const id of [slow, rain]) assert.match(await visit(`/exhibitions/${id}`), /Iris Calloway/);

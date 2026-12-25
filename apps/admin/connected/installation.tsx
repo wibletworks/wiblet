@@ -16,7 +16,7 @@ export function InstallationScreen({ here, old, link, onRead }: { here: Installa
     <div className="wb-body"><div className="wb-column">
       <Card title="This installation">
         <SettingRow title="Site" detail={site ? `${site.id}, imported as ${site.digest.slice(0, 12)}` : 'Bring one in, as below.'}>{site ? site.name : 'None yet'}</SettingRow>
-        {collections.map(c => <SettingRow key={c.id} title={c.plural}>{c.entries || 'None yet'}</SettingRow>)}
+        {collections.map(c => <SettingRow key={c.id} title={c.plural}>{[c.entries || 'None yet', ...(c.away ? ['put away'] : [])].join(', ')}</SettingRow>)}
         <SettingRow title="Plugins">{plugins.length ? plugins.map(p => `${p.name} ${p.version}`).join(', ') : 'None installed'}</SettingRow>
         <SettingRow title="Source" detail={SOURCE[source.is]}><SourceLink /></SettingRow>
       </Card>
