@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STAGES as BRIDGED, type Stage } from '../../bridge/src/folder.ts';
@@ -246,6 +246,8 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   } },
   // These need no installation, database, network or Git. They run the project's own code.
   preview: { needs: [1, 1], how: 'preview <project folder>', async run(at) {
+    // Nothing on this computer leads to that port of the container that Wiblet runs in. The one for previews has no private files.
+    if (CONTAINED && existsSync(CONTAINED)) throw new Stop(`With Docker, a preview has a container of its own. Run:\n  PROJECT=${quoted(at!)} docker compose up preview`);
     const shown = await preview(at!, { ...listening(PREVIEW_PORT, 4321), tell: said => { console.log(`\n${said}`); } });
     console.log(`\nSave a file to see it. Stop with Ctrl+C.`);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => { void shown.stop().then(() => process.exit(0)); });
@@ -255,7 +257,10 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     console.log(`${p.name} is sound. ${p.pages.length} pages drawn for an editor and for visitors:\n${p.pages.map(g => `  ${g}`).join('\n')}\n${p.schema.ready ? `Drawn again on a site with ${p.schema.ready.map(r => r.label).join(' and ')}, which the design is ready for.\n` : ''}${editable(p)}${odd.length ? `Worth a look. ${odd.length === 1 ? 'This stops' : 'These stop'} no import or update, and ${odd.length === 1 ? 'is probably a mistake' : 'are probably mistakes'}:\n${odd.map(told).join('\n')}\n` : ''}Not checked: types, how it looks, accessibility.`);
   } },
   build: { needs: [1, 2], how: 'build <project folder> [new folder]', async run(at, to = join(at!, 'dist')) {
-    const made = await build(at!, to);
+    const made = await build(at!, to).catch(error => {
+      if (!['mkdir', 'mkdtemp'].includes((error as { syscall?: string }).syscall ?? '')) throw error;
+      throw new Stop(`Nothing can be written to ${to} from here.${CONTAINED ? ` With Wiblet running, run:\n  docker compose exec wiblet wiblet build ${quoted(at!)} /tmp/build\n  docker compose cp wiblet:/tmp/build my-build` : ' Name another folder.'}`);
+    });
     console.log(`Fixture build in ${made.out}: ${made.files.length} pages, digest ${made.digest}\nIt holds invented content and can’t be published.`);
   } },
 };
