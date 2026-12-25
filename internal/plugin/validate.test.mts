@@ -68,6 +68,23 @@ function denied(base: unknown, changes: Record<string, unknown>) {
   }
 }
 
+test('competing offers never select a provider or let a manifest grant authority', () => {
+  const another = { ...provider, id: 'second-provider' };
+  const consumer = { ...forms, ...notice };
+  const pins = validatePlugins([files(provider), files(another), files(consumer)]);
+  assert.deepEqual(pins.map(pin => pin.id), ['forms', 'resend', 'second-provider']);
+  for (const pin of pins) assert.deepEqual(Object.keys(pin).sort(), ['digest', 'id', 'publisher', 'version']);
+  denied(consumer, {
+    'uses.0.provider': 'resend', 'uses.0.by': 'member', 'uses.0.approved': true,
+    'uses.0.stage': 'test', 'uses.0.secret': 'key', 'uses.0.url': provider.addresses.send.url,
+  });
+  denied(provider, {
+    'provides.0.major': 2, 'provides.0.default': true, 'provides.0.grant': 'send',
+    'provides.0.purpose': 'marketing', 'provides.0.stage': 'test', 'provides.0.consumer': 'forms',
+    'secrets.key.shared': true, 'settings.from.value': 'sender@example.invalid',
+  });
+});
+
 test('closed table schema, privacy, retention and local references', () => {
   denied(forms, {
     contract: 2, id: 'constructor', publisher: 'prototype', version: '1.00.0', code: 'run.js',
