@@ -3,14 +3,17 @@ import { createServer, type IncomingMessage, type Server as Http } from 'node:ht
 import { connect } from 'node:net';
 import { dirname } from 'node:path';
 import { Pool, type PoolClient } from 'pg';
-import { isFrom, MOST, proof, proves, Refusal, signed, SIGNATURE, type Answer, type Ask } from '../../../internal/bridge/link.ts';
+import { HURRY, isFrom, MOST, proof, proves, Refusal, signed, SIGNATURE, type Answer, type Ask } from '../../../internal/bridge/link.ts';
 import { ageOf, instant, moments, type Clock, type Instant } from './clock.ts';
+import { FORM } from '../../../internal/bridge/visit.ts';
+import type { Acts, Open } from './acts.ts';
 import { newSelf, reachFile, selfFile, tokenFile, type Reach, type Self, type Stage } from './folder.ts';
+import { visits, type Moment } from './visits.ts';
 
-// The live side of one stage. It holds what visitors do. It answers the admin it is paired with, and nobody else yet.
+// The live side of one stage. It holds what visitors do. It answers the admin it is paired with at one socket, and that stage’s pages at another.
 
-/** What the admin says visitors may do, for `fresh` seconds from the moment it was told. Nothing can be open yet. */
-export interface Policy { number: number; fresh: number; open: Record<string, never> }
+/** What the admin says visitors may do, for `fresh` seconds from the moment it was told: which forms are open, each by its name. */
+export interface Policy { number: number; fresh: number; open: { [form: string]: Open } }
 export type State =
   | 'ready'
   /** The database can’t be reached just now. */
@@ -21,30 +24,39 @@ export type State =
   | 'new';
 export interface Status { speaks: 1; stage: Stage; epoch: number; name: string | null; state: State; why: string; /** The highest number of a policy it has seen. */ policy: number; open: boolean }
 
-interface Options { clock?: Clock; tell?: (words: string) => void }
+interface Options {
+  clock?: Clock; tell?: (words: string) => void;
+  /** Where this stage’s pages ask. Without it nobody can send anything. */
+  visitors?: string;
+  /** What forms can lead to. */
+  acts?: Acts;
+  at?: (moment: Moment) => Promise<void> | void;
+}
 
-export async function runLive(stage: Stage, folder: string, link: string, { clock = instant, tell = console.log }: Options = {}) {
+export async function runLive(stage: Stage, folder: string, link: string, { clock = instant, tell = console.log, visitors, acts = {}, at }: Options = {}) {
   const self = (): Self => selfFile.first(folder, () => newSelf(stage));
   if (self().stage !== stage) throw new Error(`${folder} belongs to ${self().stage}`);
   const times = moments(clock);
 
-  let pool: { reach: string; is: Pool } | null = null;
+  /** For the admin alone, and for everything that visitors do. So however many of those there are, a word that closes a form gets in. */
+  type Way = 'admin' | 'visitors';
+  let pool: { reach: string; is: { [way in Way]: Pool } } | null = null;
   /** With the password as it is now: Keeper may have set another. */
-  const database = (reach: Reach): Pool => {
+  const database = (reach: Reach, way: Way): Pool => {
     const about = JSON.stringify(reach);
     if (pool?.reach !== about) {
-      void pool?.is.end();
-      const is = new Pool({ host: reach.host, port: reach.port, database: reach.database, user: reach.user, password: reach.password, max: 10, connectionTimeoutMillis: 3000 });
-      is.on('error', () => {});
-      pool = { reach: about, is };
+      void done();
+      const some = (max: number) => new Pool({ host: reach.host, port: reach.port, database: reach.database, user: reach.user, password: reach.password, max, connectionTimeoutMillis: 3000 }).on('error', () => {});
+      pool = { reach: about, is: { admin: some(2), visitors: some(10) } };
     }
-    return pool.is;
+    return pool.is[way];
   };
-  async function look(): Promise<{ state: State; why: string; reach: Reach | null }> {
+  const done = async () => { await Promise.all(Object.values(pool?.is ?? {}).map(is => is.end())); };
+  async function look(way: Way = 'admin'): Promise<{ state: State; why: string; reach: Reach | null }> {
     const reach = reachFile.read(folder);
     if (!reach?.established) return { state: 'new', why: 'its database isn’t made yet', reach };
     try {
-      const { rows } = await database(reach).query('SELECT name FROM live.bridge');
+      const { rows } = await database(reach, way).query('SELECT name FROM live.bridge');
       return rows[0]?.name === reach.name ? { state: 'ready', why: '', reach } : { state: 'lost', why: 'another database is in its place', reach };
     } catch (error) {
       const code = (error as { code?: string }).code ?? '';
@@ -52,33 +64,37 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
       return ['3D000', '28P01', '28000', '42P01', '3F000'].includes(code) ? { state: 'lost', why: 'its database is gone', reach } : { state: 'away', why: `its database doesn’t answer (${code || (error as Error).message})`, reach };
     }
   }
-  async function inTurn<T>(run: (client: PoolClient) => Promise<T>): Promise<T> {
-    const { state, why, reach } = await look();
+  async function inTurn<T>(run: (client: PoolClient) => Promise<T>, way: Way = 'admin'): Promise<T> {
+    const { state, why, reach } = await look(way);
     if (state !== 'ready') throw new Refusal(state, why);
-    const client = await database(reach!).connect(); let broken = true;
+    const client = await database(reach!, way).connect(); let broken = true;
     try {
-      await client.query('BEGIN'); const done = await run(client);
+      await client.query('BEGIN'); const got = await run(client);
       if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('the transaction did not commit');
-      broken = false; return done;
+      broken = false; return got;
     } finally { client.release(broken); }
   }
   /** The policy that counts now, or null. Asked inside the transaction that rests on it. */
-  async function policyIn(client: PoolClient): Promise<{ number: number; open: Policy['open']; age: number; fresh: boolean } | null> {
+  async function policyIn(client: PoolClient, held = false): Promise<{ number: number; open: Policy['open']; age: () => number; seconds: number } | null> {
+    // Held, a newer one waits until this is over. So nothing is taken any more once the admin has heard that it arrived. Not the row’s own lock: those who
+    // share that let each other in past whoever waits to change it, so a crowd could keep a form open. Here everyone waits in line. Read after that, not with it.
+    if (held) await client.query(`SELECT pg_advisory_xact_lock_shared(${POLICY})`);
     const row = (await client.query('SELECT number, fresh, wall, up, boot, open FROM live.policy')).rows[0];
     if (!row) return null;
-    const age = ageOf({ wall: Number(row.wall), up: Number(row.up), boot: row.boot }, clock());
-    return { number: Number(row.number), open: row.open, age, fresh: age <= row.fresh * 1000 };
+    const age = () => ageOf({ wall: Number(row.wall), up: Number(row.up), boot: row.boot }, clock());
+    return { number: Number(row.number), open: row.open, age, seconds: row.fresh };
   }
 
   const calls: { [call: string]: (given: any, moment: Instant) => Promise<unknown> } = {
     async status(): Promise<Status> {
       const { epoch } = self(), { state, why, reach } = await look();
-      const policy = state === 'ready' ? await inTurn(policyIn) : null;
-      return { speaks: 1, stage, epoch, name: reach?.established ? reach.name : null, state, why, policy: policy?.number ?? 0, open: policy?.fresh ?? false };
+      const policy = state === 'ready' ? await inTurn(client => policyIn(client)) : null;
+      return { speaks: 1, stage, epoch, name: reach?.established ? reach.name : null, state, why, policy: policy?.number ?? 0, open: policy !== null && policy.age() <= policy.seconds * 1000 };
     },
     async 'policy.publish'({ number, fresh, open }: Policy, { wall, up, boot }) {
-      if (!Number.isSafeInteger(number) || number < 1 || !Number.isInteger(fresh) || fresh < 1 || fresh > 300 || Object(open) !== open || Object.keys(open).length) throw new Refusal('policy', 'That isn’t a policy this Bridge can go by.');
+      if (!Number.isSafeInteger(number) || number < 1 || !Number.isInteger(fresh) || fresh < 1 || fresh > 300 || Object(open) !== open || Array.isArray(open) || !Object.entries(open).every(opens)) throw new Refusal('policy', 'That isn’t a policy this Bridge can go by.');
       return inTurn(async client => {
+        await client.query(`SELECT pg_advisory_xact_lock(${POLICY})`);
         const { rowCount } = await client.query(`INSERT INTO live.policy (number, fresh, wall, up, boot, open) VALUES ($1, $2, $3, $4, $5, $6)
           ON CONFLICT (single) DO UPDATE SET number = excluded.number, fresh = excluded.fresh, wall = excluded.wall, up = excluded.up, boot = excluded.boot, open = excluded.open WHERE live.policy.number < excluded.number`, [number, fresh, wall, up, boot, open]);
         if (!rowCount) throw new Refusal('older', 'It has a newer policy already.');
@@ -86,6 +102,15 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
       });
     },
   };
+
+  const taking = visits({ acts, secret: self().key.private, inTurn: run => inTurn(run, 'visitors'), policyIn: client => policyIn(client, true), at });
+  /** For the pages of this stage, which alone have this socket. No signature, because nobody else is in the folder. */
+  const front: typeof paths = {
+    '/take': async text => said(await taking.take(JSON.parse(text)).catch(unlessAway({ is: 'away' }))),
+    '/received': async text => said(await taking.received(JSON.parse(text)).catch(unlessAway(undefined))),
+  };
+  const said = (value: unknown) => value === undefined ? { status: 503, text: '{}' } : { status: 200, text: JSON.stringify(value) };
+  const unlessAway = <T>(instead: T) => (error: unknown): T => { if (!(error instanceof Refusal)) tell(`${stage}: something couldn’t be taken (${String((error as { code?: string }).code ?? (error as Error).message).slice(0, 80)})`); return instead; };
 
   const answered = (text: string, status = 200) => ({ status, text, signature: signed(self().key, 'answer', text) });
   async function ask(text: string, signature: unknown) {
@@ -117,23 +142,30 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
   }
 
   const paths: { [path: string]: (text: string, signature: unknown) => Promise<{ status: number; text: string; signature?: string }> } = { '/ask': ask, '/pair': pair };
-  const server = await listenIn(link, async (path, text, signature) => Object.hasOwn(paths, path) ? paths[path]!(text, signature) : { status: 404, text: '{}' }, error => tell(`${stage}: ${String((error as { code?: string }).code ?? (error as Error).message).slice(0, 80)}`));
-  return { look, async stop() { await new Promise<void>(done => { server.close(() => done()); server.closeAllConnections(); }); await pool?.is.end(); } };
+  const listen = (socket: string, to: typeof paths) => listenIn(socket, async (path, text, signature) => Object.hasOwn(to, path) ? to[path]!(text, signature) : { status: 404, text: '{}' }, error => tell(`${stage}: ${String((error as { code?: string }).code ?? (error as Error).message).slice(0, 80)}`));
+  const servers = [await listen(link, paths), ...(visitors ? [await listen(visitors, front)] : [])];
+  return { look, async stop() { await Promise.all(servers.map(server => new Promise<void>(done => { server.close(() => done()); server.closeIdleConnections(); setTimeout(() => server.closeAllConnections(), 3000).unref(); }))); await done(); } };
 }
+
+/** The number of the lock on the policy. Any other lock of this program needs another. */
+const POLICY = 1;
+const opens = ([form, rule]: [string, unknown]) => {
+  const { to, low = 0, ...rest } = Object(rule) as Open;
+  return FORM.test(form) && typeof to === 'string' && to !== '' && Number.isInteger(low) && low >= 0 && low <= 7 * 86_400 && !Object.keys(rest).length;
+};
 
 /** Another one answers there already. */
 export class Taken extends Error {}
 const answers = (socket: string) => new Promise<boolean>(ok => { const c = connect(socket, () => { c.destroy(); ok(true); }).on('error', () => ok(false)); });
 /** At a socket in a folder that only this account can open. What an earlier one left there is taken away, but not from one that still runs. */
 async function listenIn(socket: string, answer: (path: string, text: string, signature: unknown) => Promise<{ status: number; text: string; signature?: string }>, failed: (error: unknown) => void): Promise<Http> {
-  const server = createServer((req, res) => {
+  const server = createServer(HURRY, (req, res) => {
     void (async () => {
       const text = await whole(req);
       const said = req.method !== 'POST' ? { status: 405, text: '{}' } : text === null ? { status: 413, text: '{}' } : await answer(req.url!, text, req.headers[SIGNATURE]);
       res.writeHead(said.status, { 'content-type': 'application/json', ...(said.signature ? { [SIGNATURE]: said.signature } : {}) }).end(said.text);
     })().catch(error => { failed(error); if (res.headersSent) res.destroy(); else res.writeHead(400).end('{}'); });
   });
-  server.requestTimeout = 10_000;
   if (await answers(socket)) throw new Taken(`${socket} is taken`);
   mkdirSync(dirname(socket), { recursive: true, mode: 0o700 }); rmSync(socket, { force: true });
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen(socket, ok); });

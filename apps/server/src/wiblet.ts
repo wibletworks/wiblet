@@ -224,11 +224,11 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     if (CONTAINED) throw new Stop(which === 'copies' ? 'Wiblet in Docker shows no whole copies yet. Look at one in the Workbench.' : `It is running already, at http://127.0.0.1:${SITE_PORT}/.`);
     if (which !== 'all' && which !== 'copies' && !isStage(which)) throw new Stop(`Say one of ${Object.keys(STAGES).join(', ')}, copies, or all.`);
     const at = (id: string) => folderOf(folders(checkout()), id);
+    const live = which === 'copies' ? undefined : liveBeside(checkout(), which === 'all' ? Object.keys(STAGES) : [which]);
     for (const id of which === 'copies' ? [] : which === 'all' ? Object.keys(STAGES) as StageId[] : [which as StageId]) {
-      const { origin } = await serveSite(at(id), STAGE_PORTS[id]);
+      const { origin } = await serveSite(at(id), STAGE_PORTS[id], { live: live?.(id) });
       console.log(`${STAGES[id].label}: ${origin}/`);
     }
-    if (which !== 'copies') liveBeside(checkout(), which === 'all' ? Object.keys(STAGES) : [which]);
     if (which === 'all' || which === 'copies') console.log(`Whole copies, opened from Wiblet: ${(await serveCopies(Object.fromEntries(Object.keys(STAGES).map(id => [id, at(id)])), COPIES_PORT)).origin}/`);
     console.log('It keeps serving when Wiblet stops. Stop it with Ctrl+C.');
   } },
