@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,7 +24,7 @@ before(async () => {
   assert.equal((await on.http('POST', '/api/claim', { body: { code: await newClaimCode(state.database), ...ada } })).status, 201); owner = await on.signIn(ada);
 });
 after(async () => { await on?.stop(); stopDatabase(); rmSync(work, { recursive: true, force: true }); });
-const site = async () => (await on.http('GET', '/api/installation', { cookie: owner })).json.site, main = async () => (await on.http('GET', '/api/schema', { cookie: owner })).json.collections.find((c: { main?: true }) => c.main);
+const main = async () => (await on.http('GET', '/api/schema', { cookie: owner })).json.collections.find((c: { main?: true }) => c.main);
 const update = async () => { const said = await updateSite(state.database, at, { builds }); assert.ok('plan' in said, said.status); assert.deepEqual(said.plan.refused, []); assert.equal((await updateSite(state.database, at, { builds, agreed: said.mark })).status, 'done'); return said.plan; };
 
 test('it is sound with one page and nothing else, and what is wrong is still found', async () => {
@@ -53,12 +54,20 @@ test('without entries no other project is any different: its digest has nothing 
 
 test('an installation says so until the project has entries of its own, and then they take that place', async () => {
   await importSite(state.database, at);
-  assert.equal((await site()).none, true); assert.equal((await main()).plural, 'Site entries');
+  const [one] = [await main()]; assert.deepEqual([one.plural, one.unused], ['Site entries', true]);
+  // Nobody can make the first, as no page would show it and it could never go again. An agent with a key to the whole site isn’t told of it.
+  const place = one.id as string, post = (path: string, body: object, as: object = { cookie: owner }) => on.http('POST', path, { body, ...as });
+  const { token } = (await post('/api/agents', { client: 'Example agent', reach: { whole: true, saves: true, adds: true, private: false }, hours: 1 })).json, bot = { origin: null, authorization: `Bearer ${token}` };
+  const lists = async () => (await post('/api/agent/site', {}, bot)).json.collections.filter((c: { mayAdd: boolean }) => c.mayAdd).map((c: { id: string }) => c.id);
+  assert.equal(await post(`/api/collections/${place}/entries`, { title: 'Stray', operationId: 'stray-1', values: {} }).then(r => r.status), 403);
+  assert.deepEqual(await lists(), ['site_pages']); const refused = await post('/api/agent/entries/create', { collection: place, operationId: randomUUID(), title: 'Stray', fields: {} }, bot);
+  assert.equal(refused.json.status, 'denied'); assert.equal((await main()).unused, true);
   put({ schema: { label: 'Lamp', titleField: 'entry_title', fields: [{ id: 'entry_title', label: 'Title', type: 'text' }, { id: 'lit', label: 'Lit', type: 'date' }] }, fixtures: 'fixtures.json' });
   writeFileSync(join(at, 'fixtures.json'), '{ "one": { "entry_title": "One", "lit": null } }');
   page("{text('lead', 'Lit at six.')}", ", entryPages('/lamps', ({ entry }) => <h1>{entry.title} {entry.date('lit')}</h1>)");
   assert.match(JSON.stringify((await update()).says), /Site entries are now called Lamps/);
-  assert.ok(!('none' in await site())); assert.deepEqual([(await main()).plural, (await main()).fields.length], ['Lamps', 2]);
+  assert.deepEqual([(await main()).plural, (await main()).fields.length, 'unused' in await main()], ['Lamps', 2, false]);
+  assert.deepEqual(await lists(), [place, 'site_pages']); assert.equal((await post(`/api/collections/${place}/entries`, { title: 'Two', operationId: 'two-1', values: {} })).status, 201);
   // Taking them out again loses nothing: the field leaves the form, as in any project.
-  put(); page("{text('lead', 'Lit at six.')}"); await update(); assert.equal((await site()).none, true);
+  put(); page("{text('lead', 'Lit at six.')}"); await update(); assert.equal((await main()).unused, undefined, 'there is one, so it has to be seen'); assert.deepEqual(await lists(), [place, 'site_pages']);
 });

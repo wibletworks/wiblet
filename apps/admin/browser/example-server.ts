@@ -76,9 +76,10 @@ export async function stand(name: string): Promise<Stand> {
     const list = path === '/api/exhibitions' ? main : /^\/api\/collections\/([\w-]+)\/entries$/.exec(path)?.[1], release = /^\/api\/release\/([\w-]+)$/.exec(path)?.[1], lately = /^\/api\/collections\/([\w-]+)\/changes$/.exec(path)?.[1];
     if (path === '/api/auth/get-session') return [{ session: {}, user: jo }];
     if (path === '/api/setup') return [{ claimed: true }];
-    if (path === '/api/installation') return [{ owner: false, site: { id: here.id, name: here.name, digest: 'example', ...(here.none ? { none: true } : {}), ...(here.draws.length ? { draws: here.draws } : {}) }, tool: 'pnpm wiblet' }];
+    if (path === '/api/installation') return [{ owner: false, site: { id: here.id, name: here.name, digest: 'example', ...(here.draws.length ? { draws: here.draws } : {}) }, tool: 'pnpm wiblet' }];
     if (path === '/api/schema' && method === 'POST') return [here.change?.(body.change, body.operationId) ?? { status: 'denied' }];
-    if (path === '/api/schema') return [{ mayChange: here.owns || !!here.change, mark: here.change ? JSON.stringify([here.collections, here.away]) : '1', ...(here.away.length ? { away: here.away } : {}), collections: here.owns ? here.collections.map(c => ({ owner: 'project', revision: 1, ...c })) : here.collections }];
+    const seen = here.none ? here.collections.map(c => c.main && !Object.values(entries).some(e => e.collection === c.id) ? { ...c, unused: true } : c) : here.collections;
+    if (path === '/api/schema') return [{ mayChange: here.owns || !!here.change, mark: here.change ? JSON.stringify([here.collections, here.away]) : '1', ...(here.away.length ? { away: here.away } : {}), collections: here.owns ? seen.map(c => ({ owner: 'project', revision: 1, ...c })) : seen }];
     if (path === '/api/site') return [query.get('mark') === here.content.mark ? { mark: here.content.mark } : { mayChange: Object.keys(entries), ...here.content }];
     if (picture) return here.pictures[picture] ? [here.pictures[picture]] : [{}, 404];
     if (choices) return here.lists[choices] ? [{ status: 'ok', choices: here.lists[choices] }] : [{ status: 'ok', choices: Object.values(here.pictures).map(({ id, ...p }) => ({ value: id, ...p })) }];

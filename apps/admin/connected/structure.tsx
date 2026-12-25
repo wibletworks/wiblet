@@ -100,7 +100,7 @@ const movable = (c: Collection) => c.fields.filter(f => f.owner === 'site' && f.
 
 /** One collection: its fields in order, and beside them the collection itself, or the field that the address names. */
 function KindScreen({ c, field, notices, children, ...p }: Kinds & { c: Collection; field: string | undefined; notices: { done: string; onClose(): void }; children: React.ReactNode }) {
-  const { collections, all, places, ask } = p, main = collections.find(c => c.main), order = useOrder(p.link, c, p.onRead), place = places.get(c.id);
+  const { collections, all, places, ask } = p, main = collections.find(c => c.main && !c.unused), order = useOrder(p.link, c, p.onRead), place = places.get(c.id);
   const shown = useLater(all, c.main ? c.fields.map(f => f.id) : [], (all, id) => all ? showsField(all, id) : undefined);
   const fields = order.fields, away = c.away ?? [], waits = waitedFor(c), can = makeable(waits, collections, c.id), out = away.find(f => f.id === field), one = fields.find(f => f.id === field) ?? out, side = useRef<HTMLHeadingElement>(null), last = useRef('');
   // The keyboard goes to the field’s details, and back to its row. After the screen’s own move to the top.
@@ -167,7 +167,7 @@ function AwayRow({ shown, collection, field, ...row }: { shown: Shown; collectio
 }
 /** A collection that is put away, at the address it had. */
 function AwayKind({ c, collections, structure, shown, ask }: Kinds & { c: Collection }) {
-  const { lines, known } = useStill(shown, true, c.id), main = collections.find(c => c.main), links = [...collections, ...structure.away ?? []].flatMap(x => (x.away ?? []).filter(f => f.with === c.id).map(f => `${f.label} in ${lower(x.plural)}`));
+  const { lines, known } = useStill(shown, true, c.id), main = collections.find(c => c.main && !c.unused), links = [...collections, ...structure.away ?? []].flatMap(x => (x.away ?? []).filter(f => f.with === c.id).map(f => `${f.label} in ${lower(x.plural)}`));
   return <><PageHead crumb={{ label: 'Collections and fields', href: STRUCTURE }} title={c.plural} /><div className="wb-body">{known && <Empty title={`${c.plural} are put away`} action={<button type="button" className="wb-button" data-main="" onClick={() => ask({ key: `back ${c.id}`, what: 'back', collection: c.id })}>Bring them back</button>}>
     Since {onDay(c.at!)}. {!c.entries ? 'There were no entries in it, and nobody can add one.' : c.entries === 1 ? 'Its one entry is kept as it was, but nobody can open or choose it.' : `All ${c.entries} entries are kept as they were, but nobody can open or choose them.`}{links.length > 0 && ` ${and(links)} went away with them.`}
     {lines.map(l => <span key={l.id} className="wb-line" style={{ minHeight: room(1, 2) }}>{l.on === undefined ? `Looking at ${l.label}…` : !l.on || l.on.count === null ? `What ${l.label} shows can’t be told now.` : !l.on.count ? `${l.label} doesn’t show them.` : `${l.label} still shows them on ${main && !onPages(structure, c) ? several(l.on.count, lower(main.label), lower(main.plural)) : several(l.on.count, 'page', 'pages')}.`}</span>)}</Empty>}</div></>;

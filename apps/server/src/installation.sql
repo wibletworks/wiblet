@@ -137,7 +137,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
       FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(c.site, c.id) n WHERE c.site = s.id -- There is always one of each of these.
         AND NOT EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = c.site AND p.collection = c.id AND p.part IN ('details', 'design'))) END,
     'plugins', CASE WHEN installation.owned_by(who) THEN (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name, p.id), '[]') FROM installation.plugins p) END))::jsonb
-    || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest, 'draws', s.schema::jsonb #> '{parts,collections}', 'none', s.schema::jsonb -> 'none')) END)
+    || jsonb_build_object('site', CASE WHEN s.id IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object('id', s.id, 'name', s.name, 'digest', s.digest, 'draws', s.schema::jsonb #> '{parts,collections}')) END)
   FROM installation.installation i LEFT JOIN installation.sites s ON true;
 $fn$;
 -- What its code asks for of collections that an owner makes, or null.
