@@ -1,0 +1,65 @@
+import type { Unread } from '../git/address.ts';
+import type { Problem } from '../git/fetch.ts';
+import type { KeyProblem } from '../git/keys.ts';
+import type { Trouble } from './state.ts';
+
+// Each thing that can go wrong, in words for a screen and a terminal alike. What a server or Git said is never in them.
+
+type Said = Omit<Trouble, 'code'> & { code?: Trouble['code'] };
+const say = (code: Trouble['code'], says: string, fix?: string): Trouble => ({ code, says, ...(fix ? { fix } : {}) });
+
+export const addressTrouble = (why: Unread): Trouble => say('address', ...(({
+  password: ['There is a name or a password in that address.', 'Leave out what stands before the @. For a private repository use the address that starts with git@, and a key.'],
+  kind: ['Only addresses that start with https:// or git@ can be used.', 'Copy one of those from the repository’s own page.'],
+  form: ['That isn’t the address of a repository.', 'Copy it from the repository’s own page, such as git@github.com:you/your-site.git.'],
+} as { [why in Unread]: [string, string] })[why]));
+
+/** `of` is the server, `ssh` how it was asked, `keyed` whether with a key. */
+export function fetchTrouble(problem: Problem, { of, ssh, keyed, folder }: { of: string; ssh: boolean; keyed: boolean; folder?: string }): Trouble {
+  switch (problem) {
+    case 'address': return addressTrouble('form');
+    case 'unreachable': return say('unreachable', `${of} doesn’t answer.`, 'Check the address, and that this computer is online. Then try again.');
+    case 'certificate': return say('unreachable', `${of} can’t show that it is who it says.`, 'Its certificate isn’t one that this computer trusts. Whoever runs Wiblet can name one in WIBLET_GIT_CA.');
+    case 'inside': return say('inside', `${of} is inside the network that Wiblet runs in, so it isn’t asked.`, `If it is yours, add WIBLET_GIT_NEARBY=${of} to the file .env in Wiblet’s folder, and start Wiblet again.`);
+    case 'moved': return say('moved', `${of} says that this repository is somewhere else now.`, 'Copy the address again, from the repository’s own page.');
+    case 'unknown-server': return say('unknown-server', `Wiblet hasn’t met ${of} before.`, 'Compare its fingerprints with what the people who run it give out.');
+    case 'other-server': return say('other-server', `${of} isn’t the server you said yes to, or it has new keys.`, 'Nothing was sent to it. Ask the people who run it. If its keys are new, forget it under Settings, Source, and look again.');
+    case 'locked': return ssh ? say('needs-key', 'This repository is private, or isn’t there.', 'Add a key that may read it.') : say('no-access', 'This repository is private, or isn’t there.', 'If it is private, use the address that starts with git@ or ssh://, and a key.');
+    case 'refused-key': return say('refused-key', `${of} doesn’t take this key.`, 'Check that its public half is there, and whole. A new key can take a moment.');
+    case 'no-access': return say('no-access', keyed ? `${of} knows this key, but not for this repository. Or there is none at that address.` : 'There is no repository at that address.', keyed ? 'Add the key to this repository too, or use another.' : 'Check the address.');
+    case 'no-branch': return say('no-branch', 'That branch isn’t there.', 'Choose another. A repository that nothing was pushed to yet has none.');
+    case 'no-folder': return say('no-folder', `There is no site in the folder ${folder ?? ''} any more.`, 'Look at the repository again.');
+    case 'no-site': return say('no-site', 'There is no wiblet.json in this repository, so there is no site in it.', 'Commit your site’s folder, with its wiblet.json. To make a new site, go back and start one.');
+    case 'too-large': return say('too-large', 'This repository is too large.', 'A site can have 2,000 files and 40 MB. Put it in a repository of its own, without what its pages don’t need.');
+    case 'too-long': return say('too-long', `It took longer than two minutes, so it was stopped.`, 'Try again. If it stays so, the repository may be too large.');
+    case 'busy': return BUSY;
+    default: return say('unavailable', `It couldn’t be read from ${of}.`, 'Try again.');
+  }
+}
+export function keyTrouble(problem: KeyProblem): Trouble {
+  switch (problem) {
+    case 'bad-key': return say('bad-key', 'That isn’t a whole private key.', 'Paste all of it, from the line with BEGIN to the line with END. Only one key.');
+    case 'bad-passphrase': return say('bad-passphrase', 'That passphrase doesn’t open the key.', 'Check it, and that the key is whole.');
+    case 'putty': return say('key-kind', 'That is a key in PuTTY’s own form.', 'In PuTTYgen, open it and choose Conversions, Export OpenSSH key. Then add that file.');
+    case 'public-half': return say('bad-key', 'That is the public half of a key.', 'Add the private half. Its file has the same name without .pub.');
+    case 'key-kind': return say('key-kind', 'Wiblet can’t use a key of this kind.', 'Use an Ed25519, ECDSA or RSA key that needs no device, or make a new one here.');
+    case 'lost-key': return say('lost-key', 'This key can’t be opened any more, because its secret isn’t here.', 'Add it again, or make a new one.');
+    case 'busy': return BUSY;
+    default: return say('unavailable', 'The key couldn’t be used.', 'Try again.');
+  }
+}
+export const BUSY = say('busy', 'Something else is being done for this site right now.', 'Wait a moment, and try again.');
+export const ASK_PASSWORD = say('ask-password', 'This needs your password once more.');
+export const others = {
+  password: say('password', 'That isn’t your password.'), wait: say('password', 'That was wrong too often.', 'Wait five minutes.'),
+  name: say('name', 'Give it a name, on one line of up to 100 characters.'),
+  absent: (what: 'fetch' | 'keys' | 'make') => say('unavailable', what === 'make' ? 'The part of Wiblet that makes folders doesn’t answer.' : 'The part of Wiblet that reads repositories doesn’t answer.', 'Start Wiblet again. If it stays so, look at its log.'),
+  used: say('taken', 'The site comes in with this key.', 'Use another for it first. Then remove this one.'),
+  changed: say('changed', 'It has changed since you looked, so nothing was brought in.', 'Look at what is new, then bring it in.'),
+  closed: say('closed', 'This Wiblet has a site already, and keeps it.'),
+  prints: say('changed', 'The server showed something else in the meantime.', 'Compare again.'),
+  gone: say('changed', 'That isn’t there any more.', 'Look again.'),
+  taken: (folder: string) => say('taken', `There is a folder called ${folder} already.`, 'Choose another name, or go back and use that folder.'),
+  shut: say('cannot-write', 'Wiblet can’t write in the projects folder.', 'Check who it belongs to.'),
+  broken: (says: string) => say('broken', says),
+} satisfies { [name: string]: Said | Trouble | ((said: never) => Trouble) };

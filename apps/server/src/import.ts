@@ -2,14 +2,17 @@ import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
 import { sound, type Project } from './project.ts';
 
+/** The files changed after someone looked at them. */
+export class NotAsShown extends Stop { constructor() { super('It has changed since you looked. Nothing was changed.'); } }
 /** What starter/site has in its wiblet.json. */
 const STARTER = 'my-site';
 /**
  * Puts a site project into an installation that has none, or changes nothing. For the operator’s terminal: from then on
  * the project's code runs in the Workbench, as whoever is signed in. Its fixtures stay behind, so there is no content yet.
  */
-export async function importSite(s: DatabaseSettings, at: string): Promise<{ project: Project; already: boolean }> {
+export async function importSite(s: DatabaseSettings, at: string, { shown, by }: { /** The digest of what someone looked at. */ shown?: string; /** Who asks, where that isn’t whoever has this computer. */ by?: string } = {}): Promise<{ project: Project; already: boolean }> {
   const p = await sound(at);
+  if (shown !== undefined && p.digest !== shown) throw new NotAsShown();
   if (p.id === STARTER) throw new Stop(`This still has the ID of the starter, ${STARTER}, and a site keeps its ID for good. Write one of its own in ${at}/wiblet.json, and its name. Nothing was changed.`);
   const admin = adminPool(s); // Checked before the database is asked for anything.
   try {
@@ -19,6 +22,7 @@ export async function importSite(s: DatabaseSettings, at: string): Promise<{ pro
       // Another import waits here, then finds this one.
       const { owner } = (await client.query('SELECT owner FROM installation.installation FOR UPDATE')).rows[0];
       if (!owner) throw new Stop('Nobody owns this installation yet, so nobody could use the site. Claim it first. Nothing was changed.');
+      if (by !== undefined && (await client.query('SELECT installation.owned_by($1) AS yes', [by])).rows[0].yes !== true) throw new Stop('Only an owner can bring in a site. Nothing was changed.');
       const [here] = (await client.query('SELECT id, name, digest FROM installation.sites')).rows;
       if (here?.digest === p.digest) return { project: p, already: true };
       if (here?.id === p.id) throw new Stop(`${here.name} is here already, from other files than these. To bring those in and keep what people made here, run wiblet update ${at}. Nothing was changed.`);
