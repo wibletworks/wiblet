@@ -1,8 +1,8 @@
 // No input project, image prefix, volume name, connection string or site. Use only these generated fixtures.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, realpathSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { STAGES, type Stage } from '../../apps/bridge/src/folder.ts';
 import { freePort } from '../../apps/server/src/checkout.ts';
 
+import { extractRevision, saveLogs } from './startup.mjs';
 import { assertFreshProject, assertLocalBuilder, dockerEndpoint, validateConfiguration, helperBind, release } from './guards.mjs';
 
 const revision = '82d39190ee118b95d6ea95c0e4f126c6cfa3e7e1';
@@ -39,7 +40,6 @@ export async function lab() {
     env, cwd: folder, input, timeout: 120_000, maxBuffer: 16 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
   });
   const docker = (...args: string[]) => raw(args).toString().trim();
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, maxBuffer: 128 * 1024 * 1024 });
   const overlay = join(folder, 'trial.yaml');
   writeFileSync(overlay, 'services:\n' + STAGES.map(s => `  live${suffix(s)}:
     volumes: ["./apps/bridge/test/trial.ts:/app/apps/bridge/test/trial.ts:ro"]
@@ -122,11 +122,19 @@ export async function lab() {
       console.log(JSON.stringify({ context, project: name, model: hash(JSON.stringify(model)), commit: kind === 'old' ? base : revision, services }));
       return (key: string) => { const volume = mounts.get(key); assert.ok(volume, `Missing mount ${key}`); return volume; };
     };
-    return { name, model, compose, pipe, sql, running, inventory, build, stop, cleanup };
+    const diagnose = (dir: string) => {
+      if (!reserved) return;
+      saveLogs(dir, model, built, docker, (container: string) => {
+        const result = spawnSync('docker', ['--host', endpoint, 'logs', '--timestamps', '--tail', '200', container],
+          { env, cwd: folder, timeout: 10_000, maxBuffer: 2 * 1024 * 1024, stdio: 'pipe' });
+        assert.equal(result.status, 0);
+        return Buffer.concat([result.stdout, result.stderr]);
+      });
+    };
+    return { name, model, compose, pipe, sql, running, inventory, build, stop, cleanup, diagnose };
   }
   for (const [dir, commit] of [[source, base], [destination, revision]] as const) {
-    mkdirSync(dir);
-    execFileSync('tar', ['-xf', '-', '-C', dir], { input: git('archive', commit) });
+    extractRevision(root, commit, dir);
   }
   const oldFile = join(source, 'compose.yaml');
   writeFileSync(oldFile, readFileSync(oldFile, 'utf8').replaceAll('wiblet-local-', id + '-old-'));
@@ -154,12 +162,19 @@ export async function lab() {
       target.cleanup();
       old.cleanup();
       rmSync(folder, { recursive: true });
-    } catch (error) {
+    } catch {
       console.error('Cleanup incomplete. Keep this private scratch directory for inspection:', folder);
-      throw error;
+      throw new Error('Fixture cleanup failed');
     }
   };
-  return { folder, old, target: () => target, restoreBind, signed, submit, page, raw, docker, cleanup };
+  const diagnostics = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wb-move-logs-'));
+    console.error('Private rehearsal diagnostics:', dir);
+    for (const p of [old, target]) {
+      try { p.diagnose(dir); } catch { console.error('Incomplete service logs for', p.name); }
+    }
+  };
+  return { diagnostics, folder, old, target: () => target, restoreBind, signed, submit, page, raw, docker, cleanup };
 }
 export type Lab = Awaited<ReturnType<typeof lab>>;
 export type Project = Lab['old'];

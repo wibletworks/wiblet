@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { STAGES } from '../../apps/bridge/src/folder.ts';
 import { hash, suffix, until, type Lab, type Project } from './lab.mts';
+import { finalServer } from './startup.mjs';
 import { archive, database, login, snapshot, type Frozen } from './preflight.mts';
 
 const services = (kind: string) => STAGES.map(s => kind + suffix(s));
@@ -33,7 +34,8 @@ async function rollback(lab: Lab, source: Frozen) {
   assert.deepEqual(lab.target().running(), []);
   checkFiles(lab, source);
   start(old, 'bridge-db', 'db');
-  await until('original servers', () => old.sql('bridge-db', 'postgres', 'SELECT system_identifier FROM pg_control_system()') === source.cluster &&
+  await until('original servers', () => finalServer(old, 'bridge-db') && finalServer(old, 'db') &&
+    old.sql('bridge-db', 'postgres', 'SELECT system_identifier FROM pg_control_system()') === source.cluster &&
     old.sql('db', 'postgres', 'SELECT stage,number,kept FROM bridges.policies ORDER BY stage') === source.counts);
   await replay(lab, source, old);
   old.inventory();
@@ -62,7 +64,7 @@ async function restore(lab: Lab, source: Frozen, fault: boolean) {
     assert.ok(!masters.has(master)); masters.add(master);
     start(target, service);
     const sql = (q: string) => target.sql(service, 'postgres', q);
-    await until('new ' + stage + ' server', () => sql('SELECT 1') === '1');
+    await until('new ' + stage + ' server', () => finalServer(target, service));
     const cluster = sql('SELECT system_identifier FROM pg_control_system()');
     assert.ok(!clusters.has(cluster)); clusters.add(cluster);
     assert.equal(sql("SELECT count(*) FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'"), '0');
