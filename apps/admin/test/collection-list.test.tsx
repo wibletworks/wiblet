@@ -159,3 +159,12 @@ test('a list of 1,000 is worked out quickly, and draws the first 200', () => {
   assert.equal(rows(html).length, 200); assert.match(text(html), /Show 803 more/);
   assert.ok(took < 1500, `${Math.round(took)} ms`); console.log(`# 1,003 entries: ${Math.round(took)} ms`);
 });
+
+test('a collection with nothing in it has the Archivist for someone who may add to it, sees the whole site, and has no trouble beside it', () => {
+  const bare = { ...content(), entries: {} }, owned = collections.map(c => ({ ...c, owner: 'site' })), shared = collections.map(({ owner: _, ...c }) => c as Collection);
+  const seen = (of: Collection[], more: object = {}, over: Partial<Around> = {}) => { const html = draw(main.id, bare, { entries: [], ...more }, { collections: of, ...over }); assert.match(html, /There are no [^<]+ yet\./); return /crew\/archivist-day\.svg/.test(html) ? /<img [^>]*data-off/.test(html) ? 'away' : 'there' : 'nobody'; };
+  assert.equal(seen(owned), 'there');
+  assert.equal(seen(shared), 'nobody', 'there may be some that they aren’t shown');
+  assert.equal(seen(owned, { mayAdd: false }), 'nobody');
+  assert.equal(seen(owned, { unread: true }), 'away'); assert.equal(seen(owned, {}, { state: { content: bare, failed: true } }), 'away');
+});

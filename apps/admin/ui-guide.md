@@ -149,7 +149,7 @@ An empty screen has one, above its heading, through `spot` on `Empty`. **Where i
 | `hosting` | Where it runs | A lantern | The Lamplighter |
 
 - **Which one:** a subject’s own drawing if it has one, so `pages` for a site with no pages and `publishing` for no releases. Everything else has `nothing`. Nothing found is always `search`, whatever was looked for.
-- **None beside trouble or permission:** not when something can’t be read, isn’t shared with this person or may only not be shown to them (`seesAll` tells), access has ended, or something is about to be deleted. Those are plain words.
+- **None beside trouble or permission:** not when something can’t be read, isn’t shared with this person, access has ended, or something is about to be deleted. Those are plain words. A collection with nothing in it, no menus, no pages and an address with no page have one only for someone who sees the whole site (`seesAll` in [`connected/on-site.ts`](connected/on-site.ts)), because anyone else may only not be shown what there is.
 - **None while loading,** in a dialog, in a row, or beside a list that has something in it. One a screen.
 - **A worker is busy with the job, and that is all.** It says nothing, waves at nobody, celebrates nothing and doesn’t move. Use the files as they are, one to a screen. `people` has none, because access isn’t a place for one. Never in a customer’s site or its preview.
 - **It leaves when trouble comes beside it:** `away` on `Empty` keeps the room and shows nobody, while a notice says that something can’t be read, or while a panel beside it can delete.

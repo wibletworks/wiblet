@@ -69,7 +69,9 @@ test('what can’t be read, and what isn’t shared with someone, has plain word
   }
   // Someone who doesn’t own the site may only not be shown what there is.
   site.begin(); const context = await browser.newContext(WIDE), page: Page = await context.newPage(); page.setDefaultTimeout(5000);
-  await page.goto(`${site.url}#/menus`); await page.locator('.wb-empty h2').getByText('There are no menus.').waitFor(); assert.equal(await page.locator(DRAWN).count(), 0); await context.close();
+  none();
+  for (const [at, title] of [['#/menus', 'There are no menus.'], ['#/pages/look/nowhere', 'There is no such page.'], ['#/exhibitions', 'There are no exhibitions yet.']]) { await page.goto(`${site.url}${at}`); await page.locator('.wb-empty h2').getByText(title!).waitFor(); assert.equal(await page.locator(DRAWN).count(), 0); }
+  await context.close();
 });
 
 test('a worker leaves when trouble comes, and nothing moves', async () => {

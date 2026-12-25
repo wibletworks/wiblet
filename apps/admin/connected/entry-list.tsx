@@ -4,7 +4,7 @@ import { columnsOf, found, lately, pictureField, pictureIn, sorted, usedIn, WORD
 import type { Collection, Connection, Entry, LastChange } from './connection.ts';
 import { draftAt } from './draft-address.ts';
 import { templateOf } from './drawn-by.ts';
-import { onSite, pagesByEntry, showsField, untold, type NoPage, type OnSite } from './on-site.ts';
+import { onSite, pagesByEntry, seesAll, showsField, untold, type NoPage, type OnSite } from './on-site.ts';
 import { standing, type Site } from './pages.tsx';
 import { libraryOf, Thumb } from './picture-library.tsx';
 import type { Changes } from './release-area.tsx';
@@ -157,7 +157,7 @@ export function EntryList({ kind, mayAdd, entries, around, href, show: asked, se
           <td role="cell" data-col="state"><span className="wb-slot" data-stages={stage && ''}>{status(l)}</span></td>
           {around && <td role="cell" data-col="last" title={l.last && when(l.last.at)}>{lately(l.last)}</td>}</tr>)}</tbody></table>
         : waits ? <Waiting label="Reading the list…" rows={Math.min(lines!.length, 8)} />
-        : some ? none ? <Empty whole away={amiss} spot={mayAdd === false ? undefined : 'nothing'} title={`There are no ${many} yet.`} action={add}>{mayAdd !== false ? 'What you add starts as a draft. Visitors see it once a release includes it.' : `You can’t add ${a(kind.label)}. Ask a site administrator if you need to.`}</Empty>
+        : some ? none ? <Empty whole away={amiss} spot={mayAdd === false || around && !seesAll(collections) ? undefined : 'nothing'} title={`There are no ${many} yet.`} action={add}>{mayAdd !== false ? 'What you add starts as a draft. Visitors see it once a release includes it.' : `You can’t add ${a(kind.label)}. Ask a site administrator if you need to.`}</Empty>
           : show === 'attention' && (reading || content && !wrong) || show === 'changed' && comparing && !changes ? <Waiting label="Looking through them…" rows={4} />
           : show === 'attention' && !content || show === 'changed' && !changes ? <Empty title={show === 'changed' ? 'Can’t tell now what visitors have.' : `Can’t look through the ${many} now.`} action={<a className="wb-button" href={href}>See all {many}</a>}>{show === 'changed' ? 'The server hasn’t said, or you take no part in publishing.' : 'The server hasn’t said. It is asked again by itself.'}</Empty>
           : text.trim() ? <Empty whole away={amiss} spot="search" title={`No ${many} have “${text.trim()}”${show && ' here'}.`} action={clear}>{show ? 'Look through all of them, or search for something else.' : content || !around ? 'It looks through each name and the fields beside it. Try fewer words.' : 'Only their names could be searched, because the rest can’t be read now.'}</Empty>

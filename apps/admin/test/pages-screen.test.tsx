@@ -62,9 +62,9 @@ test('a menu says what is in it, what visitors have, and what goes nowhere', () 
   assert.deepEqual(list({ about: { ...about!, body: { ...about!.body, page_path: null } } }), ['#to/menu_main Main menu Exhibitions, Visit, About 1 item goes nowhere 3 items']);
 });
 
-test('only someone who sees the whole site is told by a worker that it has no pages or no menus', () => {
+test('only someone who sees the whole site is told by a worker that it has no pages, no such page or no menus', () => {
   const bare = { code: directly({ ...quarry, pages: () => [] } as typeof quarry), state: { content: { ...content, entries: {} }, failed: false } }, only = collections.filter(c => c.main), owned = only.map(c => ({ ...c, owner: {} }));
   const menus = (more: object) => renderToStaticMarkup(<MenusScreen code={directly(quarry)} collections={only} store={new SiteStore({ site: async () => null, picture: async () => null })} state={bare.state} address={id => `#to/${id}`} link={{} as Connection} changes={undefined} {...more} />);
-  for (const [html, words, who] of [[draw({ ...bare, collections: owned }), 'There are no pages yet.', 'compositor'], [menus({ collections: owned }), 'There are no menus.', 'archivist']] as const) { assert.match(html, new RegExp(words)); assert.match(html, new RegExp(`crew/${who}-day\\.svg`)); }
-  for (const [html, words] of [[draw({ ...bare, collections: only }), 'There are no pages yet.'], [menus({}), 'There are no menus.']] as const) { assert.match(html, new RegExp(words)); assert.doesNotMatch(html, /crew\/|spots\//); }
+  for (const [html, words, who] of [[draw({ ...bare, collections: owned }), 'There are no pages yet.', 'compositor'], [draw({ collections: owned }, '#/pages/look/nowhere'), 'There is no such page.', 'editor'], [menus({ collections: owned }), 'There are no menus.', 'archivist']] as const) { assert.match(html, new RegExp(words)); assert.match(html, new RegExp(`crew/${who}-day\\.svg`)); }
+  for (const [html, words] of [[draw({ ...bare, collections: only }), 'There are no pages yet.'], [draw({ collections: only }, '#/pages/look/nowhere'), 'There is no such page.'], [menus({}), 'There are no menus.']] as const) { assert.match(html, new RegExp(words)); assert.doesNotMatch(html, /crew\/|spots\//); }
 });
