@@ -33,6 +33,8 @@ Each page is drawn with nothing written in it, with everything, with three entri
 1. Every call that names its ID, such as `text('lead', …)`, is looked up in the bundled module, where there are no comments and nothing unused. One that no drawing asked for is refused.
 2. An ID that comes from a constant or is made by code can’t be looked up like that. Nor can a component that is always on one page and only sometimes on another. If a drawing comes to it, the page goes on with the words it starts with, and nobody can press them. `check` refuses that as well, and a page that visitors look at never stops for it.
 
+The bundled field scan starts at an identifier’s boundary, rather than retrying it for every letter of a long name or literal. It keeps the first report of each problem and walks the source lines in order for each pass, so repeating the same call or reporting many different calls doesn’t rescan the module for every message. The same blocking field errors and advisory collection warnings keep their first locations. [The bounded scan check](../../apps/server/test/react-bundle.test.ts) includes a 400,000-character run and 3,000 different collection warnings.
+
 **A field that is asked for, and that no page does anything with, is no fault.** The words behind `{shows.length > 40 && …}` are found and kept like any other. `check` lists such a field under **Worth a look** once it has drawn every page, and doesn’t stop.
 
 What a field starts with is kept for each page, as `Welcome to ${usePage().title}` is another on each.

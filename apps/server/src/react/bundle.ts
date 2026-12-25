@@ -142,11 +142,21 @@ export function neverAsked(code: string, parts: unknown, own: string[]): { says:
   const site = new Map(['details', 'design'].flatMap(part => { const name = named(new RegExp(`(?<![\\w$])(${N})=${N}\\("${part}"\\)`)); return name ? [[name, part] as const] : []; }));
   const all = new RegExp(`(?<![\\w$.])(?:(${[...calls.keys()].map(safe).join('|')})|(${[...site.keys()].map(safe).join('|') || '(?!)'})\\.(${KINDS.join('|')}))\\("([a-z][\\w-]*)"`, 'g');
   const p = Object(parts) as { [part: string]: { id: string }[] & { fields?: { id: string }[] } } & { collections?: { fields: { id: string }[] }[] }, known = new Set([...['pages', 'details', 'design'].flatMap(part => p[part]?.fields ?? []), ...(p.menus ?? [])].map(f => f.id)), out: ReturnType<typeof neverAsked> = [];
-  const found = (at: number, said: { says: string; fix: string; perhaps?: true }) => { if (out.some(o => o.says === said.says)) return; const before = code.slice(0, at).split('\n'); out.push({ ...said, line: before.length, column: before.at(-1)!.length + 1 }); };
+  const reported = new Set<string>(); let last = -1, line = 1, start = 0, next = -1;
+  const found = (at: number, said: { says: string; fix: string; perhaps?: true }) => {
+    if (reported.has(said.says)) return;
+    reported.add(said.says);
+    // Each pass is in code order. Reset the cursor if the second pass goes back, rather than
+    // rescanning for every diagnostic or keeping a line-sized array.
+    if (last < 0 || at < last) { line = 1; start = 0; next = code.indexOf('\n'); }
+    while (next >= 0 && next < at) { line++; start = next + 1; next = code.indexOf('\n', start); }
+    last = at;
+    out.push({ ...said, line, column: at - start + 1 });
+  };
   for (const m of code.matchAll(all)) if (!known.has(m[4]!)) found(m.index, says(m[4]!, m[2] ? `${site.get(m[2])}.${m[3]}` : calls.get(m[1]!)));
   // Fields of a collection made in the admin are asked of an entry, which can have any name here.
   const collection = named(/function (collection[\w$]*)\(id,/), asked = new Set([...own, ...known, ...(p.collections ?? []).flatMap(c => c.fields.map(f => f.id))]);
-  if (collection && new RegExp(`(?<![\\w$.])${safe(collection)}\\("`).test(code)) for (const m of code.matchAll(new RegExp(`(?:(${N})|[)\\]])\\.(text|longText|date|picture|document|video|choice)\\("([a-z][\\w-]*)"`, 'g')))
+  if (collection && new RegExp(`(?<![\\w$.])${safe(collection)}\\("`).test(code)) for (const m of code.matchAll(new RegExp(`(?:(?<![\\w$])(${N})|[)\\]])\\.(text|longText|date|picture|document|video|choice)\\("([a-z][\\w-]*)"`, 'g')))
     if (!asked.has(m[3]!) && !site.has(m[1] ?? '')) found(m.index, { says: `${m[3]} is asked for where no entry that Wiblet tried came by, so visitors would never see it.`, fix: `ask for it before the condition. Or give the field that chooses a sample that fits, such as entry.text('state', { sample: 'Finished' }).`, perhaps: true });
   return out;
 }
