@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { Body } from '../src/contracts.ts';
 import { same } from '../src/json.ts';
 import { PAGE } from '../src/site.ts';
 import { everything, type Template } from '../connected/site-preview.ts';
 import { exampleSite, type ExampleSite } from '../test/example-site.ts';
+import { addressed, gallery, quarry } from '../test/example-template.ts';
 
 /**
  * TRANSPORT DOUBLE. The real screens of an installation, with one of this repository’s projects just imported, before a server
@@ -16,29 +17,39 @@ export interface Stand extends ExampleSite {
   /** What visitors have. */
   published: { [id: string]: Body };
   /** More stages than Test site, by their IDs, each with what it has. None unless a check adds some. */
-  stages: { [id: string]: { label: string; published: { [id: string]: Body } } };
+  stages: { [id: string]: { label: string; private?: boolean; published: { [id: string]: Body } } };
   /** The next request that starts with `METHOD /path` answers this, or isn’t answered at all, once or until taken away. */
   says: { [request: string]: number | [said: unknown, status: number] | 'lost' | 'done, then lost' };
   posts: { path: string; body: any }[];
   /** Holds every answer back that starts with this, until it is let go. */
   held: { path: string; until: Promise<void> } | null;
+  /** The one place where this person takes part, when it isn’t all of them. */
+  only: string | null;
+  /** A stage that can’t say which copies wait there. */
+  silent: string | null;
+  /** Copies that wait for someone, as the server lists them, for Test site unless `on` says another stage. */
+  waiting: { on?: string; [k: string]: unknown }[];
+  /** The site’s code has a newer page design than any stage serves. */
+  redesigned: boolean;
+  /** Which release is served, counted up when something goes out. */
+  generation: number;
   begin(): void;
   stop(): void;
 }
 const jo = { id: 'u-jo', name: 'Jo Example', email: 'jo@example.test' }, place = { id: 'test', label: 'Test site', url: 'http://127.0.0.1:4322', may: ['prepare', 'approve', 'publish'], alone: true };
 
 export async function stand(name: string): Promise<Stand> {
-  const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template: Template = await import(pathToFileURL(first.template).href);
+  const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template = (name === 'gallery' ? gallery : quarry) as unknown as Template;
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
-  const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, {})).outputFiles[0]!.contents;
-  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, begin, stop: () => {} };
+  const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, { plugins: [{ name: 'own-files', setup: (b: any) => b.onLoad({ filter: /\.(woff|svg)$/ }, ({ path }: { path: string }) => ({ contents: addressed(path), loader: 'js' })) }] })).outputFiles[0]!.contents;
+  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, generation: 1, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
-  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
+  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, generation: 1 }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
   begin();
   const touch = () => { here.content.mark = String(Number(here.content.mark) + 1); };
   const kind = (id: string) => here.collections.find(c => c.id === here.content.entries[id]?.collection), pages = here.collections.find(c => c.part === 'pages');
   const taken = (path: unknown, except?: string) => !!path && Object.entries(here.content.entries).some(([id, e]) => id !== except && e.collection === pages?.id && e.body[PAGE.path] === path);
-  const placeOf = (id: string) => ({ ...place, id, label: here.stages[id]!.label }), servedBy = (id: string) => here.stages[id]?.published ?? here.published;
+  const placeOf = (id: string) => ({ ...place, id, label: here.stages[id]!.label, private: !!here.stages[id]!.private }), servedBy = (id: string) => here.stages[id]?.published ?? here.published;
   const listOf = (collection: string) => Object.entries(here.content.entries).filter(([, e]) => e.collection === collection).map(([id, e]) => ({ id, title: String(e.body[kind(id)!.nameField ?? ''] ?? '') }));
 
   const reply = (method: string, path: string, query: URLSearchParams, body: any): [unknown, number?] => {
@@ -72,13 +83,14 @@ export async function stand(name: string): Promise<Stand> {
       made.set(body.operationId, id); entries[id] = { collection: list, revision: 1, body: { ...Object.fromEntries(c.fields.map(f => [f.id, null])), [c.nameField!]: body.title, ...body.values } }; touch();
       return [{ id, title: body.title }, 201];
     }
-    if (release === 'destinations') return [[place, ...Object.keys(here.stages).map(placeOf)]];
+    if (release === 'destinations') return [[place, ...Object.keys(here.stages).map(placeOf)].filter(p => !here.only || p.id === here.only)];
+    if (release === 'waiting') return here.silent === body.destinationId ? [{}, 500] : [{ copies: here.waiting.filter(c => (c.on ?? 'test') === body.destinationId) }];
     if (release === 'served') return [{ served: [place, ...Object.keys(here.stages).map(placeOf)].filter(p => servedBy(p.id)[body.recordId]).map(p => ({ destination: p, releaseId: 'r-1', activatedAt: '2027-01-02T10:00:00Z', check: 'matched', body: servedBy(p.id)[body.recordId] })) }];
     if (release === 'served-page') { const all = everything(template, here.collections, { entries: Object.fromEntries(Object.entries(servedBy(body.destinationId)).map(([id, body]) => [id, { collection: kind(id)!.id, revision: 1, body }])) }); return [{ html: template.render({ path: body.path, records: all.records, purpose: 'public' as 'preview', look: (_, v) => here.pictures[v] ?? { label: v }, ...all.at(body.path) }).html }]; }
     if (release === 'compare') {
       const published = servedBy(body.destinationId), destination = here.stages[body.destinationId] ? placeOf(body.destinationId) : place;
       const differences = Object.entries(entries).flatMap(([id, e]) => Object.keys(e.body).filter(f => !same(e.body[f], published[id]?.[f] ?? null)).map(fieldId => ({ recordId: id, recordTitle: String(e.body[kind(id)!.nameField ?? ''] ?? ''), fieldId, live: published[id]?.[fieldId] ?? null, draft: e.body[fieldId] })));
-      return [{ destination, serving: { releaseId: 'r-1', generation: 1 }, differences, blockers: [], records: published }];
+      return [{ destination, serving: { releaseId: `r-${here.generation}`, generation: here.generation }, differences, blockers: [], records: published, ...(here.redesigned ? { design: { live: 'd-1', next: 'd-2' } } : {}) }];
     }
     return [{}, 404];
   };

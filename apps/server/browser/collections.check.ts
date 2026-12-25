@@ -42,7 +42,7 @@ async function enter(who: { email: string; password: string }, width = 1440) {
   await page.goto(`${on.origin}/workbench/`);
   for (const [label, text] of [['Email', who.email], ['Password', who.password]] as const) await page.getByLabel(label).fill(text).catch(() => { throw new Error(`${label} could not be typed`); });
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
+  await page.getByRole('heading', { name: 'Home', level: 1 }).waitFor(); await page.evaluate("location.hash = '#/exhibitions'"); await page.getByRole('heading', { name: 'Exhibitions', level: 1 }).waitFor();
   return page;
 }
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`), fullPage: true }); };

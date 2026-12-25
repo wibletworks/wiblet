@@ -101,7 +101,7 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
       aria-labelledby={labelId} {...watch}>
       <header {...(locked ? { tabIndex: -1, 'data-lock': '', 'aria-describedby': noteId } : {})}><span id={labelId}>{field.label}</span>{sign}</header>
       {hasSiteValue(field, tools) ? (
-        <SiteValue key={p.dropped[field.id] ?? 0} {...{ field, value, locked, common, set }} typed={state.typed[field.id]} hold={t => session.hold(field.id, t)} finish={v => session.finish(field.id, v)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
+        <SiteValue key={p.dropped[field.id] ?? 0} {...{ field, value, locked, common, set }} typed={state.typed[field.id]} hold={t => session.hold(field.id, t)} finish={(v, begun) => session.finish(field.id, v, begun)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />
       ) : field.type === 'date' ? (
         <DateField key={p.dropped[field.id] ?? 0} follows={away} label={field.label} labelId={labelId} describedBy={describedBy} value={typeof value === 'string' ? value : ''} {...otherEnd(p.schema, field, state.body)}
           readOnly={locked} onCommit={v => session.finish(field.id, v)} typed={state.typed[field.id]} onHold={t => session.hold(field.id, t)} onLeave={() => p.onLeave(field.id)} onWrong={why => { if (!away) p.onWrong(field.id, why); }} />

@@ -46,7 +46,7 @@ async function installed(name: string) {
     const { draft } = (await on.http('GET', `/api/entries/${id}/draft`, { cookie })).json;
     assert.equal((await on.http('POST', `/api/entries/${id}/draft`, { cookie, body: { draftId: id, operationId: randomUUID(), baseRevision: draft.revision, body: { ...draft.body, ...body } } })).json.status, 'saved');
   }
-  return { state, on, ids, visit: async (path: string) => { const r = await fetch(new URL(path, site.origin)); return { status: r.status, text: await r.text() }; } };
+  return { state, on, ids, site: site.origin, visit: async (path: string) => { const r = await fetch(new URL(path, site.origin)); return { status: r.status, text: await r.text() }; } };
 }
 type Site = Awaited<ReturnType<typeof installed>>;
 
@@ -93,8 +93,9 @@ const EVERY = ['/', '/visit', '/about', '/find-us'];
 test('the owner sees every page of the site as it is, and sends all of it out', { timeout: 120_000 }, async () => {
   quarry = await installed('quarry-steps'); owner = await enter(quarry, ada);
   const page = owner, list = () => page.locator('.wb-side nav a').allTextContents();
+  await heading(page, 'Home'); await page.frameLocator('.wb-live iframe').getByRole('heading', { name: 'Down the steps, mind the last one.' }).waitFor({ state: 'attached' }); await page.getByText(/^\d things aren’t on Test site yet/).waitFor();
   await nav(page, 'Pages').click(); await row(page, 'Visit').waitFor();
-  assert.deepEqual((await list()).filter((x: string) => ['Pages', 'Menus', 'Site details', 'Design'].includes(x)), ['Pages', 'Menus', 'Site details', 'Design']); assert.equal((await list()).filter((x: string) => !x.startsWith('Changes'))[0], 'Pages'); await page.getByText('Not published yet').nth(2).waitFor();
+  assert.deepEqual((await list()).filter((x: string) => ['Pages', 'Menus', 'Site details', 'Design'].includes(x)), ['Pages', 'Menus', 'Site details', 'Design']); assert.equal((await list()).filter((x: string) => !x.startsWith('Changes')).slice(0, 2).join(), 'Home,Pages'); await page.getByText('Not published yet').nth(2).waitFor();
   assert.deepEqual(await rows(page, 'On the site'), ['Exhibitions | / | Not published yet | Front page', 'About the quarry | /about | Not published yet | Words', 'Visit | /visit | Not published yet | Visit']);
   assert.equal((await rows(page, 'Exhibitions')).length, 2);
   await shot(page, 'pages', true);
@@ -104,6 +105,11 @@ test('the owner sees every page of the site as it is, and sends all of it out', 
   await publish(page);
   for (const [path, words] of [['/', /New work in an old quarry/], ['/visit', /ninety steps/], ['/about', /1961/], [`/exhibitions/${quarry.ids[0]}`, /Slow granite/]] as const) { const { status, text } = await quarry.visit(path); assert.equal(status, 200, path); assert.match(text, words); assert.match(text, /01632 960 118/); assert.doesNotMatch(text, /data-wb-/); }
   await nav(page, 'Pages').click(); await page.getByText('Published', { exact: true }).nth(2).waitFor();
+  // The gallery's own letters and mark are files of the site, and a browser takes them there.
+  const visitor = await (await browser.newContext()).newPage(); await visitor.goto(quarry.site); const own = await visitor.evaluate(async () => { const d = (globalThis as any).document; await d.fonts.ready; return { fonts: [...d.fonts].map((f: any) => f.status), mark: d.querySelector('header img').naturalWidth > 0, written: /data:/.test(d.documentElement.outerHTML) }; });
+  assert.deepEqual(own, { fonts: ['loaded'], mark: true, written: false }); await visitor.setViewportSize(WIDE); if (process.env.WIBLET_SHOTS) await visitor.screenshot({ path: join(process.env.WIBLET_SHOTS, 'visitor-front.png') }); await visitor.context().close();
+  await nav(page, 'Home').click(); await page.getByText('Test site has everything.').waitFor(); await page.frameLocator('.wb-live iframe').getByRole('heading', { name: 'New work in an old quarry.' }).waitFor({ state: 'attached' });
+  await nav(page, 'Pages').click();
   assert.deepEqual(problems, []);
 });
 
@@ -121,7 +127,7 @@ test('they correct the front page, make a page and change its template, and put 
   await dialog.getByRole('button', { name: 'Make the page' }).click(); await heading(page, 'Find us'); await frame.getByRole('heading', { name: 'Find us' }).waitFor();
   await change(page, () => field(page, 'Opening words').locator('input').fill('Behind the bus shelter.'));
   await change(page, () => field(page, 'Opening hours').locator('input').fill('Whenever the gate is open'));
-  await field(page, 'Picture').locator('select').selectOption('rain-ladder'); await frame.locator('img').waitFor(); // It has no description, and won’t be needed.
+  await field(page, 'Picture').locator('select').selectOption('rain-ladder'); await frame.locator('main img').waitFor(); // It has no description, and won’t be needed.
   await field(page, 'Template').getByRole('button', { name: 'Change', exact: true }).click();
   await dialog.frameLocator('iframe').nth(1).getByRole('heading', { name: 'Find us' }).waitFor(); await dialog.getByRole('radio', { name: /^Words/ }).check();
   await dialog.frameLocator('iframe').nth(1).getByText('Whenever the gate is open').waitFor({ state: 'detached' }); await dialog.frameLocator('iframe').nth(0).getByText('Whenever the gate is open').waitFor();
@@ -136,6 +142,9 @@ test('they correct the front page, make a page and change its template, and put 
   await change(page, () => items.getByLabel('Where Item 4 goes').selectOption({ label: 'Find us' }));
   assert.equal(await items.getByLabel('What item 4 says').inputValue(), 'Find us', 'an item with no words takes the page’s');
   await frame.getByRole('navigation').getByRole('link', { name: 'Find us' }).waitFor(); await shot(page, 'menu', true);
+  // Home has it all: what can go out, beside what visitors still see, and the way back to each.
+  await nav(page, 'Home').click(); await page.getByText('3 things aren’t on Test site yet').waitFor(); await page.getByText('Nothing needs you now.').waitFor(); assert.deepEqual((await rows(page, 'Where you left off')).slice(0, 2), ['Main menu | Menu | Changed', 'Find us | Page | Not published yet']);
+  await shot(page, 'home', true); await row(page, 'Main menu').click(); await heading(page, 'Main menu');
   assert.deepEqual(problems, []);
 });
 
@@ -239,6 +248,6 @@ test('on a site whose project keeps no pages, each fixed page is there to look a
   await page.getByRole('list', { name: /^On the site/ }).getByRole('link', { name: /^Exhibitions/ }).click();
   await page.getByText('The words of this page are in the site’s code, so a developer changes them.', { exact: false }).waitFor();
   assert.equal(await frame.locator('.shelf > li').count().then((n: number) => n || frame.locator('.shelf > li').first().waitFor().then(() => frame.locator('.shelf > li').count())), 2);
-  await frame.locator('img').nth(1).waitFor(); await shot(page, 'fixed-page', true);
+  await frame.locator('main img').nth(1).waitFor(); await shot(page, 'fixed-page', true);
   assert.deepEqual(problems, []);
 });

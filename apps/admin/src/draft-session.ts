@@ -211,9 +211,9 @@ export class DraftSession {
     this.#persist(); this.#emit();
   }
 
-  /** What was held is a value now. If someone replaced the one it began from meanwhile, nobody has seen both, so ask. */
-  finish(fieldId: string, value: Json): void {
-    const now = this.#local[fieldId] ?? null, from = this.#typed[fieldId] !== undefined && Object.hasOwn(this.#from, fieldId) ? this.#from[fieldId]! : now;
+  /** What was held is a value now. If someone replaced the one it began from meanwhile, nobody has seen both, so ask. `begun` is that one, for a window of the browser’s own that holds nothing here. */
+  finish(fieldId: string, value: Json, begun?: Json): void {
+    const now = this.#local[fieldId] ?? null, from = this.#typed[fieldId] !== undefined && Object.hasOwn(this.#from, fieldId) ? this.#from[fieldId]! : begun === undefined ? now : begun;
     this.hold(fieldId, null);
     if (same(value, now) || (same(value, from) && !same(from, now))) return; // Nothing of theirs is new.
     if (same(from, now)) this.edit(fieldId, value); else this.clash(fieldId, value);

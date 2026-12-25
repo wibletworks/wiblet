@@ -10,6 +10,7 @@ Words in bold are on your screen, spelled the same way. The example is a small g
 
 The places you can go are on the left. On a phone they are under **Menu**. You see only what you may use.
 
+- **Home** is where you begin. It shows what can be published beside what visitors see now, then what **Needs you**, and **Where you left off** on this computer. With [several stages](#several-stages), it is about the one your changes go to.
 - **Changes** lists what visitors don’t have yet. The number beside it is how many exhibitions that is, as far as you can see.
 - **Content** has **Pages**, each kind of thing you write, such as **Exhibitions**, and **Pictures**.
 - **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.
@@ -163,7 +164,7 @@ This makes a fixed copy. Nothing is published yet. The reviewer finds it under *
 - A copy can’t be made if something the page needs is missing, such as the picture’s description, or if the exhibition would close before it opens. The screen says what to fix.
 - An artist, or anything else an exhibition links to, has a line of its own when its name isn’t what visitors have, such as Artist: Iris Calloway. The first time, the name has to go together with the link, and a button at the foot of the screen adds it. Later, tick a corrected name only when it should change, because it changes on every page that shows it. A reviewer who can’t see that artist can’t open the copy.
 - To send another date than the draft’s, press the arrow at the end of the exhibition’s row, and in the date’s three dots choose **Send a different date, and keep the draft’s**. **Use the draft’s date** there takes that back.
-- **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose.
+- **Use the new page design** appears when a developer has changed the site’s pages. It can change every page, so tick it only on purpose. If it is made for pages, a menu or site details that aren’t published yet, you are offered to tick all of those too.
 
 If your site has [several stages](setup.md#three-stages), such as a test site and Production, choose at the top where the changes go. Each compares with what that stage has, and keeps its own ticks. It begins with the one you chose last. The lists of pages, menus and exhibitions go by the same one and name it, as in “Not on Production yet”.
 

@@ -61,7 +61,7 @@ const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) 
 const linkOf = async (page: any) => { const link = await page.getByRole('textbox', { name: 'Link', exact: true }).inputValue(); await press(page, 'I’ve kept it, close this'); await page.getByRole('dialog').waitFor({ state: 'detached' }); return new URL(link).hash; };
 
 test('the owner sees what a job permits, then makes a link that is shown once, and nothing moves meanwhile', async () => {
-  owner = await visit(); await enter(owner, ada); await heading(owner, 'Exhibitions');
+  owner = await visit(); await enter(owner, ada); await heading(owner, 'Home'); await nav(owner, 'Exhibitions').click();
   await press(owner, 'New exhibition'); await fill(owner, 'Title of the new exhibition', 'Salt paper'); await press(owner, 'Create exhibition'); await owner.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
   await setting(owner, 'People'); await heading(owner, 'Who has access', 2); await row(owner, 'Kit Example').getByText('Other access', { exact: true }).waitFor(); await heading(owner, 'What was changed here', 2);
   await row(owner, 'Ada Example (you)').getByRole('link').click(); await heading(owner, 'Ada Example'); await owner.getByText('You can’t change your own access.', { exact: false }).waitFor();
@@ -84,7 +84,7 @@ test('the owner sees what a job permits, then makes a link that is shown once, a
   let lose = 1;
   await phone.route('**/api/join', async (route: any) => { if (!lose) return route.continue(); lose--; assert.equal((await route.fetch()).status(), 201); await route.abort('connectionreset'); });
   await fill(phone, 'Password', bo.password); assert.deepEqual(await moved(phone, async () => { await press(phone, 'Join'); await phone.getByRole('alert').filter({ hasText: 'No clear answer, so this may be done.' }).waitFor(); }), []);
-  await turn(); await press(phone, 'Join'); await heading(phone, 'Exhibitions');
+  await turn(); await press(phone, 'Join'); await heading(phone, 'Home');
   assert.ok(!phone.url().includes('/join/'), 'the code is gone from the address'); assert.ok(asked.every(url => !url.includes(hash.split('/').at(-1)!)), 'and was never in a request’s');
   const late = await visit(hash, 390); await heading(late, 'This link doesn’t work'); await late.context().close();
 });
@@ -99,7 +99,7 @@ test('an invitation is taken back by keyboard, and its link stops', async () => 
 });
 
 test('an editor and the owner have what the other makes, without anything being run again', async () => {
-  await phone.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).waitFor();
+  await menu(phone, 'Exhibitions'); await phone.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).waitFor();
   await press(phone, 'New exhibition'); await fill(phone, 'Title of the new exhibition', 'Rope and tar'); await press(phone, 'Create exhibition'); await phone.locator('.wb-bar h1').getByText('Rope and tar', { exact: true }).waitFor();
   await menu(phone, 'Settings'); await heading(phone, 'Your account'); await press(phone, 'Menu');
   assert.deepEqual(await phone.getByRole('navigation', { name: 'Admin' }).getByRole('link').allTextContents(), ['Back to the site', 'Your account'], 'an editor has nothing else to set');
@@ -125,7 +125,7 @@ test('changing a job, a new way in and taking access away work by keyboard, and 
   await owner.getByRole('checkbox', { name: /^Reviewer/ }).uncheck(); await state(owner, 'Not saved'); await press(owner, 'Save'); await state(owner, 'Saved'); await owner.unroute('**/api/people');
   await press(owner, 'Make a sign-in link'); await press(owner, 'Make the link'); await owner.getByRole('dialog', { name: 'The new sign-in link for Bo Example' }).waitFor();
   const hash = await linkOf(owner), again = await visit(hash, 390); await heading(again, 'Choose a new password'); await fits(again, 'the new way in'); await shot(again, 'join-again-phone');
-  await fill(again, 'Password', 'other synthetic words'); await turn(); await press(again, 'Save it and sign in'); await heading(again, 'Exhibitions');
+  await fill(again, 'Password', 'other synthetic words'); await turn(); await press(again, 'Save it and sign in'); await heading(again, 'Home');
   await phone.getByText('Your session has ended. Sign in again to carry on.').waitFor(); await phone.context().close(); phone = again;
 
   // The answer is lost, and it was done.

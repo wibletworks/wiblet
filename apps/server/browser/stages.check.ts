@@ -67,7 +67,7 @@ async function send(page: any, stage: string) {
 }
 
 test('the first release goes to Test site, and from there to an empty Production exactly as it was seen', async () => {
-  owner = await visit(); await enter(owner, ada); await heading(owner, 'Exhibitions', 1);
+  owner = await visit(); await enter(owner, ada); await heading(owner, 'Home', 1); await nav(owner, 'Exhibitions').click(); await heading(owner, 'Exhibitions', 1);
   await press(owner, 'New exhibition'); await fill(owner, 'Title of the new exhibition', 'Salt paper'); await press(owner, 'Create exhibition');
   await owner.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor(); id = new URL(owner.url()).hash.split('/').at(-1)!;
   await owner.getByRole('combobox', { name: 'Artist' }).selectOption({ label: 'Oona Blyth' });

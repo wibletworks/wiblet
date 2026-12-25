@@ -25,6 +25,7 @@ const PLACED: Guide[] = [
   { file: 'docs/setup.md', reader: 'use', slug: '/use/setup/', label: 'Set up Wiblet' },
 
   { file: 'projects/gallery/README.md', reader: 'build', slug: '/build/', label: 'A site project' },
+  { file: 'docs/editable-pages.md', reader: 'build', slug: '/build/pages/', label: 'Editable pages' },
   { file: 'docs/import.md', reader: 'build', slug: '/build/content/', label: 'Bring in content' },
   { file: 'apps/server/README.md', reader: 'build', slug: '/build/server/', label: 'Local server and HTTP' },
   { file: 'apps/admin/README.md', reader: 'build', slug: '/build/admin/', label: 'Admin' },

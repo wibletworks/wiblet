@@ -3,8 +3,7 @@ import { test } from 'node:test';
 import type { Body } from '../src/contracts.ts';
 import { pageFields } from '../src/site.ts';
 import { everything, listed, ownerOf, type Everything, type Look, type Template } from '../connected/site-preview.ts';
-import * as gallery from '../../../projects/gallery/template/site.ts';
-import * as quarry from '../../../projects/quarry-steps/template/site.ts';
+import { gallery, quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
 const QUARRY = quarry as unknown as Template, steps = exampleSite('quarry-steps');
@@ -59,7 +58,7 @@ test('another template keeps the words that both show', () => {
 test('without a page at the front it has the list there, and without any settings the look it came with', () => {
   const bare = site(entries => { for (const id of Object.keys(entries)) if (steps.collections.find(c => c.id === entries[id]!.collection)?.part) delete entries[id]; }), { html, occurrences } = draw(bare, '/');
   assert.equal(bare.pages.at(-1)!.path, '/');
-  assert.match(html, /<h1>Down the steps, mind the last one\.<\/h1>/); assert.match(html, /<a href="\/">Quarry Steps<\/a><\/header>/); assert.doesNotMatch(html, /<nav|:root\{--accent:#7/);
+  assert.match(html, /<h1>Down the steps, mind the last one\.<\/h1>/); assert.match(html, /<a href="\/"><img src="data:[^"]+" alt="">Quarry Steps<\/a><\/header>/); assert.doesNotMatch(html, /<nav|:root\{--accent:#7/);
   assert.ok(occurrences.every(o => Object.hasOwn(bare.records, o.id.split(':').at(-1)!)));
 });
 

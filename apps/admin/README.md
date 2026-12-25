@@ -40,7 +40,7 @@ pnpm --filter @wiblet-internal/admin test
 - Return the original revision for an exact retry, even when the draft has moved on.
 - Call `refresh()` when another edit is announced, or on focus and at an interval.
 - Scope the recovery store to one site and one person. Call `forget()` at sign-out, which removes the kept copy, and `close()` when leaving the screen, which keeps it.
-- Call `hold(field, text)` while a control contains text it can’t store yet, and `hold(field, null)` when it doesn’t. The text counts as unsaved, is kept with the recovery copy and comes back in `typed`. It is never sent. Call `finish(field, value)` once it is a value. If someone else replaced the one it began from meanwhile, nobody has seen both, so it asks. That goes for dates, addresses, colours and menus.
+- Call `hold(field, text)` while a control contains text it can’t store yet, and `hold(field, null)` when it doesn’t. The text counts as unsaved, is kept with the recovery copy and comes back in `typed`. It is never sent. Call `finish(field, value)` once it is a value. If someone else replaced the one it began from meanwhile, nobody has seen both, so it asks. That goes for dates, addresses, colours, also one picked in the browser’s own window, and menus.
 - Never call `saved` the stored value while `unsure` names that field. `saved` is only the last value confirmed. `unsure` holds what a save with no answer may have stored, and the two outcomes can’t be told apart until the server answers or the draft is read. It stays while the save is repeated and after reopening. `unsaved` includes those fields, even one changed back to its old value.
 - Show `lostCopy` and `uncleared`. The first means unsent work from an earlier visit was damaged and could not be restored. The second means access is gone but the browser refused to delete or overwrite its copy.
 
@@ -352,13 +352,12 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 | Where | What | `under` |
 | --- | --- | --- |
-| First | **Changes**, with how many entries differ from what visitors have. Only for someone who may prepare a release | |
+| First | **Home**, for a site with a template. For someone who may prepare a release, also **Changes**, with how many entries differ from what visitors have | |
 | **Content** | **Pages** for a server that gives [the whole site](#the-whole-site-around-one-draft), each collection by its plural, and **Pictures** for whoever has a field that holds one | `content` |
 | **Site** | **Menus**, **Site details** and **Design**, where the site has them, and **Releases** for anyone who may take part in publishing | `site` |
 | At the foot | **Settings**, and the person’s own name, which opens **Your account** | |
 | The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, People, Agents, and Collections and fields | `settings` |
 
-- **A comment in `workbench.tsx` marks where Home goes,** first of all.
 - **What someone may not use isn’t there.** The server still decides. An address typed by hand gets the screen’s own answer.
 - **Nothing comes later and pushes the rest down.** The list appears once it is known what this person may do. If publishing or the site’s pages haven’t answered after three seconds, the rest appears without them. The count has room beside its name.
 - **Changes** is `#/changes`: [the review screen](#use-it) for everything at once, with what is wholly this person’s own work ticked. Its count is asked for on opening, on coming back, after moving to another place, and every 30 seconds while the window is in sight.
@@ -373,6 +372,19 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get.
+
+### Home
+
+[`connected/home.tsx`](connected/home.tsx) is the screen at `#/home`, where someone lands who signs in to a site with a template, unless the address already names another screen. [`connected/home.ts`](connected/home.ts) works out what is on it, without a browser.
+
+- **What can go out** comes from the comparison that counts the changes on the left. The picture beside it is the front page as the server says it is published, and nobody can press anything in it.
+- **Needs you** is worked out here from the whole site and from the copies that wait, asked for every 30 seconds. The server says which of those this person may approve, because it knows who worked on them. Someone who can’t add anything is shown only copies, and only owners are told about Site details and Design.
+- **Nothing is called empty before it is known.** Publishing, the comparison, the copies and the front page each say so when they can’t be read, and are asked again by themselves. The front page is read again only once another release is served, because the server reads the whole release for it.
+- **Where you left off** is up to five entry IDs in the browser’s `localStorage`, under the person’s ID. Signing out takes them away.
+- **On a site with several stages** it is about the one that changes go to, as the lists are, and names it. The address of a private one is Wiblet’s own, which lets them in. Someone who takes part only in a private stage has it named too. Copies that wait are asked for at every stage someone takes part in, each on its own, and each says which it is for.
+- **Both lists come together,** and what can go out keeps its room from the start, so nothing on the screen moves once an answer is there. Only when publishing takes over three seconds to answer, and then says that this person has no part in it, does that place go.
+
+`test/home.test.ts` holds what is named and to whom, `test/home-screen.test.tsx` what is said while something isn’t known, and `browser/pages.check.ts` has it at both widths, with everything out, with nothing out, with a server that doesn’t answer, and with three stages.
 
 ### Pages
 

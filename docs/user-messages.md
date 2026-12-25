@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Pages](#pages) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
 
@@ -40,11 +40,27 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Undo is off here…** in the sign, or **Nothing was undone** when you try | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
 | **Description has two values** | You both changed the same words | As for [any field](#editing) |
 
+## Home
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **… things aren’t on … yet, or have changed since** | What the site, or the stage that is named, doesn’t have, as far as you can see | Choose **Review and publish**, or **Review changes** if someone else approves |
+| **… has everything** | Your changes are all there, as far as you can see. With [several stages](user-guide.md#several-stages), it is about the one named, and the others may not have them | Nothing |
+| **The site’s code has a newer page design** | A developer brought one, and the site still has the one before | Choose **Review and publish**, and tick **Use the new page design** |
+| **Others make the copies that go out** | You approve or publish what others prepared | Open what is listed under **Needs you** |
+| **Copy … waits for your approval**, or **Copy … can be published** | Someone made a fixed copy, and the next step is yours | Open it and read it |
+| **Stops publishing** | A menu item goes nowhere, a page needs a template, two pages have one address, or a picture has no words for people who can’t see it. It can’t go out like that | Open it and put it right |
+| **To begin** | The site has none of these yet | Open the list and make the first |
+| **Nothing needs you now** | No copy waits for you, and nothing you can change stops anything | Nothing |
+| **Can’t tell all that needs you now** | The copies couldn’t be read, or the site’s template stopped | Wait for the first. Tell your developer about the second |
+| **Can’t show the front page now**, or **Can’t compare the draft with …** | The server didn’t answer. It is asked again by itself | Wait. If it stays, look whether Wiblet is running |
+| **The server didn’t say what is published** | Publishing may not be running. Writing and saving still work | Ask whoever looks after the installation |
+
 ## Pages
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| **In the site’s code** | The page’s words are part of the site’s design, not something kept here | Open it to look. Ask a developer to change it |
+| **In the site’s code** | The page’s words are part of the site’s design, not something kept here | Open it to look. Ask a developer to change it, or to [let you edit it here](editable-pages.md) |
 | **Off the site** | The page has no address, so visitors can’t reach it and menus leave it out | Give it an address when it should be there |
 | **Needs a template** | The page has none, or one that the site no longer offers, so it can’t be drawn | Open it and choose **Change** beside **Template** |
 | **Address used twice** | Two pages have the same address, such as one of yours and one in the site’s code. Neither can be published until that is settled | Give one of them another address |
@@ -115,6 +131,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Not as in the draft: …** | What is ticked goes out with another value than the draft has, because you chose one or started an older copy again | Compare **Going out** with the draft’s value there. Take the tick off and put it back to use the draft’s |
 | **Look at … first** | Something you ticked in that exhibition needs an answer before anything can go | Press the arrow at the end of the row. Why is written under the heading |
 | **… isn’t on … yet. Tick that name too**, or **… is …, which is only in the draft. Include … too** | You are sending a link to something nobody has published, such as an artist | Choose **Include … too**, or take the link out |
+| **Not all of … is on … yet or ticked. The new page design may leave a gap there** | A developer may have moved pages, a menu or site details from the site’s code into Wiblet, and the new page design draws them from here. Or someone made a new page | Choose **Tick all of them**. If it is only a new page that isn’t finished, leave it |
 | **Every page that shows this name changes with it** | This is the new name of something exhibitions link to, such as an artist, that visitors already have. It is written once and shown on many pages | Nothing, unless you want those pages to stay as they are. Then leave it unticked |
 | **… links to has no … yet**, or **… needs … before it can go out** | The page would have a gap there. The first is about something your change links to | Fill it in and wait until it is saved. Then tick it too, or leave the link out |
 | **…: … goes to …, which wouldn’t be on …** | A menu has an item for a page that visitors wouldn’t find: it isn’t published, or this change takes it away | Tick that page too, or take the item out of the menu |
