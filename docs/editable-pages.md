@@ -230,6 +230,65 @@ It draws every page with what is really on your site, and lists what is new. Run
 | Give a field another ID | That is a new field, and the old one leaves the form. To call it something else, change its label |
 | Make a line of text a picture, or a date | Refused, with the line in your code. Give the new one its own ID |
 
+## 7. Pages for a collection made in the admin
+
+An owner can make a collection under **Collections and fields**, such as works, and its entries have no pages by themselves. Your code can give each of them one, and list them anywhere. Again there is nothing to declare: you name the collection and write its fields where the page has them.
+
+**Take the IDs from the admin.** Open the collection under **Collections and fields**. Its ID is under **Names**, at **ID in code**, and each field has one too. They stay the same when someone renames it. You can also write the code first. The ID of a collection is made from **What one is called**, so **Work** gets `work`, and a field called **Client** gets `client`, if nothing else on the site has it. `wiblet import` and `wiblet update` say which collections your code still waits for.
+
+In `template/pages.ts`:
+
+```diff
+-import { declare, details, html, longText, menu, page, text } from './wiblet.ts';
++import { address, collection, declare, details, html, longText, menu, page, text, title } from './wiblet.ts';
+```
+
+```diff
++const works = collection('work', { plural: 'Works' });
++/** One for each, such as /work/the-long-table. */
++export const work = works.pages('/work', html`<h1>${title}</h1>
++  <p>For ${works.text('client', 'Ninefold Yard')}</p>
++  ${works.longText('story', 'Oak, and one long afternoon.').unlessEmpty(story => html`<div>${story}</div>`)}`);
++/** And a page that lists them. */
++export const all = page('all-work', '/work', 'Work', html`<h1>${title}</h1>
++  <ul>${works.each(html`<li><a href="${address}">${title}</a></li>`, { none: html`<li>Soon.</li>` })}</ul>`);
++
+ /** Everything that people edit. */
+-export const site = declare(home, way, phone);
++export const site = declare(home, all, work, way, phone);
+```
+
+Print it where you print a page that is kept. In `template/site.ts`:
+
+```diff
++  } else if (request.entry) {
++    title = request.entry.title || 'Work';
++    main = show(request.entry);
+   } else if (kept) {
+```
+
+- **`title` and `address`** are the entry’s own in there: its name, and where its page is. The address is made from the name, in small letters, digits and hyphens. A name mostly in other letters, such as Japanese, gets the entry’s ID instead. `{ address: works.text('code') }` after the page’s HTML makes it from a field instead, and ``{ head: html`…` }`` is for its `<head>`. Print that with `show(request.entry, 'head')`, as for a page that is kept.
+- **The words after an ID are an example here,** for `check` and `preview`. A page never begins with them, because these entries belong to whoever wrote them.
+- **There are** `text`, `longText`, `date`, `picture` and `choice`, and no `option` or `colour`. A picture takes no example: `works.picture('photo', { attributes: 'class="wide"' })`. Nobody can add a picture field to such a collection in the admin yet, so for now its place stays empty.
+- **A choice says which collection it leads to:** `works.choice('made-by', 'artist')` prints the artist’s name. Its value is the ID of that entry. If your code asks for artists too, that makes a link to the artist’s page:
+
+  ```ts
+  works.choice('made-by', 'artist').as((id, now) => {
+    const artist = now.site.collections?.artist?.entries.find(a => a.id === id);
+    return artist && html`<a href="${artist.path}">${artist.title}</a>`;
+  })
+  ```
+- **`each`** takes `only` and `sort` too: `{ only: work => work.values.client, sort: (a, b) => a.title < b.title ? -1 : 1 }`. Without them all are there, by name. A field with nothing in it is `null` there. `only` gets the request as well, so a page can leave out its own entry: `only: (work, now) => work.id !== now.entry?.id`.
+- **For a few of them** there is `first`: `{ sort: …, first: 3 }`.
+- **A field that only decides** which entries come, or in what order, is printed nowhere, so ask for it by itself: `declare(home, work, works.date('finished'))`. Without that `check` tells you that the code reads it and never asks for it. It goes out with the site like the others.
+- **What shows only for some words** needs them as its example, or `check` says that no page shows the field: ``works.text('state', 'Sold').as(s => s === 'Sold' && html`<b>Sold</b>`)``.
+- **Don’t write the address of an entry in your code,** such as `/work/the-long-table`. It changes with the name, so `check` refuses it. In `each`, and on the entry’s own page, `${address}` is always right.
+- **Only what your code asks for goes out.** A field that no page shows stays in the admin, and so does one that only owners can see, whatever the code says.
+
+`wiblet update` says what it found: which collection gets pages and where, and which field isn’t there yet. A field of another kind is refused, with its line, and so is a choice that leads somewhere else there. If the collection doesn’t exist, the site simply has none of these pages until an owner makes it. **Then someone publishes,** with **Use the new page design**. Each entry is ticked like any other change, and so is each new one after that. When your code stops asking for a field, the next copy takes what is in it off the site and lists that. Everything stays in the admin.
+
+When someone changes a name, the page moves with it, and whoever publishes is asked to agree that the old address goes. Two entries that would have one address are refused, with both names. [Why it works like this](architecture/01d-pages-for-any-collection.md).
+
 ## If your fields are in `wiblet.json` now
 
 Projects from before had `"parts"` in `wiblet.json`, and printed each field with `m.at` and `m.value`. **That goes on working as it is.** To move over, do steps 1 to 5 with **the same IDs** for pages, templates, fields and menus, and take what you moved out of `"parts"`. Pages, menus, details and design can each move by themselves, but one of them is in one place only. `wiblet update` then says **Every page looks the same as before**, or names what differs. No draft changes, so nobody’s words are touched.
@@ -238,8 +297,8 @@ Projects from before had `"parts"` in `wiblet.json`, and printed each field with
 
 ## What this can’t do yet
 
-- **A list that people add to, take from and put in order,** such as a team with a picture for each. A `longText` with a line for each row does for simple ones, and a collection for things with pages or several fields.
+- **A list that people add to, take from and put in order,** such as a team with a picture for each. A `longText` with a line for each row does for simple ones, and [a collection](#7-pages-for-a-collection-made-in-the-admin) for things with pages or several fields.
 - **Bold words and links inside a text.** Splitting a paragraph into fields works, but is awkward to edit. Leave a paragraph that hardly changes in your code.
 - **A background picture in a style** as a field.
 
-[`editable-pages.test.ts`](../apps/server/test/editable-pages.test.ts) does these steps to a copy of the example as they are written here, compares every page before and after, and then does step 6 to an imported site, where it publishes an edit and tries the design without the pages.
+[`editable-pages.test.ts`](../apps/server/test/editable-pages.test.ts) does these steps to a copy of the example as they are written here, compares every page before and after, and then does step 6 to an imported site, where it publishes an edit and tries the design without the pages. Step 7 is done to the copy, and drawn with invented entries.

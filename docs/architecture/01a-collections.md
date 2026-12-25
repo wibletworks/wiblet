@@ -1,6 +1,6 @@
 # 01a · Collections made in the admin
 
-Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Built, 24/12/2026.** [What has been shown, and what hasn’t](../evidence/g1/README.md). Extends [01 · Core](01-core.md) and [27 · Data](27-data.md), which stay in force. Read against `main` at `cbae61a`, where G1A and G1B are joined, and reviewed twice before building.
+Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Built, 24/12/2026.** [What has been shown, and what hasn’t](../evidence/g1/README.md). Extends [01 · Core](01-core.md) and [27 · Data](27-data.md), which stay in force. Read against `main` at `cbae61a`, where G1A and G1B are joined, and reviewed twice before building. Since 25/12/2026 [such a collection can have its own pages](01d-pages-for-any-collection.md), if the site’s code asks for them. More than a name then goes out.
 
 **An owner makes Artist, links it to Exhibition, and an editor picks an artist straight away.** Nothing is rebuilt or restarted. An external agent reads the same structure. No code knows what an artist is: the same steps make Venue or Publication.
 
@@ -56,7 +56,7 @@ A new field, a new artist and a corrected name are all draft work. Publishing tr
 | The reviewer can’t read that artist | Can’t open the copy. There is no version with a part missing |
 | An earlier release comes back | Brings its own names. Drafts, receipts and the structure stay |
 
-A name is part of a copy like any other value: listed, compared, and counted for who wrote it. Nobody approves one they can’t see. A copy holds exactly the artists its exhibitions link. Only a name can go out. An artist’s other fields never reach a page in G1, whatever they hold.
+A name is part of a copy like any other value: listed, compared, and counted for who wrote it. Nobody approves one they can’t see. A copy holds exactly the artists its exhibitions link. Only a name can go out. An artist’s other fields never reach a page in G1, whatever they hold. Now they do if [the site’s code asks for them](01d-pages-for-any-collection.md#what-goes-out), and only then.
 
 ## Records
 

@@ -3,7 +3,7 @@ import { a } from '../../admin/connected/words.ts';
 import type { Field, Json } from '../../admin/src/contracts.ts';
 import { DESIGN, DETAILS, MENU, MENUS, PAGE, partOf, type Site } from '../../admin/src/site.ts';
 import { distance, draw, origins, wholeOf, type Drawable, type Loaded, type Problem } from './checking.ts';
-import { partFields, sampleOf, tried } from './parts.ts';
+import { partFields, sampleEntries, sampleOf, tried } from './parts.ts';
 import type { Body, Records } from './shapes.ts';
 
 // What is allowed in a template and probably wrong: words that go missing without a sign. `check` lists it under “Worth a look”.
@@ -71,17 +71,19 @@ export function worthALook(p: Loaded, { code, manifest }: { code: string; manife
   const sample = (f: Field) => sampleOf(f, p.links.find(l => l.field === f.id)?.kind, p.targets);
   const starts = tried(parts, p.kept, sample, true), first = Object.keys(p.fixtures)[0]!;
   const fieldOf = (id: string) => partFields(parts).find(f => f.id === id) as { of?: { value: string }[] } | undefined;
-  const siteOf = (records: Records, kept: Records) => quiet(() => wholeOf(p.template, parts, records, kept));
+  /** Entries of the other collections that the code asks for. What it asks for there, `check` looks at itself. */
+  const others = sampleEntries(parts, 'full');
+  const siteOf = (records: Records, kept: Records) => quiet(() => wholeOf(p.template, parts, records, kept, others));
   /** The first of these places, and the others in words. */
   const at = (id: string, traces: Iterable<string>): { place: Place; also: string } => { const [place = { file: main }, ...more] = placesOf(p, id, traces); return { place, also: more.length ? ` It is also read at ${listed(more.slice(0, 5).map(m => `${m.file === place.file ? 'line ' : `${m.file}:`}${m.line}`))}.` : '' }; };
 
   /** The site with every way in watched. */
   const watched = (n: ReturnType<typeof noticer>, records: Records, kept: Records, titles = false) => {
     const own = [...p.schema.fields.map(f => f.id), ...ready.map(r => r.id)], bodies = Object.fromEntries(Object.entries(records).map(([id, body]) => [id, n.watch(body, 'record', own)]));
-    const site = (s: Site): Site => ({ pages: Object.fromEntries(Object.entries(s.pages).map(([id, k]) => [id, page(k)])), menus: n.watch(s.menus, 'menu', (parts?.menus ?? []).map(m => m.id)), details: n.watch(s.details, 'details', (parts?.details?.fields ?? []).map(f => f.id)), design: n.watch(s.design, 'design', (parts?.design?.fields ?? []).map(f => f.id)) });
+    const site = (s: Site): Site => ({ ...s, pages: Object.fromEntries(Object.entries(s.pages).map(([id, k]) => [id, page(k)])), menus: n.watch(s.menus, 'menu', (parts?.menus ?? []).map(m => m.id)), details: n.watch(s.details, 'details', (parts?.details?.fields ?? []).map(f => f.id)), design: n.watch(s.design, 'design', (parts?.design?.fields ?? []).map(f => f.id)) });
     const page = <K extends { values: object }>(k: K): K => { const values = n.watch(k.values, 'page', (parts?.pages?.fields ?? []).map(f => f.id)); return titles ? n.watch({ ...k, values }, 'title', Object.keys(k)) : { ...k, values }; };
-    const whole = quiet(() => wholeOf({ ...p.template, pages: (r, s) => p.template.pages(r, s && site(s)) }, parts, bodies, kept));
-    return whole && { records: bodies, whole: { pages: whole.pages, at: (path: string) => { const g = whole.at(path); return g.site ? { site: site(g.site), page: g.page ? page(g.page) : null } : g; } } as Whole };
+    const whole = quiet(() => wholeOf({ ...p.template, pages: (r, s) => p.template.pages(r, s && site(s)) }, parts, bodies, kept, others));
+    return whole && { records: bodies, whole: { ...whole, at: (path: string) => { const g = whole.at(path); return g.site ? { ...g, site: site(g.site), page: g.page ? page(g.page) : null } : g; } } as Whole };
   };
 
   // IDs that aren’t there. JavaScript gives undefined for one, and a template that manages without it says nothing.
@@ -202,7 +204,7 @@ export function worthALook(p: Loaded, { code, manifest }: { code: string; manife
   problems.push(...never, ...unsafe, ...unmarked);
 
   // A release asks for this page too, and gives visitors a plain one if it stops.
-  try { draw(p, wholeOf(p.template, parts, p.fixtures, p.kept), NOWHERE, p.fixtures, 'public'); }
+  try { draw(p, wholeOf(p.template, parts, p.fixtures, p.kept, others), NOWHERE, p.fixtures, 'public'); }
   catch (error) { const { message = String(error), stack = '' } = Object(error) as Error; const [place = { file: main }] = placesOf(p, NOWHERE, [stack]); problems.push({ ...place, says: `The page for an address that isn’t there could not be drawn: ${message}. Visitors get a plain one instead.`, fix: 'correct this line. No record and no page belongs to that address.' }); }
   return problems;
 }

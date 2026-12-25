@@ -117,7 +117,16 @@ export interface SiteParts {
   menus?: { id: string; label: string; start: MenuItem[] }[];
   details?: { fields: Field[]; start: Body };
   design?: { fields: Field[]; start: Body };
+  /** What the site’s code draws of collections that an owner makes in the admin. A site may lack any of it. */
+  collections?: DrawnCollection[];
 }
+/**
+ * What a site’s code draws of one collection, by the IDs it has in the admin. With a `path` each entry has a page under it, and its
+ * address ends with what is in the field `address`, or with its name. `label` and `plural` are what the code calls it.
+ */
+export interface DrawnCollection { id: string; label: string; plural: string; path?: string; address?: string; fields: DrawnField[] }
+/** `target` is the collection a choice leads to. `sample` is only for trying the pages: for a choice, what the thing chosen is called. */
+export interface DrawnField { id: string; label: string; type: 'text' | 'long-text' | 'date' | 'choice' | 'image'; target?: string; sample?: string }
 
 /**
  * One rendered appearance of one or more fields. Text and position never identify a field.
