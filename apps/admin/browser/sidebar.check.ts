@@ -39,7 +39,7 @@ test('the sidebar becomes icons when someone asks, no icon moves, and the work g
     await turn('Collapse').click(); await page.mouse.move(900, 500); assert.equal(await width(), 52); await shot(page, `sidebar-icons-${colorScheme}`);
     assert.equal(await page.evaluate(SIGNS), before, 'each sign is where it was');
     assert.equal((await page.locator('main').boundingBox()).width, sheet.width + 180);
-    assert.equal(await page.evaluate("document.querySelector('.wb-side').scrollWidth <= 52 || getComputedStyle(document.querySelector('.wb-side')).overflowX === 'hidden'"), true, 'nothing to scroll sideways');
+    await page.evaluate("document.querySelector('.wb-side').scrollLeft = 60"); await page.waitForFunction("document.querySelector('.wb-side').scrollLeft === 0"); // As when someone looks for a word in the page.
     assert.equal(await page.evaluate("document.activeElement.textContent.startsWith('Expand sidebar')"), true, 'the button is still in hand');
     await turn('Expand').click(); assert.equal(await width(), 232); assert.equal(await page.evaluate(SIGNS), before);
     await close();
@@ -49,9 +49,9 @@ test('the sidebar becomes icons when someone asks, no icon moves, and the work g
 test('places with the same icon have letters, and a count stays in sight', async () => {
   const { page, turn, close } = await open(); assert.equal(await page.locator('.wb-letter:visible').count(), 0, 'the wide one has its icons');
   await turn('Collapse').click();
-  assert.deepEqual(await page.locator('.wb-letter').evaluateAll((all: HTMLElement[]) => all.map(e => e.dataset.letter)), ['Ex', 'Ev', 'V', 'F']);
-  assert.deepEqual(await page.locator('.wb-few').evaluateAll((all: HTMLElement[]) => all.map(e => e.dataset.few)), ['12', '99+'], 'none for nothing');
-  const edges = await page.locator('.wb-few').evaluateAll((all: HTMLElement[]) => all.map(e => e.getBoundingClientRect()).map(r => [r.left >= 0, r.right <= 52]).flat()); assert.equal(edges.every(Boolean), true, 'whole');
+  assert.deepEqual(await page.locator('.wb-letter').evaluateAll((all: HTMLElement[]) => all.map(e => e.dataset.letter)), ['Ex', 'Ev', 'V', 'F', 'EE']);
+  assert.deepEqual(await page.locator('.wb-tally').evaluateAll((all: HTMLElement[]) => all.map(e => e.dataset.tally)), ['12', '99+', '12'], 'none for nothing');
+  const edges = await page.locator('.wb-tally').evaluateAll((all: HTMLElement[]) => all.map(e => e.getBoundingClientRect()).map(r => [r.left >= 0, r.right <= 52]).flat()); assert.equal(edges.every(Boolean), true, 'whole');
   await close();
 });
 
@@ -63,7 +63,8 @@ test('each name is in a tip for a pointer and the keyboard, and always there for
   assert.equal(await page.getByRole('heading', { name: 'Content', exact: true }).count(), 1);
   assert.deepEqual(await moved(page, async () => { await place('Events').hover(); await tip.getByText('Events', { exact: true }).waitFor(); }), [], 'a tip lies over the rest'); assert.equal(await width(), 52, 'pointing doesn’t open it'); await shot(page, 'sidebar-tip');
   const [at, of] = [await tip.boundingBox(), await place('Events').boundingBox()]; assert.ok(at.x >= of.x + of.width && Math.abs(at.y + at.height / 2 - of.y - of.height / 2) <= 1, 'beside its icon');
-  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 8 }); assert.equal(await tip.count(), 1, 'it can be pointed at');
+  const long = 'Venues and other places that people go to by bus'; await place(long).hover(); await tip.getByText(long).waitFor(); assert.equal(await tip.evaluate((e: Element) => e.scrollWidth <= e.clientWidth), true, 'a long one has all its words on it');
+  await place('Events').hover(); await tip.getByText('Events', { exact: true }).waitFor(); await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 8 }); assert.equal(await tip.count(), 1, 'it can be pointed at');
   await page.mouse.move(900, 500, { steps: 4 }); await tip.waitFor({ state: 'detached' });
   await page.getByRole('link', { name: 'Skip to the work area' }).focus(); await page.keyboard.press('Tab'); await tip.getByText('Ninefold Yard').waitFor(); assert.equal(await tip.textContent(), 'Ninefold YardOn this computer');
   await page.keyboard.press('Tab'); await tip.getByText('Home', { exact: true }).waitFor(); await page.keyboard.press('Tab'); await tip.getByText('Changes').waitFor(); assert.equal(await tip.textContent(), 'Changes12');
@@ -84,7 +85,9 @@ test('it is as this person left it from the first thing drawn, and nobody else�
   const { page, turn, width, close } = await open(); await turn('Collapse').click();
   await page.addInitScript("window.seen = []; const look = () => { const s = document.querySelector('.wb-side'); if (s) window.seen.push(Math.round(s.getBoundingClientRect().width)); if (window.seen.length < 30) requestAnimationFrame(look); }; look();");
   await page.reload(); await page.waitForFunction('window.seen.length === 30'); assert.deepEqual(await page.evaluate('[...new Set(window.seen)]'), [52]);
-  await page.goto(`${url}?who=kit`); await turn('Collapse').waitFor(); assert.equal(await width(), 232);
+  // A screen that draws all of it anew, after another tab did something else.
+  await page.evaluate("localStorage.removeItem('wiblet:sidebar:jo')"); await page.getByRole('link', { name: 'Changes' }).click(); await page.waitForFunction("location.hash === '#/changes'"); await page.waitForTimeout(100); assert.equal(await width(), 52, 'nothing but this person’s press here changes it');
+  await turn('Expand').click(); await turn('Collapse').click(); await page.goto(`${url}?who=kit`); await turn('Collapse').waitFor(); assert.equal(await width(), 232);
   await page.goto(url); await turn('Expand').waitFor(); await page.setViewportSize({ width: 900, height: 700 }); assert.equal(await width(), 52); await turn('Expand').click(); await page.reload(); await turn('Collapse').waitFor(); assert.equal(await width(), 232, 'and a narrow window doesn’t close it by itself');
   await close();
 });
@@ -92,10 +95,14 @@ test('it is as this person left it from the first thing drawn, and nobody else�
 test('signing out and the source are one press further', async () => {
   const { page, turn, close } = await open(), more = page.getByRole('button', { name: 'Sign out and source code', exact: true }), leave = page.getByRole('button', { name: 'Sign out', exact: true });
   assert.equal(await more.count(), 0); await turn('Collapse').click(); assert.equal(await leave.count(), 0);
-  await more.focus(); await page.keyboard.press('Enter'); await leave.waitFor(); await page.getByText('jo@example.test').last().waitFor(); assert.equal(await page.getByRole('link', { name: 'Source code', exact: true }).count(), 1); await shot(page, 'sidebar-out');
+  await more.focus(); await page.locator('.wb-tip').waitFor(); await page.keyboard.press('Enter'); await leave.waitFor(); assert.equal(await page.locator('.wb-tip').count(), 0, 'its tip makes way');
+  await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0, 'one press closes it'); await page.keyboard.press('Enter'); await leave.waitFor(); await page.getByText('jo@example.test').last().waitFor(); assert.equal(await page.getByRole('link', { name: 'Source code', exact: true }).count(), 1); await shot(page, 'sidebar-out');
   const box = await page.locator('.wb-account').boundingBox(); assert.ok(box.x >= 52 && box.y >= 0 && box.y + box.height <= 800);
   await page.keyboard.press('Tab'); assert.equal(await page.evaluate("document.activeElement.textContent"), 'Sign out', 'next for the keyboard');
   await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0); await page.waitForFunction("document.activeElement.getAttribute('aria-label') === 'Sign out and source code'"); await page.locator('.wb-tip').waitFor();
+  await page.keyboard.press('Enter'); await leave.waitFor(); for (let i = 0; i < 4; i++) await page.keyboard.press('Tab'); assert.equal(await leave.count(), 0, 'going on closes it'); assert.equal(await page.evaluate("document.activeElement.className"), 'wb-fold');
+  await more.click(); await more.hover({ position: { x: 4, y: 4 } }); await page.waitForTimeout(100); assert.equal(await page.locator('.wb-tip').count(), 0, 'nothing lies over it');
+  await leave.focus(); await page.keyboard.press('['); assert.equal(await page.evaluate("document.activeElement.className"), 'wb-fold', 'the key keeps the keyboard’s place'); await page.keyboard.press('[');
   await more.click(); await leave.click(); await page.getByRole('status').getByText('Signed out').waitFor();
   await close();
 });

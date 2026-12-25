@@ -16,7 +16,7 @@ The places you can go are on the left. On a phone they are under **Menu**. You s
 - **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.
 - **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
 
-For more room, choose **Collapse sidebar** at the bottom left. Only the icons stay, each where it was. Point at one, or go to it with Tab, to read its name. A kind of thing you write shows its first letter, or two if several begin alike. **Sign out** is then under the three dots. **Expand sidebar** brings the names back. The key `[` does both, except while you type. It stays as you left it, for you in this browser. A phone doesn’t have this.
+For more room, choose **Collapse sidebar** at the bottom left. Only the icons stay, each where it was. Point at one, or go to it with Tab, to read its name. A kind of thing you write shows its first letter, or two if several begin alike. **Sign out** is then under the three dots. **Expand sidebar** brings the names back. The key `[` does both, except while you type. It stays as you left it, for you in this browser. On a tablet without a mouse or a keyboard, expand it to read the names. A phone doesn’t have this.
 
 A small sign beside a field means that something is missing or wasn’t accepted. Point at it, tap it, or go to it with Tab to read what.
 
