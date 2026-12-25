@@ -13,7 +13,7 @@ import type { Message } from '../room/frame.ts';
 // is lent an agent that signs. It never makes a checkout, so nothing in a repository gets to run or to write. docs/architecture/22a-first-launch.md
 
 export const LIMITS = { seconds: 120, quiet: 20, connect: 15, disk: 256_000_000, memory: 600_000_000, entries: 20_000, files: 2_000, bytes: 40_000_000, each: 5_000_000, branches: 500, answer: 45_000_000 };
-export type Problem = 'address' | 'unreachable' | 'inside' | 'moved' | 'certificate' | 'unknown-server' | 'other-server' | 'locked' | 'refused-key' | 'no-access' | 'no-branch' | 'no-folder' | 'no-site' | 'too-large' | 'too-long' | 'busy' | 'failed';
+export type Problem = 'address' | 'unreachable' | 'inside' | 'moved' | 'certificate' | 'unknown-server' | 'other-server' | 'locked' | 'refused-key' | 'no-access' | 'no-branch' | 'no-folder' | 'no-site' | 'too-large' | 'too-long' | 'busy' | 'old-git' | 'failed';
 export interface Question {
   /** `look` reads which branches there are. `take` brings the files of one of them. */
   what: 'look' | 'take'; at: Address; branch?: string; folder?: string;
@@ -43,14 +43,14 @@ function program(command: string, args: string[], env: NodeJS.ProcessEnv, over: 
 }
 const sizeOf = (folder: string): number => { let sum = 0; try { for (const e of readdirSync(folder, { withFileTypes: true, recursive: true })) if (e.isFile()) try { sum += statSync(join(e.parentPath, e.name)).size; } catch { /* It was there a moment ago. */ } } catch { /* The same. */ } return sum; };
 
-/** With Docker the container has a limit. With Node this looks once a second at what every program that was started here takes, because a server can fill memory with a few kilobytes. */
-function heavier(tell: () => void): () => void {
+/** With Docker the container has a limit. With Node this looks once a second at what every program that was started here takes, because a server can fill memory with a few kilobytes. Where that can’t be seen, nothing is fetched. */
+function heavier(tell: (problem: Problem) => void): () => void {
   if (process.env.WIBLET_PRIVATE) return () => {};
   let busy = false;
   const every = setInterval(() => {
     if (busy || !groups.size) return; busy = true;
     const child = spawn('ps', ['-A', '-o', 'pgid=,rss='], { stdio: ['ignore', 'pipe', 'ignore'] }); let said = '';
-    child.once('error', () => { clearInterval(every); }).once('close', () => { busy = false; let sum = 0; for (const line of said.split('\n')) { const [group, size] = line.trim().split(/\s+/).map(Number); if (groups.has(group!)) sum += size!; } if (sum * 1024 > LIMITS.memory) tell(); }); child.stdout.on('data', d => { said += d; });
+    child.once('error', () => tell('failed')).once('close', code => { busy = false; let sum = 0, all = 0; for (const line of said.split('\n')) { const [group, size] = line.trim().split(/\s+/).map(Number); if (size! > 0) all++; if (groups.has(group!)) sum += size!; } if (code !== 0 || !all) tell('failed'); else if (sum * 1024 > LIMITS.memory) tell('too-large'); }); child.stdout.on('data', d => { said += d; });
   }, 1000); every.unref();
   return () => clearInterval(every);
 }
@@ -68,12 +68,17 @@ export function problemOf(said: string, keyed: boolean): Problem {
                 : has(/Could not resolve|Failed to connect|Couldn't connect|timed out|Connection refused|No route to host|unreachable|Connection (?:closed|reset)|Operation too slow|Empty reply/i) ? 'unreachable' : 'failed';
 }
 
+/** For curl: this name leads to this address and is never looked up again. Git takes a name with a dot after it for the same server, and curl doesn’t, so that one is there too. */
+export const pinned = (host: string, port: number, ip: string): string[] => [host, `${host}.`].map(name => `${name}:${port}:${ip.includes(':') ? `[${ip}]` : ip}`);
+/** Git 2.37 was the first that listens to `http.curloptResolve`. An older one says nothing and looks the name up itself. */
+export const isNewEnough = (said: string): boolean => { const [, major, minor] = /^git version (\d+)\.(\d+)/.exec(said) ?? []; return Number(major) > 2 || Number(major) === 2 && Number(minor) >= 37; };
+
 /** Answers one question. Everything it writes is in a folder of its own, which is gone afterwards. */
 export async function fetched({ said, over }: Pick<Asked, 'said' | 'over'>, { agents = process.env.WIBLET_AGENTS, allowed = nearby(), ca = process.env.WIBLET_GIT_CA } = {}): Promise<Message> {
   const room = mkdtempSync(join(process.env.WIBLET_FETCH_ROOM ?? tmpdir(), 'wiblet-fetch-')), stop = new AbortController(); let why: Problem | undefined;
   const end = (problem?: Problem) => { why ??= problem; stop.abort(); }, gone = () => end();
   over.addEventListener('abort', gone, { once: true }); if (over.aborted) end();
-  const late = setTimeout(() => end('too-long'), LIMITS.seconds * 1000), watch = setInterval(() => { if (sizeOf(room) > LIMITS.disk) end('too-large'); }, 250), heavy = heavier(() => end('too-large'));
+  const late = setTimeout(() => end('too-long'), LIMITS.seconds * 1000), watch = setInterval(() => { if (sizeOf(room) > LIMITS.disk) end('too-large'); }, 250), heavy = heavier(end);
   try { return await answered(said as Question, room, stop.signal, { agents, allowed, ca }); }
   catch (error) { if (why) return { said: { problem: why }, bytes: [] }; if (error instanceof Stop) return { said: error.said, bytes: [] }; return { said: { problem: 'failed' }, bytes: [] }; }
   finally { clearTimeout(late); clearInterval(watch); heavy(); over.removeEventListener('abort', gone); stop.abort(); rmSync(room, { recursive: true, force: true }); }
@@ -107,8 +112,9 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
   const settings: { [name: string]: string } = { 'protocol.version': '2', 'credential.helper': '', 'core.hooksPath': '/dev/null', 'core.fsmonitor': 'false', 'gc.auto': '0', 'maintenance.auto': 'false', 'fetch.recurseSubmodules': 'false', 'submodule.recurse': 'false', 'fetch.uriProtocols': '', 'transfer.bundleURI': 'false', 'fetch.fsckObjects': 'false', 'core.bigFileThreshold': '1m', 'pack.threads': '1', 'index.threads': '1',
     'http.followRedirects': 'false', 
     // A server can tell Git to get a part from another address, and no setting turns that off. So everything goes by way of nowhere, but for the one server that was looked at.
-    'http.proxy': 'http://255.255.255.255:1', [`http.https://${host}:${port}/.proxy`]: '', 'http.curloptResolve': `${host}:${port}:${ip.includes(':') ? `[${ip}]` : ip}`, 'http.lowSpeedLimit': '100', 'http.lowSpeedTime': String(LIMITS.quiet), 'http.sslVerify': 'true', ...(ca ? { 'http.sslCAInfo': ca } : {}) };
-  const git = (args: string[], most = 1_000_000) => program('git', [...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`]), ...args], env, over, most);
+    'http.proxy': 'http://255.255.255.255:1', [`http.https://${host}:${port}/.proxy`]: '', 'http.lowSpeedLimit': '100', 'http.lowSpeedTime': String(LIMITS.quiet), 'http.sslVerify': 'true', ...(ca ? { 'http.sslCAInfo': ca } : {}) };
+  const git = (args: string[], most = 1_000_000) => program('git', [...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`]), ...pinned(host, port, ip).flatMap(pin => ['-c', `http.curloptResolve=${pin}`]), ...args], env, over, most);
+  if (!ssh && !isNewEnough((await program('git', ['--version'], env, over, 1000)).out.toString('latin1'))) { over.throwIfAborted(); throw new Stop('old-git'); }
   /** An address without `.git` is sent on by some hosts. That one step is tried by ourselves. */
   const asked = async (args: (url: string) => string[], most?: number): Promise<{ out: Buffer; url: string }> => {
     for (const path of ssh || at.path.endsWith('.git') ? [at.path] : [at.path, `${at.path}.git`]) {

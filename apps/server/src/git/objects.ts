@@ -9,9 +9,9 @@ export interface Left { name: string; why: Why }
 export interface Listed { name: string; id: string; size: number; file: boolean; why?: Why }
 
 /** The name of a file that can be written anywhere: no way up, nothing of Git’s, nothing that a disk or a person reads as something else. */
-export const isName = (name: string): boolean => name.length <= 500 && !/[\p{C}\\:*?"<>|\ufffd]/u.test(name) && name.split('/').every(p => p !== '' && p !== '.' && p !== '..' && Buffer.byteLength(p) <= 250 && !/[ .]$/.test(p) && !/^\.git/i.test(p) && !/^git~\d/i.test(p) && !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(p));
+export const isName = (name: string): boolean => name.length <= 500 && !/[\p{C}\\:*?"<>|\ufffd]/u.test(name) && name.split('/').every(p => p !== '' && p !== '.' && p !== '..' && Buffer.byteLength(p) <= 250 && !/[ .]$/.test(p) && !/^\.git/i.test(p) && !/^git~\d/i.test(p) && !/^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[\d¹²³]) *(?:\.|$)/i.test(p));
 /** What a Mac or Windows takes a name for. */
-const alike = (name: string) => name.normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
+const alike = (name: string) => name.normalize('NFC').replaceAll('ẞ', 'ß').toUpperCase().toLowerCase().normalize('NFC');
 /** Not a part of a site, and not worth a word: what begins with a dot, and packages, which a site can’t use. */
 const quiet = (name: string) => /(?:^|\/)(?:\.(?!\.)|node_modules(?:\/|$))/.test(name);
 /** How a name is said to people when it can’t be used. */

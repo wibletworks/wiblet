@@ -51,25 +51,26 @@ const about = (id: string, { installation, server }: For, fingerprint: string) =
 const isFor = (f: unknown): f is For => { const { installation, server } = Object(f) as Partial<For>; return typeof installation === 'string' && installation.length < 100 && typeof server === 'string' && !!server && server.length < 300; };
 
 const env = (more: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({ PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: '/nonexistent', LC_ALL: 'C', ...more });
-const printed = (command: string, args: string[], input: string, more: NodeJS.ProcessEnv, seconds = 20) => new Promise<{ code: number | null; out: string; said: string }>(done => {
+const printed = (command: string, args: string[], input: string, more: NodeJS.ProcessEnv, over: AbortSignal, seconds = 20) => new Promise<{ code: number | null; out: string; said: string }>(done => {
   const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env: env(more), cwd: '/', detached: true }); let out = '', said = '';
-  const timer = setTimeout(() => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* It has ended. */ } }, seconds * 1000);
+  const end = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* It has ended. */ } }, timer = setTimeout(end, seconds * 1000), ended = () => { clearTimeout(timer); over.removeEventListener('abort', end); };
+  if (over.aborted) end(); over.addEventListener('abort', end, { once: true });
   child.stdout.on('data', d => { if (out.length < 100_000) out += d; }); child.stderr.on('data', d => { if (said.length < 100_000) said += d; }); child.stdin.on('error', () => {}); child.stdin.end(input);
-  child.once('error', () => { clearTimeout(timer); done({ code: null, out, said }); }).once('close', code => { clearTimeout(timer); done({ code, out, said }); });
+  child.once('error', () => { ended(); done({ code: null, out, said }); }).once('close', code => { ended(); done({ code, out, said }); });
 });
-/** An agent with this one key in it. It signs, and never gives the key out. */
-async function agent(at: string, key: string, passphrase: string): Promise<{ child: ChildProcess; public: string }> {
+/** An agent with this one key in it. It signs, and never gives the key out. A key can be slow to open, so this ends at once when nobody waits for it any more. */
+async function agent(at: string, key: string, passphrase: string, over: AbortSignal): Promise<{ child: ChildProcess; public: string }> {
   const child = spawn('ssh-agent', ['-D', '-P', 'none', '-a', at], { stdio: 'ignore', env: env(), cwd: '/' }); let gone = false; child.once('error', () => { gone = true; }).once('exit', () => { gone = true; });
   try {
-    for (let n = 0; !existsSync(at); n++) { if (gone || n > 200) no('failed'); await new Promise(ok => setTimeout(ok, 10)); }
-    const has = { SSH_AUTH_SOCK: at }, added = await printed('ssh-add', ['-q', '-t', String(LENT), '-'], key, { ...has, SSH_ASKPASS: fileURLToPath(new URL('./askpass.sh', import.meta.url)), SSH_ASKPASS_REQUIRE: 'force', DISPLAY: ':0', WIBLET_PASSPHRASE: passphrase });
+    for (let n = 0; !existsSync(at); n++) { if (gone || over.aborted || n > 200) no('failed'); await new Promise(ok => setTimeout(ok, 10)); }
+    const has = { SSH_AUTH_SOCK: at }, added = await printed('ssh-add', ['-q', '-t', String(LENT), '-'], key, { ...has, SSH_ASKPASS: fileURLToPath(new URL('./askpass.sh', import.meta.url)), SSH_ASKPASS_REQUIRE: 'force', DISPLAY: ':0', WIBLET_PASSPHRASE: passphrase }, over); if (over.aborted) no('failed');
     // It says nothing about a passphrase that it stopped asking for.
     if (added.code !== 0) no(isLocked(key) && !/invalid format/i.test(added.said) ? 'bad-passphrase' : 'bad-key');
-    const [kind = '', blob = ''] = (await printed('ssh-add', ['-L'], '', has)).out.split('\n')[0]!.split(' ');
+    const [kind = '', blob = ''] = (await printed('ssh-add', ['-L'], '', has, over)).out.split('\n')[0]!.split(' ');
     // One that needs a device to be touched, or a certificate, can’t be used from here.
     if (!/^(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521))$/.test(kind)) no('key-kind');
     return { child, public: `${kind} ${blob}` };
-  } catch (error) { child.kill('SIGKILL'); throw error; }
+  } catch (error) { child.kill('SIGKILL'); rmSync(at, { force: true }); throw error; }
 }
 
 export interface Places { /** The secrets, one for each key. */ secrets: string; /** Where an agent is lent. `fetch` reaches this one too. */ agents: string }
@@ -89,14 +90,14 @@ export async function answerKeys({ said, bytes, over }: Asked, { secrets, agents
     if (asked.what === 'add') {
       const [given = Buffer.alloc(0), pass = Buffer.alloc(0)] = bytes; if (given.length > LONGEST || pass.length > 1024 || pass.includes(0) || pass.includes(10)) no(given.length > LONGEST ? 'bad-key' : 'bad-passphrase');
       const key = readKey(given.toString('utf8')), room = mkdtempSync(join(tmpdir(), 'wiblet-key-'));
-      try { const { child, public: half } = await agent(join(room, 'agent'), key, pass.toString('utf8')); child.kill('SIGKILL'); return answer(keep(asked.for, key, pass.toString('utf8'), half)); } finally { rmSync(room, { recursive: true, force: true }); }
+      try { const { child, public: half } = await agent(join(room, 'agent'), key, pass.toString('utf8'), over); child.kill('SIGKILL'); return answer(keep(asked.for, key, pass.toString('utf8'), half)); } finally { rmSync(room, { recursive: true, force: true }); }
     }
     if (asked.what !== 'lend' || !ID.test(asked.id) || typeof asked.sealed !== 'string' || typeof asked.fingerprint !== 'string') no('failed');
     const { id, fingerprint, sealed } = asked as Extract<Asking, { what: 'lend' }>, file = join(secrets, id);
     if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) no('lost-key');
     let opened: [string, string]; try { opened = JSON.parse(unseal(Buffer.from(readFileSync(file, 'utf8'), 'base64url'), about(id, asked.for, fingerprint), sealed)) as [string, string]; } catch { return answer({ problem: 'lost-key' }); }
     const name = randomBytes(16).toString('hex'), at = join(agents, name); mkdirSync(agents, { recursive: true, mode: 0o700 });
-    const { child, public: half } = await agent(at, ...opened), end = () => { clearTimeout(timer); child.kill('SIGKILL'); rmSync(at, { force: true }); }, timer = setTimeout(end, LENT * 1000);
+    const { child, public: half } = await agent(at, ...opened, over), end = () => { clearTimeout(timer); child.kill('SIGKILL'); rmSync(at, { force: true }); }, timer = setTimeout(end, LENT * 1000);
     if (over.aborted || fingerprintOf(half) !== fingerprint) { end(); return answer({ problem: 'failed' }); }
     over.addEventListener('abort', end, { once: true });
     return answer({ agent: name });
