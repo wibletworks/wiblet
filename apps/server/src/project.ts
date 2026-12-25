@@ -23,7 +23,9 @@ export class Broken extends Stop {
   /** `also` is one more thing to know, after them. */
   constructor(problems: Problem[], also?: string) { super([...problems.map(told), ...(also ? [also] : [])].join('\n\n')); this.problems = problems; }
 }
-export const told = (p: Problem) => `${p.file}${p.line ? `:${p.line}${p.column ? `:${p.column}` : ''}` : ''}: ${p.says}${p.source ? `\n    ${p.source.replace(/\p{C}+/gu, ' ').trim().slice(0, 300)}` : ''}\n  To fix it: ${p.fix}`;
+/** A project’s own words can have characters in them that a terminal obeys. */
+export const tidy = (words: string) => words.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ');
+export const told = (p: Problem) => `${tidy(p.file)}${p.line ? `:${p.line}${p.column ? `:${p.column}` : ''}` : ''}: ${tidy(p.says)}${p.source ? `\n    ${tidy(p.source).trim().slice(0, 300)}` : ''}\n  To fix it: ${tidy(p.fix)}`;
 
 export interface Project extends Drawable {
   id: string;
@@ -40,6 +42,10 @@ export interface Project extends Drawable {
 
 export const PICTURES: { [end: string]: string } = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 export const LARGEST = 1_000_000;
+/** Of all pictures that wiblet.json names, together. One that is named several times counts each time, because each has its own copy. */
+export const PICTURED = 40_000_000;
+/** Nobody reads more than this at once, and finding the line of each takes a while. */
+const MOST = 100;
 /** A project can leave out "schema" and "fixtures", and then it has no entries. A site always has a collection of its own, so this stands there, with one entry to try it with. Its IDs are none that anyone would choose for something else. */
 const NONE = { schema: { label: 'Site entry', plural: 'Site entries', titleField: 'entry_title', fields: [{ id: 'entry_title', label: 'Title', type: 'text', display: 'title' }] }, fixtures: { 'an-entry-of-none': { entry_title: 'An entry' } } };
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
@@ -60,6 +66,7 @@ export function readJson(dir: string, at: string, name: string, missing?: string
   const path = join(dir, name), entry = placed(dir, path);
   if (entry === 'outside' || entry?.isSymbolicLink()) throw new Broken([{ file, says: 'This is a link or an outside path.', fix: NOT_LINKED }]);
   if (entry && !entry.isFile()) throw new Broken([{ file, says: 'The manifest isn’t a regular file.', fix: 'put the JSON file itself here.' }]);
+  if (name === 'wiblet.json' && entry && entry.size > LARGEST) throw new Broken([{ file, says: 'The manifest is larger than 1 MB.', fix: 'keep pictures in files of their own, and name them here.' }]);
   try { text = readOwn(dir, path).toString('utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
   catch { throw new Broken([{ file, says: 'There is no such file.', fix: missing ?? (name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.`) }]); }
   const problems: Problem[] = [];
@@ -70,7 +77,7 @@ export function readJson(dir: string, at: string, name: string, missing?: string
     const from = about === undefined || named >= 0 ? named : text.indexOf(quoted);
     tell(from, says, fix);
   };
-  const tell = (from: number, says: string, fix: string) => { const line = from < 0 ? undefined : text.slice(0, from).split('\n').length; problems.push({ file, line, source: line === undefined ? undefined : text.split('\n')[line - 1], says, fix }); };
+  const tell = (from: number, says: string, fix: string) => { const line = from < 0 ? undefined : text.slice(0, from).split('\n').length; problems.push({ file, line, source: line === undefined ? undefined : text.split('\n')[line - 1], says, fix }); if (problems.length >= MOST) throw new Broken(problems); };
   try { return { value: JSON.parse(text) as unknown, text, wrong, problems }; }
   catch (error) {
     const [, line, column] = /line (\d+) column (\d+)/.exec((error as Error).message) ?? [];
@@ -86,6 +93,7 @@ export async function load(at: string): Promise<Project> {
   let code: InCode | undefined;
   const wrong: Reader['wrong'] = (says, fix, about, near = []) => {
     const found = code && [...near, ...(about === undefined ? [] : [about])].flatMap(id => code!.places[id] ?? [])[0];
+    if (problems.length >= MOST) throw new Broken(problems);
     if (found) problems.push({ ...found, says, fix });
     else if (code && !(about !== undefined && json.includes(JSON.stringify(about)))) problems.push({ file: join(at, entry!), says, fix });
     else inManifest(says, fix, about);
@@ -95,7 +103,7 @@ export async function load(at: string): Promise<Project> {
     for (const k of Object.keys(value)) if (!keys.includes(k)) wrong(`${about} can’t have “${k}”.`, `remove it. ${about} takes ${keys.join(', ')}.`, k);
   };
   if (!plain(m)) { wrong('The manifest isn’t an object.', 'start from projects/gallery/wiblet.json.'); throw new Broken(problems); }
-  if (m.format !== 1) { wrong(`This Wiblet reads format 1, not ${JSON.stringify(m.format)}.`, 'set "format": 1, or use a Wiblet made for this project.', 'format'); stop(); }
+  if (m.format !== 1) { wrong(`This Wiblet reads format 1, not ${JSON.stringify(m.format)}.`, typeof m.format === 'number' && m.format > 1 ? 'the project is for a newer Wiblet. Bring Wiblet up to date, then check it again.' : 'set "format": 1.', 'format'); stop(); }
   only(m, ['format', 'id', 'name', 'template', 'fixtures', 'schema', 'parts', 'records', 'pictures'], 'The manifest');
   if (m.id === undefined || m.id === '') wrong('The project has no ID yet.', `write one in wiblet.json, such as "id": ${JSON.stringify(idFor(dir, m.name))}. It is for good once the site is imported.`, 'id');
   else if (typeof m.id !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(m.id)) wrong('The project needs an ID.', 'set "id" to lower-case letters, digits and dashes, starting with a letter. It can’t change after an import.', 'id');
@@ -114,7 +122,7 @@ export async function load(at: string): Promise<Project> {
   };
   const entry = own(m.template, 'The template'), bare = m.schema === undefined && m.fixtures === undefined, fixtureFile = bare ? null : own(m.fixtures, 'The fixtures');
 
-  const links: Project['links'] = [], targets: Project['targets'] = [], seen = new Set<string>();
+  const links: Project['links'] = [], targets: Project['targets'] = [], seen = new Set<string>(); let pictured = 0;
   const known = (kind: string, given: unknown, what: string, more: string[]) => {
     if (!Array.isArray(given)) return wrong(`${what} must be a list.`, 'write it in square brackets.', kind);
     for (const t of given) {
@@ -127,6 +135,7 @@ export async function load(at: string): Promise<Project> {
       if (!file) continue;
       const path = join(dir, file), picture = placed(dir, path);
       const fits = picture !== 'outside' && picture?.isFile() && picture.size <= LARGEST;
+      if (fits && (pictured += picture!.size) > PICTURED) { wrong('The pictures are larger than 40 MB together.', 'make them smaller, or leave some out. One that is named several times counts each time.', 'pictures'); throw new Broken(problems); }
       const bytes = fits ? readOwn(dir, path) : Buffer.alloc(0);
       if (!type || !fits) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
       else if (!matchesPicture(type, bytes)) wrong(`The picture ${t.id} isn’t a picture, or it is damaged or cut off.`, 'check the file ending, then open it and save it again.', file);
