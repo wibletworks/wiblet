@@ -2,7 +2,7 @@
 
 G0 proposal · [Core](01-core.md) · [Components](05-components.md) · [Publishing](08-publishing.md) · [Collaboration](10-collaboration.md)
 
-**Built so far:** [adding pictures, their words, and replacing one](../user-guide.md#media). It is smaller than this page in three ways. The browser makes a copy of at most 1 MB and **nothing keeps the original**. There are no revisions: a better version is another picture. Pictures are kept in PostgreSQL, not in files.
+**Built so far:** [adding pictures, their words, and replacing one](../user-guide.md#media). It is smaller than this page in three ways. The browser makes a copy of at most 1 MB and **nothing keeps the original**. There are no revisions: a better version is another picture. Pictures are kept in PostgreSQL, not in files. [What video, sound and documents would take](#other-kinds-of-files) is a proposal below.
 
 **One original, independent uses.** Upload an exhibition photograph once. A designer frames the room for Home, an editor crops a portrait card around the artist, and a social preview keeps the sign visible. Changing the card must not change the banner, social image or a release already in review.
 
@@ -59,6 +59,32 @@ Quarantine uploads before processing. Verify actual file type and bound file siz
 Archiving is not erasure. Block routine purge while references, pending jobs, reviews, retained releases or unresolved uses exist. Require a separate authorised action with impact review. Emergency withdrawal blocks new publication and rollback to the affected revision, identifies live URLs, replaces or removes them and requests cache invalidation where supported. Report outstanding external copies. An exported ZIP or a previously downloaded image cannot be recalled by Wiblet.
 
 **Claude review:** adopted permanent placement identity and destination-specific social URLs. Verify reorder preserves comment anchors and production HTML never references a staging hostname.
+
+## Other kinds of files
+
+**A proposal, 25/12/2026. None of this is built.** Media keeps pictures only. This is what each other kind would take, starting from the code as it is, for the owner to choose from.
+
+**What stands in the way today**
+
+- **Everything goes through memory whole.** A draft’s picture is text in PostgreSQL, of a file of at most 1 MB, and its published copy is in the database once more and then a file. The database has 256 MB in the container and the server 512 MB. That suits pictures, not a 200 MB video.
+- **A visitor’s browser can’t ask for part of a file.** The public site always sends all of it. Safari doesn’t play video or sound without that, and nobody could skip ahead.
+- **The page’s own rules forbid it.** The public site’s content policy lets a page load pictures, fonts and styles, and nothing else.
+- **Nothing can be taken out.** Pictures only add up. With large files the disk would fill, so removing what is no longer needed has to come first, by [the rules above](#replacement-and-recovery). Releases aren’t removed today either, and each keeps its files.
+
+**The groundwork, once for documents, sound and video:** private files on disk in place of the database, as [Model and delivery](#model-and-delivery) has it, uploads in parts that can go on after a lost connection, a limit for each file and for the site, part of a file on request, and removal. Backup, restore and updates have to cover the new folder. It would also let a photograph’s original be kept.
+
+| Kind | Fields and templates | What is checked | Releases and visitors | Size of the work |
+| --- | --- | --- | --- | --- |
+| **SVG** | The picture field as it is. A logo stays sharp at any size | An SVG can hold a program. Accept only a short list of drawing parts and refuse the rest by name, or clean it with a maintained library, which is a new package to approve | As now. A page shows it as a picture, where a browser runs nothing in it | Small. Needs no groundwork while it stays under 1 MB |
+| **Documents**, PDF first | A new field: the file, and the words of its link. The template prints the link, with its kind and size | The file is what it says it is. Wiblet can’t tell whether a PDF is harmful or readable for everyone, and has to say so | Downloaded, never opened as a page of the site. Frozen in the release like a picture. To begin with 20 MB each | Medium, after the groundwork |
+| **Sound** | A new field: the file, a title and a transcript. The template gets a player that is the browser’s own | MP3 or M4A, and its length | Parts on request. A release can’t go out without a transcript or a clear “there are no words in it”. To begin with 50 MB each | Medium. Little more than documents once those are there |
+| **Video** | A new field: the file, a still picture, captions and whether it plays by itself | MP4 with H.264, which nearly every browser plays. Others are refused, because converting needs a program such as FFmpeg, which is large, has to open files that strangers may have made, and may need more memory than the container has | Parts on request. One film can take more room than the rest of the site, for as long as any kept release has it, and hosts often charge for the traffic | Large |
+
+**The order proposed:** SVG, then the groundwork with documents, then sound, then video. Each step is of use by itself, and sound and video build on what documents need first.
+
+**A film on YouTube or Vimeo** would be small in place of large: a field with its address, a still picture, and the player only once a visitor asks for it. The visitor’s browser then talks to that company, which the site has to say, and the film isn’t in the release. The public site’s content policy blocks every outside frame today, so it would have to allow those two, and only on pages that have one. Many sites want just this.
+
+**To decide first:** which kinds, whether video is kept here or elsewhere, and the limits.
 
 ## Proof and scope
 
