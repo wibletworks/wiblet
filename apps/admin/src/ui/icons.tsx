@@ -9,6 +9,7 @@ export const ICONS = {
   ...brand,
   home: ['M4 11l8-7 8 7v9H4z', 'M10 14h4v6h-4z'],
   entries: ['M11 7h9M11 17h9', 'M4 4.5h5v5H4zM4 14.5h5v5H4z'],
+  form: ['M4 4h16v16H4zM8 8.5h8', 'M12 12.500h5v4h-5z'],
   structure: ['M4 4h16v16H4zM12 4v16M4 12h16', 'M4 4h8v8H4z'],
   person: ['M5 20.5c.5-4.5 3-6.5 7-6.5s6.5 2 7 6.5', 'M12 3a4 4 0 1 0 .01 0z'],
   agent: ['M3 5h18v14H3zM7 9.5l2.5 2.5L7 14.5', 'M12 13h5v2.5h-5z'],
