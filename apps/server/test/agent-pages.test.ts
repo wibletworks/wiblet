@@ -40,7 +40,7 @@ export const pages = (records: Records, site: Site): Page[] => {
   const odd = titles.find(t => t.startsWith('Odd '))?.slice(4);
   if (odd === 'none') return null as never;
   if (odd === 'flood') return Array.from({ length: 1_500_000 }, (_, i) => ({ path: '/f/' + i, label: '' }));
-  return [...own(records, site), { path: '/archive', label: 'Archive' },
+  return [...own(records, site), { path: '/archive', label: 'Archive', entry: 'made up' } as Page,
     ...[...new Set(values(records).flatMap(r => r.opens ? [String(r.opens).slice(0, 4)] : []))].map(year => ({ path: '/years/' + year, label: 'Shown in ' + year })),
     ...values(records).flatMap(r => r.fee ? [{ path: '/fees/' + String(r.fee), label: 'Private fee' }] : []),
     ...(titles.includes('Many') ? Array.from({ length: 150 }, (_, i) => ({ path: '/many/' + String(i).padStart(3, '0'), label: 'One of many' })) : []),
@@ -97,7 +97,9 @@ test('a long list comes in parts, with a page that the code makes beside an entr
 test('code that stops, or gives what is no list of pages, says so without its words, and never passes for an empty list', { timeout: 60_000 }, async () => {
   const bad = await make('exhibition', 'Stop here'), bot = await agent({ whole: true });
   const stopped = await bot.pages(); assert.equal(stopped.json.status, 'stopped'); assert.match(stopped.json.next, /tell the person/); assert.doesNotMatch(stopped.text, /Private|secret|site\.ts|Error/);
-  for (const odd of ['none', 'flood', '7', 'null', '"nowhere"', '"/a b"', '"//example.test/x"', '"/../x"', '"/a?b=c"', '""']) { await edit(bad, { title: `Odd ${odd}` }); assert.equal((await bot.pages()).text, stopped.text, odd); }
+  for (const odd of ['none', 'flood', '7', 'null', '"nowhere"', '"/a b"', '"//example.test/x"', '"/../x"', '"/a?b=c"', '"/-/x"', '""', JSON.stringify('/' + 'x'.repeat(1000))]) { await edit(bad, { title: `Odd ${odd}` }); assert.equal((await bot.pages()).text, stopped.text, odd); }
+  // One that publishing takes is one here too, whatever `check` says of the examples.
+  await edit(bad, { title: 'Odd "/by/a.b"' }); assert.ok(paths(await bot.pages()).includes('/by/a.b'));
   await edit(bad, { title: 'Fine again' }); assert.ok(paths(await bot.pages()).includes('/archive')); await bot.end();
 });
 

@@ -22,11 +22,13 @@ export const works: { [work: string]: Work } = {
   view: ([site], { p, as }: { p: Drawable; as: View }) => ({ value: pagesAs({ ...p, template: site as unknown as Template }, as) }),
   worth: ([site], { p, manifest }: { p: Drawable; manifest: string }) => ({ value: worthALook({ ...p, template: site as unknown as Template }, { manifest }) }),
   seen: ([site], given: Parameters<typeof seen>[1]) => ({ value: seen(site as unknown as Template, given) }),
-  /** Its pages, without drawing one. `entry` is whose it is, for a page that people edit and for one of an entry. Too many to be a site’s would hold up the program that asks. */
+  /** Its pages, without drawing one. Too many or too long to be a site’s would hold up the program that asks. */
   listed: ([site], { parts, records, kept, held }: Pick<Parameters<typeof seen>[1], 'parts' | 'records' | 'kept' | 'held'>) => {
     const { pages } = wholeOf(site as unknown as Template, parts, records, kept, held);
-    if (!Array.isArray(pages) || pages.length > 20_000) throw new Error('This is no list of pages.');
-    return { value: pages.map(({ path, label, entry }) => ({ path: String(path).slice(0, 1000), label: typeof label === 'string' ? label.slice(0, 200) : '', entry })) };
+    if (!Array.isArray(pages) || pages.length > 20_000 || !pages.every(p => typeof p?.path === 'string' && p.path.length <= 1000)) throw new Error('This is no list of pages.');
+    // The code’s own pages have no `entry` that means anything: only one that is somebody’s draft counts.
+    const drafts = new Set([...Object.keys(kept), ...Object.values(held ?? {}).flatMap(c => Object.keys(c.entries))]);
+    return { value: pages.map(({ path, label, entry }) => ({ path, label: typeof label === 'string' ? label.slice(0, 200) : '', theirs: typeof entry === 'string' && drafts.has(entry) })) };
   },
 
   // ---- Of a page design, which is a template built for publishing ----

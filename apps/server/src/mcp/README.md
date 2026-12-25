@@ -98,7 +98,7 @@ Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-fo
 | --- | --- | --- | --- |
 | `core_site_read_v1` | Says what this agent may reach and do, with every collection's fields | Nothing | `site` |
 | `core_entries_find_v1` | Lists entries and pages, 50 at a time, or finds those with some words | Optional: `collection`, `words`, `after` | `entries` |
-| `core_pages_list_v1` | Lists [the pages that the site's own code makes](../../README.md#pages-that-the-sites-code-makes), such as a front page, 100 at a time | Optional: `after` | `pages` |
+| `core_pages_list_v1` | Lists [the pages that the site's own code makes](../../README.md#pages-that-the-sites-code-makes), such as a front page, 100 at a time, to an agent let in to the whole site | Optional: `after` | `pages` |
 | `core_entry_read_v1` | Reads one draft as it is now, with its revision | `draftId` | `entry` |
 | `core_entry_save_v1` | Changes some fields of one draft | `draftId`, `operationId`, `baseRevision`, `fields` | `draft/save` |
 | `core_entry_create_v1` | Makes a new entry or page as a draft | `collection`, `operationId`, `title`. Optional: `fields` | `entries/create` |
