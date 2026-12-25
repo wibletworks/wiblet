@@ -15,19 +15,15 @@ Written 25 December 2026. **Tested** means that a check ran. **Believed** means 
 | --- | --- | --- |
 | Collections and fields page | 75 | Merged |
 | Put away | 85, main at `37134090` | Merged. All 8 checks passed on `abe552a9`, joined with 84 |
-| Big releases | 96, `build/big-releases`, head `ffa992a4`, on 88's branch `build/pages-for-any-collection` at `096d4ea4` | Draft. One review, six points mended, not looked at again |
+| Big releases | 96 | Merged with this note. Reviewed twice, everything found is mended |
 
-**Tested for 96:** `release-site`, `release-http` and `room` tests, 528 unit tests of the admin, types, documentation check. The browser checks `pages`, `release`, `releases` and `stages` pass on the mended version too (tested on a trial branch, before it was moved onto 88's newest head).
+**Tested for 96:** `release-site`, `release-http`, `release-many`, `activity`, `guides` and `room` tests, the admin’s unit tests, and the browser checks. The full run on GitHub has the rest.
 
-Old branches that can go once somebody has looked: `build/put-away`, `build/put-away-with-wall`, `build/structure-screens`. `walk/structure-screens` is for trials only and must never be merged.
+Old branches that can go once somebody has looked: `build/put-away`, `build/put-away-with-wall`, `build/structure-screens`, `build/big-releases`. `walk/structure-screens` is for trials only and must never be merged.
 
-## Next steps for 96
+## Next steps
 
-1. Look at its checks on GitHub.
-2. Have somebody who didn't write it look at what was mended after the review: `mayBeLarge` and `parts` in `releases/http.ts`, `SLOW` in `serve.ts`, `notMade` in `release-status.ts`, and `unmade` in the three screens.
-3. When 88 is in, move the branch: `git rebase --onto origin/main <88's old head> build/big-releases`, set the pull request's base to `main`, run everything, merge with a merge commit.
-
-It waits for 88 and nothing waits for it. It touches `gateway.ts`, `serve.ts` and `connection.ts`, which others change as well.
+Nothing here is half done. What could come next is under [Open](#open).
 
 ## Put away, in short
 
@@ -50,6 +46,8 @@ It waits for 88 and nothing waits for it. It touches `gateway.ts`, `serve.ts` an
 - Server tests need Docker. Two set-ups at the same moment can clash ("tuple concurrently updated"). Run the file again by itself. `authority`, `intake`, `release-late`, `bridge` and `server` stop the database, so nothing else may use it meanwhile.
 - The page and the fields of an entry are read in two answers, in any order. A browser check has to wait for the one that it uses next. One such check failed 1 time in 11 until 85.
 - A random ID can hold any short word. Look for an ID in its quotes.
+- On GitHub, `docker compose stop db` followed by `up` once said that the database was running while it had just ended (“exited (0)”). `agent-access` and `authority` then fail together. It was seen in one run, and both pass by themselves.
+- `docs/reference/limits.md` is held to the code by `guides.test.ts`. Whoever changes a limit changes both.
 - Each commit needs a `Docs:` line that names a guide it changes. Check with `python3 tools/check_docs.py origin/main`.
 - Chromium was not available where this was written, so all browser checks ran on GitHub.
 
