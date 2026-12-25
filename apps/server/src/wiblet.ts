@@ -271,9 +271,12 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     console.log(`\nSave a file to see it. Stop with Ctrl+C.`);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => { void shown.stop().then(() => process.exit(0)); });
   } },
-  check: { needs: [1, 1], how: 'check <project folder>', async run(at) {
+  check: { needs: [1, 2], how: 'check <project folder> [--trusted-local-types]', async run(at, option) {
+    if (option !== undefined && option !== '--trusted-local-types') throw new Stop('Use one of:\n  wiblet check <project folder>\n  wiblet check <trusted local project folder> --trusted-local-types');
+    if (option && CONTAINED) throw new Stop('Full TypeScript checking is only for a trusted local project, not an installation or a container.');
     const p = await sound(at!), odd = await worthALook(p); keepTypes(p);
-    const types = wrongTypes(p);
+    if (option) console.error('Trusted local TypeScript check: TypeScript may read files outside this project and quote them in messages.');
+    const types = option ? wrongTypes(p, 'trusted-local') : undefined;
     console.log(`${p.name} is sound. ${p.pages.length} pages drawn for an editor and for visitors:\n${p.pages.map(g => `  ${g}`).join('\n')}\n${p.schema.ready ? `Drawn again on a site with ${p.schema.ready.map(r => r.label).join(' and ')}, which the design is ready for.\n` : ''}${editable(p)}${odd.length ? `Worth a look. ${odd.length === 1 ? 'This stops' : 'These stop'} no import or update, and ${odd.length === 1 ? 'is probably a mistake' : 'are probably mistakes'}:\n${odd.map(told).join('\n')}\n` : ''}${types?.length ? `TypeScript finds this. It stops no import or update either:\n${types.join('\n')}\n` : ''}Not checked: ${types ? '' : 'types, '}how it looks, accessibility.`);
   } },
   build: { needs: [1, 2], how: 'build <project folder> [new folder]', async run(at, to = join(at!, 'dist')) {

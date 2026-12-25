@@ -210,7 +210,15 @@ pnpm wiblet preview <your project>
 
 `check` names the file, the line and what to write instead. Under **Worth a look** it lists what stops nothing and is probably a mistake, such as words that people can’t press because they are printed with `` `…` `` or `String(…)`. It tells you of things that React says nothing about, such as an `onClick`: **pages can’t have scripts for visitors yet,** so there is no `useState`, no `'use client'` and no package from npm. [All of them, and why](architecture/01e-pages-in-react.md#what-someone-who-knows-react-would-trip-over).
 
-**It checks your types too,** when the project has a `tsconfig.json`. What TypeScript finds stops no import or update. In Docker there is no TypeScript, and `check` says so. How a page looks and whether it is accessible is for you to see.
+**Ordinary `check` does not run TypeScript.** It still draws and checks the pages and writes `wiblet-env.d.ts` for a project with a regular `tsconfig.json`. The last line says `Not checked: types` when no compiler ran or it gave no usable answer.
+
+If you are the developer, working locally with a project and its configuration that you trust, you can choose to run the full compiler:
+
+```sh
+pnpm wiblet check <your project> --trusted-local-types
+```
+
+This is deliberately outside the project file guard. TypeScript can follow settings, module paths, references, declaration files and links outside the project, quote what it finds and write build metadata. **Never choose it for an unfamiliar project or as an automatic check for an agent, import, update or server.** It is not available in Docker. What TypeScript finds stops no import or update. How the page looks and whether it is accessible is for you to see.
 
 ## 6. Bring it in, and change it later
 

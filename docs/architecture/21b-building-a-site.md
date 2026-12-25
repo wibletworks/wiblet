@@ -20,7 +20,7 @@ On Linux with Node 24, without a Mac or a browser. Both sites and everyone in th
 | 5 | Some mistakes have no line. “Leads to no field” doesn’t say which word | Its own words and line for each |
 | 6 | **A private site’s folder could be committed by accident** | **Built.** [Git leaves it alone](../setup.md#import-a-site) |
 | 7 | You can’t see a page as an editor does without an installation, nor your own “Page not found” | **Built.** The preview’s bar has both, and an address that isn’t there shows the site’s own page |
-| 8 | An editor completes no field and marks no misspelt one | **Built.** `check` and `preview` write the types of an entry’s fields from `wiblet.json`, and `check` runs TypeScript. Fields of a page are written where they are used, so there is no name to get wrong |
+| 8 | An editor completes no field and marks no misspelt one | **Built.** `check` and `preview` write the types of an entry’s fields from `wiblet.json`, and a developer may explicitly run full TypeScript on a trusted local project only. Ordinary checks do not run it, as it can follow files outside the project. Fields of a page are written where they are used, so there is no name to get wrong |
 
 **What worked and stays:** messages about `wiblet.json` and the fixtures, a broken import, a syntax error, and the preview a quarter of a second after a save.
 
