@@ -74,7 +74,7 @@ export function readJson(dir: string, at: string, name: string, missing?: string
   }
 }
 
-/** Reads and bundles a project without changing anything. Its template is code: only load one you trust. */
+/** Reads and bundles a project without changing anything. It reads only that folder, whoever wrote what is in it. Whether its pages may go in is for whoever asks. */
 export async function load(at: string): Promise<Project> {
   const dir = resolve(at);
   const { value: m, text: json, wrong: inManifest, problems } = readJson(dir, at, 'wiblet.json');

@@ -179,6 +179,30 @@ test('a source name quoted in a map still points at the actual file and line', a
   }
 });
 
+test('plain, React and CSS inputs keep outside maps out of the trace', async t => {
+  const starter = join(root, 'starter/site');
+  for (const [from, file, directive] of [
+    [gallery, 'template/site.ts', '//# sourceMappingURL=../../outside.map'],
+    [starter, 'template/site.tsx', '//@ sourceMappingURL=../../outside.map'],
+    [starter, 'template/site.css', '/*# sourceMappingURL=../../outside.map */'],
+  ] as const) {
+    const at = copy(t, from), source = join(at, file);
+    const marker = 'synthetic-map-source.ts';
+    writeFileSync(join(dirname(at), 'outside.map'), JSON.stringify({ version: 3, sources: [marker], names: [], mappings: 'AAAA' }));
+    writeFileSync(source, readFileSync(source, 'utf8') + '\n' + directive + '\n');
+    const project = await sound(at);
+    assert.ok(!JSON.stringify(project.trace).includes(marker));
+  }
+});
+
+test('a file that is asked for as words goes in as words', async t => {
+  const at = copy(t), was = readFileSync(join(at, 'template/site.ts'), 'utf8');
+  writeFileSync(join(at, 'template/note.md'), '# Words'); writeFileSync(join(at, 'template/site.ts'), `import note from './note.md' with { type: 'text' };\n${was}\nexport const more = [note];\n`);
+  assert.match((await sound(at)).code, /"# Words"/);
+  writeFileSync(join(at, 'template/big.css'), ' '.repeat(5_000_001)); writeFileSync(join(at, 'template/site.ts'), `import big from './big.css';\n${was}\nexport const more = [big];\n`);
+  assert.match((await wrong(at))[0]!.says, /big\.css is larger than 5 MB/);
+});
+
 test('an inline map cannot rename a project error or replace its line', async t => {
   const at = copy(t), file = 'template/components/dates.ts', path = join(at, file);
   change(at, file, 'return `<p', 'retrun `<p');

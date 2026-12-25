@@ -12,7 +12,9 @@ const blank = (text: string): string => text.replace(/\/\*[^]*?\*\/|content\s*:\
 export const styles = (dir: string, react: boolean): Plugin => ({
   name: 'styles',
   setup(b) {
-    b.onLoad({ filter: /\.css$/, namespace: 'file' }, ({ path }) => {
+    b.onLoad({ filter: /\.css$/, namespace: 'file' }, ({ path, with: { type } }) => {
+      // Keep explicit data imports and the class-name exports of plain templates.
+      if (type === 'text' || type === 'bytes' || type === 'json' || (!react && path.endsWith('.module.css'))) return;
       const text = readOwn(dir, path).toString('utf8'), refuse = (at: number, says: string, detail: string) => { const before = text.slice(0, at).split('\n'); return { errors: [{ text: says, detail, location: { file: relative(dir, path), line: before.length, column: before.at(-1)!.length, length: 1, lineText: text.split('\n')[before.length - 1]! } }] }; };
       if (/\.module\.css$/.test(path)) return refuse(0, 'CSS modules aren’t there.', `name it .css, import it as words, and print them: ${print(react)}. Class names stay as you write them.`);
       const file = /@import|url\((?!\s*["']?\s*(?:data:|https?:|#|\)))/i.exec(blank(text));
