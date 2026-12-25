@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { introduce, STAGES } from '../../bridge/src/folder.ts';
+import { newReach, newSelf, peerFile, reachFile, selfFile, tokenFile, STAGES, type Stage } from '../../bridge/src/folder.ts';
 import { freshInstallation, keepInstallation, keepPrivate, readInstallation, secret, Stop } from './installation.ts';
 
 /**
@@ -26,20 +26,94 @@ export function prepare(privately: string, database: string): string {
   return known?.established ? 'Both volumes are here and belong together.' : known ? 'Carrying on with a first start that did not finish.' : 'New private files made for a new installation.';
 }
 
-/**
- * The same for the Bridge: its database server’s password, for that server and for Keeper only, and for each stage the token that it and the
- * admin find each other with. It never stops the rest: what goes wrong is in the answer. A volume that was lost is left as it is, and Keeper or the
- * admin says so.
- */
-export function prepareBridge(admins: string, lives: string, keeper: string, database: string): string[] {
-  const mine = join(keeper, 'password'), theirs = join(database, 'password'), read = (file: string) => existsSync(file) ? readFileSync(file, 'utf8') : null;
-  const wrong: string[] = [], tried = (what: string, run: () => void) => { try { run(); } catch (error) { wrong.push(`The Bridge’s ${what} couldn’t be prepared (${String((error as NodeJS.ErrnoException).code ?? (error as Error).message)}). The rest starts without it.`); } };
-  tried('database', () => {
-    // What the server was made with counts. Without it, a new server gets the one that Keeper has.
-    const password = read(theirs) ?? read(mine) ?? secret();
-    if (read(theirs) === null) keepPrivate(theirs, password);
-    if (read(mine) !== password) keepPrivate(mine, password, true);
-  });
-  for (const stage of STAGES) tried(`live side for ${stage}`, () => { introduce(join(admins, stage), join(lives, stage)); });
-  return wrong;
+/** Only the admin's bootstrap can inspect the old volumes. No stage receives another's credentials or the private signing key. */
+interface Seed {
+  stage: Stage;
+  installation: string;
+  token?: string;
+  identity?: string;
+  paired?: { bridge: string; admin: string; name: string; epoch: number };
+}
+
+export function prepareSeeds(privately: string, root: string) {
+  const installation = readInstallation(privately)!.id;
+  const legacy = ['keeper', 'database'].some(name => readdirSync(join(root, name)).some(n => n !== 'lost+found'));
+  for (const stage of STAGES) {
+    const file = join(root, 'seed', stage, 'seed.json'), admin = join(privately, 'bridge', stage);
+    try {
+      if (legacy) throw new Stop('Shared Bridge found. Keep an offline backup and use the previous version. See docs/setup.md.');
+      const peer = peerFile.read(admin), seed: Seed = { stage, installation };
+      if (peer && peer.stage !== stage) throw new Stop('Wrong pairing.');
+      if (peer?.bridge && peer.name) seed.paired = { bridge: peer.bridge, admin: peer.key.public, name: peer.name, epoch: peer.epoch };
+      else {
+        if (peer?.bridge || (peer && !tokenFile.read(admin))) throw new Stop('Incomplete pairing.');
+        const prior: Seed | null = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+        if (prior?.paired || (prior && (prior.stage !== stage || prior.installation !== installation))) throw new Stop('Restore the original pairing.');
+        if (prior?.identity) {
+          if (!tokenFile.read(admin)) throw new Stop('The original pairing is missing.');
+          seed.identity = prior.identity;
+        } else seed.token = tokenFile.first(admin, () => ({ format: 1, token: secret() })).token;
+      }
+      const value = JSON.stringify(seed);
+      if (!existsSync(file) || readFileSync(file, 'utf8') !== value) keepPrivate(file, value, true);
+    } catch (error) {
+      keepPrivate(file, '{}', true);
+      console.error(stage, error instanceof Stop ? error.message : 'Could not prepare the pairing. Restore the matching backup.');
+    }
+  }
+}
+
+/** A stage bootstrap can see only its own volumes. Never introduce a second identity after pairing. */
+export function prepareBridge(root: string, stage: Stage) {
+  const folder = join(root, 'live', stage), database = join(root, 'database'), keeper = join(root, 'keeper');
+  const file = join(root, 'seed', stage, 'seed.json'), seed: Seed = JSON.parse(readFileSync(file, 'utf8'));
+  const reach = reachFile.read(folder), self = selfFile.read(folder), paired = seed.paired;
+  const refuse = (): never => { throw new Stop(`${stage}: shared, missing or mismatched Bridge. Keep all volumes. Restore the matching backup or use the previous version. See docs/setup.md.`); };
+  if (seed.stage !== stage || !seed.installation || (!paired && !seed.token && !seed.identity) ||
+      (self && self.stage !== stage) || (reach && (reach.stage !== stage || reach.database !== `wiblet_${stage}` || reach.user !== `wiblet_${stage}_live`)) ||
+      (paired && (!reach?.established || paired.name !== reach.name || paired.bridge !== self?.key.public || paired.admin !== self.admin || paired.epoch !== self.epoch)) ||
+      (self?.admin && !reach?.established)) refuse();
+
+  const host = stage === 'test' ? 'bridge-db' : `bridge-db-${stage}`;
+  if (reach && (reach.host !== host || reach.port !== 5432)) refuse();
+  const binding = `${seed.installation}/${stage}`;
+  const read = (file: string) => existsSync(file) ? readFileSync(file, 'utf8') : null;
+  const mark = join(keeper, 'binding'), mine = join(keeper, 'password'), theirs = join(database, 'password');
+  const known = read(mark), password = read(mine), other = read(theirs);
+  const identity = join(keeper, 'identity'), bound = read(identity), required = read(join(database, 'required'));
+  if ((seed.identity && seed.identity !== bound) ||
+      (bound !== null && (!reach || !self || bound !== JSON.stringify([reach.name, self.key.public]))) ||
+      (required !== null && required !== reach?.name) || (reach?.established && !bound) ||
+      (known !== null && known !== binding) || (password !== null && (!known || password.length < 32)) ||
+      (other !== null && other !== password) || (reach && (!known || !password || !other || (reach.established && !existsSync(join(database, 'pgdata'))))) ||
+      (!reach && (self?.admin || existsSync(join(database, 'required')))) ||
+      (!known && [keeper, database, folder].some(dir => readdirSync(dir).some(n => n !== 'lost+found')))) refuse();
+
+  if (!known) keepPrivate(mark, binding);
+  const word = password ?? secret();
+  if (!password) keepPrivate(mine, word);
+  if (!other) keepPrivate(theirs, word);
+  if (!bound) {
+    const live = selfFile.first(folder, () => newSelf(stage));
+    const login = reachFile.first(folder, () => newReach(stage, { host, port: 5432 }));
+    keepPrivate(identity, JSON.stringify([login.name, live.key.public]));
+  }
+  if (reach?.established && !existsSync(join(database, 'required'))) keepPrivate(join(database, 'required'), reach.name);
+  if (seed.token) {
+    if (self?.admin) refuse();
+    const token = tokenFile.first(folder, () => ({ format: 1, token: seed.token! }));
+    if (token.token !== seed.token) refuse();
+    // A scoped restart may not run admin setup again. Consume this invitation before Live can pair.
+    keepPrivate(file, JSON.stringify({ stage, installation: seed.installation, identity: readFileSync(identity, 'utf8') } satisfies Seed), true);
+  }
+}
+
+if (import.meta.main) {
+  const stage = process.argv[2] as Stage;
+  if (!STAGES.includes(stage)) throw new Stop('Expected a stage.');
+  try { prepareBridge('/var/lib/wiblet-bridge', stage); }
+  catch (error) {
+    console.error(error instanceof Stop ? error.message : `${stage}: cannot verify Bridge volumes. Keep all volumes and see docs/setup.md.`);
+    process.exitCode = 1;
+  }
 }

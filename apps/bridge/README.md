@@ -21,7 +21,7 @@ Production: doesn’t run.
 | | Does | Has |
 | --- | --- | --- |
 | **Live,** one for each stage. [`src/main.ts`](src/main.ts) and [`live.ts`](src/live.ts) | Answers the admin that it is paired with, and takes what the stage’s pages pass on | Its stage’s private folder, and a login that opens only its stage’s database |
-| **Keeper,** one per stage with Node, still shared in Docker. [`src/keep.ts`](src/keep.ts) and [`keeper.ts`](src/keeper.ts) | Makes a database and a login for each stage, and brings them up to date at each start | The database server’s own password, and every stage’s private folder, because it puts the login there. Nobody can ask it for anything |
+| **Keeper,** one per stage. [`src/keep.ts`](src/keep.ts) and [`keeper.ts`](src/keeper.ts) | Maintains one database and login, and brings them up to date at each start | The database server’s own password, and that stage’s private folder only. Nobody can ask it for anything |
 | The admin’s part. [`bridge.ts`](../server/src/bridge.ts) | Pairs, and says every ten seconds what is open | Its own folder for each stage |
 
 **The pages need none of them.** [`apps/site`](../site/README.md) serves them from its folder, and goes on when all of this has stopped. Only a form that someone sends waits for Live, for five seconds.
@@ -87,7 +87,7 @@ await ask('policy.publish', { number: 42, fresh: 30, open: { enquiry: { to: 'for
 
 ## The database
 
-A PostgreSQL server of its own, from the same image as the admin’s, with one database for each stage. [`live.sql`](src/live.sql) is what is in them so far.
+Each stage runs its own PostgreSQL server and data volume. Docker builds the same sources under [separate stage tags](../../docs/setup.md#operate-one-stage). [`live.sql`](src/live.sql) is what is in them so far.
 
 - Keeper and Live check the stage, login, database and internal stage identity. If a paired Live loses its login, Keeper refuses to create a replacement. The lost-database exercise in `bridge.test.ts` checks that the server remains empty.
 - A stage’s login can’t open another’s database, or make or change a table. It has at most twenty connections and 256 MB on the disk while it sorts. It could lift its other limits, such as eight seconds for a statement, so those are against mistakes.
@@ -127,7 +127,7 @@ pnpm test:container                              # in Docker, after docker compo
 | Live hangs, or something else answers in its place | Pages are there as fast as before. A form says that it can’t confirm |
 | Test and Production with the same form and key (F) | Two, each in its own database |
 
-On one Linux computer with nothing to do, a Live used 36 MB, and Keeper and the database 95 MB together.
+Before splitting the servers, on one Linux computer with nothing to do, a Live used 36 MB, and Keeper and the database 95 MB together.
 
 ## Limits
 

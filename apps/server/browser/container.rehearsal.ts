@@ -23,7 +23,8 @@ const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 /** The volumes of the Bridge. */
-const BRIDGE = ['bridge-database', 'bridge-keeper', ...['dev', 'test', 'production'].flatMap(s => [`bridge-${s}`, `link-${s}`, `visits-${s}`])];
+const images = process.env.WIBLET_IMAGE_PREFIX || 'wiblet-local';
+const BRIDGE = ['bridge-database', 'bridge-keeper', ...['dev', 'test', 'production'].flatMap(s => [`seed-${s}`, `records-${s}`, `keeper-${s}`, `bridge-${s}`, `link-${s}`, `visits-${s}`])];
 interface Said { code: number; text: string }
 const run = (command: string, args: string[], env: object = {}) => new Promise<Said>(ok => {
   execFile(command, args, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: out + err }));
@@ -36,6 +37,7 @@ async function project(name: string, env: object = {}) {
   const compose = (...args: string[]) => run('docker', ['compose', '-p', name, ...args], ports);
   const good = async (...args: string[]) => { const r = await compose(...args); assert.equal(r.code, 0, r.text); return r.text; };
   return {
+    stage: (action: string) => run('sh', ['tools/bridge-stage.sh', 'dev', action], { ...ports, COMPOSE_PROJECT_NAME: name }),
     name, stages: () => { ports.COMPOSE_PROFILES = 'stages'; }, url: `http://127.0.0.1:${PORT}/workbench/`, site: `http://127.0.0.1:${SITE_PORT}`, dev: `http://127.0.0.1:${DEV_PORT}`, production: `http://127.0.0.1:${PRODUCTION_PORT}`, compose, good,
     up: () => compose('up', '-d', '--pull', 'never'),
     wiblet: (...args: string[]) => compose('exec', '-T', 'wiblet', 'wiblet', ...args),
@@ -50,7 +52,8 @@ async function project(name: string, env: object = {}) {
 }
 /** What a host who changed Wiblet sets. The spare one leaves it out. */
 const SOURCE = 'https://code.example.test/our-wiblet/tree/v7', source = async (p: { url: string }) => /<meta name="wiblet-source" [^>]*>/.exec(await (await fetch(p.url)).text())?.[0];
-const main = await project('wiblet-rehearsal', { WIBLET_SOURCE: SOURCE }), spare = await project('wiblet-rehearsal-spare');
+const rehearsal = `wiblet-rehearsal-${process.pid}-${Date.now()}`;
+const main = await project(rehearsal, { WIBLET_SOURCE: SOURCE }), spare = await project(`${rehearsal}-spare`);
 let browser: any;
 after(async () => { await browser?.close(); await main.gone(); await spare.gone(); });
 await main.gone(); await spare.gone();
@@ -227,7 +230,10 @@ test('three stages, two of them private, each in a container that has only its o
   const said = await main.wiblet('stages');
   console.log(said.text.trim());
   assert.equal(said.code, 0, said.text); assert.doesNotMatch(said.text, /still shows/, 'the site that is running already asks its folder each time');
-  main.stages(); assert.equal((await main.up()).code, 0); await main.healthy();
+  main.stages();
+  // A plain build includes Test. The two additional image pairs are built only when the stages are enabled.
+  await main.good('build', 'site-dev', 'bridge-db-dev', 'site-production', 'bridge-db-production');
+  const enabled = await main.up(); assert.equal(enabled.code, 0, enabled.text); await main.healthy();
   for (let i = 0; i < 60 && await stranger(main.production, '/').then(() => false, () => true); i++) await delay(250);
   // Test keeps what it had, and shows it to nobody who hasn’t come from Wiblet.
   for (const origin of [main.site, main.dev]) for (const at of [path!, '/', '/nothing']) { const [status, text] = await stranger(origin, at); assert.equal(status, 401); assert.match(text, /This site is private/); }
@@ -271,24 +277,45 @@ test('each stage has a live side of its own, which nothing on a network leads to
   assert.deepEqual(await sends(), [503, true]);
   const front = await main.compose('exec', '-T', 'site-production', 'sh', '-c', 'find /var/lib/wiblet-visits /var/lib/wiblet-links /var/lib/wiblet-bridge -type s; touch /var/lib/wiblet-visits/production/x'); assert.match(front.text, /^\/var\/lib\/wiblet-visits\/production\/visits\.sock\n.*Read-only file system/);
 
-  // Its database is emptied, and later all of it is stopped. The pages and the admin go on, and no new one looks like the old.
-  const page = async () => (await fetch(main.production)).status; assert.equal(await page(), 200);
-  await main.good('stop', 'keeper', 'bridge-db', 'live', 'live-dev', 'live-production'); assert.equal(await page(), 200); await main.healthy(); assert.deepEqual(await sends(), [503, true]);
+  for (const [service, no] of [['site-dev', 'site-production'], ['keeper-dev', 'bridge-db-production'], ['live-dev', 'bridge-db'], ['live-production', 'bridge-db-dev']] as const) {
+    assert.notEqual((await main.compose('exec', '-T', service, 'getent', 'hosts', no)).code, 0, `${service} finds no ${no}`);
+  }
+  const production = ['site-production', 'bridge-db-production', 'keeper-production', 'live-production'];
+  const processes = async () => (await docker('inspect', '--format', '{{.Id}} {{.Image}} {{.State.StartedAt}}', ...production.map(s => `${main.name}-${s}-1`))).text;
+  const sql = (query: string) => main.good('exec', '-T', 'bridge-db-production', 'psql', '-U', 'postgres', '-d', 'wiblet_production', '-Atc', query);
+  const pages = async () => (await fetch(main.production)).text();
+  const pairing = async () => main.good('exec', '-T', 'live-production', 'sha256sum', '/var/lib/wiblet-bridge/live/production/bridge.json');
+  const before = await processes(), release = await pages(), keys = await pairing();
+  assert.equal(before.trim().split('\n').length, 4);
+  await sql("INSERT INTO live.attempts VALUES ('synthetic','abcdefghijklmnop',gen_random_uuid(),now(),decode(repeat('00',32),'hex'),'fixture','test',false)");
+  const records = () => sql("SELECT name,stage,receipt FROM live.bridge CROSS JOIN live.attempts WHERE form='synthetic'");
+  const receipt = await records(); assert.match(receipt, /production/);
+  for (const action of ['stop', 'build', 'up']) {
+    const result = await main.stage(action); assert.equal(result.code, 0, result.text);
+    assert.equal(await processes(), before); assert.equal(await pages(), release); assert.equal(await pairing(), keys); assert.equal(await records(), receipt);
+    assert.match(await stands(), /Production: runs/);
+  }
+  for (let i = 0; i < 40 && !/Development: runs/.test(await stands()); i++) await delay(500);
+  assert.match(await stands(), /Development: runs/);
+  // Only this disposable Development database is lost. Its paired files stay. No new cluster starts.
+  assert.equal((await main.stage('stop')).code, 0);
+  await main.good('rm', '-f', 'bridge-db-dev', 'prepare-dev');
+  assert.equal((await docker('volume', 'rm', `${main.name}_records-dev`)).code, 0);
+  const refused = await main.stage('up'); assert.notEqual(refused.code, 0); assert.match(refused.text, /mismatched Bridge/);
+  assert.equal(await main.good('ps', '-q', 'bridge-db-dev'), '');
+  assert.equal(await processes(), before); assert.equal(await pages(), release); assert.equal(await records(), receipt);
+  assert.match(await stands(), /Test site: runs[\s\S]*Production: runs/);
+  await main.good('stop', 'keeper-production', 'bridge-db-production', 'live-production');
+  assert.equal(await pages(), release); await main.healthy(); assert.deepEqual(await sends(), [503, true]);
   assert.match(await stands(), /Production: doesn’t run\./);
-  await main.good('rm', '-f', 'bridge-db', 'prepare'); assert.equal((await docker('volume', 'rm', `${main.name}_bridge-database`)).code, 0);
-  assert.equal((await main.up()).code, 0); await main.healthy();
-  for (let i = 0; i < 40 && (await stands()).split('has lost its database').length < 4; i++) await delay(500);
-  assert.equal((await stands()).split('has lost its database. Nothing was made in its place').length, 4, await stands());
-  // One of its files is damaged. It is said, and nothing else waits for it.
-  await main.inside('sh', '-c', 'echo x > /var/lib/wiblet/bridge/test/bridge.json'); await main.good('down');
-  assert.equal((await main.up()).code, 0); await main.healthy(); assert.match(await main.good('logs', 'prepare'), /The rest starts without it/);
-  assert.equal(await page(), 200); assert.doesNotMatch((await main.compose('exec', '-T', 'bridge-db', 'psql', '-U', 'postgres', '-Atc', 'SELECT datname FROM pg_database')).text, /wiblet/);
 });
 
 test('a first start cut short carries on', { timeout: 200_000 }, async () => {
+  // Keep its volumes for comparison below. Release its networks before creating another installation.
+  await main.good('down');
   assert.equal((await spare.compose('up', '--pull', 'never', 'prepare')).code, 0);
   // Every other program in the container is killed as soon as PostgreSQL has begun to make its files.
-  const cut = await docker('run', '--rm', '--network', 'none', '-v', `${spare.name}_database:/var/lib/postgresql/data`, '--entrypoint', 'sh', 'wiblet-local-database', '-c',
+  const cut = await docker('run', '--rm', '--network', 'none', '-v', `${spare.name}_database:/var/lib/postgresql/data`, '--entrypoint', 'sh', `${images}-database`, '-c',
     'wiblet-database postgres & while [ ! -e $PGDATA/PG_VERSION ]; do :; done; kill -9 -1; sleep 1; test ! -e $PGDATA/wiblet-ready && exit 9');
   assert.equal(cut.code, 9, cut.text);
   const again = await spare.up();
@@ -302,7 +329,7 @@ test('a first start cut short carries on', { timeout: 200_000 }, async () => {
 test('one volume without the other, or a stranger’s, is refused and left alone', { timeout: 300_000 }, async () => {
   const volume = (p: string, v: string) => `${p}_${v}`;
   /** A new volume with what another holds. */
-  const copy = async (one: string, two: string) => { const r = await docker('run', '--rm', '--network', 'none', '--user', '0', '--entrypoint', 'sh', '-v', `${one}:/one:ro`, '-v', `${two}:/two`, 'wiblet-local-app', '-c', 'cp -a /one/. /two/'); assert.equal(r.code, 0, r.text); };
+  const copy = async (one: string, two: string) => { const r = await docker('run', '--rm', '--network', 'none', '--user', '0', '--entrypoint', 'sh', '-v', `${one}:/one:ro`, '-v', `${two}:/two`, `${images}-app`, '-c', 'cp -a /one/. /two/'); assert.equal(r.code, 0, r.text); };
   const refused = async (says: RegExp) => {
     const up = await spare.up();
     assert.notEqual(up.code, 0); assert.match(up.text, /prepare.*exit 1/);
@@ -318,7 +345,7 @@ test('one volume without the other, or a stranger’s, is refused and left alone
     await docker('volume', 'rm', data);
     await refused(/has been used, but its database volume is missing or empty/);
     // Another installation's database in its place.
-    await main.good('stop'); await copy(volume(main.name, 'database'), data);
+    await copy(volume(main.name, 'database'), data);
     await refused(/belongs to another installation/);
     // Its own back again, but the private files gone.
     await docker('volume', 'rm', data); await docker('volume', 'create', data); await copy(held, data);
@@ -331,10 +358,10 @@ test('one volume without the other, or a stranger’s, is refused and left alone
 });
 
 test('the project tools work in the container with no database', { timeout: 100_000 }, async () => {
-  const tool = (...args: string[]) => run('docker', ['run', '--rm', '--network', 'none', '-v', `${join(root, 'projects')}:/app/projects:ro`, 'wiblet-local-app', 'wiblet', ...args]);
+  const tool = (...args: string[]) => run('docker', ['run', '--rm', '--network', 'none', '-v', `${join(root, 'projects')}:/app/projects:ro`, `${images}-app`, 'wiblet', ...args]);
   assert.match((await tool('check', 'projects/gallery')).text, /Ninefold Yard is sound\. 5 pages/);
   assert.match((await tool('build', 'projects/gallery', '/tmp/build')).text, /5 pages, digest [0-9a-f]{64}/);
-  const within = await run('docker', ['run', '--rm', '--read-only', '--network', 'none', '-e', 'WIBLET_PRIVATE=/var/lib/wiblet', '-v', `${join(root, 'projects')}:/app/projects:ro`, 'wiblet-local-app', 'sh', '-c', 'wiblet preview projects/gallery; wiblet build projects/gallery']);
+  const within = await run('docker', ['run', '--rm', '--read-only', '--network', 'none', '-e', 'WIBLET_PRIVATE=/var/lib/wiblet', '-v', `${join(root, 'projects')}:/app/projects:ro`, `${images}-app`, 'sh', '-c', 'wiblet preview projects/gallery; wiblet build projects/gallery']);
   assert.match(within.text, /PROJECT=projects\/gallery docker compose up preview/); assert.match(within.text, /Nothing can be written to projects\/gallery\/dist from here[^]*exec wiblet wiblet build projects\/gallery \/tmp\/build/);
   const PREVIEW_PORT = String(await freePort()), preview = (...args: string[]) => run('docker', ['compose', '-p', spare.name, ...args], { PREVIEW_PORT });
   const up = await preview('up', '-d', '--pull', 'never', 'preview');
