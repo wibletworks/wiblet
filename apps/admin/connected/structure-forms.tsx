@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Dialog, Icon, Said, Words, type IconName } from '../src/index.ts';
-import type { Changed, Collection, CollectionField, Connection, StructureChange } from './connection.ts';
-import { a, lower } from './words.ts';
+import { Dialog, Icon, Said, Words, type IconName, type Json } from '../src/index.ts';
+import type { StillServed } from '../src/release-contracts.ts';
+import type { AwayField, Changed, Collection, CollectionField, Connection, SiteContent, Structure, StructureChange } from './connection.ts';
+import { inOrder } from './places.ts';
+import { a, and, lower, several } from './words.ts';
 
 /** What a field can hold, in the order they are offered. A picture can’t be added here yet. */
 export const HOLDS = {
@@ -11,12 +13,15 @@ export const HOLDS = {
   choice: { label: 'A link', help: 'An entry of a collection.', icon: 'link' },
   image: { label: 'A picture', help: 'One picture, with a description of its own.', icon: 'picture' },
 } as const satisfies { [type: string]: { label: string; help: string; icon: IconName } };
+export const filled = (v: Json | undefined) => v !== null && v !== undefined && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && 'asset' in v && !v.asset);
 export const holdsOf = (f: Pick<CollectionField, 'type'>) => HOLDS[f.type as keyof typeof HOLDS] ?? HOLDS.text;
 
 /** One change someone asked to make, in a window of its own. What was typed in it stays while the screen does, also when it is closed. */
-export type Asked = { key: string } & ({ what: 'collection' } | { what: 'field'; collection: string; /** The collection it should link to. */ target?: string } | { what: 'names'; collection: string } | { what: 'field-words'; collection: string; field: string });
+export type Asked = { key: string } & ({ what: 'collection' } | { what: 'field'; collection: string; /** The collection it should link to. */ target?: string } | { what: 'names'; collection: string } | { what: 'field-words'; collection: string; field: string } | { what: 'away' | 'back'; collection: string; /** Left out for the whole collection. */ field?: string });
 interface Host {
-  link: Pick<Connection, 'change'>; collections: Collection[]; onRead(): Promise<unknown>;
+  link: Pick<Connection, 'change'>; collections: Collection[]; /** All of it, with what was put away. */ structure: Structure; onRead(): Promise<unknown>;
+  /** What visitors have of something, which is told before it is put away. */
+  shown: Shown; count(c: Collection): number | undefined; content?: SiteContent | null | undefined;
   open: boolean; onOpen(open: boolean): void;
   /** It was closed on a change that may have been done. Null once it is open again. */
   onUnsure(title: string | null): void;
@@ -55,12 +60,12 @@ function useChange({ link, onRead, onOpen, onDone }: Host, says: (change: Struct
   return { busy, wrong, send, said, clear: () => { setIssues({}); setProblem(''); }, unsure: !!open };
 }
 
-function Ask({ host, change, title, detail, does, doing, long, onSubmit, children }: { host: Host; change: ReturnType<typeof useChange>; title: string; detail?: string; does: string; doing: string; /** Its buttons stay in sight on a small screen. */ long?: boolean; onSubmit(): void; children: React.ReactNode }) {
+function Ask({ host, change, title, detail, does, doing, long, wait, onSubmit, children }: { host: Host; change: ReturnType<typeof useChange>; title: string; detail?: string; does: string; doing: string; /** Its buttons stay in sight on a small screen. */ long?: boolean; /** Something they should know first is still being read. */ wait?: boolean; onSubmit(): void; children: React.ReactNode }) {
   const shut = () => { change.clear(); host.onOpen(false); if (change.unsure) host.onUnsure(title); };
   useEffect(() => { if (host.open) host.onUnsure(null); }, [host.open]);
   if (!host.open) return null;
-  const foot = <>{change.said}<div className="wb-actions"><button type="button" className="wb-button" aria-disabled={change.busy} onClick={() => { if (!change.busy) shut(); }}>Cancel</button><button className="wb-button" data-main="" aria-disabled={change.busy}><Words of={[does, doing]} show={change.busy ? 1 : 0} /></button></div></>;
-  return <Dialog title={title} detail={detail} busy={change.busy} onClose={shut}><form className="wb-create" onSubmit={e => { e.preventDefault(); onSubmit(); }}>{children}{long ? <div className="wb-stay">{foot}</div> : foot}</form></Dialog>;
+  const foot = <>{change.said}<div className="wb-actions"><button type="button" className="wb-button" aria-disabled={change.busy} onClick={() => { if (!change.busy) shut(); }}>Cancel</button><button className="wb-button" data-main="" aria-disabled={change.busy || wait}><Words of={[does, doing]} show={change.busy ? 1 : 0} /></button></div></>;
+  return <Dialog title={title} detail={detail} busy={change.busy} onClose={shut}><form className="wb-create" onSubmit={e => { e.preventDefault(); if (!wait) onSubmit(); }}>{children}{long ? <div className="wb-stay">{foot}</div> : foot}</form></Dialog>;
 }
 
 function Text({ label, about, hint, ...more }: { label: string; about?: string; hint?: string } & React.ComponentProps<'input'>) {
@@ -70,8 +75,17 @@ function Text({ label, about, hint, ...more }: { label: string; about?: string; 
 
 /** The window of one request. It stays, unseen, while it is closed. */
 export function StructureForm({ asked, ...host }: Host & { asked: Asked }) {
-  const c = 'collection' in asked ? host.collections.find(c => c.id === asked.collection) : undefined;
+  const { structure: { away = [] } } = host, id = 'collection' in asked ? asked.collection : undefined, c = host.collections.find(c => c.id === id), gone = away.find(c => c.id === id);
   if (asked.what === 'collection') return <NewCollection {...host} />;
+  if (asked.what === 'away' || asked.what === 'back') {
+    const whole = c ?? gone, in_ = whole?.fields.find(f => f.id === asked.field), out = whole?.away?.find(f => f.id === asked.field);
+    if (!whole || asked.field && !in_ && !out) return null;
+    // A colleague did the same meanwhile, or this person did and the answer was lost.
+    const isAway = asked.field ? !!gone || !!out : !!gone, name = asked.field ? (in_ ?? out)!.label : whole.plural, are = asked.field ? 'is' : 'are';
+    if (isAway === (asked.what === 'away')) return <Over {...host} title={isAway ? `${name} ${are} put away now` : `${name} ${are} back now`}>There is nothing left to do here.</Over>;
+    return asked.what === 'away' ? <PutAway {...host} c={whole} f={in_} /> : <BringBack {...host} c={whole} f={out} />;
+  }
+  if (gone || c && asked.what === 'field-words' && c.away?.some(f => f.id === asked.field)) return <Over {...host} title={`${gone ? gone.plural : c!.away!.find(f => 'field' in asked && f.id === asked.field)!.label} ${gone ? 'were' : 'was'} put away meanwhile`}>Nothing more can be saved here. To change {gone ? 'them' : 'it'}, bring {gone ? 'them' : 'it'} back first.</Over>;
   if (!c) return null;
   if (asked.what === 'field') return <AddField {...host} c={c} target={asked.target} />;
   const f = asked.what === 'field-words' ? c.fields.find(f => f.id === asked.field) : undefined;
@@ -114,17 +128,18 @@ function FieldWords({ c, f, ...host }: Host & { c: Collection; f: CollectionFiel
 function AddField({ c, target: wanted, ...host }: Host & { c: Collection; target: string | undefined }) {
   const { collections } = host, main = collections.find(c => c.main), { ready = [] } = c, name_ = c.fields.find(f => f.id === c.nameField);
   const [name, setName] = useState(''), [help, setHelp] = useState(''), [type, setType] = useState<'text' | 'long-text' | 'date' | 'choice'>(wanted ? 'choice' : 'text'), [to, setTo] = useState(wanted ?? collections.find(x => x.id !== c.id)?.id ?? c.id), [chosen, setChosen] = useState<string | null>(null), [who, setWho] = useState<'everyone' | 'owners'>('everyone');
-  const places = ready.filter(r => r.type === type), id = useId();
+  // What it was to link to can be put away while this window waits. What they chose themselves is never changed without a word.
+  const [chose, setChose] = useState(!!wanted), target = collections.some(x => x.id === to) ? to : chose ? '' : collections.find(x => x.id !== c.id)?.id ?? c.id, places = ready.filter(r => r.type === type), id = useId();
   // A place is used up for good, so it is offered by itself only to a field with its name.
   const place = places.some(r => r.id === chosen) || chosen === '' ? chosen! : places.find(r => lower(r.label) === lower(name.trim()))?.id ?? '';
   const change = useChange(host, now => `${'label' in now ? now.label : 'It'} is now a field of ${lower(c.plural)}.`), { wrong } = change;
-  return <Ask {...{ host, change }} long title={`Add a field to ${lower(c.plural)}`} detail="A field can’t be removed yet. Its name, its help and its place in the order can be changed." does="Add the field" doing="Adding…" onSubmit={() =>
-    void change.send({ make: 'field', collection: c.id, base: c.revision!, label: name.trim(), ...(help.trim() ? { help: help.trim() } : {}), type, ...(type === 'choice' ? { target: to } : {}), ...(place ? { ready: place } : {}), shared: who === 'everyone' })}>
+  return <Ask {...{ host, change }} long wait={type === 'choice' && !target} title={`Add a field to ${lower(c.plural)}`} detail="You can change its name, its help and its place later, or put it away." does="Add the field" doing="Adding…" onSubmit={() =>
+    void change.send({ make: 'field', collection: c.id, base: c.revision!, label: name.trim(), ...(help.trim() ? { help: help.trim() } : {}), type, ...(type === 'choice' ? { target } : {}), ...(place ? { ready: place } : {}), shared: who === 'everyone' })}>
     <Text label="Name of the field" value={name} onChange={e => setName(e.currentTarget.value)} {...wrong('label')} autoFocus />
     <fieldset className="wb-holds"><legend>What it holds <small>You can’t change this later.</small></legend>
       {(['text', 'long-text', 'date', 'choice'] as const).map(t => <label key={t} className="wb-pick"><input type="radio" name={id} value={t} checked={type === t} aria-describedby={`${id}-${t}`} aria-label={HOLDS[t].label} onChange={() => { setType(t); setChosen(null); }} />
         <span><b>{HOLDS[t].label}</b><small id={`${id}-${t}`}>{HOLDS[t].help}</small></span><Icon name={HOLDS[t].icon} /></label>)}<small>A picture field comes only with the site’s project.</small></fieldset>
-    {type === 'choice' && <label>What it links to<select value={to} onChange={e => setTo(e.currentTarget.value)}>{collections.map(t => <option key={t.id} value={t.id}>{t.plural}</option>)}</select></label>}
+    {type === 'choice' && <label>What it links to<select value={target} onChange={e => { setTo(e.currentTarget.value); setChose(true); }}>{!target && <option value="">Choose one</option>}{collections.map(t => <option key={t.id} value={t.id}>{t.plural}</option>)}</select>{!target && <small role="alert">What was chosen here was put away meanwhile.</small>}</label>}
     {c.main ? <label>Where the page shows it<select value={place} disabled={!places.length} onChange={e => setChosen(e.currentTarget.value)}><option value="">Nowhere yet</option>{places.map(r => <option key={r.id} value={r.id}>As “{r.label}”</option>)}</select>
       <small className="wb-two">{places.length ? 'The page has one place for each of these. The field that gets it keeps it.' : 'The page design has no place for this, so visitors won’t see it. A developer can add one.'}</small></label>
       : <p>Visitors won’t see it. Only {a(c.label)}’s {lower(name_?.label ?? 'name')} goes to the site{main ? `, where ${lower(main.plural)} link to it` : ''}.</p>}
@@ -137,7 +152,7 @@ function NewCollection(host: Host) {
   const [one, setOne] = useState(''), [several, setSeveral] = useState<string | null>(null), [nameLabel, setNameLabel] = useState('Name'), [seenBy, setSeenBy] = useState<'everyone' | 'owners'>('everyone'), [keptBy, setKeptBy] = useState<'creators' | 'owners'>('creators');
   const change = useChange(host, now => `${'plural' in now ? now.plural : 'It'} is made, and is under Content back at the site. Add the fields that each one needs.`), { wrong } = change, id = useId();
   const plural = (several ?? (one.trim() && `${one.trim()}s`)).trim();
-  return <Ask {...{ host, change }} long title="New collection" detail={`For something this site has several of, such as artists or venues. They get no pages of their own. Visitors see one’s name where ${main ? a(main.label) : 'a page'} links to it. A collection can’t be removed yet.`} does="Make the collection" doing="Making it…" onSubmit={() =>
+  return <Ask {...{ host, change }} long title="New collection" detail={`For something this site has several of, such as artists or venues. They get no pages of their own. Visitors see one’s name where ${main ? a(main.label) : 'a page'} links to it. You can put a collection away later.`} does="Make the collection" doing="Making it…" onSubmit={() =>
     void change.send({ make: 'collection', label: one.trim(), plural, nameLabel: nameLabel.trim(), seenBy, keptBy: seenBy === 'owners' ? 'owners' : keptBy })}>
     <Text label="What one is called" value={one} onChange={e => setOne(e.currentTarget.value)} {...wrong('label')} hint="Such as Artist" autoFocus />
     <Text label="What several are called" value={several ?? (one.trim() && `${one.trim()}s`)} onChange={e => setSeveral(e.currentTarget.value)} {...wrong('plural')} />
@@ -147,4 +162,62 @@ function NewCollection(host: Host) {
       <option value="everyone">Everyone who can see {main ? a(main.label) : 'the site’s entries'}</option><option value="owners">Only owners</option></select></label>
     <label>Who can add and correct them<select value={seenBy === 'owners' ? 'owners' : keptBy} disabled={seenBy === 'owners'} aria-describedby={id} onChange={e => setKeptBy(e.currentTarget.value as typeof keptBy)}>
       <option value="creators">Everyone who can create {main ? lower(main.plural) : 'entries'}</option><option value="owners">Only owners</option></select></label></fieldset></Ask>;
+}
+
+/** What the window was for is settled, or can’t be done any more. */
+function Over({ title, children, ...host }: Host & { title: string; children: React.ReactNode }) {
+  const shut = () => { host.onOpen(false); host.onUnsure(null); host.onDone(''); };
+  return host.open ? <Dialog title={title} onClose={shut}><p>{children}</p><div className="wb-actions"><button type="button" className="wb-button" onClick={shut}>Close</button></div></Dialog> : null;
+}
+
+/** What visitors have of something an owner puts away. `stages` are those they know of, before the answer is there. `ask` is left out where nothing is published. */
+export interface Shown { /** Undefined until they are known. */ stages: { id: string; label: string }[] | undefined; ask?(what: { collection: string; field?: string }): Promise<StillServed[] | null> }
+/** One line for each stage, from the start, so that the answer pushes nothing. `served` is undefined while that is read, and null when it can’t be. */
+export function useStill({ stages, ask }: Shown, on: boolean, collection: string, field?: string) {
+  const [served, setServed] = useState<StillServed[] | null | undefined>(undefined);
+  useEffect(() => {
+    if (!on || !ask) return;
+    let here = true; setServed(undefined);
+    const settle = (said: StillServed[] | null) => { if (here) setServed(said); }, enough = setTimeout(() => settle(null), 10_000); // No answer mustn’t hold them up for good.
+    ask({ collection, ...(field === undefined ? {} : { field }) }).catch(() => null).then(said => { clearTimeout(enough); settle(said); });
+    return () => { here = false; clearTimeout(enough); };
+  }, [on, !!ask, collection, field]);
+  const lines = !ask ? [] : served ? inOrder(served.map(s => ({ id: s.destination.id, label: s.destination.label, on: s }))) : stages?.length ? inOrder(stages.map(s => ({ ...s, on: served as null | undefined }))) : served === undefined ? [{ id: '', label: 'The site', on: undefined }] : [];
+  return { lines, /** Nothing should be drawn that the lines would push when they come. */ known: !ask || !!stages || served !== undefined, reading: !!ask && served === undefined, on: (served ?? []).filter(s => s.count).map(s => s.destination.label) };
+}
+/** How much one stage has of it, in a few words. */
+const stillSays = (on: StillServed | null | undefined, main: Collection | undefined, many = false) => on === undefined ? 'Looking…' : !on || on.count === null ? 'That can’t be told now.' : !on.count ? many ? 'Nothing shows them.' : 'Nothing shows it.' : `On ${main ? several(on.count, lower(main.label), lower(main.plural)) : several(on.count, 'page', 'pages')}.`;
+/** One stage with the names of the first few that show it. Their room is there from the start. */
+export const Still = ({ label, on, main, many }: { label: string; on: StillServed | null | undefined; main: Collection | undefined; /** It is about a whole collection. */ many?: boolean }) => <div><dt>{label}</dt><dd>{stillSays(on, main, many)}<small className="wb-few">{on?.count ? and(on.count > on.titles.length ? [...on.titles, `${on.count - on.titles.length} more`] : on.titles) : ''}</small></dd></div>;
+
+/** Every field elsewhere that links to this collection. They go with it, and come back with it. */
+export const linksTo = ({ collections, away = [] }: Structure, c: Collection) => [...collections, ...away].filter(x => x.id !== c.id).flatMap(x => x.fields.filter(f => f.type === 'choice' && f.target === c.id).map(f => ({ c: x, f })));
+const inside = (links: { c: Collection; f: CollectionField }[]) => and(links.map(l => `${l.f.label} in ${lower(l.c.plural)}`));
+
+function PutAway({ c, f, ...host }: Host & { c: Collection; f: CollectionField | undefined }) {
+  const main = host.collections.find(c => c.main), links = f ? [] : linksTo(host.structure, c), name = f?.label ?? lower(c.plural), { lines, reading, on } = useStill(host.shown, host.open, c.id, f?.id), n = host.count(c), it = f ? 'it' : 'them';
+  const change = useChange(host, () => `${f?.label ?? c.plural} ${f ? 'is' : 'are'} put away.${on.length ? ` ${and(on)} still ${on.length === 1 ? 'has' : 'have'} ${it}, until you publish that under Changes.` : ''}`);
+  const all = f && host.content ? Object.values(host.content.entries).filter(e => e.collection === c.id) : undefined, has = all?.filter(e => filled(e.body[f!.id])).length;
+  return <Ask {...{ host, change }} wait={reading} title={`Put ${name} away?`} detail={f ? 'Nobody can see or fill in this field any more. Everything written in it is kept, and you can bring it back.' : 'Nobody can open, choose or add these any more. All of them are kept as they are, and you can bring them back.'} does="Put away" doing={f ? 'Putting it away…' : 'Putting them away…'} onSubmit={() =>
+    void change.send({ make: 'away', collection: c.id, base: c.revision!, ...(f ? { field: f.id } : { links: links.map(l => l.f.id) }) })}>
+    <dl className="wb-facts">
+      {f ? <div><dt>Filled in</dt><dd>{!all ? 'That can’t be told now.' : all.length ? `In ${has} of ${several(all.length, lower(c.label), lower(c.plural))}` : `There are no ${lower(c.plural)} yet`}</dd></div>
+        : <><div><dt>Kept</dt><dd>{n === undefined ? 'Every one' : several(n, lower(c.label), lower(c.plural))}</dd></div>{links.length > 0 && <div><dt>{links.length === 1 ? 'Goes along' : 'Go along'}</dt><dd>{inside(links)}, because {links.length === 1 ? 'it links' : 'they link'} to these</dd></div>}</>}
+      {lines.map(l => <Still key={l.id} {...l} main={main} many={!f} />)}</dl>
+    {lines.length > 0 && <p>The site doesn’t change now. What it still shows is listed under Changes, and goes once you publish that.</p>}</Ask>;
+}
+
+function BringBack({ c, f, ...host }: Host & { c: Collection; f: AwayField | undefined }) {
+  const { structure: { collections, away = [] } } = host, [label, setLabel] = useState((f ?? c).label), [plural, setPlural] = useState(c.plural);
+  const same = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase(), taken = (name: string) => f ? c.fields.some(x => same(x.label, name)) : collections.some(x => same(x.label, name) || same(x.plural, name));
+  const links = f ? [] : [...collections, ...away].flatMap(x => (x.away ?? []).filter(l => l.with === c.id).map(l => ({ c: x, f: l }))), stay = links.filter(l => l.c.fields.some(x => same(x.label, l.f.label))), back = links.filter(l => !stay.includes(l));
+  const change = useChange(host, now => `${'field' in now ? label.trim() : plural.trim()} ${f ? 'is' : 'are'} back, with everything in ${f ? 'it' : 'them'}.`), hint = (was: string) => taken(was) ? { hint: `Something else here is called ${was} now, so this needs another name.` } : {}; // It stays while they type, so that nothing moves.
+  const renamed = f ? label.trim() !== f.label : label.trim() !== c.label || plural.trim() !== c.plural;
+  return <Ask {...{ host, change }} title={`Bring ${f?.label ?? lower(c.plural)} back?`} detail={f ? 'It goes back to where it was, with everything that was written in it.' : 'All of them come back as they were, with their fields.'} does="Bring back" doing={f ? 'Bringing it back…' : 'Bringing them back…'} onSubmit={() =>
+    void change.send({ make: 'back', collection: c.id, base: c.revision!, ...(f ? { field: f.id } : {}), ...(renamed ? { label: label.trim(), ...(f ? {} : { plural: plural.trim() }) } : {}) })}>
+    <Text label={f ? 'Name of the field' : 'What one is called'} value={label} onChange={e => setLabel(e.currentTarget.value)} {...change.wrong('label')} {...hint((f ?? c).label)} autoFocus />
+    {!f && <Text label="What several are called" value={plural} onChange={e => setPlural(e.currentTarget.value)} {...change.wrong('plural')} {...hint(c.plural)} />}
+    {back.length > 0 && <p>{inside(back)} {back.length === 1 ? 'comes' : 'come'} back too.</p>}
+    {stay.length > 0 && <p>{inside(stay)} {stay.length === 1 ? 'stays' : 'stay'} put away, because another field there has the name now. You can bring {stay.length === 1 ? 'it' : 'them'} back under another name.</p>}
+    <p>Visitors see {f ? 'it' : 'them'} again only where that is published.</p></Ask>;
 }

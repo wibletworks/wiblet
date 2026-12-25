@@ -88,3 +88,12 @@ test('a new name doesn’t come back by itself once its link was taken off', () 
   const first = { comparison: about([link]), unsettled: {} }, kept = chosen(first.comparison, {}, ['tides.artist']), now = { comparison: about([link, name]), unsettled: {} };
   assert.deepEqual(recall(now, kept, ownWork(now, null)).picks, {});
 });
+
+test('a tick from before something was put away, or brought back, is asked for again', () => {
+  const on = of('title', 'Tides'), off = { ...on, draft: null, away: true as const } as Difference, given = (d: Difference) => ({ comparison: about([d]), unsettled: {} }), key = 'tides.title';
+  const sent = chosen(given(on).comparison, { [key]: { value: 'Tides' } }, []), taken = chosen(given(off).comparison, { [key]: { value: null } }, []);
+  assert.deepEqual(recall(given(off), sent, {}).untick.length, 1); assert.deepEqual(recall(given(off), taken, {}).picks, { [key]: { value: null } });
+  const cleared = recall(given({ ...on, draft: null } as Difference), taken, {}); assert.deepEqual([cleared.picks, cleared.untick.length], [{}, 1], 'also when a colleague emptied it in the draft');
+  // What the draft has in it goes nowhere, so nothing about that is in the way.
+  assert.deepEqual(Object.keys(include({ comparison: about([off]), unsettled: { tides: { title: 'conflict' } } }, {}, [off])), [key]);
+});

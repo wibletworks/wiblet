@@ -72,7 +72,7 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a field says what it
 
 test('adding a field says what each kind is for and what stays for good, and a refusal or a lost answer costs nothing', async () => {
   const { page, close, press, dialog, said, notice, focus, whole } = await open('/artist');
-  await press('Add a field'); await dialog.getByText('A field can’t be removed yet.').waitFor();
+  await press('Add a field'); await dialog.getByText('or put it away.').waitFor();
   assert.deepEqual(await dialog.getByRole('radio').evaluateAll((all: any[]) => all.map(r => [r.getAttribute('aria-label'), document.getElementById(r.getAttribute('aria-describedby'))!.textContent])),
     [['One line of text', 'A name, place or price.'], ['Longer text', 'Sentences and paragraphs.'], ['A date', 'One day, from a calendar.'], ['A link', 'An entry of a collection.']]);
   await dialog.getByText('Visitors won’t see it. Only an artist’s name goes to the site, where exhibitions link to it.').waitFor();
@@ -235,5 +235,101 @@ test('while what is on the site can’t be read, the screen works and claims not
   assert.deepEqual(await rows(page), ['Exhibitions | 8 fields, 3 entries', 'Artists | 4 fields, 14 entries', 'Publications | 4 fields, 3 entries']);
   await row('Artists').click(); await page.getByRole('button', { name: 'Add a field' }).waitFor(); await page.getByText('Biography').waitFor();
   await page.getByRole('complementary', { name: 'About artists' }).getByText('That can’t be told now.').waitFor(); assert.equal(await page.locator('.wb-rows').getByText('On the site', { exact: true }).count(), 0);
+  await close();
+});
+
+test('putting a field away says what it holds and where it still shows, and it comes back as it was', async () => {
+  const { page, about, close, press, dialog, said, row, focus, whole } = await open('/exhibition/title');
+  await about.getByText('Only a developer can change it or take it out').waitFor(); assert.equal(await about.getByRole('button', { name: 'Put away' }).count(), 0);
+  await page.goto(`${site.url}#/structure/artist/name`); await about.getByText('so it always comes first and can’t be put away').waitFor(); assert.equal(await about.getByRole('button', { name: 'Put away' }).count(), 0);
+  await press('More for Name'); assert.equal(await page.getByRole('button', { name: 'Put away', exact: true }).count(), 0); await page.keyboard.press('Escape');
+  await page.goto(`${site.url}#/structure/exhibition/lender`);
+  let go = () => {}; site.held = { path: '/api/release/still', until: new Promise(ok => { go = ok; }) };
+  await about.getByRole('button', { name: 'Put away' }).click(); await dialog.getByText('Looking…').waitFor(); await dialog.getByText('In 1 of 3 exhibitions').waitFor();
+  const yes = dialog.getByRole('button', { name: 'Put away' }); assert.equal(await yes.getAttribute('aria-disabled'), 'true', 'not before it is known where it shows'); await yes.evaluate((b: any) => b.click());
+  assert.deepEqual(await moved(page, async () => { site.held = null; go(); await dialog.getByText('Nothing shows it.').waitFor(); }), [], 'the answer moves nothing'); assert.equal(asked().length, 0);
+  await whole('the window'); await press('Cancel'); assert.equal(await focus(), 'Put away');
+  // One that is shown: it says where, and that the site doesn’t change.
+  await page.goto(`${site.url}#/structure/exhibition`); await press('More for Artist'); await press('Put away'); await dialog.getByText('On 3 exhibitions.').waitFor(); await dialog.getByText('The site doesn’t change now.', { exact: false }).waitFor(); await shot(page, 'put-away-field');
+  await yes.click(); await said('Artist is put away. Test site still has it, until you publish that under Changes.');
+  assert.deepEqual(asked().at(-1)!.change, { make: 'away', collection: 'exhibition', base: 4, field: 'artist' });
+  await page.getByRole('heading', { name: 'Put away 1' }).waitFor(); await until(async () => /^Artist/.test(await focus()), 'the keyboard is at it in its new place');
+  await until(async () => (await rows(page)).at(-1) === 'Artist | A link to artists. Put away on 4 Jan 2027 | Still on the site', 'it says that visitors still have it');
+  await shot(page, 'put-away-list'); await whole('the list'); await row('Artist').click(); await about.getByRole('heading', { name: 'Artist' }).waitFor(); await about.getByText('On 3 exhibitions.').waitFor(); await whole('its details');
+  await about.getByRole('link', { name: 'Changes' }).click(); await page.getByRole('heading', { name: 'Changes', level: 1 }).waitFor(); await page.getByRole('button', { name: /Slow granite/ }).first().click(); await page.getByRole('cell', { name: 'Put away' }).or(page.getByText('Put away', { exact: true })).first().waitFor(); await shot(page, 'put-away-changes');
+  // Another field took its name meanwhile.
+  await page.goto(`${site.url}#/structure/exhibition/artist`); site.change!({ make: 'field', collection: 'exhibition', base: kind('exhibition').revision, label: 'Artist', type: 'text', shared: true }, 'theirs'); await page.getByRole('link', { name: /^Artist One line of text/ }).waitFor();
+  await about.getByRole('button', { name: 'Bring back' }).click(); await dialog.getByText('Something else here is called Artist now').waitFor(); await dialog.getByRole('button', { name: 'Bring back' }).click(); await dialog.getByRole('alert').getByText('Something here has that name already.').waitFor();
+  await dialog.getByLabel('Name of the field').fill('Made by'); await dialog.getByRole('button', { name: 'Bring back' }).click(); await said('Made by is back, with everything in it.');
+  assert.deepEqual(asked().at(-1)!.change, { make: 'back', collection: 'exhibition', base: 6, field: 'artist', label: 'Made by' }); assert.equal(Object.values(site.content.entries).filter(e => e.collection === 'exhibition' && e.body.artist).length, 3);
+  await about.getByRole('heading', { name: 'Made by' }).waitFor(); await until(async () => await focus() === 'Made by', 'the keyboard is at its details'); assert.equal(await page.getByRole('heading', { name: /^Put away \d/ }).count(), 0);
+  await close();
+});
+
+test('putting a collection away takes the fields that link to it along, says so first, and brings them all back', async () => {
+  const { page, close, press, dialog, said, row, whole } = await open('/exhibition'); assert.equal(await page.getByRole('button', { name: 'Put exhibitions away' }).count(), 0);
+  await page.goto(`${site.url}#/structure/artist`); await press('Put artists away');
+  await dialog.getByText('14 artists', { exact: true }).waitFor(); await dialog.getByText('Artist in exhibitions and Written by in publications, because they link to these').waitFor(); await dialog.getByText('On 3 exhibitions.').waitFor(); await shot(page, 'put-away-collection');
+  // A colleague links to it from somewhere else meanwhile, so it is asked again with that said.
+  site.change!({ make: 'field', collection: 'publication', base: kind('publication').revision, label: 'Edited by', type: 'choice', target: 'artist', shared: true }, 'theirs'); site.change!({ make: 'label', collection: 'artist', base: kind('artist').revision, label: 'Artist', plural: 'Artists' }, 'bump');
+  await dialog.getByRole('button', { name: 'Put away' }).click(); await dialog.getByRole('alert').getByText('Someone changed this meanwhile').or(dialog.getByText('Edited by in publications', { exact: false })).first().waitFor(); await dialog.getByText('Artist in exhibitions, Written by in publications and Edited by in publications', { exact: false }).waitFor();
+  await dialog.getByRole('button', { name: 'Put away' }).click(); await said('Artists are put away.'); assert.deepEqual(asked().at(-1)!.change.links, ['artist', 'written-by', 'edited-by']);
+  await page.getByRole('heading', { name: 'Artists are put away' }).waitFor(); await page.getByText('All 14 entries are kept as they were').waitFor(); await page.getByText('Test site still shows them on 3 exhibitions.').waitFor(); await shot(page, 'put-away-gone'); await whole('its address');
+  await page.getByRole('link', { name: 'Collections and fields' }).first().click(); await row('Artists').waitFor(); assert.deepEqual((await rows(page)).map(r => r.split(' | ')[0]), ['Exhibitions', 'Publications', 'Artists']); await until(async () => /Still on the site$/.test((await rows(page)).at(-1)!), 'it says that visitors still have it'); await shot(page, 'put-away-collections');
+  await page.goto(`${site.url}#/structure/publication`); await page.getByText('Comes back with artists').first().waitFor(); assert.equal(await page.getByRole('button', { name: 'More for Written by' }).count(), 0, 'not on its own');
+  await page.goto(`${site.url}#/structure/artist`); await press('Bring them back'); await dialog.getByText('Artist in exhibitions, Written by in publications and Edited by in publications come back too.').waitFor(); await shot(page, 'put-away-back');
+  await dialog.getByRole('button', { name: 'Bring back' }).click(); await said('Artists are back, with everything in them.'); await page.getByText('Biography').waitFor(); assert.equal(Object.values(site.content.entries).filter(e => e.collection === 'artist').length, 14);
+  await close();
+});
+
+test('what a colleague put away meanwhile says so, and never takes what was typed without a word', async () => {
+  const { page, about, close, dialog, focus } = await open('/artist/biography'), away = (id: string) => site.change!({ make: 'away', collection: 'artist', base: kind('artist').revision, field: id }, crypto.randomUUID());
+  await about.getByRole('button', { name: 'Change its name or help' }).click(); await dialog.getByLabel('Name of the field').fill('About them'); away('biography');
+  await page.getByRole('dialog', { name: 'Biography was put away meanwhile' }).getByRole('button', { name: 'Close' }).click(); await about.getByRole('button', { name: 'Bring back' }).waitFor(); await until(async () => await focus() !== null && await page.evaluate('document.activeElement !== document.body'), 'the keyboard is somewhere');
+  await page.goto(`${site.url}#/structure/artist/website`); await about.getByRole('button', { name: 'Put away' }).click(); away('website'); await page.getByRole('dialog', { name: 'Website is put away now' }).getByRole('button', { name: 'Close' }).click(); await dialog.waitFor({ state: 'detached' });
+  // The answer to theirs is lost: it can be asked again, and isn’t done twice.
+  site.says['POST /api/schema'] = 'done, then lost'; await about.getByRole('button', { name: 'Bring back' }).click(); await dialog.getByRole('button', { name: 'Bring back' }).click();
+  await page.getByRole('dialog', { name: 'Website is back now' }).getByRole('button', { name: 'Close' }).click(); assert.equal(await page.locator('.wb-notice').filter({ hasText: 'No clear answer' }).count(), 0);
+  await close();
+});
+
+test('where nothing can say what visitors have, that is said, and it can be put away all the same', async () => {
+  site.says['POST /api/release/still'] = 500; const { about, close, dialog, said, whole, page } = await open('/artist/website', PHONE);
+  await about.getByRole('button', { name: 'Put away' }).click(); await dialog.getByText('That can’t be told now.').waitFor(); await whole('the window on a phone'); await shot(page, 'put-away-field-phone');
+  await page.setViewportSize({ width: 320, height: 640 }); await whole('the window at 320px'); await dialog.getByRole('button', { name: 'Put away' }).click(); await said('Website is put away.'); await whole('its details at 320px');
+  await close();
+});
+
+test('several stages have their lines from the start, in the order that work goes, and nothing moves when they are known', async () => {
+  const published = structuredClone(site.published); site.stages = { production: { label: 'Production', published }, dev: { label: 'Development', private: true, published: {} } };
+  const hold = () => { let go = () => {}; site.held = { path: '/api/release/still', until: new Promise(ok => { go = ok; }) }; return () => { site.held = null; go(); }; };
+  for (const size of [WIDE, PHONE]) {
+    const { page, about, close, dialog, press } = await open('/exhibition/artist', size), names = () => dialog.locator('dt').allInnerTexts();
+    await page.waitForTimeout(600); let go = hold(); await about.getByRole('button', { name: 'Put away' }).click(); await dialog.getByText('Looking…').first().waitFor(); assert.deepEqual(await names(), ['Filled in', 'Development', 'Test site', 'Production']);
+    assert.deepEqual(await moved(page, async () => { go(); await dialog.getByText('On 3 exhibitions.').first().waitFor(); }), [], `the window at ${size.width}px`); assert.deepEqual(await names(), ['Filled in', 'Development', 'Test site', 'Production']); await shot(page, `put-away-stages-${size.width}`);
+    await dialog.getByRole('button', { name: 'Put away' }).click(); await dialog.waitFor({ state: 'detached' }); await about.getByRole('button', { name: 'Bring back' }).waitFor(); await page.goto(`${site.url}#/structure/exhibition`); await page.waitForTimeout(300);
+    go = hold(); await page.goto(`${site.url}#/structure/exhibition/artist`); await about.getByText('Looking…').first().waitFor(); await page.waitForTimeout(300);
+    assert.deepEqual(await moved(page, async () => { go(); await about.getByText('On 3 exhibitions.').first().waitFor(); }), [], `its details at ${size.width}px`);
+    // Another field has its name. What is said of that stays while they type.
+    site.change!({ make: 'field', collection: 'exhibition', base: kind('exhibition').revision, label: 'Artist', type: 'text', shared: true }, `theirs-${size.width}`); await page.locator('.wb-rows').getByText('One line of text').nth(2).waitFor();
+    await about.getByRole('button', { name: 'Bring back' }).click(); await dialog.getByText('Something else here is called Artist now').waitFor();
+    assert.deepEqual(await moved(page, async () => { await dialog.getByLabel('Name of the field').fill('Made by'); }), []); await dialog.getByRole('button', { name: 'Bring back' }).click(); await dialog.waitFor({ state: 'detached' });
+    site.begin(); owned(site); site.stages = { production: { label: 'Production', published: structuredClone(site.published) }, dev: { label: 'Development', private: true, published: {} } }; void press; await close();
+  }
+  site.change!({ make: 'away', collection: 'artist', base: kind('artist').revision, links: ['artist', 'written-by'] }, 'gone');
+  const { page, close } = await open('', { width: 320, height: 640 }); await page.waitForTimeout(500); const go = hold(); await page.goto(`${site.url}#/structure/artist`); await page.getByText('Looking at Production…').waitFor();
+  assert.deepEqual(await moved(page, async () => { go(); await page.getByText('Production still shows them on 3 exhibitions.').waitFor(); }), [], 'at its address, on a small phone'); await close();
+});
+
+test('a link can’t be added to what was put away while the window waited', async () => {
+  const { page, close, press, dialog, said } = await open('/exhibition'); await press('Add a field'); await press('Cancel');
+  site.change!({ make: 'away', collection: 'artist', base: kind('artist').revision, links: ['artist', 'written-by'] }, 'gone'); await page.getByText('Comes back with artists').waitFor();
+  await press('Add a field'); await dialog.getByLabel('Name of the field').fill('Catalogue'); await dialog.getByRole('radio', { name: 'A link' }).check(); assert.equal(await dialog.getByLabel('What it links to').inputValue(), 'publication'); await press('Add the field'); await said('Catalogue is now a field of exhibitions.');
+  assert.equal(asked().at(-1)!.change.target, 'publication');
+  // One they chose themselves is never swapped for another without a word.
+  site.change!({ make: 'back', collection: 'artist', base: site.away[0]!.revision }, 'here'); await page.getByText('Comes back with artists').waitFor({ state: 'detached' });
+  await press('Add a field'); await dialog.getByLabel('Name of the field').fill('Made by'); await dialog.getByRole('radio', { name: 'A link' }).check(); await dialog.getByLabel('What it links to').selectOption('artist');
+  site.change!({ make: 'away', collection: 'artist', base: kind('artist').revision, links: ['artist', 'written-by'] }, 'gone again'); await dialog.getByRole('alert').getByText('What was chosen here was put away meanwhile.').waitFor(); assert.equal(await dialog.getByLabel('What it links to').inputValue(), '');
+  const before = asked().length; await dialog.getByLabel('Name of the field').press('Enter'); await page.waitForTimeout(200); assert.equal(asked().length, before); await dialog.getByLabel('What it links to').selectOption('publication'); await press('Add the field'); await said('Made by is now a field of exhibitions.');
   await close();
 });
