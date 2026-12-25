@@ -53,7 +53,7 @@ export type FromFrame = { session: string; generation: number } & (
   /** In Edit, someone clicked words or a picture that lead to no field. `locked` where the template marks them and the admin didn’t list them. */
   | { type: 'nothing'; locked: boolean }
   | { type: 'navigate'; href: string }
-  | { type: 'key'; key: 'Escape' | 'p' | '[' }
+  | { type: 'key'; key: 'Escape' | 'p' }
 );
 
 /** Stands in for an empty text while a page is tried. */
@@ -79,7 +79,7 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
     case 'mode': return m.mode === 'edit' || m.mode === 'browse' ? m as FromFrame : null;
     case 'nothing': return typeof m.locked === 'boolean' ? m as FromFrame : null;
     case 'navigate': return typeof m.href === 'string' ? m as FromFrame : null;
-    case 'key': return m.key === 'Escape' || m.key === 'p' || m.key === '[' ? m as FromFrame : null;
+    case 'key': return m.key === 'Escape' || m.key === 'p' ? m as FromFrame : null;
     default: return null;
   }
 }
@@ -690,7 +690,6 @@ function bridge(session: string, standIn: string, standInLines: string) {
     if (e.key === 'Enter' && mode === 'edit' && (e.repeat || pick(e.target, null))) e.preventDefault();
     else if (e.key === 'Escape') send({ type: 'key', key: 'Escape' });
     else if (e.key.toLowerCase() === 'p' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) send({ type: 'key', key: 'p' });
-    else if (e.key === '[' && !typing && !e.repeat && (!e.ctrlKey && !e.metaKey || e.getModifierState('AltGraph')) && !e.isComposing) send({ type: 'key', key: '[' });
   }, true);
   addEventListener('resize', () => {
     const first = front(), r = first?.getBoundingClientRect();

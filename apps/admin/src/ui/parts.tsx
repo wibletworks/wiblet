@@ -20,7 +20,7 @@ export const Status = ({ tone, children }: { tone: Tone; children: React.ReactNo
 
 /** Holds something small above the page beside `anchor`, where it moves nothing, until Escape, a press elsewhere or leaving the window. */
 export function useAbove(open: boolean, anchor: RefObject<HTMLElement | null>, box: RefObject<HTMLElement | null>, side: 'start' | 'end' | 'beside', shut: (byKey: boolean) => void) {
-  const last = useRef(shut);
+  const last = useRef(shut), again = useRef<(() => void) | null>(null);
   useEffect(() => { last.current = shut; });
   useLayoutEffect(() => {
     if (!open) return;
@@ -37,10 +37,12 @@ export function useAbove(open: boolean, anchor: RefObject<HTMLElement | null>, b
     const away = () => last.current(false), outside = (e: PointerEvent) => { if (!el.contains(e.target as Node) && !from.contains(e.target as Node)) away(); };
     // It can be inside a dialog or an editor, and Escape is for this alone.
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); last.current(true); } };
-    place();
+    again.current = place;
     addEventListener('scroll', place, true); addEventListener('resize', place); addEventListener('pointerdown', outside); addEventListener('blur', away); addEventListener('keydown', key, true);
-    return () => { if (el.isConnected) el.hidePopover(); removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('pointerdown', outside); removeEventListener('blur', away); removeEventListener('keydown', key, true); };
+    return () => { again.current = null; if (el.isConnected) el.hidePopover(); removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('pointerdown', outside); removeEventListener('blur', away); removeEventListener('keydown', key, true); };
   }, [open]);
+  // What it is beside can have moved with anything that was drawn, and its own words can be fewer.
+  useLayoutEffect(() => again.current?.());
 }
 
 /**
