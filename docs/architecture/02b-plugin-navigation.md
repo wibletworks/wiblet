@@ -70,7 +70,7 @@ After a `?`: `tab=open`, `open=<reference of a record>`, `stage=test`. Productio
 - Opening a record adds a step to go back. Its arrows put the next one in its place, so Back closes it. Pressing another line of the list is a step of its own.
 - The last part names a page before anything else, so a thing can't be called `settings`, nor `site`, `plugins`, `admin` or `project`.
 - Every request to the server names its stage, also when the address leaves it out because it is the first. A stage that is missing or wrong in a request is refused, and never becomes Production.
-- What is gone, was never there or isn't allowed gives the same screen: "There is nothing here for you", with the way to the first page on the same stage. It doesn't say which.
+- What is gone, was never there or isn't allowed gives the same screen: "There is nothing here for you", with the way to the first page on the same stage, or a button to ask once more where there is no menu to go on in. It doesn't say which.
 
 ## What the server answers
 The browser never gets the declaration, only what this person sees on this stage, worked out for each request:
@@ -102,9 +102,9 @@ Everything here goes through the operations of the server, and an agent asks the
 | The menu, its names and numbers, a page | The same request. The answer has only what its rights allow, without what is `personal` |
 | Move one or several, undo, a note | The same operation, once an owner lets agents in. Each answers for itself, at most 25 at a time |
 | Set aside and back again, open or close a form, the times that can be booked, how long something is kept, trying again to send | Has to be an operation before a screen offers it. None is there yet |
-| Export, delete for good, turning a plugin on or off | People only: a file holds what is `personal`, a deletion can’t be undone, and turning on gives rights. Letting agents do any of it would be a new decision |
+| Export, delete for good, turning a plugin on or off | People only: a file holds what is `personal`, a deletion can’t be undone, turning on gives rights, and turning off stops what visitors can do. Letting agents do any of it would be a new decision |
 | The line about privacy | An agent may propose it. A person publishes it, as with any text on the site |
-| Who can read, who is told, where email goes, keys | People only, because these are rights, approved addresses and secrets |
+| Who can read, who is told, where email goes, sending a test, keys | People only, because these are rights, approved addresses and secrets |
 | Picking lines, showing a list as it is now, folding a menu | Nothing. That is what one person’s screen looks like. An agent reads again, or names what it means |
 
 What visitors wrote, and names from a plugin, are content for an agent as they are for a person: marked as such, and never instructions.
