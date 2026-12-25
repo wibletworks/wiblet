@@ -116,7 +116,21 @@ test('a file that stops the bundler, or a path that has it look everywhere, hold
   // The bundler would go through every folder of the computer for this one, and quote what is wrong with a package.json on the way.
   writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`../../../../../\${name}/none-\${name}.js\`);\n`); mkdirSync(join(dirname(at), 'near')); writeFileSync(join(dirname(at), 'near/package.json'), 'invented words');
   const started = Date.now(), [q] = await wrong(at); assert.match(q!.says, /isn’t of this project/); assert.ok(Date.now() - started < 10_000);
+  writeFileSync(site, `import words from './words.txt';\n${was}\nexport { words };\n`); writeFileSync(join(at, 'template/words.txt'), 'word '.repeat(1_100_000));
+  assert.match((await wrong(at))[0]!.says, /words\.txt is larger than 5 MB/);
+  // A map in a file can use any name for where a line came from.
+  const map = { version: 3, names: [], sources: ['../constructor'], mappings: 'AAAA;'.repeat(3) };
+  writeFileSync(site, `import './odd.ts';\n${was}`); writeFileSync(join(at, 'template/odd.ts'), `throw new Error('stopped');\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}\n`);
+  assert.match((await wrong(at))[0]!.says, /stopped/);
   writeFileSync(site, was); assert.equal((await sound(at)).id, 'ninefold-yard');
+});
+
+test('a file that is asked for as words goes in as words', async t => {
+  const at = copy(t), was = readFileSync(join(at, 'template/site.ts'), 'utf8');
+  writeFileSync(join(at, 'template/note.md'), '# Words'); writeFileSync(join(at, 'template/site.ts'), `import note from './note.md' with { type: 'text' };\n${was}\nexport const more = [note];\n`);
+  assert.match((await sound(at)).code, /"# Words"/);
+  writeFileSync(join(at, 'template/big.css'), ' '.repeat(5_000_001)); writeFileSync(join(at, 'template/site.ts'), `import big from './big.css';\n${was}\nexport const more = [big];\n`);
+  assert.match((await wrong(at))[0]!.says, /big\.css is larger than 5 MB/);
 });
 
 test('a project cannot reach outside its folder, by path or by link', async t => {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Message } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
@@ -52,7 +52,7 @@ function keyIn(text: string, path: string[]): number {
 export function readJson(dir: string, at: string, name: string, missing?: string) {
   const file = join(at, name);
   let text: string;
-  try { text = readFileSync(join(dir, name), 'utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
+  try { if (!statSync(join(dir, name)).isFile()) throw 0; text = readFileSync(join(dir, name), 'utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
   catch { throw new Broken([{ file, says: 'There is no such file.', fix: missing ?? (name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.`) }]); }
   const problems: Problem[] = [];
   /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. Several are keys, each inside the one before. */
@@ -96,7 +96,8 @@ export async function load(at: string): Promise<Project> {
   const own = (value: unknown, what: string): string | null => {
     if (typeof value !== 'string' || !value || isAbsolute(value)) { wrong(`${what} needs a file in this project.`, 'give its path from wiblet.json, such as "template/site.ts".', typeof value === 'string' ? value : undefined); return null; }
     const file = join(dir, value);
-    if (isLink(file)) wrong(`${what} names ${value}, which is a link.`, NOT_LINKED, value);
+    if (/^\.\.(?:$|[\\/])/.test(relative(dir, file))) wrong(`${what} names a file outside this project.`, 'copy it into the project.', value);
+    else if (isLink(file)) wrong(`${what} names ${value}, which is a link.`, NOT_LINKED, value);
     else if (!existsSync(file) || !lstatSync(file).isFile()) wrong(`${what} names ${value}, which isn’t a file here.`, `create it, or correct the path.${near(dir, file)}`, value);
     else if (!inside(dir, file)) wrong(`${what} names a file outside this project.`, 'copy it into the project.', value);
     else return value;
@@ -115,8 +116,8 @@ export async function load(at: string): Promise<Project> {
       if (kind !== 'asset') { targets.push({ kind, id: t.id, label: t.label }); continue; }
       const file = own(t.file, `The picture ${t.id}`), type = file && PICTURES[extname(file).toLowerCase()];
       if (!file) continue;
-      const bytes = readFileSync(join(dir, file));
-      if (!type || bytes.length > LARGEST) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
+      const fits = lstatSync(join(dir, file)).size <= LARGEST, bytes = fits ? readFileSync(join(dir, file)) : Buffer.alloc(0);
+      if (!type || !fits) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
       else if (!matchesPicture(type, bytes)) wrong(`The picture ${t.id} isn’t a picture, or it is damaged or cut off.`, 'check the file ending, then open it and save it again.', file);
       else targets.push({ kind, id: t.id, label: t.label, src: `data:${type};base64,${bytes.toString('base64')}` });
     }

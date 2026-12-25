@@ -3,7 +3,7 @@ import { lstatSync, readFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Message, OnLoadArgs, Plugin } from 'esbuild';
 import type { Asked, Bundled } from './bundle.ts';
-import { inside, isLink, ownFiles } from './own-files.ts';
+import { BROUGHT, inside, isLink, ownFiles, tooLarge } from './own-files.ts';
 import { forReact, reactOptions } from './react/bundle.ts';
 import { inReact } from './react/name.ts';
 import { framed, unframed } from './room/frame.ts';
@@ -27,6 +27,7 @@ const own = (plugins: Plugin[]): Plugin => ({ name: 'own', async setup(b) {
   const watched: typeof b = { ...b, onLoad: (what, run) => b.onLoad(what, async (a: OnLoadArgs) => {
     if (a.namespace !== 'file') return run(a);
     if (isLink(a.path) || !inside(dir, a.path) || !lstatSync(a.path).isFile()) return { errors: [STRANGE] };
+    const large = BROUGHT.test(a.path) ? undefined : tooLarge(dir, a.path); if (large) return large;
     read.add(relative(dir, a.path));
     return run(a);
   }) };
