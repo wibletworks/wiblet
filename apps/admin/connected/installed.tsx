@@ -9,7 +9,8 @@ import { draftRoute } from './draft-address.ts';
 import { FullScreen } from './full-screen.tsx';
 import { InstallationScreen } from './installation.tsx';
 import { PeopleScreen } from './people.tsx';
-import type { Template } from './site-preview.ts';
+import { inFrame } from './site-code/in-frame.ts';
+import { WalledCode } from './site-code/site-code.ts';
 import { ACCOUNT, editAt, settingsList, start, Workbench, type Inside, type Project, type Screen } from './workbench.tsx';
 
 const HERE = '#/installation';
@@ -20,17 +21,20 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   const [old, setOld] = useState(false);
   const [hash, setHash] = useState(location.hash);
   useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
-  const loaded = useRef(''), tries = useRef(0);
+  const loaded = useRef(''), tries = useRef(0), code = useRef<WalledCode>(null), here_ = useRef(true);
+  useEffect(() => { here_.current = true; return () => { here_.current = false; code.current?.end(); }; }, []);
   const read = useCallback(async () => {
     try {
       const now = await link.installation(), { site } = now;
       if (site && loaded.current !== site.digest) {
-        // A browser can remember that an address failed, so each try has its own.
-        const template: Template = await import(`/workbench/site/${site.digest}.js?${++tries.current}`);
+        // As text: it runs behind a wall of its own, and never here.
+        const answer = await fetch(`/workbench/site/${site.digest}.js?${++tries.current}`);
+        if (!answer.ok) throw new Error('its code can’t be read');
+        const text = await answer.text();
+        if (loaded.current === site.digest || !here_.current) return; // Another try was sooner, or they left.
         loaded.current = site.digest;
-        const none = { pages: {}, menus: {}, details: {}, design: {} };
-        setProject({ name: site.name, address: 'On this computer', template, pagesOf: id => template.pages({ [id]: {} }, none),
-          render: (path, records, purpose, look) => template.render({ path, records, purpose, look, site: none, page: null }) });
+        code.current?.end();
+        setProject({ name: site.name, address: 'On this computer', code: code.current = new WalledCode(text, inFrame) });
       }
       setHere(was => JSON.stringify(was) === JSON.stringify(now) ? was : now); setOld(false);
     } catch { setOld(true); }
@@ -50,7 +54,7 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   const screens: Screen[] = here.owner ? [{ label: 'General', href: HERE, icon: 'installation', under: 'settings', render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
     ...(project ? [{ label: 'People', href: '#/people', icon: 'people' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], schema: RecordSchema, at: string) => <PeopleScreen link={link} at={at} several={schema.plural ?? `${schema.label}s`} /> },
       { label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} editAt={editAt} contained={here.contained === true} /> }] : [])] : [];
-  if (here.site && project?.template && draftRoute(hash)) return <FullScreen person={person} link={link} template={project.template} editAt={editAt} />;
+  if (here.site && project?.code && draftRoute(hash)) return <FullScreen person={person} link={link} code={project.code} editAt={editAt} />;
   if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} />;
   // Without a site there are only settings, and nowhere to go back to.
   const own = hash === ACCOUNT, name = person.name || person.email;

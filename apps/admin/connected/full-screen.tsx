@@ -13,7 +13,9 @@ import { unfinished } from './picture-library.tsx';
 import { inOrder, usual } from './places.ts';
 import { usePlaces, useServed } from './release-area.tsx';
 import { releaseConnection } from './release-connection.ts';
-import { anyPage, asVisitor, blank, NOWHERE, recordOf, shownOn, titleOf, visited, type Everything, type Template } from './site-preview.ts';
+import { NoPlace, type SiteCode } from './site-code/site-code.ts';
+import { anyPage, blank, lookAt, NOWHERE, recordOf, settled, sitePreview, titleOf, type Everything } from './site-preview.ts';
+import { useAround, useAway, useKept, useWhole } from './use-site-code.ts';
 import { kindOf, pageSchema } from './workbench.tsx';
 
 /** What is on screen. `key` stays the same while it is the same page, also at another address. `entry` is whose page it is, for one that is edited here. */
@@ -54,7 +56,7 @@ const LOOK_AGAIN = 2000, nothing = () => {}, looking: PreviewSource = { kind: 'd
 const never = () => new Promise<never>(() => {}), NO_DRAFT = new DraftSession({ draftId: '', gateway: { read: never, save: never } }), NO_SCHEMA: RecordSchema = { label: '', titleField: '', fields: [] };
 /** Kinds of field that have room beside what was chosen on the page. The others are only among the fields at the side. */
 const SMALL = ['text', 'long-text', 'date', 'choice', 'image'], /** Of those, the ones that nobody can type on the page itself. */ PICKED = ['date', 'choice', 'image'], /** Kinds that no part of a page stands for. */ UNSEEN = ['address', 'option', 'colour'];
-const NOBODY: string[] = [];
+const NOBODY: string[] = [], NONE: Structure['collections'] = [], UNREAD: SiteContent = { mark: '', entries: {}, names: {} };
 /** Room for the bubble after the end of a page. */
 const BUBBLE = 76, NARROW = '(max-width:700px)';
 function useNarrow(): boolean { const query = useMemo(() => matchMedia(NARROW), []); return useSyncExternalStore(f => { query.addEventListener('change', f); return () => query.removeEventListener('change', f); }, () => query.matches); }
@@ -63,11 +65,11 @@ const waits = ({ session }: OpenDraft): boolean => { const s = session.get(); re
 /** One word about all of them: the one that matters most. */
 const STATES = ['Not saved', 'Saving', 'Read only', 'Saved', 'Draft'];
 export const stateOf = (open: OpenDraft[]): number => Math.min(STATES.length - 1, ...open.map(o => STATES.indexOf(stateWord(o.session.get()))).filter(n => n >= 0));
-const STOPPED = 'This page can’t be drawn. The site’s template stopped, and whoever looks after its code has to correct that.';
+const STOPPED = 'This page can’t be drawn. The site’s template stopped, and whoever looks after its code has to correct that.', NOT_NOW = 'This page can’t be shown just now. It is tried again by itself.';
 
-export interface FullScreenProps { person: Person; link: Connection; template: Template; /** Where an entry is edited. */ editAt(collection: Structure['collections'][number] | undefined, id: string): string }
+export interface FullScreenProps { person: Person; link: Connection; code: SiteCode; /** Where an entry is edited. */ editAt(collection: Structure['collections'][number] | undefined, id: string): string }
 /** The draft of the whole site in the whole window, as a visitor would have it. It follows what is saved, and what this person types in another tab. */
-export function FullScreen({ person, link, template, editAt }: FullScreenProps) {
+export function FullScreen({ person, link, code, editAt }: FullScreenProps) {
   const { store, state: { content: stored, failed } } = useSite(link, true, LOOK_AGAIN);
   const late = useSyncExternalStore(store.pictures.subscribe, store.pictures.count, store.pictures.count);
   const [structure, setStructure] = useState<Structure | null>(), [tries, setTries] = useState(0);
@@ -112,8 +114,8 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
 
   const typed = elsewhere.current?.count() ?? 0, content = useMemo(() => stored && (elsewhere.current?.over(stored, editing ? chosen?.entry ?? active.current : null) ?? stored), [stored, typed, editing, chosen]);
   const route = useMemo(() => draftRoute(at.hash) ?? { path: '/', at: null }, [at.hash]);
-  const from = useMemo(() => content && structure ? { template, collections: structure.collections, content } : null, [template, structure, content]);
-  const all = useMemo(() => { try { return from && visited(from); } catch { return null; } }, [from]);
+  const all = useWhole(code, structure?.collections ?? NONE, structure ? content : null), listed_ = all !== undefined, stopped_ = all === null, away_ = useAway(code);
+  const from = useMemo(() => listed_ && content && structure ? { code, collections: structure.collections, content } : null, [code, structure, content, listed_, stopped_, away_]);
   const last = useRef<Place | null>(null), place = useMemo((): Place => {
     if (all) return placeOf(all, route, last.current);
     // Where the template can’t even list its pages, the one that was there stays only until someone goes elsewhere.
@@ -132,7 +134,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
 
   const mayChange = content?.mayChange ?? NOBODY, own = place.entry ?? (all && recordOf(all, place.path)), mine = own && mayChange.includes(own) ? own : null;
   /** Whether there is anything here that this person may change. */
-  const may = useMemo(() => !!mine || (!!all && mayChange.length > 0 && all.pages.some(p => p.path === place.path) && shownOn(all, place.path).some(id => mayChange.includes(id))), [mine, all, place.path, mayChange]);
+  const mayNow = useMemo(() => !!mine || (!!all && mayChange.length > 0 && all.pages.some(p => p.path === place.path) ? settled(all, () => all.facts.on(place.path).some(id => mayChange.includes(id)))?.said : false), [mine, all, place.path, mayChange]), may = useKept(mayNow, place.key) ?? false;
   const now = editing ? (chosen?.on === place.key && mayChange.includes(chosen.entry) ? chosen.entry : mine) : null, collectionOf = (id: string) => structure?.collections.find(c => c.id === content?.entries[id]?.collection);
   active.current = now;
   useEffect(() => {
@@ -146,7 +148,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   // What visitors have now is asked for as in the editor, for the word about it in each field’s menu.
   const releases = useMemo(() => releaseConnection(link), [link]), places = usePlaces(releases), stage = places && usual(places, null), several = !!places && (places.length > 1 || !!places[0]?.private), servedNow = useServed(releases, collection?.main || collection?.part ? now ?? '' : '', !!stage), served = stage ? servedNow : [];
   const servedAt = inOrder((served ?? []).map(({ destination: { id, label }, body }) => ({ id, place: label, path: body[PAGE.path] }))).flatMap(({ place, path }) => typeof path === 'string' && path ? [{ place, path }] : []);
-  const { tools, more, around } = useSiteFields({ template, collections: structure?.collections ?? [], store, state: store.get(), address: id => editAt(collectionOf(id), id), entry: now ?? '', schema: whole_, session, draft: live, servedAt, several });
+  const { tools, more, around } = useSiteFields({ code, collections: structure?.collections ?? [], store, state: store.get(), address: id => editAt(collectionOf(id), id), entry: now ?? '', schema: whole_, session, draft: live, servedAt, several });
   const root = useRef<HTMLDivElement>(null), { state, label, go, inside, visit, refuse, said: about, sheet, asks } = useFields({ session, choices: draft?.choices, schema: given, all: whole_.fields, tools, root });
   /** Its draft is there, or the answer that it can’t be had. */
   const known = !!draft && state.phase !== 'loading';
@@ -156,29 +158,31 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   const stay = now ? content?.entries[now]?.body : undefined;
   const source = useMemo((): PreviewSource => !now ? looking : { kind: 'draft', body: known && Object.keys(state.saved).length ? state.body : stay ?? {} }, [now, known, state.body, state.saved, stay]), shownSource = useRef(source);
   shownSource.current = source;
-  /** The second one also says which pages show a field, with this one among them. */
-  const [adapter, everywhere] = useMemo((): [PreviewAdapter, PreviewAdapter] => {
+  const around_ = useAround(code, structure?.collections ?? NONE, content ?? UNREAD, useMemo(() => editing && now && content?.entries[now] ? { id: now, collection: content.entries[now].collection } : null, [editing, now, now && content?.entries[now]?.collection]));
+  /** Which pages show a field, with this one among them. It waits until that can be told. */
+  const showing = useMemo((): PreviewAdapter['showing'] => ask => !now || !around_ ? new Promise(() => {}) : around_.around ? sitePreview({ code, collections: around_.collections, content: around_.content, pictures: store.pictures, entry: { id: now, collection: around_.content.entries[now]?.collection ?? '' }, lists: {}, address: id => id, served: () => Promise.reject(new Error('This shows only the draft')) }, around_.around).showing(ask) : Promise.resolve([]), [code, store, now, around_]);
+  const shows = useRef(showing); shows.current = showing;
+  /** The page on screen. The other one also says which pages show a field, for the fields beside it. */
+  const adapter = useMemo((): PreviewAdapter => {
     const off = place.path === NOWHERE ? place.entry : undefined;
-    const page = editing && from ? anyPage({ ...from, pictures: store.pictures, entry: { id: now ?? '', collection: (now && from.content.entries[now]?.collection) || '' }, lists: sheet.lists, address: id => editAt(collectionOf(id), id), served: () => Promise.reject(new Error('This shows only the draft')) }, off) : null;
-    const drawing: PreviewAdapter = { pages: () => [], showing: async ask => page ? (await page.showing(ask)).filter(l => l.path !== place.path) : [], async render(ask) {
+    const site = editing && from ? { ...from, pictures: store.pictures, entry: { id: now ?? '', collection: (now && from.content.entries[now]?.collection) || '' }, lists: sheet.lists, address: (id: string) => editAt(collectionOf(id), id), served: () => Promise.reject(new Error('This shows only the draft')) } : null;
+    const page = async ({ source, still }: { source: PreviewSource; still?: () => boolean }) => site && source.kind === 'draft' ? await anyPage(site, place.path, source.body, { off, still }) : null;
+    return { pages: () => [], showing: async ask => (await shows.current(ask)).filter(l => l.path !== place.path), async render(ask) {
       // An editor’s page is also drawn with other words in it, to see how it prints them. That one is never on screen.
-      if (page && ask.source !== shownSource.current) return page.render({ ...ask, path: place.path });
+      if (site && ask.source !== shownSource.current) { const tried = await page(ask); if (!tried) throw new Error('there is no such page'); return tried; }
       const mine = ++newest.current, had = (key: string | null, title: string) => { if (mine === newest.current) { drawn.current = key; setTitle(title); } };
       try {
         if (!from) throw new Error('nothing to draw from');
-        const site = off === undefined ? visited(from) : visited(from, off);
-        const r = off !== undefined && Object.hasOwn(site.entries, off) && site.entries[off]!.body[PAGE.template] !== undefined && !site.pages.some(p => p.path === NOWHERE) ? blank('Choose a template to see this page.')
-          : page && (off !== undefined || site.pages.some(p => p.path === place.path)) ? await page.render({ ...ask, path: place.path }) : await asVisitor(site, from.content, store.pictures, place.path);
+        const r = await page(ask) ?? await lookAt({ ...from, pictures: store.pictures }, place.path, 'visitor', { off, still: ask.still });
         had(here, titleIn(r.html));
         return r;
       } catch (error) {
         if (drawn.current === here) throw error; // What is on screen is this page, as it was before.
         had(null, '');
-        return blank(STOPPED);
+        return blank(error instanceof NoPlace ? NOT_NOW : STOPPED);
       }
     } };
-    return [drawing, { ...drawing, showing: async ask => page ? page.showing(ask) : [] }];
-  }, [from, place.path, here, store, late, editing, now, sheet.lists]);
+  }, [code, from, place.path, here, store, late, editing, now, sheet.lists]), everywhere = useMemo((): PreviewAdapter => ({ ...adapter, showing }), [adapter, showing]);
   useEffect(() => { const was = document.title; return () => { document.title = was; }; }, []);
   useEffect(() => { document.title = title ? `Draft · ${title}` : 'Draft'; }, [title]);
 
@@ -235,8 +239,8 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   const finish = () => { shut(false); if (inside !== null) visit(null); next.current = null; setPointing(null); setSaid(''); setBelow(false); setArrive(0); setChosen(null); setMarked(false); setEditing(false); setFocus(n => n + 1); };
   // Another page, or nothing here to change any more.
   useEffect(() => { setAbove(null); setPointing(null); setChosen(null); setMarked(false); next.current = null; }, [place.key, sight.frame]);
-  useEffect(() => { if (editing && all && !may && !now) finish(); }, [editing, !!all, may, now]);
-  const also = useMemo(() => editing && all ? alsoOn(all, [...shownOn(all, place.path), DESIGN].filter(id => mayChange.includes(id)), [now, own]) : [], [editing, all, place.path, mayChange, now, own]);
+  useEffect(() => { if (editing && all && mayNow === false && !now) finish(); }, [editing, !!all, mayNow, now]);
+  const also = useKept(useMemo(() => editing && all ? settled(all, () => alsoOn(all, [...all.facts.on(place.path), DESIGN].filter(id => mayChange.includes(id)), [now, own]))?.said : [], [editing, all, place.path, mayChange, now, own]), place.path) ?? [];
   /** What a field is called here: with whose it is, unless that is the page’s own. */
   const whose = now && all && now !== own ? titleOf(known && all.entries[now] ? { ...all, entries: { ...all.entries, [now]: { ...all.entries[now], body: state.body } } } : all, now) : null, named = (ids: string[]) => label(ids) + (whose === null ? '' : `${now === DETAILS || now === DESIGN ? ' in' : ' of'} ${whose}`);
   const open = drafts.all(), word = stateOf(open);
@@ -308,7 +312,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
     <aside ref={bar} className="wb-draft" aria-label="This preview">
       {!shown && !editing ? <button type="button" className="wb-recall" aria-label={may ? 'Draft. Show the button to edit' : 'Draft. Show this again'} onClick={show}>Draft</button>
         : editing ? <div><span role="status"><Status tone={word === 0 ? 'stop' : word === 1 ? 'busy' : word === 3 ? 'ok' : 'draft'}><Words of={STATES} show={word} /></Status></span><button type="button" className="wb-button" data-quiet="" aria-expanded={fields} onClick={() => { shut(false); turn(!fields); }}><Words of={['Show fields', 'Hide fields']} show={fields ? 1 : 0} /></button><button type="button" className="wb-button" data-main="" onClick={finish}>Done</button></div>
-          : <div tabIndex={-1} title="This is the draft. Esc hides this, and brings it back."><Status tone="draft">Draft</Status>{may && <button ref={edit} type="button" className="wb-button" aria-label="Edit this page here" onClick={begin}><Icon name="edit" />Edit</button>}</div>}
+          : <div tabIndex={-1} title="This is the draft. Esc hides this, and brings it back."><Status tone="draft">Draft</Status>{/* It has its room before it is known, and on a page without it, so that nothing beside it moves. */}{(may || mayChange.length > 0) && <button ref={may ? edit : undefined} type="button" className="wb-button" style={may ? undefined : { visibility: 'hidden' }} aria-label="Edit this page here" onClick={begin}><Icon name="edit" />Edit</button>}</div>}
     </aside></>, everywhere)}
   </main></div></PictureLibrary>;
 }

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Empty, Icon, More, Notice, Notices, PageHead, room, Row, Rows, Status, Waiting, type Json } from '../src/index.ts';
 import type { Collection, CollectionField, Connection, SiteContent, Structure, StructureChange } from './connection.ts';
-import { onSite, showsField, type OnSite } from './on-site.ts';
+import { onSite, showsField, untold, type OnSite } from './on-site.ts';
 import { addressesOf, templateOf } from './drawn-by.ts';
-import { everything, type Everything, type Template } from './site-preview.ts';
+import type { SiteCode } from './site-code/site-code.ts';
+import { settled, type Everything } from './site-preview.ts';
+import { useAway, useWhole } from './use-site-code.ts';
 import { holdsOf, StructureForm, type Asked } from './structure-forms.tsx';
 import { a, lower } from './words.ts';
 
@@ -18,8 +20,8 @@ export interface StructureProps {
   count(c: Collection): number | undefined;
   /** Where its entries are listed. */
   listAt(c: Collection): string;
-  /** The site’s template, and what is on the site as this person may read it. Left out where the server gives neither. */
-  site?: { template: Template; content: SiteContent | null | undefined } | undefined;
+  /** The site’s own code, and what is on the site as this person may read it. Left out where the server gives neither. */
+  site?: { code: SiteCode; content: SiteContent | null | undefined } | undefined;
   /** Where people’s access is set, if there is such a screen. */
   people?: string | undefined;
 }
@@ -31,10 +33,9 @@ export function StructureScreen(p: StructureProps) {
   const { structure, link, onRead } = p;
   // The site’s own pages, menus and settings have screens of their own, and their fields come from its design.
   const collections = structure.collections.filter(c => !c.part), [, id, fieldId] = /^#\/structure\/([\w-]+)(?:\/([\w-]+))?$/.exec(p.at) ?? [], c = collections.find(c => c.id === id);
-  const { template, content } = p.site ?? {};
   /** Null when the template stopped. Then nothing can be said of any page. */
-  const all = useMemo(() => { if (!template || !content) return undefined; try { return everything(template, structure.collections, content); } catch { return null; } }, [template, structure, content]);
-  const places = useLater(all, collections.map(c => c.id), (all, id) => onSite(all, structure.collections, id));
+  const all = useWhole(p.site?.code, structure.collections, p.site?.content), away = useAway(p.site?.code);
+  const places = useLater(all, collections.map(c => c.id), (all, id) => onSite(all, structure.collections, id, away), away);
   const [asks, setAsks] = useState<Asked[]>([]), [open, setOpen] = useState<string | null>(null), [unsure, setUnsure] = useState<{ key: string; title: string }[]>([]), [done, setDone] = useState(''), [made, setMade] = useState(''), where = useRef(p.at), opener = useRef<Element | null>(null);
   useEffect(() => { where.current = p.at; return () => { where.current = ''; }; }, [p.at]);
   const ask = (asked: Asked) => { opener.current = document.activeElement; setAsks(was => was.some(x => x.key === asked.key) ? was : [...was, asked]); setOpen(asked.key); };
@@ -55,16 +56,16 @@ export function StructureScreen(p: StructureProps) {
   function notices() { return unsure.map(u => <Notice key={u.key} actions={<button type="button" className="wb-button" onClick={() => reopen(u.key)}>Open it again</button>}>No clear answer came back, so “{u.title}” may or may not have been done.</Notice>); }
 }
 
-/** Works something out for each of these, one at a time, so that a site whose pages take long to draw never holds the screen up. What was known stays until something newer is. */
-function useLater<T>(all: Everything | null | undefined, ids: string[], work: (all: Everything | null, id: string) => T): ReadonlyMap<string, T> {
+/** Works something out for each of these, one at a time. What was known stays until something newer is. What has to be asked first comes with the next `all`. */
+function useLater<T>(all: Everything | null | undefined, ids: string[], work: (all: Everything | null, id: string) => T, /** What else it hangs on. */ on?: unknown): ReadonlyMap<string, T> {
   const [known, setKnown] = useState<ReadonlyMap<string, T>>(new Map());
   useEffect(() => {
     if (all === undefined) return;
     let timer: ReturnType<typeof setTimeout>, left = ids;
-    const next = () => { const [id, ...rest] = left; if (id === undefined) return; left = rest; const now = work(all, id); setKnown(was => new Map(was).set(id, now)); timer = setTimeout(next); };
+    const next = () => { const [id, ...rest] = left; if (id === undefined) return; left = rest; const now = settled(all, () => work(all, id)); if (now) setKnown(was => new Map(was).set(id, now.said)); timer = setTimeout(next); };
     timer = setTimeout(next);
     return () => clearTimeout(timer);
-  }, [all, ids.join()]);
+  }, [all, ids.join(), on]);
   return known;
 }
 
@@ -81,7 +82,7 @@ function useLate(known: boolean): boolean {
 /** What visitors have of a collection, in a word. Nothing while that isn’t known. */
 function Seen({ place: { own, problem, named } }: { place: OnSite }) {
   const [through] = named.filter(n => n.shown);
-  return own === 'all' ? <Status tone="ok">Has pages</Status> : own === 'some' ? <Status tone="draft">Some have pages</Status> : problem?.why === 'stopped' ? null : through ? <Status tone="ok">In {lower(through.collection.plural)}</Status> : problem ? <Status tone="draft">Not on the site</Status> : null;
+  return own === 'all' ? <Status tone="ok">Has pages</Status> : own === 'some' ? <Status tone="draft">Some have pages</Status> : untold(problem) ? null : through ? <Status tone="ok">In {lower(through.collection.plural)}</Status> : problem ? <Status tone="draft">Not on the site</Status> : null;
 }
 
 type Kinds = StructureProps & { collections: Collection[]; all: Everything | null | undefined; places: ReadonlyMap<string, OnSite>; ask(asked: Asked): void };
@@ -147,7 +148,7 @@ function AboutKind({ c, main, all, place, site, count, listAt, people, ask }: Ab
   const n = count(c), one = lower(c.label), many = lower(c.plural), theirs = main ? lower(main.plural) : '', { problem, where } = place ?? {}, template = templateOf(c, place, true), address = useMemo(() => addressesOf(c, all), [c.id, all]), late = useLate(!site || !!place);
   // All of it comes together. What takes longer goes last, so that nothing makes way for it when it comes.
   if (site && !place && !late) return null;
-  const seen = site && <section key="seen"><h2>What visitors see</h2>{!place || !where && !problem ? <p>That can’t be told now.</p> : <>{problem?.why !== 'stopped' && <p><Seen place={place} /></p>}{problem ? <><p>{problem.says}</p><p>{problem.fix}</p></> : <p>{where}</p>}
+  const seen = site && <section key="seen"><h2>What visitors see</h2>{!place || !where && !problem ? <p>That can’t be told now.</p> : <>{!untold(problem) && <p><Seen place={place} /></p>}{problem ? <><p>{problem.says}</p><p>{problem.fix}</p></> : <p>{where}</p>}
       {problem?.why === 'unlinked' && main && <button type="button" className="wb-button" onClick={() => ask({ key: `field ${main.id} ${c.id}`, what: 'field', collection: main.id, target: c.id })}>Link to them from {theirs}</button>}
       {template && <dl><div><dt>Template</dt><dd>{template}</dd></div>{address && <div><dt>Address</dt><dd>{address}</dd></div>}</dl>}</>}</section>;
   return <>{!late && seen}
@@ -163,22 +164,23 @@ function AboutKind({ c, main, all, place, site, count, listAt, people, ask }: Ab
 function AboutField({ c, f, main, collections, all: drawn, site, order, on, known, heading, onWords }: AboutProps & { f: CollectionField; order: Order; on: boolean | undefined; /** Whether that has been worked out. */ known: boolean; heading: React.RefObject<HTMLHeadingElement | null>; onWords(): void }) {
   const { content } = site ?? {}, all = useMemo(() => content ? Object.values(content.entries).filter(e => e.collection === c.id) : undefined, [content, c.id]), n = all?.filter(e => filled(e.body[f.id])).length;
   const place = order.places.indexOf(f.id), named = f.id === c.nameField, theirs = main ? lower(main.plural) : 'the site', target = collections.find(x => x.id === f.target);
-  const late = useLate(!site || known && !!all), ready = !site || known && !!all || late;
+  // All of it is there from the start, because this panel hangs from the foot of a small screen: what came later would push its top up. What isn’t known yet has its room.
+  const ready = !site || known && !!all, late = useLate(ready), [kept] = useState(!ready);
   const where = !known || drawn === null ? 'That can’t be told now.' : on === undefined ? 'That can’t be told from the site’s pages.' : c.main ? on ? target ? `What the ${lower(target.label)} is called.` : 'The site’s pages show it.' : 'Nothing. No page of the site seems to show it. A developer can make the site’s template do that.'
     : on ? `They see it where ${theirs} link to ${a(c.label)}.` : named ? `Nothing, because no page of the site shows ${lower(c.plural)}.` : `Nothing. Only ${a(c.label)}’s ${lower(c.fields.find(x => x.id === c.nameField)?.label ?? 'name')} can go to the site.`;
   return <><header><h2 ref={heading} tabIndex={-1}>{f.label}</h2><a className="wb-square" href={at(c)} aria-label={`Close ${f.label}`}><Icon name="close" /></a></header>
-    {ready && <><dl>
+    <dl>
       <div><dt>What it holds</dt><dd>{holds(f, collections)}<small>{holdsOf(f).help} It can’t be changed.</small></dd></div>
-      {site && <div><dt>What visitors see</dt><dd style={late ? { minHeight: room(4, 3) } : undefined}>{where}</dd></div>}
+      {site && <div><dt>What visitors see</dt><dd style={kept ? { minHeight: room(4, 3) } : undefined}>{(ready || late) && where}</dd></div>}
       <div><dt>Who gets it</dt><dd>{f.shared === false ? 'Only owners' : `Everyone who can see ${a(c.label)}`}</dd></div>
       <div><dt>Line of help</dt><dd>{f.help || 'None'}</dd></div>
-      {site && <div><dt>Filled in</dt><dd>{!all ? 'That can’t be told now.' : all.length ? `${n} of ${several(all.length, lower(c.label), lower(c.plural))}` : `There are no ${lower(c.plural)} yet`}</dd></div>}
+      {site && <div><dt>Filled in</dt><dd>{!all ? late ? 'That can’t be told now.' : '\u00a0' : all.length ? `${n} of ${several(all.length, lower(c.label), lower(c.plural))}` : `There are no ${lower(c.plural)} yet`}</dd></div>}
       <div><dt>ID in code</dt><dd><code>{f.id}</code></dd></div>
     </dl>
     {f.owner === 'site' ? <><div className="wb-actions"><button type="button" className="wb-button" onClick={onWords}>Change its name or help</button>
       {place >= 0 && order.places.length > 1 && <span className="wb-order"><button type="button" className="wb-square" data-what="up" aria-label={`Move ${f.label} up`} aria-disabled={place === 0} onClick={() => { if (place > 0) order.move(f, -1); }}><Icon name="down" /></button><button type="button" className="wb-square" data-what="down" aria-label={`Move ${f.label} down`} aria-disabled={place === order.places.length - 1} onClick={() => { if (place < order.places.length - 1) order.move(f, 1); }}><Icon name="down" /></button></span>}</div>
       <p>{named ? `It says what ${a(c.label)} is called, so it always comes first.` : 'A field can’t be removed yet.'}</p></>
-      : <p>It came with the site’s project, so a developer changes it there.</p>}</>}</>;
+      : <p>It came with the site’s project, so a developer changes it there.</p>}</>;
 }
 
 type Trouble = '' | 'unknown' | 'stale' | 'denied';

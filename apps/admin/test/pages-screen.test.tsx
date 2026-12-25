@@ -6,13 +6,13 @@ import { PagesScreen } from '../connected/pages.tsx';
 import { onStage, type Compared } from '../connected/release-area.tsx';
 import type { Connection } from '../connected/connection.ts';
 import { SiteStore } from '../connected/site-content.ts';
-import type { Template } from '../connected/site-preview.ts';
+import { directly } from './directly.ts';
 import { quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
 const { collections, content } = exampleSite('quarry-steps');
 /** The list as it is first drawn, as words, one row a line. */
-const draw = (more: object = {}, at = '#/pages') => renderToStaticMarkup(<PagesScreen template={quarry as unknown as Template} collections={collections} store={new SiteStore({ site: async () => null, picture: async () => null })} state={{ content, failed: false }}
+const draw = (more: object = {}, at = '#/pages') => renderToStaticMarkup(<PagesScreen code={directly(quarry)} collections={collections} store={new SiteStore({ site: async () => null, picture: async () => null })} state={{ content, failed: false }}
   address={id => `#to/${id}`} link={{} as Connection} changes={undefined} at={at} {...more} />);
 const rows = (html: string) => [...html.matchAll(/<li class="wb-row"[^>]*>(.*?)<\/li>/g)].map(m => [/href="([^"]*)"/.exec(m[1]!)?.[1], m[1]!.replace(/<[^>]+>/g, '|').split('|').filter(Boolean).join(' ')].join(' ')).slice(0, 3);
 
@@ -53,11 +53,11 @@ test('the list on the left has the site’s parts, each once, and marks the one 
 });
 
 test('a menu says what is in it, what visitors have, and what goes nowhere', () => {
-  const list = (over: object = {}, changes = new Map<string, 'new' | 'changed'>()) => rows(renderToStaticMarkup(<MenusScreen template={quarry as unknown as Template} collections={collections} store={new SiteStore({ site: async () => null, picture: async () => null })} state={{ content: { ...content, entries: { ...content.entries, ...over } }, failed: false }} address={id => `#to/${id}`} changes={changes} />));
+  const list = (over: object = {}, changes = new Map<string, 'new' | 'changed'>()) => rows(renderToStaticMarkup(<MenusScreen code={directly(quarry)} collections={collections} store={new SiteStore({ site: async () => null, picture: async () => null })} state={{ content: { ...content, entries: { ...content.entries, ...over } }, failed: false }} address={id => `#to/${id}`} changes={changes} />));
   assert.deepEqual(list(), ['#to/menu_main Main menu Exhibitions, Visit, About Published 3 items']);
   assert.deepEqual(list({}, new Map([['menu_main', 'changed']])), ['#to/menu_main Main menu Exhibitions, Visit, About Changed 3 items']);
   const { about } = content.entries;
-  assert.deepEqual(rows(renderToStaticMarkup(<MenusScreen template={{ ...quarry, pages() { throw new Error('stopped'); } } as unknown as Template} collections={collections.map(c => c.part === 'menus' ? { ...c, menus: ['menu_foot'] } : c)} store={new SiteStore({ site: async () => null, picture: async () => null })} state={{ content, failed: false }} address={id => `#to/${id}`} changes={new Map()} />)),
+  assert.deepEqual(rows(renderToStaticMarkup(<MenusScreen code={directly({ ...quarry, pages() { throw new Error('stopped'); } })} collections={collections.map(c => c.part === 'menus' ? { ...c, menus: ['menu_foot'] } : c)} store={new SiteStore({ site: async () => null, picture: async () => null })} state={{ content, failed: false }} address={id => `#to/${id}`} changes={new Map()} />)),
     ['#to/menu_main Main menu Exhibitions, Visit, About Not on any page now 3 items'], 'a menu that the design had before, and its name also when the template stops');
   assert.deepEqual(list({ about: { ...about!, body: { ...about!.body, page_path: null } } }), ['#to/menu_main Main menu Exhibitions, Visit, About 1 item goes nowhere 3 items']);
 });

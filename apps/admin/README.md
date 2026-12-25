@@ -194,7 +194,7 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 - Return the occurrences the person may see and edit. The frame removes any mark that isn’t among them before drawing. An area of another entry can be returned with `other`, which names it and says where it opens: nobody can type in it. The editor then says whose it is and offers to open it, and the [full screen preview](#full-screen-preview) opens that field. Without `other` it is plain page content, with no outline and no keyboard stop. A part naming a field that isn’t in its area’s list is removed too, and pressing it opens the area. The admin checks every choice against the list again.
 - Render a draft from the body it is given, and a served page from the release of the destination in `source`. There can be several, so the server is asked for that one by name.
 
-[`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no remote files. The site’s scripts, embedded frames, forms and redirects don’t run, and links are stopped before the browser follows them. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
+[`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. A `<link>` is taken out. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no remote files. The site’s scripts, embedded frames, forms and redirects don’t run, and links are stopped before the browser follows them. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
 
 **What is written on `<html>` and `<body>` counts too:** a class, a `style` or a language there, and the page’s `color-scheme`. They are taken over with each drawing, and go when the next one lacks them. Styles that are the same stay where they are, so what moves on the page doesn’t begin again. `browser/looking.check.ts` shows it, on [a page of its own](browser/looking-page.tsx).
 
@@ -222,13 +222,54 @@ An installation draws every page from [`GET /api/site`](#what-the-server-provide
 - **A picture’s bytes go to the frame once.** The HTML has a short name in their place, which `Pictures.standIn` gives, and `RenderedPage.pictures` says what each one stands for. The frame keeps them as `blob:` images, so a page with 300 pictures is drawn again at every key without sending them again.
 - **The site is read again** every few seconds, by its mark. What is on screen stays until something newer has come, and also when a read fails.
 
-**`asVisitor` draws a page as visitors would have it** if the whole draft were published now. It asks the template with `purpose: 'public'`, so there are no marks and no words such as “No title yet”. An address without a page gives the site’s own page for that, asked for as a release asks. A template that stops at something unfinished is asked for the editor’s drawing instead. `visited` is the site it draws from, and with an entry’s ID that page is there although it is off the site.
+**`lookAt` draws a page as visitors would have it** if the whole draft were published now. It asks the template with `purpose: 'public'`, so there are no marks and no words such as “No title yet”. An address without a page gives the site’s own page for that, asked for as a release asks. A template that stops at something unfinished is asked for the editor’s drawing instead. With an entry’s ID in `off`, that page is there although it is off the site.
 
 `test/site-preview.test.ts` shows each of these on a small invented template.
 
+### Where the site’s code runs
+
+**Never in the admin’s own page.** That page has the session of whoever is signed in, and whatever runs there could approve, publish or read a secret while it is typed. So it gets the site’s code as text, hands it over a wall and has pages back.
+
+```text
+the admin’s page  ──  a line  ──  a worker, made by  ──  a frame, /workbench/site-code
+SiteCode asks                     the site’s code        sandbox, an origin of its own, a policy that loads and sends nothing
+```
+
+| File in [`connected/site-code/`](connected/site-code/site-code.ts) | Does |
+| --- | --- |
+| `site-code.ts` | Asks one question at a time, tells what is large once, and stops what doesn’t answer. `SiteCode` is all that the screens know of the site’s code |
+| `answers.ts` | Looks at each answer before it counts |
+| `in-frame.ts` | Makes the frame and takes it away |
+| `page.ts`, `frame.ts` | The frame’s page and its policy, which the server builds when it starts. Its one script only makes the worker |
+| `inside.ts`, `works.ts`, `template.ts`, `facts.ts` | Run in the worker with the site’s code: what can be asked, and how it is found out |
+
+- **The frame is the wall, and the worker is how to stop it.** A worker draws text without a document, so there is no link to follow, no window to open and no `RTCPeerConnection`. It runs beside the admin and not in its way. The site’s code is in no frame that has a document.
+- **It isn’t the frame that shows the page.** What is on a page could otherwise speak for the code that drew it, and one that never ends would take what is on screen with it.
+- **One question, one answer.** Anything else that comes over the line isn’t heard: something nobody asked for, a second answer, an old number. Each question has a number that nobody can guess, so nothing can be answered ahead. An answer is taken apart by its names. A page has to be text, an area has to have fields the site has, an entry has to be there. The rest is left behind. The screens go through these lists, so each has a limit: 5,000 pages, addresses of 2,000 letters and 50 parts, and 2 million letters in all of them. **No sentence of the admin’s comes from there:** it says why an entry has no page as `{ why: 'unfilled', fields }`, and [`on-site.ts`](#whether-an-entry-has-a-page) has the words.
+- **After five seconds without an answer it is stopped,** by taking the frame away. The next question gets a new one, and the same one isn’t asked again. The preview says that it couldn’t be drawn, and what was on screen stays. Fields work and save all the while.
+- **A page that never ends costs the others one wait, not one for each save.** The worker says which page it begins to draw while it looks for something. One that didn’t end is left out of that for ten minutes, or until someone has seen it end, and twice as long the next time. So an entry’s list of pages can lack it meanwhile. After three such pages it isn’t looked for any more where an entry shows, nor whether a field does. What else was asked with it is still answered.
+- **Without a place for the code to run in, that is known at once.** `away()` says so, every question is refused straight away, and another place is tried every ten seconds. Then whatever couldn’t be told is asked again. The screens say that the pages can’t be shown just now, and never that the template stopped.
+- **The fields never wait for it.** After two seconds the editor opens them beside an empty place for the page (`pageLater`), which has the page’s width, so nothing moves when it comes. With less room, a page that comes later waits behind the fields, under **Put the page first**.
+- **A page that someone waits for goes first.** What can be done in parts, such as where a value shows, stops after 12 milliseconds and goes on when nobody waits. A page for words that have been typed over since isn’t drawn: `still` in a `PreviewAdapter`’s questions says so.
+- **What only the template knows comes later,** so the screens keep what they had until it is there. [`connected/use-site-code.ts`](connected/use-site-code.ts) has that: `useWhole` gives another site only once as much is known of it as of the last. A place on screen for something that comes later is there from the start.
+- **It costs a letter about a millisecond.** With 300 exhibitions, from asking to having the page took 1.1 ms in the middle and between 1.4 and 2.7 at the 95th for one exhibition, where drawing it on the spot took 0.8 and 1.0. For the page that lists them all it was 3.6 and between 4.1 and 6, against 2.5 and 3.6. That is 100 times each, twice, on 25/12/2026, in a thread of Node’s and not in a browser.
+- **Pictures stay outside.** The code gets a picture’s name and the short name in place of its bytes. Those short names are each screen’s own, so the editor and a full screen preview that follow each other in one tab don’t mix them up.
+
+**In the admin’s own policy** nothing is there for the site’s code. It can start no worker, and `/workbench/site/<digest>.js` comes as plain text, which no browser runs as a script. The local example (`pnpm local`) has no site’s code. Its pages are drawn by [a file of the admin’s own](example/site.ts).
+
+**What it doesn’t close:**
+
+- What the code is given it can put on the page, also into a link. If someone follows that link in the full screen preview, the address goes along with it.
+- What a browser does of its own accord with a link that is on the page, such as asking for its server’s name before anyone follows it. `<link>` is taken out of each page, and the frame says that it wants none of this (`x-dns-prefetch-control`). No policy forbids it, and it hasn’t been measured.
+- It can use up a computer’s memory, which a browser may answer by closing the tab. An answer of that size also has to be taken in by the admin’s page before it can be refused.
+- Firefox and Safari can run such a frame in the same process as the admin. Then the wall is what the browser’s own code keeps apart, and not the computer’s memory. Chromium on a computer gives a sandboxed frame a process of its own.
+- **It was tried in Chromium only.** The frame needs a worker made from text in a sandboxed frame, with an `import()` in it. As documented, that takes Firefox 114 or Safari 15. Where it can’t be made, there is no preview, the screens say that the pages can’t be shown just now, and the code is never run in some other way.
+
+`test/site-code.test.ts` goes through the questions, the checks, lies, code that never ends and what is in the admin’s bundle, with the real worker’s program in a thread of Node’s. `test/use-site-code.test.tsx` goes through how the screens keep what they had. [`test/late.test.tsx`](test/late.test.tsx) has whole screens whose answers come late, or for which there is no place at all: the editor, the full screen preview, a field’s details and a fixed copy. `later` in `test/directly.ts` holds each answer back until it is let go. Use it for a new screen, because `directly` answers at once and hides whatever comes too late. It lays nothing out, so what moves is for the browser checks. [`apps/server/browser/site-code.check.ts`](../server/README.md#test-it) has the wall itself, in Chromium.
+
 ### Whether an entry has a page
 
-[`connected/on-site.ts`](connected/on-site.ts) answers this once for every screen: does what is in a collection have a page, and if not, why, and who can change that? It asks the site’s own template, with only what this person may read, so no sentence names anything they can’t see. Give it `everything(…)`, or null when the template stopped.
+[`connected/on-site.ts`](connected/on-site.ts) answers this once for every screen: does what is in a collection have a page, and if not, why, and who can change that? It asks the site’s own template, with only what this person may read, so no sentence names anything they can’t see. What the template shows comes from [behind the wall](#where-the-sites-code-runs) as `Facts`, and the words are made here. Give it what `useWhole` says, which is null when the template stopped, and what `useAway` says, for when it can’t be asked.
 
 ```ts
 const { own, where, problem, without, named } = onSite(all, collections, 'portfolio');
@@ -238,6 +279,7 @@ const { own, where, problem, without, named } = onSite(all, collections, 'portfo
 | `why` | What is so | `by` |
 | --- | --- | --- |
 | `stopped` | The template fails, so nothing can be said of any page | `developer` |
+| `away` | There is [no place for the template to run in](#where-the-sites-code-runs) just now. It is tried again by itself | `editor` |
 | `unlinked` | An owner made the collection. [Only the site’s own has pages](../../docs/architecture/01a-collections.md#the-page-design), and no field there links to this one | `owner` |
 | `unshown` | A field links to it, and none of the pages that were tried shows its name | `developer` |
 | `unfilled` | The template makes its page once `fields` hold something | `editor` |
@@ -250,7 +292,7 @@ const { own, where, problem, without, named } = onSite(all, collections, 'portfo
 - **What can’t be known isn’t said.** `own` is `unknown` while the site is read, while its template stops, and for a collection without entries whose template gives an empty one no page. **Only an owner is told how the site is.** The server tells them who owns each collection, and by that they are known here. Anyone else may lack a field or a collection that a page depends on, so `where` and `whyNoPage` say what they can see, and `problem` is null for them unless the template stops.
 - **An empty field is found by trying,** not by reading the template: every gap is filled, and each is emptied again that makes no difference. That its page then comes is promised only if it does with any value and beside the other entries. A field that isn’t in someone’s answer is never called empty.
 - **The template gets copies,** so one that fills a gap in what it is given changes nothing on screen. One page of each kept template stands for the others.
-- **Answers are kept with the `Everything` they are about.** With a thousand entries and three hundred pages, a question takes some milliseconds the first time. An editor that makes a new `Everything` at each change should ask about the stored site.
+- **Answers are kept with the `Everything` they are about.** Until one is there, its question counts in `facts.missed`, and `settled(…)` is undefined for whatever was worked out without it. With a thousand entries and three hundred pages, a question takes some milliseconds the first time. An editor that makes a new `Everything` at each change should ask about the stored site.
 - **The editor** says it in the place of the page. [`connected/no-page.ts`](connected/no-page.ts) turns the reason into `noPage` of `RecordEditor`: a title, the two sentences, and either the fields to fill in or the screen to go to. The place has the width the page will have, so when the page comes no field moves. If the fields to fill in are locked for someone, it says who to ask. When an open entry loses its page, fields that were hidden come back. With less than 1,000 pixels, or beside another page that shows the entry, a sign next to the title has the same words. For anything that has no page and needs none, such as an artist whose name shows on an exhibition’s page, it says nothing.
 - **Not covered:** a template that reads a field its project never declared. The preview shows it, and a release leaves it out.
 
@@ -360,7 +402,7 @@ To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-
 
 An installation’s entry, [`connected/installed.tsx`](connected/installed.tsx), also asks `GET /api/setup` when nobody is signed in, and shows **Claim this installation** until it has an owner. Whatever either form has to say comes above its button, in a place kept for it, and the field it is about has an outline. [The server’s guide](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it) has the answers. A claim is sent once, and then signs in as anyone would. Inside, [`connected/installation.tsx`](connected/installation.tsx) is **General**, the first of an owner’s settings. It shows what `GET /api/installation` lists. A failed read keeps the last list and says it may be out of date. Then come where the site is published and who may approve there, from [`GET /api/settings`](../server/README.md#who-has-access), which an owner can change. [`connected/asking.tsx`](connected/asking.tsx) sends such a change, here and under **People**, one at a time, and after no clear answer offers only the same one again. Under that is who signed in and out, from [`GET /api/sign-ins`](../server/README.md#who-signed-in-and-out), read on opening and on returning to the window: the newest hundred, and **Show older**. It says who, when and whether they signed in, signed out, or had a session ended for them or removed from the database. It can’t end a session. The card above it has the command that does.
 
-Until there is a site it asks again every few seconds, so an import shows without a reload. Then it loads the imported template from `/workbench/site/<digest>.js` and gives the workbench that site’s fields and pages. Nothing from `example/` is in this entry’s bundle. To add a screen, put it in the `screens` list there, with [where it goes](#the-list-on-the-left). The template runs in the workbench’s own page, not in a sandbox, so [importing one is the operator’s decision](../../docs/setup.md#import-a-site).
+Until there is a site it asks again every few seconds, so an import shows without a reload. Then it reads the imported template from `/workbench/site/<digest>.js`, as text, and gives the workbench that site’s fields and pages. Nothing from `example/` is in this entry’s bundle. To add a screen, put it in the `screens` list there, with [where it goes](#the-list-on-the-left). The template runs [behind a wall](#where-the-sites-code-runs), and never in the workbench’s own page. It still draws what visitors get, so [importing one is the operator’s decision](../../docs/setup.md#import-a-site).
 
 - **[`connected/release-connection.ts`](connected/release-connection.ts) asks about releases** at `POST /api/release/<name>`, in the shapes of [`src/release-contracts.ts`](src/release-contracts.ts). [The publishing guide](../../internal/publishing/README.md#over-http) lists them. An action whose answer is lost is only ever looked up by its operation ID.
 - **An exhibition’s `id` never changes and is never reused.** It goes in addresses, so it is 1 to 100 letters, digits, `_` or `-`. `title` is a string, empty if there is none, and need not be unique. The list is refused whole if an ID repeats or breaks these rules.
@@ -392,7 +434,7 @@ Unsent work is kept in `sessionStorage` under `wiblet:draft:<person>:<exhibition
 
 ### Serve it
 
-[`connected/workbench.tsx`](connected/workbench.tsx) has the screens and no site of its own. An entry gives it a `Project`: the site’s name, its fields, the pages one exhibition can appear on and its page template. The fields may be left out when the server always says which there are, as an installation does. [`connected/main.tsx`](connected/main.tsx) is the entry for the local example. An entry can also pass `screens`. Each has a label, an icon, an address starting with `#/`, [where it goes](#the-list-on-the-left) and something to draw. One that is `deep` also answers at every address below its own. Opening one waits for unsaved work like any other switch.
+[`connected/workbench.tsx`](connected/workbench.tsx) has the screens and no site of its own. An entry gives it a `Project`: the site’s name, its fields and [its code](#where-the-sites-code-runs). The fields may be left out when the server always says which there are, as an installation does. [`connected/main.tsx`](connected/main.tsx) is the entry for the local example. An entry can also pass `screens`. Each has a label, an icon, an address starting with `#/`, [where it goes](#the-list-on-the-left) and something to draw. One that is `deep` also answers at every address below its own. Opening one waits for unsaved work like any other switch.
 
 Bundle the entry, which mounts into `#root` and imports its own styles. From `apps/admin`:
 
@@ -486,7 +528,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **It reads the site** as the editor does, every two seconds, and lays [what is typed in another tab](#what-is-typed-in-another-tab) over that. [`asVisitor`](#the-whole-site-around-one-draft) draws the page.
 - **A page is followed** when its address changes. The address in the bar changes without a step in the history. `placeOf` decides this.
 - **A page that stops being drawn** stays as it was, and a line over it says so. If what this person may read gets less, the frame is begun anew instead, so the old drawing can’t stay. `hides` decides that. A page that isn’t in the frame yet when the template stops says so in its place.
-- **The bubble** at the bottom right is the only control, and lies over the page. Escape hides it and brings it back. It has **Edit** if the page prints anything of an entry in the server’s `mayChange`, which `shownOn` finds out.
+- **The bubble** at the bottom right is the only control, and lies over the page. Escape hides it and brings it back. It has **Edit** if the page prints anything of an entry in the server’s `mayChange`, which `shownOn` finds out. For someone who may change anything at all, the button’s place is there from the start and on every page, so the bubble never grows or shrinks.
 
 **Editing in it** is [editing on the page](#typing-on-the-page), [a field above it](#a-field-above-the-page) and the same `FieldSheet` as in the editor, in [`connected/full-screen-fields.tsx`](connected/full-screen-fields.tsx).
 

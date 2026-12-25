@@ -24,6 +24,8 @@ export interface RecordEditorProps {
   served: Served[] | null | undefined;
   /** Why the entry has no page of its own, and what to do. It is said where the page would be, or beside the title where there is no room for that or another page is shown. */
   noPage?: NoPageHere | null | undefined;
+  /** Its page is still on its way. Where the page has a place beside the fields, that is laid out as with it, so that nothing moves when it comes. */
+  pageLater?: boolean | undefined;
   /** Where the page on screen is shown in a whole window, as a visitor would have it. Left out where that can’t be. */
   full?: ((path: string) => string) | undefined;
   /** The list it is in. Left out for something there is only one of. */
@@ -54,7 +56,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [sight, setSight] = useState({ keys, frame: 0 });
   if (sight.keys !== keys) setSight({ keys, frame: sight.frame + Number(sight.keys !== '' && sight.keys.split('\n').some(k => !Object.hasOwn(state.saved, k))) });
   const pages = useMemo(() => preview.pages(recordId), [preview, recordId]);
-  const [asIs, setView] = useState<'page' | 'sheet'>(pages.length ? p.initialView ?? 'page' : 'sheet');
+  const [asIs, setView] = useState<'page' | 'sheet'>(pages.length || p.pageLater ? p.initialView ?? 'page' : 'sheet');
   const [fields, setFields] = useState(true);
   const [chosen, setPath] = useState(pages[0]?.path ?? '');
   // A link on the page can lead further than the pages listed, and a page’s own address can change while it is open.
@@ -72,7 +74,9 @@ export function RecordEditor(p: RecordEditorProps) {
   useLayoutEffect(() => {
     const fits = (w: number): Room => (w >= 1000 ? 'beside' : w > 700 ? 'narrow' : 'compact');
     // With little room the page comes first and the fields wait to be asked for.
-    if (fits(root.current!.clientWidth) !== 'beside') setFields(false);
+    const now = fits(root.current!.clientWidth);
+    if (now !== 'beside') setFields(false);
+    setRoom(now);
     const watch = new ResizeObserver(([e]) => setRoom(fits(e!.contentRect.width)));
     watch.observe(root.current!);
     return () => watch.disconnect();
@@ -151,6 +155,8 @@ export function RecordEditor(p: RecordEditorProps) {
   const showSheet = view === 'sheet' || fields;
   // Without a page the fields are all there is, so hidden ones come back: beside its place, or with less room in all of it, until a page comes.
   if (!pages.length && !fields) setFields(true);
+  // With less room a page that comes later doesn’t take the place of the fields that someone is in by now.
+  if (!pages.length && p.pageLater && room !== 'beside' && asIs === 'page') setView('sheet');
   const none = p.noPage ?? null, fill = none?.fields?.[0], may = (none?.fields ?? []).every(id => accessOf(state, id) === 'edit'), fix = may ? none?.fix : 'You can’t change that here. Ask a site administrator.', bare = !pages.length && !!none && room === 'beside';
   const showPage = pages.length > 0 && !(view === 'sheet' && room !== 'beside');
   const group = room === 'compact' && view === 'page' && pointing && !everything ? pointing.fieldIds : null;
@@ -198,7 +204,7 @@ export function RecordEditor(p: RecordEditorProps) {
         {/* Keeps its place while there is nothing to say. */}
         <button type="button" className="wb-button" data-quiet="" style={wrong.length ? undefined : { visibility: 'hidden' }} onClick={() => { setFields(true); setEverything(true); go(wrong[0]!, true); }}>
           <Words of={['99 to fix', `${wrong.length} to fix`]} show={1} /></button>
-        {views.length > 0 && <More label={`this ${schema.label.toLowerCase()}`} items={views} />}
+        {views.length > 0 ? <More label={`this ${schema.label.toLowerCase()}`} items={views} /> : p.pageLater && <i className="wb-gap" />}
         {p.actions}</>} />
       {/* Before the fields, so that Tab gets here from the top. It is drawn over the foot of the sheet. */}
       {(ready || p.ask) && <Decisions {...edited.asks} leaving={!!p.ask} first={(p.ask || said) && <>{p.ask}{said}</>} onReturn={id => { if (showSheet) go(schema.fields.find(f => f.id === (id || last.current))?.id ?? schema.fields[0]!.id); else root.current!.querySelector<HTMLElement>('.wb-tools :is(.wb-button,select)')?.focus(); }} />}

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { Page } from './open.ts';
 import { stand, type Stand } from './example-server.ts';
+import { recode } from './site-code.ts';
 import { moved } from './still.ts';
 
 /** TRANSPORT DOUBLE. What the screens for pages show, ask and keep, over example-server.ts. Nothing here is evidence about what a server allows. */
@@ -131,7 +132,7 @@ test('where an entry has no page, its place says so and what to do, and the page
   const [show] = Object.entries(quarry.content.entries).find(([, e]) => e.body.title === 'Slow granite')!; body(show).opens = null;
   quarry.owns = true; quarry.collections.push({ id: 'portfolio', label: 'Portfolio', plural: 'Portfolios', nameField: 'portfolio-name', mayAdd: true, owner: 'site', fields: [{ id: 'portfolio-name', label: 'Name', type: 'text' }] }); quarry.content.entries.folio = { collection: 'portfolio', revision: 1, body: { 'portfolio-name': 'Early work' } };
   /** The site’s own template, but for exhibitions without a date. */
-  const picky = (page: any) => page.route(/\/workbench\/site\/example\.js(\?\d+)?$/, (r: any) => r.fulfill({ contentType: 'text/javascript', body: `import * as t from '/workbench/site/example.js?real'; export * from '/workbench/site/example.js?real'; export const pages = (records, site) => t.pages(records, site).filter(p => { const of = /^\\/exhibitions\\/([^/]+)$/.exec(p.path); return !of || records[of[1]].opens; }); export const render = r => t.render({ ...r, records: Object.fromEntries(Object.entries(r.records).filter(([, b]) => b.opens)) });` }));
+  const picky = (page: any) => recode(page, `export const pages = (records, site) => t.pages(records, site).filter(p => { const of = /^\\/exhibitions\\/([^/]+)$/.exec(p.path); return !of || records[of[1]].opens; }); export const render = r => t.render({ ...r, records: Object.fromEntries(Object.entries(r.records).filter(([, b]) => b.opens)) });`);
   const { page, frame, field, go, saved, close } = await open('#/pages'); await picky(page); await go(`#/exhibitions/${show}`); await page.reload();
   const place = page.getByRole('region', { name: 'Page' }); await place.getByRole('heading', { name: 'No page yet' }).waitFor(); await place.getByText('This exhibition has no page yet, because Opens is empty. Fill in Opens.', { exact: false }).waitFor(); await shot(page, 'no-page');
   await place.getByRole('button', { name: 'Go to Opens' }).click(); await page.waitForFunction(() => !!(globalThis as any).document.activeElement?.closest('[data-field=opens]'));

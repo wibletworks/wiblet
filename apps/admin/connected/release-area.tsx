@@ -113,8 +113,8 @@ export interface ReleaseAreaProps {
   /** They chose where their changes go. */
   onPlace(id: string): void;
   schema: RecordSchema;
-  /** The record’s own page. */
-  own(recordId: string): PageLink;
+  /** The record’s own page. Undefined while that isn’t known yet. */
+  own(recordId: string): PageLink | undefined;
   /** Where one entry is edited. Left out, that is an exhibition’s address. An entry of another collection has its own. */
   address?(recordId: string): string;
   /** What the lists call an entry. */
@@ -221,7 +221,7 @@ function Releasing({ again, straight, candidateId, releases, line, places, place
     return () => { session.close(); clearInterval(every); removeEventListener('focus', look); };
   }, [session]);
   const preview = useMemo<PreviewAdapter>(() => ({
-    pages: recordId => recordId ? [own(recordId)] : [],
+    pages: recordId => { const page = recordId ? own(recordId) : undefined; return page ? [page] : []; },
     async render({ path, source }) {
       if (source.kind !== 'candidate') throw new Error('Only a fixed copy can be shown here');
       const html = await releases.page(source.candidateId, source.side, path);
@@ -234,7 +234,7 @@ function Releasing({ again, straight, candidateId, releases, line, places, place
   const { place: its, to } = homeOf(places, c?.destination, place), source = c?.brings && 'from' in c.brings ? c.brings.from : undefined, able = prepares(its), strange = c && !its ? c.destination.id : null;
   // Someone may have been let in there since this page asked, as when a colleague sends them the address of a copy.
   useEffect(() => { if (strange) asks.get(releases)?.(); }, [releases, strange]);
-  return frame(<ReleaseScreen session={session} schema={schema} preview={preview} open={its?.private ? openAt(its) : undefined} stage={its?.private === undefined ? undefined : { look: () => releases.preview({ candidateId }), end: () => releases.endPreview({ candidateId }) }} beside={its && besideOf(places, its.id)} again={source && its && able ? { label: `Bring ${source.label} to ${its.label}`, href: bringAt(source.id, its.id) } : undefined} back={from && !c?.brings ? { label: 'Back to the draft', href: addressOf(address, from) } : to ? { label: `Releases of ${to.label}`, href: to.href } : { label: 'Releases', href: RELEASES }}
+  return frame(<ReleaseScreen session={session} schema={schema} preview={preview} finding={from !== undefined && own(from) === undefined} open={its?.private ? openAt(its) : undefined} stage={its?.private === undefined ? undefined : { look: () => releases.preview({ candidateId }), end: () => releases.endPreview({ candidateId }) }} beside={its && besideOf(places, its.id)} again={source && its && able ? { label: `Bring ${source.label} to ${its.label}`, href: bringAt(source.id, its.id) } : undefined} back={from && !c?.brings ? { label: 'Back to the draft', href: addressOf(address, from) } : to ? { label: `Releases of ${to.label}`, href: to.href } : { label: 'Releases', href: RELEASES }}
     {...(able ? { onRebuild: (changes: Change[], design: string | undefined) => { again.current = { changes, design }; go(reviewAt(from ?? changes[0]!.recordId, undefined, to?.id)); } } : {})} />,
     c?.serving ? <span><b>{c.destination.label}</b> serves {c.serving.releaseId}{state.fresh ? '' : ', last time we looked'}</span> : <span>Fixed copy</span>);
 }
