@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import type { PoolClient } from 'pg';
 import type { Body, Field, ReadyField, SiteParts } from '../../admin/src/contracts.ts';
+import type { HeldEntries } from '../../admin/src/entry-pages.ts';
 import { PAGE } from '../../admin/src/site.ts';
 import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
 import { Broken, check, seen, sound, type Problem, type Project } from './project.ts';
 import { templateDesign } from './releases/design.ts';
-import { keptAfter, planParts, type HeldPart } from './update-parts.ts';
+import { keptAfter, planEntries, planParts, type HeldPart } from './update-parts.ts';
 import { alike, clean, few, filled, lower, nameIn, short, TYPES } from './update-words.ts';
 
 /** What is on the installation, as far as a newer version of its project touches it. */
@@ -19,9 +20,9 @@ export interface Now {
   /** Fields that an owner put away. They keep their IDs, and not their names. */
   away: Field[];
   /** Every field ID on the site. Each is used once, for good. */
-  known: { [fieldId: string]: { collection: string; owner: 'project' | 'site'; type: string; target: string | null } };
-  /** The collections an owner made, and their entries by name. One that was put away keeps its ID and its entries, and not its name. */
-  others: { id: string; label: string; plural: string; away: boolean; entries: { id: string; name: string }[] }[];
+  known: { [fieldId: string]: { collection: string; owner: 'project' | 'site'; type: string; target: string | null; shared: boolean } };
+  /** The collections an owner made, and their entries by name. One that was put away keeps its ID and its entries, and not its name. `off` are fields of it that were put away. */
+  others: { id: string; label: string; plural: string; nameField: string; apart: boolean; away: boolean; off: Field[]; entries: { id: string; name: string; body: Body }[] }[];
   /** What each earlier version of the project said a field is, in the form or only ready for. A release can still be drawn with that design. */
   past: { [fieldId: string]: string[] };
   /** What a field can link to. `sum` is of a picture’s bytes. `added`: someone added it here, so no version of the project has it. */
@@ -159,7 +160,7 @@ export function planUpdate(now: Now, given: Project): Plan {
 
   const parts = planParts(now, p, no);
   gone.push(...parts.gone);
-  about('Names', names); about('Fields', fields); says.push(...parts.says); about('Pictures and lists', lists); about('Ready for', ready);
+  about('Names', names); about('Fields', fields); says.push(...parts.says); about('Collections made here', planEntries(now, p, no)); about('Pictures and lists', lists); about('Ready for', ready);
   const lent = now.agents.filter(a => a.fields.some(f => gone.some(g => g.id === f)));
   if (lent.length) about('Agents', lent.map(a => `${a.client} can no longer set ${few(gone.filter(g => a.fields.includes(g.id)).map(g => g.label))}. Whatever else it was lent stays.`));
   return { refused, says };
@@ -172,26 +173,30 @@ function installed(now: Now, given: Project): Project {
   const { ready: _, ...schema } = p.schema;
   return {
     ...p, schema: { ...schema, fields },
-    links: [...p.links, ...theirs.flatMap(f => now.known[f.id]!.target ? [{ field: f.id, kind: now.known[f.id]!.target! }] : [])],
+    links: [...p.links, ...theirs.flatMap(f => now.known[f.id]!.target ? [{ field: f.id, kind: now.known[f.id]!.target! }] : []),
+      ...(p.schema.parts?.collections ?? []).flatMap(c => c.fields.flatMap(f => now.known[f.id]?.collection === c.id && now.known[f.id]!.target ? [{ field: f.id, kind: now.known[f.id]!.target! }] : []))],
     // A stand-in for each picture. Only whether it is there matters here.
     targets: [...new Map([...now.targets.map(t => ({ ...t, had: true })), ...p.targets].map(t => [`${t.kind} ${t.id}`, { kind: t.kind, id: t.id, label: t.label, ...(t.kind === 'asset' ? { src: `data:image/svg+xml,${encodeURIComponent(t.id)}` } : {}) }])).values(),
-      ...now.others.flatMap(c => c.entries.map(e => ({ kind: c.id, id: e.id, label: e.name })))],
+      ...now.others.flatMap(c => c.entries.map(e => ({ kind: c.id, id: e.id, label: e.name }))), ...now.entries.map(e => ({ kind: now.collection, id: e.id, label: nameIn(e.body, now.titleField) || e.id }))],
     fixtures: Object.fromEntries((now.entries.length ? now.entries : Object.entries(p.fixtures).map(([id, body]) => ({ id, body: body as Body }))).map(({ id, body }) => [id, Object.fromEntries(fields.map(f => [f.id, body[f.id] ?? null]))])),
     kept: keptAfter(now, p),
+    ...(p.schema.parts?.collections ? { held: heldIn(now) } : {}),
   };
 }
+/** What an owner’s collections hold, but for what was put away and the fields that only owners get: those never go out. */
+const heldIn = (now: Now): HeldEntries => Object.fromEntries(now.others.filter(c => !c.apart && !c.away).map(c => [c.id, { name: c.nameField, entries: Object.fromEntries(c.entries.map(e => [e.id, Object.fromEntries(Object.entries(e.body).filter(([f]) => (!now.known[f] || now.known[f]!.shared) && !c.off.some(x => x.id === f)))])) }]));
 /** Draws every page with what is really here, as `check` does with the fixtures, and says which pages come, go or change. */
 async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; lines: string[] }> {
   const site = installed(now, p), off = new Set((now.away ?? []).map(f => f.id)), real = Object.fromEntries(now.entries.map(e => [e.id, Object.fromEntries(Object.entries(e.body).filter(([f]) => !off.has(f)))])), named = (words: string) => now.entries.reduce((s, { id, body }) => s.replaceAll(id, () => `<${nameIn(body, now.titleField) || id}>`), words);
-  const problems = now.entries.length || p.schema.parts ? (await check(site, true)).problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` })) : [];
+  const tried = now.entries.length || p.schema.parts ? await check(site, true) : { problems: [], shared: [] }, problems = tried.problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` }));
   if (problems.length) return { problems, lines: [] };
   const drawn = async (code: string, given: Parameters<typeof seen>[1]) => new Map((await seen(code, given)).map(page => [page.path, page]));
-  const { links, targets } = site, after = await drawn(p.code, { parts: p.schema.parts, records: now.entries.length ? site.fixtures : {}, kept: site.kept, links, targets });
+  const { links, targets } = site, after = await drawn(p.code, { parts: p.schema.parts, records: now.entries.length ? site.fixtures : {}, kept: site.kept, links, targets, held: heldIn(now) });
   let before: typeof after;
   // The one that is here passed its check with fixtures only, so it may stop on something real. Then there is nothing to compare with.
-  try { before = await drawn(now.template, { parts: now.given, records: real, kept: now.kept, links, targets }); }
+  try { before = await drawn(now.template, { parts: now.given, records: real, kept: now.kept, links, targets, held: heldIn(now) }); }
   catch { return { problems, lines: ['The version here now can’t draw every page, so there is nothing to compare with.'] }; }
-  const list = (paths: string[]) => few(paths.map(named), 5), lines: string[] = [];
+  const list = (paths: string[]) => few(paths.map(named), 5), lines: string[] = (tried.shared ?? []).map(says => `${short(named(says), 600)} Until then only one of them can go out.`);
   const come = [...after.keys()].filter(x => !before.has(x)), go = [...before.keys()].filter(x => !after.has(x)), stay = [...after.keys()].filter(x => before.has(x)), other = stay.filter(x => after.get(x)!.digest !== before.get(x)!.digest);
   if (come.length) lines.push(`New: ${list(come)}.`);
   if (go.length) lines.push(`Gone: ${list(go)}.`);
@@ -208,9 +213,9 @@ const ADDED = "(t.kind = 'asset' AND EXISTS (SELECT FROM pictures x WHERE x.site
 const BROUGHT = `SELECT FROM link_targets t WHERE t.site = $1 AND NOT ${ADDED}`;
 async function read(client: PoolClient): Promise<Now | undefined> {
   const { rows: [r] } = await client.query(`SELECT s.id, s.name, s.digest, s.template, c.id AS collection, n.revision::int, c.name_field AS "titleField", n.definition,
-      (SELECT json_object_agg(f.id, json_build_object('collection', f.collection, 'owner', f.owner, 'type', f.type, 'target', f.target)) FROM collection_fields f WHERE f.site = s.id) AS known,
-      (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', m.definition ->> 'label', 'plural', m.definition ->> 'plural', 'away', m.definition ? 'putAway',
-        'entries', (SELECT coalesce(json_agg(json_build_object('id', e.name, 'name', entry_name(s.id, e.name)) ORDER BY e.name), '[]') FROM entry_collections e WHERE e.site = s.id AND e.collection = o.id)) ORDER BY o.id), '[]')
+      (SELECT json_object_agg(f.id, json_build_object('collection', f.collection, 'owner', f.owner, 'type', f.type, 'target', f.target, 'shared', f.shared)) FROM collection_fields f WHERE f.site = s.id) AS known,
+      (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', m.definition ->> 'label', 'plural', m.definition ->> 'plural', 'nameField', o.name_field, 'apart', o.seen_by = 'owners', 'away', m.definition ? 'putAway', 'off', coalesce(m.definition -> 'away', '[]'),
+        'entries', (SELECT coalesce(json_agg(json_build_object('id', e.name, 'name', entry_name(s.id, e.name), 'body', d.body) ORDER BY e.name), '[]') FROM entry_collections e JOIN site_drafts g ON g.site = e.site AND g.name = e.name CROSS JOIN LATERAL read_draft(g.draft) d WHERE e.site = s.id AND e.collection = o.id)) ORDER BY o.id), '[]')
         FROM collections o CROSS JOIN LATERAL newest(s.id, o.id) m WHERE o.site = s.id AND o.owner = 'site' AND NOT EXISTS (SELECT FROM site_parts x WHERE x.site = s.id AND x.collection = o.id)) AS others,
       s.schema -> 'parts' AS given,
       (SELECT coalesce(json_object_agg(x.part, json_build_object('collection', x.collection, 'revision', m.revision, 'label', m.definition ->> 'plural', 'fields', m.definition -> 'fields', 'retired', coalesce(m.definition -> 'retired', '[]'), 'templates', coalesce(m.definition -> 'templates', '[]'))), '{}')

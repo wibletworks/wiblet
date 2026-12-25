@@ -144,3 +144,35 @@ function menus(now: Now, p: Project): string[] {
   if (lost.length) lines.push(`Not in the project any more, and kept here: ${few(lost.map(m => m.label))}. The pages don’t show ${lost.length === 1 ? 'it' : 'them'}.`);
   return lines;
 }
+
+/** What the pages show of collections that an owner makes here, and what of it this site hasn’t. */
+export function planEntries(now: Now, p: Project, no: (reason: string, fix: string, id?: string) => void): string[] {
+  const lines: string[] = [], was = now.given?.collections ?? [], next = p.schema.parts?.collections ?? [], at = (path: string) => `${path === '/' ? '' : path}/…`;
+  for (const c of next) {
+    const here = now.others.find(o => o.id === c.id), before = was.find(x => x.id === c.id), called = here?.plural ?? c.plural;
+    if (c.id === now.collection || Object.values(now.parts).some(x => x.collection === c.id)) { no(`The code asks for the collection ${c.id}, and that is ${c.id === now.collection ? now.plural : 'a part of the site itself'}, which the template gets already.`, 'use what it gets, or the ID of a collection that an owner made.', c.id); continue; }
+    if (!here && now.known[c.id]) { no(`The code asks for the collection ${c.id}, and that is a field on this site.`, 'copy the ID of the collection from Collections and fields.', c.id); continue; }
+    if (!before) lines.push(c.path === undefined ? `New: pages show ${called}.` : `New: a page for each of ${called}, at ${at(c.path)}.`);
+    else if (before.path !== c.path) lines.push(before.path === undefined ? `New: a page for each of ${called}, at ${at(c.path!)}.` : c.path === undefined ? `${called} have no pages of their own any more.` : `The pages of ${called} move from ${at(before.path)} to ${at(c.path)}. Nothing answers at the old addresses.`);
+    else if (c.path !== undefined && before.address !== c.address) lines.push(`The addresses of ${called} are made from ${c.address === undefined ? 'their names' : c.fields.find(f => f.id === c.address)!.label} now. Nothing answers at the old ones.`);
+    if (!here) {
+      lines.push(`There is no collection with the ID ${c.id} here, so nothing of it shows yet.`);
+      // An ID is used once on a site, so the owner could never add these.
+      for (const f of c.fields) if (now.known[f.id]) no(`The code asks for ${f.id} of ${called}, and on this site that is a field of something else.`, 'give it an ID that isn’t in use here.', `${c.id} ${f.id}`);
+      continue;
+    }
+    if (here.away) { lines.push(`${called} were put away here, so nothing new of it goes out. An owner can bring it back.`); }
+    if (here.apart) lines.push(`Only owners can see ${called}, so they have no pages and are in no list. A name still shows where something links to it.`);
+    for (const f of c.fields) {
+      const known = now.known[f.id];
+      if (!known) lines.push(`${here.label} has no field with the ID ${f.id} here, so nothing shows in its place yet.`);
+      else if (known.collection !== c.id) no(`The code asks for ${f.id} of ${called}, and on this site that is a field of something else.`, 'copy the ID of the field from Collections and fields.', `${c.id} ${f.id}`);
+      else if (!alike(known.type as Field['type'], f.type)) no(`The code asks for ${f.id} of ${called} as ${TYPES[f.type]}, and on this site it is ${TYPES[known.type as Field['type']]}.`, 'use the one it is.', `${c.id} ${f.id}`);
+      else if (f.target !== undefined && known.target !== null && known.target !== f.target) no(`The code says that ${f.id} of ${called} leads to ${f.target}, and on this site it leads to ${known.target}.`, `write ${known.target}, which is the ID of what it leads to.`, `${c.id} ${f.id}`);
+      else if (here.off.some(x => x.id === f.id)) lines.push(`${f.id} of ${called} was put away here, so nothing new shows in its place. An owner can bring it back.`);
+      else if (!known.shared && !here.apart) lines.push(`Only owners can see ${f.id} of ${called}, so visitors never get it.`);
+    }
+  }
+  for (const c of was) if (!next.some(x => x.id === c.id)) lines.push(`The pages no longer show ${now.others.find(o => o.id === c.id)?.plural ?? c.plural}${c.path === undefined ? '' : ', and those have no pages of their own any more'}. Everything in it stays.`);
+  return lines;
+}

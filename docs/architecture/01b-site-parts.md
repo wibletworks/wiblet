@@ -28,7 +28,7 @@ Each part is a collection that the project owns: `site_pages`, `site_menus`, `si
 
 ## In the project
 
-**[In the page’s own code](01c-fields-in-code.md) is the shorter way,** and the one to begin with. A field is written once there, where the page has it, and Wiblet makes the same `parts` of it. What follows is that form, and where it can be written by hand.
+**[In the page’s own code](01c-fields-in-code.md) is the shorter way,** and the one to begin with. A field is written once there, where the page has it, and Wiblet makes the same `parts` of it. What follows is that form, and where it can be written by hand. The same code can give [a collection made in the admin](01d-pages-for-any-collection.md) its own pages.
 
 `parts` in `wiblet.json` is optional, and so is each part in it. Left out, the project keeps the digest it was imported under.
 

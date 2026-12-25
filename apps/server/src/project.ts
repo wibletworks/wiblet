@@ -3,7 +3,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { build as bundle, type Message, type Plugin } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
-import { distance, origin, thrown, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace } from './checking.ts';
+import { distance, origin, thrown, type check as checking, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace } from './checking.ts';
 import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
@@ -176,7 +176,7 @@ export async function load(at: string): Promise<Project> {
     for (const part of Object.keys(code.parts)) if (Object.hasOwn(here, part)) wrong(`"${part}" is in wiblet.json and in the template’s code.`, `take it out of "parts" in wiblet.json. With the same IDs in the code, everything people wrote stays where it is.`);
     given = { ...here, ...code.parts };
   }
-  const parts = given === undefined ? undefined : readParts(given, { wrong, only, field: f => readField(f, true), kind: id => links.find(l => l.field === id)?.kind, targets });
+  const parts = given === undefined ? undefined : readParts(given, { wrong, only, field: f => readField(f, true), kind: id => links.find(l => l.field === id)?.kind, targets, taken: [...fields, ...ready].map(f => f.id).concat(ownId(Object(s) as { label?: unknown }), links.map(l => l.kind)) });
   stop();
   // Left out when absent, so a project without it keeps the digest it was imported under.
   const { label, plural, titleField } = s as { label: string; plural?: string; titleField: string };
@@ -187,6 +187,8 @@ export async function load(at: string): Promise<Project> {
   return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
 }
 
+/** The ID that an import gives the site’s own collection, as drafts.fresh_id makes it. */
+const ownId = (s: { label?: unknown }) => String(s.label).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
 /** The parts as a template exports them. `where` beside them is for messages: a trace for each ID, from when the template was loaded. */
 interface InCode { parts: { [part: string]: unknown }; places: Drawable['places']; sometimes: string[] }
 function inCode(p: Pick<Drawable, 'at' | 'trace'>, given: unknown): InCode {
@@ -194,6 +196,7 @@ function inCode(p: Pick<Drawable, 'at' | 'trace'>, given: unknown): InCode {
   const { where: _, ...parts } = (JSON.parse(JSON.stringify(given) ?? 'null') ?? {}) as { [part: string]: unknown }, sometimes = new Set<string>();
   // Only the check asks for this, so it isn’t kept with the site.
   if (plain(parts.pages) && Array.isArray(parts.pages.templates)) for (const t of parts.pages.templates) if (plain(t) && Array.isArray(t.sometimes)) { for (const f of t.sometimes) sometimes.add(`${t.id} ${f}`); delete t.sometimes; }
+  if (Array.isArray(parts.collections)) for (const c of parts.collections) if (plain(c) && Array.isArray(c.sometimes)) { for (const f of c.sometimes) sometimes.add(`${c.id} ${f}`); delete c.sometimes; }
   return { parts, sometimes: [...sometimes], places: Object.fromEntries(traces.flatMap(w => { const from = origin(p, w.stack); return from ? [[w.id, from]] : []; })) };
 }
 
@@ -287,8 +290,8 @@ async function compile(dir: string, at: string, entry: string): Promise<{ code: 
 }
 /** Asks the room for something that is drawn. A project of any size may take its time: nobody waits for it but whoever typed the command. */
 async function drawn<T>(p: Drawable & { code: string }, work: string, more: object = {}, seconds = LONGEST): Promise<T> {
-  const { at, entry, trace, schema, links, targets, fixtures, kept, places, sometimes } = p;
-  try { return (await ask<T>(work, [p.code], { ...more, p: { at, entry, trace, schema, links, targets, fixtures, kept, places, sometimes } satisfies Drawable }, seconds)).value; } catch (error) {
+  const { at, entry, trace, schema, links, targets, fixtures, kept, places, sometimes, held } = p;
+  try { return (await ask<T>(work, [p.code], { ...more, p: { at, entry, trace, schema, links, targets, fixtures, kept, places, sometimes, held } satisfies Drawable }, seconds)).value; } catch (error) {
     if (!(error instanceof NoAnswer) && !(error instanceof Stopped)) throw error;
     throw new Broken([error instanceof NoAnswer ? { file: join(at, entry), says: `The pages couldn’t all be drawn: ${error.message}.`, fix: ENDLESS } : thrown(p, 'The template stopped while its pages were drawn', error)]);
   }
@@ -298,7 +301,7 @@ export const publicPages = (p: Project, seconds?: number) => drawn<{ path: strin
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
 export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).catch(error => { if (error instanceof Broken) return []; throw error; });
 /** `check` in checking.ts. */
-export const check = (p: Project, real = false, seconds?: number) => drawn<{ problems: Problem[]; pages: string[] }>(p, 'check', { real }, seconds);
+export const check = (p: Project, real = false, seconds?: number) => drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
 /** `seen` in checking.ts, for any template that was bundled once. */
 export const seen = async (code: string, given: Parameters<typeof seeing>[1]) => (await ask<Seen[]>('seen', [code], given, LONGEST)).value;
 /** Loads it and refuses anything `check` finds. */
