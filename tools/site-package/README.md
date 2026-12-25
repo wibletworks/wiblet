@@ -25,7 +25,7 @@ cd ~/lighthouse && npm install && npm run dev
 | `lib/react/` | What `wiblet` and JSX are in a page. Pages are compiled with it, and an editor reads its types |
 | `tsconfig.json` | What a project’s own one extends: [`apps/server/site.json`](../../apps/server/site.json), with its paths moved |
 
-It is about 320 kB. With what it needs, a project’s `node_modules` is about 60 MB, nearly all of it TypeScript. `build.mts` stops if anything else gets in, such as the database, or if a file that it changes no longer reads as it did.
+It is about 330 kB. With what it needs, a project’s `node_modules` is about 60 MB, nearly all of it TypeScript. `build.mts` stops if anything else gets in, such as the database, or if a file that it changes no longer reads as it did.
 
 ## Why a package
 
@@ -44,7 +44,7 @@ The types of React come inside the package. pnpm keeps a package’s own depende
 
 ## To publish it
 
-**Not done, and only the owner decides it.** It takes three steps:
+**Not done yet.** The owner said yes on 26 December 2026, once this is in `main`. It takes three steps:
 
 1. **The package.** A release on GitHub in this repository, with the tag `v0.1.0` and the file `wiblet-0.1.0.tgz` attached. That is the address in [`starter/blank/package.json`](../../starter/blank/package.json), so nothing else has to change, and no account elsewhere is needed.
 2. **The project.** `pnpm site-project <folder>`, pushed to a new public repository. Mark it as a template on GitHub, so that **Use this template** works beside `git clone`.
