@@ -8,12 +8,11 @@ import { ask as askRoom, NoAnswer, Stopped } from './room/ask.ts';
 /** What `listed` gives. `theirs` is a page that people edit, or an entry’s of a collection made in the admin. */
 type Given = { path: string; label: string; theirs: boolean }[];
 type Records = { [id: string]: Body };
-export interface CodePage { path: string; name: string }
-export type PagesSaid = { status: 'ok'; pages: CodePage[]; more: boolean; after?: string } | { status: 'stopped' | 'busy' | 'denied' | 'invalid' | 'fields-only'; next: string };
-/** Whether this key may use the tool now, with its owner's approval, its sponsor's part and the site as they are at this moment. Whoever offers the tool brings it. */
-export type MayUse = () => Promise<boolean>;
-/** One question to the database for this agent, which answers a refusal in the words that every address here has. */
-export type AskHere = <T>(ok: boolean, statement: string, values: string[]) => Promise<{ status: 'ok' } & T | { status: 'denied' | 'invalid' | 'fields-only'; next: string }>;
+/** One question to the database for the agent that was proved. A refusal comes in the words that every address here has. */
+type Ask = <T>(ok: boolean, statement: string, values: string[]) => Promise<({ status: 'ok' } & T) | { status: 'invalid' | 'denied' | 'fields-only'; next: string }>;
+type Result = { status: 'ok'; pages: { path: string; name: string }[]; more: boolean; after?: string } | { status: 'invalid' | 'denied' | 'fields-only' | 'busy' | 'stopped'; next: string };
+/** What the check of a key takes. It asks whether this key has the tool before this runs. When this is done it asks that again, and repeats the first question, so that nothing goes out that the agent may no longer read. */
+export type PageProducer = (ask: Ask, site: string, agent: string, sent: unknown) => Promise<Result>;
 
 /** How many come at a time. */
 export const AT_A_TIME = 100;
@@ -22,14 +21,11 @@ const LONGEST = 5;
 const NONE = 'The pages that the site’s code makes can’t be listed now: ';
 const STOPPED = `${NONE}it stopped, took too long or gave something that is no list of pages. Ask once more a little later. If it says this again, tell the person that whoever develops the site should look: \`wiblet check\` may find it, but not when the cause is something that people wrote, such as a title that the code makes an address of.`;
 const NO_PROJECT = `${NONE}this copy of Wiblet has no site that was imported. Tell the person.`;
-const NOT_APPROVED = 'You weren’t given this tool. Stop, and tell the person who let you in: an owner can let you in again, with it.';
-const CHANGED = 'What you may read here changed while the list was made. Ask again.', BUSY = 'A list of these pages is being made just now. Ask again in a few seconds.';
+const BUSY = 'A list of these pages is being made just now. Ask again in a few seconds.';
 
 /** What the list is made of is the whole site as this agent reads it. That gives nobody the tool. It only keeps it from one let in to less, which would get a list with pages missing and no word of it. */
 const WHOLE = "(agent_site($1, $2) ->> 'whole')::boolean";
-/** What it may read, as a mark that is another when that changes: a collection, a field, or whether its sponsor still sees what is kept to the owners. */
-const REACH = "md5((agent_site($1, $2) - '{until,agent}'::text[])::text)", STILL = `SELECT CASE WHEN ${WHOLE} THEN jsonb_build_object('reach', ${REACH}) END`;
-/** All that this agent can read of the drafts. */
+/** Every draft that this agent can read, each through `load_draft`. It is the first question and the only one about what people wrote, and gives the same for as long as the agent may read the same. */
 const READABLE = `WITH kinds AS (
     SELECT c.id, c.name_field, c.owner = 'project' AND p.collection IS NULL AS main, p.collection IS NOT NULL AS part
     FROM collections c LEFT JOIN site_parts p ON p.site = c.site AND p.collection = c.id WHERE c.site = $1 AND NOT is_away($1, c.id)
@@ -52,24 +48,13 @@ export const PAGES_TOOL = {
   description: 'List the pages that the site’s own code makes, such as a front page or a list of every entry, by address, each with the name that the code has for it. It needs a key with this tool that was let in to the whole site. core_entries_find_v1 doesn’t have these, because no draft stands for one, and you can’t change them: a developer does. A menu goes to one by its address, as `href`. An empty list is normal: the code then makes no page beyond those that people edit and each entry’s own, which aren’t here. A menu goes to one of those by its ID, as `entry`, where core_schema_read_v1 has it among the choices for that menu. All this is as the drafts are, as far as you may read them, and can be ahead of what visitors see on any stage. It changes nothing.',
 } as const;
 
-/**
- * The pages that the code of the drafts’ own design makes, by address. `sent` is what the agent sent, as it came. Nothing of the code is in the answer, nor of why it stopped.
- * `may` is asked before anything is read, and again when all is ready, so that a key withdrawn while the code ran gets nothing.
- */
-export async function codePages(ask: AskHere, may: MayUse, site: string, agent: string, sent: unknown): Promise<PagesSaid> {
-  const refused: PagesSaid = { status: 'denied', next: NOT_APPROVED };
-  if (await may() !== true) return refused;
-  const before = await ask<{ reach: string }>(true, STILL, [site, agent]); if (before.status !== 'ok') return before;
-  const said = await listed(ask, site, agent, sent), after = await ask<{ reach: string }>(true, STILL, [site, agent]);
-  if (after.status !== 'ok') return after;
-  if (said.status === 'ok' && after.reach !== before.reach) return { status: 'busy', next: CHANGED };
-  return await may() === true ? said : refused;
-}
-async function listed(ask: AskHere, site: string, agent: string, sent: unknown): Promise<PagesSaid> {
+/** The pages that the code of the drafts’ own design makes, by address. `sent` is what the agent sent, as it came. Nothing of the code is in the answer, nor of why it stopped. */
+export const codePages: PageProducer = async (ask, site, agent, sent) => {
   const { after: mark = '', ...more } = Object(sent) as { [name: string]: unknown }, after = typeof mark === 'string' ? mark : null, plain = typeof sent === 'object' && sent !== null && !Array.isArray(sent);
   const read = await ask<Readable>(plain && !Object.keys(more).length && after !== null && after.length <= 2000, READABLE, [site, agent]);
   if (read.status !== 'ok') return read;
   if (!read.installed) return { status: 'stopped', next: NO_PROJECT };
+  // The design that the drafts use. It holds nothing that people wrote.
   const code = await ask<{ template: string; parts: { collections?: { id: string }[] } | null }>(true, "SELECT jsonb_build_object('template', installation.template(v ->> 'digest'), 'parts', installation.imported_schema(v ->> 'digest') -> 'parts') FROM installation.version() v WHERE v ->> 'id' = $1", [site]);
   if (code.status !== 'ok') return { status: 'stopped', next: NO_PROJECT };
   const kinds = Object.entries(read.kinds), records = kinds.find(([, k]) => k.main)?.[1].entries ?? {}, kept: Records = Object.assign({}, ...kinds.filter(([, k]) => k.part).map(([, k]) => k.entries));
@@ -89,6 +74,6 @@ async function listed(ask: AskHere, site: string, agent: string, sent: unknown):
     for (const id of of) met.add(id);
     if (!of.length && !theirs.has(path)) own.set(path, typeof label === 'string' ? label : '');
   }
-  const left = [...own].map(([path, name]): CodePage => ({ path, name })).sort((a, b) => a.path < b.path ? -1 : 1).filter(p => p.path > after!), pages = left.slice(0, AT_A_TIME), on = left.length > pages.length;
+  const left = [...own].map(([path, name]) => ({ path, name })).sort((a, b) => a.path < b.path ? -1 : 1).filter(p => p.path > after!), pages = left.slice(0, AT_A_TIME), on = left.length > pages.length;
   return { status: 'ok', pages, more: on, ...(on ? { after: pages.at(-1)!.path } : {}) };
-}
+};
