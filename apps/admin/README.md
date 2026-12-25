@@ -501,7 +501,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **An order shows at once.** Several quick moves are one wish: the newest order is sent when the one before has its answer. If a colleague only renamed something meanwhile, it is asked for again by itself. If they moved, added or lost a field, theirs shows, with the reason. What was saved stays on screen until it has been read.
 - **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
 
-[`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get. `browser/structure.check.ts` goes through the screens over a stand-in, at 1280, 390 and 320px, with refusals, lost answers and a colleague who was quicker. Its site is in `browser/structure-world.ts`.
+[`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get. `browser/structure.check.ts` goes through the screens over a stand-in, at 1280, 390 and 320px, with refusals, lost answers and a colleague who was quicker. The check’s site is in `browser/structure-world.ts`. The screen looks for news by itself every four seconds, and that can fall at any point in a check. So one that needs it not to know something yet holds that look back (`unread`).
 
 ### The list of a collection
 
