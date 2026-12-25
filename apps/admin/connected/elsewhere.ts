@@ -59,12 +59,12 @@ export class Elsewhere {
   }
   /** Whether a tab has saved something that `content` doesn’t have yet. */
   ahead = (content: Pick<SiteContent, 'entries'>): boolean => [...this.#on.values()].some(({ is }) => is.revision > (content.entries[is.entry]?.revision ?? -1));
-  /** The content as those tabs have it. A field that isn’t in what the server gave here stays out, whatever a tab says. */
-  over<C extends Pick<SiteContent, 'entries'>>(content: C): C {
+  /** The content as those tabs have it. A field that isn’t in what the server gave here stays out, whatever a tab says. So does `except`, which is open here, and whose draft says what it has. */
+  over<C extends Pick<SiteContent, 'entries'>>(content: C, except: string | null = null): C {
     let entries = content.entries;
     for (const { is } of this.#on.values()) {
       const stored = entries[is.entry], first = content.entries[is.entry];
-      if (!stored || !first) continue;
+      if (!stored || !first || is.entry === except) continue;
       const newer = Object.keys(stored.body).filter(f => Object.hasOwn(is.body, f) && (is.revision > first.revision || is.unsaved.includes(f)) && !same(is.body[f], stored.body[f]));
       if (newer.length) entries = { ...entries, [is.entry]: { ...stored, body: { ...stored.body, ...Object.fromEntries(newer.map(f => [f, is.body[f]!])) } } };
     }

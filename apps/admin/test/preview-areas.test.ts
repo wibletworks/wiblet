@@ -9,7 +9,7 @@ const other = { says: 'Title of Banks', href: '#/exhibitions/banks' };
 const listed = [{ id: 'card:tides', fieldIds: ['title', 'opens'] }, { id: 'card:banks', fieldIds: ['title'], other }];
 
 test('choosing another entry’s area only says whose it is', () => {
-  assert.deepEqual(choiceOn(listed, 'card:banks', 'title'), { other });
+  assert.deepEqual(choiceOn(listed, 'card:banks', 'title'), { fieldIds: ['title'], part: 'title', other });
   assert.deepEqual(choiceOn(listed, 'card:tides', 'title'), { fieldIds: ['title', 'opens'], part: 'title' });
   assert.deepEqual(choiceOn(listed, 'card:tides', 'closes'), { fieldIds: ['title', 'opens'], part: null });
   assert.equal(choiceOn(listed, 'card:gone', null), null);

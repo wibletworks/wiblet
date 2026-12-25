@@ -55,7 +55,7 @@ test('its own page comes first, then the pages that show it, and not each other 
 
 test('what belongs to another entry is named, and is not this one’s to edit', async () => {
   const { occurrences } = await drawn(preview('tides'), 'tides', '/works');
-  assert.deepEqual(occurrences, [{ id: 'card:tides', fieldIds: ['title'] }, { id: 'card:banks', fieldIds: ['title'], other: { says: 'title of Banks', href: '#banks' } }, { id: 'phone', fieldIds: ['phone'], other: { says: 'phone in Site details', href: '#site_details' } }]);
+  assert.deepEqual(occurrences, [{ id: 'card:tides', fieldIds: ['title'] }, { id: 'card:banks', fieldIds: ['title'], other: { says: 'title of Banks', href: '#banks', entry: 'banks' } }, { id: 'phone', fieldIds: ['phone'], other: { says: 'phone in Site details', href: '#site_details', entry: 'site_details' } }]);
 });
 
 test('a page keeps its place in the editor while its address is being changed', async () => {

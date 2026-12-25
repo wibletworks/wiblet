@@ -26,6 +26,8 @@ export type ToFrame =
   /** Typing is over. With `drop`, what was typed since may not be stored, so the page shows the draft again. */
   | { type: 'stop'; n: number; drop: boolean }
   | { type: 'mode'; mode: 'edit' | 'browse' }
+  /** Does what a click there would do now. */
+  | { type: 'choose'; occurrence: string; part: string | null }
   | { type: 'select'; occurrences: string[]; part: string | null; label: string; reveal: boolean; focus: boolean; /** Something lies beside what was chosen here, so say where that is whenever it moves. */ follow: boolean };
 /** One step on someone’s way through the site. `at` is the name of a part of the page, and '' its top. With `back` they were at this step before, and come to the place they left. */
 export interface Land { step: string; at: string | null; back: boolean }
@@ -543,6 +545,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
       redraw();
       send({ type: 'drawn', occurrences: all().map(n => n.dataset.wbOccurrence) });
     } else if (m.type === 'texts') { texts = m.texts; paint(); }
+    else if (m.type === 'choose') { const zone = mode === 'edit' && all().find(e => e.dataset.wbOccurrence === m.occurrence); if (zone) pick(own(zone).find(p => p.dataset.wbPart === m.part) ?? zone, null); }
     else if (m.type === 'land') land(m.land, [scrollX, scrollY], 'auto');
     else if (m.type === 'text') {
       const w = writing;

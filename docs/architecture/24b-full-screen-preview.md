@@ -55,14 +55,15 @@ Asked for by the owner the same day: “a little edit bubble on the bottom right
 | A date, a choice, a picture, or a text that the template changes or shortens | Opens its field in a small panel beside it. On a phone too, because there is no sheet of fields to come up |
 | Something of another entry, such as the site’s phone number, or an exhibition’s title on the front page | Opens its field in the same panel, which says whose it is: **Phone in Site details**. From then on that entry’s texts on this page can be typed in too |
 | A menu | Changes nothing. A line says that it is changed on a screen of its own, and offers to open that |
-| Anything this person may not change, or that isn’t marked | Nothing. It has no outline |
+| Something of an entry they may change, in a field that is locked for them | Opens that field, with the sign that says so, as in the editor |
+| Something of an entry they may not change at all, or that isn’t marked | Nothing. It has no outline |
 
-In the editor, something of another entry [only offers to open that](24a-editing-on-the-page.md#the-rule-underneath). There the entry is what someone came for. Here it is the page, so a click opens the field at once. The first click still never types into it, because the change shows wherever that is printed, and the panel says whose it is first.
+In the editor, something of another entry [only offers to open that](24a-editing-on-the-page.md#the-rule-underneath). There the entry is what someone came for. Here it is the page, so a click opens the field at once. The first click still never types into it, because the change shows wherever that is printed, and the panel says whose it is first. Coming back to the page’s own text, a click types there at once.
 
-- **The page doesn’t move** when editing is turned on or off, and the place, an opened part and the selection stay. There is one exception: something that is still missing, such as a date, has nowhere to click on a visitor’s page. While editing it has its words, “No date yet”, and the room for them.
-- **Links lead nowhere while editing,** because a click chooses. **Done** first, and they work again. Back still goes back, and editing stays on.
+- **The page doesn’t move** when editing is turned on or off, and the place and an opened part stay. There is one exception: something that is still missing, such as a date, has nowhere to click on a visitor’s page. While editing it has its words, “No date yet”, and the room for them.
+- **Links lead nowhere while editing,** because a click chooses. **Done** first, and they work again. Back still goes back, and editing stays on if that page has something they may change.
 - **Who gets it.** The server says which entries someone may change, together with what they may read. On a page where that is nothing, the bubble has only the word **Draft**. The server still decides at each save.
-- **Several entries can be changed in one visit.** Each has its own draft, which goes on saving after someone has gone on to the next. The word of state is about all of them, and something that has to be decided, such as two values for one field, is asked wherever they are. They stay open until the preview is left, which asks first if something isn’t saved.
+- **Several entries can be changed in one visit.** Each has its own draft, which goes on saving after someone has gone on to the next. The word of state is about all of them, and something that has to be decided, such as two values for one field, is asked wherever they are. So is something typed that can’t be used, such as half a date, once its field is closed. They stay open until the preview is left. **All fields** and **Open it**, which lead to a screen in the same tab, wait until everything is saved, and ask if that takes longer. What isn’t saved then stays in the tab, as when someone leaves the editor. Where the browser can’t keep a copy, the question says that it would be lost. The browser’s own Back to such a screen doesn’t ask, and keeps it too. The browser asks before the tab is closed.
 - **What stays in the editor:** a page’s address and template, menus, colours, making and removing things, the history, and sending for approval.
 
 ## What differs from the published site, and why
@@ -101,10 +102,10 @@ A link for people without an account, comments on the page, a choice between sev
 | Changes worked into the page, places kept, and the page as visitors get it | Built, 25/12/2026. [How it works](../../apps/admin/README.md#previewing-the-site) |
 | What another tab is typing | Built, 25/12/2026. [How it works](../../apps/admin/README.md#what-is-typed-in-another-tab) |
 | The preview, and the ways into it | Built, 25/12/2026. [How it works](../../apps/admin/README.md#full-screen-preview) |
-| Editing in it | Not built |
+| Editing in it | Built, 25/12/2026. [How it works](../../apps/admin/README.md#full-screen-preview) |
 
 **Shown when,** in a real browser at 1440 and 390 pixels: nothing of the admin is on screen; its pages are what the test site serves once all is published; a letter typed in one tab shows in the other and neither its scroll position nor an opened part changes; a colleague’s saved change comes by itself; Back returns to the place; a page follows its address; someone who may not read a field doesn’t see it; and a template that stops leaves the last page there. That a tab can’t bring in a field that was withheld here is shown without a browser, in `test/elsewhere.test.ts`. A newer version of the project arriving while the preview is open hasn’t been tried.
 
-**Editing is shown when,** in a real browser at 1440 and 390 pixels: nothing moves when it is turned on or off on a finished page; a title, a date, a picture and the site’s phone number are changed on one page and are in the draft; a colleague’s change to the same title is asked about; someone who may change nothing isn’t offered it, and someone who may change one entry can’t choose the others; and links lead nowhere while it is on and work again after.
+**Editing is shown when,** in a real browser at 1440 and 390 pixels: nothing moves when it is turned on, or off again on the computer, on a finished page; Back, **Done** and a right that ends leave the page there, also from the middle of a word; a title, a date, a picture and the site’s phone number are changed on one page and are in the draft; a colleague’s change to the same title is asked about; someone who may change nothing isn’t offered it, and someone who may change one entry can’t choose the others; and links lead nowhere while it is on and work again after.
 
 **Needs a person:** Safari, Firefox, a real phone and its keyboard, and a screen reader.

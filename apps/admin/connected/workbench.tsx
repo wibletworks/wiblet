@@ -17,11 +17,12 @@ import { codeIn } from './people-access.ts';
 import { prepares as mayPrepare, inOrder, releaseRoute, screenOf, usual } from './places.ts';
 import { draftAt, draftOf } from './draft-address.ts';
 import { tellOthers } from './elsewhere.ts';
+import { longTexts, pointing } from './open-drafts.ts';
 import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, useServed, type Answered } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
 import { EntryList, type Listed } from './entry-list.tsx';
-import { ChoosePicture } from './picture-dialog.tsx';
+import { choosingWith } from './picture-dialog.tsx';
 import { PICTURES, unfinished } from './picture-library.tsx';
 import { PicturesScreen } from './pictures.tsx';
 import { sitePreview, type Look, type Template } from './site-preview.ts';
@@ -192,7 +193,7 @@ const noPages: PreviewAdapter = { pages: () => [], render: () => Promise.reject(
 /** A collection as the screens use it. `id` is null for the site’s own. */
 interface Kind { id: string | null; label: string; plural: string; mayAdd: boolean; schema: RecordSchema; /** One of the parts every site can have, with a screen of its own. */ part?: Collection['part'] }
 /** What a field may hold is asked for each entry. The project’s own options stand only where the server has no list. */
-const kindOf = (c: Collection, own: RecordSchema | undefined): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, part: c.part, schema: { label: c.label, plural: c.plural, titleField: c.part === 'details' || c.part === 'design' ? '' : c.nameField ?? '', // There is one, and it goes by what it is.
+export const kindOf = (c: Collection, own?: RecordSchema): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, part: c.part, schema: { label: c.label, plural: c.plural, titleField: c.part === 'details' || c.part === 'design' ? '' : c.nameField ?? '', // There is one, and it goes by what it is.
   fields: c.fields.map(({ target: _, owner: __, shared: ___, ...f }) => {
     const mine = own?.fields.find(o => o.id === f.id);
     return (f.type === 'choice' || f.type === 'image' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;
@@ -342,8 +343,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const fielded = (editor: (more: MoreItem[]) => React.ReactNode) => whole && state && kind?.part ? <SiteFields {...whole} entry={record} schema={kind.schema} session={shown!.session!} draft={state} preview={preview} servedAt={servedAt} several={several}>{editor}</SiteFields> : editor([]);
   /** An entry’s own page, for a screen that isn’t about one entry. */
   const ownPage = (id: string): PageLink => { const path = content?.entries[id]?.body[PAGE.path]; return typeof path === 'string' ? { path, label: 'This page' } : project.pagesOf(id)[0] ?? { path: '/', label: 'The front page' }; };
-  /** The entry’s own list is read first, so that what was picked, perhaps added a moment ago, has its name and picture at once. */
-  const choosing: React.ContextType<typeof PictureLibrary> = ({ field, chosen, onPick }) => <ChoosePicture link={link} chosen={chosen} onPick={async p => { open.current?.choices.see(field, p.id); await open.current?.choices.read(field); onPick(p.id, p.alt || undefined); }}>{main?.mayAdd || structure?.mayChange ? 'Choose or add a picture' : 'Choose a picture'}</ChoosePicture>;
+  const choosing = choosingWith(link, () => open.current?.choices, !!main?.mayAdd || !!structure?.mayChange);
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
 
@@ -403,8 +403,6 @@ const pageSchema = (schema: RecordSchema, collections: Collection[], template: J
   const fields = pageFields(schema.fields, collections.find(c => c.part === 'pages')?.templates ?? [], template);
   return { ...schema, fields: [...fields.filter(f => f.id === PAGE.template), ...fields.filter(f => f.id !== PAGE.template), ...schema.fields.filter(f => !fields.includes(f) && waiting.includes(f.id))] };
 };
-const pointing = (fields: Field[]) => fields.filter(f => 'options' in f);
-const longTexts = (fields: Field[]) => fields.filter(f => f.type === 'long-text').map(f => f.id);
 
 /** Where something shared is used, as far as this person can see. The server never says that there is more. */
 function Uses({ link, entry, one, addressOf }: { link: Connection; entry: string; one: string; addressOf(use: Use): string }) {

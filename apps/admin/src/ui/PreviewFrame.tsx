@@ -38,11 +38,16 @@ export interface PreviewFrameProps {
   /** An undo on the page was refused, because the text may hold someone else’s words. */
   onRefuse?(fieldId: string): void;
   /** Someone chose an area that belongs to another entry. Nothing is marked, typed or opened for it here. */
-  onOther?(o: NonNullable<Occurrence['other']>): void;
+  onOther?(o: NonNullable<Occurrence['other']>, where: Pointing, occurrence: string): void;
+  /** Something on the page to choose for someone, as if they clicked it again. A new `n` does it. */
+  choose?: { n: number; occurrence: string; part: string | null } | null;
   /** Where on the page someone comes to. A new `n` goes there, on this page or together with the next one. */
   land?: Land & { n: number };
-  /** What is said when the page can’t be drawn, in place of the editor’s words. */
+  /** What is said when the page can’t be drawn, or when nothing on it can be chosen, in place of the editor’s words. */
   failing?: string;
+  nothing?: string;
+  /** The frame has a page that this adapter drew. What is chosen on it from now on is chosen there. */
+  onDrawn?(adapter: PreviewAdapter): void;
   onBrowse(href: string): void;
   onKey(key: 'Escape' | 'p'): void;
 }
@@ -62,7 +67,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
   const asked = useRef(0);
   /** The last place someone was brought to. */
   const landed = useRef(0);
-  const shown = useRef<{ generation: number; key: string; occurrences: Occurrence[] }>({ generation: 0, key: '', occurrences: [] });
+  const shown = useRef<{ generation: number; key: string; occurrences: Occurrence[]; adapter?: PreviewAdapter }>({ generation: 0, key: '', occurrences: [] });
   /** The entry’s own areas on each drawing of the draft that the frame may still have, by generation. Nothing is typed in another entry’s. */
   const pages = useRef(new Map<number, Occurrence[]>());
   /** Whether the frame may think it is in Edit. */
@@ -128,13 +133,14 @@ export function PreviewFrame(p: PreviewFrameProps) {
       // Its messages come in order, so nothing typed on an older drawing can follow this.
       if (m.type === 'drawn') for (const g of pages.current.keys()) if (g < m.generation) pages.current.delete(g);
       if (m.generation !== shown.current.generation) return;
-      if (m.type === 'drawn') return setMarked({ key: shown.current.key, ids: m.occurrences });
+      if (m.type === 'drawn') { setMarked({ key: shown.current.key, ids: m.occurrences }); return latest.current.onDrawn?.(shown.current.adapter!); }
       if (m.type === 'navigate') return latest.current.onBrowse(m.href);
       if (m.type === 'place') return setBox(m.box);
       const to = choiceOn(shown.current.occurrences, m.occurrence, m.part);
       if (!to) return;
-      if ('other' in to) return latest.current.onOther?.(to.other);
-      setBox(m.box); latest.current.onPoint(to);
+      setBox(m.box);
+      const { other, ...where } = to;
+      if (other) latest.current.onOther?.(other, where, m.occurrence); else latest.current.onPoint(where);
     };
     addEventListener('message', hear);
     // Going to anything else here ends what is being typed there. The frame can’t tell that from another window coming to the front.
@@ -159,7 +165,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
     Promise.all([p.adapter.render({ ...ask, source }), trial]).then(([r, way]) => {
       // A slower, older render must not replace a newer one.
       if (generation !== asked.current) return;
-      shown.current = { generation, key, occurrences: r.occurrences };
+      shown.current = { generation, key, occurrences: r.occurrences, adapter: p.adapter };
       if (source.kind === 'draft') pages.current.set(generation, ownAreas(r.occurrences));
       if (way !== undefined) tried.current = way === null ? '' : about; // Without one, the frame forgets the last.
       const pictures = Object.entries(r.pictures ?? {}).filter(([standIn]) => !has.current.has(standIn));
@@ -213,6 +219,9 @@ export function PreviewFrame(p: PreviewFrameProps) {
     done.current = { reveal: p.reveal, focus: p.focus };
   }, [drawn, matching, send, label, p.reveal, p.focus, pointing, follow]);
 
+  const { choose } = p;
+  useEffect(() => { if (choose) send({ type: 'choose', occurrence: choose.occurrence, part: choose.part }); }, [choose?.n, send]);
+
   // To a part of the page that is there. With another page it goes along with that.
   const here = `${p.recordId} ${p.path} ${wanted}`, { land } = p;
   useEffect(() => {
@@ -232,8 +241,9 @@ export function PreviewFrame(p: PreviewFrameProps) {
         // One load is ours. Another means the frame went somewhere else, so stop talking to it.
         onLoad={() => { if (++loads.current > 1) { setReady(false); setAttempt(a => a + 1); } }} />
       <div role="status">{typing && news && <p className="wb-float">{news}</p>}</div>
-      {p.above && box && <Above {...p.above} frame={frame} box={box} scale={scale} />}
-      {nothing && <p className="wb-float" role="status">Nothing on this page can be chosen. Use the fields instead.</p>}
+      {/* It can be opened without a choice on the page. Then it lies at the foot. */}
+      {p.above && <Above {...p.above} frame={frame} box={box ?? [0, room.h, 0, 0]} scale={scale} />}
+      {nothing && <p className="wb-float" role="status">{p.nothing ?? 'Nothing on this page can be chosen. Use the fields instead.'}</p>}
       {failed && <p className="wb-float" role="status">{p.failing ?? 'The preview couldn’t be drawn. Your fields still work and still save.'}</p>}
       {told && !nothing && pointing && !matching().some(o => told.includes(o.id)) && <p className="wb-float" role="status">This page doesn’t show {p.label || 'this field'}.</p>}
     </div>

@@ -90,13 +90,19 @@ The lines about a change or about the server go by themselves once that is over.
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Reading the site…** | The draft is on its way | Wait |
-| **Draft**, on a wide screen with **It follows each change** | You are looking at the draft, not at the published site | Nothing. It goes after a few seconds, or when you close it. Escape brings it back, and on a phone **Draft** in the corner does |
-| **Page not found**, or the site’s own words for that | The draft has no page at this address. It may be off the site | Choose a link on the page, or **Edit this page** to go to the list of pages or to that page |
+| **Draft**, at the bottom right | You are looking at the draft, not at the published site | **Edit** beside it lets you change the page. Without that, there is nothing here that you may change. Escape hides it and brings it back |
+| **Saving**, **Saved** or **Not saved** there, while you edit | How it stands with all that you changed here, on any page | At **Not saved**, look for the line that says why, and don’t close the tab yet |
+| **It changes wherever it is shown**, over a field | What you chose belongs to something else, which is named, and may be on more pages | Nothing, if that is what you want |
+| Something **isn’t saved**, with **which can’t be used as it is** | You typed something unfinished, such as half a date, and went on | **Go on with it** opens the field again. **Drop it** forgets what you typed there |
+| **Saving what you changed before you leave**, or what **isn’t saved** or **may not be saved** with **If you leave** | You chose to go to another screen before everything was saved | It goes there by itself once all is saved. **Leave anyway** doesn’t wait, and **Stay here** goes back to the page. At **may not be saved** the server hasn’t answered yet, and is asked again. **Leave and lose it** is there where the browser can’t keep a copy |
+| Something **is changed on a screen of its own** | It is a menu or a page’s address, which can’t be changed on the page | **Open it** leads there. **Close** takes the line away |
+| **Nothing on this page can be changed here** | What you may change on this page has no place on it that can be pressed | **All fields** |
+| **Page not found**, or the site’s own words for that | The draft has no page at this address. It may be off the site | Choose a link on the page, or go Back. **Pages** in the admin has the list |
 | **The newest change can’t be drawn, so this is the page from before it** | The site’s design stopped with an error at something in the draft | Undo or finish the last change. If that doesn’t help, tell whoever works on the design |
 | **This page can’t be drawn** | The same, for a page that wasn’t on screen when the design stopped | The same |
 | **Can’t reach Wiblet, so this may be out of date** | The server didn’t answer. It is asked again every two seconds | Nothing. The page stays as it was |
 | **That link goes nowhere a preview can go** | It isn’t a web, mail or telephone address, or it leads to a file such as a picture | Try it on the published site. **Close** takes the line away |
-| **Choose a template to see this page** | The page has none | Choose **Edit this page**, then **Change** beside **Template** |
+| **Choose a template to see this page** | The page has none | Open the page in the editor and choose **Change** beside **Template**. **Edit**, then **All fields**, leads there |
 | **Can’t read the site** | The server didn’t answer | **Try again** |
 | **This server can’t show the draft full screen** | It is an older version of Wiblet than this page | Reload the page, or choose **Go to the admin** |
 

@@ -129,7 +129,7 @@ export interface Occurrence {
   /** The entry whose fields these are, where the end of `id` doesn’t say. A template that draws the whole site can give it. */
   entry?: string;
   /** For the editor: this area is another entry’s, so choosing it changes nothing and offers to open that. `says` names it, as in “Title of Slow granite”. */
-  other?: { says: string; href: string };
+  other?: { says: string; href: string; /** Which one that is, for a screen where it can be changed too. */ entry?: string };
 }
 export interface RenderedPage {
   /** Complete HTML from the site’s own renderer. Marks occurrences with `data-wb-occurrence`, and parts of one with `data-wb-part="<field ID>"`.

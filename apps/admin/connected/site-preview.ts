@@ -127,7 +127,7 @@ export function sitePreview({ template, collections, content, pictures, entry, l
         if (id === entry.id) return [{ id: o.id, fieldIds: o.fieldIds }];
         if (id === undefined) return [];
         const labels = o.fieldIds.map(f => fieldOf(all, f)?.f.label ?? f).join(', '), title = titleOf(all, id);
-        return [{ id: o.id, fieldIds: o.fieldIds, other: { says: id === DETAILS || id === DESIGN ? `${labels} in ${title}` : `${labels} of ${title}`, href: address(id) } }];
+        return [{ id: o.id, fieldIds: o.fieldIds, other: { says: id === DETAILS || id === DESIGN ? `${labels} in ${title}` : `${labels} of ${title}`, href: address(id), entry: id } }];
       }) };
     },
     async showing({ fieldId, body }) {
@@ -147,6 +147,17 @@ export async function look({ template, collections, content, pictures }: Pick<Si
   if (!wanted.size) return page;
   await pictures.want(wanted);
   return draws();
+}
+
+/** Any page of the site to work on, whoever’s it is. `entry` is the one whose draft is open now, or nothing yet. Areas of entries that this person can’t change are plain page content. */
+export function anyPage(o: SitePreviewOptions, off?: string): PreviewAdapter {
+  const page = off === undefined ? undefined : o.content.entries[off];
+  const inner = sitePreview({ ...o, content: page && off !== undefined ? { ...o.content, entries: { ...o.content.entries, [off]: { ...page, body: { ...page.body, [PAGE.path]: NOWHERE } } } } : o.content });
+  return { ...inner, async render(ask) { const page = await inner.render(ask); return { ...page, occurrences: page.occurrences.filter(x => (o.content.mayChange ?? []).includes(x.other ? x.other.entry! : o.entry.id)) }; } };
+}
+/** The entries whose fields the page at this address shows, in its order, but for those that have a screen of their own only. */
+export function shownOn(all: Everything, path: string, apart: (fieldId: string) => boolean): string[] {
+  try { return [...new Set(draw(all, path, plainly).occurrences.filter(o => !o.fieldIds.every(apart)).map(o => ownerOf(all, o)).filter(id => id !== undefined))]; } catch { return []; }
 }
 
 /** What a release has for that when the template has no whole page for it. */
