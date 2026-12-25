@@ -15,6 +15,7 @@ import { inReact, OWN } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
 import { idFor } from './site-id.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
+import { madeFor } from './version.ts';
 
 export type { Problem, View };
 export class Broken extends Stop {
@@ -351,9 +352,11 @@ export async function check(p: Project, real = false, seconds?: number): Promise
 export const seen = async (code: string, given: Parameters<typeof seeing>[1]) => (await ask<Seen[]>('seen', [code], given, LONGEST)).value;
 /** Loads it and refuses anything `check` finds. */
 export async function sound(at: string, seconds?: number): Promise<Project & { pages: string[] }> {
-  const project = await load(at), { problems, pages } = await check(project, false, seconds);
-  if (problems.length) throw new Broken(problems);
-  return { ...project, pages };
+  try {
+    const project = await load(at), { problems, pages } = await check(project, false, seconds);
+    if (problems.length) throw new Broken(problems);
+    return { ...project, pages };
+  } catch (error) { const other = error instanceof Broken && madeFor(at); throw other ? new Broken((error as Broken).problems, other) : error; }
 }
 
 const RECORD = 'wiblet-build.json';

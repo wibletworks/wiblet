@@ -8,6 +8,7 @@ import { checked } from '../src/checked.ts';
 import { Broken, sound, worthALook } from '../src/project.ts';
 import { asId, idFor, settle, VALID } from '../src/site-id.ts';
 import { wrongTypes } from '../src/types.ts';
+import { madeFor, VERSION } from '../src/version.ts';
 
 // starter/blank, the project that a developer clones, as Wiblet itself reads it. On its own, with the developer package, it is tried in tools/site-package.
 const BLANK = fileURLToPath(new URL('../../../starter/blank', import.meta.url)), read = (...at: string[]) => readFileSync(join(...at), 'utf8');
@@ -101,6 +102,21 @@ test('it leaves a project alone that it can’t name without a doubt', t => {
   assert.deepEqual([JSON.parse(readFileSync(file, 'utf8')).id, JSON.parse(readFileSync(file, 'utf8')).pictures[0].id], ['tin-roof', '']);
   for (const text of ['not JSON', '[]', 'null', '{ "id": 3 }', '{ "id": "UPPER" }']) { writeFileSync(file, text); assert.equal(settle(at), undefined); assert.equal(readFileSync(file, 'utf8'), text); }
   assert.equal(settle(join(at, 'nowhere')), undefined);
+});
+
+test('it says once which Wiblet it is for, and another one says so and goes on', async t => {
+  assert.equal(JSON.parse(read(BLANK, 'package.json')).devDependencies.wiblet, VERSION, 'starter/blank is for this Wiblet: change both together');
+  const at = copy(t), said = (wiblet: unknown, mine: string) => { writeFileSync(join(at, 'package.json'), JSON.stringify({ devDependencies: { wiblet } })); return madeFor(at, mine); };
+  for (const same of ['0.3.0', '^0.3.1', '~0.3', 'https://example.test/wiblet-0.3.2.tgz', 'file:../wiblet-0.3.0.tgz', 'latest', '*', undefined, 7]) assert.equal(said(same, '0.3.4'), '', String(same));
+  assert.equal(said('0.3.0', '0.2.9'), 'This project was made with Wiblet 0.3, and this is 0.2, which is older. If something in it isn’t known here, bring Wiblet up to date first.');
+  assert.match(said('^0.3.0', '1.0.0'), /made with Wiblet 0\.3, and this is 1\.0, which is newer\. .* to 1\.0\.0 and run npm install/);
+  for (const text of ['not JSON', 'null', '[]', '{ "devDependencies": null }']) { writeFileSync(join(at, 'package.json'), text); assert.equal(madeFor(at), ''); }
+  rmSync(join(at, 'package.json')); assert.equal(madeFor(at), '');
+  // Something that this Wiblet doesn’t know is told with it.
+  writeFileSync(join(at, 'package.json'), '{ "devDependencies": { "wiblet": "99.0.0" } }'); settle(at);
+  assert.match(await checked(at), /is sound\.[^]*This project was made with Wiblet 99\.0/);
+  change(join(at, 'wiblet.json'), '"format": 1,', '"format": 1,\n  "tomorrow": true,');
+  assert.match((await problems(at)).message, /The manifest can’t have “tomorrow”[^]*This project was made with Wiblet 99\.0, and this is .*, which is older\./);
 });
 
 test('its own folder is under the MIT licence, and brings nothing of Wiblet’s own', () => {

@@ -9,6 +9,7 @@ Everything Wiblet reads in a site’s folder, with every key, every kind of fiel
 | `wiblet.json` | [The manifest](#wibletjson). It has to have this name |
 | The template, such as `template/site.ts` | [The code that draws the pages](#the-template), and the files it imports |
 | The fixtures, such as `fixtures.json` | [Invented entries](#the-fixtures) to try the pages with. They never reach a site |
+| `package.json`, `tsconfig.json` | Only for the developer’s tools. The first can say [which Wiblet the project is for](../site-project.md#which-wiblet-it-was-made-with) |
 | Pictures and fonts | Files that the others name, [wherever you like](#pictures-fonts-and-other-files) |
 
 **The folder has to be complete.** Nothing outside it can be used, no link to a file elsewhere is followed, and nothing is installed or downloaded for it. A `README.md`, `.git` or other file beside these is left alone.
