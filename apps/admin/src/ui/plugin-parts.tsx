@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { Icon } from './icons.tsx';
-import { Caution, Words } from './parts.tsx';
+import { Caution, SettingRow, Words } from './parts.tsx';
 
 // The pieces that a plugin’s screens are drawn from, beside those in parts.tsx. ../../plugin-parts.md says when to use which.
 // They hold no data and ask no server. A plugin says what it has, and Wiblet draws it with these.
@@ -96,3 +96,50 @@ export function StageRow({ stage, state, detail, caution, tone, children, more }
   return <div className="wb-stage" role="group" aria-labelledby={id}><div><span><b id={id}>{stage}</b> <Caution id={`${id}-wrong`} about={stage} tone={tone}>{caution}</Caution></span>{state}</div>
     <small id={`${id}-more`}>{detail}</small>{children({ 'aria-labelledby': id, 'aria-describedby': about })}<span className="wb-room">{more}</span></div>;
 }
+
+/** What someone notes beside one of them, for the others who can read it. */
+export const Note = ({ label, value, onChange, onLeave }: { label: string; value: string; onChange(value: string): void; onLeave?(): void }) => {
+  const id = useId();
+  return <div className="wb-noted"><label htmlFor={id}>{label}</label><textarea id={id} value={value} onChange={e => onChange(e.currentTarget.value)} onBlur={onLeave} /></div>;
+};
+
+export interface ThingColumn { key: string; label: string; /** Figures, set to the right. Those that wait for someone are `strong`. */ number?: 'strong' | 'quiet'; /** Left out on a phone. */ spare?: boolean }
+export interface ThingLine { id: string; href: string; name: string; /** One for each column. Nothing where there is none, so that no row says 0. */ cells: React.ReactNode[]; state: React.ReactNode }
+/** The things a plugin has several of, such as forms or calendars, and how each one is now. The whole line leads to it. */
+export const Things = ({ label, name, columns, lines }: { label: string; /** What the first column is called. */ name: string; columns: ThingColumn[]; lines: ThingLine[] }) =>
+  <table role="table" className="wb-table wb-things" aria-label={label}><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" data-col="title">{name}</th>
+    {columns.map(c => <th key={c.key} role="columnheader" scope="col" data-col="field" data-number={c.number} data-spare={c.spare ? '' : undefined}>{c.label}</th>)}<th role="columnheader" scope="col" data-col="state">State</th></tr></thead>
+    <tbody role="rowgroup">{lines.map(l => <tr key={l.id} role="row" onClick={e => { if (!(e.target as Element).closest('a') && !getSelection()?.toString()) e.currentTarget.querySelector('a')!.click(); }}>
+      <th role="rowheader" scope="row" data-col="title"><div><span className="wb-named"><a href={l.href}>{l.name}</a></span></div></th>
+      {columns.map((c, n) => <td key={c.key} role="cell" data-col="field" data-number={c.number} data-spare={c.spare ? '' : undefined}>{l.cells[n]}{c.number && l.cells[n] ? <span> {c.label.toLowerCase()}</span> : null}</td>)}
+      <td role="cell" data-col="state">{l.state}</td></tr>)}</tbody></table>;
+
+/** One of them in a `Card`, on the way to its own settings: where it is, what it does its own way, and how it is now. */
+export const ThingRow = ({ href, name, detail, differs, state }: { href: string; name: string; detail?: React.ReactNode; /** Such as who is told. Left out where it follows the settings of all. */ differs?: React.ReactNode; state?: React.ReactNode }) =>
+  <a className="wb-thing" href={href}><span><b>{name}</b><small>{detail}</small></span><small>{differs}</small>{state}<Icon name="next" /></a>;
+
+/** Two or three ways to look at the same, or to do it. */
+export const Either = ({ label, of, value, onPick }: { label: string; of: Choice[]; value: string; onPick(value: string): void }) =>
+  <span className="wb-segment" role="group" aria-label={label}>{of.map(o => <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => { if (o.value !== value) onPick(o.value); }}>{o.label}</button>)}</span>;
+
+/** A `Card` with something at the right of its name, such as `Either`. */
+export function HeadedCard({ title, detail, end, children }: { title: string; detail?: React.ReactNode; end: React.ReactNode; children: React.ReactNode }) {
+  const id = useId();
+  return <section className="wb-set wb-headed" aria-labelledby={id}><div><h2 id={id}>{title}</h2>{end}</div>{detail && <p>{detail}</p>}<div className="wb-card">{children}</div></section>;
+}
+
+/**
+ * Settings that one thing takes from all, or has for itself. While it follows, the same rows stand there as plain words, so what counts can be
+ * read here and choosing its own moves nothing. Its own begin as what it followed. `all` is such as “As every form”.
+ */
+export const OwnCard = ({ title, detail, all, own, onOwn, children }: { title: string; detail?: React.ReactNode; all: string; own: boolean; onOwn(own: boolean): void; children: React.ReactNode }) =>
+  <HeadedCard title={title} detail={detail} end={<Either label={`${title}: whose`} value={own ? 'own' : 'all'} of={[{ value: 'all', label: all }, { value: 'own', label: 'Its own' }]} onPick={v => onOwn(v === 'own')} />}>
+    <fieldset className="wb-follows" disabled={!own}>{children}</fieldset></HeadedCard>;
+
+/** A longer text among settings. Its name and what it is for stand above it. `after` is what Wiblet puts behind it by itself. */
+export const LongSetting = ({ title, detail, caution, after, value, onChange, onLeave }: { title: string; detail?: React.ReactNode; caution?: React.ReactNode; after?: React.ReactNode; value: string; onChange(value: string): void; onLeave?(): void }) =>
+  <div className="wb-area"><SettingRow {...{ title, detail, caution }}>{ids => <><textarea {...ids} value={value} onChange={e => onChange(e.currentTarget.value)} onBlur={onLeave} />{after && <p>{after}</p>}</>}</SettingRow></div>;
+
+/** What became of things that went out or ran, a line each in a `HeadedCard`. */
+export const OutcomeRow = ({ title, detail, state, at, act }: { title: string; detail: React.ReactNode; state: React.ReactNode; at: string; act?: React.ReactNode }) =>
+  <div className="wb-outcome"><SettingRow title={title} detail={detail}><span className="wb-acts">{act}{state}<small className="wb-end">{at}</small></span></SettingRow></div>;
