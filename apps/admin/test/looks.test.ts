@@ -27,6 +27,8 @@ for (const [name, c] of Object.entries({ Day: day, Ink: ink })) {
       const { hex, share } = shade(name, tint), under = mix(hex, share, c[ground]!);
       assert.ok(contrast(c[words]!, under) >= 4.5, `${words} on ${tint} on ${ground} is ${contrast(c[words]!, under).toFixed(2)}`);
     }
+    // The row that is open beside its list: its quiet words are a step stronger there, and the dot for “not” is `--ink-3`, which is a mark.
+    { const { hex, share } = shade(name, 'tint-2'); assert.ok(contrast(c['ink-3']!, mix(hex, share, c.sheet!)) >= 3); assert.match(read('src/ui/admin.css'), /\.wb-row>a\[aria-current\] small\{color:var\(--ink-2\)\}/); }
     for (const [words, ground] of [['on-action', 'action'], ['bar-ink', 'bar']]) assert.ok(contrast(c[words!]!, c[ground!]!) >= 4.5, `${words} on ${ground}`);
   });
   test(`${name}: the outline of a field and the ring of focus can be seen`, () => {

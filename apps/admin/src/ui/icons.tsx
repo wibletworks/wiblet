@@ -8,6 +8,7 @@ const PATHS = {
   details: 'M8 13.8A5.8 5.8 0 1 0 8 2.2a5.8 5.8 0 0 0 0 11.6zM8 7.5v3.3M8 5.2h.1', agent: 'M5.5 2.5v3M10.5 2.5v3M4 5.5h8V8a4 4 0 0 1-8 0zM8 12v2', structure: 'M2.5 2.5H7V7H2.5zM9 2.5h4.5V7H9zM2.5 9H7v4.5H2.5zM9 9h4.5v4.5H9z',
   installation: 'M2.5 5 8 2.3 13.5 5v6L8 13.7 2.5 11zM2.5 5 8 7.7 13.5 5M8 7.7v6', find: 'M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2', add: 'M8 3v10M3 8h10', more: 'M3.5 8h.1M8 8h.1M12.5 8h.1', close: 'm4 4 8 8M12 4l-8 8',
   caution: 'M8 2.5 14 13H2zM8 6.5v3M8 11.2h.1', tick: 'm3.5 8.5 3 3 6-7', open: 'M6.5 3H3v10h10V9.5M9 3h4v4M13 3 7.5 8.5', phone: 'M5 2h6v12H5zM7.5 12h1', desktop: 'M2 3h12v8H2zM6 13.5h4M8 11v2.5', grip: 'M6 4h.1M10 4h.1M6 8h.1M10 8h.1M6 12h.1M10 12h.1', calendar: 'M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2v3M10.5 2v3',
+  text: 'M3.5 5V3h9v2M8 3v10M6.2 13h3.6', lines: 'M2.5 3.5h11M2.5 6.5h11M2.5 9.5h11M2.5 12.5h6', link: 'M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-1 1M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l1-1',
   edit: 'M3 13l.6-2.8L10.8 3a1.4 1.4 0 0 1 2.2 2.2l-7.2 7.2zM9.6 4.2l2.2 2.2', full: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10', previous: 'M10 3 5 8l5 5', next: 'm6 3 5 5-5 5', down: 'm4 6 4 4 4-4',
 };
 export type IconName = keyof typeof PATHS;

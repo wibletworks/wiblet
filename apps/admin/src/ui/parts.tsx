@@ -96,7 +96,7 @@ export function Rows({ label, count, note, children }: { label?: string; count?:
 }
 
 /** One thing in a list. All of it opens `href`, except `actions`. */
-export function Row({ title, detail, href, picture, icon, status, end, actions, level = 0 }: {
+export function Row({ title, detail, href, picture, icon, status, end, actions, level = 0, current }: {
   title: string; detail?: React.ReactNode; href?: string;
   picture?: string; icon?: IconName;
   status?: React.ReactNode; end?: React.ReactNode;
@@ -104,10 +104,12 @@ export function Row({ title, detail, href, picture, icon, status, end, actions, 
   actions?: React.ReactNode;
   /** How deep it sits under the rows above. */
   level?: number;
+  /** It is what is open beside the list. */
+  current?: boolean;
 }) {
   const inside = <>{picture ? <img className="wb-pic" src={picture} alt="" /> : icon && <span className="wb-pic"><Icon name={icon} /></span>}
     <span className="wb-what"><b>{title}</b>{detail && <small>{detail}</small>}</span>{status}{end && <small className="wb-end">{end}</small>}</>;
-  return <li className="wb-row" style={level ? { paddingInlineStart: 12 + level * 24 } : undefined}>{href ? <a href={href}>{inside}</a> : <div>{inside}</div>}{actions && <span className="wb-acts">{actions}</span>}</li>;
+  return <li className="wb-row" style={level ? { paddingInlineStart: 12 + level * 24 } : undefined}>{href ? <a href={href} aria-current={current ? 'true' : undefined}>{inside}</a> : <div>{inside}</div>}{actions && <span className="wb-acts">{actions}</span>}</li>;
 }
 
 /** Choices that belong together. */
