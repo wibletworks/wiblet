@@ -1,8 +1,19 @@
 # Resend email for enquiry notices
 
-**Offline preview only.** There is no setup screen or live sending in this version. Leave real addresses and API keys out of Wiblet. You can [try a simulated notice](resend-api.md) on your computer with no account or installation.
+**Offline preview only.** You can try the settings and activity screens in a separate local preview. The installed admin has no live connection or sending controls. Leave real addresses and API keys out of Wiblet. You can [try a simulated notice](resend-api.md) on your computer with no account or installation.
 
 An enquiry receipt means Wiblet kept the entry. Email is optional. The proposed notice says “A new enquiry is ready to read in Wiblet.” It goes to one office mailbox chosen by the owner. It contains no visitor name, reply address, answers, attachments or link. Anyone with access to that mailbox could learn when someone wrote. Reading the enquiry itself still requires separate permission.
+
+## Try the settings screens
+
+Open the local preview file created by [the developer instructions](resend-admin.md). No account is required. The owner, site and enquiries are examples.
+
+1. Start in **Test**. Resend is registered, but **Email provider** is **None**. The connection stays offline. The dots beside **Sending key** are an illustration. No key is stored.
+2. Choose an example **From address**, then select **Resend** as the provider. Changing the sender later clears that selection.
+3. Choose **Capture test**. Open **Activity** to see the example subject and sender under **Local tests**. A capture means the browser kept a local example. It says nothing about delivery. The other outcomes below it illustrate cases an owner might need to investigate.
+4. Switch to **Dev** to see a missing sender and key. **Production** stays switched off. Return to Test to find the original capture. Choosing another sender never changes or replays an earlier notice.
+
+The preview keeps up to 30 tests in this tab. Reload to clear the examples and reset your choices. It cannot contact a provider or change a site.
 
 ## What installed and off means
 
