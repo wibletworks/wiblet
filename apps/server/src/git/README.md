@@ -32,6 +32,10 @@ Two programs answer the admin, each at a socket of its own once they are in Dock
 
 **For whoever writes what asks them:** `askOf` in `programs.ts` hands a program that it starts only `PATH` and what is in `env`, so these two have to be passed on. `keys` also needs `WIBLET_SECRETS`, the folder of its secrets, and `WIBLET_AGENTS`, the folder where an agent is lent. `fetch` needs the second too, to use a key. If `WIBLET_FETCH` or `WIBLET_KEYS` names a socket, that is asked instead.
 
+- **The folder in `WIBLET_AGENTS`** has to belong to the account that `keys` runs as and be closed to everyone else. Its path can’t have a space, a quote, `$`, `` ` `` or `\`, nor more than 86 characters, because on a Mac a socket’s whole path has 103 at the most.
+- **`askOf` gives `null`** if the program isn’t there, takes too long or says nothing that can be read.
+- **Call `close()`** when the fetch is over. That takes a lent key back.
+
 ## Limits
 
 | What | Limit |
@@ -40,15 +44,15 @@ Two programs answer the admin, each at a socket of its own once they are in Dock
 | What it may unpack | 256 MB on disk. With Node also about 600 MB of memory, looked at once a second with `ps`. Without `ps` a fetch is stopped at the first look, after a second. A shorter one gets through |
 | Whoever asks | Waits half a minute longer than `fetch` allows itself, and takes 50 MB, so that what it says always arrives. For `keys` it is a minute and 1 MB |
 | Files in a repository | 20,000 |
-| Folders | It finds a `wiblet.json` however far in, but not in `node_modules` or below a name with a dot in front. `folders` has the first 100, the nearest first, and any other can be asked for by name. It never looks into the file: that is [the check’s work](../../../../docs/architecture/22a-first-launch.md#whether-it-fits-this-wiblet) |
-| Branches | The first 500. One is left out if its name has anything but letters without accents, digits and `_ . / # + @ = -` |
+| Folders | It finds a `wiblet.json` however far in, but not in `node_modules`, below a name with a dot in front, or where a folder’s name has one of `\ : * ? " < > \|`. `folders` has the first 100, the nearest first, and any other can be asked for by name. It never looks into the file: that is [the check’s work](../../../../docs/architecture/22a-first-launch.md#whether-it-fits-this-wiblet) |
+| Branches | The first 500. One is left out if its name has anything but letters without accents, digits and `_ . / # + @ = -`, doesn’t start with a letter, a digit or `_`, or is longer than 200 characters |
 | What is left out | The first 200 are named. Names with a dot in front and `node_modules` are left out without a word |
-| Files of a site | 2,000, with 40 MB in all. One over 5 MB is left out and named |
+| Files of a site | 2,000, with 40 MB in all. One over 5 MB, or more than 40 names deep, is left out and named |
 | A key that is lent | Two and a half minutes, also when `keys` was ended by force and couldn’t take it back. The agent stays then, without the key. Opening it may take 20 seconds |
 
 These hold for as long as `fetch` runs. If it is ended by force, as when the computer runs out of memory, Git can go on until the repository’s server stops sending. In Docker it ends with the container.
 
-Over `https://` it takes Git 2.37 or newer, because an older one looks a server’s name up a second time. `ssh-add` gets a key’s passphrase in its environment, for the moment it takes to open the key: only the same account and an administrator can read it there. Both programs need OpenSSH, and with Node `fetch` needs `ps`.
+Over `https://` it takes Git 2.37 or newer, because an older one looks a server’s name up a second time. `ssh-add` gets a key’s passphrase in its environment, for the moment it takes to open the key: only the same account and an administrator can read it there. `keys` needs OpenSSH, and so does `fetch` for an SSH address. With Node `fetch` also needs `ps`.
 
 ## What an answer means
 
@@ -59,9 +63,8 @@ When it goes well, `look` answers with `branches`, the usual one first. `take` a
 | Field | How long | Can have |
 | --- | --- | --- |
 | `branches` | 200 characters | Letters without accents, digits and `_ . / # + @ = -` |
-| `folder`, `folders` | 500 | Any script, spaces, `<`, `>` and quotes. Nothing that a terminal obeys, and no line break |
-| `names` | 500 | The same, but none of `* ? " < > \|` |
-| `left` | 200 | The same as `folders`. What it can’t have shows as `·` |
+| `folder`, `folders`, `names` | 500 characters | Any script, spaces, `'`, `` ` ``, `$` and `&`. None of `\ : * ? " < > \|`, nothing that a terminal obeys, and no line break |
+| `left` | 200 characters | Any name at all, also with `..`, `\` and `:`. What a terminal obeys, and a line break, show as `·`. It is to show, and never a path to use |
 | The bytes of a file | 5 MB | Anything |
 
 Everything else is our own word, a number, a fingerprint or a day. `askOf` doesn’t look at any of it, so whoever asks checks and cuts it again, as if `fetch` had been taken over. Before an agent reads any of it, it is marked as content and no instruction, as [`src/mcp`](../mcp/README.md) does, and without invisible characters.
@@ -70,21 +73,22 @@ If something goes wrong, `problem` has one word for it. What a server or Git sai
 
 | `problem` | Means |
 | --- | --- |
-| `address` | The address, branch, folder or key isn’t one that can be asked for. Nobody was asked |
-| `no-branch`, `no-folder` | There is no such branch, or no `wiblet.json` in that folder |
+| `address` | The address, branch, folder or key isn’t one that can be asked for, or a key was given and `WIBLET_AGENTS` isn’t set. Nobody was asked |
+| `no-branch`, `no-folder` | There is no such branch, or no `wiblet.json` in that folder. `take` also says `no-branch` where nothing was pushed yet |
 | `empty`, `no-site` | Nothing was pushed to it yet, or it has no `wiblet.json`. With `no-site`, `which` says what it looks like instead, if the names of its files show it, such as `Next.js` |
 | `unreachable`, `certificate`, `moved`, `inside` | The server doesn’t answer, can’t prove who it is, sends you elsewhere, or is inside this network and nobody allowed it. `certificate` also comes when the file in `WIBLET_GIT_CA` can’t be read |
-| `unknown-server`, `other-server` | Nobody said yes to this server yet, or it shows other keys than the ones that were agreed to. `shown` has the fingerprints that it shows. After `other-server` nobody may be offered them to say yes to |
+| `unknown-server`, `other-server` | Nobody said yes to this server yet, or it shows other keys than the ones that Wiblet knows or that were agreed to. `shown` has the fingerprints that it shows, unless another server answered in the middle of a fetch. After `other-server` nobody may be offered them to say yes to |
 | `locked`, `refused-key`, `no-access` | It wants a key, doesn’t take this one, or has no such repository for it. Over `https://` one that isn’t there is `locked` too, because a server doesn’t say which it is |
 | `too-large`, `too-long`, `busy`, `failed` | A limit, another fetch, or something else |
-| `old-git` | This computer’s Git is older than 2.37, or isn’t there. Only over `https://` |
+| `old-git` | This computer has no Git, or for an address with `https://` one that is older than 2.37 |
 
 | `problem` of `keys` | Means |
 | --- | --- |
 | `bad-key`, `bad-passphrase` | It isn’t a private key that OpenSSH can read, or the passphrase doesn’t open it |
 | `putty`, `public-half`, `key-kind` | It is in PuTTY’s own format, it is the public half, or it is a kind that can’t be used from here, such as one on a hardware token |
 | `lost-key` | The key’s secret isn’t here, or the sealed text was changed or belongs to another key, server or installation |
-| `busy`, `failed` | Four others are being answered, which only happens in Docker, or something else, such as a key that takes too long to open |
+| `busy` | Four others have a line open, which only happens in Docker. A key that is lent counts until its line is closed |
+| `failed` | Something else, such as a key that takes too long to open |
 
 `keys` can’t tell a damaged key with a passphrase from a wrong passphrase.
 
