@@ -63,7 +63,7 @@ const USUAL = 200, HANDED = /(?:^|[;{])\s*(?:stroke-dasharray|font(?:-[a-z-]+)?)
 class Refusal extends Error { reason: SvgReason; constructor(reason: SvgReason) { super(reason); this.reason = reason; } }
 const no = (reason: SvgReason): never => { throw new Refusal(reason); };
 
-interface Part { name: string; has: Map<string, string>; inside: (Part | string)[] }
+interface Part { name: string; pixels: number; has: Map<string, string>; inside: (Part | string)[] }
 
 /** The drawing as a new file, or why there is none. */
 export function drawing(bytes: Buffer): Drawing | SvgReason {
@@ -201,7 +201,7 @@ function tree(all: string): Part {
       else if (within === 'title' || within === 'desc' || UNSEEN.has(name)) { /* Left out. */ }
       else {
         if (!PARTS.has(name)) no('unknown');
-        part = { name, has: kept(name, raw, names), inside: [] };
+        part = { name, ...kept(name, raw, names), inside: [] };
         if (above) above.part!.inside.push(part); else root = part;
       }
     }
@@ -211,7 +211,7 @@ function tree(all: string): Part {
 }
 
 /** What a part keeps of what is said about it. */
-function kept(part: string, raw: Map<string, string>, names: Map<string, string>): Map<string, string> {
+function kept(part: string, raw: Map<string, string>, names: Map<string, string>): Pick<Part, 'has' | 'pixels'> {
   const found = new Map<string, string>(), leads: string[] = [];
   for (const [name, value] of raw) {
     const [local = '', prefix = ''] = name.split(':').reverse(), of = prefix ? names.get(prefix) : '';
@@ -229,7 +229,7 @@ function kept(part: string, raw: Map<string, string>, names: Map<string, string>
     }
   }
   // Of two, a browser takes the one without a prefix, which is first here.
-  let to: string | undefined;
+  let to: string | undefined, pixels = 0;
   for (const where of leads) {
     if (part === 'a') break; // Kept, for the rules about it, but it leads nowhere.
     const lead = where.trim();
@@ -238,16 +238,19 @@ function kept(part: string, raw: Map<string, string>, names: Map<string, string>
       if (lead === '#' || !REFERS.has(part)) continue;
       if (/[%\s#]/.test(lead.slice(1))) no('unknown'); // Another way to write a name, which this doesn’t read.
       to ??= lead;
-    } else if ((part === 'image' || part === 'feImage') && /^data:/i.test(lead)) to ??= inner(where);
+    } else if ((part === 'image' || part === 'feImage') && /^data:/i.test(lead)) {
+      const picture = inner(where);
+      if (!to) { to = picture.address; pixels = picture.pixels; }
+    }
     else if (lead) no('outside');
   }
   if (to) found.set('href', to); else found.delete('href');
-  return found;
+  return { has: found, pixels };
 }
 /** A picture written into the drawing, by the rules for one that is added by itself. */
-function inner(address: string): string {
+function inner(address: string) {
   const [, data] = /^\s*data:image\/(?:png|jpe?g|webp)\s*;\s*base64\s*,([a-z\d+/=\s]+)$/i.exec(address) ?? no('inner'), bytes = Buffer.from(data!, 'base64'), seen = inspect(bytes);
-  return typeof seen === 'string' ? no('inner') : `data:${seen.type};base64,${bytes.toString('base64')}`;
+  return typeof seen === 'string' ? no('inner') : { address: `data:${seen.type};base64,${bytes.toString('base64')}`, pixels: seen.width * seen.height };
 }
 
 /** Style rules, or the inside of a `style` attribute. Gives them without comments, and that is what is kept. */
@@ -417,8 +420,8 @@ function weight(root: Part): number {
     if (handed && (most > 20 * USUAL || all.some(says => says.long))) no('style');
     return all;
   };
-  interface Cost { all: number; parts: number; points: number }
-  const MOST: Cost = { all: Infinity, parts: 1, points: 1 }, done = new Map<Part, Cost>(), doing = new Set<Part>(), there = new Map<Part, number>(), going = new Set<Part>();
+  interface Cost { pixels: number; all: number; parts: number; points: number }
+  const MOST: Cost = { pixels: Infinity, all: Infinity, parts: 1, points: 1 }, done = new Map<Part, Cost>(), doing = new Set<Part>(), there = new Map<Part, Cost>(), going = new Set<Part>();
   /** Adds what is named. Colours come last, because an arrowhead can borrow the one of its line. */
   const draw = (cost: Cost, all: Says[], self?: Part) => {
     for (const says of all) if ((looked += 1 + says.names.length) > LOOKS) no('heavy');
@@ -426,8 +429,11 @@ function weight(root: Part): number {
       for (const { other, how } of says.names) {
         // What a pattern takes over from around it is not itself.
         if (how !== now || other === self || self && how === 'once' && !handed) continue;
-        if (/Gradient$/.test(other.name)) cost.all += (1 + of(other).all / 20) * (how === 'inside' ? cost.parts : 1);
-        else cost.all += where(other) * (how === 'points' ? cost.points : how === 'inside' && lent ? cost.all : how !== 'once' || handed ? cost.parts : 1);
+        const gradient = /Gradient$/.test(other.name), used = gradient ? of(other) : where(other);
+        const times = gradient ? (how === 'inside' ? cost.parts : 1)
+          : how === 'points' ? cost.points : how === 'inside' && lent ? cost.all : how !== 'once' || handed ? cost.parts : 1;
+        cost.pixels += used.pixels * times;
+        cost.all += (gradient ? 1 + used.all / 20 : used.all) * times;
       }
     }
   };
@@ -443,28 +449,29 @@ function weight(root: Part): number {
     let put = 0;
     for (const says of all) { long += says.long; put += says.uses * longest + says.around; }
     if (all.some(says => says.puts)) put += putBy;
-    const cost: Cost = { all: 1 + (written + long + put) / 20 + more.get(part)!, parts: 1, points: 2 + (written + long) / 2 };
-    const add = (c: Cost) => { cost.all += c.all; cost.parts += c.parts; cost.points += c.points; };
+    const cost: Cost = { pixels: part.pixels, all: 1 + (written + long + put) / 20 + more.get(part)!, parts: 1, points: 2 + (written + long) / 2 };
+    const add = (c: Cost) => { cost.pixels += c.pixels; cost.all += c.all; cost.parts += c.parts; cost.points += c.points; };
     for (const p of part.inside) if (typeof p === 'string') cost.all += p.length / 20; else add(of(p));
     if (part.name === 'filter') cost.all += 20 * steps(part);
-    if (other) add(part.name === 'use' ? of(other) : { ...of(other), all: where(other) });
+    if (other) add(part.name === 'use' ? of(other) : where(other));
     draw(cost, all);
     doing.delete(part); done.set(part, cost);
     return cost;
   };
   /** A part as it is drawn where it stands. What it doesn’t say itself, a pattern or an arrowhead takes over from what is around it, and not from who names it. */
-  const where = (part: Part): number => {
+  const where = (part: Part): Cost => {
     const was = there.get(part);
     if (was !== undefined) return was;
-    if (going.has(part)) return Infinity;
+    if (going.has(part)) return MOST;
     going.add(part);
     const cost = { ...of(part) }, all: Says[] = [];
     for (let p = above.get(part); p; p = above.get(p)) for (const says of said(p)) { if (++looked > LOOKS) no('heavy'); all.push(says); }
     draw(cost, all, part);
-    going.delete(part); there.set(part, cost.all);
-    return cost.all;
+    going.delete(part); there.set(part, cost);
+    return cost;
   };
   // A list that is handed down is gone through for whatever is inside, wherever that is.
+  if (of(root).pixels > PIXELS) no('heavy');
   return of(root).all * (1 + Math.max(0, down - USUAL) / 20);
 }
 

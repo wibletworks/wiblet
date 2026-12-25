@@ -198,3 +198,11 @@ test('filter regions and turbulence have finite limits before scaling', () => {
   refused('heavy', region('1e9', '10', '1'), region('10', '1001%', '1'), region('10', '10', '999999'),
     svg('<filter><feFlood width="2e4px"/></filter>'), svg(`<rect filter="${'drop-shadow(1px 1px) '.repeat(40)}"/>`));
 });
+
+test('embedded pictures share one decoded pixel limit, including copies', () => {
+  const image = (grey: number) => `<image href="data:image/png;base64,${png(1000, 1000, { grey }).toString('base64')}"/>`;
+  const many = Array.from({ length: 50 }, (_, i) => image(i)).join('');
+  assert.equal(typeof read(svg(many)), 'object');
+  refused('heavy', svg(many + image(50)), svg(`<g id="p">${image(1)}</g>${'<use href="#p"/>'.repeat(50)}`),
+    svg(`<pattern id="p">${image(1)}</pattern><g fill="url(#p)">${'<rect/>'.repeat(50)}</g>`));
+});
