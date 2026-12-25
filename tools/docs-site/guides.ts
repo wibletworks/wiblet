@@ -24,7 +24,14 @@ const PLACED: Guide[] = [
   { file: 'docs/user-messages.md', reader: 'use', slug: '/use/messages/', label: 'What a message means' },
   { file: 'docs/setup.md', reader: 'use', slug: '/use/setup/', label: 'Set up Wiblet' },
 
-  { file: 'docs/react-pages.md', reader: 'build', slug: '/build/', label: 'Build a site' },
+  { file: 'starter/blank/docs/README.md', reader: 'build', slug: '/build/', label: 'Build a site' },
+  { file: 'starter/blank/docs/1-start.md', reader: 'build', slug: '/build/start/' },
+  { file: 'starter/blank/docs/2-pages.md', reader: 'build', slug: '/build/write-pages/' },
+  { file: 'starter/blank/docs/3-fields.md', reader: 'build', slug: '/build/fields/' },
+  { file: 'starter/blank/docs/4-collections.md', reader: 'build', slug: '/build/collections/' },
+  { file: 'starter/blank/docs/5-errors.md', reader: 'build', slug: '/build/errors/' },
+  { file: 'starter/blank/docs/6-into-wiblet.md', reader: 'build', slug: '/build/into-wiblet/' },
+  { file: 'docs/react-pages.md', reader: 'build', slug: '/build/starter/', label: 'From the fuller example' },
   { file: 'docs/site-project.md', reader: 'build', slug: '/build/project/', label: 'An empty project' },
   { file: 'projects/gallery/README.md', reader: 'build', slug: '/build/plain/', label: 'A site without React' },
   { file: 'docs/editable-pages.md', reader: 'build', slug: '/build/pages/', label: 'Its editable pages' },
@@ -52,7 +59,7 @@ const PLACED: Guide[] = [
 ];
 
 // Any other folder in projects/ is a site of someone's own.
-const FOLDERS = ['*.md', '{docs,apps,internal,packages,tools}/**/*.md', 'projects/{gallery,quarry-steps}/**/*.md'];
+const FOLDERS = ['*.md', '{docs,apps,internal,packages,tools}/**/*.md', 'projects/{gallery,quarry-steps}/**/*.md', 'starter/blank/docs/*.md'];
 // It only points at AGENTS.md and CONTRIBUTING.md.
 const LEFT_OUT = ['CLAUDE.md'];
 const PLANS = /^docs\/(architecture|decisions|plugins)\/|^docs\/(architecture|specification|roadmap)\.md$/;

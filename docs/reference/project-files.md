@@ -22,7 +22,7 @@ Everything Wiblet reads in a site’s folder, with every key, every kind of fiel
 | `id` | yes | The site’s ID: small letters, digits and `-`, a letter first. **It is for good** once the site is imported |
 | `name` | yes | What the site is called |
 | `template` | yes | The template’s file, from this folder |
-| `schema` | with `fixtures` | [The site’s own collection](#schema), such as exhibitions, and its fields. **Leave out both for a site with no entries,** or one whose [collections are written in the code](../react-pages.md#a-collection-made-in-the-admin) |
+| `schema` | with `fixtures` | [The site’s own collection](#schema), such as exhibitions, and its fields. **Leave out both for a site with no entries,** or one whose [collections are written in the code](../../starter/blank/docs/4-collections.md) |
 | `fixtures` | with `schema` | The fixtures’ file, from this folder |
 | `records` | no | [Lists to choose from](#records), such as artists |
 | `pictures` | no | [Pictures that people can choose](#pictures) |
