@@ -30,7 +30,7 @@ async function open(more: object = {}) {
   return { page, errors, turn: (to: 'Collapse' | 'Expand') => page.getByRole('button', { name: `${to} sidebar`, exact: true }), tip: page.locator('.wb-tip'), width: () => page.evaluate("Math.round(document.querySelector('.wb-side').getBoundingClientRect().width)"), close: () => context.close() };
 }
 /** Where the middle of each sign is: of the icon, or of the letter that stands in for it. */
-const SIGNS = `JSON.stringify([...document.querySelectorAll('.wb-brand,.wb-side li a,.wb-fold')].map(e => { const s = [...e.querySelectorAll('svg,.wb-letter')].find(s => s.getClientRects().length).getBoundingClientRect(); return [e.textContent, Math.round(s.x + s.width / 2), Math.round(s.y + s.height / 2)]; }).map(([w, x, y]) => [w.replace(/^(Collapse|Expand)/, ''), x, y]))`;
+const SIGNS = `JSON.stringify([...document.querySelectorAll('.wb-brand,.wb-side li a,.wb-fold')].map(e => { const s = [...e.querySelectorAll('svg,.wb-mark,.wb-letter')].find(s => s.getClientRects().length).getBoundingClientRect(); return [e.textContent, Math.round(s.x + s.width / 2), Math.round(s.y + s.height / 2)]; }).map(([w, x, y]) => [w.replace(/^(Collapse|Expand)/, ''), x, y]))`;
 
 test('the sidebar becomes icons when someone asks, no icon moves, and the work gets the room', async () => {
   for (const colorScheme of ['light', 'dark']) {
@@ -50,8 +50,8 @@ test('places with the same icon have letters, and a count stays in sight', async
   const { page, turn, close } = await open(); assert.equal(await page.locator('.wb-letter:visible').count(), 0, 'the wide one has its icons');
   await turn('Collapse').click();
   assert.deepEqual(await page.locator('.wb-letter').evaluateAll((all: HTMLElement[]) => all.map(e => e.dataset.letter)), ['Ex', 'Ev', 'V', 'F']);
-  assert.deepEqual(await page.locator('.wb-count:visible').allTextContents(), ['12', '1204']);
-  const edges = await page.locator('.wb-count:visible').evaluateAll((all: HTMLElement[]) => all.map(e => e.getBoundingClientRect()).map(r => [r.left >= 0, r.right <= 52]).flat()); assert.equal(edges.every(Boolean), true, 'whole');
+  assert.deepEqual(await page.locator('.wb-few').evaluateAll((all: HTMLElement[]) => all.map(e => e.dataset.few)), ['12', '99+'], 'none for nothing');
+  const edges = await page.locator('.wb-few').evaluateAll((all: HTMLElement[]) => all.map(e => e.getBoundingClientRect()).map(r => [r.left >= 0, r.right <= 52]).flat()); assert.equal(edges.every(Boolean), true, 'whole');
   await close();
 });
 
@@ -94,7 +94,7 @@ test('signing out and the source are one press further', async () => {
   await more.focus(); await page.keyboard.press('Enter'); await leave.waitFor(); await page.getByText('jo@example.test').last().waitFor(); assert.equal(await page.getByRole('link', { name: 'Source code', exact: true }).count(), 1); await shot(page, 'sidebar-out');
   const box = await page.locator('.wb-account').boundingBox(); assert.ok(box.x >= 52 && box.y >= 0 && box.y + box.height <= 800);
   await page.keyboard.press('Tab'); assert.equal(await page.evaluate("document.activeElement.textContent"), 'Sign out', 'next for the keyboard');
-  await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0); assert.equal(await page.evaluate("document.activeElement.getAttribute('aria-label')"), 'Sign out and source code');
+  await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0); await page.waitForFunction("document.activeElement.getAttribute('aria-label') === 'Sign out and source code'");
   await more.click(); await leave.click(); await page.getByRole('status').getByText('Signed out').waitFor();
   await close();
 });

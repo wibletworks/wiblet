@@ -43,7 +43,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   /** The tab names the site, because someone may have several open. */
   useEffect(() => { document.title = `${site.name} · Wiblet`; return () => { document.title = 'Wiblet'; }; }, [site.name]);
   /** It changes when this person asks, and never by itself: not for a pointer, a screen or a narrower window. */
-  const [collapsed, setCollapsed] = useState(() => sidebarCollapsed(person.id)), [tipped, setTipped] = useState<HTMLElement | null>(null), out = useId();
+  const [collapsed, setCollapsed] = useState(() => sidebarCollapsed(person.id)), [tipped, setTipped] = useState<HTMLElement | null>(null), out = useId(), more = useRef<HTMLButtonElement>(null);
   const turn = useCallback(() => { setTipped(null); setCollapsed(!collapsed); keepSidebar(person.id, !collapsed); }, [collapsed, person.id]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -61,7 +61,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   const letters = useMemo(() => lettersFor(JSON.parse(named) as string[]), [named]);
   const list = (items: NavItem[]) => <ul>{items.map(i => (
     <li key={i.href + i.label}><a href={i.href} aria-current={i.current ? 'page' : undefined} aria-label={i.name} data-tip={i.name ?? i.label} data-more={i.count || undefined}>
-      {general.includes(i) && <i className="wb-letter" data-letter={letters[general.indexOf(i)]} aria-hidden="true" />}{i.icon && <Icon name={i.icon} />}<span className="wb-place">{i.label}</span>{i.count !== undefined && <span className="wb-count" data-none={i.count ? undefined : ''}>{i.count}</span>}</a></li>))}</ul>;
+      {general.includes(i) && <i className="wb-letter" data-letter={letters[general.indexOf(i)]} aria-hidden="true" />}{i.icon && <Icon name={i.icon} />}<span className="wb-place">{i.label}</span>{i.count !== undefined && <span className="wb-count">{i.count}</span>}{!!i.count && <i className="wb-few" data-few={i.count > 99 ? '99+' : i.count} aria-hidden="true" />}</a></li>))}</ul>;
   const who = <><p>{person.name}<span>{person.role}</span></p>{account}</>, does = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   return (
     <div className="wb-app" data-menu={menu ? '' : undefined} data-icons={collapsed ? '' : undefined}>
@@ -75,8 +75,8 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
         <nav aria-label="Admin">{sections.filter(s => s.items.length).map((s, n) => <div key={s.label ?? n}>{s.label && <h2><span>{s.label}</span></h2>}{list(s.items)}</div>)}
           {foot.length > 0 && <div className="wb-last">{list(foot)}</div>}</nav>
         <div className="wb-self"><div className="wb-person">{who}</div>
-          {collapsed && <><button type="button" className="wb-square" popoverTarget={out} aria-label="Sign out and source code" data-tip="Sign out and source code"><Icon name="more" /></button>
-            <div id={out} popover="auto" className="wb-person wb-account">{who}</div></>}</div>
+          {collapsed && <><button ref={more} type="button" className="wb-square" popoverTarget={out} aria-label="Sign out and source code" data-tip="Sign out and source code"><Icon name="more" /></button>
+            <div id={out} popover="auto" className="wb-person wb-account" onToggle={e => { if (e.newState === 'closed' && document.activeElement === document.body) more.current?.focus(); }}>{who}</div></>}</div>
         <button type="button" className="wb-fold" aria-keyshortcuts="[" data-tip={does} data-press="[" onClick={turn}><Icon name="sidebar" /><span className="wb-place">{does}</span><kbd aria-hidden="true">[</kbd></button>
         {collapsed && tipped && <SideTip key={tipped.dataset.tip} at={tipped} onShut={() => setTipped(null)} />}
       </aside>

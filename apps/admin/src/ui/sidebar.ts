@@ -13,8 +13,7 @@ const same = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivi
 
 /**
  * One letter for each name, for where there is only room for that: its first. Names that begin alike get two: of their first two
- * words, or else the first letter and the next one that tells them apart. They come out in the same order. Two names that are
- * the same get the same letters, because nothing in them differs.
+ * words, or else the first letter and the next one that tells them apart. They come out in the same order.
  */
 export function lettersFor(names: string[]): string[] {
   const all = names.map(letters), first = all.map(l => (l[0] ?? '·').toLocaleUpperCase()), taken: string[] = [];

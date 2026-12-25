@@ -50,14 +50,14 @@ kbd{font:400 11px/16px var(--ui);border-radius:4px;padding:1px 5px;background:va
 .wb-person{padding:0 0 0 8px;overflow-wrap:anywhere}.wb-person .wb-button{width:calc(100% + 8px);justify-content:flex-start;margin:4px 0 0 -8px;padding:0 7px!important;background:none!important;border-color:transparent!important;box-shadow:none;color:var(--ink-2);font-weight:400}.wb-person .wb-button:hover{background:var(--tint)!important;color:var(--ink)}
 .wb-menu{display:none!important}
 .wb-fold{display:flex;align-items:center;gap:9px;min-height:28px;margin-top:-10px;padding:3px 8px!important;border-radius:var(--round);color:var(--ink-2)}.wb-fold:hover{background:var(--tint)!important;color:var(--ink)}.wb-fold .wb-icon{color:var(--ink-3)}
-.wb-letter{display:none}.wb-self{position:relative}
+:is(.wb-letter,.wb-few){display:none}.wb-self{position:relative}
 /* Icons only. Everything keeps the width and height it has beside its name, and the names only can’t be seen, so no icon moves. They are still read out. */
 @media (min-width:821px){
-  .wb-app[data-icons]{grid-template-columns:52px minmax(0,1fr)}[data-icons] .wb-side{overflow-x:hidden}[data-icons] .wb-side :is(nav,ul){grid-template-columns:minmax(0,1fr)}
-  [data-icons] :is(.wb-site,.wb-place,.wb-side h2>span){flex:none;opacity:0;pointer-events:none}[data-icons] .wb-site,[data-icons] .wb-self>.wb-person:not([popover]){width:212px}[data-icons] .wb-place{width:171px}[data-icons] .wb-side h2>span{display:block;width:196px}
+  .wb-app[data-icons]{grid-template-columns:52px minmax(0,1fr)}[data-icons] .wb-side{overflow-x:hidden;scrollbar-width:none}[data-icons] .wb-side :is(nav,ul){grid-template-columns:minmax(0,1fr)}
+  [data-icons] :is(.wb-site,.wb-place,.wb-count,.wb-side h2>span){flex:none;opacity:0;pointer-events:none}[data-icons] .wb-site,[data-icons] .wb-self>.wb-person:not([popover]){width:212px}[data-icons] .wb-place{width:171px}[data-icons] .wb-side h2>span{display:block;width:196px}
   [data-icons] .wb-brand{overflow:hidden}[data-icons] .wb-side h2{position:relative}[data-icons] .wb-side h2::before{content:"";position:absolute;inset:calc(50% - 2px) 8px auto;border-top:1px solid var(--line)}
   [data-icons] .wb-side li a{position:relative}[data-icons] .wb-letter{display:grid;place-items:center;flex:none;width:20px;height:20px;margin:0 -2px;border:1.5px solid;border-radius:5px;color:var(--ink-3);font:600 10px/1 var(--ui)}[data-icons] .wb-letter::before{content:attr(data-letter)}[data-icons] .wb-letter+.wb-icon{display:none}
-  [data-icons] li a:is(:hover,[aria-current])>.wb-letter{color:var(--ink)}[data-icons] .wb-side .wb-count{position:absolute;top:0;right:-7px;min-width:14px;padding:0 3px;border-radius:7px;background:var(--desk);color:var(--ink-2);font-size:10px;line-height:14px;text-align:center}[data-icons] :is(.wb-count[data-none],.wb-fold kbd){display:none}
+  [data-icons] li a:is(:hover,[aria-current])>.wb-letter{color:var(--ink)}[data-icons] .wb-few{display:block;position:absolute;top:-1px;right:-8px;min-width:14px;padding:0 3px;border-radius:7px;background:var(--desk);color:var(--ink-2);font:400 10px/14px var(--ui);text-align:center}[data-icons] .wb-few::before{content:attr(data-few)}[data-icons] .wb-fold kbd{display:none}
   [data-icons] .wb-self>.wb-person:not([popover]){visibility:hidden}[data-icons] .wb-self>.wb-square{position:absolute;left:1px;top:22px}
   .wb-account{position:fixed;inset:auto auto 10px 54px;width:232px;margin:0;padding:12px 10px 12px 18px;border:0;border-radius:10px;background:var(--raise);color:var(--ink);box-shadow:var(--shadow)}
 }
