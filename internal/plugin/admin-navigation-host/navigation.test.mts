@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { validatePlugins } from '../validate.mts';
 import { inspectNavigation, type Registry } from './sidecar.mts';
-import { projectNavigation, type Decision, type Installation } from './project.mts';
+import { projectNavigation, type Decision, type Installation, type StageReview } from './project.mts';
 
 const guide = readFileSync(new URL('../../../docs/architecture/02a-plugin-system.md',import.meta.url),'utf8');
 const forms = JSON.parse(guide.split('```json\n')[1]!.split('```')[0]!);
@@ -80,7 +80,7 @@ test('authorized union counts each ref once, withholds counts independently and 
   assert.equal(first.groups[1].items[0].count,1);
   assert.equal(first.groups[1].items[1].word,'Closed');
   assert.equal(first.groups[1].items[1].count,undefined);
-  assert.deepEqual(ask(open).item.actions,[{id:'forms.export',right:'export',version:1,available:false}]);
+  assert.deepEqual(ask(open).item.actions,[{id:'forms.export',right:'export',version:1,available:false,label:'export',reason:'not_ready'}]);
   source.things[2]!.name='Changed hidden';
   source.records.pop();
   source.records[1]!.state='handled';
@@ -234,4 +234,124 @@ test('a fresh snapshot omits revoked names and counts, unknown stage and full re
   assert.deepEqual(ask({...menu,stage:'unknown'}),missing);
   grant.enabled=false;
   assert.deepEqual(ask(),missing);
+});
+
+const decorated = {...draft,pages:{...draft.pages,one:{...draft.pages.one,
+  tabs:[{id:'new',label:'New entries',tone:'busy'},'open',{id:'handled',label:'Resolved',tone:'ok'},'spam'],
+  actions:[{id:'export',label:'Download entries'}]}}};
+test('verified title and nouns, closed tones and action labels appear only through the reviewed projection',()=>{
+  const f=setup(decorated);
+  const reply=f.ask(open);
+  assert.equal(reply.title,'Forms');
+  assert.deepEqual(reply.things,{one:'form',many:'Forms'});
+  assert.deepEqual(reply.item.tabs,['new','open','handled','spam']);
+  assert.deepEqual(reply.item.tabDetails[0],{id:'new',label:'New entries',tone:'busy',count:1});
+  assert.deepEqual(reply.item.tabDetails[1],{id:'open',label:'open',tone:'none',count:0});
+  assert.deepEqual(reply.item.actions[0],{id:'forms.export',label:'Download entries',version:1,
+    right:'export',available:false,reason:'not_ready'});
+  assert.deepEqual(f.ask().groups[1].items[0],reply.item);
+  for (const name of ['<script>','https://example.test','x'.repeat(41)])
+    assert.equal(setup(draft,{...forms,name}).ask().title,'forms');
+  const changed=setup({...draft,things:{form:{one:'request',many:'Requests'}}});
+  assert.notEqual(changed.pin.digest,setup().pin.digest);
+  assert.equal(changed.ask().things.one,'request');
+  for (const tone of ['ok','draft','busy','stop','none']) {
+    const sidecar=structuredClone(decorated);
+    sidecar.pages.one.tabs[0]={id:'new',label:'Items',tone};
+    assert.equal(setup(sidecar).ask(open).item.tabDetails[0].tone,tone);
+  }
+});
+test('reject presentation injection, mixed duplicate IDs, extra authority and custom reasons',()=>{
+  for(const tab of [{id:'new',label:'X',tone:'red'},{id:'new',label:'x'.repeat(25)},
+    {id:'new',label:'<em>Read</em>'},{id:'new',label:'X',count:7},{id:'new',label:'X',style:{}},
+    {id:'open',label:'Again'}])
+    assert.throws(()=>setup({...draft,pages:{...draft.pages,one:{...page,each:'form',tabs:[tab,'open']}}}));
+  for (const action of [{id:'export',label:'javascript:alert(1)'},{id:'export',label:'x'.repeat(41)},
+    {id:'export',label:'X',reason:'not_ready'},{id:'export',label:'X',available:true},
+    {id:'export',label:'X',right:'read'},{id:'export',label:'X',version:2}])
+    assert.throws(()=>setup({...draft,pages:{...draft.pages,one:{...page,each:'form',actions:[action]}}}));
+  assert.throws(()=>setup({...draft,things:{form:{one:'x'.repeat(25),many:'Forms'}}}));
+});
+test('state and aggregate revocation remove labels and counts, reasons never expose private failures',()=>{
+  const {ask,grant}=setup(decorated);
+  const [read,action]=grant.operations;
+  read!.stateIds=['open','handled'];
+  const reduced=ask(open).item;
+  assert.deepEqual(reduced.tabs,['open','handled']);
+  assert.equal(reduced.count,undefined);
+  assert.doesNotMatch(JSON.stringify(reduced),/New entries|spam/);
+  read!.counts=false;
+  assert.ok(ask(open).item.tabDetails.every((t:object)=>!('count' in t)));
+  action!.reason='not_registered';
+  assert.equal(ask(open).item.actions[0].reason,'not_registered');
+  Object.assign(action!,{reason:'private store error'});
+  assert.equal(ask(open).item.actions[0].reason,'not_ready');
+  assert.doesNotMatch(JSON.stringify(ask()),/private store error/);
+  action!.available=true;
+  assert.equal('reason' in ask(open).item.actions[0],false);
+  action!.available=false;
+  grant.rights=['read'];
+  assert.deepEqual(ask(open).item.actions,[]);
+  assert.doesNotMatch(JSON.stringify(ask()),/Download entries|not_ready|not_registered|forms.export/);
+  grant.enabled=false;
+  assert.deepEqual(ask(),missing);
+});
+function sibling(stage:'dev'|'production'):StageReview {
+  const f=setup(draft,forms,{stage});
+  f.source.scope.stage=stage;
+  f.grant.scope.stage=stage;
+  f.source.things[0]!.name='Private peer';
+  return {catalog:f.catalog!,source:f.source,grant:f.grant,who:{...who}};
+}
+test('stage visibility rechecks independent current peer reviews without sharing operations or names',()=>{
+  const f=setup(), dev=sibling('dev'), prod=sibling('production');
+  const ask=(peers:StageReview[],q:object=menu)=>JSON.parse(JSON.stringify(projectNavigation(
+    f.catalog,f.source,who,f.grant,JSON.stringify(q),500,peers)));
+  f.grant.rights=['read'];
+  const both=ask([prod,dev]);
+  assert.deepEqual(both.stage,{at:'test',of:['dev','test','production']});
+  assert.doesNotMatch(JSON.stringify(both),/Private peer|forms.export/);
+  assert.deepEqual(ask([dev],{...open,stage:'dev'}),missing);
+  dev.grant!.enabled=false;
+  assert.deepEqual(ask([prod,dev],open).stage.of,['test','production']);
+  prod.grant!.expires=500;
+  assert.deepEqual(ask([prod,dev]).stage.of,['test']);
+  for (const field of ['actor','session'] as const) {
+    const peer=sibling('dev');
+    peer.grant!.identity[field]=peer.who[field]='other';
+    assert.deepEqual(ask([peer]).stage.of,['test']);
+  }
+  for (const field of ['site','plugin'] as const) {
+    const peer=sibling('production');
+    peer.source.scope[field]=peer.grant!.scope[field]='other';
+    assert.deepEqual(ask([peer]).stage.of,['test']);
+  }
+  const denied=sibling('dev');
+  denied.grant!.rights=[];
+  assert.deepEqual(ask([denied]).stage.of,['test']);
+  assert.deepEqual(ask([sibling('dev'),sibling('dev')]).stage.of,['test']);
+  f.grant.enabled=false;
+  assert.deepEqual(ask([sibling('production')]),missing);
+});
+test('aside counts require complete authorized markers, closed instances and reduced project views omit numbers',()=>{
+  const {registry}=setup();
+  registry.operations[0]!.aside=true;
+  const project={revision,name:'Site',pages:{follow:{title:'Follow up',...page,actions:['export']}}};
+  registry.operations[1]!.public=true;
+  const {source,grant,ask}=setup({...draft,pages:{...draft.pages,one:{...draft.pages.one,tabs:['new','aside']}}},
+    forms,{operations:registry.operations,project});
+  const read=grant.operations[0]!;
+  read.aside=true;
+  assert.deepEqual(ask(open).item.tabDetails[1],{id:'aside',label:'aside',tone:'none'});
+  source.records[0]!.aside=true;
+  assert.equal(ask(open).item.tabDetails[1].count,1);
+  source.records[1]!.aside=true;
+  assert.equal(ask(open).item.tabDetails[1].count,1);
+  read.aside=false;
+  assert.doesNotMatch(JSON.stringify(ask(open)),/aside/);
+  assert.equal('count' in ask({...open,thing:'hall'}).item.tabDetails[0],false);
+  grant.project={'site.forms.follow':{targets:['contact'],refs:['r0'],counts:false,actions:[]}};
+  const item=ask({...open,page:'site.forms.follow',thing:null}).item;
+  assert.deepEqual(item.actions,[]);
+  assert.doesNotMatch(JSON.stringify(item),/count|not_ready/);
 });

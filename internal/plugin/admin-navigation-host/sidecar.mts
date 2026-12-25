@@ -5,7 +5,7 @@ import { validatePlugins } from '../validate.mts';
 type Files = ReadonlyMap<string, Uint8Array>;
 type Pin = ReturnType<typeof validatePlugins>[number];
 type Op = { do: string; by: string; of?: string; in?: string; from?: string };
-type Manifest = { id: string; settings?: object; operations: Record<string, Op>;
+type Manifest = { id: string; name: string; settings?: object; operations: Record<string, Op>;
   tables: Record<string, { columns: { state: string[] } }> };
 export type Registry = {
   site: string; stage: 'test' | 'dev' | 'production'; generation: number;
@@ -14,8 +14,10 @@ export type Registry = {
   project?: { revision: string; name: string; pages: unknown };
 };
 export type Operation = { id: string; right: string; version: number; table: string; public: boolean; aside: boolean };
+const tones = ['ok','draft','busy','stop','none'] as const;
+export type Tab = { id: string; label: string; tone: typeof tones[number] };
 export type Page = { page: string; title?: string; each?: string; under?: string; read: Operation;
-  count: string[]; tabs: string[]; actions: Operation[]; project: boolean };
+  count: string[]; tabs: Tab[]; actions: (Operation & {label:string})[]; project: boolean };
 type Group = { label?: string; pages: string[] };
 const icons = ['entries','form','home','structure','person','agent','details','document','film','calendar',
   'text','lines','more','full','close','previous','next','down'];
@@ -40,6 +42,21 @@ function names(value: unknown, at: string, max: number, min = 1) {
   check(Array.isArray(value) && value.length >= min && value.length <= max,at);
   const result = value.map(x => id(x,at));
   check(new Set(result).size === result.length,at + ' duplicate');
+  return result;
+}
+// Existing string entries stay valid. Decorations never supply rights, counts or availability.
+function decorated(value: unknown, at: string, tab: boolean): Tab[] {
+  if (value === undefined) return [];
+  check(Array.isArray(value) && value.length >= (tab ? 2 : 1) && value.length <= (tab ? 6 : 2),at);
+  const result = value.map(x => {
+    const entry = typeof x === 'string' ? {id:x} : fields(x,at,['id','label'],tab ? ['tone'] : []);
+    const key = id(entry.id,at);
+    const tone = 'tone' in entry ? entry.tone : 'none';
+    check(tones.some(t=>t===tone),at+'.tone');
+    return {id:key,label:'label' in entry ? label(entry.label,at+'.label',tab ? 24 : 40) : key,
+      tone:tone as Tab['tone']};
+  });
+  check(new Set(result.map(x=>x.id)).size === result.length,at+' duplicate');
   return result;
 }
 function parse(bytes: Uint8Array) {
@@ -79,13 +96,15 @@ export function inspectNavigation(files: Files, review: Registry, dependencies: 
   const icon = id(data.icon,'icon'), place = id(data.place,'place');
   check(icons.includes(icon),'icon');
   check(['visitors','content','site'].includes(place),'place');
+  let title = pin.id;
+  try { title = label(manifest.name,'plugin name',40); } catch { /* Unsafe or long display name uses the verified ID. */ }
+  let nouns: {one:string;many:string} | null = null;
   let kind: string | null = null;
   if (data.things !== undefined) {
     const [key,value] = dictionary(data.things,'things',1)[0]!;
     kind = segment(key,'things kind');
     const noun = fields(value,'things.'+key,['one','many']);
-    label(noun.one,'things.one',24);
-    label(noun.many,'things.many',24);
+    nouns = {one:label(noun.one,'things.one',24),many:label(noun.many,'things.many',24)};
   }
   check(kind === review.kind,'things registry');
   const ops = new Map<string,Operation>();
@@ -113,14 +132,14 @@ export function inspectNavigation(files: Files, review: Registry, dependencies: 
         (!project || read.public),at+'.read');
       const states = manifest.tables[read.table]!.columns.state;
       const count = p.count === undefined ? [] : names(p.count,at+'.count',16);
-      const tabs = p.tabs === undefined ? [] : names(p.tabs,at+'.tabs',6,2);
+      const tabs = decorated(p.tabs,at+'.tabs',true);
       check(count.every(x => states.includes(x) && x !== 'aside'),at+'.count');
-      check(tabs.every(x => x === 'aside' ? read.aside && !states.includes(x) : states.includes(x)),at+'.tabs');
-      const actions = (p.actions === undefined ? [] : names(p.actions,at+'.actions',2)).map(x => {
+      check(tabs.every(({id:x}) => x === 'aside' ? read.aside && !states.includes(x) : states.includes(x)),at+'.tabs');
+      const actions = decorated(p.actions,at+'.actions',false).map(({id:x,label}) => {
         const action = ops.get(x);
         check(action && action.table === read.table && manifest.operations[x]!.do !== 'list' &&
           (!project || action.public),at+'.actions');
-        return action;
+        return {...action,label};
       });
       const resolved: Page = {page,read,actions,count,tabs,project};
       if (p.each !== undefined) {
@@ -161,7 +180,7 @@ export function inspectNavigation(files: Files, review: Registry, dependencies: 
     check(/^[a-f0-9]{64}$/.test(review.project.revision),'project revision');
     groups.push({label:label(review.project.name,'project name',24),pages:register(review.project.pages,true)});
   }
-  return { pin,icon,place,kind,groups,pages,settings:!!manifest.settings,
+  return { pin,title,nouns,icon,place,kind,groups,pages,settings:!!manifest.settings,
     site:review.site,stage:review.stage,generation:review.generation,
     revision:review.project?.revision ?? null };
 }
