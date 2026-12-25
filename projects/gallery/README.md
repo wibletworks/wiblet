@@ -91,6 +91,8 @@ projects/gallery/template/site.ts:17:73: The template asks for opnes, which is n
   To fix it: write opens, or add opnes to wiblet.json.
 ```
 
+**The project is sound either way.** When one is as it should be, say so in the code: `// on purpose` at the end of its line, or a comment that begins like that on the line above. Then `check` leaves that line out.
+
 | It says | Why |
 | --- | --- |
 | `The template asks for …, which is no field of …` | The name is misspelt, or the field was never declared. The same for a menu, a detail and a design setting |
