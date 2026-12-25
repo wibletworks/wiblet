@@ -15,6 +15,7 @@ import { Home, HOME } from './home.tsx';
 import { forgetRecent, opened } from './home.ts';
 import { codeIn } from './people-access.ts';
 import { prepares as mayPrepare, inOrder, releaseRoute, screenOf, usual } from './places.ts';
+import { tellOthers } from './elsewhere.ts';
 import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, useServed, type Answered } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
@@ -260,8 +261,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   // A collection that went out of sight while something typed in it isn’t saved keeps them there, until it is or they go elsewhere.
   const wanted = unsaved && hash === shown?.id ? hash : !hash && screens.some(s => s.href === HOME) ? HOME : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
-  const open = useRef<{ session: DraftSession; choices: ChoiceLists } | null>(null);
-  const shut = () => { open.current?.session.close(); open.current?.choices.close(); open.current = null; };
+  const open = useRef<{ session: DraftSession; choices: ChoiceLists; /** Stops telling this person’s other tabs what is typed here. */ quiet?(): void } | null>(null);
+  const shut = () => { open.current?.quiet?.(); open.current?.session.close(); open.current?.choices.close(); open.current = null; };
   /** Where they are. A collection that went out of sight while open keeps its last name here, so what they typed is still on screen. Before anything is open, it is the site’s own list, if its name is known. */
   const kept = useRef<ReturnType<typeof placeOf>>(null), now = !shown ? main && { kind: main, entry: '' } : placeOf(shown.id) ?? (shown.session ? kept.current : null);
   kept.current = now;
@@ -274,6 +275,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
       opened(person.id, to.entry);
       const { entry, kind: { schema: { fields } } } = to, { gateway, recovery, choices } = link.open(entries === null ? null : entry, entry);
       open.current = { session: new DraftSession({ draftId: entry, gateway, recovery, merges: longTexts(fields) }), choices: new ChoiceLists({ fields: pointing(fields), gateway: choices }) };
+      if (project.template) open.current.quiet = tellOthers(person.id, entry, open.current.session);
     }
     setShown({ id, session: open.current?.session ?? null, choices: open.current?.choices ?? null });
     void open.current?.session.open(); void open.current?.choices.read();

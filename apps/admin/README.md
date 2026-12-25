@@ -220,6 +220,17 @@ An installation draws every page from [`GET /api/site`](#what-the-server-provide
 
 `test/site-preview.test.ts` shows each of these on a small invented template.
 
+### What is typed in another tab
+
+The editor of a site with a template tells the same person’s other tabs what is on its screen, at each change and before it is saved. [`connected/elsewhere.ts`](connected/elsewhere.ts) does both sides, over a `BroadcastChannel` whose name has the person’s ID in it. It stays inside the browser: the server hears nothing, nothing is stored, and neither a site at another address nor the preview’s frame can listen.
+
+- **`tellOthers`** says it from the moment an entry opens until it closes, or until its access ends. It answers when a tab asks.
+- **`Elsewhere`** is for a tab that shows it. `over` lays the unsaved values over what the server gave that tab. **A field the server didn’t give there is ignored,** so a tab that still holds something this person may no longer read can’t show it.
+- **A tab that is gone takes its unsaved words along.** It says so when it closes. One that has said nothing since it was last asked is gone too, so call `ask` every few seconds.
+- **`ahead`** says that a tab has saved something newer than what was read here, so the site can be read at once.
+
+`test/elsewhere.test.ts` holds this, also with messages that make no sense.
+
 ## Typing on the page
 
 A text can be typed where the page prints it. [The design](../../docs/architecture/24a-editing-on-the-page.md) says what a click does and why. This is how it is built.
