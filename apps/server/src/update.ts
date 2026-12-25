@@ -27,6 +27,8 @@ export interface Now {
   entries: { id: string; body: Body }[];
   /** The site’s own pages, menus and settings: what the project here says of them, the collection of each, and their entries. */
   given: SiteParts | null; parts: { [part: string]: HeldPart }; kept: { [entry: string]: Body };
+  /** Of each page, the fields that ever had something in them there. Those are never filled by a project again. */
+  ever: { [entry: string]: string[] };
   /** Copies that could still be published, and what external agents may set now. */
   waiting: number; agents: { client: string; fields: string[] }[]; publishes: boolean;
 }
@@ -216,6 +218,8 @@ async function read(client: PoolClient): Promise<Now | undefined> {
         FROM site_parts x CROSS JOIN LATERAL newest(s.id, x.collection) m WHERE x.site = s.id) AS parts,
       (SELECT coalesce(json_object_agg(e.name, d.body ORDER BY e.name), '{}') FROM site_parts x JOIN entry_collections e ON e.site = x.site AND e.collection = x.collection JOIN site_drafts m ON m.site = e.site AND m.name = e.name
         CROSS JOIN LATERAL read_draft(m.draft) d WHERE x.site = s.id) AS kept,
+      (SELECT coalesce(json_object_agg(h.name, h.fields), '{}') FROM (SELECT e.name, json_agg(DISTINCT f.key) AS fields FROM site_parts x JOIN entry_collections e ON e.site = x.site AND e.collection = x.collection JOIN site_drafts m ON m.site = e.site AND m.name = e.name
+        JOIN edits d ON d.draft = m.draft CROSS JOIN LATERAL jsonb_each(d.body) f WHERE x.site = s.id AND x.part = 'pages' AND jsonb_typeof(f.value) <> 'null' GROUP BY e.name) h) AS ever,
       (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'sum', CASE WHEN NOT ${ADDED} THEN encode(sha256(convert_to(t.src, 'UTF8')), 'hex') END, 'added', ${ADDED}) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
       (SELECT coalesce(json_agg(json_build_object('id', e.name, 'body', d.body) ORDER BY e.name), '[]') FROM entry_collections e JOIN site_drafts m ON m.site = e.site AND m.name = e.name
         CROSS JOIN LATERAL read_draft(m.draft) d WHERE e.site = s.id AND e.collection = c.id) AS entries,

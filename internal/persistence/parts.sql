@@ -35,7 +35,8 @@ $fn$;
 -- edits the start values are, so call it after they own the site and may use its pictures. Repeating it changes nothing.
 --   What is missing is made: a collection, a field, or an entry with what the project starts it with.
 --   A field that is new gets its start value, as one more edit, in the details, the design and each page that the project starts and
---   that is here already. A page may have had those words in its code until now. Nothing else that is there changes.
+--   that is here already. So does one that such a page shows from now on and never held anything in: the page may have had those words
+--   in its code until now. Nothing else that is there changes. The command says it before, so begins() in update-parts.ts is the same.
 --   A field that the project no longer has is retired, as update_project says. No collection and no entry is ever taken away.
 -- It refuses, by stopping, whatever would change what a stored value means. The command says why before it comes to that.
 CREATE OR REPLACE FUNCTION drafts.put_parts(place text, who text, given jsonb, links jsonb DEFAULT '{}')
@@ -87,11 +88,20 @@ BEGIN
     IF fresh IS DISTINCT FROM about.definition THEN
       INSERT INTO drafts.schema_revisions (site, collection, revision, definition) VALUES (place, kind.collection, coalesce(about.revision, 0) + 1, fresh);
     END IF;
-    IF cardinality(added) > 0 THEN
-      FOR now_ IN SELECT m.name, d.revision, d.body, (SELECT jsonb_object_agg(a, coalesce(s.body -> a, 'null')) FROM unnest(added) a) AS more
-        FROM drafts.part_starts(given) s JOIN drafts.entry_collections e ON e.site = place AND e.name = s.label AND e.collection = s.collection
-          JOIN drafts.site_drafts m ON m.site = place AND m.name = s.label CROSS JOIN LATERAL drafts.read_draft(m.draft) d
-        WHERE s.collection = kind.collection AND (kind.part <> 'pages' OR EXISTS (SELECT FROM unnest(added) a WHERE jsonb_typeof(s.body -> a) <> 'null')) ORDER BY m.name LOOP
+    IF kind.part IN ('details', 'design') AND cardinality(added) > 0 THEN
+      SELECT m.draft, d.revision, d.body INTO STRICT now_ FROM drafts.site_drafts m CROSS JOIN LATERAL drafts.read_draft(m.draft) d WHERE m.site = place AND m.name = kind.collection;
+      said := drafts.save_draft(place, kind.collection, who, 'start ' || (now_.revision + 1), now_.revision, now_.body || (SELECT jsonb_object_agg(a, coalesce(given #> ARRAY[kind.part, 'start', a], 'null')) FROM unnest(added) a));
+      IF said !~ '^\d+$' THEN RAISE EXCEPTION 'what % starts with was refused: %', kind.collection, said; END IF;
+    END IF;
+    IF kind.part = 'pages' AND about.revision IS NOT NULL THEN
+      FOR now_ IN SELECT m.name, d.revision, d.body, w.more
+        FROM jsonb_array_elements(given #> '{pages,start}') s JOIN drafts.entry_collections e ON e.site = place AND e.name = s ->> 'id' AND e.collection = kind.collection
+          JOIN drafts.site_drafts m ON m.site = place AND m.name = e.name CROSS JOIN LATERAL drafts.read_draft(m.draft) d
+          CROSS JOIN LATERAL (SELECT jsonb_object_agg(v.key, v.value) AS more FROM jsonb_each(s -> 'values') v
+            WHERE v.value NOT IN ('null', '""') AND NOT EXISTS (SELECT FROM drafts.edits x WHERE x.draft = m.draft AND jsonb_typeof(x.body -> v.key) <> 'null')
+              AND (v.key = ANY (added) OR EXISTS (SELECT FROM jsonb_array_elements(kind.templates) t WHERE t -> 'id' = d.body -> 'page_template' AND t -> 'fields' ? v.key)
+                AND NOT EXISTS (SELECT FROM jsonb_array_elements(about.definition -> 'templates') t WHERE t -> 'id' = d.body -> 'page_template' AND t -> 'fields' ? v.key))) w
+        WHERE w.more IS NOT NULL ORDER BY m.name LOOP
         said := drafts.save_draft(place, now_.name, who, 'start ' || (now_.revision + 1), now_.revision, now_.body || now_.more);
         IF said !~ '^\d+$' THEN RAISE EXCEPTION 'what % starts with was refused: %', now_.name, said; END IF;
       END LOOP;
