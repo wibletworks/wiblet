@@ -409,7 +409,7 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 
 [`connected/source.tsx`](connected/source.tsx) shows **Source code** and **AGPL-3.0 licence**, with a line that says whose code it is. It is on every screen for someone who isn’t in yet, because `Door` has it, and under **Sign out** for everyone who is. Keep it in both: a changed Wiblet has to offer its source to [everyone who uses it over a network](../../docs/architecture/33-licensing.md#the-source-link), and whoever is at the sign-in page does already.
 
-It reads the address from [the page the server sends](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it), not with a request, so it is there from the first moment, moves nothing and works when the server no longer answers. Without that page, as in the checks here, it leads to Wiblet’s own repository and says that this copy may differ. Both links open a tab of their own, so nothing unsaved is lost.
+It reads the address from [the page the server sends](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it), not with a request, so it is there from the first moment, moves nothing and works when the server no longer answers. Without that page, as in the checks here, it leads to Wiblet’s own repository and says that this copy may differ. Both links open a tab of their own, so nothing unsaved is lost. On a phone the menu stays open behind it.
 
 ### The list on the left
 

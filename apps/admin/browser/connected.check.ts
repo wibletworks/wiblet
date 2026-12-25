@@ -244,6 +244,9 @@ test('sign-in and the workbench fit a phone', async () => {
   assert.equal(await fits(), true); await source();
   await enter(page); await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Sign out' }).waitFor(); await shot(page, 'menu-phone'); await source();
+  await context.route('https://github.com/**', (route: any) => route.fulfill({ body: 'The source' }));
+  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Source code', exact: true }).click()]); await tab.close();
+  assert.equal(await page.getByRole('button', { name: 'Sign out' }).isVisible(), true, 'the menu is still open on return');
   assert.equal(await fits(), true);
   await page.getByRole('button', { name: 'Sign out' }).click(); await door(page);
   await context.close();
