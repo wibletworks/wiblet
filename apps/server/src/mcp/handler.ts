@@ -1,4 +1,4 @@
-import { described, INSTRUCTIONS, SITE_TOOLS, told, use, type Ask } from './site-tools.ts';
+import { CONTENT, described, INSTRUCTIONS, SITE_TOOLS, told, use, type Ask } from './site-tools.ts';
 
 // The five arguments and the answers are those of `setField` in the server guide at 53b17fa. This is a separate
 // copy, because an adapter reaches the server only by its address. Change both together.
@@ -104,7 +104,7 @@ async function look(readSchema: ReadSchema | undefined, args: unknown) {
   try { said = await readSchema({ draftId }); } catch { said = { status: 'unavailable' }; }
   switch (said?.status) {
     // The names are what people wrote. A program that reads only text gets the same as one that reads structure.
-    case 'ok': return told(said, JSON.stringify({ collection: said.collection, fields: said.fields }));
+    case 'ok': return told({ status: 'ok', note: CONTENT, collection: said.collection, fields: said.fields }, `${CONTENT}\n${JSON.stringify({ collection: said.collection, fields: said.fields })}`);
     case 'denied': return told(said, 'Refused. There is no such draft, or it is out of your reach. Look for it with core_entries_find_v1. If that is refused too, stop and tell the person.');
     case 'invalid': return told(said, 'No draft can have that draft ID. Correct it.');
     case 'invalid-proof': return told(said, 'The credential was not accepted. Stop, and ask the person to have an owner issue a new token. Never ask to see it.');

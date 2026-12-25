@@ -66,8 +66,9 @@ async function connect(more: object = {}) {
     const { operationId: _, ...said } = (await ask('tools/call', { name: 'core_entry_set_field_v1', arguments: { draftId: DRAFT, operationId, baseRevision, field: 'title', value, ...extra } })).structuredContent;
     return said;
   };
-  const read = async (args: object = { draftId: DRAFT }) => (await ask('tools/call', { name: 'core_schema_read_v1', arguments: args })).structuredContent;
-  const use = async (name: string, args: object = {}) => (await ask('tools/call', { name, arguments: args })).structuredContent;
+  /** What people wrote comes with a word on what it is, and nothing else does. The rest is the server's own answer. */
+  const use = async (name: string, args: object = {}) => { const { note, ...said } = (await ask('tools/call', { name, arguments: args })).structuredContent; assert.equal(typeof note, said.status === 'ok' ? 'string' : 'undefined'); return said; };
+  const read = (args: object = { draftId: DRAFT }) => use('core_schema_read_v1', args);
   const http = (path: string, body: object = {}) => new Promise<any>((ok, no) => { request({ host: '127.0.0.1', port, method: 'POST', path: `/api/agent/${path}`, agent: false, headers: { host: `127.0.0.1:${port}`, authorization: `Bearer ${token}`, 'content-type': 'application/json' } }, res => { let text = ''; res.setEncoding('utf8').on('data', c => { text += c; }).on('end', () => ok(JSON.parse(text))); }).on('error', no).end(JSON.stringify(body)); });
   return { id: id as string, set, read, use, http };
 }

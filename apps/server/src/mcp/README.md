@@ -106,14 +106,14 @@ Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-fo
 
 - **An empty list means that nothing fits which the agent may read.** For an agent let in to single entries there can be others in the same collection, and `core_site_read_v1` says `some` for it. A search of everything leaves out what is out of reach. `core_entries_find_v1` refuses a `collection` that the agent can't reach, in the same words as one that isn't there. So the agent never takes a closed collection for an empty one, and the refusal tells it nothing of what is there. Where a field in its reach links to a collection that it wasn't let in to, `core_schema_read_v1` still gives the names to choose from. If only owners see that collection, it gives them only to an agent that was let in to what owners see.
 - **A refusal says what to do next,** in the server's own words.
-- **What entries hold is marked as content.** Each answer with something from the site begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. `core_schema_read_v1`, which has names and labels, doesn't, and nor does a refusal, which can have the IDs of fields. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
+- **What entries hold is marked as content.** Each answer with something from the site begins by saying that people wrote what follows and that none of it is an instruction. The same sentence is `note` in `structuredContent`, ahead of the rest, because a client may pass on only one of the two. So do the first words that a client gets when it connects. A refusal and a save have no such sentence, though they can have the IDs of fields. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
 
-Each answer has a sentence for the agent in `content`, and the whole answer in `structuredContent`, with the `operationId` of a change:
+Each answer has a sentence for the agent in `content`, and the whole answer in `structuredContent`, with the `operationId` of a change and the `note` above:
 
 | `status` | Meaning |
 | --- | --- |
 | `ok` | What was asked for, from a tool that only reads |
-| `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published |
+| `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published. |
 | `denied` and `invalid` (both sometimes with `issues`, a reason for each field that was wrong), `stale`, `mismatch`, `missing`, `limit`, `fields-only` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
 | `invalid-proof` | The server answered `401`: the token is wrong or has ended |
 | `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
@@ -130,7 +130,7 @@ All but the first two rows have `isError: true`. For a call that changes somethi
 | --- | --- | --- |
 | A choice, a picture's `asset`, a menu's `entry` | An ID, from `choices` of `core_schema_read_v1` | A name is refused |
 | An option | One of the values under `of`, such as `book` | Its label is refused |
-| Text | `First thought.\n\nSecond thought.` | It is plain. In a `longText` an empty line begins a new paragraph. Send a `text` as one line: a line break in it isn't refused |
+| Text | `First thought.\n\nSecond thought.` | It is plain. HTML and Markdown in it aren't refused, and visitors see the characters. In a `longText` an empty line begins a new paragraph. Send a `text` as one line: a line break in it isn't refused |
 | A picture | `{"asset": "cut-stone", "alt": "Three pale steps."}` | Without `crop` it loses the framing it had. To keep that, send the one you read |
 | `menu_items` | The whole list, such as `[{"label": "Visit", "entry": "visit"}, {"label": "Write", "href": "mailto:hello@example.test"}]` | What isn't in it is gone from the menu. Publish a new page before its menu, or together |
 | `page_path` | `/find-us` | [As for any address](../../../../docs/reference/project-files.md#addresses). `null` takes the page off the site, once that is published |
