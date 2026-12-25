@@ -3,7 +3,7 @@
 Written 25/12/2026. "Tested" means a test or check ran and passed. "Believed" means nobody proved it.
 
 ## Goal and decisions
-- the owner approved all of this with "Yeah let’s do this too", in answer to: SVG for logos and icons, checked for hidden code. Documents, with deleting and proper storage for big files. A YouTube or Vimeo field. Sound and hosted video come later, on the same storage.
+- The owner approved all of this with "Yeah let’s do this too", in answer to: SVG for logos and icons, checked for hidden code. Documents, with deleting and proper storage for big files. A YouTube or Vimeo field. Sound and hosted video come later, on the same storage.
 - "As a general rule of thumb I always want to avoid shifting in the admin UI". Problems show as an icon beside the field with a tooltip.
 - Agreed while planning: no new packages. Agents can't delete. An existing installation updates in place with everything kept. Links to documents inside long text stay out, because long text holds no links at all.
 
@@ -11,25 +11,34 @@ Written 25/12/2026. "Tested" means a test or check ran and passed. "Believed" me
 | Piece | Where | State |
 | --- | --- | --- |
 | Storage package, `internal/files` | #86 | **Merged** |
-| SVG | #80, `build/svg-in-media`, `0fec536`, on `main` `2d74ae72` | Finished. Read eight times by fresh readers. The four slow kinds of file below are refused now, each with a test. All 8 checks passed. Ready to merge |
-| Documents in Media, large files in releases | #97, `build/documents`, `1eb5508`, on top of #80 | Draft. Finished. The corrections need a fresh reader. [Its checks](status.md) |
-| A document or a film on a page | #98, `build/page-documents`, `727101f`, on top of #97 | Draft, **WIP**, nobody has reviewed it. Tests fail, see step 3 |
+| SVG | #80, `build/svg-in-media`, head `0fec536e`, on main `2d74ae72` | Draft. All checks green. **Don't merge:** the last fresh reading failed it, see below |
+| Documents in Media, large files in releases | #97, `build/documents`, head `1eb55085`, on top of #80 | Draft. Finished, corrections not read by a fresh reader. The container checks failed before the last commit, which corrects that: look at them again |
+| A document or a film on a page | #98, `build/page-documents`, head `727101f5`, on top of #97 | Draft, **WIP**, nobody has reviewed it |
 
-`walk/media-files` is a throwaway branch that ran browser checks. Delete it when nothing needs it.
+#88 is in main, and all three are joined with it. The remote branch `walk/media-files` was only for browser checks and can be deleted; doing so was refused here.
 
 ## Next steps
-1. **SVG (#80).** Merge it. What a browser does with a file that is refused was believed to be slow, not measured. It can't tell whether one step of a filter is slow to draw, or how many dashes a line gets.
-2. **Documents (#97).** Rebase after #91 (it holds `compose.yaml` and `Dockerfile`) and #80. Run all suites and `apps/server/browser/documents.check.ts`. One fresh reader for the corrections. Merge.
+1. **SVG (#80).** Eleven readings: no code and no outside address got through any. Long lists, rules that match everything and `inherit` are counted now. What is left is filters whose steps double each time, about 2^40 steps from 2 kB, if a browser keeps no step's result. That was counted, not timed in a browser. Still taken:
+   - a built-in name with spaces round it, or `BackgroundImage`, `BackgroundAlpha`, `FillPaint`, `StrokePaint`: a browser reads those as the step before
+   - a `result` with a space at the end that takes the place of the exact one, or a `result` called `SourceGraphic`
+   - `feFuncR`, `feMergeNode` or a light straight inside the filter: a browser skips it, and `steps()` in `apps/server/src/svg.ts` counts it
+   - up to three `url(#f)` in one `filter` list: their steps are added and should be multiplied
+   - suspected: many drop shadows in a row, which each use their input twice
+
+   Mend them in `steps()` and `named()`, or, more simply, refuse a filter with more than about 15 steps and more than one `url()` in a list. Write each as a refused case in `svg.test.ts` first, keep the ordinary charts and logos in it accepted, get one fresh reading, merge.
+2. **Documents (#97).** Two Chromium checks failed on GitHub at `72a91ac8` and aren't mended: `apps/server/browser/pictures.check.ts` waits for old words ("7 of 7 shown", "Reading the pictures…"), and `guide.check.ts` finds bold words in the user guide that no screen in it shows. Probably the checks are out of date with the new Media screen (believed). Then rebase after #91 (it holds `compose.yaml` and `Dockerfile`) and #80. Run all suites and `apps/server/browser/documents.check.ts`. One fresh reader for the corrections. Merge.
 3. **Fields (#98).** Mend what fails:
-   - `apps/server/browser/media-fields.check.ts`: after **Choose or add a document** the dialog's list never appears and the admin goes blank. Something in `apps/admin/connected/document-dialog.tsx` or its caller throws. Print the page's errors (the check collects them in `problems`) before anything else.
-   - the last test in `apps/server/test/content.test.ts`: a film from `content.json` arrives as `null`. `content.ts` puts it in `body`, so look at what stores or filters it.
-   - `site.test.ts`-type failures in a full run: "one answer has everything a person may read, and nothing else" probably needs the new `files` in what it expects (believed). "a new page whose address someone has already goes in without one", "a newer version says what it does to the pages…" and "one that would change what people chose is refused…" failed in a run that began before a mistake in `update-parts.ts` (`OWN` swapped for `OWN_KINDS`) was put right. Run them again.
+   - `apps/server/browser/media-fields.check.ts`: the document half passes. The film half waits for **Give this film a title** right after Enter; cautions show only once someone has left the field, so the check probably has to press Tab (believed). Its last step fails because of that.
+   - `apps/server/test/site.test.ts`: the answer has a new part, `files`, that the test doesn't expect.
+   - `apps/intake/test/serve.test.ts`, "nothing it loads can reach a database, management or a release": something this branch loads now does. Look at what `internal/publishing` files import.
+   - Failed in a run from before a mistake in `update-parts.ts` was put right, and not run since: "a new page whose address someone has already goes in without one", "a newer version says what it does to the pages, the menus and the settings, and does it once", "one that would change what people chose is refused, with the reason".
+   - `apps/admin/browser/structure.check.ts`, "adding a field says what each kind is for…": it doesn't expect the two new kinds.
    - Give the commit "wip films" its message and trailers. Then a fresh review.
 4. Put both fields in the React kit of #83 once it is in.
 5. Later, each a piece of its own: sound, hosted video, links inside long text, picture fields that an owner adds.
 
 ## What waits on what
-#88 → #98. #91 → #97. #80 → #97 → #98. #83 needs the two fields after it lands. `contracts.ts`, `shapes.ts`, `project.ts` and `update.ts` are also changed by #88 and #83.
+#91 → #97. #80 → #97 → #98. #83 needs the two fields after it lands. `contracts.ts`, `shapes.ts`, `project.ts` and `update.ts` are also changed by #83.
 
 ## Design in short
 - **Store:** `internal/files/files.ts`. Files are named by SHA-256, written to a temporary name, hashed while they arrive, flushed and renamed. Only Node's modules. The Bridge is meant to use the same code for its own files, in a store of its own.
@@ -46,13 +55,14 @@ Written 25/12/2026. "Tested" means a test or check ran and passed. "Believed" me
 ## Traps
 - Two server test files in one checkout at the same time clash over one database container. To go faster, copy the checkout and run a quarter of the files in each copy.
 - `document-library.test.ts` and the like need the folder's `installation` file: see `entry-pages-kit.ts` on #98.
-- The browser checks need Playwright's Chromium, so they were run on GitHub from a throwaway branch.
+- The browser checks need Playwright's Chromium, so they were run on GitHub from a throwaway branch with a workflow of its own.
+- A new folder under `internal/` needs a line in `.dockerignore` as well as in the `Dockerfile`.
 - React's types aren't installed: nothing checks the types of `apps/admin`.
 - `editable-pages.test.ts` runs the code in `docs/editable-pages.md` and counts its blocks. Change both together.
 - `python3 tools/check_docs.py <base>` needs a base that is an ancestor of the branch.
 
 ## Known faults and questions
-- For the next agent: the failing checks above.
+- For the next agent: the SVG filters and the failing checks above.
 - For the owner, not urgent: text with links and bold in it, if documents should be linked in the middle of a sentence.
 
 ## Not tried
