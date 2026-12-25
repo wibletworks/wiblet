@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { relative } from 'node:path';
-import type { Plugin } from 'esbuild';
+import { dirname, join, relative } from 'node:path';
+import type { Message, Metafile, Plugin } from 'esbuild';
 
-/** The same text with nothing in its comments, and everything else where it was. */
-const blank = (text: string): string => text.replace(/\/\*[^]*?\*\//g, c => c.replace(/[^\n]/g, ' '));
+/** The same text with nothing in its comments and in the words it shows, and everything else where it was. */
+const blank = (text: string): string => text.replace(/\/\*[^]*?\*\/|content\s*:\s*(?:"[^"]*"|'[^']*')/gi, c => c.replace(/[^\n]/g, ' '));
 
 /**
  * A style sheet comes into a template as words, and the template prints them in a <style>. A page has no other way to one: the
@@ -19,12 +19,13 @@ export const styles = (dir: string, react: boolean): Plugin => ({
       if (file) return refuse(file.index, 'Styles can’t bring another file.', 'import the file in your code, and write this rule there with the address that the import gives: `@font-face{…;src:url("${letters}")}`.');
       return { contents: `export default ${JSON.stringify(text)}`, loader: 'js' };
     });
-    b.onLoad({ filter: /\.[jt]sx?$/, namespace: 'file' }, ({ path }) => {
-      const text = readFileSync(path, 'utf8'), css = /^[ \t]*import\s*(['"])([^'"]+\.css)\1/m.exec(blank(text));
-      if (!css) return undefined;
-      const line = text.slice(0, css.index).split('\n').length;
-      return { errors: [{ text: `${css[2]} is imported, and nothing prints it.`, detail: `import it as words, import style from '${css[2]}', and print them in ${react ? 'the layout' : 'the <head>'}: ${print(react)}.`, location: { file: relative(dir, path), line, column: 0, length: css[0].length, lineText: css[0] } }] };
-    });
   },
 });
 const print = (react: boolean): string => react ? '<style>{style}</style>' : '<style>${style}</style>, with raw(style) where html`…` makes it safe';
+
+/** Style sheets that the code imports, and that nothing in it uses: none of their words came along. */
+export const unused = (dir: string, { inputs, outputs }: Metafile, react: boolean): Message[] => Object.entries(inputs).flatMap(([file, { imports }]) => imports.flatMap(({ path, original, external }) => {
+  if (!/\.css$/.test(path) || Object.values(outputs).some(o => Object.hasOwn(o.inputs, external ? join(dirname(file), path) : path))) return [];
+  const lines = readFileSync(join(dir, file), 'utf8').split('\n'), name = original ?? path, line = lines.findIndex(l => /\b(?:import|from)\b/.test(l) && l.includes(name));
+  return [{ id: '', pluginName: '', notes: [], text: `${name} is imported, and nothing prints it.`, detail: `import it as words, import style from '${name}', and print them in ${react ? 'the layout' : 'the <head>'}: ${print(react)}.`, location: { file, line: line + 1, column: 0, length: 1, lineText: lines[line] ?? '', namespace: '', suggestion: '' } }];
+}));

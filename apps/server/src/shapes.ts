@@ -19,7 +19,7 @@ export function unfit(f: Field, v: unknown, kind: string | undefined, targets: T
   if (f.type === 'colour') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? null : { says: `The ${f.id} of ${about} isn’t a colour.`, fix: 'write # and six hexadecimal digits, such as #1d2526.' };
   if (f.type === 'option') return f.of.some(o => o.value === v) ? null : { says: `The ${f.id} of ${about} isn’t one of its options.`, fix: `use one of ${f.of.map(o => o.value).join(', ')}.` };
   if (kind ? typeof target !== 'string' : typeof v !== 'string') return { says: `The ${f.id} of ${about} isn’t text.`, fix: 'put it in quotes.' };
-  if (f.type === 'text' && /[\r\n\u2028\u2029]/.test(v as string)) return { says: `The ${f.id} of ${about} has more than one line, and its field has one.`, fix: 'write it on one line, or make the field one for long text.' };
+  if (f.type === 'text' && /[\r\n\u2028\u2029]/.test((v as string).trim())) return { says: `The ${f.id} of ${about} has more than one line, and its field has one.`, fix: 'write it on one line, or make the field one for long text.' };
   if (kind && !targets.some(t => t.kind === kind && t.id === target)) return { says: `${about.replace(/^the /, 'The ')} names ${target}, which isn’t among this project’s ${kind === 'asset' ? 'pictures' : kind}.`, fix: `use one of ${targets.filter(t => t.kind === kind).map(t => t.id).join(', ') || 'them once there are any'}, or add it to wiblet.json.`, at: String(target) };
   if (f.type === 'date' && !isDay(v)) return { says: `The ${f.id} of ${about} isn’t a date.`, fix: 'write it as 2027-03-06.', at: String(v) };
   return null;

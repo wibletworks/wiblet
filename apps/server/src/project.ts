@@ -7,8 +7,8 @@ import { distance, origin, thrown, type check as checking, type pagesAs as viewi
 import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
-import { inspect } from './pictures.ts';
-import { styles } from './styles.ts';
+import { inspect, whole } from './pictures.ts';
+import { styles, unused } from './styles.ts';
 import { forReact, neverAsked, reactOptions } from './react/bundle.ts';
 import { inReact, OWN } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
@@ -40,6 +40,15 @@ export const LARGEST = 1_000_000;
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 
 /** A JSON file, with the line each named thing is on. */
+/** Where this key is, by the keys that lead to it, in text that is known to be JSON. */
+function keyIn(text: string, path: string[]): number {
+  const inside: (string | null)[] = []; let key: string | null = null;
+  for (const m of text.matchAll(/"(?:[^"\\]|\\[^])*"(\s*:)?|[{}[\]]/g)) {
+    if (m[1]) { key = JSON.parse(m[0].slice(0, -m[1].length)) as string; if (inside.length === path.length && [...inside.slice(1), key].every((k, i) => k === path[i])) return m.index; }
+    else if (/^[{[]$/.test(m[0])) { inside.push(key); key = null; } else if (/^[}\]]$/.test(m[0])) inside.pop();
+  }
+  return -1;
+}
 export function readJson(dir: string, at: string, name: string, missing?: string) {
   const file = join(at, name);
   let text: string;
@@ -47,8 +56,8 @@ export function readJson(dir: string, at: string, name: string, missing?: string
   catch { throw new Broken([{ file, says: 'There is no such file.', fix: missing ?? (name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.`) }]); }
   const problems: Problem[] = [];
   /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. Several are keys, each inside the one before. */
-  const wrong = (says: string, fix: string, about?: string | string[]) => {
-    if (Array.isArray(about)) { let at = 0; for (const key of about) { const next = text.slice(at).search(new RegExp(`${JSON.stringify(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`)); if (next < 0) return wrong(says, fix, about[0]); at += next; } return tell(at, says, fix); }
+  const wrong = (says: string, fix: string, about?: string | string[]): void => {
+    if (Array.isArray(about)) { const at = keyIn(text, about); return at < 0 ? wrong(says, fix, about[0]) : tell(at, says, fix); }
     const quoted = JSON.stringify(about ?? null), named = about === undefined ? -1 : text.lastIndexOf(`"id": ${quoted}`);
     const from = about === undefined || named >= 0 ? named : text.indexOf(quoted);
     tell(from, says, fix);
@@ -107,7 +116,7 @@ export async function load(at: string): Promise<Project> {
       if (!file) continue;
       const bytes = readFileSync(join(dir, file));
       if (!type || bytes.length > LARGEST) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
-      else if (typeOf(file, bytes) !== type) wrong(`The picture ${t.id} isn’t the kind of file that its name says, or it is damaged.`, 'open it to see, and save it again as that kind.', file);
+      else if (!whole(bytes)) wrong(`The picture ${t.id} isn’t a picture, or it is damaged or cut off.`, 'open it to see, and save it again.', file);
       else targets.push({ kind, id: t.id, label: t.label, src: `data:${type};base64,${bytes.toString('base64')}` });
     }
   };
@@ -277,12 +286,13 @@ async function compile(dir: string, at: string, entry: string, collection: Param
   });
   let code: string, trace: Trace;
   try {
-    const { outputFiles } = await bundle({ ...(inReact(entry) ? reactOptions : {}), absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [styles(dir, inReact(entry)), ...(inReact(entry) ? [forReact(dir, collection)] : []), ownFiles(dir, at)] });
+    const { outputFiles, metafile } = await bundle({ metafile: true,  ...(inReact(entry) ? reactOptions : {}), absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [styles(dir, inReact(entry)), ...(inReact(entry) ? [forReact(dir, collection)] : []), ownFiles(dir, at)] });
     const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
     code = file('.js');
     const map = JSON.parse(file('.js.map')) as Trace['map'] & { sources: string[] };
     // So that a message can show the line. Fonts and pictures have none, and nor does what Wiblet brings to a site in React.
     trace = { map, sources: Object.fromEntries(map.sources.filter(name => name !== null && !BROUGHT.test(name) && !name.startsWith(`${OWN}:`)).map(name => [name, readFileSync(join(dir, name!), 'utf8')])) };
+    const lost = unused(dir, metafile!, inReact(entry)); if (lost.length) throw { errors: lost };
   } catch (error) {
     const { errors } = error as { errors?: Message[] };
     throw errors?.length ? new Broken(errors.map(problem)) : error;
@@ -312,8 +322,8 @@ export const pagesAs = (p: Project, as: View, seconds?: number) => drawn<ReturnT
 /** Whether the project says of this line, on it or on the one above, that it is on purpose. A line that stops an import can’t be excused like that. */
 const meant = (p: Project, { file, line }: Problem): boolean => {
   const [, text] = Object.entries(p.trace.sources).find(([s]) => join(p.at, s) === file) ?? []; if (text === undefined || line === undefined) return false;
-  const lines = text.split('\n'), says = (n: number, whole: string) => new RegExp(`${whole}(?:\\/\\/|\\/\\*)\\s*on purpose\\b`, 'i').test(lines[n] ?? '');
-  return says(line - 1, '') || says(line - 2, '^\\s*\\{?');
+  const lines = text.split('\n'), says = (n: number, before: string) => new RegExp(`${before}(?:\\/\\/|\\/\\*|<!--)\\s*on purpose\\b`, 'i').test(lines[n] ?? '');
+  return says(line - 1, '') || says(line - 2, '^\\s*(?:\\$?\\{)?');
 };
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
 export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).then(all => [...all, ...p.loose.filter(l => l.perhaps).map(({ perhaps: _, ...l }) => l)].filter(q => !meant(p, q))).catch(error => { if (error instanceof Broken) return []; throw error; });
