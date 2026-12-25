@@ -83,9 +83,27 @@ test('Forms and its site view in an offline, synthetic shell', async t => {
   await page.getByRole('link', { name: /<script>test/ }).press('Enter');
   await role('button', 'Back to list').waitFor();
   await fit();
+  // Hold workbench frames scheduled during the Back activation, then restore
+  // normal frames before choosing the next record. Releasing the delayed frame
+  // must not steal focus from that new keyboard choice.
+  await page.evaluate(() => {
+    const original = window.requestAnimationFrame, held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = callback => (held.push(callback), -held.length);
+    addEventListener('restore-back-frame', () => { window.requestAnimationFrame = original; }, { once: true });
+    addEventListener('release-back-frame', () => {
+      for (const callback of held) callback(performance.now());
+    }, { once: true });
+  });
   await role('button', 'Back to list').press('Enter');
-  await page.getByRole('link', { name: /workshop open/i }).press('Enter');
+  await page.evaluate(() => dispatchEvent(new Event('restore-back-frame')));
+  assert.equal(await role('searchbox', 'Search Questions').evaluate((input: Element) => document.activeElement === input), true);
+  const workshop = page.getByRole('link', { name: /workshop open/i });
+  await workshop.focus();
+  await page.evaluate(() => dispatchEvent(new Event('release-back-frame')));
+  assert.equal(await workshop.evaluate((a: Element) => document.activeElement === a), true, 'return focus must not steal a later keyboard choice');
+  await page.keyboard.press('Enter');
   await role('button', 'Back to list').waitFor();
+  assert.equal(await role('button', 'Back to list').evaluate((button: Element) => document.activeElement === button), true);
   assert.equal(await role('button', 'Move').count(), 0);
   for (const state of ['off', 'refused']) {
     await mode(state);
