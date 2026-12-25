@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pictures, menu, parts, admin]
+        part: [menu, parts, admin, pictures]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
