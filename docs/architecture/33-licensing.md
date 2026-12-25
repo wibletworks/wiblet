@@ -21,6 +21,24 @@ A permissive core alone would let a hosted fork keep its changes private. Networ
 
 The G0 comparison and experimental dependency screen are not a production bill of materials. The renderer experiment included optional Sharp and native libvips. Hold redistribution of that chain until exact binary contents, notices, corresponding sources and applicable relinking obligations are resolved, or omit it and verify absence. This is not a blanket rejection of LGPL or MPL software. Reassess every target, including restored offline packages. See [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.html) and [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
+## What the first check found · 25/12/2026
+
+A first look for the owner’s licence decision, at main `1315c09`. It read the lockfiles, npm’s record for every package Wiblet and its guides’ site use, and the licence files inside the packages a running Wiblet uses. It is not the inventory of a release that the policy below asks for.
+
+| Part | Found | Fits AGPL-3.0-only |
+| --- | --- | --- |
+| 65 packages Wiblet runs with, one esbuild program per platform included | 63 MIT, 2 ISC | Yes, with their notices kept |
+| The rest of [`pnpm-lock.yaml`](../../pnpm-lock.yaml), for development | MIT and Apache-2.0 | Yes. Not shipped |
+| 1,131 packages of [the guides’ site](../../tools/docs-site/README.md) | Permissive. `caniuse-lite` is CC-BY-4.0 data. `require-like` names no licence in its package record, but its own files say MIT | Not part of Wiblet. The site is only built locally. Look again before it is hosted |
+| Fonts, pictures and copied code in the repository | Drawn or written here, as far as files, comments and history show. No outside font or picture | Yes |
+| [The G0 experiment](../evidence/g0/README.md), with a lockfile of its own | Permissive. `busboy` and `streamsearch` name no licence in the lockfile, but npm’s record says MIT | Not part of Wiblet. Not shipped |
+| Sharp and libvips | Not installed by any of the three lockfiles. The guides’ site’s one names Sharp only as an optional peer | Nothing to hold today |
+| `node` and `postgres` base images | Hold many packages under their own terms, GPL and LGPL ones among them | Not looked through. The images are built on the user’s computer. Do it before publishing one |
+
+**Notices to supply when Wiblet is distributed as more than source.** `pg-types` and `pgpass` keep their licence text in their README. The `@esbuild` programs carry none, only the main `esbuild` package does. The Docker image doesn’t hold Wiblet’s own `LICENSE` and `NOTICE.md` yet, because the Dockerfile copies neither and `.dockerignore` leaves both out. The admin’s bundle keeps React’s short `@license` comments, not its full text.
+
+Run it again when a dependency changes. [The Bridge’s plan](07d-what-g3-builds.md) adds some.
+
 ## Release policy to adopt before shipping
 
 1. **Inventory each deliverable independently.** Pin exact inputs per OS and architecture. Generate SPDX or CycloneDX SBOMs from lockfiles AND actual archives: core, browser admin, public site and search assets, SDK, CLI, plugin packs, docs, images and offline recovery kit. Include binary internals, copied snippets, fonts and every image layer. Record origin, hashes, declared vs concluded grant, linkage, notices, changes, source location, distribution rights and reviewer. A private backup is not automatically transferable to another owner.
