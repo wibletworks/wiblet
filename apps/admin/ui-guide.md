@@ -104,7 +104,7 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 
 ## Icons and drawings
 
-They are [The Wiblet Works’ own](src/brand/NOTICE.md), and nothing in the admin comes from another set. `pnpm --filter @wiblet-internal/admin test` fails for an icon that isn’t in it, for a sign that a font draws, such as × or →, and for a drawing made on the spot: [`test/icons.test.ts`](test/icons.test.ts).
+They are [The Wiblet Works’ own](src/brand/NOTICE.md), and nothing in the admin comes from another set. `pnpm --filter @wiblet-internal/admin test` fails for an icon that isn’t in it, for a sign that a font draws, such as × or →, in a screen or in the styles, and for a drawing made on the spot: [`test/icons.test.ts`](test/icons.test.ts).
 
 **Choose an icon by what it means, not by how it looks.** Each has one meaning, and it is the same on every screen. 16px, beside a word. If none fits, use the word alone.
 
