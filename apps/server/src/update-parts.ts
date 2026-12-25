@@ -60,7 +60,7 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
       continue;
     }
     const clash = has ? undefined : now.others.find(c => !c.away && [c.label, c.plural].some(l => labels.includes(l.toLowerCase())));
-    if (clash) no(`The project brings ${heading === 'Pages people edit' ? 'Pages' : heading}, and an owner made a collection called ${clash.plural}.`, 'have the owner give theirs another name under Structure first.');
+    if (clash) no(`The project brings ${heading === 'Pages people edit' ? 'Pages' : heading}, and an owner made a collection called ${clash.plural}.`, 'have the owner give theirs another name under Settings, Collections and fields, first.');
     if (part === 'menus') { lines.push(...menus(now, p)); if (lines.length) says.push({ about: heading, lines }); continue; }
 
     const of = parts![part]!.fields, entries = part === 'pages' ? pages : [part === 'details' ? DETAILS : DESIGN].flatMap(id => now.kept[id] ? [{ id, body: now.kept[id] }] : []);

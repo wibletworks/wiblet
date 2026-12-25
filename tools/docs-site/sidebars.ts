@@ -7,7 +7,7 @@ const of = (reader: Reader, within?: RegExp) => all.filter(guide => guide.reader
 const link = (label: string, href: string) => ({ type: 'link' as const, label, href });
 
 const GROUPS: [string, RegExp][] = [
-  ['Where the work stands', /^docs\/(roadmap|[^/]*handoff)\.md$|^docs\/evidence\//],
+  ['Where the work stands', /^docs\/roadmap\.md$|^docs\/handover\/|^docs\/evidence\//],
   ['What Wiblet should become', /^docs\/(specification|architecture)\.md$|^docs\/plugins\//],
   ['Architecture drafts', /^docs\/architecture\//],
   ['Decisions', /^docs\/decisions\//],

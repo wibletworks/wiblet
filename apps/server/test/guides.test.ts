@@ -17,7 +17,7 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const guide = (file: string) => readFileSync(ROOT + file, 'utf8');
 /** What people and their agents build with. Plans, decisions and evidence keep the words of their day. */
 const READERS = ['README.md', ...globSync(['docs/*.md', 'docs/reference/*.md', 'projects/{gallery,quarry-steps}/*.md', 'starter/**/*.md', 'tools/phone-controls/*.md', 'apps/server/src/mcp/README.md'], { cwd: ROOT })]
-  .filter(file => !/(roadmap|specification|architecture|handoff)\.md$/.test(file));
+  .filter(file => !/(roadmap|specification|architecture)\.md$/.test(file));
 
 test('the list of commands has each one that Wiblet has, with every word it takes, and no guide names another', () => {
   const said = spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`], { encoding: 'utf8' }).stderr;
@@ -112,4 +112,26 @@ test('the limits in the guide are the ones in the code', () => {
     assert.ok(found, `${row}: its number isn't in ${file} any more. Correct the pattern here, and docs/reference/limits.md if it changed`);
     assert.ok(new RegExp(`(?<![\\d,.])${says(Number(found.replaceAll('_', ''))).replace('.', '\\.')}`).test(rows.get(row) ?? ''), `${row}: the code says ${says(Number(found.replaceAll('_', '')))}, and docs/reference/limits.md ${rows.get(row) ?? 'has no such row'}`);
   }
+});
+
+test('the guide to setting up names the database image that Wiblet starts', () => {
+  const image = /image: (postgres:\S+)/.exec(guide('apps/server/compose.yaml'))![1]!;
+  assert.ok(guide('docs/setup.md').includes(`docker pull ${image}\n`), image);
+});
+
+test('the steps to add a field work as they are written', () => {
+  const said = guide('docs/change-a-site.md'), at = join(mkdtempSync(join(tmpdir(), 'wiblet-guide-')), 'my-site'); cpSync(`${ROOT}projects/gallery`, at, { recursive: true });
+  const fence = (kind: string) => new RegExp(`\`\`\`${kind}\\n([^]*?)\\n *\`\`\``).exec(said)![1]!.trim();
+  const edit = (file: string, change: (was: string) => string) => writeFileSync(join(at, file), change(readFileSync(join(at, file), 'utf8')));
+  const check = () => { const { status, stdout, stderr } = spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`, 'check', at], { encoding: 'utf8' }); return { status, says: stdout + stderr }; };
+  try {
+    edit('wiblet.json', was => { const site = JSON.parse(was); site.schema.fields.push(JSON.parse(fence('json'))); return JSON.stringify(site); });
+    assert.match(check().says, /leaves out price/);
+    edit('fixtures.json', was => JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(was)).map(([id, body], i) => [id, { ...body as object, price: i ? null : '£6' }]))));
+    const undrawn = check(); assert.equal(undrawn.status, 0, undrawn.says); assert.match(undrawn.says, /No page shows Price/);
+    const room = "'No room yet')}</p>"; edit('template/site.ts', was => { assert.ok(was.includes(room)); return was.replace(room, () => room + fence('ts')); });
+    const drawn = check(); assert.equal(drawn.status, 0, drawn.says); assert.doesNotMatch(drawn.says, /Worth a look/);
+    const built = join(at, '..', 'built'); assert.equal(spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`, 'build', at, built]).status, 0);
+    assert.match(readFileSync(join(built, 'exhibitions/paper-weather/index.html'), 'utf8'), /<p class="price">£6<\/p>/);
+  } finally { rmSync(join(at, '..'), { recursive: true }); }
 });

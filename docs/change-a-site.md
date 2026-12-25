@@ -1,0 +1,85 @@
+# Change a site that is in use
+
+For a developer, or an agent, who changes a site that people already write in. This adds a field to every exhibition, from the code to what visitors see. The other changes at the end go the same way, and [`guides.test.ts`](../apps/server/test/guides.test.ts) does the edits of steps 3 to 5 with what is written here. [Update a site](setup.md#update-a-site) says what each kind of change keeps, and what every refusal means.
+
+It writes commands as `wiblet …`. [What to type](reference/commands.md#how-to-type-them) depends on whether the site runs with Docker or with Node. Use the one it runs with, because the two know nothing of each other.
+
+## Add a field
+
+1. **Check that this folder is the site.** Change nothing yet, and run:
+
+   ```sh
+   wiblet update projects/my-site
+   ```
+
+   It has to answer `… is here already, from these same files.` If it lists changes instead, the site was made from another version of the folder. Find that one first, or read the list with the person whose site it is. `There is no site here yet` means that this isn’t the installation with their site.
+
+2. **Keep what you have,** in a Git repository of the folder’s own. Wiblet keeps no earlier version of it.
+
+   ```sh
+   cd projects/my-site && git init && git add -A && git commit -m "As it is on the site"
+   ```
+
+3. **Add the field** to `"fields"` in `wiblet.json`, where it should be in the form. [Its keys and types](reference/project-files.md#fields):
+
+   ```json
+   { "id": "price", "label": "Price", "type": "text", "help": "What a visitor pays, such as £6, or free." }
+   ```
+
+   Choose the `id` with care: what people write is kept under it for good. The label can change at any time.
+
+4. **Give it to every fixture,** in `fixtures.json`. Use `null` where it is empty, and leave one empty to see that on the page too.
+
+5. **Draw it.** In the gallery’s template that goes straight after the room’s `</p>`, inside the same text:
+
+   ```ts
+   <p class="price"${m.at('price', id, 'price')}>${m.value(body, 'price', 'No price yet')}</p>
+   ```
+
+   `m.at` lets an editor choose it on the page. `m.value` writes it safely. The words for an empty one are only for the editor.
+
+   Words that belong to the field but aren’t in it, such as “Entry: ”, are yours. Write them only if there is a value: `${body.price ? 'Entry: ' : ''}`.
+
+6. **Check it, and look at it:**
+
+   ```sh
+   wiblet check projects/my-site
+   wiblet preview projects/my-site
+   ```
+
+   `No page shows Price` means that step 5 is missing.
+
+7. **See what it would do,** and show that to whoever looks after the site. This changes nothing:
+
+   ```sh
+   wiblet update projects/my-site
+   ```
+
+   ```text
+   Fields
+     New: Price, one line of text. It is empty in 1 exhibition.
+   Pages
+     Different, with the same content: /exhibitions/<Paper weather>.
+   ```
+
+8. **Do it,** when they agree, with the line that it ends with. Then commit in the folder.
+
+Now everyone who can change exhibitions has **Price** in the form, within a few seconds and without a reload. Visitors have nothing new yet.
+
+9. **Someone fills it in and publishes,** as [the user guide](user-guide.md#send-a-change-for-approval) says. Under **Changes** the new page design stands beside the prices, and one copy can have both. Older exhibitions show no price until someone writes one.
+
+## Other changes
+
+| To | Do | Mind |
+| --- | --- | --- |
+| Change a label, a help text or the order of the form | Edit `wiblet.json` | Keep each `id` |
+| Change how a page looks | Edit the template | It goes out as **the new page design**, on every page at once |
+| Change words that are written in the code | Edit the template | The same |
+| Change words in a field | Leave the code alone. Someone changes them in Wiblet | What the project starts a field with is used once. Editing it there does nothing to a site in use |
+| Let people edit words that are in the code now | [Put them in a field](editable-pages.md) | The words that are there become its first value |
+| Add a page that people edit | [Give it an ID, an address and a template](editable-pages.md) | It is in no menu. Someone puts it in one under **Menus**, and publishes both |
+| Take a field away | Take it out of `wiblet.json`, every fixture and the template | What people wrote stays in their drafts, and comes back with the field |
+| Replace a picture of the project | Add it with a new `id` | The file under an `id` that is in use can’t change. People then choose the new one wherever the old one is |
+| Go back | `git checkout` the earlier files, then `update` with them | The site’s content stays as it is. Visitors have the earlier look once someone publishes it. To take back a look without `update`, choose [**Use only the page design**](user-guide.md#go-back-to-an-earlier-release) of an earlier release |
+
+A field that only this site’s owner needs, and that no page has to show in a special place, needs no developer. [They add it themselves](user-guide.md#add-a-collection-or-a-field).

@@ -33,7 +33,8 @@ A developer writes a site’s pages as code. In it, they mark the words, dates a
 | Know what a command does before you run it | [Every command](reference/commands.md) |
 | Understand what `check` says | [Its messages](../projects/gallery/README.md#break-an-import-then-find-it), and [what stops nothing and is probably wrong](../projects/gallery/README.md#worth-a-look) |
 | Start Wiblet, and bring the site in | [Set up Wiblet](setup.md) |
-| Bring a change into a site that is in use | [Update a site](setup.md#update-a-site) |
+| Change a site that is in use, step by step | [Change a site](change-a-site.md) |
+| Know what an update keeps, or why one was refused | [Update a site](setup.md#update-a-site) |
 | Move content in, such as from WordPress | [Bring in content](import.md) |
 | Publish to a test site, or use three stages | [Publish](setup.md#publish-to-a-test-site), [three stages](setup.md#three-stages) |
 | Tell someone what to press in the admin | [Everyday tasks](user-guide.md) |

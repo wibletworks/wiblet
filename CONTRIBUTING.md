@@ -6,7 +6,7 @@ Start with the [specification](docs/specification.md) and [current gate](docs/ro
 2. Distinguish agreed product requirements from proposed mechanisms. For a technical choice, use the [decision register](docs/decisions/README.md). State the competing options and how someone else can reproduce the evidence.
 3. Run `git diff --check`, open changed Markdown in preview and follow its links. Describe the outcome and any unchecked claims in the review.
 
-[How to run the checks](docs/g1a-handoff.md#run-the-checks) has the commands and what they need. Keep setup commands beside the working code. Ship editor instructions and developer contracts alongside each feature. Include a reproducible example, permissions, failure recovery and actual test results. Document how to restore a clean environment. A preview is not a production deployment.
+[How to run the checks](#run-the-checks) has the commands and what they need. Keep setup commands beside the working code. Ship editor instructions and developer contracts alongside each feature. Include a reproducible example, permissions, failure recovery and actual test results. Document how to restore a clean environment. A preview is not a production deployment.
 
 ## Atomic commits and documentation
 
@@ -48,7 +48,7 @@ This local check does not install hooks or enforce remote branch protection. It 
 
 [Documentation per commit](.github/workflows/documentation.yml) runs on pull requests without path filters. It checks the actual head against its common ancestor with the target, using the checker from the target rather than the proposed one. For the initial planning PR (#1) only, the starting main revision `43967c4` lacks a checker. Require the already published policy commit `c467635` in its ancestry and check every commit after `86f1fda`. Once main advances, this exception no longer applies. Do not rebase away the rollout history.
 
-Main requires a PR, resolved discussions and a passing **Documentation per commit** check from GitHub Actions on an up-to-date branch. No force pushes, deletion or bypasses. Use merge commits to retain individual SHAs. Keep the topic series linear. GitHub requires no approval count, code-owner sign-off or last-pusher approval.
+Main requires a PR, resolved discussions and a passing **Documentation per commit** check from GitHub Actions. The branch doesn’t have to be up to date for GitHub, so join it with main and run the checks again yourself when main has moved. No force pushes, deletion or bypasses. Use merge commits to retain individual SHAs. Keep the topic series linear. GitHub requires no approval count, code-owner sign-off or last-pusher approval.
 
 Verify on GitHub before claiming enforcement: inspect effective rules on main and the matching PR run for the current head. In a disposable branch, a code-only commit must fail even after a later docs commit. An independently documented change must pass. If a check is missing, inspect the event, target, runner permissions and exact SHA; do not bypass it.
 
@@ -57,3 +57,20 @@ Verify on GitHub before claiming enforcement: inspect effective rules on main an
 **Independent review is a working rule, not a GitHub approval gate.** Have a different contributor or agent review the current diff, read the guides and record evidence against the exact head. Recheck changes after a push. Routine work can merge after peer review and required checks without waiting for the owner. Escalate product decisions, significant architecture changes and releases to the owner.
 
 **Trust boundary.** A PR can edit its own workflow. A green job alone cannot establish that the policy ran unchanged. For workflow, checker or contributor-rule changes, inspect the actual diff and independently run the range check with a known-good checker from outside the proposed tree. Reject skipped or substituted checks. Ownership hints are advisory only.
+
+## Run the checks
+
+Use Linux, Node 24, pnpm 12.30.1 and Docker Compose, with [the PostgreSQL image](docs/setup.md#start-it-with-node) loaded. `WIBLET_PLAYWRIGHT` is the folder that holds `node_modules/playwright`, with its Chromium installed.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm typecheck
+pnpm test                                   # storage, the delivery folder and the test site
+pnpm --filter @wiblet-internal/admin test   # the admin’s logic
+pnpm test:server                            # HTTP, sign-in, setup, import, MCP and releases
+pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/connected.check.ts   # and the others there
+pnpm test:journey                           # the real Workbench, server and PostgreSQL
+docker compose build && pnpm test:container # the Docker path
+```
+
+Run one database or browser suite at a time in each checkout. The journeys together need about ten minutes: don’t put a shorter limit around them. Some checks measure time and can fail on a loaded computer. Read the failure before you repeat one. Don’t delete a volume or make new logins to hide one.

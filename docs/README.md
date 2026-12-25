@@ -20,7 +20,8 @@ For developers. You own the pages. Editors fill in the fields you allow.
 2. [Run the local example](../apps/server/README.md#run-it) if you want to change Wiblet itself. The same guide lists the HTTP requests.
 3. [Let people edit the site’s own pages](editable-pages.md), its menu and its phone number, when they are still written in your template.
 4. [Bring in content you already have](import.md), such as from WordPress: many entries with pictures from one file.
-5. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
+5. [Change a site that is in use](change-a-site.md): add a field, look at what an update would do, and bring it in.
+6. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
 
 ## Connect an agent
 
@@ -31,6 +32,10 @@ This part is for people who connect an outside program, such as an AI agent, to 
 1. An owner [makes its token](user-guide.md#let-an-agent-work-on-your-site) on the **Agents** screen.
 2. [Connect it with MCP](../apps/server/src/mcp/README.md#connect-it).
 3. Read [what each answer means](../apps/server/src/mcp/README.md#the-tools) before you try again. Without MCP, there are [the same requests over HTTP](../apps/server/README.md#what-an-agent-can-ask-for).
+
+## Take over the work on Wiblet
+
+[The handover](handover/README.md) says what is merged, what is open and what comes next, for a person or an agent who carries on.
 
 ## Look something up
 

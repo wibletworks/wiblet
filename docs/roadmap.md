@@ -1,6 +1,17 @@
 # Wiblet · Delivery plan
 
-[What G1A has shown, and what is left](evidence/g1a/README.md) · [What G1B has shown](evidence/g1b/README.md) · [What collections made in the admin have shown](evidence/g1/README.md) · [What G2 has shown](evidence/g2/README.md) · [Handover](g1a-handoff.md). Neither slice of G1 is accepted, and neither is G2. The gates below remain requirements.
+[What G1A has shown, and what is left](evidence/g1a/README.md) · [What G1B has shown](evidence/g1b/README.md) · [What collections made in the admin have shown](evidence/g1/README.md) · [What G2 has shown](evidence/g2/README.md) · [Handover](handover/README.md). Neither slice of G1 is accepted, and neither is G2. The gates below remain requirements.
+
+**On `main`, 25/12/2026:**
+
+| Part | Stands |
+| --- | --- |
+| G1A, G1B, collections made in the admin | Built. Not accepted: the sessions with people are owed |
+| [A site someone can run](#before-g2--a-site-someone-can-run) | Built: the whole site in the admin, updates, bulk import, editing on the page, the full screen preview |
+| G2, three stages | Built. Not accepted: it needs a session, a real phone, and G1 first |
+| [G3](architecture/07d-what-g3-builds.md) | Begun. Built: a live side with its own database for each stage, and a site's code kept from Wiblet's passwords on the server. Open: the same wall in the browser, taking what a visitor sends exactly once. Not begun: secrets, forms, the kit for plugin authors |
+| Building a site | Fields found in the page's code are in. Open: pages for any collection, pages in React, SVG drawings |
+| G4, G5 | Not begun |
 
 > [Accepted G0 decisions](decisions/direction.md) supersede conflicting proposals below. The shared-history and independent-review scenarios describe the first test, not the only supported modes.
 
@@ -69,7 +80,7 @@ Keep all G1A checks. Correct the live date on the page and listing, excluding an
 
 ### Before G2 · A site someone can run
 
-**Added by the owner, 24 and 25/12/2026,** after trying an installation with a site of their own. It comes before G2 and doesn’t change G1: neither slice of G1 is accepted, and [the sessions with people](g1a-handoff.md#what-to-do-next) are still owed.
+**Added by the owner, 24 and 25/12/2026,** after trying an installation with a site of their own. It comes before G2 and doesn’t change G1: neither slice of G1 is accepted, and [the sessions with people](evidence/g1a/README.md) are still owed.
 
 - **See and edit the whole site.** Pages, menus, site details and design settings, media, people and settings, from one sidebar. [The design and its order of work](architecture/01b-site-parts.md). Templates stay in code, with no page builder. Everything goes through the same review and fixed copies, on the same local test site.
 - **Bring in a newer version of a site’s project without losing what is in it.** The operator first sees what it would do. Values that no longer have a field are kept, and a change that would alter what a value means is refused with the reason. If it fails, the site goes on with the version it had.
@@ -83,7 +94,7 @@ An owner, without a developer, also edits a page the project brought, adds one f
 
 ### G2–G5 · Earn the next capability
 
-**G2 is authorised for local implementation, 25/12/2026.** The owner asked for it to follow G1’s building without waiting. This changes the order, not the criteria. G1 is built and **not accepted**: [its sessions with people](g1a-handoff.md) are still owed, and G2 can’t be accepted before it. [The design](architecture/08a-stages.md) has the budgets and says how each case is shown. G2 is built, and [the evidence](evidence/g2/README.md) names what is missing.
+**G2 is authorised for local implementation, 25/12/2026.** The owner asked for it to follow G1’s building without waiting. This changes the order, not the criteria. G1 is built and **not accepted**: [its sessions with people](evidence/g1a/README.md) are still owed, and G2 can’t be accepted before it. [The design](architecture/08a-stages.md) has the budgets and says how each case is shown. G2 is built, and [the evidence](evidence/g2/README.md) names what is missing.
 
 - **Limits:** every stage runs on one computer with synthetic data. “Production” is a stage that behaves like one. No deployment, hosting or spending. The licence was the owner’s [separate decision](decisions/direction.md#licence--25122026).
 - **Stop** as the table below says, and report it here.
