@@ -34,7 +34,7 @@ Object.defineProperty(globalThis, 'console', { value: Object.freeze(Object.fromE
 
 const loaded = new Map<string, Site>();
 try { for (const address of new Set(addresses)) loaded.set(address, await import(address)); } catch (error) { say({ said: { stopped: told(error), loading: true }, bytes: [] }); }
-try { const { value, bytes: out = [] } = await works[work]!(addresses.map(a => loaded.get(a)!), given, codes); say({ said: { value }, bytes: out }); } catch (error) { say({ said: { stopped: told(error) }, bytes: [] }); }
+try { const { value, bytes: out = [] } = await works[work]!(addresses.map(a => loaded.get(a)!), given); say({ said: { value }, bytes: out }); } catch (error) { say({ said: { stopped: told(error) }, bytes: [] }); }
 
 /** Enough to find the line. Whoever asked decides whether anyone is told the words, which can quote what someone wrote. */
 function told(error: unknown): Told {
