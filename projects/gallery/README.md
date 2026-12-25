@@ -63,6 +63,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | It says | Why |
 | --- | --- |
 | `… isn’t the kind of file its name says`, or `is larger than 1 MB` | A template can import [fonts and pictures](#pictures-and-fonts), and this one can’t go out |
+| `… is imported, and nothing prints it` | [A style sheet](#pictures-and-fonts) comes in as words. By itself the import does nothing |
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
 | `… is larger than 5 MB` | It is a file of code, words or data, and a page design is made from it each time. Leave out what the pages don’t need |
 | `… is outside this project` | An import would leave that file behind. Copy it in |
@@ -118,6 +119,7 @@ The published site gives visitors only files of its own. So everything a page sh
 | A film on YouTube or Vimeo | In a `video` field, as `{ from, id, title }` | `look.film(value)` gives the whole frame. Nothing is asked of either until a visitor presses it |
 | A font, a logo, a photograph that belongs to no record, or the icon in the browser’s tab | A file in this project, wherever you like | Import it: `import letters from '../brand/letters.woff';` |
 | A small drawing | An `<svg>` in the page itself | |
+| A style sheet | A `.css` file in this project | Import it as words, `import style from './site.css';`, and print those: `<style>${style}</style>`. It can’t bring other files itself |
 
 **An import gives an address, and the template puts it where one goes:** `<img src="${mark}">`, `url("${letters}")`, or `<link rel="icon" href="${mark}">`. [Quarry Steps](../quarry-steps/README.md#a-font-and-a-mark-of-its-own) does all three.
 

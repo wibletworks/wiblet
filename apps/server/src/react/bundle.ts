@@ -17,8 +17,6 @@ const OURS: { [name: string]: string } = { wiblet: 'wiblet.ts', 'wiblet/jsx-runt
 /** One of React’s renderers, by its file. The package’s own names bring a second, or want what isn’t there where a release is drawn. */
 const RENDERER = 'cjs/react-dom-server-legacy.browser.production.js';
 interface Collection { titleField: string; fields: { id: string; label: string; type: string }[]; ready?: { id: string; label: string; type: string }[] }
-/** The same text with nothing in its comments, and everything else where it was. */
-const blank = (text: string): string => text.replace(/\/\*[^]*?\*\//g, c => c.replace(/[^\n]/g, ' '));
 const only = ({ id, label, type }: { id: string; label: string; type: string }) => ({ id, label, type });
 
 /** Gives a project `wiblet` and React, which come with Wiblet. Goes before the plugin that keeps a project to its own files. */
@@ -54,16 +52,8 @@ export const forReact = (dir: string, collection: Collection): Plugin => ({
       const other = more ? undefined : ['.tsx', '.ts'].find(end => /\.jsx?$/.test(at) && isFile(at.replace(/\.jsx?$/, end)));
       return other ? b.resolve(path.replace(/\.jsx?$/, other), { importer, resolveDir, kind }) : more ? b.resolve(path.replace(/\/$/, '') + more, { importer, resolveDir, kind }) : undefined;
     });
-    b.onLoad({ filter: /\.css$/, namespace: 'file' }, ({ path }) => {
-      const text = readOwn(dir, path).toString('utf8'), refuse = (at: number, says: string, detail: string) => { const before = text.slice(0, at).split('\n'); return { errors: [{ text: says, detail, location: { file: relative(dir, path), line: before.length, column: before.at(-1)!.length, length: 1, lineText: text.split('\n')[before.length - 1]! } }] }; };
-      if (/\.module\.css$/.test(path)) return refuse(0, 'CSS modules aren’t there.', 'name it .css, import it as words, and print them: <style>{style}</style>. Class names stay as you write them.');
-      const file = /@import|url\((?!\s*["']?\s*(?:data:|https?:|#|\)))/i.exec(blank(text));
-      if (file) return refuse(file.index, 'Styles can’t bring another file.', 'import the file in your code, and write this rule there with the address that the import gives: `@font-face{…;src:url("${letters}")}`.');
-      return { contents: `export default ${JSON.stringify(text)}`, loader: 'js' };
-    });
     b.onLoad({ filter: /\.[jt]sx?$/, namespace: 'file' }, ({ path }) => {
-      const text = readOwn(dir, path).toString('utf8'), css = /^[ \t]*import\s*(['"])([^'"]+\.css)\1/m.exec(blank(text));
-      if (css) { const line = text.slice(0, css.index).split('\n').length; return { errors: [{ text: `${css[2]} is imported, and nothing prints it.`, detail: `import it as words, import style from '${css[2]}', and print them in the layout: <style>{style}</style>.`, location: { file: relative(dir, path), line, column: 0, length: css[0].length, lineText: css[0] } }] }; }
+      const text = readOwn(dir, path).toString('utf8');
       const found = /^(?:\ufeff|\s|\/\/.*|\/\*[^]*?\*\/)*(['"])use (client|server)\1/.exec(text);
       if (!found) return undefined;
       const before = text.slice(0, found[0].lastIndexOf('use ') - 1).split('\n');
