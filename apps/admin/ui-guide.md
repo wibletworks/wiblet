@@ -78,7 +78,7 @@ Design and check all of them: **loading, empty, failed, too much, and full.**
 
 ## The pieces
 
-In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They hold no data and ask no server. [`browser/parts-page.tsx`](browser/parts-page.tsx) shows all of them on one screen.
+In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They hold no data and ask no server. [`browser/parts-page.tsx`](browser/parts-page.tsx) shows all of them on one screen. A plugin’s menu, lists and settings have [pieces of their own](plugin-parts.md), which are drawn with these.
 
 | Piece | For |
 | --- | --- |
@@ -118,6 +118,7 @@ What it has no sign for is drawn in its manner in [`icons.tsx`](src/ui/icons.tsx
 | --- | --- |
 | `home` | The first screen of a site |
 | `entries` | A collection, and an entry of one |
+| `form` | A plugin’s forms |
 | `structure` | Collections and fields |
 | `person` | One person, and one’s own account |
 | `agent` | A program that someone let in |

@@ -26,6 +26,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [01e · Pages in React](architecture/01e-pages-in-react.md) | Write a site as React components, with each field where the page has it. |
 | [02 · Plugins and the developer kit](architecture/02-plugins.md) | Give extensions public contracts, not ambient authority. |
 | [02a · The plugin system](architecture/02a-plugin-system.md) | Let a plugin say what it brings. Run its code where it can reach nothing else. |
+| [02b · Menus and pages for plugins](architecture/02b-plugin-navigation.md) | Give any plugin a menu and pages of its own that look like Wiblet’s. |
 | [03 · Plugins extending plugins](architecture/03-composition.md) | Resolve contributions and conflicts explicitly. |
 | [04 · Site design and shell templates](architecture/04-site-design.md) | Own layout and shared shells in site code. |
 | [05 · A component library for each site](architecture/05-components.md) | Reuse components without giving up bespoke markup. |
