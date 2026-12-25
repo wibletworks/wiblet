@@ -91,7 +91,7 @@ function Looks() {
   const visitors = { label: 'From visitors', items: [{ label: 'Forms', href: '#/forms', icon: 'extension' as const, count: fresh || undefined, current: area === 'forms' && way !== 'under' }, ...(area === 'forms' && way === 'under' ? [all, ...forNow, gear] : []), ...(area === 'bookings' ? [{ label: 'Bookings', href: '#/bookings', icon: 'extension' as const, count: 2, current: true }] : [])] };
   const own: typeof PLACES = [{ items: [{ label: 'Back to the site', href: '#/pages', icon: 'previous' }] }, { label: 'Forms', items: [{ ...all, icon: 'entries' }] }, { label: 'Each form', items: each.map(e => ({ ...e, icon: 'page' as const })) }, { items: [{ ...gear, icon: 'settings' }] }];
   const pages = PLACES.map(g => ({ ...g, items: g.items.map(i => ({ ...i, current: area === 'pages' && i.label === 'Pages' })) }));
-  return <Shell site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ role: 'jo@example.test' }} foot={area === 'settings' || swapped ? [] : FOOT}
+  return <Shell site={{ name: 'Ninefold Yard', address: 'On this computer' }} person={{ id: 'jo', role: 'jo@example.test' }} foot={area === 'settings' || swapped ? [] : FOOT}
     account={<button type="button" className="wb-button">Sign out</button>} status={<span>{area === 'settings' ? 'Settings' : fresh ? several(fresh, 'new submission', 'new submissions') : 'Nothing new'}</span>}
     sections={area === 'settings' ? settings(a) : swapped ? own : way === 'under' ? [...pages, SITE, visitors] : [...pages, visitors, SITE]}>
     {way === 'under' && <style>{'.wb-side li a:not(:has(>.wb-icon)){padding-left:33px}'}</style>}

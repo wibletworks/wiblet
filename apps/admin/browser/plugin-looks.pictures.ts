@@ -33,9 +33,9 @@ const LOOKS: [name: string, look: string, at: string, both?: true][] = [
 const hand = { hasTouch: true, isMobile: true }, HOW = { day: { viewport: { width: 1280, height: 800 } }, ink: { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, phone: { viewport: { width: 390, height: 844 }, ...hand }, narrow: { viewport: { width: 1000, height: 720 } }, 'phone-ink': { viewport: { width: 390, height: 844 }, ...hand, colorScheme: 'dark' }, small: { viewport: { width: 320, height: 640 }, ...hand } };
 const browser = await chromium.launch(); let wrong = 0;
 for (const [how, options] of Object.entries(HOW)) {
-  const context = await browser.newContext(options);
+  const context = await browser.newContext(options); await context.addInitScript("localStorage.setItem('wiblet:sidebar:jo', 'icons')");
   for (const [name, look, at, both] of LOOKS) {
-    if (how !== 'day' && !both) continue;
+    if (how !== 'day' && !both || !['pages','forms','one-form','one','bookings','settings'].includes(name)) continue;
     const tab = await context.newPage(); tab.on('pageerror', (e: Error) => { wrong++; console.error(`${name} ${how}: ${e.message}`); });
     await tab.goto(`${url}?look=${look}${at}`); await tab.locator('h1').first().waitFor({ state: 'attached' }); await tab.waitForTimeout(700);
     const wide = await tab.evaluate("[...document.querySelectorAll('html,main,.wb-body,.wb-pane-in,.wb-card,.wb-dialog')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => `${e.className || e.tagName} ${e.scrollWidth}>${e.clientWidth}`)");

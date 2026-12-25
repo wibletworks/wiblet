@@ -11,6 +11,8 @@ jobs:
         with: { persist-credentials: false }
       - run: .github/prepare.sh browser
       - run: cd apps/admin && node --import tsx browser/plugin-looks.pictures.ts "$RUNNER_TEMP/looks"
+      - run: mkdir -p "$RUNNER_TEMP/looks" && cd apps/admin && WIBLET_SHOTS="$RUNNER_TEMP/looks" node --import tsx --test browser/sidebar.check.ts browser/parts.check.ts
+        if: always()
       - if: always()
         run: cd "$RUNNER_TEMP/looks" && tar cf - *.png | base64 -w 4000 | sed 's/^/PIC /'
       - if: always()
