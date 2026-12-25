@@ -240,17 +240,19 @@ test('what is lost is agreed to as it stands, at the end, and a refusal is said'
 });
 
 test('a lost reply is looked up and never sent again, also after leaving', async () => {
-  const s = await open('#/bring/test/production', 1280, 'world.answer = "lost"; world.between["test>production"].choose = []'), make = s.button('Make a copy for Production');
+  const s = await open('#/bring/test/production', 1280, 'world.answer = "slow"; world.between["test>production"].choose = []'), make = s.button('Make a copy for Production');
   await s.page.getByText('Nothing is published.').waitFor(); await s.page.getByRole('textbox', { name: /^Note/ }).fill('Dates');
   assert.deepEqual(await moved(s.page, async () => { await make.click(); await s.page.getByText('may or may not have been made').waitFor(); }), []);
   assert.equal(await make.getAttribute('aria-disabled'), 'true'); await s.page.getByText('Nothing else can be made until we know about the last copy.').waitFor();
   await s.set('location.hash = "#/releases"'); await s.page.getByRole('heading', { name: 'Stages' }).waitFor(); await s.set('location.hash = "#/bring/test/production"');
   await s.page.getByText('may or may not have been made').waitFor();
   await s.set('world.operation = { status: "not-applied" }'); await s.button('Find out').press('Enter');
+  // Whoever left and came back only learns that there is none.
   await s.page.locator('.wb-notice').getByText('The copy wasn’t made. You can try again.').waitFor(); assert.equal(await s.on(), 'What goes, and what stays');
-  await s.set('world.operation = { status: "applied", candidateId: "c-9" }'); await make.click();
+  await make.click(); await s.page.locator('.wb-notice').getByText('The copy wasn’t made, because it took too long. Try again.').waitFor();
+  await s.set('world.answer = "lost"; world.operation = { status: "applied", candidateId: "c-9" }'); await make.click();
   await s.page.waitForFunction('location.hash === "#/releases/c-9"');
-  const sent = await s.asked('bring'); assert.equal(sent.length, 2); assert.notEqual(sent[0].operationId, sent[1].operationId);
+  const sent = await s.asked('bring'); assert.equal(sent.length, 3); assert.equal(new Set(sent.map((r: any) => r.operationId)).size, 3);
   await s.close();
 });
 

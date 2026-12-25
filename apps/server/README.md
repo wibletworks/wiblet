@@ -60,7 +60,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `/api/agents`, `/api/agent/…` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
-| `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape. Until then `destinations` is `[]` and the rest are `404` |
+| `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape, `413` for [more than one copy can have](../../internal/publishing/README.md#over-http). Until then `destinations` is `[]` and the rest are `404` |
 | `POST /api/runner/<name>` | [What a runner may ask and say](../../internal/publishing/README.md#reports-by-a-program-of-your-own) about copies that wait for its check, with a token of its own. `401` without one |
 | `GET /open/copy/<id>` | `303` to [a whole copy](../../internal/publishing/README.md#a-copy-for-a-limited-time) for an hour, by a link that works once. Otherwise as `/open/<stage>` |
 | `GET /open/<stage>` | `303` to [a stage](../../docs/setup.md#three-stages), for whoever is signed in, takes part and can see all of it. A private one gets [a link that works once](../../internal/publishing/README.md#who-may-look). `303` to the Workbench when signed out, and `404` otherwise. A link on another site gets `403` |
@@ -172,11 +172,11 @@ Draft and choice results are always `200`, including `denied`. See [what each me
 | Status | Meaning | The client should |
 | --- | --- | --- |
 | `401` `signed-out` | The session ended or never existed | Clear the screen and ask for sign-in |
-| `400`, `413`, `415`, `404` | A malformed or oversized sign-in, a body not sent as JSON, or an unknown path | Nothing. The Workbench never sends these. |
+| `400`, `413`, `415`, `404` | A malformed or oversized sign-in, a body not sent as JSON, or an unknown path | Nothing. The Workbench never sends these, but for a copy of a release that is too large. It says so |
 | `403` | Wrong host name or another site's page, except `denied` when creating | Nothing. This is not a person's request. |
-| `503` `unavailable` | **Unknown outcome.** The database did not answer, or not in time | Keep unsent work and repeat the same save |
+| `503` `unavailable` | **Unknown outcome.** The database did not answer, or not in time. `slow` says that it was too late | Keep unsent work and repeat the same save |
 
-An outage is never a `401`, because that would clear someone's work. A body that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed. The server reads such a body to its end, for under a minute, and keeps none of the excess, so that this answer arrives instead of a broken connection.
+An outage is never a `401`, because that would clear someone's work. A save that is not JSON, or is over 200 kB, is `invalid`: repeating it could never succeed. The server reads such a body to its end, for under a minute, and keeps none of the excess, so that this answer arrives instead of a broken connection.
 
 ### Pictures
 

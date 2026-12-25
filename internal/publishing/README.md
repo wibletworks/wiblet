@@ -164,7 +164,7 @@ await people.check({ candidateId: 'c-7', generation: 5 });                   // 
 | 700 | 1.6 s | 5 to 7 s |
 | 1,000 | 2.3 s, and 3.0 over HTTP | Refused. PostgreSQL ends it after 7 s, and the answer over HTTP is `503` |
 
-Middles of a few tries on 25/12/2026, without HTTP unless it says so, on 4 × Intel Xeon at 2.30 GHz, with PostgreSQL beside it. A request over HTTP holds 1,000 changes at most, so hundreds of new exhibitions go out as several copies.
+Middles of a few tries on 25/12/2026, without HTTP unless it says so, on 4 × Intel Xeon at 2.30 GHz, with PostgreSQL beside it. Over HTTP one copy can have 10,000 changes and 5 MB, so an import of several hundred goes out at once. The time is what stops a larger one.
 
 **A site can’t grow far past 800 pages yet.** Every copy draws every page, also for one corrected date, and an imported template gets all records afresh for each. So twice as many pages take four times as long to draw. In steps of 160 exhibitions a copy with 640 pages took 4.6 s and one with 800 5.8, and the one with 960 was refused. The part that takes long is built into each site’s page design, so changing it gives every imported site a new design to review.
 
@@ -454,7 +454,7 @@ A server that dies after the switch leaves the database behind the folder. The n
 
 ### Over HTTP
 
-[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `between`, `bring`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `still`, `page`, `preview`, `end-preview`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
+[`http.ts`](../../apps/server/src/releases/http.ts) maps `POST /api/release/<name>` to these calls: `destinations`, `compare`, `freeze`, `restore`, `between`, `bring`, `candidate`, `approve`, `activate`, `check`, `operation`, `history`, `waiting`, `served`, `still`, `page`, `preview`, `end-preview`, `served-page` and `visit`. The last two take a `destinationId`, which `served-page` may leave out. The body is JSON in the shape the call takes. **A `freeze` can have 5 MB, for someone who may prepare a copy.** Everything else has the 200 kB of a save, and no list has over 10,000 things. More is `413`. When PostgreSQL ended it, or it waited too long for its turn, the answer is `503` with `slow`. **Any other key is refused,** so a request can’t name a person, a site or a right. [The local server](../../apps/server/README.md#what-it-answers) signs the person in and decides who they are.
 
 ### Try it on this computer
 

@@ -17,7 +17,7 @@ import { peopleOf, readLink, useLink } from './people.ts';
 import { askDocuments, documentsOf, keepDocuments, LIBRARY, LIMITS, USUAL, type Documents } from './document-library.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
-import { askReleases, RELEASES } from './releases/http.ts';
+import { askReleases, LARGEST_COPY, mayBeLarge, RELEASES } from './releases/http.ts';
 import { askRunner } from './releases/reports.ts';
 import { readSite } from './site.ts';
 import { UPSTREAM, type Source } from './source.ts';
@@ -57,6 +57,8 @@ export interface ServerSettings {
 }
 
 const LIMIT = 200_000;
+/** PostgreSQL ended it, or it waited too long for its turn. */
+const SLOW = new Set(['25P04', '57014', '55P03']);
 /** The addresses for programs, and what each does. There is none to approve, to publish or to change the site’s structure. */
 const AGENT = {
   '/api/agent/site': 'readSite', '/api/agent/entries': 'find', '/api/agent/entry': 'readEntry', '/api/agent/schema': 'readSchema',
@@ -102,7 +104,7 @@ export async function serve(settings: ServerSettings) {
       // The outcome may be unknown. Never 401 here: that would clear someone's unsent work.
       // Name the failure only. A database message can quote the draft.
       console.error(`${req.method} ${pathOf(req)} failed: ${String(error?.code ?? error?.name).slice(0, 40)}`);
-      reply({ error: 'unavailable' }, 503);
+      reply({ error: SLOW.has(error?.code) ? 'slow' : 'unavailable' }, 503);
     });
   });
 
@@ -273,11 +275,13 @@ export async function serve(settings: ServerSettings) {
     if (req.method === 'POST' && path.startsWith(RELEASES)) {
       const { people: ask } = await signedIn(req);
       jsonOnly(req);
-      const input = parse(await body(req)), people = await ask();
+      const people = await ask(), large = Number(req.headers['content-length']) > LIMIT && !!people && await mayBeLarge(people, path);
+      const input = parse(await body(req, large ? LARGEST_COPY : LIMIT));
       if (!people && path === `${RELEASES}destinations`) return reply([]);
       const said = people ? await askReleases(people, path, input) : null;
       if (said === null) throw new Refused(404, 'not-found');
       if (said === 'invalid') throw new Refused(400, 'invalid');
+      if (said === 'too-large') throw new Refused(413, 'too-large');
       return reply(said.answer);
     }
     const opened = req.method === 'GET' && /^\/open\/(copy\/)?([\w-]{1,100})$/.exec(path);
@@ -421,8 +425,8 @@ async function sentOrNothing(req: IncomingMessage): Promise<unknown> {
 }
 function jsonOnly(req: IncomingMessage) { if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only'); }
 function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
-async function body(req: IncomingMessage): Promise<string> {
-  const all = await bytes(req, LIMIT);
+async function body(req: IncomingMessage, limit = LIMIT): Promise<string> {
+  const all = await bytes(req, limit);
   if (!all) throw new Refused(413, 'too-large');
   return all.toString('utf8');
 }
