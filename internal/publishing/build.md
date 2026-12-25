@@ -32,7 +32,7 @@ Use `JSON.stringify` on a compiler-owned `Build`. Pass only the validated snapsh
 
 ## Map a declaration to a build
 
-For the visitor add declaration with `from: 'form'`, use the following build operation. The [two-form test](build.test.ts) exercises this shape.
+Try the [offline form builder](form.md) to produce a private snapshot and disabled preview from one pinned package. For the visitor add declaration with `from: 'form'`, use the following build operation. The [two-form test](build.test.ts) exercises this shape.
 
 ```json
 {"id":"forms.send","effect":"act","by":"visitor","input":"form","output":[]}
@@ -42,7 +42,7 @@ Only pinned plugins with at least one targeting form can use this input. The acc
 
 For staff operations carry the declaration's `do` and `by` together with field arrays. List requires read, move and set require handle, export requires export and delete requires delete. List reads and mutations act. Export effect classification still needs agreement. None may receive forms. Only site operations can use `member`. These checks confer no permission. The future adapter must compare every operation against the exact validated package bytes, including its declared rights. A digest alone cannot establish that correspondence. The host must independently enforce owner approval, stage grants and caller rights. No agent access to entries.
 
-Compared with Forms at `f9c17ef` and plugin declarations at `1db2afb`, required flags, presentation encoding, table mapping, results and the complete staff schemas remain unsettled. The tests use synthetic flags and presentation hashes. Earlier private examples with more than 32 plugins, nested plugin action names, reserved IDs or plugin member access must be corrected and reviewed again. Never modify sealed builds.
+Compared with Forms at `f9c17ef` and plugin declarations at `1db2afb`, the offline builder proposes required flags, presentation encoding and column checks. Stored answer mapping, results and the complete staff schemas remain unsettled. The tests use synthetic flags and presentation hashes. Earlier private examples with more than 32 plugins, nested plugin action names, reserved IDs or plugin member access must be corrected and reviewed again. Never modify sealed builds.
 
 ### Optional notifications
 
