@@ -72,7 +72,7 @@ function kinds(part: Part) {
     /** As 2027-03-06, unless `as` prints it otherwise. */
     date: function date(id: string, start?: string, more?: More): Field { return make(date, id, { type: 'date' }, start, more); },
     /** `asset` is the ID of one under "pictures" in wiblet.json. */
-    picture: function picture(id: string, start?: Picture, more?: MorePicture): Field<Picture> { const own = /(?:^|\s)(style|src|srcset|alt)\s*=/i.exec(more?.attributes ?? '')?.[1]; if (own) stop(`${id} has ${own} among the attributes of its picture, and Wiblet writes that itself.`, own === 'style' ? 'give it a class, and put the style there.' : own === 'alt' ? 'write it in what the picture starts with: { asset, alt }.' : 'take it out.', here(picture)); return make<Picture>(picture, id, { type: 'image' }, start, more); },
+    picture: function picture(id: string, start?: Picture, more?: MorePicture): Field<Picture> { const own = /(?:^|[\s"'])(style|src|srcset|alt)\s*=/i.exec((more?.attributes ?? '').replace(/"[^"]*"|'[^']*'/g, '""'))?.[1]; if (own) stop(`${id} has ${own} among the attributes of its picture, and Wiblet writes that itself.`, own === 'style' ? 'give it a class, and put the style there.' : own === 'alt' ? 'write it in what the picture starts with: { asset, alt }.' : 'take it out.', here(picture)); return make<Picture>(picture, id, { type: 'image' }, start, more); },
     colour: function colour(id: string, start?: string, more?: More): Field { return make(colour, id, { type: 'colour' }, start, more); },
     /** One of a few, each with what to call it: { round: 'Round corners', square: 'Square corners' }. */
     option: function option(id: string, of: { [value: string]: string }, start?: string, more?: More): Field { return make(option, id, { type: 'option', of: Object.entries(of).map(([value, label]) => ({ value, label })) }, start, more); },
@@ -103,8 +103,9 @@ export class Menu extends Piece {
 /** A menu that people change. It prints a link for each item, and marks the page that is open with aria-current. */
 export function menu(id: string, label: string, items: Item[]): Menu {
   const at = here(menu), start = items.map((i, n) => !i || 'entry' in i && !i.entry ? stop(`The menu ${id} leads to a page that isn’t written yet, in place ${n + 1}.`, "write the page above the menu, or give its ID: { label: 'Home', entry: 'home' }.", at) : i instanceof Page ? { label: i.title, entry: i.id } : 'entry' in i ? { label: i.label, entry: typeof i.entry === 'string' ? i.entry : i.entry.id } : { label: i.label, href: i.href });
-  return new Menu(id, label, start, at, links => links.map(l => html`<a href="${l.href}"${l.here && raw(' aria-current="page"')}>${l.label}</a>`));
+  return new Menu(id, label, start, at, links_);
 }
+const links_ = (links: MenuLink[]): Content => links.map(l => html`<a href="${l.href}"${l.here && raw(' aria-current="page"')}>${l.label}</a>`);
 
 // ---- Pages
 
@@ -130,8 +131,10 @@ export function page(id: string, path: string, name: string, body: Content, more
 
 // ---- What Wiblet reads
 
+/** Words that couldn’t stand where they were, so the page went on without them. With the content the project came with, that is a mistake in its code. */
+interface LeftOut { says: string; fix: string; stack: string | undefined }
 interface PartFields { fields: object[]; start: Body }
-/** What wiblet.json could say under "parts". `where` isn’t part of it: it tells a message which line each ID was written on. */
+/** What wiblet.json could say under "parts". Two more aren’t part of it, and only for messages: `where` each ID was written, and what a page `leftOut`. */
 export interface Parts { pages?: { fields: object[]; templates: object[]; start: object[] }; menus?: object[]; details?: PartFields; design?: PartFields }
 export interface Site {
   parts: Parts;
@@ -154,9 +157,10 @@ export function declare(...things: (Page | Template | Content)[]): Site {
     if (f.part !== 'pages' && f.start !== undefined && had.start !== undefined && JSON.stringify(f.start) !== JSON.stringify(had.start)) stop(`${f.id} starts as two different things, and the whole site has it once.`, 'write what it starts with in one place, or use one of them in both.', f.at, had.at);
   };
   /** Every field in there, whether it would be drawn now or not. `into` is the design it belongs to. */
-  const walk = (c: unknown, into: Template | undefined, sometimes = false): void => {
+  const walk = (c: unknown, into: Template | undefined, sometimes = false, place?: Place, of?: Html): void => {
+    if (place && of && inStyle(place)) forStyle(c, of);
     if (Array.isArray(c)) for (const x of c) walk(x, into, sometimes);
-    else if (c instanceof Html) for (const x of c.holes) walk(x, into, sometimes);
+    else if (c instanceof Html) c.holes.forEach((x, n) => walk(x, into, sometimes, c.places[n], c));
     else if (c instanceof When) { if (c.test instanceof Is) walk(c.test.field, into, sometimes); walk(c.then, into, true); walk(c.otherwise, into, true); }
     else if (c instanceof Filled) { walk(c.field, into, sometimes); walk(c.inside, into, sometimes); }
     else if (c instanceof Menu) {
@@ -193,25 +197,24 @@ export function declare(...things: (Page | Template | Content)[]): Site {
   };
   if (menus.size) parts.menus = [...menus.values()].map(({ id, label, start }) => ({ id, label, start }));
   both('details'); both('design');
-  Object.defineProperty(parts, 'where', { value: where, enumerable: false });
+  const leftOut: LeftOut[] = [];
+  Object.defineProperties(parts, { where: { value: where }, leftOut: { value: leftOut } });
 
   const bodies = new Map([...templates.keys()].map(t => [t.id, t]));
   return { parts, show: (request, occurrences) => {
     if (!request.site) stop('Wiblet doesn’t know what people edit here, so it gave the page nothing of it.', 'export it from the template’s own file: export const { parts } = declare(…).', at);
-    const d: Drawing = { now: { ...request, occurrences }, at, knows: c => c instanceof Menu ? menus.has(c.id) : c.at === title.at || fields.get(c.id)?.part === c.part, label: f => fields.get(f.id)?.more.label ?? f.more.label ?? labelOf(f.id) };
+    const d: Drawing = { leftOut, now: { ...request, occurrences }, at, knows: c => c instanceof Menu ? menus.has(c.id) : c.at === title.at || fields.get(c.id)?.part === c.part, label: f => fields.get(f.id)?.more.label ?? f.more.label ?? labelOf(f.id) };
     const kept = (c: unknown): c is KeptPage => typeof c === 'object' && c !== null && !(c instanceof Page) && 'template' in c && 'values' in c;
     return (c, part) => {
       const t = c instanceof Page ? c.template : kept(c) ? bodies.get(c.template) : undefined;
-      const was = drawing; drawing = true;
-      try { return c instanceof Page || kept(c) ? print(part ? t?.more.head : t?.body, d, { is: 'text' }) : print(c, d, { is: c instanceof Html && c.style ? 'style' : 'text' }); }
-      finally { drawing = was; }
+      return c instanceof Page || kept(c) ? print(part ? t?.more.head : t?.body, d, { is: 'text' }) : print(c, d, { is: c instanceof Html && c.style ? 'style' : 'text' });
     };
   } };
 }
 /** Words that a field starts with are letters, so HTML in them would be read as it is written. */
 function literal(id: string, value: unknown, at: Error): void {
   if (value && typeof value === 'object' && 'alt' in value) literal(`The description of ${id}`, value.alt, at);
-  const found = typeof value === 'string' ? /&(#\d+|#x[\da-f]+|amp|lt|gt|quot|apos|nbsp|[mn]dash|hellip|copy|reg|trade|[lrsb][sad]quo|bull|middot|times|deg|euro|pound|cent|yen|frac\d\d|[a-z](acute|grave|circ|uml|tilde|cedil|ring|slash)|(ae|sz|oe)lig);|<\/?(a|b|br|em|i|p|small|span|strong|sup|u)(\s[^>]*)?\/?>/i.exec(value)?.[0] : undefined;
+  const found = typeof value === 'string' ? /&(#\d+|#x[\da-f]+|amp|lt|gt|quot|apos|nbsp|[mn]dash|hellip|copy|reg|trade|[lrsb][sad]quo|bull|middot|sbquo|shy|sect|para|minus|check|e[nm]sp|thinsp|zwn?j|[lrudh]arr|times|deg|euro|pound|cent|yen|frac\d\d|[a-z](acute|grave|circ|uml|tilde|cedil|ring|slash)|(ae|sz|oe)lig);|<\/?(a|b|br|em|i|p|small|span|strong|sup|u)(\s[^>]*)?\/?>/i.exec(value)?.[0] : undefined;
   if (found) stop(`${id} starts with ${found}, and visitors would read those letters.`, found.startsWith('&') ? 'write the character itself: & for &amp;, — for &mdash;, and \\u00a0 for &nbsp;.' : 'a field holds plain words. Leave bold words and links in the code, with a field for the words before, in and after them, or use longText for new lines.', at);
 }
 
@@ -222,7 +225,7 @@ function literal(id: string, value: unknown, at: Error): void {
  * several, `lead` is how much is before the first, and `tail` how much is after the last, so that it can be looked at as a whole.
  */
 type Place = { is: 'text'; alone?: boolean } | { is: 'tag' } | { is: 'value'; link: boolean; style: boolean; lead?: number; tail?: number } | { is: 'words' } | { is: 'style' };
-interface Drawing { now: Now; /** The html`…` that is being printed, for a message about what is in it. */ at: Error; /** Whether a style left out what someone typed, so that what the site came with stands there. */ dropped?: boolean; knows(c: AnyField | Menu): boolean; label(f: AnyField): string }
+interface Drawing { now: Now; /** The html`…` that is being printed, for a message about what is in it. */ at: Error; /** Whether a style left out something, so that what the site came with stands there. */ dropped?: boolean; leftOut: LeftOut[]; knows(c: AnyField | Menu): boolean; label(f: AnyField): string }
 
 export class Html extends Piece {
   readonly strings: readonly string[]; readonly holes: Content[]; readonly places: Place[]; readonly style: boolean;
@@ -241,22 +244,21 @@ function fits(c: unknown, place: Place, near: string, at: Error): void {
   else if (c instanceof When) { fits(c.then, place, near, at); fits(c.otherwise, place, near, at); }
   else if (c instanceof Filled) { fits(c.field, place, near, at); fits(c.inside, place, near, at); }
   else if (typeof c === 'string' && c && place.is === 'tag') stop(`“${c.slice(0, 40)}” stands between the attributes of a tag, at ${near}.`, 'write raw(…) round it, if you wrote it yourself.', at);
-  else if (typeof c === 'string' && c && !drawing && inStyle(place) && !styled(c)) stop(`“${c.trim().slice(0, 40)}” has more in it than a value of a style, at ${near}.`, 'write raw(…) round styles of your own.', at);
-  else if (c instanceof Field && !c.draw && typeof c.start === 'string' && c.start && inStyle(place) && c.kind.type !== 'image' && !styled(c.start)) stop(`${c.id} starts with “${c.start.slice(0, 40)}”, which has more in it than a value of a style.`, 'a style takes letters, numbers and # % . , + - from a field. Make it an option, and print what each means with as(value => raw(…)).', c.at);
+  else if (c instanceof Menu && c.draw === links_ && place.is !== 'text') stop(`The menu ${c.id} stands in an attribute, a title or a style, at ${near}.`, 'its links are HTML. Put it between tags, or say with as(links => …) which words to print.', at);
   else if (c instanceof Html && c.style !== (place.is === 'style')) stop(c.style ? `css\`…\` stands outside a style, at ${near}.` : `html\`…\` stands in ${place.is === 'style' ? 'a style' : place.is === 'text' ? 'styles' : 'an attribute or a title'}, at ${near}.`, c.style ? 'put it between <style> and </style>.' : place.is === 'style' ? 'use css`…` there.' : 'only words can stand there. Write several one after the other, or in a list: [title, \' | \', name].', at);
   else if (c instanceof Html && place.is !== 'text' && place.is !== 'style') stop(`html\`…\` stands in an attribute or a title, at ${near}.`, 'only words can stand there. Write several one after the other, or in a list: [title, \' | \', name].', at);
   else if ((c instanceof Field || c instanceof Menu) && place.is === 'tag') stop(`${c.id} stands between the attributes of a tag, at ${near}.`, 'put it in one, with quotes: class="${…}". For an attribute that is there only sometimes, use when(…, raw(\' hidden\')).', at);
 }
 
-/** Words in the code are the project’s own while the template loads. While a page is drawn they can be what someone typed. */
-let drawing = false;
 const inStyle = (place: Place) => place.is === 'style' || place.is === 'value' && place.style;
+/** What a hole brings to the name of an attribute, such as data-${raw('x')}="…". It may be any. */
+const UNKNOWN = '\0';
 const VOID = /^(area|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
 /** Reads the HTML round the holes once, when the template loads. */
 function placed(strings: readonly string[], style: boolean, at: Error): Place[] {
   if (style) return strings.slice(1).map(() => ({ is: 'style' }));
   const places: Place[] = [];
-  let inside: 'text' | 'tag' | 'value' | 'words' | 'comment' = 'text', name = '', closing = false, quote = '', attribute = '', from = 0, last: { tail?: number } | undefined, opened = false;
+  let inside: 'text' | 'tag' | 'value' | 'words' | 'comment' = 'text', name = '', closing = false, naming = false, quote = '', until = '', attribute = '', from = 0, last: { tail?: number } | undefined, opened = false;
   strings.forEach((s, n) => {
     for (let i = 0; i < s.length;) {
       if (inside === 'text') {
@@ -266,15 +268,18 @@ function placed(strings: readonly string[], style: boolean, at: Error): Place[] 
         tag.lastIndex = next; opened = false;
         const found = tag.exec(s);
         i = found ? tag.lastIndex : next + 1;
-        if (found) { inside = found[2] === undefined ? 'comment' : 'tag'; closing = found[1] === '/'; name = found[2]?.toLowerCase() ?? ''; attribute = ''; }
-      } else if (inside === 'comment') { const end = s.indexOf('-->', i); if (end < 0) break; i = end + 3; inside = 'text'; }
+        if (found) { inside = found[2] === undefined || found[2].startsWith('!') ? 'comment' : 'tag'; until = found[2] === undefined ? '-->' : '>'; closing = found[1] === '/'; name = found[2]?.toLowerCase() ?? ''; attribute = ''; }
+      } else if (inside === 'comment') { const end = s.indexOf(until, i); if (end < 0) break; i = end + until.length; inside = 'text'; }
       else if (inside === 'words') { const end = new RegExp(`</${name}`, 'i').exec(s.slice(i)); if (!end) break; i += end.index + end[0].length; inside = 'tag'; closing = true; }
       else if (inside === 'value') { const end = s.indexOf(quote, i); if (end < 0) break; if (last) last.tail = end; last = undefined; i = end + 1; inside = 'tag'; attribute = ''; }
       else { // In a tag.
         const c = s[i++]!;
-        if (c === '>') { inside = !closing && /^(style|title|textarea|script)$/.test(name) ? 'words' : 'text'; opened = !closing && !VOID.test(name) && !name.startsWith('!') && !attribute.endsWith('/'); }
+        if (naming && /[\s/>]/.test(c)) { naming = false; attribute = ''; } // A hole right after the name of a tag can be more of that name, as in <h${raw('2')}>.
+        if (c === '>') { inside = !closing && /^(style|title|textarea|script)$/.test(name) ? 'words' : 'text'; opened = !closing && !VOID.test(name) && !attribute.endsWith('/'); }
+        else if (naming && /[="']/.test(c) || c === '=' && /^\/*$/.test(attribute)) stop(`An attribute of <${name}> has no name: ${ending(s.slice(0, i))}.`, 'write the attribute as name="…".', at);
         else if ((c === '"' || c === "'") && /^[^=]+=$/.test(attribute)) { inside = 'value'; quote = c; from = i; }
-        else if (/\s/.test(c)) { if (/=./.test(attribute) || /\S/.test(s.slice(i).charAt(0)) && !/^\s*=/.test(s.slice(i)) && !attribute.endsWith('=')) attribute = ''; }
+        else if (/\s/.test(c)) { if (/=./.test(attribute) || attribute.endsWith(UNKNOWN) || /\S/.test(s.slice(i).charAt(0)) && !/^\s*=/.test(s.slice(i)) && !attribute.endsWith('=')) attribute = ''; }
+        else if (naming) continue;
         else if (c !== '/' || attribute.includes('=')) attribute += c;
         else attribute = '/';
       }
@@ -286,10 +291,10 @@ function placed(strings: readonly string[], style: boolean, at: Error): Place[] 
     else if (inside === 'comment') stop(`Something stands in a comment of the page, where nobody would see it: ${near}.`, 'take it out of the comment.', at);
     else if (inside === 'words') { if (name === 'script') stop(`Something stands in a script, and pages can’t have any: ${near}.`, 'take the script out.', at); places.push({ is: name === 'style' ? 'style' : 'words' }); }
     else if (inside === 'value') {
-      if (attr.startsWith('on')) stop(`Something stands in ${attr}, which is a script: ${near}.`, 'take it out. Pages can’t have scripts.', at);
-      const place: Place = { is: 'value', style: attr === 'style', link: /^(href|src|action|formaction|xlink:href|poster|srcset|data|ping|background)$/.test(attr), ...(last ? {} : { lead: s.length - from }) };
+      if (attr.startsWith('on') || attr === 'srcdoc') stop(`Something stands in ${attr}, which is ${attr === 'srcdoc' ? 'a page' : 'a script'}: ${near}.`, 'take it out. Pages can’t have scripts or frames.', at);
+      const place: Place = { is: 'value', style: attr === 'style', link: attr.includes(UNKNOWN) || /^(href|src|action|formaction|xlink:href|poster|srcset|data|ping|background)$/.test(attr), ...(last ? {} : { lead: s.length - from }) };
       places.push(place); last = place;
-    } else { if (attribute.includes('=')) stop(`${attr} has no quotes round what stands in it: ${near}.`, `write ${attr}="\${…}".`, at); places.push({ is: 'tag' }); attribute = ''; }
+    } else { if (attribute.includes('=')) stop(`${attr.replaceAll(UNKNOWN, '…')} has no quotes round what stands in it: ${near}.`, `write ${attr.replaceAll(UNKNOWN, '…')}="\${…}".`, at); places.push({ is: 'tag' }); naming = /<[a-z][^\s/>"']*$/i.test(s) || naming; attribute += UNKNOWN; }
   });
   return places;
 }
@@ -302,7 +307,8 @@ const runs = (address: string) => /^(javascript:|vbscript:|data:(?!image\/|font\
 const linksOf = (m: Menu, { site }: Request) => Object.hasOwn(site.menus, m.id) ? site.menus[m.id] : undefined;
 function valueOf(f: AnyField, { page: own, site }: Request): { has: boolean; value: unknown; entry: string } {
   const body: Body = f.part !== 'pages' ? site[f.part] : !own ? {} : f.at === title.at ? { [title.id]: own.title } : own.values;
-  return { has: Object.hasOwn(body, f.id), value: body[f.id], entry: f.part === 'pages' ? own?.id ?? '' : `site_${f.part}` };
+  const has = Object.hasOwn(body, f.id);
+  return { has, value: has ? body[f.id] : undefined, entry: f.part === 'pages' ? own?.id ?? '' : `site_${f.part}` };
 }
 /** One that is made while a page is drawn, or never declared, is refused wherever it stands. Wiblet has no words for it. */
 function known(c: AnyField | Menu, d: Drawing): void {
@@ -348,17 +354,20 @@ function print(c: Content, d: Drawing, place: Place): string {
   }
   if (typeof c === 'object') return stop(`${Object.prototype.toString.call(c).slice(8, -1)} isn’t something a page can hold.`, 'give it html`…`, a field or words.', d.at);
   const words = String(c);
-  if (place.is === 'tag') return words && stop(`“${words.slice(0, 40)}” stands between the attributes of a tag.`, 'write raw(…) round it, if you wrote it yourself.', d.at);
-  if (!inStyle(place) || !words || styled(words)) return text_(words);
-  // What someone typed never stops a page: it is left out. The project’s own words say so, each time they are drawn.
-  if (!typedIn([now.page, now.site, now.records], words)) stop(`“${words.trim().slice(0, 40)}” has more in it than a value of a style.`, 'write raw(…) round styles of your own.', d.at);
-  d.dropped = true;
-  return '';
+  // It can be what someone typed, which never stops a page. `wiblet check` tells the project of its own.
+  if (place.is === 'tag') return words && leave(d, between(words));
+  return !inStyle(place) || styled(words) ? text_(words) : words && leave(d, tooMuch(words));
 }
-/** Whether something that people wrote is in these words, and is why a style can’t take them. */
-function typedIn(kept: unknown, words: string): boolean {
-  if (typeof kept === 'string') return kept !== '' && !styled(kept) && words.includes(kept);
-  return typeof kept === 'object' && kept !== null && Object.values(kept).some(x => typedIn(x, words));
+const tooMuch = (words: string) => ({ says: `“${words.trim().slice(0, 40)}” has more in it than a value of a style.`, fix: 'write raw(…) round styles of your own.' });
+const between = (words: string) => ({ says: `“${words.trim().slice(0, 40)}” stands between the attributes of a tag.`, fix: 'write raw(…) round it, if you wrote it yourself.' });
+function leave(d: Drawing, what: { says: string; fix: string }): string { d.dropped = true; if (d.leftOut.length < 20) d.leftOut.push({ ...what, stack: d.at.stack }); return ''; }
+/** The project’s own words in a style, looked at when the template loads, also in what isn’t drawn now. */
+function forStyle(c: unknown, of: Html): void {
+  if (Array.isArray(c)) for (const x of c) forStyle(x, of);
+  else if (c instanceof When) { forStyle(c.then, of); forStyle(c.otherwise, of); }
+  else if (c instanceof Filled) { forStyle(c.field, of); forStyle(c.inside, of); }
+  else if (typeof c === 'string' && c && !styled(c)) { const { says, fix } = tooMuch(c); stop(says, fix, of.at); }
+  else if (c instanceof Field && !c.draw && c.kind.type !== 'image' && typeof c.start === 'string' && c.start && !styled(c.start)) stop(`${c.id} starts with “${c.start.slice(0, 40)}”, which has more in it than a value of a style.`, 'a style takes letters, numbers and # % . , + - from a field. Make it an option, and print what each means with as(value => raw(…)).', c.at);
 }
 /** One that is all its element holds is marked on that element, so the page needs nothing more. */
 function marked(out: string, hole: Content, d: Drawing): string {
@@ -385,9 +394,10 @@ function field(c: AnyField | Menu, d: Drawing, place: Place): { words: string | 
   // A style has to say something, so it goes on as the site came until someone sets it.
   if (place.is === 'style') {
     const said = (v: unknown) => isEmpty(v) ? '' : print(c.draw ? c.draw(v, now) : c.kind.type === 'image' ? raw(usual(c, v, now, place)) : String(v), d, place);
-    d.dropped = false;
+    const before = d.dropped; d.dropped = false; // One can be printed inside another.
     let words = said(value);
     if (isEmpty(value) || d.dropped || !words && !c.draw) words = said(c.start) || (c.draw ? '' : 'inherit');
+    d.dropped = before ?? false;
     return { words, mark: '' };
   }
   if (!has) return nothing;

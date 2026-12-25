@@ -102,7 +102,17 @@ export const kept = Object.assign(declare(page('home', '/', 'Tonight', html\`<h1
   const styles = (design: object) => /<style>(.*?)<\/style>/.exec(draw(p, '/', 'public', {}, { design }).html)![1];
   assert.equal(styles({ shadow: 'on', ink: 'blue' }), 'a{box-shadow:0 0 4px red}b{color:blue}i{color:blue}'); assert.equal(styles({ shadow: 'off', ink: 'blue' }), 'a{}b{color:blue}i{color:blue}');
   assert.equal(styles({ shadow: 'on', ink: 'x;}y{' }), 'a{box-shadow:0 0 4px red}b{color:red}i{color:}', 'what someone typed never stops a page');
+  assert.equal(styles({ shadow: 'on' }), 'a{box-shadow:0 0 4px red}b{color:red}i{color:red}');
   assert.equal(main(draw(p)), '<h1>Tonight</h1><p hidden><input type=text disabled><textarea>Large</textarea></p>');
+});
+
+test('what someone typed never stops a page, whatever the code makes of it', async t => {
+  const p = await sound(site(t, `const inner = design.text('inner', '0'), look = css\`a{b:\${design.colour('constructor', '#ffffff')};c:\${design.option('width', { a: 'A', b: 'B' }, 'a').as(v => v === 'a' ? raw('1px') : [raw('2px '), inner])};d:\${inner}}\`;
+export const kept = Object.assign(declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1><p style="color:\${text('tint', 'red').as(v => v.toLowerCase())};width:\${now => String(now.page!.values.wide ?? '').split(' ')[0]!}">\${longText('wide', '4 5')}</p><p \${now => now.page!.values.odd as string}>\${text('odd')}</p><p data-\${raw('hint')}="a > b" title="\${text('hint', 'x')}">a</p><p \${raw('data-to')}="\${text('to', '/x')}">b</p>\`), look), { look, top: '' });`));
+  const typed = { tint: 'RGB(1 2 3)', wide: 'calc(1px);x:y z', odd: 'onclick=x', hint: '" onclick="x', to: 'javascript:x()' };
+  assert.equal(main(draw(p, '/', 'public', typed)), '<h1>Tonight</h1><p style="color:;width:">calc(1px);x:y z</p><p >onclick=x</p><p data-hint="a > b" title="&quot; onclick=&quot;x">a</p><p data-to="">b</p>');
+  const styles = (design: object) => /<style>(.*?)<\/style>/.exec(draw(p, '/', 'public', {}, { design }).html)![1];
+  assert.equal(styles({}), 'a{b:#ffffff;c:1px;d:0}'); assert.equal(styles({ width: 'b', inner: 'x;' }), 'a{b:#ffffff;c:2px 0;d:0}');
 });
 
 test('ordinary words with & and < in them are only words', async t => {
@@ -173,6 +183,11 @@ for (const [what, code, says, line, fix] of [
   ['words between the attributes that aren’t there yet', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n<p \${when(() => false, 'hidden')}>x</p>\`));`, /^“hidden” stands between/, 2, /raw\(…\)/],
   ['a style among the attributes of a picture', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n\${picture('poster', { asset: 'lamp' }, { attributes: 'class="a" style="width:1px"' })}\`));`, /^poster has style among the attributes/, 3, /a class/],
   ['HTML’s own spelling in the name of a page', `export const kept = declare(page('home', '/', 'Food &amp; drink', html\`<h1>\${title}</h1>\`));`, /^The name of home starts with &amp;/, 2, /the character itself/],
+  ['an = that belongs to no attribute', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n<a href/="\${text('to', '/x')}">x</a>\`));`, /^An attribute of <a> has no name: .*<a href\/=\.$/, 2, /name="…"/],
+  ['quotes right after a hole in the name of a tag', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1><h\${raw('2')}="\${text('to', 'x')}">x</h2>\`));`, /^An attribute of <h> has no name: /, 2, /name="…"/],
+  ['a page inside a page', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n<iframe srcdoc="\${text('to', 'x')}"></iframe>\`));`, /^Something stands in srcdoc, which is a page/, 2, /frames/],
+  ['a menu in a title', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n<p title="\${menu('main', 'Main', [])}">x</p>\`));`, /^The menu main stands in an attribute, a title or a style/, 2, /as\(links => …\)/],
+  ['words of its own that a function puts in a style', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n<p style="\${text('n', '1').as(v => \`--i:\${v}\`)}">x</p>\`));`, /^“--i:1” has more in it/, 2, /raw\(…\)/],
   ['words that change by themselves', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${text('lead', String(Math.random()))}</h1>\`));`, /^What people can edit isn’t the same each time the template is loaded\.$/, undefined, /can’t depend on the time/],
   ['a mistake of the code’s own', `const nobody: any = null;\nexport const kept = declare(nobody.page);`, /^The template stopped while loading: Cannot read properties of null/, 3, /correct this line/],
 ] as [string, string, RegExp, number | undefined, RegExp][]) test(`page code is refused with its line for ${what}`, async t => {

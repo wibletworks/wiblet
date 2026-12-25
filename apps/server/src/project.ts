@@ -392,6 +392,8 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
     if (purpose === 'public' && marked(made.html)) wrong(path, 'has editing marks in what visitors get.', 'add data-wb- marks only when purpose is "preview".');
     return made;
   };
+  /** What the pages went on without, where the project keeps a list of it: see 01c. */
+  const left: { says: string; fix: string; stack?: string }[] = (Object(p.template.parts) as { leftOut?: [] }).leftOut ?? [];
   /** Every page of a site whose owner has added these. Gives the digest of each as visitors get it. */
   const drawAll = (more: ReadyField[]): Map<string, string> => {
     on = more.length ? ` on a site with ${more.map(r => r.id).join(' and ')}` : '';
@@ -404,7 +406,10 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
     if (real && twice !== undefined && site.pages.some(g => g.path === twice && g.entry !== undefined)) problems.push({ file, says: sharing(site.pages, twice), fix: 'have someone move one of them, under Pages. It is nothing in the project’s code.' });
     else if (twice !== undefined) problems.push({ file, says: `Two pages have the same address${on}${parts ? `, ${twice}` : ''}.`, fix: site.pages.some(g => g.path === twice && g.entry !== undefined) ? 'take that page out of pages(). Wiblet lists the pages that people edit itself.' : 'give each record and page its own path in pages().' });
     for (const path of pages) {
+      left.length = 0;
       const seen = one(path, records, site, 'preview', on), visitors = one(path, records, site, 'public', on);
+      // With what the project came with, it is the project’s own mistake. What people wrote is left out without a word.
+      if (!real) for (const { says, fix, stack } of left) if (!problems.some(p => p.says === says)) problems.push({ file, ...origin(p, stack ?? ''), says, fix });
       out.set(path, sha256(visitors?.html ?? '')); // Whole pages would fill the memory of a small computer: a font is in each.
       if (visitors) alone(path, visitors.html);
       if (!seen || !visitors) continue;

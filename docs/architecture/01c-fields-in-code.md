@@ -72,8 +72,8 @@ The helper reads the HTML round each field when the template loads, so it knows 
 
 - Letters that mean something to HTML are written so that they don’t.
 - **An address is looked at whole,** however many pieces it is made of, and left out if it would run something.
-- **A style takes a colour, a number or plain words,** and never a bracket, a quote or a semicolon. What someone typed that has one is left out, and the page goes on with what it started with. The project’s own words in a style need `raw`, and the page says so when it has none.
-- **A field can’t be the name of a tag or an attribute, or stand without quotes.** That is refused, and so is one in a script or a comment.
+- **A style takes a colour, a number or plain words,** and never a bracket, a quote or a semicolon. What has one is left out, and the page goes on with what it started with. **What someone typed never stops a page.** The project’s own words in a style need `raw`: loading says so, and `wiblet check` does of what is only made while drawing. For that the helper keeps a list beside the parts, `leftOut`, like `where`.
+- **A field can’t be the name of a tag or an attribute, or stand without quotes.** That is refused, and so is one in a script or a comment. So is HTML that ends in the middle of a tag, and a `<` right before a hole.
 
 This guards against a mistake in a template. What the project’s own code writes with `raw` is its own affair, as it always was.
 
