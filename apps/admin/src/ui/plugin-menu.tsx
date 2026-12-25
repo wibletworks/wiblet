@@ -65,7 +65,7 @@ function Menu({ nav: given, sub = null, at, name, onGo, onAgain, start = false, 
       <header><h2 dir="auto">{called}</h2><StagePick quiet of={stages} at={at.stage} onPick={go} /><button type="button" className="wb-square wb-second-shut" aria-label={`Close the menu of ${called}`} onClick={() => { setOpen(false); button.current?.focus(); }}><Icon name="close" /></button></header><div>{inside}</div>{foot}</nav>
     <div ref={past} id="wb-second-past" tabIndex={-1} className="wb-two-in" onPointerDown={e => { if (open && !button.current?.contains(e.target as Node)) setOpen(false); }}>{screen}</div></div></Second.Provider>;
   const reading = <div className="wb-body"><Waiting label={`Reading ${called}…`} rows={4} /></div>;
-  /** Without a menu. The choice of a stage is the last in the head, so that what stands before it can come and go. */
+  /** Without a menu. The choice of a stage is the last in the head, and on a phone the first in its line, so that the rest can come and go and it stays. */
   const aside = (stages: Stage[], settings: string | null, screen: React.ReactNode) => <Second.Provider value={{ name: called, here: called, menu: false, open, toggle: () => {}, button, crumb: trail, alone: stages.length > 1 || at.stage !== 'production' || settings ? <>{settings && <a className="wb-button" href={settings} aria-label={`Settings of ${called}`}><Icon name="settings" /><span className="wb-wide">Settings</span></a>}<StagePick held={held} of={stages} at={at.stage} onPick={go} /></> : null }}>{screen}</Second.Provider>;
   if (nav === null) return <NothingHere name={called} stage={at.stage} onAgain={onAgain} />;
   if (nav === undefined || lost) {
