@@ -2,7 +2,7 @@
 
 **Offline exercise for Forms 1.1.0.** A single package can describe both forms. The compiler, attempt helpers and in-memory operations support the examples below. No live page, settings screen or database was exercised here.
 
-**Correction to the archived [1.0.4 build notes](../../plugins/forms/guides/build.md).** The fixed-input warning describes a67311db. At 4c23e35c one operation with `input: 'form'` accepts both reviewed field lists in one build. Declare each ID once. See the [separate PostgreSQL result](forms-composed.md) for both definitions stored together and independent alert decisions. That exercise used different IDs on different pages. It does not demonstrate two placements of a single ID.
+**Correction to the archived [1.0.4 build notes](../../plugins/forms/guides/build.md).** The fixed-input warning describes a67311db. At 4c23e35c one operation with `input: 'form'` accepts both reviewed field lists in one build. Declare each ID once. See the [separate PostgreSQL result](forms-composed.md) for both definitions stored together and independent alert decisions. That exercise used different IDs on different pages. For two placements of a single ID see the [offline instance model](plugin-instances.md).
 
 ## Choose a form for each task
 
