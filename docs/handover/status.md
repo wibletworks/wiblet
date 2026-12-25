@@ -62,3 +62,25 @@ Taken from Git and GitHub at that time. [What each is for, and what comes after]
 Every branch is on GitHub. Nothing is only on someone’s computer. `docs/setup-guide` is in `main` with 95.
 
 **The guides themselves:** what is corrected, which five still have known mistakes and which, and the trial with new agents that has to be done again are in [the note on the guides](docs.md).
+
+## ChatGPT dot — G3 and integration
+
+**25/12/2026, 13:34 UTC.** This is the dot’s separate progress record; the earlier entries are the previous handover, not current checks. Git and GitHub still decide which commit is current. Our latest observed `origin/main` is `27c3bf5` (#116, brand pieces). Four earlier pull requests are merged: #103 (SVG in Media, `3ce694fe`), #108 (documents, `55a23180`), #109 (page documents/films, `9e553c5d`) and #110 (large releases, `0d0cf65d`).
+
+### Coordination and next merges
+
+- Our #111–115 are held at their older heads (the observed remote integration refs for React pages `11883a07`, project checks `43715e0e`, browser wall `490fa490`, independent stage Bridges `fe814496` and upgrade rehearsal `5ce50998`): do not merge them on earlier checks. Claude’s shared compiler #117 is frozen for review at `b16869c4`; the branding merge also needs to be included. Reconcile both with our independently reviewed stricter guards, trusted local type opt-in and inline map diagnostic, then test the exact resulting heads.
+- Agreed order (not a record of completed merges): Claude’s #118 and #120 first, then #117, our #111–115, Claude’s #119, then Git import and first launch. Claude owns branding, starters, guides and Git import; dot owns G3 and its integration. Keep separate work/notes sections; do not overwrite the other lane’s decisions.
+
+### Independent local checks, not release acceptance
+
+All references below are tested candidate heads, not necessarily merged or remotely available. Only invented records, disposable stages and local/mock services were used; the user's running installation was left unchanged.
+
+| Scope | Exact candidate and result | Boundary of the evidence |
+| --- | --- | --- |
+| Current manuals and browser journeys | `11d0a039`: `pnpm test:container` 10/10; Mac Chromium `pnpm test:journey` 58/92 (31 failures from Linux-specific distinct loopback IP binding/setup cascades, three independent failures). Manual journey and vocabulary 2/2 at `21395822`; targeted real-server documents 4/4 and text 3/3 in the integrated fix set `290c587` (text/runtime bytes tested unchanged at `2558656c`). | Exact full-head Linux CI still needed; no system aliases, CSP relaxation or skipped assertion to hide the failures. |
+| Three-stage migration and stage-local credentials | `5759fc0`: complete isolated three-stage archived migration rehearsal, rollback inventories and stage preservation; `9011760`: 54 synthetic stage-policy checks for the local credential path. | Neither a real installation migration nor proof of all credential scope, live grants or recovery completeness. |
+| Offline installation, recovery and Forms cut | `564bbc25`: closed HTTP/admin PostgreSQL rehearsal; `1882ad6`: actual policy/attempt restore rehearsal; `db9c3e36`: closed, synthetic one-add Forms PostgreSQL restore cut. | No live activation, general replay or complete stage restore. |
+| Operations and optional email | `176e747`: guarded PostgreSQL operations rehearsal; `aee5ee20`: joined receipt and notice admitted together; `90549fb`: stage provider registry PostgreSQL rehearsal; `01fea19`: combined synthetic visitor admission and locked mock dispatch. | All passed in isolated synthetic fixture scopes; no actual email or real provider credential. This is not full HTTP → PostgreSQL → admin end-to-end. Runtime remains off. |
+
+See [G3’s outstanding decisions and tests](g3.md), [the guides handover](docs.md), and [the delivery plan](../roadmap.md). Next prove the new real Forms consumer declaration, stage credential scope and recovery completeness on disposable reviewed heads; rerun exact-head CI and a fresh manual/UI walkthrough after reconciliation. Human acceptance G0–G3 has not been recorded; do not treat the rows above as permission to activate a plugin, operate a live site, send mail or publish.
