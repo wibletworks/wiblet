@@ -49,8 +49,8 @@ test('a browser needs a session, an owner, and the password again after ten minu
 
 test('what a terminal begins, a browser goes on with, and no private half is in an answer', async () => {
   const address = `ssh://${ssh.user}@localhost:${ssh.port}${repo.bare}`; assert.match(await typed('pull'), /Nothing is chosen yet/); assert.match(await typed('keys'), /no keys/);
-  let said = await typed('connect', address); const print = new RegExp(`trust (localhost:${ssh.port}) (\\S+)`).exec(said)!; assert.ok(print, said); assert.equal(print[2], ssh.fingerprint);
-  assert.match(await typed('trust', print[1]!, 'A'.repeat(43)), /isn’t what/); said = await typed('trust', print[1]!, `SHA256:${print[2]}`); assert.match(said, /is trusted from now on/); assert.match(said, /keys add <name>/);
+  let said = await typed('connect', address); const print = new RegExp(`trust (localhost:${ssh.port}) (\\S+)`).exec(said)!; assert.ok(print, said); assert.equal(print[2], `SHA256:${ssh.fingerprint}`);
+  assert.match(await typed('trust', print[1]!, 'A'.repeat(43)), /isn’t what/); said = await typed('trust', print[1]!, print[2]!); assert.match(said, /is trusted from now on/); assert.match(said, /keys add <name>/);
   let s = (await asked()).state; assert.equal(s.repository!.server, print[1]); assert.equal(s.servers.length, 1);
   const secret = readFileSync(own.file, 'utf8'); s = await settled({ do: 'connect', address }); assert.equal(s.trouble?.code, 'needs-key'); s = await settled({ do: 'add-key', address: s.repository!.address, name: 'Mine', key: secret, passphrase: '' }); assert.equal(s.trouble, undefined); assert.deepEqual(s.repository!.branches, ['main']);
   const all = await asked(); for (const line of secret.split('\n').slice(1, -2)) assert.ok(!all.text.includes(line));
