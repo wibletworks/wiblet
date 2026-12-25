@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Media](#media) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Media](#media) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Keys](#keys) · [Your account](#your-account)
 
 ## Editing
 
@@ -467,6 +467,36 @@ Only owners of a site have this screen.
 | **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice |
 | **Can’t read where this site is published**, or **who signed in** | The server didn’t answer | **Try again** |
 | **You can’t see these settings now** | You don’t own this site now | Ask another owner |
+
+## Keys
+
+Only owners of a site have this screen, and only if a stage needs or still has a key, or Wiblet can’t check what it needs.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Works** | The service took it | Nothing |
+| **Not tried** | It is there and is used, and nobody could ask the service, or there is no way to | **Ask the service again** under **More**. While the connection is off nothing is asked |
+| **Not entered** | There is none | **Enter** one, if you want what it is for |
+| **Refused by the service** | The key is wrong, or was ended there | Enter the right one |
+| **The service refused the newer one, so the one before stays** | What you entered last was wrong and wasn’t kept | Enter the right one |
+| **The newer one couldn’t be tried, so the one before stays** | The service gave no clear answer | **Ask the service again**, later |
+| **Waits for the stage** | That stage can’t be reached. Your key waits for it | Nothing. It is handed over by itself |
+| **Not removed yet** | The stage hasn’t confirmed removal | Wait, or revoke the key at the service to stop access now |
+| **Can’t be reached** | Nobody knows what that stage has now | Ask whoever runs the computer |
+| **Enter it again** | Nobody can open the one that was there. The stage changed or the key is for a different address | Enter it once more |
+| **Enter it** | The stage was set to another key than the one that is there | Enter the one that it should use |
+| **Needs your yes** | It is to be used for something else than you allowed | Look at where it goes. Then **Allow what it is for now**, under **More** |
+| **Set on the server**, or **Can’t be used** | Whoever runs the computer supplies it as a file. In the second case nothing in it can be used | Nothing, or tell them |
+| **… the one before is believed until …** | After a change, messages that the service signed with the old key still count for a while | Nothing. **Remove it** ends both when the stage completes the request |
+| **Check this key** | An earlier group request was cancelled | Review this stage and enter or remove the key here |
+| **This begins with …**, or **doesn’t begin with …** | The key looks like one for testing where it would be real, or the other way round | Look at it again. **Use it all the same** if it is right |
+| **Enter the key once more** | Nothing was done, and the field was emptied | Paste it again |
+| **… this may or may not have been done** | The server gave no clear answer | **Try again**. It can’t do it twice, and you needn’t paste the key again |
+| **No key can be entered from here** | The browser can’t protect the key at this address | Open Wiblet on the computer that it runs on, or at an address with https:// |
+| **New address** | The service has asked to send the key somewhere new | Check the address before you continue |
+| **Stored keys** | Wiblet can’t check whether this stage still needs these keys | Check with whoever runs the service before choosing **Remove** |
+| **No longer needed** | A stage still has a key that nothing asks for | Choose **Remove** to clear it |
+| **There are no keys to look after** | Nothing needs one any more, or you don’t own this site now | Nothing, or ask another owner |
 
 ## Your account
 

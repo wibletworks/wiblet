@@ -35,7 +35,7 @@ export const ELSEWHERE = 3;
 if (import.meta.main) {
   const { positionals: [stage = '', folder = '', link = '', visitors = ''] } = parseArgs({ allowPositionals: true });
   if (!STAGES.includes(stage as Stage) || !folder || !link || !visitors) { console.error('Say a stage, its private folder, the socket for the admin and the one for its pages.'); process.exit(1); }
-  const running = await runLive(stage as Stage, folder, link, { visitors }).catch(error => { if (error instanceof Taken) process.exit(ELSEWHERE); console.error(error instanceof Stop ? error.message : String(error.code ?? error.message)); process.exit(1); });
+  const running = await runLive(stage as Stage, folder, link, { visitors, files: process.env.WIBLET_SECRETS || undefined }).catch(error => { if (error instanceof Taken) process.exit(ELSEWHERE); console.error(error instanceof Stop ? error.message : String(error.code ?? error.message)); process.exit(1); });
   console.log(`${stage}: its live side runs. Forms are open only while Wiblet runs and says so.`);
   let stopping = false;
   const stop = () => { if (stopping) return; stopping = true; void running.stop().then(() => process.exit(0)); };

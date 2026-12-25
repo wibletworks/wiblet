@@ -408,6 +408,30 @@ What was approved and isn’t published yet needs approval again. What visitors 
 
 The second one guards against mistakes, not against an owner who means to get around it. An owner can change this setting, and can make a sign-in link for whoever approves. **What was changed here**, under **People**, shows both.
 
+## Keys for services
+
+For owners of a site. You see this if a stage needs or still holds a key, or Wiblet can’t check which keys it needs. Nothing does in this version, and don’t enter a real one yet.
+
+Choose **Settings**, then **Keys**. For each it says what the key is for, where it goes, and how it is on each stage.
+
+1. **Enter** opens a window. Paste the key from the service, and choose **Allow this and save**. That also allows it to be used for what the window says.
+2. Check the addresses before switching the connection **On**. On Production this allows real actions at the service. A saved key may still be waiting for its stage.
+3. When the connection is on, choose **Ask the service again** under **More** if the service supports it. **Works** means the service took the key. If it refuses a replacement, the one before stays.
+
+Nobody can read a key afterwards, not even you, so keep it where you got it. To change it, choose **Replace**. **More** has **Ask the service again**, **Allow what it is for now** and **Remove it**. **What was done**, at the top, lists who did what.
+
+Use a separate key on each stage. If you need to use the same external service key, choose **Enter** or **Replace** on the destination stage. Select the reuse option for that stage, for example **Reuse a Production service key on Development**, enter the key yourself and confirm the risk for that service. Development could change real Production orders or use up the service’s quota. **What was done** shows when the owner accepted this risk and for which stage. This entry does not identify the key or confirm delivery.
+
+Wiblet saves the key only on the stage you chose. It never checks another stage’s key for a match. When you replace or remove a key, repeat the change on each stage where you want it.
+
+**Off** can take up to 30 seconds to stop new requests. Requests already sent may finish. **Remove it** asks the stage to remove the key. Until that stage confirms, the key may still work there. To stop access now, revoke the key at the service. This affects every stage using that key.
+
+If Wiblet can’t check what a stage needs, **Stored keys** lists the keys it knows about. Check with whoever runs the service before removing one. The stage may still need it.
+
+If an address changes, check **New address** before entering the key again. **No longer needed** lists keys still stored for services that stopped asking for them. Choose **Remove** to clear one.
+
+[What each word means](user-messages.md#keys).
+
 ## Your account
 
 For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.

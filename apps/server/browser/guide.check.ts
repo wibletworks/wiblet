@@ -77,6 +77,10 @@ const ELSEWHERE: { [words: string]: string } = {
   'Template': 'apps/admin/browser/pages.check.ts',
   'Address': 'apps/admin/browser/pages.check.ts',
   'Pages': 'apps/admin/browser/pages.check.ts',
+  // This copy has no services asking for keys. The real three-stage keys journey shows these.
+  ...Object.fromEntries(['Keys', 'Enter', 'Allow this and save', 'On', 'Ask the service again', 'Works', 'Replace',
+    'Allow what it is for now', 'Remove it', 'What was done', 'Reuse a Production service key on Development',
+    'Off', 'Stored keys', 'New address', 'No longer needed', 'Remove'].map(words => [words, 'apps/server/browser/secrets.check.ts'])),
   // What visitors have comes from the site’s template, and this copy has none.
   ...Object.fromEntries(['Has pages', 'Bring them back', 'Still on the site', 'What visitors see'].map(words => [words, 'apps/admin/browser/structure.check.ts'])),
 };

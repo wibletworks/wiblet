@@ -203,6 +203,8 @@ export interface Installation {
   tool: string;
   /** It runs in Docker. */
   contained?: boolean;
+  /** Something on a stage needs a key for a service. */
+  secrets?: boolean;
 }
 
 /** One session of someone’s that began, or that ended before its time. `person.name` is absent once they aren’t here. */
