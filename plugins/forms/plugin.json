@@ -1,7 +1,7 @@
 {
   "id": "forms",
   "publisher": "wiblet-works",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "contract": 1,
   "name": "Forms",
   "says": "Keeps what visitors send with a form, and shows it to whom you choose.",

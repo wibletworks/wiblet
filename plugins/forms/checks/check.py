@@ -1,6 +1,7 @@
 """Offline regression checks for the Forms examples, never a package loader."""
 
 import datetime
+import xml.etree.ElementTree as ET
 import json
 import re
 import unittest
@@ -29,7 +30,7 @@ class Package(unittest.TestCase):
         self.assertEqual(set(p), set("id publisher version contract name says needs "
                                      "tables operations rights site guides".split()))
         self.assertEqual((p["id"], p["publisher"], p["contract"], p["version"], p["needs"]),
-                         ("forms", "wiblet-works", 1, "1.0.1", []))
+                         ("forms", "wiblet-works", 1, "1.0.2", []))
         self.assertEqual(p["site"], "site/")
         self.assertEqual(p["guides"], ["guides/use.md", "guides/build.md"])
         for guide in p["guides"]:
@@ -119,6 +120,75 @@ class Package(unittest.TestCase):
                          ("email(", "line("), ("const privacy", "const missing")]:
             with self.subTest(change=new), self.assertRaises(AssertionError):
                 self.binding(source.replace(old, new))
+
+
+class Workflows(unittest.TestCase):
+    """Check expected outcomes against the design. No runtime calls."""
+
+    def setUp(self):
+        self.cases = read("checks/workflows.json")
+        self.plugin = read("plugin.json")
+
+    def test_preview(self):
+        source = (ROOT / "site/question.ts.example").read_text(encoding="utf8")
+        expected = re.search(r"const privacy = '([^']+)'", source).group(1)
+        html = (ROOT / "checks/question.html").read_text(encoding="utf8")
+        main = ET.fromstring(html[html.index("<main>"):html.index("</main>") + 7])
+        notice, button = main[-2:]
+        self.assertEqual((notice.tag, notice.attrib, notice.text),
+                         ("p", {"id": "privacy"}, expected))
+        self.assertEqual((button.tag, button.text, button.get("aria-describedby")),
+                         ("button", "Send", "privacy"))
+        self.assertNotIn("<form", html)
+        self.assertNotIn("<script", html)
+        for tag in ["input", "textarea", "button"]:
+            self.assertIn("disabled", main.find(".//" + tag).attrib)
+
+    def test_access_matrix(self):
+        rows = self.cases["access"]
+        self.assertEqual(len(rows), 10)
+        for row in rows:
+            required = self.plugin["operations"][row["operation"]]["by"]
+            rights = {"read"} if row["actor"] == "owner" else set(row["grants"])
+            self.assertEqual(row["allow"], row["actor"] != "agent" and required in rights, row)
+
+    def test_lost_reply(self):
+        cases = self.cases["sameAnswersWithinOneMinute"]
+        self.assertEqual([c["action"] for c in cases],
+                         ["submit", "retry", "reload receipt", "submit"])
+        self.assertEqual([c["answer"] for c in cases], ["unknown"] + ["received"] * 3)
+        saved = set()
+        for case in cases:
+            if case["action"] == "submit":
+                self.assertNotIn(case["attempt"], saved)
+                saved.add(case["attempt"])
+            self.assertIn(case["attempt"], saved)
+            self.assertEqual(case["stored"], len(saved))
+        self.assertEqual(cases[-1]["like"], cases[0]["attempt"])
+
+    def test_rush_boundaries(self):
+        cases = self.cases["rush"]
+        self.assertEqual(len(cases), 6)
+        for case in cases:
+            rush = case["addressCount"] > 5 or case["formCount"] > 60
+            expected = "set aside" if case["room"] else "unconfirmed"
+            self.assertEqual(case["result"], expected if rush else "new", case)
+
+    def test_retention_examples(self):
+        unhandled, handled, reopened, leap = self.cases["retention"]
+        for case, anchor, years in [(unhandled, "received", 2), (handled, "handled", 1)]:
+            self.assertEqual((case["anchor"], case["years"]), (anchor, years))
+            start = datetime.date.fromisoformat(case[anchor])
+            self.assertEqual(case["anniversary"], start.replace(year=start.year + years).isoformat())
+        self.assertLess(reopened["handled"], reopened["reopened"])
+        self.assertEqual(reopened["unresolved"], "reopening")
+        self.assertEqual(leap["unresolved"], "leap year")
+        start = datetime.date.fromisoformat(leap["handled"])
+        self.assertEqual(leap["fixedDays"], (start + datetime.timedelta(days=365)).isoformat())
+        self.assertEqual(leap["calendarYear"], start.replace(year=start.year + 1).isoformat())
+        self.assertNotEqual(leap["fixedDays"], leap["calendarYear"])
+        for case in [reopened, leap]:
+            self.assertNotIn("anniversary", case)
 
 
 if __name__ == "__main__":
