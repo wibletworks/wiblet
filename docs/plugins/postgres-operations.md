@@ -91,7 +91,11 @@ The mock records only job IDs in memory. There is no credential, external reques
 
 ## Check the versioned Forms package
 
-**The versioned PostgreSQL exercise is pending.** The [build check](../../apps/bridge/test/plugin-dispatch-build.ts) reads `plugins/forms-1.1.0` as data at `2df1f8b989aa06e9c5345e7927cb2e8021421771`. It uses compiler `4c23e35c72ecfbe92b0bff6035c9472d58bbb3ac` to build both disabled examples with the synthetic draw input. The question asks for email and message. The fixture binds a private preview candidate to the two fragments. It has no signed publication or approved deployment.
+**The independent versioned PostgreSQL exercise passed at `5af2d9215dc391607cafe923fd38d1ad32291554`.** It persisted the exact package, preview candidate and compiled question digest. Reusing the winning key with the earlier digest returned a conflict without another submission. Eight tables rolled back together on interruption. Concurrent identical submissions and dispatchers produced one receipt, one waiting payload and one mock start. The lock probes, revocation, rotation and suppression checks passed. A superseded worker, lease expiry, lost acknowledgements and rollback after initiation produced no duplicate start. Unknown remained terminal.
+
+The 49 service-free checks also passed. Only a scripted history exercised a receipt originally issued under 1.0.4. This run did not migrate an older database, exercise signed HTTP or administrator access, use a scoped login, restore the outbox or send email.
+
+The [build check](../../apps/bridge/test/plugin-dispatch-build.ts) reads `plugins/forms-1.1.0` as data at `2df1f8b989aa06e9c5345e7927cb2e8021421771`. It uses compiler `4c23e35c72ecfbe92b0bff6035c9472d58bbb3ac` to build both disabled examples with the synthetic draw input. The question asks for email and message. The fixture binds a private preview candidate to the two fragments. It has no signed publication or approved deployment.
 
 | Checked input | SHA-256 |
 | --- | --- |
