@@ -48,6 +48,38 @@ The owner confirmed one decision. The rest of the Bridge’s operating contract 
 | Server-side secrets: provisioned automatically on publish after approval, out of band and never in the release, or pre-provisioned in the environment. A required secret that is missing blocks the switch. Rotation is independent of publishing | “Stage environment secrets” in [07](../architecture/07-bridge.md) | Which way, and pairing and the scoped API behind it |
 | Restore: fence the old writer before the new one opens, even if cut off, and reconcile provider evidence for every unconfirmed send | “When the Bridge is lost” in [31](../architecture/31-recovery.md) | The fencing mechanisms, tested |
 
+## The Bridge runs the published site · 25/12/2026
+
+The owner said what the Bridge is, in several messages on the day the operating contract was written. **Decided,** in their words:
+
+> when the website is published, any IO stuff goes through the bridge, and the bridge is like the runtime for the site, then communicates with the admin interface
+
+> Even single node self hosted installs need to to have the bridge. In simple mode, the bridge also acts as the web server serving the front end etc
+
+> on a simple install there is the admin interface and server, then the bridge, which hosts the actual published website and the websites back end. Then for bigger deplyments there can be an edge e.g. cloudflare where the front end is hosted, which then talks to the bridge etc
+
+> We need to build the full arcitecture of the database running on the bridge etc, i want to fully flesh out the bridge and plugin system as much as we can
+
+> and we need to do secret handling too for the bridge
+
+> The developer builds the site as normal, without any knowledge of the bridge, then when the site is built/published it needs to be complied to run on the bridge
+
+> We also still need to have the testing ground of the site beore its published
+
+> I want the ability to fully run stuff in developement too, so the preview deployment/live editor section should have the option to either use the same plugin API keys as prod, or seperate etc
+
+What follows:
+
+- **Every self-hosted installation has a Bridge,** also one whose site has no form. This replaces “Static-only sites need not run one” in [07](../architecture/07-bridge.md), and “None on static sites” in [22](../architecture/22-installation.md).
+- **There are [two shapes](../architecture/07-bridge.md#two-shapes).** On one server the Bridge is the web server as well. In a bigger one an edge has the front end and talks to the Bridge. No edge, provider or account is needed for the first.
+- **Still true:** pages load with the admin stopped, no listener takes submissions until a published page has a form, and the Bridge passes on only the few calls it is made for. A site exported as plain files, with nothing live on it, needs no Bridge where it is hosted. That last one is our reading, not the owner’s words.
+
+- **The Bridge has a database of its own,** apart from the admin’s.
+- **A developer knows nothing of the Bridge.** Building or publishing compiles a site for it.
+- **The testing ground stays, and Development can really run everything,** the draft preview included, with Production’s keys or with others. That is a person’s choice for each stage.
+
+How all of this works is proposed: [the Bridge](../architecture/07a-bridge-runtime.md), [secrets](../architecture/07b-secrets.md), [the compiler](../architecture/07c-compiler.md) and [the plugin system](../architecture/02a-plugin-system.md). [What G3 builds](../architecture/07d-what-g3-builds.md) is the first shape, and lists what only the owner can answer.
+
 ## Review follow-up · proposed checks
 
 Claude reviewed the decision set. Carry forward the following safeguards: reserve an authoring-space identifier now; keep policy changes separately authorised and invalidate stale approvals rather than silently relaxing them; do not delegate owner self-approval to an agent. Enforce the digest and permissions server-side, including when a plugin owns the interface. Check in-process plugin coupling and contributor rights before relying on an exception. Rehearse startup with images cached and external connectivity disabled, with local secret generation and backups that cover collaborative state and retained releases. These are checks to perform, not completed tests.

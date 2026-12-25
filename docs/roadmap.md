@@ -88,6 +88,8 @@ An owner, without a developer, also edits a page the project brought, adds one f
 - **Limits:** every stage runs on one computer with synthetic data. “Production” is a stage that behaves like one. No deployment, hosting, spending or licence choice.
 - **Stop** as the table below says, and report it here.
 
+**G3 is authorised for local implementation, 25/12/2026.** The owner asked for the Bridge first, with its own database, secrets, a compiler and the plugin system, then forms on it, and for the kit for plugin authors after that. [The plan](architecture/07d-what-g3-builds.md) has the order and the budgets, says how each case is shown, and lists what only the owner can answer. The same limits hold as for G2: one computer, synthetic data, and nothing sent anywhere. G3 can’t be accepted before G1 and G2.
+
 - **G2:** exercise [paired approvals](architecture/08-publishing.md), revoke Production permission after Test, and recheck phone selection and return after resize.
 - **G3:** install the exact outside-workspace Forms package offline. Disable its UI mid-task and resume through core. Reconnect an old form twice after upgrade with one durable receipt and no real send. Keep trusted loading off unless independent authority checks pass.
 - **G4/G5:** [rehearse transfer](architecture/31-recovery.md) with the old host disconnected and restarted. Verify it cannot resume effects, recover protected data, honour later erasures and hold uncertain sends.

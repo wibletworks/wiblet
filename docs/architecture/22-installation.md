@@ -6,6 +6,8 @@ G0 exploration, not a deployment guide. [Confirmed constraint](../decisions/dire
 
 Start with one site and a complete local installation. In Hosting, ask **Where should visitors get the website?** separately from **Where does Wiblet run?** Show the selected stage, actual destinations, last successful check, data locations and dependencies. Start with simple defaults and let an owner move one responsibility at a time. No provider selection in page code.
 
+The owner named [two shapes](07-bridge.md#two-shapes) to build around, 25/12/2026: **everything on one server**, which is the first row, and **the front end at an edge that talks to the Bridge**, which is the third. The others are what an owner can still arrange.
+
 | Arrangement | Good fit | What survives a management host failure? |
 |---|---|---|
 | Everything on one server (default) | Small self-hosted site, fewest moving parts | Nothing on that host. Stopping only the admin process is a different failure. |
@@ -13,7 +15,7 @@ Start with one site and a complete local installation. In Hosting, ask **Where s
 | Static release elsewhere, independent Bridge and receipt storage | Enquiries must continue during maintenance | Published pages and bounded intake while policy is valid and capacity remains. Follow-up can be delayed. |
 | External frontend or custom runtime | Owner-managed delivery | Only what its verified dependency map supports. Report rather than assume independence. |
 
-A managed service could run these same profiles for an owner. Charge for operation, updates, monitoring and restore assistance, not unlocking self-hosted capabilities. No shared tenant design required. A static-only site needs no active Bridge. For each destination show whether it is Wiblet-managed or an owner hand-off. Do not call an exported ZIP deployed.
+A managed service could run these same profiles for an owner. Charge for operation, updates, monitoring and restore assistance, not unlocking self-hosted capabilities. No shared tenant design required. Every self-hosted installation has a [Bridge](07-bridge.md#two-shapes), which on one server is the web server too. For each destination show whether it is Wiblet-managed or an owner hand-off. Do not call an exported ZIP deployed.
 
 ## From clean host to a working site
 
@@ -35,7 +37,7 @@ Logical roles, not a requirement for a container per feature. Prefer one managem
 | PostgreSQL | Drafts, durable collaboration state, settings, operations, audit and job records | Start with database-backed jobs and outbox; separate a queue only when measured. No mandatory Redis. |
 | Object storage | Private local filesystem for [managed media](11-media.md); independent public renditions | Support S3-compatible storage after copying and verifying object versions. Never use bucket paths as page identity. |
 | Source and releases | Persistent private Git, package bytes, toolchain pins, manifests and ready-to-serve artefacts | External Git optional. Retain authorised source and release inputs independently of upstream. |
-| [Bridge](07-bridge.md) | None on static sites. A co-hosted handler depends on management. For independent intake use a separate process, credentials and durable receipt/outbox store with [policy expiry](23-security.md). | Separate compute **and storage** for outage independence. Admin pulls and acknowledges after local commit. Never proxy the entire management API. |
+| [Bridge](07-bridge.md) | Always there. On one server it hosts the published site and its back end, in processes of its own, so pages load with management stopped. For independent intake use a separate process, credentials and durable receipt/outbox store with [policy expiry](23-security.md). | Separate compute **and storage** for outage independence. Admin pulls and acknowledges after local commit. Never proxy the entire management API. |
 
 Restrict exposed ports to intended ingress. Support an existing reverse proxy without requiring a particular dashboard. Stages have separate routes, secrets, queues and service destinations; preview cannot fall through to Live. Discovery reports required capabilities, cost and new destinations before enabling them. A shared provider, disk, DNS service or credential can remain a common failure point.
 
