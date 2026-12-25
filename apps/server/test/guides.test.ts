@@ -1,0 +1,115 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Field } from '../../admin/src/contracts.ts';
+import { PORTS } from '../src/checkout.ts';
+import { mcpHandler } from '../src/mcp/handler.ts';
+import { load, sound } from '../src/project.ts';
+import { unfit } from '../src/shapes.ts';
+
+// The references in docs/reference are written by hand. This holds them to the code, so that neither changes alone.
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const guide = (file: string) => readFileSync(ROOT + file, 'utf8');
+/** What people and their agents build with. Plans, decisions and evidence keep the words of their day. */
+const READERS = ['README.md', ...globSync(['docs/*.md', 'docs/reference/*.md', 'projects/{gallery,quarry-steps}/*.md', 'starter/**/*.md', 'tools/phone-controls/*.md', 'apps/server/src/mcp/README.md'], { cwd: ROOT })]
+  .filter(file => !/(roadmap|specification|architecture|handoff)\.md$/.test(file));
+
+test('the list of commands has each one that Wiblet has, with every word it takes, and no guide names another', () => {
+  const said = spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`], { encoding: 'utf8' }).stderr;
+  const takes = new Map([...said.matchAll(/^ {2}wiblet ([\w-]+)(.*)$/gm)].map(([, name, rest]) => [name!, rest!]));
+  assert.ok(takes.size > 15, said);
+  const sections = guide('docs/reference/commands.md').split(/^### /m).slice(1), written = new Map(sections.map(s => [/^`wiblet ([\w-]+)/.exec(s)?.[1] ?? s.split('\n')[0]!, s]));
+  assert.equal(written.size, sections.length, 'one section for each');
+  assert.deepEqual([...written.keys()].sort(), [...takes.keys()].sort());
+  // The words to type, not the ones that describe what goes there.
+  const DESCRIBES = /^(a|an|and|or|the|its|it|you|gave|code|with|of|new|name|folder|project|email|stage|stages|check|version|address|which|only|runs)$/;
+  for (const [name, rest] of takes) for (const word of rest.match(/[\w.-]+/g) ?? []) if (!DESCRIBES.test(word)) assert.ok(written.get(name)!.includes(word), `${name} takes ${word}, and its section doesn't say so`);
+  for (const file of READERS) for (const [, word] of guide(file).matchAll(/(?:`|^|pnpm |wiblet )wiblet ([a-z][\w-]*)/gm)) assert.ok(takes.has(word!), `${file} has a command wiblet ${word}, and there is none`);
+});
+
+test('the ports in the list of commands are the ones Wiblet uses', () => {
+  const code = guide('apps/server/src/wiblet.ts') + guide('apps/server/src/checkout.ts'), rows = [...guide('docs/reference/commands.md').matchAll(/^\| `(\w*PORT)` \| (\d+) \|/gm)].map(([, name, number]) => [name!, number!]);
+  assert.deepEqual(rows.map(([name]) => name).sort(), [...new Set(code.match(/(?<=port\(')\w*PORT(?=')/g))].sort());
+  for (const [name, number] of rows) { const usual = new RegExp(`port\\('${name}', (?:PORTS\\.)?(\\w+)\\)`).exec(code)![1]!; assert.equal(Number(number), Number(usual) || PORTS[usual as keyof typeof PORTS], name); }
+});
+
+/** The rows of the first table after a heading, as cells. */
+const table = (text: string, heading: string) => { const from = text.indexOf(`\n${heading}\n`); assert.ok(from >= 0, `there is no ${heading}`); return /(?:^\|.*\n)+/m.exec(text.slice(from))![0].trim().split('\n').slice(2).map(row => row.slice(1, -1).split('|').map(cell => cell.trim())); };
+const ticked = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map(([, word]) => word!);
+
+test('the guide for agents has every tool, with everything each takes', async () => {
+  const { result } = JSON.parse((await mcpHandler()(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })))!) as { result: { tools: { name: string; inputSchema: { properties: object; required: string[] } }[] } };
+  const rows = table(guide('apps/server/src/mcp/README.md'), '## The tools');
+  assert.deepEqual(rows.map(([name]) => ticked(name!)[0]).sort(), result.tools.map(t => t.name).sort());
+  for (const { name, inputSchema: { properties, required } } of result.tools) {
+    const [needed = '', free = ''] = rows.find(row => ticked(row[0]!)[0] === name)![2]!.split('Optional:');
+    assert.deepEqual([ticked(needed), ticked(free)], [required, Object.keys(properties).filter(p => !required.includes(p))], name);
+  }
+});
+
+test('the reference for a site’s files has every key and every type that a project takes, and no other', async t => {
+  const text = guide('docs/reference/project-files.md'), at = mkdtempSync(join(tmpdir(), 'wiblet-guide-'));
+  t.after(() => rmSync(at, { recursive: true }));
+  cpSync(`${ROOT}projects/gallery`, at, { recursive: true });
+  const manifest = JSON.parse(guide('projects/gallery/wiblet.json'));
+  /** What `check` says when something is added that isn’t a key. It lists those that are. */
+  const takes = async (change: (m: any) => void, about: string) => {
+    const m = structuredClone(manifest); change(m); writeFileSync(join(at, 'wiblet.json'), JSON.stringify(m, null, 2));
+    const said = await load(at).then(() => '', (error: Error) => error.message), found = said.split(`${about} takes `)[1]?.split('.\n')[0]?.replace(/\.$/, '');
+    assert.ok(found, `${about}: ${said}`);
+    return found.split(', ').sort();
+  };
+  const keys = (heading: string) => table(text, heading).flatMap(([key]) => ticked(key!)).sort();
+  assert.deepEqual(keys('## `wiblet.json`'), await takes(m => { m.odd = 1; }, 'The manifest'));
+  assert.deepEqual(keys('### `schema`'), await takes(m => { m.schema.odd = 1; }, 'The schema'));
+  const field = (id: string) => (m: any) => { m.schema.fields.find((f: any) => f.id === id).odd = 1; };
+  const all = new Set<string>();
+  for (const id of ['title', 'closes', 'artist', 'cover', 'summary']) for (const key of await takes(field(id), `The field ${id}`)) all.add(key);
+  assert.deepEqual(keys('### Fields'), [...all].sort());
+
+  // Each example is a value of its type, and nothing else is a type.
+  const types = table(text, '## Types and values'), entries = types.filter(([, where]) => where === 'all').map(([type]) => ticked(type!)[0]!);
+  const m = structuredClone(manifest); m.schema.fields[0].type = 'number'; writeFileSync(join(at, 'wiblet.json'), JSON.stringify(m, null, 2));
+  assert.deepEqual(entries.sort(), /use (.*) or (.*)\.$/m.exec(await load(at).then(() => '', (error: Error) => error.message))!.slice(1).join(', ').split(', ').sort());
+  const targets = [{ kind: 'artists', id: 'iris-calloway', label: 'Iris' }, { kind: 'asset', id: 'kite-field', label: 'Kite' }];
+  for (const [type, , value] of types) { const is = ticked(type!)[0]!; assert.equal(unfit({ id: 'x', label: 'X', type: is, of: [{ value: 'round', label: 'Round' }], options: [] } as unknown as Field, JSON.parse(ticked(value!)[0]!), is === 'image' ? 'asset' : is === 'choice' ? 'artists' : undefined, targets, 'x'), null, is); }
+
+  // The three pieces of JSON make a project that is sound.
+  const pieces = [...text.matchAll(/^```json\n([\s\S]*?)^```$/gm)].map(([, json]) => json!);
+  writeFileSync(join(at, 'wiblet.json'), JSON.stringify({ ...manifest, ...JSON.parse(`{${pieces[0]}}`), ...JSON.parse(`{${pieces[1]}}`) }));
+  writeFileSync(join(at, 'fixtures.json'), pieces[2]!);
+  assert.equal((await sound(at)).name, 'Ninefold Yard');
+});
+
+test('the limits in the guide are the ones in the code', () => {
+  const rows = new Map(guide('docs/reference/limits.md').split('\n').flatMap(line => { const [, what, limit] = /^\| (.+?) \| (.+) \|$/.exec(line) ?? []; return what ? [[what.replaceAll('*', ''), limit!] as const] : []; }));
+  const IN = { server: 'apps/server/src/', storage: 'internal/persistence/' };
+  // Where each number is, and the row that has to say it.
+  const LIMITS: [string, RegExp, string, (n: number) => string][] = [
+    [`${IN.server}project.ts`, /LARGEST = ([\d_]+)/, 'A picture in a project, in a file of content or imported by the code', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}content.ts`, /MOST = ([\d_]+)/, 'An entry in a file of content', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}serve.ts`, /LIMIT = ([\d_]+)/, 'One change that someone saves', n => `${n.toLocaleString('en')} bytes`],
+    [`${IN.server}releases/http.ts`, /text\(v, ([\d_]+)\)/, 'A text that goes out', n => `${n.toLocaleString('en')} characters`],
+    [`${IN.server}releases/http.ts`, /v\.length <= (\d+) && v\.every/, 'Changes in one copy', n => `${n.toLocaleString('en')} fields`],
+    [`${IN.server}releases/http.ts`, /text\(v\.note, (\d+)\)/, 'A note for the reviewer', n => `${n.toLocaleString('en')} characters`],
+    [`${IN.server}releases/gateway.ts`, /transaction_timeout', '(\d+)s'/, 'Making a copy', n => `${n} seconds`],
+    [`${IN.server}agents.ts`, /<= (\d+)\)?;\n\/\*\* How far/, 'How long an owner lets one in', n => `${n / 24} days`],
+    [`${IN.server}agents.ts`, /MOST = (\d+)/, 'New entries', n => `${n} in 24 hours`],
+    [`${IN.server}agents.ts`, /list\.length <= (\d+)/, 'Single entries it may be given', n => `${n}.`],
+    [`${IN.server}identity.ts`, /expiresIn: (\d+) \* 60 \* 60/, 'Being signed in', n => `${n} hours`],
+    [`${IN.server}installation.ts`, /interval '(\d+) minutes'/, 'A code from `wiblet claim`', n => `${n} minutes`],
+    [`${IN.server}people.sql`, /interval '(\d+) days'/, 'An invitation, or a new sign-in link', n => `${n} days`],
+    [`${IN.storage}structure.sql`, /> (\d+) THEN 'Use \d+ characters or fewer/, 'What an owner calls a collection or a field in the admin', n => `${n} characters`],
+    [`${IN.storage}draft.sql`, /jsonb_array_length\(value\) <= (\d+)/, 'A menu', n => `${n} items`],
+  ];
+  for (const [file, where, row, says] of LIMITS) {
+    const found = where.exec(guide(file))?.[1];
+    assert.ok(found, `${row}: its number isn't in ${file} any more. Correct the pattern here, and docs/reference/limits.md if it changed`);
+    assert.ok(new RegExp(`(?<![\\d,.])${says(Number(found.replaceAll('_', ''))).replace('.', '\\.')}`).test(rows.get(row) ?? ''), `${row}: the code says ${says(Number(found.replaceAll('_', '')))}, and docs/reference/limits.md ${rows.get(row) ?? 'has no such row'}`);
+  }
+});

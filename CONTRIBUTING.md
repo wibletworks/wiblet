@@ -6,7 +6,7 @@ Start with the [specification](docs/specification.md) and [current gate](docs/ro
 2. Distinguish agreed product requirements from proposed mechanisms. For a technical choice, use the [decision register](docs/decisions/README.md). State the competing options and how someone else can reproduce the evidence.
 3. Run `git diff --check`, open changed Markdown in preview and follow its links. Describe the outcome and any unchecked claims in the review.
 
-For the current prototype, start with the [G1A handover](docs/g1a-handoff.md). Keep setup commands beside the working code. Ship editor instructions and developer contracts alongside each feature. Include a reproducible example, permissions, failure recovery and actual test results. Document how to restore a clean environment. A preview is not a production deployment.
+[How to run the checks](docs/g1a-handoff.md#run-the-checks) has the commands and what they need. Keep setup commands beside the working code. Ship editor instructions and developer contracts alongside each feature. Include a reproducible example, permissions, failure recovery and actual test results. Document how to restore a clean environment. A preview is not a production deployment.
 
 ## Atomic commits and documentation
 

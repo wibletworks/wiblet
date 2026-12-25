@@ -36,7 +36,11 @@ const PLACED: Guide[] = [
   { file: 'apps/bridge/README.md', reader: 'build', slug: '/build/bridge/', label: 'The Bridge’s live side' },
   { file: 'apps/intake/README.md', reader: 'build', slug: '/build/receipts/', label: 'Receipts' },
   { file: 'internal/persistence/README.md', reader: 'build', slug: '/build/storage/', label: 'Storage' },
+  { file: 'docs/reference/commands.md', reader: 'build', slug: '/build/commands/', label: 'Every command' },
+  { file: 'docs/reference/project-files.md', reader: 'build', slug: '/build/files/', label: 'What a site’s files take' },
+  { file: 'docs/reference/limits.md', reader: 'build', slug: '/build/limits/', label: 'Limits' },
 
+  { file: 'docs/agents.md', reader: 'agents', slug: '/agents/coding/', label: 'With a coding agent' },
   { file: 'apps/server/src/mcp/README.md', reader: 'agents', slug: '/agents/', label: 'Connect it with MCP' },
 
   { file: 'README.md', reader: 'maintain', slug: '/maintain/', label: 'The repository' },

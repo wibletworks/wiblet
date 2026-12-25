@@ -13,7 +13,7 @@ export type SetFieldResult =
 /** Trusted. It decides nothing from its argument but what to set: who is calling is its own affair. */
 export type SetField = (request: SetFieldRequest) => Promise<SetFieldResult>;
 /** One field of a draft, as the site calls it. A field that links to something says what it may hold. */
-export interface SchemaField { id: string; label: string; type: string; help?: string; choices?: { value: string; label: string }[] }
+export interface SchemaField { id: string; label: string; type: string; help?: string; choices?: { value: string; label: string }[]; /** What an option field may hold. */ of?: { value: string; label: string }[]; /** The date it can’t be before. */ notBefore?: string }
 export type SchemaResult =
   | { status: 'ok'; collection: { id: string; label: string }; fields: SchemaField[] }
   | { status: 'denied' } | { status: 'invalid' } | { status: 'invalid-proof' }
@@ -39,8 +39,8 @@ const TOOL = {
 };
 const READ = {
   name: 'core_schema_read_v1',
-  description: 'Read what one shared draft holds: its collection, the fields you may set, and for a field that links to something, the values you may choose. It changes nothing. core_entry_read_v1 gives the draft’s own values and revision. A choice may be gone by the time you use it.',
-  inputSchema: { type: 'object', additionalProperties: false, required: ['draftId'], properties: { draftId: { type: 'string', description: 'The draft you were lent.' } } },
+  description: 'Read what one shared draft holds: its collection, the fields you may set, and for a field that takes one of a few things, the values you may choose: `choices` for a picture, an entry or a page, and `of` for an option. It changes nothing. core_entry_read_v1 gives the draft’s own values and revision. A choice may be gone by the time you use it.',
+  inputSchema: { type: 'object', additionalProperties: false, required: ['draftId'], properties: { draftId: { type: 'string', description: 'The draft’s ID.' } } },
   annotations: { readOnlyHint: true },
 };
 const UNCONNECTED = { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] };
@@ -105,7 +105,7 @@ async function look(readSchema: ReadSchema | undefined, args: unknown) {
   switch (said?.status) {
     // The names are what people wrote. A program that reads only text gets the same as one that reads structure.
     case 'ok': return told(said, JSON.stringify({ collection: said.collection, fields: said.fields }));
-    case 'denied': return told(said, 'Refused. You were not lent that draft, or no longer are. Stop, and tell the person.');
+    case 'denied': return told(said, 'Refused. There is no such draft, or it is out of your reach. Look for it with core_entries_find_v1. If that is refused too, stop and tell the person.');
     case 'invalid': return told(said, 'No draft can have that draft ID. Correct it.');
     case 'invalid-proof': return told(said, 'The credential was not accepted. Stop, and ask the person to have an owner issue a new token. Never ask to see it.');
     default: return told({ status: 'unavailable' }, 'The server gave no usable answer. Asking again is safe.');

@@ -80,10 +80,13 @@ export class NotAnAgent extends Error {}
 export const MOST = 100;
 /** A refusal, with what to do next in plain words. The words are the same for every way in, and tell nothing of what is out of reach. */
 type Told<T> = T | { status: 'denied' | 'invalid' | 'fields-only'; next: string };
-type Saved = SaveResult & { next?: string };
+type Saved = SaveResult & { next?: string; mayChange?: string[]; issues?: { [part: string]: string } };
 const OUTSIDE = 'This is outside what you were let in for, or it isn’t there. Read the site to see what you may reach. If you need more, stop and tell the person who let you in: an owner can let you in again, for more.';
 const FIELDS = 'You were let in for some fields of one draft, and no more. Read its schema and set its fields one at a time, with the draft’s ID and revision from the person who let you in. To read or do more, an owner has to let you in again.';
 const READING = 'You were let in to read, not to change anything. Stop, and tell the person who let you in what you would change.';
+const PICTURE = 'A picture is {"asset": its ID, "alt": text}, and may have "crop": {"x", "y", "zoom"} with whole numbers.';
+/** The same for one that isn’t there and one that is out of reach. */
+export const STRANGE = 'There is no such field here that you can set.';
 const SHAPE = 'Nothing was done. Send exactly the parts this takes, each of its own kind.';
 
 /**
@@ -148,6 +151,12 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
     async saveFields(sent: unknown): Promise<Saved> {
       const given = Object(sent) as { [name: string]: unknown }, may = await kind();
       const said = await recorded(given, isExactly(sent, 'baseRevision', 'draftId', 'fields', 'operationId'), async d => may === 'fields' ? { status: 'denied' } : d.setFields(sent as SetFieldsRequest)); // One lent single fields sets them one at a time, as before.
+      if (said.status === 'denied' && (may === 'change' || may === 'add')) {
+        // Mostly a mistyped field. It names only what is missing from the ones that reading the draft gives this agent.
+        const seen = await ask<{ mayChange: string[] }>(true, 'SELECT agent_entry($1, $2, $3)', [site, String(given.draftId), agent]);
+        const odd = seen.status === 'ok' ? Object.keys(Object(given.fields)).filter(f => !seen.mayChange.includes(f)) : [];
+        if (seen.status === 'ok' && odd.length) return { ...said, issues: Object.fromEntries(odd.map(f => [f, STRANGE])), mayChange: seen.mayChange, next: 'Not saved. Correct what `issues` names. `mayChange` lists the fields that you can set in this draft.' };
+      }
       return { ...said, ...advice(said, may!) };
     },
     /** Makes an entry of a collection as a draft, with its title and perhaps more. The same request again gives the same one. */
@@ -157,13 +166,13 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
       if (!isPlain(sent) || Object.keys(more).length || !usable(collection)) return no('invalid', SHAPE);
       if (may === 'fields') return no('denied', FIELDS);
       if (may !== 'add') return no('denied', may === 'read' ? READING : 'You were let in to change what is here, not to add to it. Stop, and tell the person who let you in what you would add.');
-      let full = false, kept = false;
+      let full = false, kept = false, wrong: { [fieldId: string]: string } | undefined;
       const made = await entriesOf({ transact: run => host.transact(async value => {
         // In the transaction that makes it. Another of this agent's waits here.
         if (Number(await value('SELECT agent_made($1, $2, $3)', [site, agent, usable(operationId) ?? ''])) >= MOST) { full = true; throw new Full(); }
         kept = false;
         return run((statement, values) => { if (statement.startsWith('SELECT save_draft')) kept = true; return value(statement, values); });
-      }) }, agent, site).create(title, operationId, collection as string, fields).catch(error => { if (error instanceof Full) return 'denied' as const; throw error; });
+      }) }, agent, site).create(title, operationId, collection as string, fields, issues => { wrong = issues; }).catch(error => { if (error instanceof Full) return 'denied' as const; throw error; });
       if (typeof made !== 'string') return { status: 'created', draftId: made.id, revision: 1 };
       if (full) return no('limit', `Not made. You have added ${MOST} entries in the last 24 hours, which is the most. Stop, and tell the person who let you in.`);
       switch (made) {
@@ -172,7 +181,7 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
         case 'title': return no('invalid', 'Not made. Give it a title that can be read, on one line of at most 200 characters.', { title: 'This isn’t a title.' });
         case 'operation': return no('invalid', SHAPE);
         case 'address': return no('invalid', 'Not made. Choose another address, or leave it out: the page is then a draft without one.', { page_path: 'Another page has this address.' });
-        case 'values': return no('invalid', 'Not made. One of `fields` isn’t a field you can set there, or holds something it can’t. Read the site for the fields, or make the entry with its title alone and save the rest after.');
+        case 'values': return no('invalid', `Not made. ${wrong ? 'Correct what `issues` names.' : `One of \`fields\` holds something it can’t. ${PICTURE}`} Read the site for the fields, or make the entry with its title alone and save the rest after.`, wrong);
       }
     },
   };
@@ -185,7 +194,7 @@ function advice({ status }: SaveResult, may: string): { next?: string } {
     case 'denied': return { next: may === 'fields' ? FIELDS : may === 'read' ? READING : `Not saved. ${OUTSIDE}` };
     case 'stale': return { next: 'Not saved. Someone changed the draft after the revision you read. Read it again, look at what is there now, and decide again. Then save with its new revision and a new operationId.' };
     case 'mismatch': return { next: 'Not saved. You used this operationId before, for something else. Choose a new one for a new change.' };
-    case 'invalid': return { next: 'Not saved. Correct what `issues` names, or the parts of the request. The draft’s schema says what each field may hold.' };
+    case 'invalid': return { next: 'Not saved. Correct what `issues` names. If it names nothing, look at the parts of the request. ' + PICTURE + ' The draft’s schema says what each field may hold, with the pictures and entries there are to choose from.' };
     case 'missing': return { next: 'Not saved. No draft can have that ID.' };
   }
 }

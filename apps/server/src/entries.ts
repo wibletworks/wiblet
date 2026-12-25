@@ -1,5 +1,5 @@
 import { draftGateway, TAKEN, type Body, type Host } from '../../../internal/persistence/gateway.ts';
-import { usable } from './agents.ts';
+import { STRANGE, usable } from './agents.ts';
 
 export interface Entry { id: string; title: string }
 /** What a draft's name is in when nobody wrote down which collection it belongs to. */
@@ -44,9 +44,9 @@ export function entriesOf(host: Host, actor: string, site: string) {
     /**
      * Creates it with its title, and with the first values of other fields if there are any, or changes nothing. They are the
      * creator's own first edit. The same request again gets the same answer, and creates nothing. `address` is for a page
-     * whose address another one has, and `values` for anything else that isn't accepted in one of them.
+     * whose address another one has, and `values` for anything else that isn't accepted in one of them. `wrong` hears which, and why.
      */
-    async create(given: unknown, operationId: unknown, collection?: string, values: unknown = {}): Promise<Entry | 'denied' | 'title' | 'operation' | 'mismatch' | 'address' | 'values'> {
+    async create(given: unknown, operationId: unknown, collection?: string, values: unknown = {}, wrong: (issues: { [fieldId: string]: string }) => void = () => {}): Promise<Entry | 'denied' | 'title' | 'operation' | 'mismatch' | 'address' | 'values'> {
       const title = typeof given === 'string' ? given.trim() : '';
       if ([...title].length > 200 || !readable(title)) return 'title';
       if (!usable(operationId)) return 'operation';
@@ -60,7 +60,7 @@ export function entriesOf(host: Host, actor: string, site: string) {
         const draft = draftGateway({ transact: run => run(value) }, actor, site); // in this same transaction
         const first = { draftId: id, operationId: 'create', baseRevision: 0 }, filled = { ...values as Body, [name]: title };
         // Throwing undoes the draft and the request too, so nothing half made is left.
-        if (Object.hasOwn(values, name)) throw new Unmade('values');
+        if (Object.hasOwn(values, name)) throw new Unmade('values', { [name]: 'This is the title. Give it once.' });
         // A repeat is a repeat of that first edit, so its receipt decides: another title or value, or access gone since. It
         // sends the fields there were then.
         if (how === 'again') {
@@ -75,17 +75,18 @@ export function entriesOf(host: Host, actor: string, site: string) {
         }
         const empty = await draft.read(id);
         if (empty.status !== 'ok') throw new Unmade('denied');
-        if (Object.keys(values).some(f => !Object.hasOwn(empty.draft.body, f))) throw new Unmade('values');
+        const strange = Object.keys(values).filter(f => !Object.hasOwn(empty.draft.body, f));
+        if (strange.length) throw new Unmade('values', Object.fromEntries(strange.map(f => [f, STRANGE])));
         const said = await draft.save({ ...first, body: { ...empty.draft.body, ...filled } });
         if (said.status === 'denied') throw new Unmade('denied');
-        if (said.status === 'invalid' && Object.keys(values).length) throw new Unmade(said.issues?.page_path === TAKEN ? 'address' : 'values');
+        if (said.status === 'invalid' && Object.keys(values).length) throw new Unmade(said.issues?.page_path === TAKEN ? 'address' : 'values', said.issues);
         if (said.status !== 'saved') throw new Error('a new entry could not take its title');
         return { id, title };
-      }).catch(error => { if (error instanceof Unmade) return error.why; throw error; });
+      }).catch(error => { if (error instanceof Unmade) { if (error.issues) wrong(error.issues); return error.why; } throw error; });
     },
   };
 }
-class Unmade extends Error { why: 'denied' | 'address' | 'values'; constructor(why: Unmade['why']) { super(why); this.why = why; } }
+class Unmade extends Error { why: 'denied' | 'address' | 'values'; issues: { [fieldId: string]: string } | undefined; constructor(why: Unmade['why'], issues?: Unmade['issues']) { super(why); this.why = why; this.issues = issues; } }
 /** NUL or half a surrogate pair, in any text or name inside it. */
 const hasUnstorable = (value: unknown, depth = 0, most = 10): boolean => typeof value === 'string' ? /[\0\p{Surrogate}]/u.test(value)
   : typeof value === 'object' && value !== null && (depth === most || Object.entries(value).some(([key, v]) => hasUnstorable(key) || hasUnstorable(v, depth + 1, most))); // No change is that deep.

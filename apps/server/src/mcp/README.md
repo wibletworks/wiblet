@@ -73,8 +73,8 @@ Your client may show the program's standard error, or keep it in a log. It has o
 | You see | It means |
 | --- | --- |
 | The client says that the server failed or closed | With Docker, the token file isn't private or isn't there, or Wiblet's container isn't running |
-| The tools are listed, but every call answers `authority-unavailable` | With Node, a setting is missing or wrong. With Docker, the file doesn't hold one token on one line, or the image is older than your copy of the repository: run `docker compose build`, then `docker compose up -d`, with [your `PORT`](../../../../docs/setup.md#start-it-with-docker) if you chose one |
-| Every call answers `invalid-proof` | The token has ended, or isn't this Wiblet's. Issue another |
+| The tools are listed, but every call answers `authority-unavailable` | With Node, a setting is missing or wrong. With Docker, the first line of the file is empty or has a space in it, or the image is older than your copy of the repository: run `docker compose build`, then `docker compose up -d`, with [your `PORT`](../../../../docs/setup.md#start-it-with-docker) if you chose one |
+| Every call answers `invalid-proof` | The token has ended, isn't this Wiblet's, or wasn't copied whole. Issue another |
 
 - **The token goes to `http://127.0.0.1:<port>` and nowhere else,** which with Docker is inside the container. No redirect is followed, no cookie is sent and proxy settings are ignored. It is never in an argument, a URL, a log or an answer to the agent.
 - **An agent that can read your files can read the token file too.** It gets no more than the token allows, but it could then call the server without this program.
@@ -94,18 +94,18 @@ Your client may show the program's standard error, or keep it in a log. It has o
 
 Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-for), with the same arguments and answers. The adapter keeps nothing between calls.
 
-| Tool | Does | Address below `/api/agent/` |
-| --- | --- | --- |
-| `core_site_read_v1` | Says what this agent may reach and do, with every collection's fields | `site` |
-| `core_entries_find_v1` | Lists entries and pages, or finds those with some words | `entries` |
-| `core_entry_read_v1` | Reads one draft as it is now, with its revision | `entry` |
-| `core_entry_save_v1` | Changes some fields of one draft | `draft/save` |
-| `core_entry_create_v1` | Makes a new entry or page as a draft | `entries/create` |
-| `core_schema_read_v1` | Says [what one draft may hold](#reading-what-a-draft-holds), with the choices for each link | `schema` |
-| `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draft/set-field` |
+| Tool | Does | Takes | Address below `/api/agent/` |
+| --- | --- | --- | --- |
+| `core_site_read_v1` | Says what this agent may reach and do, with every collection's fields | Nothing | `site` |
+| `core_entries_find_v1` | Lists entries and pages, 50 at a time, or finds those with some words | Optional: `collection`, `words`, `after` | `entries` |
+| `core_entry_read_v1` | Reads one draft as it is now, with its revision | `draftId` | `entry` |
+| `core_entry_save_v1` | Changes some fields of one draft | `draftId`, `operationId`, `baseRevision`, `fields` | `draft/save` |
+| `core_entry_create_v1` | Makes a new entry or page as a draft | `collection`, `operationId`, `title`. Optional: `fields` | `entries/create` |
+| `core_schema_read_v1` | Says [what one draft may hold](#reading-what-a-draft-holds), with the choices for each link | `draftId` | `schema` |
+| `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draftId`, `operationId`, `baseRevision`, `field`, `value` | `draft/set-field` |
 
 - **A refusal says what to do next,** in the server's own words.
-- **What entries hold is marked as content.** Each reading answer begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
+- **What entries hold is marked as content.** Each answer with something from the site begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. `core_schema_read_v1`, which has names and labels, doesn't, and nor does a refusal, which can have the IDs of fields. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
 
 Each answer has a sentence for the agent in `content`, and the whole answer in `structuredContent`, with the `operationId` of a change:
 
@@ -113,13 +113,42 @@ Each answer has a sentence for the agent in `content`, and the whole answer in `
 | --- | --- |
 | `ok` | What was asked for, from a tool that only reads |
 | `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published |
-| `denied`, `stale`, `mismatch`, `invalid` (sometimes with `issues`), `missing`, `limit`, `fields-only` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
+| `denied` and `invalid` (both sometimes with `issues`, a reason for each field that was wrong), `stale`, `mismatch`, `missing`, `limit`, `fields-only` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
 | `invalid-proof` | The server answered `401`: the token is wrong or has ended |
 | `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
 | `unavailable` | The same, when nothing was to be changed. Asking again is safe |
 | `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
 
-All but the first two rows have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
+All but the first two rows have `isError: true`. For a call that changes something, `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
+
+## What each field takes
+
+`fields` has whole new values by field ID. A field that isn't there stays as it is, and `null` empties one. [Text, dates, choices, pictures, options and colours](../../../../docs/reference/project-files.md#types-and-values) are the same everywhere. What is particular here:
+
+| Field | Send | Mind |
+| --- | --- | --- |
+| A choice, a picture's `asset`, a menu's `entry` | An ID, from `choices` of `core_schema_read_v1` | A name is refused |
+| An option | One of the values under `of`, such as `book` | Its label is refused |
+| Text | `First thought.\n\nSecond thought.` | It is plain. In a `longText` an empty line begins a new paragraph. Send a `text` as one line: a line break in it isn't refused |
+| A picture | `{"asset": "cut-stone", "alt": "Three pale steps."}` | Without `crop` it loses the framing it had. To keep that, send the one you read |
+| `menu_items` | The whole list, such as `[{"label": "Visit", "entry": "visit"}, {"label": "Write", "href": "mailto:hello@example.test"}]` | What isn't in it is gone from the menu. Publish a new page before its menu, or together |
+| `page_path` | `/find-us` | [As for any address](../../../../docs/reference/project-files.md#addresses). `null` takes the page off the site, once that is published |
+| `page_template` | The ID of one of `templates`, such as `words` | What the new template doesn't show stays in the draft |
+
+**The site's own parts are collections too.** `core_site_read_v1` marks them with `part`:
+
+| `part` | Holds | Can an agent add to it? |
+| --- | --- | --- |
+| `pages` | Each page that people edit. `templates` says which fields each template shows | Yes, if it was let in to add |
+| `menus` | One entry for each menu, with `menu_items` | No |
+| `details` | One entry with what the site says once, such as its phone number | No |
+| `design` | One entry with settings such as a colour | No |
+
+**Some of a site is out of an agent’s reach.** Words in the code of its pages don’t show here, and nor does what a picture looks like. No tool adds a picture. `words` looks in titles and in what fields hold, not in their names.
+
+**A new page** needs three things to be on the site: its `title`, which goes in `page_title`, and in `fields` an address in `page_path` and a template in `page_template`. It is in no menu until someone puts it in one.
+
+**Some things are saved and can't be published yet:** a picture without `alt`, a date before the one that its `notBefore` names, a menu item whose name or address is empty or whose page isn't on the site, a page without a title or a template, and a text over [100,000 characters](../../../../docs/reference/limits.md#words-and-entries). Put these right first.
 
 ## Setting one field
 
@@ -147,7 +176,9 @@ It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one messa
   { "id": "artist-k3f9a", "label": "Artist", "type": "choice", "choices": [ { "value": "0b1f6a52-…", "label": "Iris Calloway" } ] } ] }
 ```
 
-It has the fields the agent may read, as the site's owner sees them in the admin, and what it may choose for each. Nothing says that something was left out. Set `artist-k3f9a` to one of the `value`s.
+It has the fields the agent may read, as the site's owner sees them in the admin, and what it may choose for each. Nothing says that something was left out. Set `artist-k3f9a` to one of the `value`s. A picture, a link to an entry and a menu have `choices`. An option has the same under `of`. A date that can't be before another names it in `notBefore`.
+
+**This is where the pictures are.** To put one in a new entry, make the entry with its title alone, read this for it, and save the rest.
 
 A draft it may not read is `denied`, whether or not it exists. `invalid-proof` is as above. `unavailable` means there was no usable answer, and asking again is safe. The server's address is `POST /api/agent/schema`.
 

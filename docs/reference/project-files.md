@@ -1,0 +1,142 @@
+# What a site’s files take
+
+Everything Wiblet reads in a site’s folder, with every key, every kind of field and what each can hold. For the steps, see [the guides for building a site](../README.md#build-a-site). `wiblet check` refuses a key, a type or a value that isn’t here, and says where.
+
+## The folder
+
+| Path | What it is |
+| --- | --- |
+| `wiblet.json` | [The manifest](#wibletjson). It has to have this name |
+| The template, such as `template/site.ts` | [The code that draws the pages](#the-template), and the files it imports |
+| The fixtures, such as `fixtures.json` | [Invented entries](#the-fixtures) to try the pages with. They never reach a site |
+| Pictures and fonts | Files that the other three name, [wherever you like](#pictures-fonts-and-other-files) |
+
+**The folder has to be complete.** Nothing outside it can be used, no link to a file elsewhere is followed, and nothing is installed or downloaded for it. A `README.md`, `.git` or other file beside these is left alone.
+
+## `wiblet.json`
+
+| Key | Needed | What to write |
+| --- | --- | --- |
+| `format` | yes | `1` |
+| `id` | yes | The site’s ID: small letters, digits and `-`, a letter first. **It is for good** once the site is imported |
+| `name` | yes | What the site is called |
+| `template` | yes | The template’s file, from this folder |
+| `fixtures` | yes | The fixtures’ file, from this folder |
+| `schema` | yes | [The site’s own collection](#schema), such as exhibitions, and its fields |
+| `records` | no | [Lists to choose from](#records), such as artists |
+| `pictures` | no | [Pictures that people can choose](#pictures) |
+| `parts` | no | Pages, menus and settings, as projects had them before those were [written in the code](../editable-pages.md#if-your-fields-are-in-wibletjson-now). It goes on working |
+
+### `schema`
+
+Every site has one collection of its own, whose fields are written here. An owner can add others in the admin.
+
+| Key | Needed | What to write |
+| --- | --- | --- |
+| `label` | yes | What one entry is called, such as `Exhibition` |
+| `plural` | no | What several are called. Without it, the label and an s |
+| `titleField` | yes | The ID of the `text` field that an entry goes by |
+| `fields` | yes | A list of [fields](#fields), in the order of the form |
+| `ready` | no | Fields that an owner may add later and that your pages can already show. Each takes `id`, `label`, `type` and `sample`, and [works like this](../../projects/quarry-steps/README.md#ready-for-a-field-the-site-may-not-have) |
+
+### Fields
+
+| Key | For | What to write |
+| --- | --- | --- |
+| `id` | all | Letters, digits, `_` and `-`, a small letter first. **It is for good:** what people write is kept under it |
+| `label` | all | What the form calls it. Change it when you like |
+| `type` | all | One of the [types](#types-and-values) |
+| `help` | all | Optional. One line under the box |
+| `display` | `text` | Optional. `"title"` gives the title its large box |
+| `notBefore` | `date` | Optional. The ID of another date. One that comes before it is marked, and can’t be published |
+| `records` | `choice` | The name of a list under `records`. Needed |
+
+**Use each ID once on a site:** for all fields, those of your pages too, for the lists, and for the collection itself. `asset`, `site_pages`, `site_menus`, `site_details`, `site_design`, `page_title`, `page_path`, `page_template`, `menu_name` and `menu_items` are Wiblet’s own.
+
+### `records`
+
+```json
+"records": { "artists": [{ "id": "iris-calloway", "label": "Iris Calloway" }] }
+```
+
+A `choice` field picks one. Entries keep the ID, so change a label freely. To let people add to such a list themselves, leave it out and have an owner make [a collection](../user-guide.md#add-a-collection-or-a-field).
+
+### `pictures`
+
+```json
+"pictures": [{ "id": "kite-field", "label": "Kite over a field", "file": "pictures/kite-field.svg" }]
+```
+
+SVG, PNG, JPEG or WebP. These can be chosen in every `image` field, beside what people add under **Media**. **The file under an ID never changes:** a better one gets an ID of its own.
+
+## Types and values
+
+What a field holds, in the fixtures, in [a file of content](../import.md) and [for an agent](../../apps/server/src/mcp/README.md#what-each-field-takes). `null` is an empty one, whatever the type.
+
+| Type | In | Value |
+| --- | --- | --- |
+| `text` | all | `"One line of plain words"` |
+| `long-text` | all | `"Plain words.\n\nAnother paragraph."` No HTML and no Markdown: visitors would see the signs |
+| `date` | all | `"2027-03-06"`, a real day, with no time |
+| `choice` | all | `"iris-calloway"`, an ID from its list |
+| `image` | all | `{ "asset": "kite-field", "alt": "A kite.", "crop": { "x": 50, "y": 20, "zoom": 150 } }`. `x` and `y` are 0 to 100 and `zoom` is 100 to 400, whole. `alt` and `crop` can be left out, but a picture without `alt` can’t be published |
+| `option` | pages, details and design | `"round"`, one of the values that the code lists |
+| `colour` | pages, details and design | `"#7a3b1d"`, always six digits |
+
+A menu has a list of `{ "label": "Visit", "entry": "visit" }`, for a page or an entry, and `{ "label": "Write", "href": "mailto:hello@example.test" }`. An `href` starts with `https://`, `http://`, `mailto:`, `tel:` or `/`.
+
+There is no type yet for a number, yes or no, a time, several choices, a list with pictures, bold or linked words, a file or a video. Use a `text`, an `option` with two values, or a collection.
+
+## The fixtures
+
+One object, with an entry for each ID:
+
+```json
+{ "paper-weather": { "title": "Paper weather", "artist": "iris-calloway", "opens": "2027-03-06", "closes": null, "room": null, "cover": null, "summary": null } }
+```
+
+- **Every entry has every field** of `schema`. Write `null` for an empty one. A field that you add or remove there has to follow in each.
+- **There has to be one at least.** Keep one with a long title and nothing else, so that you see that page too.
+- **Leave out the fields of your pages.** They start with what your code says.
+
+## The template
+
+One module that exports:
+
+| Export | Needed | What it is |
+| --- | --- | --- |
+| `pages(records, site)` | yes | Gives the addresses that your code draws: a list of `{ path, label }`, an entry’s own page before the others |
+| `render(request)` | yes | Draws one: `{ html, occurrences }`, with a whole HTML page |
+| `parts` | no | What people edit of the site itself. [`declare`](../editable-pages.md#3-draw-it-and-let-wiblet-find-it) makes it |
+
+[`contract.ts`](../../projects/quarry-steps/template/contract.ts) has the exact types of what goes in and out. [What a template does](../../projects/gallery/README.md#what-a-template-does) has the reasons, and how a page says which of its parts can be pressed.
+
+| Write a field of a page with | For |
+| --- | --- |
+| `text`, `longText`, `date`, `picture`, `colour`, `option`, `choice` | One page. `text('lead', 'What it says first')` |
+| `details.text` and the others | What the whole site has once, such as a phone number |
+| `design.colour` and the others | A setting of the styles |
+| `title`, `menu('main', 'Main menu', [home])` | The page’s own title, and a menu |
+
+They come from [a file in your project](../editable-pages.md#1-copy-the-two-files-that-do-it), and [that guide](../editable-pages.md#4-the-rest-of-your-pages) shows each. IDs of pages, templates and menus take small letters, digits and `-` only.
+
+### What the code can and can’t do
+
+- **It runs when a page is drawn for an editor, and when a release is made,** never when a visitor comes. So a page can’t follow the clock: “now showing” is what was true when someone published.
+- **The same content always has to give the same page.** Nothing may depend on the time, on chance or on anything outside the folder.
+- **It has no packages,** nothing of Node’s and no network, and imports only files of the folder, with their ending: `./components/page.ts`. `.ts`, `.js`, `.json` and `.txt` work. A `.css` file isn’t refused, but its styles don’t arrive: write them in the code.
+- **In the admin it runs in the browser of whoever is signed in,** and can do there what they can. So use only code that you trust.
+- **Visitors get HTML, styles in the page, and pictures and fonts of the site.** Scripts, forms, frames, video, and anything from another address don’t work on the published site, whatever the code prints.
+
+### Addresses
+
+`/`, or `/about` and `/about/team`: letters, digits, `-`, `_` and `/`. No dot, no space and no `/` at the end. What begins with `/-/` is Wiblet’s. An address is exact, so `/about/` is not found when the page is `/about`. For one that isn’t there, `render` is asked for `/not-found`, your own “Page not found”.
+
+## Pictures, fonts and other files
+
+| A file that | Name it | Kinds |
+| --- | --- | --- |
+| People choose in a field | Under [`pictures`](#pictures) | SVG, PNG, JPEG, WebP |
+| Belongs to the design, such as a logo or a font | With an `import` in the code, [which gives its address](../../projects/gallery/README.md#pictures-and-fonts) | The same, GIF, WOFF2, WOFF, TTF and OTF |
+
+Each can be 1 MB. [All limits](limits.md).

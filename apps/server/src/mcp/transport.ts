@@ -68,8 +68,10 @@ function described(said: unknown): SchemaResult | undefined {
   const text = (v: unknown) => typeof v === 'string', kept: SchemaField[] = [];
   for (const f of fields as SchemaField[]) {
     if (![f?.id, f?.label, f?.type].every(text) || (f.help !== undefined && !text(f.help))) return undefined;
-    if (f.choices !== undefined && !(Array.isArray(f.choices) && f.choices.every(c => text(c?.value) && text(c.label)))) return undefined;
-    kept.push({ id: f.id, label: f.label, type: f.type, ...(f.help === undefined ? {} : { help: f.help }), ...(f.choices ? { choices: f.choices.map(({ value, label }) => ({ value, label })) } : {}) });
+    if ([f.choices, f.of].some(list => list !== undefined && !(Array.isArray(list) && list.every(c => text(c?.value) && text(c.label))))) return undefined;
+    if (f.notBefore !== undefined && !text(f.notBefore)) return undefined;
+    const some = (list: { value: string; label: string }[]) => list.map(({ value, label }) => ({ value, label }));
+    kept.push({ id: f.id, label: f.label, type: f.type, ...(f.help === undefined ? {} : { help: f.help }), ...(f.notBefore === undefined ? {} : { notBefore: f.notBefore }), ...(f.of ? { of: some(f.of) } : {}), ...(f.choices ? { choices: some(f.choices) } : {}) });
   }
   return { status, collection: { id, label }, fields: kept };
 }
