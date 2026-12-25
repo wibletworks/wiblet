@@ -11,7 +11,7 @@ function examples(path: string) {
   return guide.split('```json\n').slice(1).map(block => JSON.parse(block.split('```')[0]!));
 }
 const [forms] = examples('architecture/02a-plugin-system.md');
-const [notice, provider] = examples('plugins/declarations.md');
+const [notice, provider, proposal] = examples('plugins/declarations.md');
 function files(data: unknown = forms) {
   const result = new Map([
     ['plugin.json', Buffer.from(typeof data === 'string' ? data : JSON.stringify(data))],
@@ -31,6 +31,14 @@ test('documented Forms produces the same pin as the folder inspector', async t =
   }
   const { id, publisher, version, digest } = await inspectPlugin(folder);
   assert.deepEqual(validatePlugins([source]), [{ id, publisher, version, digest }]);
+});
+
+test('consumer request projects to the five public notice fields without visitor data', () => {
+  const [{ service, ...fields }] = notice.uses;
+  assert.deepEqual({ uses: service, ...fields }, proposal);
+  const renamed = { settings: { visitor: notice.settings.office }, uses: [{ ...notice.uses[0], recipient: 'visitor' }] };
+  assert.throws(() => validatePlugins([files({ ...forms, ...renamed })]), /uses.recipient/);
+  denied({ ...forms, ...notice }, { 'uses.0.template': 'other', 'uses.0.text': 'extra', 'uses.0.templateId': 1 });
 });
 
 test('service use is optional and independent of provider selection', () => {
@@ -79,7 +87,7 @@ test('visitor, human and operation boundaries', () => {
 test('deny unknown services, values, settings, credentials and ambiguous destinations', () => {
   denied({ ...forms, ...notice }, {
     'operations.send': undefined, 'uses.0.purpose': 'marketing', 'uses.0.recipient': 'visitor', 'uses.0.major': 2,
-    secrets: provider.secrets, addresses: provider.addresses, 'settings.team.default': 'someone',
+    secrets: provider.secrets, addresses: provider.addresses, 'settings.office.default': 'someone',
   });
   denied(provider, {
     'provides.0.secret': 'other', 'provides.0.sender': 'key', 'provides.0.service': 'email.bulk',
