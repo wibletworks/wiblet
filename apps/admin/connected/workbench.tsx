@@ -229,7 +229,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   }} /> }] : [];
   /** Someone who doesn’t own the site has nothing to set but their own account. A server that can’t say who owns it says so on the screen itself. */
   const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], __: RecordSchema, at: string) => <StructureScreen {...{ link, structure, at }} onRead={readList} site={project.template && { template: project.template, content }}
-    count={c => (c.main ? entries ?? undefined : others[c.id])?.length} listAt={c => c.main ? LIST : `${IN}${c.id}`} people={given.find(x => x.icon === 'people')?.href} /> }] : [])];
+    count={c => (c.main ? entries ?? undefined : others[c.id])?.length} listAt={c => c.main ? LIST : `${IN}${c.id}`} people={given.find(x => x.icon === 'people')?.href} shown={{ stages: places ?? (waited ? [] : undefined), ask: releases.still }} changes={prepares ? CHANGES : undefined} /> }] : [])];
   const screens: Screen[] = entries && structure !== undefined ? [...pages, ...pictures, ...settings,
     { label: 'Your account', href: ACCOUNT, icon: 'person', under: 'settings', render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> }] : [];
   const [unread, setUnread] = useState(false);
