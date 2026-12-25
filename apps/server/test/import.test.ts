@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -67,9 +68,19 @@ test('two imports at once store one site, which the running server then has', as
   assert.deepEqual(await counts(), { ...nothing, 'identity."user"': 2, 'installation.sites': 1, 'drafts.link_targets': 6, 'drafts.link_grants': 6, 'drafts.link_fields': 2, 'drafts.site_owners': 1, 'drafts.draft_creators': 1 });
   assert.deepEqual((await on.http('GET', '/api/installation', { cookie: owner })).json, { owner: true, site: { id: 'ninefold-yard', name: 'Ninefold Yard', digest }, collections: [{ id: 'exhibition', label: 'Exhibition', plural: 'Exhibitions', entries: 0 }], plugins: [], tool: 'pnpm wiblet' });
   const file = await on.http('GET', `/workbench/site/${digest}.js?1`, { cookie: owner });
-  assert.deepEqual([file.status, file.text], [200, code]); assert.match(file.headers['content-type'], /^text\/javascript/);
+  assert.deepEqual([file.status, file.text], [200, code]); assert.match(file.headers['content-type'], /^text\/plain/, 'no browser runs that as a script'); assert.equal(file.headers['x-content-type-options'], 'nosniff', 'nor makes one of it');
   assert.equal((await on.http('GET', `/workbench/site/${digest}.js`)).status, 401);
   assert.equal((await on.http('GET', `/workbench/site/${'0'.repeat(64)}.js`, { cookie: owner })).status, 404);
+});
+
+test('a site’s code gets a frame with nothing of the admin’s, and the admin’s own page can run none', async () => {
+  const rules = (r: { headers: any }) => Object.fromEntries((r.headers['content-security-policy'] as string).split(';').map(rule => { const [name, ...values] = rule.trim().split(' '); return [name, values.join(' ')]; }));
+  const frame = await on.http('GET', '/workbench/site-code'), script = /<script>(.*)<\/script>/s.exec(frame.text)![1]!, own = createHash('sha256').update(script).digest('base64');
+  assert.equal(frame.status, 200); assert.match(frame.headers['content-type'], /^text\/html/); assert.equal(frame.headers['x-frame-options'], 'SAMEORIGIN');
+  assert.deepEqual(rules(frame), { sandbox: 'allow-scripts', 'default-src': "'none'", 'script-src': `'sha256-${own}' blob:`, 'worker-src': 'blob:', 'base-uri': "'none'", 'form-action': "'none'", 'frame-ancestors': "'self'" }, 'nothing is loaded or sent, and only its own script runs with what that makes');
+  assert.equal([...frame.text.matchAll(/<script/g)].length, 1); assert.ok(!frame.text.includes('Ninefold'), 'there is no site’s code in it');
+  const page = rules(await on.http('GET', '/workbench/'));
+  assert.deepEqual([page['default-src'], page['script-src'], page['worker-src'], page['connect-src'], page['frame-src'], page['frame-ancestors']], ["'none'", "'self' 'unsafe-inline'", "'none'", "'self'", "'self'", "'none'"], 'no blob:, data: or eval');
 });
 
 test('repeating it changes nothing, and neither newer files nor another site replace it', async () => {

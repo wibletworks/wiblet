@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Empty, Icon, More, Notice, Notices, PageHead, room, Row, Rows, Status, Waiting } from '../src/index.ts';
+import { Empty, Icon, More, Notice, Notices, PageHead, room, Row, Rows, Status, Waiting, type Json } from '../src/index.ts';
 import type { DrawnCollection } from '../src/contracts.ts';
 import type { AwayField, Collection, CollectionField, Connection, SiteContent, Structure, StructureChange } from './connection.ts';
-import { onSite, showsField, type OnSite } from './on-site.ts';
+import { onSite, showsField, untold, type OnSite } from './on-site.ts';
 import { outOf } from './trouble.ts';
 import { addressesOf, templateOf } from './drawn-by.ts';
-import { everything, type Everything, type Template } from './site-preview.ts';
+import type { SiteCode } from './site-code/site-code.ts';
+import { settled, type Everything } from './site-preview.ts';
+import { useAway, useWhole } from './use-site-code.ts';
 import { filled, holdsOf, holdsWhat, linksTo, makeable, onPages, Still, StructureForm, useStill, waitedFor, type Asked, type Shown } from './structure-forms.tsx';
 import { onDay } from './when.ts';
 import { a, and, lower, several } from './words.ts';
@@ -21,8 +23,8 @@ export interface StructureProps {
   count(c: Collection): number | undefined;
   /** Where its entries are listed. */
   listAt(c: Collection): string;
-  /** The site’s template, and what is on the site as this person may read it. Left out where the server gives neither. */
-  site?: { template: Template; content: SiteContent | null | undefined } | undefined;
+  /** The site’s own code, and what is on the site as this person may read it. Left out where the server gives neither. */
+  site?: { code: SiteCode; content: SiteContent | null | undefined } | undefined;
   /** What each stage still serves of something, and where what differs from it is listed. */
   shown: Shown; changes?: string | undefined;
   /** Where people’s access is set, if there is such a screen. */
@@ -34,16 +36,15 @@ export function StructureScreen(p: StructureProps) {
   const { structure, link, onRead } = p;
   // The site’s own pages, menus and settings have screens of their own, and their fields come from its design.
   const collections = structure.collections.filter(c => !c.part), [, id, fieldId] = /^#\/structure\/([\w-]+)(?:\/([\w-]+))?$/.exec(p.at) ?? [], c = collections.find(c => c.id === id), away = structure.away ?? [], gone = away.find(c => c.id === id);
-  const { template, content } = p.site ?? {};
   /** Null when the template stopped. Then nothing can be said of any page. */
-  const all = useMemo(() => { if (!template || !content) return undefined; try { return everything(template, structure.collections, content); } catch { return null; } }, [template, structure, content]);
-  const places = useLater(all, collections.map(c => c.id), (all, id) => onSite(all, structure.collections, id));
+  const all = useWhole(p.site?.code, structure.collections, p.site?.content), isAway = useAway(p.site?.code);
+  const places = useLater(all, collections.map(c => c.id), (all, id) => onSite(all, structure.collections, id, isAway), isAway);
   const [asks, setAsks] = useState<Asked[]>([]), [open, setOpen] = useState<string | null>(null), [unsure, setUnsure] = useState<{ key: string; title: string }[]>([]), [done, setDone] = useState(''), [made, setMade] = useState(''), where = useRef(p.at), opener = useRef<Element | null>(null);
   useEffect(() => { where.current = p.at; return () => { where.current = ''; }; }, [p.at]);
   const ask = (asked: Asked) => { opener.current = document.activeElement; setAsks(was => was.some(x => x.key === asked.key) ? was : [...was, asked]); setOpen(asked.key); };
   /** From a notice, which goes as the window opens. So the keyboard goes back to the window’s own button, or to the top. */
   const reopen = (key: string) => { const to = opener.current; (to instanceof HTMLElement && to.isConnected ? to : document.getElementById('wb-main'))?.focus(); setOpen(key); };
-  const draws = template?.draws ?? [], waits = draws.filter(d => !structure.collections.concat(away).some(c => c.id === d.id));
+  const draws = p.site?.code.draws ?? [], waits = draws.filter(d => !structure.collections.concat(away).some(c => c.id === d.id));
   const say = { draws, collections, all, places, ask, ...p };
   /** What was put away or brought back has another place on the screen, and what was pressed can be gone with the old one. The keyboard goes to it there. */
   const follow = (x: Asked) => { const id = x.what === 'collection' ? x.drawn : x.collection; if (id === undefined) return; const to = at({ id }, 'field' in x && x.field ? { id: x.field } : undefined); requestAnimationFrame(() => { if (document.activeElement === document.body) (document.querySelector<HTMLElement>(`.wb-body a[href="${to}"],.wb-kindlist a[href="${to}"]`) ?? document.getElementById('wb-main'))?.focus(); }); };
@@ -57,22 +58,22 @@ export function StructureScreen(p: StructureProps) {
         {away.length > 0 && <PutAwayList changes={p.changes}>{away.map(c => <AwayRow key={c.id} title={c.plural} icon="entries" href={at(c)} detail={`${several(c.fields.length, 'field', 'fields')}, ${several(c.entries!, 'entry', 'entries')}. Put away on ${onDay(c.at!)}`} shown={p.shown} collection={c.id} />)}</PutAwayList>}
         <p className="wb-after">Pages, menus, site details and design aren’t here. They have places of their own under the site’s name, and the site’s project says what they hold.</p></>}</div>
       <Notices done={done} onClose={() => setDone('')}>{notices()}</Notices></>}
-    {asks.map(x => <StructureForm key={x.key} asked={x} {...{ link, collections, onRead }} {...{ structure, draws, shown: p.shown, count: p.count, content }} open={open === x.key} onOpen={now => setOpen(now ? x.key : null)}
+    {asks.map(x => <StructureForm key={x.key} asked={x} {...{ link, collections, onRead }} {...{ structure, draws, shown: p.shown, count: p.count, content: p.site?.content }} open={open === x.key} onOpen={now => setOpen(now ? x.key : null)}
       onUnsure={title => setUnsure(was => [...(title ? [{ key: x.key, title }] : []), ...was.filter(u => u.key !== x.key)])}
       onDone={(said, made) => { setAsks(was => was.filter(y => y.key !== x.key)); setDone(said); follow(x); if (made && where.current === STRUCTURE) { setMade(made); location.hash = at({ id: made }); } }} />)}</>;
   function notices() { return unsure.map(u => <Notice key={u.key} actions={<button type="button" className="wb-button" onClick={() => reopen(u.key)}>Open it again</button>}>No clear answer came back, so “{u.title}” may or may not have been done.</Notice>); }
 }
 
-/** Works something out for each of these, one at a time, so that a site whose pages take long to draw never holds the screen up. What was known stays until something newer is. */
-function useLater<T>(all: Everything | null | undefined, ids: string[], work: (all: Everything | null, id: string) => T): ReadonlyMap<string, T> {
+/** Works something out for each of these, one at a time. What was known stays until something newer is. What has to be asked first comes with the next `all`. */
+function useLater<T>(all: Everything | null | undefined, ids: string[], work: (all: Everything | null, id: string) => T, /** What else it hangs on. */ on?: unknown): ReadonlyMap<string, T> {
   const [known, setKnown] = useState<ReadonlyMap<string, T>>(new Map());
   useEffect(() => {
     if (all === undefined) return;
     let timer: ReturnType<typeof setTimeout>, left = ids;
-    const next = () => { const [id, ...rest] = left; if (id === undefined) return; left = rest; const now = work(all, id); setKnown(was => new Map(was).set(id, now)); timer = setTimeout(next); };
+    const next = () => { const [id, ...rest] = left; if (id === undefined) return; left = rest; const now = settled(all, () => work(all, id)); if (now) setKnown(was => new Map(was).set(id, now.said)); timer = setTimeout(next); };
     timer = setTimeout(next);
     return () => clearTimeout(timer);
-  }, [all, ids.join()]);
+  }, [all, ids.join(), on]);
   return known;
 }
 
@@ -89,7 +90,7 @@ function useLate(known: boolean): boolean {
 /** What visitors have of a collection, in a word. Nothing while that isn’t known. */
 function Seen({ place: { own, problem, named } }: { place: OnSite }) {
   const [through] = named.filter(n => n.shown);
-  return own === 'all' ? <Status tone="ok">Has pages</Status> : own === 'none' && !problem && !named.length ? <Status tone="ok">On the site’s pages</Status> : own === 'some' ? <Status tone="draft">Some have pages</Status> : problem?.why === 'stopped' ? null : through ? <Status tone="ok">In {lower(through.collection.plural)}</Status> : problem ? <Status tone="draft">Not on the site</Status> : null;
+  return own === 'all' ? <Status tone="ok">Has pages</Status> : own === 'none' && !problem && !named.length ? <Status tone="ok">On the site’s pages</Status> : own === 'some' ? <Status tone="draft">Some have pages</Status> : untold(problem) ? null : through ? <Status tone="ok">In {lower(through.collection.plural)}</Status> : problem ? <Status tone="draft">Not on the site</Status> : null;
 }
 
 type Kinds = StructureProps & { draws: DrawnCollection[]; collections: Collection[]; all: Everything | null | undefined; places: ReadonlyMap<string, OnSite>; ask(asked: Asked): void };
@@ -187,7 +188,7 @@ function AboutKind({ c, main, all, place, site, count, listAt, people, ask, stru
   const n = count(c), one = lower(c.label), many = lower(c.plural), theirs = main ? lower(main.plural) : '', { problem, where } = place ?? {}, template = templateOf(c, place, true), address = useMemo(() => addressesOf(c, all), [c.id, all]), late = useLate(!site || !!place);
   // All of it comes together. What takes longer goes last, so that nothing makes way for it when it comes.
   if (site && !place && !late) return null;
-  const seen = site && <section key="seen"><h2>What visitors see</h2>{!place || !where && !problem ? <p>That can’t be told now.</p> : <>{problem?.why !== 'stopped' && <p><Seen place={place} /></p>}{problem ? <><p>{problem.says}</p><p>{problem.fix}</p></> : <p>{where}</p>}
+  const seen = site && <section key="seen"><h2>What visitors see</h2>{!place || !where && !problem ? <p>That can’t be told now.</p> : <>{!untold(problem) && <p><Seen place={place} /></p>}{problem ? <><p>{problem.says}</p><p>{problem.fix}</p></> : <p>{where}</p>}
       {problem?.why === 'unlinked' && main && <button type="button" className="wb-button" onClick={() => ask({ key: `field ${main.id} ${c.id}`, what: 'field', collection: main.id, target: c.id })}>Link to them from {theirs}</button>}
       {template && <dl><div><dt>Template</dt><dd>{template}</dd></div>{address && <div><dt>Address</dt><dd>{address}</dd></div>}</dl>}</>}</section>;
   return <>{!late && seen}
@@ -205,23 +206,24 @@ function AboutKind({ c, main, all, place, site, count, listAt, people, ask, stru
 function AboutField({ c, f, main, collections, all: drawn, place: on_, site, order, on, known, heading, onWords, onPut }: AboutProps & { f: CollectionField; order: Order; on: boolean | undefined; /** Whether that has been worked out. */ known: boolean; heading: React.RefObject<HTMLHeadingElement | null>; onWords(): void; onPut(): void }) {
   const { content } = site ?? {}, all = useMemo(() => content ? Object.values(content.entries).filter(e => e.collection === c.id) : undefined, [content, c.id]), n = all?.filter(e => filled(e.body[f.id])).length;
   const place = order.places.indexOf(f.id), named = f.id === c.nameField, theirs = and([...new Set(on_?.named.filter(n => n.shown).map(n => lower(n.collection.plural)))]), target = collections.find(x => x.id === f.target);
-  const late = useLate(!site || known && !!all), ready = !site || known && !!all || late;
+  // All of it is there from the start, because this panel hangs from the foot of a small screen: what came later would push its top up. What isn’t known yet has its room.
+  const ready = !site || known && !!all, late = useLate(ready), [kept] = useState(!ready);
   const where = !known || drawn === null ? 'That can’t be told now.' : on === undefined ? 'That can’t be told from the site’s pages.' : c.main ? on ? target ? `What the ${lower(target.label)} is called.` : 'The site’s pages show it.' : 'Nothing. No page of the site seems to show it. A developer can make the site’s template do that.'
     : c.drawn ? on ? named ? c.drawn.path === undefined ? `The site’s pages show it where they list ${lower(c.plural)}.` : `It is on each of its pages${c.fields.some(x => x.id === c.drawn!.address && x.shared !== false) ? '' : ', and their address is made from it'}.` : 'The site’s code shows it.' : f.shared === false ? 'Nothing. Only owners can see it, so it never goes out.' : `Nothing. The site’s code doesn’t ask for it. A developer can, with the ID ${f.id}.`
     : on ? `They see it where ${theirs} link to ${a(c.label)}.` : named ? `Nothing, because no page of the site shows ${lower(c.plural)}.` : `Nothing. Only ${a(c.label)}’s ${lower(c.fields.find(x => x.id === c.nameField)?.label ?? 'name')} can go to the site.`;
   return <><header><h2 ref={heading} tabIndex={-1}>{f.label}</h2><a className="wb-square" href={at(c)} aria-label={`Close ${f.label}`}><Icon name="close" /></a></header>
-    {ready && <><dl>
+    <dl>
       <div><dt>What it holds</dt><dd>{holds(f, collections)}<small>{holdsOf(f).help} It can’t be changed.</small></dd></div>
-      {site && <div><dt>What visitors see</dt><dd style={late ? { minHeight: room(4, 3) } : undefined}>{where}</dd></div>}
+      {site && <div><dt>What visitors see</dt><dd style={kept ? { minHeight: room(4, 3) } : undefined}>{(ready || late) && where}</dd></div>}
       <div><dt>Who gets it</dt><dd>{f.shared === false ? 'Only owners' : `Everyone who can see ${a(c.label)}`}</dd></div>
       <div><dt>Line of help</dt><dd>{f.help || 'None'}</dd></div>
-      {site && <div><dt>Filled in</dt><dd>{!all ? 'That can’t be told now.' : all.length ? `${n} of ${several(all.length, lower(c.label), lower(c.plural))}` : `There are no ${lower(c.plural)} yet`}</dd></div>}
+      {site && <div><dt>Filled in</dt><dd>{!all ? late ? 'That can’t be told now.' : '\u00a0' : all.length ? `${n} of ${several(all.length, lower(c.label), lower(c.plural))}` : `There are no ${lower(c.plural)} yet`}</dd></div>}
       <div><dt>ID in code</dt><dd><code>{f.id}</code></dd></div>
     </dl>
     {f.owner === 'site' ? <><div className="wb-actions"><button type="button" className="wb-button" onClick={onWords}>Change its name or help</button>
       {place >= 0 && order.places.length > 1 && <span className="wb-order"><button type="button" className="wb-square" data-what="up" aria-label={`Move ${f.label} up`} aria-disabled={place === 0} onClick={() => { if (place > 0) order.move(f, -1); }}><Icon name="down" /></button><button type="button" className="wb-square" data-what="down" aria-label={`Move ${f.label} down`} aria-disabled={place === order.places.length - 1} onClick={() => { if (place < order.places.length - 1) order.move(f, 1); }}><Icon name="down" /></button></span>}</div>
       {named ? <p>It says what {a(c.label)} is called, so it always comes first and can’t be put away.</p> : <><button type="button" className="wb-button" onClick={onPut}>Put away</button><p className="wb-under">That hides it from everyone but keeps everything in it, so that you can bring it back.</p></>}</>
-      : <p>It came with the site’s project. Only a developer can change it or take it out, in the project.</p>}</>}</>;
+      : <p>It came with the site’s project. Only a developer can change it or take it out, in the project.</p>}</>;
 }
 
 type Trouble = '' | 'unknown' | 'stale' | 'denied';

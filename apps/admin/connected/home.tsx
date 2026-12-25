@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Empty, Notice, Notices, PageHead, PreviewFrame, Row, Rows, Status, Waiting, type PreviewAdapter, type PreviewSource } from '../src/index.ts';
 import type { Person } from './connection.ts';
 import { ICONS, needsOf, recentOf, type Copy } from './home.ts';
-import { standing, whole, type Site } from './pages.tsx';
+import { standing, type Site } from './pages.tsx';
 import type { Answered, Changes } from './release-area.tsx';
 import { openAt, prepares } from './places.ts';
 import type { Place, Releases } from './release-connection.ts';
-import { listed, titleOf } from './site-preview.ts';
+import { listed, settled, titleOf } from './site-preview.ts';
+import { useAway, useKept, useWhole } from './use-site-code.ts';
 
 export const HOME = '#/home';
 /** So many of what waits is listed. The rest is where it always is. */
@@ -20,25 +21,26 @@ export interface HomeProps extends Site {
 }
 /** Where someone begins: what can go out beside what visitors see, then what needs them, then what they had open last. */
 export function Home(p: HomeProps) {
-  const { collections, state: { content, failed }, address, places, place, stage, releases, changes, compared, person, owns, late } = p, all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]);
+  const { collections, state: { content, failed }, address, places, place, stage, releases, changes, compared, person, owns, late } = p, all = useWhole(p.code, collections, content), away = useAway(p.code);
   const copies = useCopies(releases, places, late), recent = useMemo(() => recentOf(person.id), [person.id]), [every, setEvery] = useState(false), lists = useRef<HTMLDivElement>(null);
   // The button that showed the rest is gone, so whoever pressed it goes on at the first of those.
   useEffect(() => { if (every) lists.current?.querySelectorAll<HTMLElement>('.wb-rows a')[FEW]?.focus(); }, [every]);
-  const needs = useMemo(() => content ? needsOf({ all: all ?? null, content, collections, copies: copies?.known ?? [], several: !!stage, owns, address }) : [], [all, content, collections, copies, !!stage, owns, address]);
+  /** Undefined until all of it is known, because one that came later would push the rest down. */
+  const needs = useKept(useMemo(() => content && all !== undefined ? settled(all, () => needsOf({ all, content, collections, copies: copies?.known ?? [], several: !!stage, owns, address }))?.said : undefined, [all, content, collections, copies, !!stage, owns, address]));
   const off = useMemo(() => new Set(all ? listed(all).off.map(r => r.entry) : []), [all]);
   const again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
   if (!content) return <><PageHead title="Home" /><div className="wb-body wb-home">{failed ? <div role="alert"><Empty title="Can’t read the site." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the site…" rows={4} />}</div></>;
   const named = { entries: content.entries, collections }, kindOf = (id: string) => collections.find(c => c.id === content.entries[id]?.collection);
-  const last = recent.filter(id => content.entries[id]), rest = every ? 0 : needs.length - FEW;
+  const last = recent.filter(id => content.entries[id]), rest = every || !needs ? 0 : needs.length - FEW;
   /** Never say that nothing is there before that is known. */
-  const unknown = all === null ? 'The site’s template stopped, so its pages and menus can’t be looked through. Whoever looks after its code has to correct that.' : copies?.all === false ? 'The server didn’t say which copies wait for someone. It is asked again by itself.' : undefined;
+  const unknown = all === null ? away ? 'The site’s pages and menus can’t be looked through just now. This is tried again by itself.' : 'The site’s template stopped, so its pages and menus can’t be looked through. Whoever looks after its code has to correct that.' : copies?.all === false ? 'The server didn’t say which copies wait for someone. It is asked again by itself.' : undefined;
   /** As their own lists have it: a page can be off the site, and an artist without a page is somewhere only where an exhibition names them. */
   const state = (id: string) => { const kind = kindOf(id); return kind?.part === 'pages' && !all ? null : kind?.part === 'pages' && off.has(id) ? <Status tone="none">Off the site</Status> : kind?.menus && !kind.menus.includes(id) ? <Status tone="none">Not on any page now</Status> : kind?.main || kind?.part || kind?.drawn ? standing(changes, id, stage) : changes?.has(id) && <Status tone="draft">{stage && changes.get(id) === 'new' ? `Not on ${stage} yet` : 'Changed'}</Status>; };
   return <><PageHead title="Home" />
     <div className="wb-body wb-home" ref={lists}>
       {place !== null && <Out key={place?.id ?? ''} several={!!stage} {...{ place, late, releases, changes, compared }} name={id => content.entries[id] ? titleOf(named, id) : undefined} />}
       {/* Both lists come together, so that the second never moves. */}
-      {copies === undefined ? <Waiting label="Looking for what needs you…" rows={4} /> : <>
+      {copies === undefined || !needs ? <Waiting label="Looking for what needs you…" rows={4} /> : <>
         <Rows label="Needs you" count={needs.length || undefined}>{needs.slice(0, every ? undefined : FEW).map(n => <Row key={`${n.href} ${n.detail}`} title={n.title} detail={n.detail} icon={n.icon} href={n.href} status={<span className="wb-slot"><Status tone={n.tone}>{n.status}</Status></span>} />)}
           {unknown ? <Row title="Can’t tell all that needs you now." detail={unknown} /> : !needs.length && <Row title="Nothing needs you now." />}</Rows>
         {rest > 0 && <p className="wb-after"><button type="button" className="wb-button" onClick={() => setEvery(true)}>Show {rest} more</button></p>}

@@ -6,7 +6,9 @@ import { draftAt } from './draft-address.ts';
 import type { Changes } from './release-area.tsx';
 import { goneFrom, movedFrom, type ServedAt } from './served-at.ts';
 import { SiteStore, type SiteState } from './site-content.ts';
-import { everything, listed, look, madeAddress, titleOf, type Everything, type Listed, type Template } from './site-preview.ts';
+import type { SiteCode } from './site-code/site-code.ts';
+import { listed, madeAddress, lookAt, titleOf, type Everything, type Listed } from './site-preview.ts';
+import { useAway, useWhole } from './use-site-code.ts';
 import { lower } from './words.ts';
 
 export const PAGES = '#/pages', LOOK = `${PAGES}/look`;
@@ -25,9 +27,7 @@ export function useSite(link: Connection, on: boolean, often = 4000): { store: S
   return { store, state };
 }
 
-export interface Site { template: Template; collections: Collection[]; store: SiteStore; state: SiteState; /** Where an entry is edited. `collection` is for one that was made a moment ago. */ address(id: string, collection?: string): string }
-/** Null when the site’s template stopped, which only its developer can mend. */
-export const whole = ({ template, collections, state: { content } }: Site): Everything | null => { try { return everything(template, collections, content ?? { entries: {} }); } catch { return null; } };
+export interface Site { code: SiteCode; collections: Collection[]; store: SiteStore; state: SiteState; /** Where an entry is edited. `collection` is for one that was made a moment ago. */ address(id: string, collection?: string): string }
 const pagesOf = (collections: Collection[]) => collections.find(c => c.part === 'pages');
 
 /** What visitors have of a page or a menu, in a word for its row. With several stages it is about the one named, because “published” wouldn’t say where. */
@@ -45,7 +45,7 @@ const FullScreenLink = ({ path, ready = true }: { path: string; /** Until then i
 const FEW = 20;
 function PageList(p: PagesProps) {
   const { collections, state: { content, failed }, address } = p, pages = pagesOf(collections), main = collections.find(c => c.main);
-  const all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]), rows = useMemo(() => all && listed(all), [all]);
+  const all = useWhole(p.code, collections, content), away = useAway(p.code), rows = useMemo(() => all && listed(all), [all]);
   const { changes, stage } = p, [making, setMaking] = useState(false), [unclear, setUnclear] = useState<string | null>(null), again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
   const status = (r: Listed) => <span className="wb-slot" data-stages={stage && ''}>{r.twice ? <Status tone="stop">Address used twice</Status> : r.entry === undefined ? <Status tone="none">In the site’s code</Status>
     : !r.template ? <Status tone="stop">Needs a template</Status> : !r.path || rows?.off.includes(r) ? <Status tone="none">Off the site</Status>
@@ -54,8 +54,8 @@ function PageList(p: PagesProps) {
   return <>
     <PageHead title="Pages" actions={all !== null && <><FullScreenLink path="/" />{pages?.mayAdd && <button type="button" className="wb-button" data-main="" style={all ? undefined : { visibility: 'hidden' }} onClick={() => setMaking(true)}><Icon name="add" />New page</button>}</>} />
     <div className="wb-body wb-sitelist">
-      {content === undefined ? failed ? <div role="alert"><Empty title="Can’t read the pages." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the pages…" rows={4} />
-        : !rows ? <Empty title="Can’t list the pages.">The site’s template stopped while it was listing them. Whoever looks after its code has to correct that. Your {main ? lower(main.plural) : 'entries'} are safe.</Empty>
+      {content === undefined || all === undefined ? failed && !content ? <div role="alert"><Empty title="Can’t read the pages." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the pages…" rows={4} />
+        : !rows ? <Empty title="Can’t list the pages.">{away ? 'This is tried again by itself. If it stays like this, reload this page or use another browser.' : 'The site’s template stopped while it was listing them. Whoever looks after its code has to correct that.'} Your {main ? lower(main.plural) : 'entries'} are safe.</Empty>
           : rows.site.length + rows.records.length + rows.off.length === 0 ? <Empty title="There are no pages yet.">{pages?.mayAdd ? 'Make the first one from a template that the site offers.' : 'The site’s template has none, and nobody has made one.'}</Empty> : <>
             {rows.site.length > 0 && <Rows label="On the site" count={rows.site.length} note={changes && stage && `compared with ${stage}`}>{rows.site.map(row)}</Rows>}
             {rows.off.length > 0 && <Rows label="Off the site" count={rows.off.length}>{rows.off.map(row)}</Rows>}
@@ -126,9 +126,9 @@ function NewPage({ link, pages, all, onClose, onMade, onUnsure }: { link: Connec
 const nothing = () => {};
 /** A page as it stands, to look at. Its links lead on, to where each page is changed or shown. */
 function LookAt({ path, ...p }: PagesProps & { path: string }) {
-  const { template, collections, state: { content, failed }, store } = p, all = useMemo(() => content ? whole(p) : undefined, [template, collections, content]), late = useSyncExternalStore(store.pictures.subscribe, store.pictures.count, store.pictures.count);
+  const { code, collections, state: { content, failed }, store } = p, all = useWhole(code, collections, content), away = useAway(code), late = useSyncExternalStore(store.pictures.subscribe, store.pictures.count, store.pictures.count);
   const page = all?.pages.find(x => x.path === path), [phone, setPhone] = useState(false), [said, setSaid] = useState(''), again = <button type="button" className="wb-button" onClick={() => void store.read()}>Try again</button>;
-  const adapter = useMemo((): PreviewAdapter => ({ pages: () => [], showing: async () => [], render: () => content ? look({ template, collections, content, pictures: store.pictures }, path) : Promise.reject(new Error('not read yet')) }), [template, collections, content, store, path, late]);
+  const adapter = useMemo((): PreviewAdapter => ({ pages: () => [], showing: async () => [], render: ({ still }) => content ? lookAt({ code, collections, content, pictures: store.pictures }, path, 'editor', { still }) : Promise.reject(new Error('not read yet')) }), [code, collections, content, store, path, late, away]);
   const source = useMemo<PreviewSource>(() => ({ kind: 'draft', body: {} }), []);
   const go = (href: string) => {
     const to = all?.pages.find(x => x.path === href.split(/[?#]/)[0]), record = to && to.entry === undefined ? to.path.split('/').find(part => Object.hasOwn(all!.records, part)) : undefined;
@@ -138,9 +138,9 @@ function LookAt({ path, ...p }: PagesProps & { path: string }) {
     <PageHead crumb={{ label: 'Pages', href: PAGES }} title={page?.label ?? path}
       actions={<><div className="wb-segment" role="group" aria-label="Page size"><button type="button" aria-pressed={!phone} aria-label="Desktop" onClick={() => setPhone(false)}><Icon name="desktop" /></button><button type="button" aria-pressed={phone} aria-label="Phone" onClick={() => setPhone(true)}><Icon name="phone" /></button></div><FullScreenLink path={path} ready={!!page} /></>} />
     {!content && failed ? <div role="alert"><Empty title="Can’t read this page." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div>
-      : all === null ? <Empty title="Can’t show this page.">The site’s template stopped while it was listing its pages. Whoever looks after its code has to correct that.</Empty> : content && !page ? <Empty title="There is no such page." action={<a className="wb-button" href={PAGES}>See all pages</a>}>{path} isn’t an address on this site now.</Empty> : <>
+      : all === null ? <Empty title="Can’t show this page.">{away ? 'This is tried again by itself. If it stays like this, reload this page or use another browser.' : 'The site’s template stopped while it was listing its pages. Whoever looks after its code has to correct that.'}</Empty> : all && !page ? <Empty title="There is no such page." action={<a className="wb-button" href={PAGES}>See all pages</a>}>{path} isn’t an address on this site now.</Empty> : <>
       <p className="wb-why">{path} · The words of this page are in the site’s code, so a developer changes them. What it lists is changed where it is kept.</p>
-      <div className="wb-look">{content && <PreviewFrame adapter={adapter} recordId="" path={path} source={source} mode="browse" fit={phone ? 'phone' : 'desktop'} pointing={null} label="" nameFields={() => ''} reveal={0} focus={0} onPoint={nothing} onKey={nothing} onBrowse={go} />}
+      <div className="wb-look">{all && <PreviewFrame adapter={adapter} recordId="" path={path} source={source} mode="browse" fit={phone ? 'phone' : 'desktop'} pointing={null} label="" nameFields={() => ''} reveal={0} focus={0} onPoint={nothing} onKey={nothing} onBrowse={go} />}
         {said && <p className="wb-float" role="status">{said} <button type="button" onClick={() => setSaid('')}>Close</button></p>}</div></>}
     <Notices>{failed && content && <Notice actions={again}>Can’t read the site. What you see may be out of date.</Notice>}</Notices>
   </>;
@@ -173,7 +173,7 @@ export function SiteFields({ preview, children, ...p }: SiteFieldsProps) {
 }
 /** The same for a screen that also needs it outside of what it draws. `around` goes round the fields, and draws what is asked. */
 export function useSiteFields({ entry, schema, session, draft, servedAt, several, ...site }: Omit<SiteFieldsProps, 'preview' | 'children'>): { tools: FieldTools; more: MoreItem[]; around(fields: React.ReactNode, preview: PreviewAdapter): React.ReactNode } {
-  const { template, collections, state: { content } } = site, all = useMemo(() => whole(site), [template, collections, content]), [asked, setAsked] = useState<{ entry: string; what: 'template' | 'off' } | null>(null), asking = asked?.entry === entry ? asked.what : null, ask = useCallback((what: 'template' | 'off' | null) => setAsked(what && { entry, what }), [entry]);
+  const { code, collections, state: { content } } = site, all = useWhole(code, collections, content), [asked, setAsked] = useState<{ entry: string; what: 'template' | 'off' } | null>(null), asking = asked?.entry === entry ? asked.what : null, ask = useCallback((what: 'template' | 'off' | null) => setAsked(what && { entry, what }), [entry]);
   useEffect(() => () => setAsked(null), [entry]); // A question is about the page it was asked for, and goes with it.
   const pages = pagesOf(collections), main = collections.find(c => c.main), kept = !!content && content.entries[entry]?.collection === pages?.id || schema.fields.some(f => f.id === PAGE.template);
   const changing = useMemo<Changing>(() => ({ templates: pages?.templates ?? [], ask }), [pages, ask]);

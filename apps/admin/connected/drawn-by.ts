@@ -1,5 +1,5 @@
 import type { Collection } from './connection.ts';
-import { pagesByEntry, type OnSite } from './on-site.ts';
+import { pagesByEntry, untold, type OnSite } from './on-site.ts';
 import type { Everything } from './site-preview.ts';
 import { lower } from './words.ts';
 
@@ -9,7 +9,7 @@ import { lower } from './words.ts';
  */
 export function templateOf(c: Pick<Collection, 'plural' | 'main' | 'drawn'>, place: Pick<OnSite, 'own' | 'problem'> | undefined, owns: boolean): string {
   if (!place || place.own === 'unknown' && !place.problem) return '';
-  if (place.problem?.why === 'stopped') return 'Can’t be shown';
+  if (untold(place.problem)) return 'Can’t be shown';
   if (place.own === 'none' && place.problem?.why !== 'unfilled') return c.main && !owns ? '' : 'None';
   return `The site’s own, for ${lower(c.plural)}`;
 }
