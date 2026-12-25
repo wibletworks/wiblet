@@ -42,7 +42,7 @@ A small sign beside a field means that something needs a look. Point at it, tap 
 
 ## Change something
 
-Choose **Exhibitions**, and then the one you want. Click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
+Choose **Exhibitions**, and then the one you want. What you can change has a dashed line round it on the page, and pointing at it brings up its name. Click it, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
 
 You can type a title, a description or another text right on the page. Click it, and the caret is where you clicked. The field beside it follows, and the draft saves itself as you type. Press Escape when you’ve finished. In a title, Enter does that too, and in a description it begins a new line or paragraph. Everything you typed is kept. If the label beside it says that it is also on other pages, they change with it. If the page doesn’t print a text exactly as it is stored, the click takes you to its field instead.
 

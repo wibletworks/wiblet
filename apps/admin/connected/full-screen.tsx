@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import './full-screen.css';
-import { addressIn, Decisions, Notice, describeDraft, DESIGN, DETAILS, DraftSession, Empty, FieldSheet, Icon, PAGE, PictureLibrary, PreviewFrame, stateWord, Status, useFields, Words, type Pointing, type PreviewAdapter, type PreviewSource, type RecordSchema } from '../src/index.ts';
+import { addressIn, Decisions, Notice, describeDraft, DESIGN, DETAILS, DraftSession, Empty, FieldSheet, Icon, PAGE, PictureLibrary, PreviewFrame, stateWord, Status, useFields, whyNot, Words, type Pointing, type PreviewAdapter, type PreviewSource, type RecordSchema } from '../src/index.ts';
 import type { Connection, Person, SiteContent, Structure } from './connection.ts';
 import { draftAt, draftRoute, leads, type DraftRoute } from './draft-address.ts';
 import { Elsewhere } from './elsewhere.ts';
@@ -259,7 +259,7 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
       draft={draft && known ? { session: draft.session, schema: given } : undefined}
       above={above && draft ? { label: named(above), onAway: () => shut(false), onEscape: () => shut(true), children: <>{whose !== null && <p className="wb-whose">{whose}. It changes wherever it is shown.</p>}
         <FieldSheet key={draft.entry} {...sheet} recordId={draft.entry} served={[]} preview={everywhere} path={place.path} current={pointing?.part ?? null} only={null} just={above} onCurrent={id => setPointing(was => was && { ...was, part: id })} onLeave={() => shut(true)} onPage={to => { shut(false); location.hash = draftAt(to); }} /></> } : undefined}
-      onPoint={point} onType={to => { setApart(null); setAbove(null); setPointing(to); visit(to.part); }} onTyped={id => { if (inside === id) visit(null); }} onRefuse={refuse}
+      onPoint={point} onType={to => { setApart(null); setAbove(null); setPointing(to); visit(to.part); }} onTyped={id => { if (inside === id) visit(null); }} onRefuse={refuse} onNothing={locked => { shut(false); setApart(null); setSaid(whyNot(locked)); }}
       onOther={(o, where, occurrence) => {
         shut(false); setPointing(null);
         if (!o.entry || !all || where.fieldIds.every(id => isApart(all, id))) return setApart({ says: `${o.says} is changed on a screen of its own.`, href: o.href });

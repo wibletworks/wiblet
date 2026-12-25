@@ -60,7 +60,7 @@ export async function stand(name: string): Promise<Stand> {
     if (path === '/api/setup') return [{ claimed: true }];
     if (path === '/api/installation') return [{ owner: false, site: { id: here.id, name: here.name, digest: 'example' }, tool: 'pnpm wiblet' }];
     if (path === '/api/schema') return [{ mayChange: false, mark: '1', collections: here.collections }];
-    if (path === '/api/site') return [query.get('mark') === here.content.mark ? { mark: here.content.mark } : here.content];
+    if (path === '/api/site') return [query.get('mark') === here.content.mark ? { mark: here.content.mark } : { ...here.content, mayChange: Object.keys(entries) }];
     if (picture) return here.pictures[picture] ? [here.pictures[picture]] : [{}, 404];
     if (choices) return here.lists[choices] ? [{ status: 'ok', choices: here.lists[choices] }] : [{ status: 'ok', choices: Object.values(here.pictures).map(({ id, ...p }) => ({ value: id, ...p })) }];
     if (draft && !entries[draft]) return [{ status: 'missing' }];

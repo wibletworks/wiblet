@@ -46,6 +46,8 @@ export type FromFrame = { session: string; generation: number } & (
   | { type: 'mode'; mode: 'edit' | 'browse' }
   /** Undo was asked for and refused. */
   | { type: 'undone'; n: number }
+  /** In Edit, someone clicked words or a picture that lead to no field. `locked` where the template marks them and the admin didn’t list them. */
+  | { type: 'nothing'; locked: boolean }
   | { type: 'navigate'; href: string }
   | { type: 'key'; key: 'Escape' | 'p' }
 );
@@ -71,6 +73,7 @@ export function readFrameMessage(data: unknown, session: string): FromFrame | nu
       && count(m.from) && count(m.to) && m.from <= m.to && m.to <= m.text.length && typeof m.composing === 'boolean' ? m as FromFrame : null;
     case 'done': case 'undone': return count(m.n) ? m as FromFrame : null;
     case 'mode': return m.mode === 'edit' || m.mode === 'browse' ? m as FromFrame : null;
+    case 'nothing': return typeof m.locked === 'boolean' ? m as FromFrame : null;
     case 'navigate': return typeof m.href === 'string' ? m as FromFrame : null;
     case 'key': return m.key === 'Escape' || m.key === 'p' ? m as FromFrame : null;
     default: return null;
@@ -117,6 +120,10 @@ function bridge(session: string, standIn: string, standInLines: string) {
   const areas = (d: Document) => [...d.querySelectorAll<HTMLElement>('[data-wb-occurrence]')], all = () => areas(document);
   const tag = document.createElement('div');
   tag.id = 'wb-tag'; tag.setAttribute('aria-hidden', 'true');
+  /** Says what a click would edit, beside what the pointer is on. Its ID finds it again if the page is drawn anew under it. */
+  const hint = document.createElement('div');
+  hint.id = 'wb-hint'; hint.setAttribute('aria-hidden', 'true');
+  let over: { e: HTMLElement; occurrence: string; part: string | null } | null = null;
 
   const area = (e: Element) => names[(e as HTMLElement).dataset.wbOccurrence ?? ''] ?? {};
   /** The parts that lead to a field of their own. With two or more, each is a keyboard stop in place of the whole area. */
@@ -237,24 +244,32 @@ function bridge(session: string, standIn: string, standInLines: string) {
     named();
   }
   let naming = 0;
-  /** Puts the label where it belongs, once for all that happens before the next drawing. */
+  /** Puts both labels where they belong, once for all that happens before the next drawing. */
   function named() {
     naming ||= requestAnimationFrame(() => {
       naming = 0;
-      const first = front();
-      if (!first || !selection.label || mode !== 'edit') return tag.remove();
-      document.body.append(tag);
-      tag.textContent = selection.label; tag.style.left = tag.style.top = '0'; // So that it doesn’t count in how tall the page is, and shows where the page counts from.
-      const [x, y] = clearOf(first.getBoundingClientRect(), tag.offsetWidth, tag.offsetHeight), from = tag.getBoundingClientRect();
-      tag.style.left = `${x - from.left}px`; tag.style.top = `${y - from.top}px`;
+      const first = mode === 'edit' && selection.label ? front() : undefined, zone = mode === 'edit' && over ? all().find(e => over!.e.isConnected ? e === over!.e || over!.part !== null && own(e).includes(over!.e) : e.dataset.wbOccurrence === over!.occurrence) : undefined;
+      hint.remove(); // So that the label of what is chosen doesn’t make way for it.
+      if (first) beside(tag, first, selection.label); else tag.remove();
+      // What is chosen or typed in has its label already.
+      const part = zone && own(zone).find(p => over!.e.isConnected ? p === over!.e : p.dataset.wbPart === over!.part), on = part ?? zone;
+      if (!zone || !on || writing && zone.contains(writing.e) || zone.hasAttribute('data-wb-on') && (!part || part.hasAttribute('data-wb-on'))) return;
+      const name = part ? area(zone)[over!.part!]! : [...new Set(Object.values(area(zone)))].join(', ');
+      beside(hint, on, others.includes(zone.dataset.wbOccurrence!) ? name : `Edit ${name}`); // Another entry’s names say whose they are, and a click may only offer to open that.
     });
   }
+  function beside(label: HTMLElement, e: HTMLElement, words: string) {
+    document.body.append(label);
+    label.textContent = words; label.style.left = label.style.top = '0'; // So that it doesn’t count in how tall the page is, and shows where the page counts from.
+    const [x, y] = clearOf(label, e.getBoundingClientRect(), label.offsetWidth, label.offsetHeight), from = label.getBoundingClientRect();
+    label.style.left = `${x - from.left}px`; label.style.top = `${y - from.top}px`;
+  }
   /** Where the label covers the least: right of the area, over it or under it, at its left or its right end. No words come first, then being in sight, then no picture. */
-  function clearOf(r: DOMRect, w: number, h: number): [number, number] {
+  function clearOf(label: HTMLElement, r: DOMRect, w: number, h: number): [number, number] {
     const { clientWidth: wide, scrollHeight: tall } = document.documentElement, words: DOMRect[] = [], pictures: DOMRect[] = [], range = document.createRange();
     for (const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); walk.nextNode();) {
       const n = walk.currentNode;
-      if (n instanceof Text) { if (n.data.trim() && !tag.contains(n)) { range.selectNodeContents(n); words.push(...range.getClientRects()); } }
+      if (n instanceof Text) { if (n.data.trim() && !label.contains(n)) { range.selectNodeContents(n); words.push(...range.getClientRects()); } }
       else if ((n as Element).matches('input,select,textarea,button')) words.push((n as Element).getBoundingClientRect());
       else if ((n as Element).matches('img,svg,video,canvas')) pictures.push((n as Element).getBoundingClientRect());
     }
@@ -273,7 +288,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
     const next = new DOMParser().parseFromString(html.replace(/data:image\/x-wiblet,\d+-end/g, name => kept.get(name) ?? name), 'text/html');
     next.querySelectorAll('script,iframe,object,embed,base,meta[http-equiv]').forEach(n => n.remove());
     // Only what the admin listed can be chosen. Anything else is part of the page: another record, or a mark the template got wrong.
-    next.querySelectorAll('[data-wb-occurrence]').forEach(n => { if (!Object.hasOwn(names, n.getAttribute('data-wb-occurrence')!)) n.removeAttribute('data-wb-occurrence'); });
+    next.querySelectorAll('[data-wb-occurrence]').forEach(n => { if (!Object.hasOwn(names, n.getAttribute('data-wb-occurrence')!)) { n.removeAttribute('data-wb-occurrence'); n.setAttribute('data-wb-locked', ''); } });
     next.querySelectorAll('[data-wb-part]').forEach(n => { if (!Object.hasOwn(names[n.closest('[data-wb-occurrence]')?.getAttribute('data-wb-occurrence') ?? ''] ?? {}, n.getAttribute('data-wb-part')!)) n.removeAttribute('data-wb-part'); });
     return next;
   };
@@ -523,7 +538,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
     styles();
     // Whoever only looks at it may have opened, selected or scrolled something, so what can stay does. An editor’s areas are begun anew.
     const to = m.land; delete m.land; // Once, however often this is drawn.
-    if (samePage && mode === 'browse') { tag.remove(); settle(document.body, next.body); paint(); return to && land(to, [x, y], 'auto'); }
+    if (samePage && mode === 'browse') { tag.remove(); hint.remove(); settle(document.body, next.body); paint(); return to && land(to, [x, y], 'auto'); }
     document.body.replaceChildren(...next.body.childNodes);
     page = m.page;
     paint(); scrollTo({ left: samePage ? x : 0, top: samePage ? y : 0, behavior: 'instant' });
@@ -577,15 +592,27 @@ function bridge(session: string, standIn: string, standInLines: string) {
     return true;
   };
   const inside = (e: Event) => !!writing && e.target instanceof Node && writing.e.contains(e.target);
+  /** Whether a click was on words or a picture, and not on the empty page beside them. One made by a key is on what has the keyboard. */
+  const onSomething = ({ target, detail, clientX: x, clientY: y }: MouseEvent) => {
+    if (!(target instanceof Element) || !detail || target.closest('img,svg,video,canvas')) return target instanceof Element;
+    const range = document.createRange();
+    return [...target.childNodes].some(n => n instanceof Text && !!n.data.trim() && (range.selectNodeContents(n), [...range.getClientRects()].some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)));
+  };
   addEventListener('click', e => {
     const link = e.target instanceof Element ? e.target.closest('a,area') : null;
     // A part of the page can be opened and closed while editing too, by its heading, unless that is something to choose.
     if (link || mode === 'edit' && !(e.target instanceof Element && e.target.closest('summary') && !at(e.target))) e.preventDefault();
     if (inside(e)) return;
-    if (mode === 'edit') pick(e.target, e.detail ? { x: e.clientX, y: e.clientY } : null);
+    if (mode === 'edit') { if (!pick(e.target, e.detail ? { x: e.clientX, y: e.clientY } : null) && e.defaultPrevented && onSomething(e)) send({ type: 'nothing', locked: !!(e.target as Element).closest('[data-wb-locked]') }); }
     else if (link?.hasAttribute('href')) send({ type: 'navigate', href: link.getAttribute('href')! }); // One without it leads nowhere.
   }, true);
   addEventListener('auxclick', e => e.preventDefault(), true);
+  // A finger has no pointer to stay on something.
+  addEventListener('pointerover', e => {
+    const on = e.pointerType === 'mouse' && mode === 'edit' ? at(e.target) : null, now = on && { e: on.part === null ? on.zone : (e.target as Element).closest<HTMLElement>('[data-wb-part]')!, occurrence: on.zone.dataset.wbOccurrence!, part: on.part };
+    if (now?.e !== over?.e) { over = now; named(); }
+  }, true);
+  document.documentElement.addEventListener('pointerleave', () => { if (over) { over = null; named(); } });
   addEventListener('submit', e => e.preventDefault(), true);
   // After a tap, the press that ends typing and chooses comes only once the finger is up.
   for (const type of ['pointerdown', 'mousedown'] as const) addEventListener(type, e => { pressed = e.target; }, true);
@@ -649,9 +676,10 @@ function bridge(session: string, standIn: string, standInLines: string) {
   parent.postMessage({ session, generation, type: 'ready' }, '*', [theirs]);
 }
 
-const marks = `#wb-tag{position:absolute;z-index:2147483647;padding:2px 7px;background:#214c91;color:#fff;font:13px/18px system-ui,sans-serif;pointer-events:none;white-space:nowrap}
+/** What can be changed is outlined all the while someone edits, in a blue that has a contrast of 3 to 1 on white and on black. An outline takes no room. */
+const marks = `#wb-tag,#wb-hint{position:absolute;z-index:2147483647;padding:2px 7px;background:#214c91;color:#fff;font:13px/18px system-ui,sans-serif;pointer-events:none;white-space:nowrap}
 [data-wb-mode=edit] [data-wb-occurrence]{cursor:pointer}[data-wb-mode=edit] [data-wb-type],[data-wb-mode=edit] [data-wb-ghost]{cursor:text}[data-wb-ghost]:empty::before{content:attr(data-wb-ghost);opacity:.55}
-[data-wb-mode=edit] [data-wb-occurrence]:hover{outline:1px solid #214c91;outline-offset:3px}
+[data-wb-mode=edit] [data-wb-occurrence]{outline:1px dashed #3b78d8;outline-offset:3px}[data-wb-mode=edit] [data-wb-occurrence]:hover{outline:2px solid #3b78d8}
 [data-wb-mode=edit] [data-wb-occurrence]:focus-visible,[data-wb-mode=edit] [data-wb-part]:focus-visible{outline:3px solid #214c91;outline-offset:3px;box-shadow:0 0 0 3px #fff}
 [data-wb-mode=edit] [data-wb-on]{outline:2px solid #214c91;outline-offset:3px;box-shadow:0 0 0 3px #fff,0 0 0 6px #fff}[data-wb-mode=edit] [data-wb-part][data-wb-on]:not(:focus-visible){outline:0;box-shadow:0 3px 0 #214c91}`;
 

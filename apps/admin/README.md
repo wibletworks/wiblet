@@ -185,6 +185,8 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 
 **A label is only a name.** Values and marks go by field ID, so a developer can rename a field without touching content. `browser/labels.check.ts` renames Cover image, Opens and Closes for two exhibitions at 1440 and 390 pixels, and gives Closes the name Opens had. Both keep every stored value and revision, their pages lead to the same fields, and an edit under the new name lands in the same field of one exhibition. The screen starts again with the new labels, as after a new build of the site. In a page that is already drawn, the words a screen reader hears for an area keep the old label until it is drawn again.
 
+**What can be changed is always outlined.** In **Edit** the frame draws a dashed line round every listed area, and a full one with a name beside what the pointer is on. Both are drawn as an `outline` and a label out of the page’s flow, so they move nothing. The label goes where it covers no words, as the one for a chosen area does. A click on words or a picture outside every area sends `nothing`, and `onNothing` says why with `whyNot`. `locked` in it means that the template marks the part and the adapter didn’t list it. A click on the empty page says nothing. With a site’s own template, areas of entries that aren’t in the server’s `mayChange` aren’t listed. `browser/writing.check.ts` holds this.
+
 **The integration must:**
 
 - Treat a key missing from a draft’s `body` as withheld. Don’t print it as empty or fill it from another source. The example prints **Not shown to you**. When a field goes out of sight the editor starts a new frame, so an old page can’t keep showing it while the next one is slow or fails.
