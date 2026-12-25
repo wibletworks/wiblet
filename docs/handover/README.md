@@ -1,8 +1,8 @@
 # Handover · Start here
 
-For whoever picks up Wiblet next, a person or an agent, with no memory of what came before. **State as of the evening of 25/12/2026.** Git is right wherever it differs from this page: fetch, then check.
+For whoever picks up Wiblet next, a person or an agent, with no memory of what came before. **Written on 25/12/2026, and brought up to date on 26/12/2026.** Git is right wherever it differs from this page: fetch, then check.
 
-**In one paragraph.** Wiblet is a code-first CMS that people host themselves. A site is code in `projects/<site>`; the words, pictures and collections in it are edited in the admin, reviewed, frozen and published. G1 (editing and publishing) and G2 (Development, Test site, Production) are built and on `main`, and wait for sessions with people. G3 (the Bridge, plugins, forms) is under way. One big update is half merged: finish it, try it whole, then hand it to the owner.
+**In one paragraph.** Wiblet is a code-first CMS that people host themselves. A site is code in `projects/<site>`; the words, pictures and collections in it are edited in the admin, reviewed, frozen and published. G1 (editing and publishing) and G2 (Development, Test site, Production) are built and on `main`, and wait for sessions with people. G3 (the Bridge, plugins, forms) is under way. One big update is nearly all merged: finish it, try it whole, then hand it to the owner.
 
 ## Read in this order
 
@@ -30,22 +30,9 @@ For whoever picks up Wiblet next, a person or an agent, with no memory of what c
 
 **On `main` already:** fields written in a page’s code (73), the Collections and fields page (75), full screen fields (70), agents for the whole site (79), a finder for silent mistakes (82), the Bridge’s live side (78), the server’s wall around a site’s code (84), Put away (85), a store for large files (86), the AGPL-3.0 licence (81), a link to Wiblet’s source in the admin (89), the references and the guide for coding agents (92).
 
-Pages for any collection (88) and this handover (95) are in too. For 96, see [big releases](put-away-and-releases.md#next-steps) for the follow-up changes and checks.
+After those came pages for any collection (88), this handover (95), one button that makes what the code asks for (93), what a visitor sends taken once (91), SVG pictures (103), documents (108), a document or a film on a page (109), large releases (110), pages in React with a starter (124), better project checks (125), the browser’s wall around a site’s code (126), a Bridge for each stage (115), the brand (116, 118, 120, 142) and the empty project for a site (119).
 
-**Still open.** [How far each one is](status.md), with its commit, its checks and what fails, is newer than this table.
-
-| Pull request and branch | What it is | Goes in | Note |
-| --- | --- | --- | --- |
-| 93 `build/make-what-code-asks-for` | One button makes the collections and fields the code asks for | When green | [Fields and collections](fields-and-collections.md) |
-| 95 `docs/handover` | This handover, the setup guide corrected, and a guide to changing a site in use | When green | [The guides](docs.md) |
-| 80 `build/svg-in-media` | SVG pictures | Not yet. Its last review found four kinds of small file that can make a browser very slow, which are being mended. Then one more look | [Media](media.md) |
-| 91 `build/bridge-visits` | What a visitor sends is taken exactly once | When green | [G3](g3.md) |
-| 83 `build/react-pages` | Pages in React, a starter, React collections. Reviewed | When it is joined with `main` and green | [Site building](site-building.md) |
-| 94 `build/check-gaps` | Eight faults in the project check. Not reviewed yet | After 83, whose commits it has | [Site building](site-building.md) |
-| 87 `build/page-frame` | A wall around a site’s own code in the browser | When reviewed, green and joined: it conflicts with `main` | [G3](g3.md) |
-| 97 `build/documents` | Documents in Media, and large files in releases. Finished | After 80, whose commits it has, and 91. Then a fresh review | [Media](media.md) |
-| 98 `build/page-documents` | A document or a film on a page. Unfinished, and tests fail | After 97 | [Media](media.md) |
-| 99 `build/bridge-secrets` | Keys and passwords for plugins, sealed for one stage. Unfinished | After 91 and 87, a second review, and its screen | [G3](g3.md) |
+**Which pull request is what, on each side,** is in [the list of them](status.md). The notes on each piece: [site building](site-building.md), [fields and collections](fields-and-collections.md), [media](media.md), [Put away and releases](put-away-and-releases.md), [G3](g3.md) and [the guides](docs.md). They were written on 25/12/2026, before most of the above went in, so check in Git whether a step they name is done.
 
 **Then, in this order:**
 
@@ -111,7 +98,7 @@ Raise these when they matter.
 ## How to work on it
 
 - **One branch for each outcome,** from today’s `main`, with small commits that carry their tests and docs.
-- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, about 20 minutes. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
+- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, up to about 40 minutes. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
 - **Several agents at once:** give each file one writer. These are the busy ones: `contracts.ts`, `shapes.ts`, `project.ts`, `update.ts`, `content.ts`, `compose.yaml`, `Dockerfile`, `prepare.ts` and `structure-forms.tsx`.
 - **Checks:** [the commands and what they need](../../CONTRIBUTING.md#run-the-checks). A few measure time and can fail on a busy computer: read the failure before you run it again.
 - **Only people pass a person’s check.** Never mark one from an automated run.

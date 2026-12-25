@@ -9,6 +9,7 @@ import '../connected/structure.css';
 import '../connected/agents.css';
 import '../connected/secrets.css';
 import '../connected/full-screen.css';
+import '../connected/first-launch.css';
 import { SourceCode } from '../connected/source.tsx';
 import { PageHead, Shell, type NavItem } from '../src/index.ts';
 

@@ -63,6 +63,17 @@ test('the table of an entry has all that one gives, and each works as it is writ
   assert.deepEqual(p.schema.parts!.collections!.find(c => c.id === 'event')!.fields.map(f => f.id).sort(), ['about', 'cover', 'day', 'film', 'host', 'price', 'programme', 'state']);
 });
 
+test('a level can be added later as text, or be a collection that a page lists, as the guide says', async t => {
+  const later = guide('4-collections.md').split('## Add a field later')[1]!, [, text] = /that is `(entry\.text\([^`]+)`/.exec(later)!, [, levels, , link] = /`(collection\(([^`]+)\))`, and `(entry\.choice\([^`]+)`/.exec(later)!;
+  const at = start(t), event = join(at, 'template/pages/event.tsx'), page = join(at, 'template/pages/events.tsx'); for (const name of PAGES) follow(at, guide(name));
+  const with_ = (field: string) => writeFileSync(event, read(BLANK, 'docs/4-collections.md').match(/```tsx\n(\/\/ template\/pages\/event\.tsx\n[^]*?)```/)![1]!.replace('  return <article', `  const level = ${field};\n  return <article`).replace('<h1>{entry.title}</h1>', '<h1>{entry.title}</h1>{level.filled && <p>{level}</p>}'));
+  const asked = async () => Object.fromEntries((await clean(at)).schema.parts!.collections!.map(c => [c.id, c.fields.filter(f => f.id === 'level').map(f => f.type)]));
+  with_(text!); assert.deepEqual(await asked(), { event: ['text'], person: [] });
+  with_(link!); assert.equal((await asked()).levels, undefined, 'nothing asks for the levels until a page lists them');
+  writeFileSync(page, read(page).replace("from 'wiblet';", "from 'wiblet';\nimport { collection, useEntries } from 'wiblet';").replace('export function', `const levels = ${levels};\nexport function`).replace('<h1>{title}</h1>', '<h1>{title}</h1><ul>{useEntries(levels).map(l => <li key={l.id}>{l.title}</li>)}</ul>'));
+  assert.deepEqual(await asked(), { event: ['choice'], levels: [], person: [] }); assert.equal((await clean(at)).schema.parts!.collections!.find(c => c.id === 'event')!.fields.find(f => f.id === 'level')!.target, 'levels');
+});
+
 /** What brings each message of docs/5-errors.md, by a few of its words. */
 const home = (body: string, before = '', names = 'longText, text') => ['template/pages/home.tsx', `import { ${names} } from 'wiblet';\n${before}\nvoid [${names}];\nexport function Home() {\n  const lead = text('lead', 'Hello');\n  ${body}\n}\n`] as const;
 const WRONG: { [words: string]: readonly [file: string, text: string] } = {
@@ -92,6 +103,7 @@ const WRONG: { [words: string]: readonly [file: string, text: string] } = {
   '/ has a picture': home('return <><h1>{lead}</h1><img src="https://example.test/logo.png" alt="" /></>;'),
   '/ has a form': home('return <><h1>{lead}</h1><form><button>Send</button></form></>;'),
   'Nobody can press': home('return <h1>{`${lead}`}</h1>;'),
+  'No page shows Motto': home("details.text('motto', 'Slow is fine');\n  return <h1>{lead}</h1>;", '', 'details, longText, text'),
   'lead is asked for': home("return <h1>{lead === ('x' as unknown) ? 'a' : 'b'}</h1>;"),
   'A list of entries': home('return <><h1>{lead}</h1>{useEntries().map(e => <i key={e.id}>{e.title}</i>)}</>;', '', 'longText, text, useEntries'),
 };

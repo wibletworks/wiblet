@@ -113,8 +113,16 @@ test('the project reference and React guide describe current renderers, styles a
 test('agent manuals find current site helpers and offline previews without granting live authority', () => {
   const agents = guide('docs/agents.md'), index = guide('docs/README.md'), starter = guide('starter/site/AGENTS.md');
   assert.match(agents, /Build a site from the starter\]\(react-pages.md\)/);
+  // Each step on the way from a new site to a test site has a command that Wiblet has, with Node and with Docker.
+  const way = agents.split('## From a new site to a test site')[1]!.split('\n## ')[0]!, known = guide('apps/server/src/wiblet.ts') + guide('apps/server/src/origin/commands.ts');
+  const steps = way.split('\n').filter(l => /^\| \d+\. /.test(l)).map(l => l.split(' | ')), inside = 'docker compose exec wiblet wiblet';
+  for (const [n, name, docker] of [[1, 'start', 'docker compose build`, then `docker compose up -d'], [2, 'claim', `${inside} claim`], [3, 'new', `${inside} new "Lighthouse"`], [4, 'preview', 'PROJECT=projects/lighthouse docker compose up preview'],
+    [5, 'check', 'docker compose run --rm --no-deps preview wiblet check projects/lighthouse'], [6, 'pull', `${inside} pull`], [8, 'publishing', `${inside} publishing`], [9, 'site', null]] as [number, string, string | null][]) {
+    const [, node, contained] = steps[n - 1]!; assert.match(node!, new RegExp(`\`pnpm wiblet ${name}[ \`]`), name); assert.match(known, new RegExp(`how: '${name}\\b`), name); if (docker) assert.ok(contained!.includes(`\`${docker}\``), name);
+  }
   assert.match(agents, /A plain site project\]\(\.\.\/projects\/gallery\/README.md\)/);
   assert.match(starter, /\.\.\/\.\.\/docs\/agents.md/);
+  assert.match(agents, /In steps 2, 7 and 10 a person does the part in the browser, never you/);
   assert.match(agents, /`documents go-on` repair/);
   assert.match(agents, /Never approve or publish for someone/);
   assert.match(starter, /Never approve or publish for someone/);
@@ -196,5 +204,16 @@ test('the steps to add a field work as they are written', () => {
     const drawn = check(); assert.equal(drawn.status, 0, drawn.says); assert.doesNotMatch(drawn.says, /Worth a look/);
     const built = join(at, '..', 'built'); assert.equal(spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`, 'build', at, built]).status, 0);
     assert.match(readFileSync(join(built, 'exhibitions/paper-weather/index.html'), 'utf8'), /<p class="price">£6<\/p>/);
+  } finally { rmSync(join(at, '..'), { recursive: true }); }
+});
+
+test('its way for a site in React works on the empty project', () => {
+  const said = guide('docs/change-a-site.md'), [ask, print] = [...said.matchAll(/```tsx\n([^]*?)\n```/g)].map(([, code]) => code!), at = join(mkdtempSync(join(tmpdir(), 'wiblet-guide-')), 'my-site');
+  cpSync(`${ROOT}starter/blank`, at, { recursive: true }); const page = join(at, 'template/pages/home.tsx'), top = "  const heading = text('heading', 'Hello');\n", last = '{intro.filled && <p>{intro}</p>}\n';
+  try {
+    writeFileSync(join(at, 'wiblet.json'), readFileSync(join(at, 'wiblet.json'), 'utf8').replace('"id": ""', '"id": "my-site"'));
+    const was = readFileSync(page, 'utf8'); assert.ok(was.includes(top) && was.includes(last)); writeFileSync(page, was.replace(top, () => `${top}  ${ask}\n`).replace(last, () => `${last}    ${print}\n`));
+    const { status, stdout, stderr } = spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`, 'check', at], { encoding: 'utf8' }); assert.equal(status, 0, stdout + stderr);
+    assert.match(stdout, /Price/); assert.doesNotMatch(stdout, /Worth a look/);
   } finally { rmSync(join(at, '..'), { recursive: true }); }
 });

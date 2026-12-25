@@ -354,7 +354,7 @@ It works on words and pictures, and never on where the site comes from. It canâ€
 
 **Agents with access** says what each agent can reach and do, when it ends and when it was last used. **More time** lets one go on for up to 30 days from now, with the token it has. **End** stops it at once. What it changed stays, as drafts.
 
-**Who did what** lists what agents added, changed and were refused on the whole site. Under **Show** you can choose one agent, or everyone. Before you publish, **Changes** says beside each change who made it, with the agent and the person who let it in.
+**Who did what** lists what agents added and changed on the whole site, and the changes they were refused. What they only looked at isnâ€™t there. Under **Show** you can choose one agent, or everyone. Before you publish, **Changes** says beside each change who made it, with the agent and the person who let it in.
 
 An agent can be fooled by what it reads, on your site or elsewhere. Give it no more than the work needs, and look over what it drafted before you publish.
 

@@ -12,6 +12,8 @@ The [plain way](../projects/gallery/README.md), without React, goes on working a
 
 ## 1. Start from the starter
 
+**For a new site, an empty one is the shorter way:** [`wiblet new`](agents.md#from-a-new-site-to-a-test-site) makes it here. The starter below is a fuller example, with workshops to change or take out.
+
 **For a site in a repository of its own,** with nothing of Wiblet beside it, start from [the empty project](site-project.md) instead. What follows is the fuller example, inside this repository.
 
 You need Node 24 and this repository after `pnpm install --frozen-lockfile --ignore-scripts`. Choose a new, unused folder for the site; don’t copy the starter over someone’s project. From the repository root:

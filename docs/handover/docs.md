@@ -8,26 +8,21 @@ So: every guide is true of what is on `main`, each fact has one home, a coding a
 
 ## State
 
-**Merged:** see the pull requests named in [the first page](README.md). Two were made for this:
+**Merged:** see the pull requests named in [the first page](README.md). These were made for this:
 
 | Pull request | Branch | Holds | Reviewed |
 | --- | --- | --- | --- |
 | 92, merged (replaces 90) | `docs/reference-and-agents` | `docs/agents.md`, the one start for coding agents. `docs/reference/` with every command, project file key, field type and limit. Clearer refusals for connected agents. Two messages in Docker. `apps/server/test/guides.test.ts` | Twice, independently. All findings mended |
 | 95, merged | `docs/handover` | `docs/setup.md` corrected throughout. `docs/change-a-site.md`, a new guide. The message of `wiblet publishing`. This handover | Once, independently, apart from the handover. All findings mended |
+| 144, merged (replaces 137) | `build/agent-find-reach-2` | An agent that names a collection out of its reach is refused, and hears no empty list | Three separate readings |
 
 The branches `docs/setup-guide`, `fix/agent-words`, `docs/site-reference` and `docs/references` are older copies of the same commits. Don't merge them.
 
 ## Checked by running it
 
-Every reader-facing guide was run at `b7f0052`, and about 30 mistakes were found. **Corrected:** all of those in `docs/setup.md` and `apps/server/src/mcp/README.md`. **Not corrected yet,** because open branches change the same pages:
+Every reader-facing guide was run at `b7f0052`, and about 30 mistakes were found. **All are corrected,** most of them in 128. On 26 December the guides were read again after the empty project (119): `docs/change-a-site.md` has a way for a site in React, and the gallery's guide has seven more messages of `check`. A few rare ones still have no row, such as an occurrence ID that is used twice.
 
-- **`docs/import.md`** (waits for 80). One copy takes at most 1,000 changed fields and about 200 kB, so publish a large import in parts: 240 entries of 4 fields went out at once, 260 didn't. A text over 100,000 characters is stored and never published. A picture without `alt`, or a date before its `notBefore`, is taken in and stops publishing. `crop` is accepted and unmentioned.
-- **`docs/editable-pages.md`** (waits for 88). IDs of pages, templates and menus take small letters, digits and `-` only. A field's ID also takes capitals and `_`. A field of a page can't reuse an ID from `fields`, `ready` or `records`. `diff -r` of two builds also reports `wiblet-build.json`. `choice()` isn't in the list of helpers. In the table of later changes: long text to one line is refused if any value has several lines, and so is taking out an option that is chosen.
-- **`projects/gallery/README.md`** (waits for 83). A text file named `.png` passes, though the guide says it doesn't. “Page not found” isn't shown by `preview` (mended in the starter's branch). When someone copies the folder: change `id` and `name`, and Git ignores it. These messages of `check` have no row: “isn't a whole page”, “has a script, a frame or a `<base>`”, “links to …, which isn't a page”, “`pages()` must give …”, “leads to no field”, “marks other parts than it lists”, “Two pages have the same address”.
-- **`docs/user-guide.md`** (waits for 80 and 88). Desktop, Phone, “More for Opens” and “More for this exhibition” are names of buttons that show only an icon, and the guide writes them as if they were words on the screen.
-- **`docs/user-messages.md`** (waits for 80 and 88). About 30 messages have no row. They are in `apps/admin/connected/` (`claim.tsx`, the sign-in form, `agents.tsx`), `apps/admin/src/compose.ts` and `apps/server/src/releases/gateway.ts`.
-
-**In no guide yet:** addresses are exact, so `/about/` is 404. `/robots.txt` and `/sitemap.xml` are 404. The page for “not found” can be drawn by the site's own code. An entry's address ends in a long ID and can't be chosen. Running a site day to day with Node, where it stops with the terminal.
+**In no guide yet:** running a site day to day with Node, where it stops with the terminal.
 
 ## What new agents showed
 
@@ -37,16 +32,21 @@ Three agents who had never seen Wiblet, with only the guides, before the React s
 2. **A site in use:** it added a field, changed a label, and made a new page with its menu line and a notice. All published, nothing lost. It read 10,500 to 16,000 words and pieced the way together from five places, so `docs/change-a-site.md` was written after it.
 3. **Through the agent connection:** it did every draft it was asked for. It had to guess that a menu is sent whole, that a search doesn't look at field names, and why a mistyped field was `denied`. All mended in 92.
 
-**The trial has not been repeated** since those changes. That is the proof this work still owes.
+**Again on 26 December, with the empty project:** a new agent with only the guides made a site in React with a collection and its pages, brought it in and published it to a test site. Then it changed a label and added a field while people were writing in it, and nothing they wrote was lost. `check` passed the first time. It still read about 22,000 words, of which some 8,000 would have done, because no guide said how to start from the empty project inside this repository, and the way to a test site was in four guides. `docs/agents.md` has the whole way in one table now.
+
+**And once more, with that table and `wiblet new`:** another new agent built a pottery studio's site with classes that colleagues add, published it, and changed it in use. Its first check passed, and what people had written stayed. It couldn't finish one thing: a level on each class. No guide said that a new field of a collection doesn't come with an update, and that an owner adds it. `starter/blank/docs/4-collections.md` has those steps now, and they were tried on the same site.
+
+In both trials the sites and people were invented, and a command stood in for the person at the browser, who claimed, made the collections and published.
+
+**What they met in Wiblet itself, not mended:** `wiblet publishing` says “such as site entries” on a site that has none. `update` says that a new field is empty “in the other pages” when no other page has it, and under **Not touched** it doesn’t say that the words on pages stay.
+
 
 ## Next steps
 
-1. 88 is in: correct `docs/editable-pages.md` from the list above now, and bring `docs/agents.md` and the references up to it. “Pages of their own for a collection that an owner made” under “What it can't do yet” is no longer true.
-2. As 80, 88 and 83 land, correct the five guides above from the list, in one pull request for each guide.
-3. When 83 and the starter are in, build the guides round `docs/react-pages.md`: a short first guide (start, edit, check, preview, import, publish), with the plain-template way in the gallery as the second choice. Link the starter's own `AGENTS.md` to `docs/agents.md`. Add `.tsx`, pages for any collection, and SVG in Media to `docs/reference/project-files.md` and `limits.md`. Take what is no longer true from “What it can't do yet” in `docs/agents.md`.
-4. After 87, read again every sentence that says a site's code runs with the rights of whoever is signed in: `docs/setup.md`, `docs/reference/project-files.md`.
-5. Repeat the trial with new agents: a new site with the starter, a change to a site in use, drafts over MCP. Give them only the `.md` files and the site's folder. Write down each place where they searched or guessed. Mend, and repeat until they manage without the source.
-6. When forms, secrets, documents or video land, each needs its rows in the references and its place in `docs/agents.md`.
+1. Repeat the trial with Docker, and over MCP. Give new agents only the `.md` files and the site's folder. Write down each place where they searched or guessed, and mend it.
+2. Read the guides once more when everything open has merged. Bringing a site in from Git and the first launch came with their own changes to them. Take what is no longer true from “What it can’t do yet” in `docs/agents.md`.
+3. A tool that lists the pages which a site's own code makes is built and not offered (139). It waits for keys that an owner approves tool by tool. Then its row goes into `apps/server/src/mcp/README.md`.
+4. When the empty project and its tools are published, `docs/site-project.md` no longer says “Not public yet”.
 
 ## How it fits together
 

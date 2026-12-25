@@ -44,7 +44,7 @@ There is no second place to list a field in. Wiblet draws your pages once and fi
 | `{hours.as(words => …)}` | Prints it your own way, and people can still press it. It isn’t asked when the field is empty |
 | `` `${hours}` `` | Only its words. For an attribute, `<title>` or a style |
 
-For an address, that is `` {phone.value && <a href={`tel:${phone.value.replaceAll(' ', '')}`}>{phone}</a>} ``.
+For an address, that is `` {phone.filled && <a href={`tel:${(phone.value ?? '').replaceAll(' ', '')}`}>{phone}</a>} ``. With `phone.value && …` it would work for visitors, and an editor wouldn’t see where an empty number goes.
 
 **`hours` itself is an object.** So `hours && …` is always true, and `hours === 'x'` never is. Write `hours.filled && …` and `hours.value === 'x'`.
 
@@ -52,7 +52,7 @@ What `as` gives comes in an element of its own, so put paragraphs in a `<div>` a
 
 ## Every kind
 
-Each takes an ID, then what it starts with, then `{ label, help }`. Leave out the last two as you like. With no start, write `undefined` before the label, but for `document`, which never has one.
+Each takes an ID, then what it starts with, then `{ label, help }`. Leave out the last two as you like. **Make the label a short name for the thing,** such as `Opening hours`: an editor sees “No opening hours yet” where it is empty. With `By car` that would be “No by car yet”, so write `Directions by car`. What else to say about it goes in `help`. With no start, write `undefined` before the label, but for `document`, which never has one.
 
 | Write | What people get | `.value` |
 | --- | --- | --- |

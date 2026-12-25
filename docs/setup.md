@@ -37,7 +37,7 @@ If `up` says **port is already allocated** or **address already in use**, anothe
 
 ## Start it with Node
 
-To work on Wiblet itself. You need Node 24, pnpm 12.30.1, Docker Compose and the PostgreSQL image that [`compose.yaml`](../apps/server/compose.yaml) names. The first two lines are needed once. From the repository root:
+To work on Wiblet itself, or to run it without its containers. You need Node 24, pnpm 12.30.1, Docker Compose and the PostgreSQL image that [`compose.yaml`](../apps/server/compose.yaml) names. The first two lines are needed once. From the repository root:
 
 ```sh
 docker pull postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
@@ -45,7 +45,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm wiblet start
 ```
 
-It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C stops Wiblet and its database and keeps everything. Set `PORT` for another port, on the other commands too. This installation and the Docker one are separate.
+It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C stops Wiblet and its database and keeps everything. For another port, put `PORT=4400` before every command that you type, and [the other ports](reference/commands.md#ports) likewise. This installation and the Docker one are separate.
 
 **To delete this one for good,** with all its content, stop everything of Wiblet that runs, then run this in the same folder. It takes out the databases that the folder names, and then the folder. Without Docker it does nothing:
 
@@ -60,7 +60,7 @@ fi
 
 ## If you change Wiblet
 
-Everyone who uses Wiblet finds two links where they sign in, and again under **Sign out**: **Source code** and **AGPL-3.0 licence**. If you change Wiblet and let others use it over a network, [its licence](../LICENSE) asks you, in section 13, to offer them all the source of your version, free of charge. Put that source somewhere they can open, and give Wiblet its address:
+Everyone who uses Wiblet finds two links where they sign in, and again under **Sign out**: **Source code** and **AGPL-3.0 licence**. While you choose your site, they are at the foot of the page. If you change Wiblet and let others use it over a network, [its licence](../LICENSE) asks you, in section 13, to offer them all the source of your version, free of charge. Put that source somewhere they can open, and give Wiblet its address:
 
 - **With Docker,** put this line in the file `.env` beside `compose.yaml`, then run `docker compose up -d`. Without the file, make it.
 - **With Node,** put it before the command: `WIBLET_SOURCE='https://…' pnpm wiblet start`.
