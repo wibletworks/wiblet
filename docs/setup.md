@@ -169,7 +169,7 @@ services:
     volumes: ["./certs/our-authority.crt:/certs/our-authority.crt:ro"]
 ```
 
-Then put `WIBLET_GIT_CA=/certs/our-authority.crt` in `.env`, and run `docker compose up -d`.
+Then put `WIBLET_GIT_CA=/certs/our-authority.crt` in `.env`, and run `docker compose up -d`. Everyone has to be able to read that file: `chmod 644 certs/our-authority.crt`.
 
 ### A private repository
 
@@ -190,9 +190,9 @@ Not supported: a password or token over `https://`, keys on a device such as a Y
 
 If Wiblet doesn’t know the server, or you chose **Forget**, **Changes there** shows its fingerprints. Compare them, and choose **Yes, it’s the same**.
 
-For a site that started here or came from a folder, [push its folder to a repository](../starter/blank/docs/6-into-wiblet.md#push-it), then run `wiblet connect <address>`. Before that, Wiblet looks for changes in the site’s folder in `projects/`. A site from a folder elsewhere, which only Node can import, has no **Look for changes** until you connect a repository or move it there: use [`wiblet update`](#update-a-site).
+For a site that started here or came from a folder, [push its folder to a repository](../starter/blank/docs/6-into-wiblet.md#push-it), then run `wiblet connect <address>`. Before that, Wiblet looks for changes in the site’s folder in `projects/`. A site from a folder that isn’t directly in `projects/` has no **Look for changes**. Connect a repository, or move the folder there and run `wiblet update projects/<its folder>` once.
 
-**If you name the wrong repository,** nothing is lost. The site keeps the one it had until the new one was read. If it stopped at a question, **Go back to that** under **Source**, or `wiblet connect back`, takes it back. [The same as commands](reference/commands.md#wiblet-connect-address-branch-folder).
+**If you name the wrong repository,** or the wrong branch or folder in it, nothing is lost. If it can’t be read, the site keeps the one it had. Otherwise Wiblet remembers that one until something came in from the new one: **Go back to that** under **Source**, or `wiblet connect back`, takes it back. [The same as commands](reference/commands.md#wiblet-connect-address-branch-folder).
 
 ## Import a site
 
@@ -207,7 +207,7 @@ The folder has to be in this copy of the repository, under `projects/`, because 
 This runs the project’s own `check`, then stores its name, fields, artists, pictures and page template, all or none. The server can keep running. You become the site’s owner, with the right to create exhibitions and use every artist and picture in it.
 
 - **There are no exhibitions yet,** or whatever the site calls its entries: the commands and the screens use its own word. The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
-- **The site’s code draws what everyone sees from then on.** It runs [behind a wall](architecture/07c-compiler.md#the-two-walls), on the server and in the browser of whoever is signed in, and can’t do what they can. It still decides what is on the pages that visitors get. So in the browser only an owner can bring one in, with their password if they last gave it over ten minutes ago. Apart from them, whoever can type commands on this computer can. Bring in only a project from someone you trust with your site.
+- **The site’s code draws what everyone sees from then on.** It runs [behind a wall](architecture/07c-compiler.md#the-two-walls), on the server and in the browser of whoever is signed in, and can’t do what they can. It still decides what is on the pages that visitors get. In the browser only an owner can bring one in, and is asked for their password if they gave it over ten minutes ago. Whoever can type commands on this computer can too. Bring in only a project from someone you trust with your site.
 - **Git leaves out a site of your own in `projects/`,** so `git add` here doesn’t take it into this repository. Docker still finds it there. If you had already added yours, `git rm -r -f --cached projects/<its folder>` takes it out and keeps the files. If you had committed it too, run `git commit -m "Take my site out"` next. Earlier commits still hold it, so don’t push them anywhere public.
 - **Nothing keeps an earlier version of your site for you.** One that you started here has a repository already. Give any other folder one of its own: run `git init` in it, then `git add -A` and `git commit -m "What changed"` each time something works. Without one, `git clean -fdx` in this repository deletes it.
 - **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
@@ -228,7 +228,7 @@ Go back to the browser. Within a few seconds the site’s name is at the top lef
 
 ## Update a site
 
-**Is your site in `projects/`, or [connected to a repository](#connect-a-repository-later)?** You can also use **Settings → Source → Look for changes**, or [`wiblet pull`](reference/commands.md#wiblet-pull-code). They do what is here, and say the same.
+**Is your site in `projects/`, or [connected to a repository](#connect-a-repository-later)?** You can also use **Settings → Source → Look for changes**, or [`wiblet pull`](reference/commands.md#wiblet-pull-code). They do what is here, and say the same. For the gallery there is only the command.
 
 Changed the page template, the fields or the pictures of a site you imported? Bring that in without losing anything people made. Start with the project’s own `preview` and `check`, as [its guide](../projects/gallery/README.md#fixture--preview--check--build) shows. A field that you added needs a key in every fixture, and one that you took out has to go from them all. Then, for a site that was imported from `projects/quarry-steps`:
 

@@ -20,7 +20,7 @@ export function fetchTrouble(problem: Problem, { of, ssh, keyed, folder, which, 
     case 'address': return addressTrouble('form');
     case 'unreachable': return say('unreachable', `${of} doesn’t answer.`, 'Check the address, and that this computer is online. Then try again.');
     case 'certificate': return say('unreachable', `${of} can’t show that it is who it says.`, 'Its certificate isn’t one that this computer trusts. Whoever runs Wiblet can name one in WIBLET_GIT_CA.');
-    case 'inside': return say('inside', `${of} is inside the network that Wiblet runs in, so it isn’t asked.`, node ? `If it is yours, stop Wiblet and start it with WIBLET_GIT_NEARBY=${of} before the command.` : `If it is yours, add WIBLET_GIT_NEARBY=${of} to the file .env in Wiblet’s folder, and start Wiblet again.`);
+    case 'inside': return say('inside', `${of} is inside the network that Wiblet runs in, so it isn’t asked.`, node ? `If it is yours, stop Wiblet and start it with WIBLET_GIT_NEARBY=${of} before the command.` : `If it is yours, add WIBLET_GIT_NEARBY=${of} to the file .env in Wiblet’s folder, and run docker compose up -d there.`);
     case 'moved': return say('moved', `${of} says that this repository is somewhere else now.`, 'Copy the address again, from the repository’s own page.');
     case 'unknown-server': return say('unknown-server', `Wiblet hasn’t met ${of} before.`, 'Compare its fingerprints with what the people who run it give out.');
     case 'other-server': return say('other-server', `${of} isn’t the server you said yes to, or it has new keys.`, 'Nothing was sent to it. Ask the people who run it. If its keys are new, forget it, and look again.');

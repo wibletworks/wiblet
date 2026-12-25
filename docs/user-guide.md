@@ -412,7 +412,7 @@ The second one guards against mistakes, not against an owner who means to get ar
 
 ### Where the site comes from
 
-**Source**, in the same list, is for the site’s own files, which a developer looks after. It says which repository or folder they are in. If you use an agent in your own browser, do what is on this screen yourself: for ten minutes after you gave your password, Wiblet can’t tell it from you.
+**Source**, in the same list, is for the site’s own files, which a developer looks after. It says which repository or folder they are in. If you use an agent in your own browser, do what is on this screen yourself. To Wiblet it is you: it can remove a key or forget a server at any time, and do the rest for ten minutes after you gave your password.
 
 - **Look for changes** asks there for something newer, and lists what would change. Then **Bring them in**. What people wrote stays, and visitors see nothing until someone publishes.
 - **Keys** open a private repository. **In use** is beside the one that opens yours. Nobody can see a key’s private half. One that you add is tried at once, and used from then on if it opens the repository. For one that you make, put its public half there first, then choose **Try it, and use it** under its **⋯**. If a new key doesn’t open it, the old one stays in use. Remove the old one when you no longer need it.

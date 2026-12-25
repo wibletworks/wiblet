@@ -18,6 +18,7 @@ Three programs answer it, each at a socket of its own in Docker. With Node each 
 | [`servers.ts`](servers.ts) | The four hosts that Wiblet knows, with the fingerprints from their own pages, and where each has its deploy keys |
 | [`reach.ts`](reach.ts) | Which computers may be asked: public ones, and those in `WIBLET_GIT_NEARBY` |
 | [`objects.ts`](objects.ts) | Reads a commit’s list and its files out of a bare repository, and says what was left out |
+| [`programs.ts`](programs.ts) | What each program is asked and answers, and how long and how large that may be. **Whoever asks one of them goes through this** |
 | [`wire.ts`](wire.ts) | One question and one answer on a line that stays open. Closing it ends what it was for |
 
 **`fetch` never makes a checkout.** It fetches one commit into an empty bare repository, reads the list, then the files, and answers with names and bytes. So no hook, filter, link or submodule of a stranger’s gets to run or to write. Git and SSH get none of this computer’s settings.
@@ -35,7 +36,9 @@ Three programs answer it, each at a socket of its own in Docker. With Node each 
 | --- | --- |
 | One fetch | Two minutes in all. Up to 30 seconds of it to read an SSH server’s keys, 15 for a server to answer at all, and over HTTPS 20 with next to nothing coming. In Docker one at a time |
 | What it may unpack | 256 MB on disk. With Node also about 600 MB of memory, looked at once a second with `ps`. Without `ps` nothing is fetched |
+| Whoever asks | Waits half a minute longer than `fetch` allows itself, and takes 50 MB, so that what it says always arrives. For `keys` it is a minute, for `make` 75 seconds, and 1 MB each |
 | Files in a repository | 20,000 |
+| Folders | It finds a `wiblet.json` however far in, but not in `node_modules` or below a name with a dot in front. `folders` has the first 100, the nearest first, and any other can be asked for by name. It never looks into the file: that is [the check’s work](../../../../docs/architecture/22a-first-launch.md#whether-it-fits-this-wiblet) |
 | Files of a site | 2,000, with 40 MB in all. One over 5 MB is left out and named |
 | A key that is lent | Two and a half minutes, also when `keys` was ended by force and couldn’t take it back. The agent stays then, without the key |
 

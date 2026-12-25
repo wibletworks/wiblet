@@ -76,7 +76,7 @@ The same check as `wiblet check` runs for a repository, a folder, a command and 
 | --- | --- |
 | Not a Wiblet site: no `wiblet.json` anywhere in it | One sentence, and what it looks like instead, such as a Next.js project. That goes by the names of its files. Never a list of errors |
 | Empty | That nothing was pushed to it yet |
-| A site in one of its folders | Which folder. With several, which of them |
+| A `wiblet.json` in one of its folders, however far in | Which folder. The one at the top counts before any other. With several, someone chooses: the first 100 are listed, the nearest first, and a command takes any other. **That a folder has one says nothing yet about whether it fits.** This check says that, for the one that was chosen |
 | Made for a newer Wiblet, or for an older one | Which is older, and what to bring up to date. A site says what it was made with as `wiblet` in its `package.json`. One that doesn’t say it is only told what isn’t known here |
 | Another `format` than this Wiblet reads | Which one, and that this needs another Wiblet |
 | An npm package, or a part of Node | Its name, with the file and line that ask for it |
@@ -115,7 +115,7 @@ Both have a name, and can be used again for another repository **on the same ser
 
 - **Sealed with it, so that it can’t be moved:** the installation, the server’s name and port, and the key’s fingerprint.
 - **While it is used** the key is in the memory of the agent. It is never written to a file, with Node either.
-- **The password is asked again** for adding a key, saying yes to a server, naming another repository and bringing in, unless it was given in the last ten minutes. A session that someone left open isn’t enough.
+- **The password is asked again** for adding or making a key, saying yes to a server, naming another repository and bringing in, unless it was given in the last ten minutes. A session that someone left open isn’t enough.
 - **Never in** a log, an error, an address, an answer, a command line or the site’s project.
 - **Replacing** is adding another. Once there is a site, it takes the place of the old one only when it has opened the repository. The old one stays until someone removes it. The same key once more takes its own place. **Removing** deletes the sealed text and its secret, so a backup of the database can’t bring it back. The screen says that the server still knows the public half, and where to take it off.
 - **If the secret is lost,** as when only the database is restored, a key says so once it is tried: **Add it again**. The same key takes its own place then. Nothing else is lost.
@@ -133,13 +133,15 @@ The first commit is by `Wiblet <wiblet@localhost>`: a person’s email in a comm
 
 ## Bringing in from the browser
 
-Until now only a command could, because the server that answers requests hasn’t the database’s administrator password. That stays so. It gets one more thing it can ask for: *bring in what I showed you*, with the digest of what was shown. A command that fetches again goes by 48 characters of that digest, so that nobody can prepare two sites that share it. What does it lives beside the server in the same program, and asks again, in the transaction that stores the site, whether this person is an owner.
+Until now only a command could, because the server that answers requests hasn’t the database’s administrator password. That stays so. It gets one more thing it can ask for: *bring in what I showed you*, with the mark of what was shown. A command that fetches again goes by 48 characters of it, so that nobody can prepare two sites that share it. What does it lives beside the server in the same program, and asks again, in the transaction that stores the site, whether this person is an owner.
 
 **Each press says what it was for.** One about a key or a branch carries the address that was on the screen, and what was found is kept with the choice that it was found in. If someone chose another repository meanwhile, in another window or a terminal, nothing is done.
 
 It takes nothing from a request but a choice, an address and names. A folder is only one of those listed.
 
-**The old source stays until the new one was read.** With a site here, naming another repository that doesn’t answer changes nothing. If it stops at a question, such as a key, an owner can go back to what was there.
+**What someone says yes to is one thing, whole.** The mark that they send back stands for the files, the plan, the repository with its server, the key, the branch, the folder and the commit. If one of them is another since, nothing comes in and what is there now is shown. The list of a site’s plugins is among its files, so it is in that mark too. What a plugin may do is agreed to by itself, in [the step that comes after this](#whether-it-fits-this-wiblet).
+
+**The old source stays until something came in from the new one.** With a site here, naming another repository that can’t be read changes nothing. If it can, or it stops at a question, such as a key, an owner can go back to what was there: repository, key, branch and folder. That ends once a version came in from the new one, or it turns out to hold what is here.
 
 **Later versions** go the same way. **Look for changes** fetches the newest commit, makes [the same plan as `wiblet update`](../setup.md#update-a-site), and shows it. **Bring them in** carries the plan’s mark, so if the site or the project has changed, nothing happens and the new plan shows. Nothing looks by itself, and nothing is ever published by this.
 
@@ -149,6 +151,7 @@ It takes nothing from a request but a choice, an address and names. A folder is 
 | --- | --- |
 | `wiblet new <name>` | Makes a new site’s folder |
 | `wiblet connect <address> [branch] [folder]` | Tries it, and keeps it as where this site comes from. Without anything, says what is kept |
+| `wiblet connect back` | Goes back to the source before, until something came in from the new one |
 | `wiblet trust <server> <fingerprint>` | Says yes to a server that Wiblet doesn’t know |
 | `wiblet forget <server>` | Takes that yes back |
 | `wiblet keys` | Lists them: name, public half, fingerprint, server, when it was last used |
@@ -161,7 +164,7 @@ They use the same records as the screens, so someone can start in one and go on 
 
 There are two kinds, and [a guide for each](../agents.md).
 
-**A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. **It never handles a private key, and never says yes to a server.** So `connect` shows what a server gave as its fingerprint, and leaves it to a person to put in the one from the people who run it. What `connect` and `pull` quote from a repository comes after a line that says whose words those are, in short pieces, and without characters that a terminal obeys.
+**A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. **It never handles a private key, and never says yes to a server.** So `connect` shows what a server gave as its fingerprint, and leaves it to a person to put in the one from the people who run it. What `connect` and `pull` quote from a repository comes after a line that says whose words those are. Each piece is cut, no list has more than 20 of them but the folders to choose from and a plan, which is shown whole, and they are without characters that a terminal obeys.
 
 **An agent that an owner let in** works on the words of a site through `core_` tools, with a key of its own. None of this is among them, and no key that is out gets any of it:
 
@@ -203,5 +206,5 @@ In the `installation` schema, added beside what is there. None of the server’s
 | Nothing escapes | Each line of the table under [Fetching](#fetching), with a repository made for it |
 | Nothing shifts | `moved` on every screen |
 | A repository made to harm | Thousands of faults, one picture named 1,500 times, a huge manifest, and characters that a terminal obeys: everyone else goes on, and none of it is said |
-| Not on real pages yet | The four hosts’ deploy-key steps, a Mac with Docker, and a screen reader |
 | Two screens at once | A key, a branch and a yes that were meant for another repository do nothing |
+| Not on real pages yet | The four hosts’ deploy-key steps, a Mac with Docker, and a screen reader |

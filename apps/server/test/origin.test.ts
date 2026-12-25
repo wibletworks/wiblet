@@ -163,6 +163,8 @@ test('what was shown, what was pressed and what comes in are about the same repo
   await there({ do: 'connect', address: at.a }); s = await w.ask({ do: 'add-key', address: seen, ...key }); assert.equal(s.trouble, undefined); const { id } = s.keys[0]!; await there({ do: 'connect', address: at.c }); s = await w.ask({ do: 'use-key', address: seen, id }); assert.equal(s.trouble?.code, 'changed'); assert.ok(!s.keys[0]!.used);
   // What was found in one isn’t shown for another, and doesn’t come in.
   await there({ do: 'connect', address: at.a }); s = await w.ask({ do: 'use-key', id }); s = await w.ask({ do: 'fetch', branch: 'main' }); const { mark } = s.found!; await there({ do: 'connect', address: at.c }); s = (await w.it.read(w.me))!; assert.equal(s.found, undefined); assert.equal((await w.ask({ do: 'bring-in', mark })).trouble?.code, 'changed'); assert.equal(s.site, null);
+  // What went wrong with one isn’t said over another.
+  await there({ do: 'connect', address: at.a }); await w.ask({ do: 'use-key', id }); assert.equal((await w.ask({ do: 'fetch', branch: 'gone' })).trouble?.code, 'no-branch'); await there({ do: 'connect', address: at.c }); assert.equal((await w.it.read(w.me))!.trouble, undefined);
   // Nor after a new site was started, without going back first.
   await there({ do: 'connect', address: at.a }); await w.ask({ do: 'use-key', id }); s = await w.ask({ do: 'fetch', branch: 'main' }); assert.ok(s.found); s = await w.ask({ do: 'new', name: 'Fresh' }); assert.deepEqual([s.way, s.found, s.repository, left(w.at)], ['new', undefined, undefined, []]);
   // Nor with another key than it was shown with, or from another commit, also where that one has the same files.

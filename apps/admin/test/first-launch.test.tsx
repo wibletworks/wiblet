@@ -112,6 +112,11 @@ test('the made-up link goes from nothing to a site as a server would', async () 
   assert.deepEqual(seen, ['key', 'key', 'getting', 'here', 'in']);
 });
 
+test('a folder with a wiblet.json isn’t called a site before it was checked, and a long list says that it is cut', () => {
+  assert.match(words(drawn('which-site')), /more than one folder with a wiblet\.json.*checked next/); assert.doesNotMatch(words(drawn('which-site')), /first 100/);
+  const r = at('which-site').repository!; assert.match(words(drawn('which-site', { repository: { ...r, folders: Array.from({ length: 100 }, (_, n) => `sites/${n}`) } })), /These are the first 100.*wiblet connect/);
+});
+
 test('Source says nothing about a site before the server has', () => {
   const html = words(renderToStaticMarkup(<SourceScreen link={new MadeUp(at('source'))} />)); assert.match(html, /Source.*Reading where this site comes from…/); assert.doesNotMatch(html, /Look for changes|None yet|Bring/);
 });

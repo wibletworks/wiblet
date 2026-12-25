@@ -53,7 +53,7 @@ Writes the pages, drawn with the fixtures, to `dist/` in the project or to the f
 
 ## Bring a site in
 
-Bringing a site or its content in needs [a claimed installation](../setup.md#claim-it). `new`, `connect`, `trust`, `forget` and `keys` also work before that.
+Bringing a site or its content in needs [a claimed installation](../setup.md#claim-it). `new`, `connect`, `trust`, `forget`, `keys` and `pull` without a code also work before that.
 
 ### `wiblet new <name>`
 
@@ -61,11 +61,11 @@ Makes the folder of a new site in `projects/`, from Wiblet’s empty one: a page
 
 ### `wiblet connect [address] [branch] [folder]`
 
-Tries a Git repository, and keeps it as where this site comes from. Without anything after it, it says what is kept. The address is as the host shows it, `https://…` or `git@…`. The branch and the folder are only needed where there are several, and `.` is the top of the repository. It goes on as far as it can and says what comes next: a server to compare, a key, or what was found. It brings nothing in. With a site here, the one before is kept until the new one was read, and `wiblet connect back` goes back to it. [From Git](../setup.md#from-git).
+Tries a Git repository, and keeps it as where this site comes from. Without anything after it, it says what is kept. The address is as the host shows it, `https://…` or `git@…`. The branch and the folder are only needed where there are several, and `.` is the top of the repository. It names the first 100 folders with a `wiblet.json`, the nearest first. You can give any other. It goes on as far as it can and says what comes next: a server to compare, a key, or what was found. It brings nothing in. With a site here, Wiblet remembers where it came from until something came in from the new one. `wiblet connect back` goes back to that. [From Git](../setup.md#from-git).
 
 ### `wiblet pull [code]`
 
-Gets the newest commit, checks it and shows what would come in. **Without a code it changes nothing,** and ends with the same command and a code. That brings in exactly what was shown, or nothing if anything has changed since: the first time as `import` does, then as `update`. Copy the whole code, because a part of it isn’t taken. It also works for a site in a folder of `projects/`. The same code again, after it came in, says that it is here already.
+Gets the newest commit, checks it and shows what would come in. **Without a code it changes nothing,** and ends with the same command and a code. That brings in exactly what was shown, or nothing if anything has changed since: the files, the commit, the key, or what is here. It does that the first time as `import` does, then as `update`. Copy the whole code, because a part of it isn’t taken. It also works for a site in a folder of `projects/`. The same code again, after it came in, says that it is here already.
 
 ### `wiblet keys`
 
@@ -80,7 +80,7 @@ Lists the SSH keys: name, server, fingerprint, public half, and when each was la
 
 ### `wiblet trust <server> <fingerprint>`
 
-Says yes to a server that Wiblet doesn’t know. Copy the server from what `connect` says, and the fingerprint **from the people who run it.** A person does this, and never an agent by itself. Wiblet refuses if the server shows another one.
+Says yes to a server that Wiblet doesn’t know. Copy the server from what `connect` says, and the fingerprint **from the people who run it.** A person does this, and never an agent. Wiblet refuses if the server shows another one.
 
 ### `wiblet forget <server>`
 
@@ -184,6 +184,6 @@ Everything answers on this computer only, at `127.0.0.1`. Put a variable before 
 | `PRODUCTION_PORT` | 4324 | Production |
 | `COPIES_PORT` | 4328 | Whole copies. With Node only |
 
-Three settings aren’t ports: `WIBLET_SOURCE` [says where the source of a changed Wiblet is](../setup.md#if-you-change-wiblet), and `WIBLET_GIT_NEARBY` and `WIBLET_GIT_CA` [are for a Git server of your own](../setup.md#from-git).
+These settings aren’t ports: `WIBLET_SOURCE` [says where the source of a changed Wiblet is](../setup.md#if-you-change-wiblet), `WIBLET_GIT_NEARBY` and `WIBLET_GIT_CA` [are for a Git server of your own](../setup.md#from-git), and `DOCUMENT_MB` and `DOCUMENTS_MB` [say how large documents may be](../setup.md#documents).
 
 `publishing` keeps the address of its first time. `stages` takes the ports that are set when you run it, so set them each time, or in `.env` with Docker. A copy made for an old address has to be made again.

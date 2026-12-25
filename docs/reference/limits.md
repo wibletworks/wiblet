@@ -59,6 +59,7 @@ There is no limit to the number of entries. [Publishing](#publishing) sets one.
 | Files of the site | 2,000, with 40 MB in all |
 | One of them | 5 MB. A larger one is left out, and named |
 | Files in the whole repository | 20,000 |
+| Folders with a `wiblet.json` that are listed | 100, the nearest first. `wiblet connect` takes any other |
 | Reaching the server | 15 seconds. Over SSH it is asked twice, first for its keys |
 | Getting the files | Two minutes, and 256 MB once they are unpacked |
 | Checking them | Three minutes, and 320 MB of memory |
