@@ -647,6 +647,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 | `first-launch.tsx`, `screens.tsx`, `git.tsx`, `keys.tsx` | `FirstLaunch` and its steps |
 | `source-screen.tsx` | `SourceScreen`, for Settings: [below](#where-the-site-comes-from) |
 
+- **Git can be skipped at every step.** **Skip, start a new site** is beside **Back**, from the address to a site with faults. It leads to the name of a new site. What was typed in the step is gone, a fetch that is under way ends, and a key that was added stays among the keys.
 - **The screen comes from the state.** Only a form that nothing was sent from yet is in the address, `#/start/new`, `#/start/git` or `#/start/folder`. So a reload, a second window and a terminal all lead to the same step. Don’t add a step that only the browser remembers.
 - **It ends on Home.** Once the server says that there is a site, `FirstLaunch` puts `#/home` in the address and calls `onOpen` by itself. The last step stays on screen, still at work, until the admin takes its place.
 - **Back always leads to the choice,** and takes nothing away. There is one filled button, always at the same place. Where a step has several uses for it, as at a key, `show` in `main` says which words are on it, and it is as wide as the longest from the start.

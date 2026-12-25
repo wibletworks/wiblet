@@ -6,7 +6,7 @@ import { Copyable, Say, Step } from './frame.tsx';
 import type { Asking } from './use-source.tsx';
 import { folderFor, howMany, leftSays, placeIn, shortOf, shut, START } from './where.ts';
 
-interface Here { source: Asking; onBack(): void }
+interface Here { source: Asking; onBack(): void; /** Only on the way through Git. */ onSkip?: (() => void) | undefined }
 
 /** The four ways to a first site. Pressing one goes on with it, so nothing here is a filled button. */
 export function Choose({ source }: { source: Asking }) {
@@ -55,9 +55,9 @@ export function Folder({ source, onBack }: Here) {
 
 const DOING = ['Get its files', 'Check them', 'Draw its first page'];
 /** Nothing to do but wait. What is said here is what the server says that it does. */
-export function Getting({ source, onBack }: Here) {
+export function Getting({ source, onBack, onSkip }: Here) {
   const s = source.state!, { trouble, busy } = source, of = s.way === 'git' ? shortOf(s.repository?.address ?? '') : 'your site', at = s.busy === 'checking' ? 1 : 0;
-  return <Step crumb={s.way === 'git' ? 'Bring one in from Git' : undefined} title="Getting your site" lead={<>From <strong>{of}</strong>. This takes a moment, two minutes at most.</>} worker="runner" trouble={trouble} back={onBack}
+  return <Step crumb={s.way === 'git' ? 'Bring one in from Git' : undefined} title="Getting your site" lead={<>From <strong>{of}</strong>. This takes a moment, two minutes at most.</>} worker="runner" trouble={trouble} back={onBack} skip={onSkip}
     main={{ of: ['Try again', 'Getting…'], works: busy }} onGo={() => void source.ask({ do: 'look' })}>
     <ol className="wb-doing">{DOING.map((what, n) => <li key={what} aria-current={n === at ? 'step' : undefined}><i className="wb-dot" data-tone={n < at ? 'ok' : n === at ? 'busy' : 'none'} aria-hidden="true" />{what}<small>{n < at ? 'Done' : n === at ? 'Now' : ''}</small></li>)}</ol>
     <p className="wb-vh" role="status">{DOING[at]}</p>
@@ -68,10 +68,10 @@ const Faults = ({ of }: { of: Fault[] }) => <ul className="wb-faults">{of.map((f
 const Left = ({ of }: { of: Found['left'] }) => <ul className="wb-left">{of.map(l => <li key={l.name}><code>{l.name}</code><small>{leftSays(l)}</small></li>)}</ul>;
 
 /** What is wrong in the site, with the place and what mends it. It is mended where the site is made, so this only looks again. */
-export function Check({ source, onBack }: Here) {
+export function Check({ source, onBack, onSkip }: Here) {
   const { faults = [], left = [], way } = source.state!, { trouble, busy } = source;
   return <Step title={faults.length === 1 ? 'One thing to put right first' : `${faults.length} things to put right first`} trouble={trouble}
-    lead={way === 'git' ? 'Nothing was brought in. Put this right in the repository, then check again.' : 'Nothing was brought in. Put this right in its folder, then check again.'} back={onBack} main={{ of: ['Check again', 'Checking…'], works: busy }} onGo={() => void source.ask({ do: 'look' })}>
+    lead={way === 'git' ? 'Nothing was brought in. Put this right in the repository, then check again.' : 'Nothing was brought in. Put this right in its folder, then check again.'} back={onBack} skip={onSkip} main={{ of: ['Check again', 'Checking…'], works: busy }} onGo={() => void source.ask({ do: 'look' })}>
     <Faults of={faults} />{left.length > 0 && <section><h2>Left out of it</h2><p className="wb-small">These are in the repository, and Wiblet can’t use them.</p><Left of={left} /></section>}
   </Step>;
 }

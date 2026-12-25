@@ -48,6 +48,16 @@ test('a key of their own is pasted or taken from its file, and nothing of it sta
   assert.doesNotMatch(await page.evaluate('document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + location.href'), /synthetic (key|passphrase)/); await close();
 });
 
+test('every step of Git can be skipped for a new site, and nothing typed there comes along', async () => {
+  for (const how of [WIDE, PHONE]) for (const at of ['address', 'server', 'other-server', 'key', 'key-made', 'key-refused', 'key-here', 'part', 'getting', 'check']) {
+    const { page, errors, button, heading, type, asked, frame, close } = await open(at, how), sheet = await frame();
+    if (at === 'key') { await type('Private key', 'synthetic key, not a real one'); await type('Passphrase', 'synthetic passphrase'); }
+    await button('Skip, start a new site').click(); await heading('What is it called?'); if (how === WIDE) assert.deepEqual((await frame()).slice(0, 4), sheet.slice(0, 4), at);
+    assert.equal(await page.evaluate('location.hash'), '#/start/new'); assert.ok(!(await asked()).some((a: string) => a !== 'back'), at); assert.equal(await button('Skip, start a new site').count(), 0);
+    assert.doesNotMatch(await page.evaluate('document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + location.href'), /synthetic/);
+    await type('Name', 'Ninefold Yard'); await button('Make it').click(); await heading('Its folder is ready'); assert.deepEqual(errors, []); await close();
+  }
+});
 test('the password is asked for again over the step, and then the step goes on by itself', async () => {
   const { page, heading, button, type, asked, close } = await open('key'); await page.getByRole('radio', { name: 'Make a new key' }).check(); await page.evaluate('window.wbLink.guarded = true'); await button('Make a key').click();
   const dialog = page.getByRole('dialog', { name: 'Your password, once more' }); await dialog.waitFor(); assert.equal(await page.locator('.wb-worker').count(), 0);

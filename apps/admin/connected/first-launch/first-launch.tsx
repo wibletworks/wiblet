@@ -29,11 +29,13 @@ export function FirstLaunch({ link, person, onOpen, onSignOut }: { link: SourceL
   const now = placeOf(state, formIn(hash)), at = state.busy === 'reading' && ['address', 'server', 'key'].includes(last.current) ? last.current : now;
   last.current = at;
   const onBack = () => { if (busy && !state.busy) return; if (location.hash !== START) location.hash = START; if (state.way) void ask({ do: 'back' }); else source.mend(); };
-  const has = { source, onBack };
+  // What was typed so far goes with the step. Keys that were added stay, and a new site can be connected later.
+  const onSkip = () => { if (busy && !state.busy) return; location.hash = `${START}/new`; if (state.way) void ask({ do: 'back' }); else source.mend(); };
+  const has = { source, onBack }, git = { ...has, ...(state.way === 'git' || !state.way ? { onSkip } : {}) };
   return <Desk person={person} onSignOut={onSignOut}>
     {at === 'choose' ? <Choose source={source} /> : at === 'new' ? <New {...has} /> : at === 'where' ? <Where {...has} /> : at === 'folder' ? <Folder {...has} />
-      : at === 'address' ? <Address {...has} /> : at === 'server' ? <ServerStep {...has} /> : at === 'key' ? <KeyStep {...has} /> : at === 'part' ? <Part {...has} />
-        : at === 'getting' ? <Getting {...has} /> : at === 'check' ? <Check {...has} /> : <Here {...has} />}
+      : at === 'address' ? <Address {...git} /> : at === 'server' ? <ServerStep {...git} /> : at === 'key' ? <KeyStep {...git} /> : at === 'part' ? <Part {...git} />
+        : at === 'getting' ? <Getting {...git} /> : at === 'check' ? <Check {...git} /> : <Here {...has} />}
     <PasswordAgain source={source} />
   </Desk>;
 }

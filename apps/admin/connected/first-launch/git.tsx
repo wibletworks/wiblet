@@ -7,13 +7,13 @@ import { HOSTS, shortOf } from './where.ts';
 import { onDay } from '../when.ts';
 
 const GIT = 'Bring one in from Git';
-interface Here { source: Asking; onBack(): void }
+interface Here { source: Asking; onBack(): void; onSkip?: (() => void) | undefined }
 
 /** Where the repository is. A private one is found out about when it is asked for. */
-export function Address({ source, onBack }: Here) {
+export function Address({ source, onBack, onSkip }: Here) {
   const { state, trouble, busy } = source, id = useId(), [address, setAddress] = useState(state?.repository?.address ?? '');
   return <Step crumb={GIT} title="Where is its repository?" lead="Copy the address from the repository’s own page, at GitHub, GitLab or wherever it is." worker="runner" away={!!trouble} trouble={null}
-    back={onBack} main={{ of: ['Look for it', 'Looking…'], works: busy }} onGo={() => void source.ask({ do: 'connect', address: address.trim() })}>
+    back={onBack} skip={onSkip} main={{ of: ['Look for it', 'Looking…'], works: busy }} onGo={() => void source.ask({ do: 'connect', address: address.trim() })}>
     <div className="wb-field"><label htmlFor={id}>Address</label>
       <input id={id} name="address" required autoComplete="off" autoCapitalize="off" spellCheck={false} inputMode="url" placeholder="git@github.com:you/your-site.git" value={address}
         aria-describedby={`${id}-more ${id}-said`} aria-invalid={!!trouble || undefined} onChange={e => { setAddress(e.target.value); source.mend(); }} />
@@ -23,12 +23,12 @@ export function Address({ source, onBack }: Here) {
 }
 
 /** A server that nobody has said yes to, or one that isn’t the one they said yes to. No worker: this is about who can be trusted. */
-export function ServerStep({ source, onBack }: Here) {
+export function ServerStep({ source, onBack, onSkip }: Here) {
   const r = source.state!.repository, { trouble, busy } = source, server = r?.server ?? 'this server', shown = r?.fingerprints ?? [];
   if (trouble?.code === 'other-server' || !shown.length) return <Step crumb={GIT} title="This isn’t the server you agreed to" lead={<>{server} showed something else than before. Nothing was sent to it, and nothing was fetched.</>} trouble={trouble}
-    back={onBack} main={{ of: ['Try again', 'Looking…'], works: busy }} onGo={() => void source.ask({ do: 'look' })} />;
+    back={onBack} skip={onSkip} main={{ of: ['Try again', 'Looking…'], works: busy }} onGo={() => void source.ask({ do: 'look' })} />;
   return <Step crumb={GIT} title="Is this the right server?" lead={<>Wiblet hasn’t met <strong>{server}</strong> before. This is what it showed. Compare it with what the people who run that server give out.</>}
-    trouble={trouble?.code === 'unknown-server' ? undefined : trouble} back={onBack} main={{ of: ['Yes, it’s the same', 'Looking…'], works: busy }} onGo={() => void source.ask({ do: 'trust', server, fingerprints: shown.map(f => f.sha256) })}>
+    trouble={trouble?.code === 'unknown-server' ? undefined : trouble} back={onBack} skip={onSkip} main={{ of: ['Yes, it’s the same', 'Looking…'], works: busy }} onGo={() => void source.ask({ do: 'trust', server, fingerprints: shown.map(f => f.sha256) })}>
     <dl className="wb-prints">{shown.map(f => <div key={f.sha256}><dt>{f.kind}</dt><dd><code>{f.sha256}</code></dd></div>)}</dl>
     <p className="wb-small">If yours is different, or you can’t find out, go back. Someone may be pretending to be this server. You’re asked only once.</p>
   </Step>;
@@ -37,7 +37,7 @@ export function ServerStep({ source, onBack }: Here) {
 const ADD = 'Add it and try', MAKE = 'Make a key', TRY = 'Try it', TRYING = 'Trying…', CHECKING = 'Checking…', MAKING = 'Making…', WORDS = [ADD, MAKE, TRY, TRYING, CHECKING, MAKING];
 const WRONG: { [code: string]: 'key' | 'passphrase' | 'name' } = { 'bad-key': 'key', 'key-kind': 'key', 'bad-passphrase': 'passphrase', name: 'name' };
 /** A private repository: a key that they have, one that is made for it here, or one that is here already. No worker beside any of it. */
-export function KeyStep({ source, onBack }: Here) {
+export function KeyStep({ source, onBack, onSkip }: Here) {
   const s = source.state!, r = s.repository!, { trouble, busy, asked } = source, used = s.keys.find(k => k.id === r.key), id = useId();
   // One that is made while this is open has its own place, so it doesn’t also turn up among those that were here.
   const [were] = useState(() => new Set(s.keys.filter(k => k.server === r.server && !(k.id === r.key && k.made)).map(k => k.id))), here = s.keys.filter(k => were.has(k.id));
@@ -53,7 +53,7 @@ export function KeyStep({ source, onBack }: Here) {
   const main = { of: WORDS, show: WORDS.indexOf(does[busy ? 1 : 0]!), works: busy, off: way === 'use' && !chosen };
   const go = () => void source.ask(way === 'add' && added ? { do: 'use-key', id: added.id } : way === 'add' ? { do: 'add-key', ...typed, name: typed.name.trim() } : way === 'use' ? { do: 'use-key', id: picked } : made ? { do: 'use-key', id: made.id } : { do: 'make-key', name: name.trim() });
   const card = (value: typeof way, title: string, says: string) => <label className="wb-pick"><input type="radio" name={`${id}-way`} value={value} checked={way === value} onChange={() => choose(value)} /><span><b>{title}</b><small>{says}</small></span></label>;
-  return <Step crumb={GIT} title="It needs a key" lead={<><strong>{shortOf(r.address)}</strong> is private, or isn’t there. With a key, {HOSTS[r.host]} lets Wiblet read it.</>} trouble={trouble?.code === 'needs-key' ? undefined : trouble} said={about} back={onBack} main={main} onGo={go}>
+  return <Step crumb={GIT} title="It needs a key" lead={<><strong>{shortOf(r.address)}</strong> is private, or isn’t there. With a key, {HOSTS[r.host]} lets Wiblet read it.</>} trouble={trouble?.code === 'needs-key' ? undefined : trouble} said={about} back={onBack} skip={onSkip} main={main} onGo={go}>
     <div className="wb-picks" role="radiogroup" aria-label="Which key">
       {here.length > 0 && card('use', 'Use one that is here', 'A key that was made or added before, for the same server.')}
       {card('add', 'Add a key you have', 'Wiblet can then reach whatever that key reaches, not only this.')}
@@ -73,11 +73,11 @@ export function KeyStep({ source, onBack }: Here) {
 export const keySays = (k: Key) => `${k.made ? 'Made' : 'Added'} ${onDay(k.added)}. ${k.lastUsed ? `Last used ${onDay(k.lastUsed)}.` : 'Not used yet.'}`;
 
 /** Only where there is a choice: several branches, or several sites in one repository. */
-export function Part({ source, onBack }: Here) {
+export function Part({ source, onBack, onSkip }: Here) {
   const r = source.state!.repository!, { trouble, busy } = source, id = useId(), branches = r.branches ?? [], folders = r.folders ?? [];
   const [branch, setBranch] = useState(r.branch ?? branches[0] ?? ''), [folder, setFolder] = useState(r.folder ?? folders[0] ?? ''), several = folders.length > 1;
   return <Step crumb={GIT} title={several ? 'Which site is it?' : 'Which branch is it on?'} lead={several ? <><strong>{shortOf(r.address)}</strong> has more than one site in it.</> : <><strong>{shortOf(r.address)}</strong> has more than one branch. The first is the one it names as its own.</>}
-    worker="runner" trouble={trouble} back={onBack} main={{ of: ['Get it', 'Getting…'], works: busy }} onGo={() => void source.ask({ do: 'fetch', branch, ...(several ? { folder } : {}) })}>
+    worker="runner" trouble={trouble} back={onBack} skip={onSkip} main={{ of: ['Get it', 'Getting…'], works: busy }} onGo={() => void source.ask({ do: 'fetch', branch, ...(several ? { folder } : {}) })}>
     <div className="wb-field"><label htmlFor={`${id}-branch`}>Branch</label><select id={`${id}-branch`} value={branch} onChange={e => { setBranch(e.target.value); source.mend(); }}>{branches.map(b => <option key={b}>{b}</option>)}</select></div>
     {several && <div className="wb-field"><label htmlFor={`${id}-folder`}>Folder</label><select id={`${id}-folder`} value={folder} onChange={e => { setFolder(e.target.value); source.mend(); }}>{folders.map(f => <option key={f} value={f}>{f || 'The top of the repository'}</option>)}</select></div>}
   </Step>;

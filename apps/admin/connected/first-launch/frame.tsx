@@ -16,9 +16,9 @@ export interface Going { /** What the button says, then what it says while it wo
  * One step: one idea, and one filled button. `trouble` has a line of its own above the foot. A step with one field puts `Say` under that field instead, and passes null.
  * A worker stands at the right for as long as nothing is wrong: `away` keeps its room.
  */
-export function Step({ crumb, title, lead, worker, away, trouble, said, back, main, note, onGo, children }: {
+export function Step({ crumb, title, lead, worker, away, trouble, said, back, skip, main, note, onGo, children }: {
   crumb?: string | undefined; title: string; lead?: React.ReactNode; worker?: keyof typeof CREW; away?: boolean; trouble?: Trouble | undefined | null; /** The ID of that line, for a field that it is about. */ said?: string;
-  back?: (() => void) | undefined; main?: Going | undefined; /** Quiet words at the foot of a step that has no button. */ note?: string; onGo?(): void; children?: React.ReactNode;
+  back?: (() => void) | undefined; /** Out of Git, to a new site: beside Back at every step of it. */ skip?: (() => void) | undefined; main?: Going | undefined; /** Quiet words at the foot of a step that has no button. */ note?: string; onGo?(): void; children?: React.ReactNode;
 }) {
   const say = trouble !== null && <Say {...(said ? { id: said } : {})} trouble={trouble} />;
   const head = useRef<HTMLHeadingElement>(null);
@@ -28,7 +28,7 @@ export function Step({ crumb, title, lead, worker, away, trouble, said, back, ma
     <div className="wb-step-in"><div className="wb-step-what"><p className="wb-step-crumb">{crumb}</p><h1 ref={head} tabIndex={-1}>{title}</h1>{lead && <p className="wb-step-lead">{lead}</p>}{children}{worker && say}</div>
       {worker && <Worker name={worker} away={away ?? !!trouble} />}</div>
     {!worker && say}
-    <footer>{back && <button type="button" className="wb-button" data-quiet="" onClick={back}>Back</button>}
+    <footer>{back && <button type="button" className="wb-button" data-quiet="" onClick={back}>Back</button>}{skip && <button type="button" className="wb-button" data-quiet="" onClick={skip} aria-label="Skip, start a new site"><span>Skip<span className="wb-wide">, start a new site</span></span></button>}
       {main && <button className="wb-button" data-main="" aria-disabled={main.works || main.off}><Words of={main.of} show={main.show ?? (main.works ? main.of.length - 1 : 0)} /></button>}{note && <p className="wb-small">{note}</p>}</footer>
   </form>;
 }
