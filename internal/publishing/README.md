@@ -71,7 +71,7 @@ here.admits(stage, cookies, live);
 
 ## The page design
 
-A release keeps the exact code it was drawn with. [`design.ts`](../../apps/server/src/releases/design.ts) compiles a site’s design once, names it by the SHA-256 of the result and keeps it. Loading it later checks that name first, because the code is about to run in the server.
+A release keeps the exact code it was drawn with. [`design.ts`](../../apps/server/src/releases/design.ts) compiles a site’s design once, names it by the SHA-256 of the result and keeps it. Loading it later checks that name first, because the code is about to run.
 
 ```ts
 export default {
@@ -87,12 +87,32 @@ export default {
 - **`contract` names every field it uses, with its type.** If the site’s fields no longer provide one, the design and the field are both named and nothing is drawn. `required` stops a page with a gap in it, also on pages where nothing else changes. Spaces alone are a gap. `ready` is for a field the site may not have yet: nothing is wrong without it, and it is drawn once it is there. If the site has it with another type, that is named as above.
 - **A page that still has editing marks is refused,** however a browser would read them. The same letters in someone’s text are fine. The gallery draws preview and public pages with one function, so this catches the wrong one going out.
 - **A picture or a font that a page has written into it goes out as a file,** once for all pages, under its SHA-256. One that can’t be, because of its kind, its size or how it is written, is refused: the editor shows it, so nobody would have known. [What a template can do](../../projects/gallery/README.md#pictures-and-fonts).
-- **It is trusted code from the site’s developer,** and runs inside management. Only the finished pages reach the public site.
+- **It comes from the site’s developer, and runs [in a room of its own](#where-it-runs).** Only the finished pages reach the public site.
 
 The gallery has a home page only once **Tides** is published, because that page is written around it.
 
 ```sh
 node --test apps/server/test/release-design.test.ts   # no database
+```
+
+### Where it runs
+
+A site’s code never runs in the program that has the passwords and the right to publish. [`ask.ts`](../../apps/server/src/room/ask.ts) starts another for each question, gives it the code and the content of that copy, and ends it: which fields it uses, its pages, a whole copy, what another design would stop showing.
+
+- **It has no environment and may open no file but the program’s own,** start nothing and write nothing. Those are Node’s own limits (`--permission`).
+- **It can import nothing,** also not by a name put together while it runs. `process`, `fetch`, `WebSocket` and the like are gone, and `console` says nothing. The date, chance, `URL` and `Intl` are there as always. A page that uses what isn’t there stops, and that is said.
+- **With Docker it has no network either.** The service `draw` does it, with no secret and no volume but the one with its socket, on which only the admin can ask. **With Node the network is closed only by taking away the ways to it.** A test goes through everything that a page can get hold of and finds none, which isn’t a proof.
+- **6.5 seconds and 384 MB,** because the database gives a whole copy seven. A page that never ends stops there. Others are drawn meanwhile, two at once with Docker, and the admin answers everyone.
+- **What comes back is looked at like anything from outside:** the pages as above, and every file has to be what its name says.
+
+It costs about a tenth of a second for each question. 800 short pages take as long as they did, and give the same digest.
+
+**A project’s template goes the same way** in `check`, `build`, `preview`, `import` and `update`: [`checking.ts`](../../apps/server/src/checking.ts) runs in there, and [`project.ts`](../../apps/server/src/project.ts) asks for it. What `check` finds [worth a look](../../projects/gallery/README.md#worth-a-look) does too. Loading has 30 seconds, and drawing every page every way ten minutes, because only the person at the command line waits. In `preview` it has one, so that a loop somebody just saved is soon said.
+
+**Not behind a wall yet:** the admin’s own page in the browser draws with the site’s code too, with the rights of whoever looks at it. [The plan](../../docs/architecture/07d-what-g3-builds.md#order-of-work).
+
+```sh
+node --test apps/server/test/room.test.ts   # no database
 ```
 
 ### An imported site

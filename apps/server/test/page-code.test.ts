@@ -4,7 +4,9 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PAGE } from '../../admin/src/site.ts';
-import { Broken, check, load, publicPages, sound, type Problem, type Project } from '../src/project.ts';
+import { Broken, check, load, publicPages, sound as whole, type Problem, type Project } from '../src/project.ts';
+import type { Template } from '../src/checking.ts';
+import { templateOf } from './template-kit.ts';
 import { project, remove } from './parts-project.ts';
 
 // Fields that a page’s own code brings, with no database: docs/architecture/01c-fields-in-code.md.
@@ -27,9 +29,12 @@ export function render(request: any) {
 }
 `;
 const HOME = `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${text('lead', 'Bring a coat.')}</h1>\`));`;
+const templates = new WeakMap<Project, Template>();
+/** With its template beside it, so that a test can draw one page with anything in it. */
+const sound = async (at: string) => { const p = await whole(at); templates.set(p, await templateOf(p)); return p; };
 const draw = (p: Project, path = '/', purpose: 'preview' | 'public' = 'public', change: { [fieldId: string]: unknown } = {}, site = {}) => {
   const home = Object.entries(p.kept).find(([, body]) => body[PAGE.path] === path)!, { [PAGE.path]: _, [PAGE.title]: title, [PAGE.template]: template, ...values } = { ...home[1], ...change } as { [id: string]: any };
-  return p.template.render({ path, records: p.fixtures, purpose, look: (f, v) => v === 'lamp' ? { label: 'Lamp', src: 'data:image/svg+xml,lamp' } : `This ${f} isn’t available to you`, page: { id: home[0], path, title, template, values }, site: { pages: {}, menus: {}, details: p.kept.site_details ?? {}, design: p.kept.site_design ?? {}, ...site } as any });
+  return templates.get(p)!.render({ path, records: p.fixtures, purpose, look: (f, v) => v === 'lamp' ? { label: 'Lamp', src: 'data:image/svg+xml,lamp' } : `This ${f} isn’t available to you`, page: { id: home[0], path, title, template, values }, site: { pages: {}, menus: {}, details: p.kept.site_details ?? {}, design: p.kept.site_design ?? {}, ...site } as any });
 };
 const main = ({ html }: { html: string }) => /<main>(.*)<\/main>/s.exec(html)![1]!;
 async function wrong(at: string): Promise<Problem[]> { try { await sound(at); } catch (error) { if (error instanceof Broken) return error.problems; throw error; } return []; }
@@ -66,7 +71,7 @@ test('a field that isn’t drawn now is known all the same', async t => {
   assert.deepEqual(p.schema.parts!.pages!.templates[0]!.fields, ['crowded', 'quiet', 'shape', 'view', 'notes']); assert.equal(p.kept.home!.crowded, 'We are full.');
   assert.doesNotMatch(JSON.stringify(p.schema), /sometimes/); assert.doesNotMatch(draw(p).html, /We are full|Mind your|"n"/); assert.match(draw(p).html, /There is room/); assert.match(draw(p, '/', 'public', { shape: 'high' }).html, /Mind your head/);
   assert.match(draw(p, '/', 'preview').html, /<p class="n" data-wb-occurrence="notes:home">No notes yet<\/p>/);
-  assert.deepEqual(check(p), { problems: [], pages: ['/', '/walks/dusk', '/walks/dawn'] });
+  assert.deepEqual(await check(p), { problems: [], pages: ['/', '/walks/dusk', '/walks/dawn'] });
 });
 
 test('a field is printed for the place it stands in', async t => {
@@ -216,5 +221,5 @@ test('a page brought in for one that a record has is refused, wherever it is wri
 
 test('the helper is a file of the project’s own: it uses nothing of Wiblet, and the guide’s copy works in any folder', async t => {
   assert.doesNotMatch(readFileSync(join(helper, 'wiblet.ts'), 'utf8'), /from '(?!\.\/contract\.ts')/); assert.deepEqual(readdirSync(helper).filter(f => f === 'wiblet.ts'), ['wiblet.ts']);
-  const at = site(t, HOME); mkdirSync(join(at, 'template')); const p = await sound(at); assert.deepEqual(publicPages(p).map(x => x.path), ['/', '/walks/dusk', '/walks/dawn']);
+  const at = site(t, HOME); mkdirSync(join(at, 'template')); const p = await sound(at); assert.deepEqual((await publicPages(p)).map(x => x.path), ['/', '/walks/dusk', '/walks/dawn']);
 });

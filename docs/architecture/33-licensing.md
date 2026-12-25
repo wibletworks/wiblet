@@ -2,6 +2,8 @@
 
 **The code is under [AGPL-3.0-only](../../LICENSE) since 25/12/2026.** [Who owns what](../../NOTICE.md) has the notice and [the decision](../decisions/direction.md#licence--25122026) has the reasons. This chapter is the direction around it. It isn’t legal advice, a licence grant or release clearance.
 
+Every package in the repository names it in its `package.json`. A new one has to as well.
+
 ## Still open
 
 1. **The extension permission.** Not written and not granted. Its wording waits for the legal review. Until then, promise nobody that a closed plugin is allowed.

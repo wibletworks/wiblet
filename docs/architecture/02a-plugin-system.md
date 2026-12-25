@@ -170,7 +170,7 @@ It is slower than Node, by a lot for heavy arithmetic. For “which times are fr
 
 - **Only what draws a page.** The compiler refuses a server function, a live part’s body, a table or a secret from there. Those go through `operations` and `code`, behind [the wall](#a-plugins-own-code).
 - A script for visitors is a right of its own that an owner allows, because it can do whatever a script on that page can.
-- It is drawn where the site’s code is drawn, so [both walls there](07c-compiler.md#the-two-walls-that-are-missing-today) come first.
+- It is drawn where the site’s code is drawn, so [both walls there](07c-compiler.md#the-two-walls) come first.
 
 A plugin puts nothing on a page by itself.
 

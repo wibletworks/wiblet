@@ -1,6 +1,6 @@
 import type { Body, Json } from '../../../admin/src/contracts.ts';
 import { canonical } from '../../../../internal/publishing/delivery.ts';
-import type { Content } from './design.ts';
+import type { Content } from './drawing.ts';
 
 // What two stages have in common, and what a copy for one of them gets out of the other. No database, no people: only what each release holds.
 

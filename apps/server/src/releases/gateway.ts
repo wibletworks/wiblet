@@ -9,7 +9,7 @@ import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
 import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
 import { readStage, ticket, visit as visitTo } from '../../../../internal/publishing/access.ts';
 import { endShown, show, type Where } from './copies.ts';
-import { assemble, covered, loadDesign, mismatches, onPage, picture, sharing, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
+import { assemble, covered, loadDesign, lostIn, mismatches, onPage, pagesOf, picture, sharing, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
 import { compare, readAll } from './findings.ts';
 import { lineage, merge, nodeOf, type Links, type Merged, type Side, type Switch } from './merge.ts';
 import { reportsOn } from './reports.ts';
@@ -380,7 +380,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
    * the pages to look at. A page needs an address only if its draft has one, because clearing it takes the page off the site.
    * `brought` is for a copy out of what another stage serves: which, whether its page design comes too, and what both serve, for the title of a page that the copy doesn’t have.
    */
-  function partGaps(s: Structure, built: Built, { records, parts = {} }: Pick<Content, 'records' | 'parts'>, touched: string[], drafts: Drafts, where: string, brought?: { from: string; design: boolean; known: Content[] }): string[] {
+  async function partGaps(s: Structure, built: Built, { records, parts = {} }: Pick<Content, 'records' | 'parts'>, touched: string[], drafts: Drafts, where: string, brought?: { from: string; design: boolean; known: Content[] }): Promise<string[]> {
     const { templates = {} } = built.design.contract.parts ?? {}, called = (id: string) => s.title(id, bodyIn({ records, parts, links: {} }, id), ...(brought?.known ?? []).map(c => bodyIn(c, id)), drafts[id]?.body);
     const pages = touched.filter(id => s.part(id)?.part === 'pages').flatMap(id => {
       const body = parts[id] ?? {}, title = called(id), design = body[PAGE.template];
@@ -391,7 +391,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         : where ? `of this copy doesn’t have. Include the newer page design, or leave ${title} out` : 'there was then doesn’t have'}.`);
       return out;
     });
-    const lost = (built.design.lost?.(records, parts) ?? []).filter(l => l.entry); // One that goes nowhere yet is for unfit to name.
+    const lost = (await lostIn(built, { records, parts })).filter(l => l.entry); // One that goes nowhere yet is for unfit to name.
     return [...pages, ...lost.map(l => `${called(l.menu)}: ${l.label} goes to ${called(l.entry)}, which wouldn’t be on ${where || 'the site'}. Include that page, or take ${l.label} out of the menu.`)];
   }
   /** The entries these records link to, each with its name out of `known`, and the links to one that isn’t there or has no name. A copy holds no others. */
@@ -531,7 +531,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       for (const i of included) if (s.linked(i.recordId) && !blank(i.after) && !held?.[i.recordId]) wrong.push(`Nothing in this copy links to ${i.recordTitle}. Leave it out, or include what links to it.`);
       // A new design can need more of every page, not only of those with a change.
       wrong.push(...gaps(s, built, records, built.id === was.design ? [...new Set(included.map(i => i.recordId))].filter(id => !s.linked(id) && !s.part(id)) : Object.keys(records), drafts, where),
-        ...partGaps(s, built, { records, parts }, built.id === was.design ? [...new Set(included.map(i => i.recordId))] : Object.keys(parts), drafts, where));
+        ...await partGaps(s, built, { records, parts }, built.id === was.design ? [...new Set(included.map(i => i.recordId))] : Object.keys(parts), drafts, where));
       if (wrong.length) throw changed([...new Set(wrong)].join(' '));
 
       const { links, fresh } = await pin(value, s, [...Object.values(records), ...Object.values(parts)], content.links), next: Content = { records, links, ...(held ? { linked: held } : {}), ...(Object.keys(parts).length ? { parts } : {}) }, stored = bytesOf(value);
@@ -600,7 +600,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       if (!old) throw changed('That release isn’t in the history of this destination.');
       const then = await manifestOf(value, old), built = usable(s, await designed(then.design));
       const next = r.part === 'all' ? await contentOf(value, then.content) : { ...content, records: whole(s, built, content.records) };
-      if (r.part === 'design') { const wrong = [...gaps(s, built, content.records, Object.keys(content.records), {}, ''), ...partGaps(s, built, content, Object.keys(content.parts ?? {}), {}, '')]; if (wrong.length) throw changed(wrong.join(' ')); }
+      if (r.part === 'design') { const wrong = [...gaps(s, built, content.records, Object.keys(content.records), {}, ''), ...await partGaps(s, built, content, Object.keys(content.parts ?? {}), {}, '')]; if (wrong.length) throw changed(wrong.join(' ')); }
       const bundle = r.part === 'all' ? await bundleOf(value, old) : await assemble(built, next, bytesOf(value));
       const included = changes(s, content, next), past = await history(value), its = past.all.find(x => x.stage === at && x.release === r.releaseId)!;
       if (!await sees(value, s, included)) throw denied();
@@ -632,15 +632,15 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     for (const { fieldId, id } of merged.clash) wrong.push(`${(await namesOf(value, s, [{ fieldId, values: [s.links[fieldId] === 'asset' ? { asset: id } : id] }], next))[fieldId]?.[id] ?? s.label(fieldId)} isn’t the same picture on both sides. Take ${s.label(fieldId)} from one side wherever it is used.`);
     for (const { recordId, fieldId } of hold(s, next.records, next.linked).without) wrong.push(`${s.title(recordId, next.records[recordId])}: ${s.label(fieldId)} links to something that isn’t in this copy. Take both from the same side.`);
     const touched = [...new Set(included.map(i => i.recordId))];
-    if (!wrong.length) wrong.push(...gaps(s, built, next.records, all ? Object.keys(next.records) : touched.filter(id => next.records[id]), {}, where), ...partGaps(s, built, next, all ? Object.keys(next.parts ?? {}) : touched.filter(id => next.parts?.[id]), {}, where, { from: origin.label, design: all, known: [mine.content, content] })); // An entry that only one side has is on the lines, so whoever can’t see its title gets none of this.
+    if (!wrong.length) wrong.push(...gaps(s, built, next.records, all ? Object.keys(next.records) : touched.filter(id => next.records[id]), {}, where), ...await partGaps(s, built, next, all ? Object.keys(next.parts ?? {}) : touched.filter(id => next.parts?.[id]), {}, where, { from: origin.label, design: all, known: [mine.content, content] })); // An entry that only one side has is on the lines, so whoever can’t see its title gets none of this.
     let pages: PageLink[] = was.pages;
-    if (!wrong.length) try { pages = built.design.pages(structuredClone(next.records), structuredClone(next.parts)); } catch { wrong.push('The page design stopped while listing its pages. Its developer has to correct that.'); }
+    if (!wrong.length) try { pages = await pagesOf(built, next); } catch { wrong.push('The page design stopped while listing its pages. Its developer has to correct that.'); }
     const twice = pages.find(({ path }, n) => pages.findIndex(x => x.path === path) !== n);
     if (twice && next.parts) wrong.push(sharing(pages, twice.path));
     const removes = was.pages.filter(x => !pages.some(y => y.path === x.path)).map(({ path, label }) => ({ path, label }));
     const now = await designed(was.design), called = (d: { recordId: string; fieldId: string }) => ({ ...d, recordTitle: s.title(d.recordId, bodyIn(content, d.recordId), bodyIn(next, d.recordId)) });
     const had = (id: string, f: string) => { const v = bodyIn(content, id)?.[f]; return !blank(v) && !none(v!) && (s.part(id)?.part !== 'pages' || onPage(now, bodyIn(content, id), f)); }; // What only the source has can’t stop showing here.
-    const lost = wrong.length || !all ? [] : vanishing(now, built, next, [...s.schema.fields, ...s.retired, ...awayOf(s), ...partFields(s)].map(f => f.id).filter(f => Object.values({ ...content.records, ...content.parts }).some(b => !blank(b[f]) && !none(b[f]!))), had).map(called);
+    const lost = wrong.length || !all ? [] : (await vanishing(now, built, next, [...s.schema.fields, ...s.retired, ...awayOf(s), ...partFields(s)].map(f => f.id).filter(f => Object.values({ ...content.records, ...content.parts }).some(b => !blank(b[f]) && !none(b[f]!))), had)).map(called);
     const hides = wrong.length ? [] : covered(now, built, content.parts, next.parts, path => pages.some(x => x.path === path)).filter(d => !lost.some(l => l.fieldId === d.fieldId && l.recordId === d.recordId)).map(called).sort((a, b) => a.recordTitle < b.recordTitle ? -1 : 1); // An ID says nothing about the order.
 
     /** Whether visitors will find it. The address counts by itself, because clearing it takes the page away. */

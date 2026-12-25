@@ -1,46 +1,26 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
 import type { Body, Field, Json, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
 import { PAGE, partOf } from '../../../admin/src/site.ts';
-import { asFiles, embedded, ENDINGS, held, type OwnFile } from '../embedded.ts';
+import { embedded, ENDINGS, fontType, held, LARGEST_FILE } from '../embedded.ts';
+import { ask, NoAnswer, Stopped } from '../room/ask.ts';
+import type { DrawnAs } from '../room/works.ts';
+import { addressOf, marked, sharing, Unfit, type Content, type SiteDesign } from './drawing.ts';
 import type { DrawnParts } from './site-design.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
 
-/** What a picture or a linked record was called when the copy was made. A picture’s `file` names its bytes. */
-export interface Pinned { label: string; file?: string; type?: string }
-/**
- * Everything the pages are drawn from. No drafts, people or history. `linked` has the entries these records link to, such as artists, each
- * with its name and nothing else. `parts` has the site’s own pages, menus and settings. Each is left out when there are none, so content
- * from before there could be any keeps its digest.
- */
-export interface Content { records: { [recordId: string]: Body }; links: { [fieldId: string]: { [id: string]: Pinned } }; linked?: { [recordId: string]: Body }; parts?: { [entryId: string]: Body } }
-export type Look = (fieldId: string, id: string) => { label: string; src?: string } | string;
-
-/** A site’s page design: code, written by a developer. It gets only what is passed in and gives back whole pages. */
-export interface SiteDesign {
-  /** What it uses. A copy is refused if the site’s fields don’t provide this. A site may still lack a field marked `ready`, and the design draws it once it is there. */
-  contract: { id: string; fields: { [fieldId: string]: { type: string; required?: true; ready?: true } }; parts?: DesignParts };
-  pages(content: Content['records'], parts?: Content['parts']): PageLink[];
-  /** Null for a page there isn’t. */
-  render(path: string, content: Content['records'], look: Look, parts?: Content['parts']): string | null;
-  missing(content: Content['records'], look: Look, parts?: Content['parts']): string;
-  /** What menus link to that has no page in this content. Only for a design that draws menus. */
-  lost?(content: Content['records'], parts?: Content['parts']): { menu: string; label: string; entry: string }[];
-}
-/** What a design draws of the site’s own pages, menus and settings: the fields that each page template shows, all fields of pages and settings, and the menus. */
-export interface DesignParts { templates: { [templateId: string]: string[] }; fields: { [fieldId: string]: { type: string } }; menus: string[] }
-/** Why this content and this design don’t make a release, for the person who asked. */
-export class Unfit extends Error {}
-export interface Built { id: string; design: SiteDesign }
+export { sharing, Unfit, type Content, type DesignParts, type Look, type Pinned, type SiteDesign } from './drawing.ts';
+/** Its name, what it uses, and the code itself, which never runs here. */
+export interface Built { id: string; design: Pick<SiteDesign, 'contract'>; code: string }
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 
 /** Compiles the site’s code once and keeps the result under the SHA-256 of its bytes, so any release can be drawn again. */
 export const buildDesign = (entry: string, folder: string): Promise<Built> => keep({ entryPoints: [entry] }, folder);
 
-/** The same for an imported template, which is one module already. It runs in this server, as it ran in the operator’s import. A site whose project is ready for nothing, or has no parts, gets the very design it had before that existed. */
+/** The same for an imported template, which is one module already. It never runs in this server. A site whose project is ready for nothing, or has no parts, gets the very design it had before that existed. */
 export function templateDesign(site: string, schema: RecordSchema, template: string, folder: string): Promise<Built> {
   const plain = (fields: { id: string; type: string }[]) => fields.map(({ id, type }) => ({ id, type })), ready = schema.ready ?? [], { parts } = schema;
   const drawn: DrawnParts | undefined = parts && { templates: (parts.pages?.templates ?? []).map(({ id, fields }) => ({ id, fields })), pages: plain(parts.pages?.fields ?? []), menus: (parts.menus ?? []).map(m => m.id), details: plain(parts.details?.fields ?? []), design: plain(parts.design?.fields ?? []) };
@@ -65,17 +45,26 @@ async function keep(what: BuildOptions, folder: string): Promise<Built> {
   return loadDesign(id, folder);
 }
 
+const known = new Map<string, SiteDesign['contract']>();
 export async function loadDesign(id: string, folder: string): Promise<Built> {
   const file = join(folder, `${id}.mjs`);
-  // It is about to run here, so make sure it is the code that was reviewed.
+  // It is about to run, so make sure it is the code that was reviewed.
   if (!/^[0-9a-f]{64}$/.test(id) || sha256(readFileSync(file)) !== id) throw new Error('a page design was changed after it was built');
-  return { id, design: (await import(pathToFileURL(file).href)).default as SiteDesign };
+  const code = readFileSync(file, 'utf8');
+  // What it uses is part of the code, so it is the same each time.
+  if (!known.has(id)) {
+    const { value } = await inRoom<SiteDesign['contract']>('contract', [{ id, code, design: { contract: { id: '', fields: {} } } }], null);
+    if (typeof value?.id !== 'string' || typeof value.fields !== 'object' || !Object.values(value.fields ?? { no: 0 }).every(f => typeof f?.type === 'string')) throw new Unfit('The page design doesn’t say which fields it uses. Its developer has to correct that.');
+    if (known.size > 200) known.clear();
+    known.set(id, value);
+  }
+  return { id, code, design: { contract: structuredClone(known.get(id)!) } };
 }
 
 /** Text and long text hold the same thing. A project can change its mind about which one a field is. */
 const holds = (type: string) => type === 'long-text' ? 'text' : type;
 /** Why this design can’t draw this site’s records. It names both sides, so a developer can find them. `retired` are fields the site’s project no longer has, which its records still hold. `parts` are the fields of the site’s own pages and settings, those that are gone too. */
-export function mismatches({ contract }: SiteDesign, schema: RecordSchema, retired: Field[] = [], parts: Field[] = []): string[] {
+export function mismatches({ contract }: Built['design'], schema: RecordSchema, retired: Field[] = [], parts: Field[] = []): string[] {
   const all: [string, { type: string; ready?: true }, Field[]][] = [...Object.entries(contract.fields).map(([id, f]): [string, typeof f, Field[]] => [id, f, [...schema.fields, ...retired]]), ...Object.entries(contract.parts?.fields ?? {}).map(([id, f]): [string, typeof f, Field[]] => [id, f, parts])];
   return all.flatMap(([id, wants, among]) => {
     const has = among.find(f => f.id === id);
@@ -90,59 +79,71 @@ export function picture(url: string): { type: string; bytes: Buffer } {
   if (!found || !found.type.startsWith('image/') || !ENDINGS[found.type]) throw new Unfit('A picture here is of a kind that can’t be published. Use SVG, PNG, JPEG, WebP or GIF.');
   return found;
 }
-/** Marks are attributes. The same letters in someone’s words are only words. */
-export function marked(html: string): boolean {
-  // One attribute at a time, as a browser reads them: quotes, slashes and missing spaces included.
-  const attribute = /[\s/]*([^\s/>=]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?/y;
-  for (const tag of html.matchAll(/<[a-z][^\s/>]*/gi)) for (attribute.lastIndex = tag.index + tag[0].length; ;) {
-    const found = attribute.exec(html);
-    if (!found?.[0]) break;
-    if (/^data-wb-/i.test(found[1]!)) return true;
+/** The database ends whoever holds a stage’s turn after seven. */
+const SECONDS = 6.5;
+/** Asks the room. What a person may hear about a design that stopped is said there already. */
+async function inRoom<T>(work: string, built: Built[], given: unknown): Promise<{ value: T; bytes: Buffer[] }> {
+  try { return await ask<T>(work, built.map(b => b.code), given, SECONDS); } catch (error) {
+    if (error instanceof NoAnswer) throw new Unfit(`The pages couldn’t be drawn: ${error.message}. Try again. If it stays, the page design’s developer has to look at it.`);
+    if (error instanceof Stopped) throw new Unfit(error.loading ? 'The page design stopped while it was started. Its developer has to correct that.' : 'The page design stopped. Its developer has to correct that.');
+    throw error;
   }
-  return false;
 }
-const addressOf = ({ file, type }: Pinned) => `/media/${file}.${ENDINGS[type!]}`;
+const strings = (list: unknown, names: string[]) => Array.isArray(list) && list.every(x => x !== null && typeof x === 'object' && names.every(n => typeof x[n] === 'string'));
+/** What came back has to be a list of these, whatever the code did in there. */
+function listOf<T>({ value }: { value: T[] }, names: string[]): T[] {
+  if (!strings(value, names)) throw new Unfit('The page design gave no list where one was asked for. Its developer has to correct that.');
+  return value;
+}
+/** The addresses of its pages for this content. */
+export const pagesOf = async (built: Built, content: Pick<Content, 'records' | 'parts'>): Promise<PageLink[]> => listOf(await inRoom<PageLink[]>('pages', [built], { records: content.records, parts: content.parts }), ['path', 'label']);
+/** What menus link to that has no page in this content. */
+export const lostIn = async (built: Built, content: Pick<Content, 'records' | 'parts'>) => built.design.contract.parts?.menus.length ? listOf(await inRoom<{ menu: string; label: string; entry: string }[]>('lost', [built], { records: content.records, parts: content.parts }), ['menu', 'label', 'entry']) : [];
+/** `vanishing` in drawing.ts. `had` says where a value shows now at all. */
+export async function vanishing(before: Built, after: Built, content: Content, fieldIds: string[], had: (recordId: string, fieldId: string) => boolean = () => true) {
+  const ids = Object.keys({ ...content.records, ...content.parts });
+  return listOf(await inRoom<{ fieldId: string; recordId: string }[]>('vanishing', [before, after], { content, fieldIds, had: Object.fromEntries(fieldIds.map(f => [f, ids.filter(id => had(id, f))])) }), ['fieldId', 'recordId']).filter(v => ids.includes(v.recordId) && fieldIds.includes(v.fieldId));
+}
 
-/** For two pages with one address, where people make pages: which they are, because either can move. */
-export const sharing = (pages: { path: string; label: string }[], path: string) => `Two pages have the address ${path}: ${pages.filter(p => p.path === path).map(p => p.label).sort().join(' and ')}. Give one of them another.`;
 /** Draws every page. The same content and design always give the same digest. `bytes` finds a picture by its hash. */
-export async function assemble({ id, design }: Built, content: Content, bytes: (hash: string) => Promise<Buffer>): Promise<Bundle> {
-  // The design draws from a copy, so nothing it does to it can become content nobody approved.
-  const text = canonical(content), { records, parts }: Content = JSON.parse(text);
-  const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>(), brought = new Map<string, OwnFile | null>();
+export async function assemble(built: Built, content: Content, bytes: (hash: string) => Promise<Buffer>): Promise<Bundle> {
+  const text = canonical(content), { parts } = content, { value: { list, sizes, shows, own, stopped }, bytes: given } = await inRoom<DrawnAs>('draw', [built], JSON.parse(text));
+  const files: Bundle['files'] = new Map(), media = new Map<string, Manifest['media'][number]>(), next = given.values();
   const keep = (data: Buffer) => { const hash = sha256(data); files.set(hash, data); return hash; };
-  const look: Look = (fieldId, linked) => {
-    // A name from the copy itself, or one pinned beside it. The design can’t tell which.
-    const [name] = Object.values(content.linked?.[linked] ?? {}), found = content.links[fieldId]?.[linked] ?? (typeof name === 'string' ? { label: name } as Pinned : undefined);
-    if (!found) throw new Unfit(`The page design names something in ${fieldId} that isn’t in this copy.`);
-    if (!found.file) return { label: found.label };
-    const path = addressOf(found);
-    media.set(path, { path, type: found.type!, file: found.file });
-    return { label: found.label, src: path };
-  };
-  // Its words can quote what someone wrote, so they stay here.
-  const run = <T>(doing: string, part: () => T): T => { try { return part(); } catch (error) { throw error instanceof Unfit ? error : new Unfit(`The page design stopped while ${doing}. Its developer has to correct that.`); } };
-  const draw = (path: string, part: () => string | null) => {
-    const html = run(`drawing ${path}`, part);
-    if (html === null) throw new Unfit('The page design lists a page it doesn’t draw.');
-    if (typeof html !== 'string') throw new Unfit(`The page design gave no page for ${path}. Its developer has to correct that.`);
-    if (marked(html)) throw new Unfit('The page design left editing marks in a public page.');
-    // Fonts and pictures of the design itself go out as files beside the pages.
-    const { html: whole, files: own } = asFiles(html, brought), [lost] = embedded(whole);
-    if (lost) throw new Unfit(`The page design wrote a ${lost} into ${path} that visitors wouldn’t see. Its developer has to correct that.`);
-    for (const { path, type, bytes } of own) media.set(path, { path, type, file: keep(bytes) });
-    return keep(Buffer.from(whole));
-  };
-  const list = run('listing its pages', () => design.pages(records, parts).map(({ path, label }) => ({ path, label })));
+  if (!strings(list, ['path', 'label'])) throw new Unfit('The page design gave no list of its pages. Its developer has to correct that.');
+  if (!Array.isArray(sizes) || !strings(shows, ['path']) || !strings(own, ['path', 'type']) || given.length !== sizes.filter(Boolean).length + own.length) throw new Unfit('The page design gave something other than its pages. Its developer has to correct that.');
   const twice = list.find(({ path }, i) => list.findIndex(p => p.path === path) !== i);
   // With pages that people make, it needn’t be the design’s doing, and either of the two can move.
   if (twice && parts) throw new Unfit(sharing(list, twice.path));
-  const pages = list.map(({ path, label }) => ({ path, label, file: draw(path, () => design.render(path, records, look, parts)) }));
+  // Its own fonts and pictures come first, each once. A name that isn’t that of its bytes is no file of these pages.
+  const pages = sizes.map(there => there ? next.next().value as Buffer : null);
+  for (const { path, type } of own) {
+    const data = next.next().value as Buffer;
+    if (!ENDINGS[type] || path !== `/media/${sha256(data)}.${ENDINGS[type]}` || data.length > LARGEST_FILE || type.startsWith('font/') && fontType(data) !== type) throw new Unfit('The page design gave a file that isn’t one of its own.');
+    media.set(path, { path, type, file: keep(data) });
+  }
+  const page = (path: string, html: Buffer | null) => {
+    if (html === null) throw new Unfit('The page design lists a page it doesn’t draw.');
+    if (!html.length) throw new Unfit(`The page design gave no page for ${path}. Its developer has to correct that.`);
+    const whole = html.toString();
+    if (marked(whole)) throw new Unfit('The page design left editing marks in a public page.');
+    const [lost] = embedded(whole);
+    if (lost) throw new Unfit(`The page design wrote a ${lost} into ${path} that visitors wouldn’t see. Its developer has to correct that.`);
+    return keep(html);
+  };
+  const drawn = pages.slice(0, list.length).map((html, i) => ({ path: list[i]!.path, label: list[i]!.label, file: page(list[i]!.path, html) }));
+  if (stopped) throw new Unfit(stopped);
   if (twice) throw new Unfit('The page design uses one address twice.');
-  if (pages.some(p => p.path.startsWith('/-/'))) throw new Unfit('The page design uses an address that begins with /-/. Those are kept for Wiblet.');
-  const missing = draw('its “not found” page', () => design.missing(records, look, parts));
+  if (drawn.some(p => p.path.startsWith('/-/'))) throw new Unfit('The page design uses an address that begins with /-/. Those are kept for Wiblet.');
+  if (drawn.length !== list.length) throw new Unfit('The page design lists a page it doesn’t draw.');
+  const missing = page('its “not found” page', pages[list.length] ?? null), pinned = new Map(Object.values(content.links).flatMap(of => Object.values(of)).filter(p => p.file).map(p => [addressOf(p), p]));
+  for (const { path } of shows) {
+    const pin = pinned.get(path);
+    if (!pin) throw new Unfit('The page design shows a picture that isn’t in this copy.');
+    media.set(path, { path, type: pin.type!, file: pin.file! });
+  }
   for (const m of media.values()) if (!files.has(m.file)) keep(await bytes(m.file));
-  const manifest: Manifest = { format: 1, content: sha256(text), design: id, pages, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
+  const manifest: Manifest = { format: 1, content: sha256(text), design: built.id, pages: drawn, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
   return { digest: digestOf(manifest), manifest, files };
 }
 
@@ -163,47 +164,3 @@ export const covered = (before: Built, after: Built, was: Content['parts'] = {},
     if (!there && !stays(had[PAGE.path]!)) return [];
     return Object.keys(had).filter(f => !empty(had[f]) && !(body && empty(body[f])) && f !== PAGE.path && f !== PAGE.template && onPage(before, had, f) && !(there && onPage(after, body, f))).map(fieldId => ({ fieldId, recordId }));
   });
-
-/**
- * Fields that these pages show now and would stop showing under another design, though they aren’t empty. A design’s list of fields can’t tell,
- * because an imported one lists them all. So entries that have it are drawn by both, with the value and without, until three were found that show it now, or fifty were tried. One example of each is given. `had` leaves out what isn’t shown there now at all.
- */
-export function vanishing(before: Built, after: Built, content: Content, fieldIds: string[], had: (recordId: string, fieldId: string) => boolean = () => true): { fieldId: string; recordId: string }[] {
-  const look: Look = (fieldId, id) => {
-    const [name] = Object.values(content.linked?.[id] ?? {}), pin = content.links[fieldId]?.[id];
-    return pin ? { label: pin.label, ...(pin.file ? { src: addressOf(pin) } : {}) } : { label: String(name ?? '') };
-  };
-  /** The digest of all its pages for a site with this one entry, because whole ones would fill the memory. Null if it stops. */
-  const drawn = ({ design }: Built, recordId: string, body: Body): string | null => {
-    // One of the site’s own pages, menus or settings shows with the rest of them, and without any record.
-    const own = Object.hasOwn(content.parts ?? {}, recordId), mine = (): [Content['records'], Content['parts']] => structuredClone(own ? [{}, { ...content.parts, [recordId]: body }] : [{ [recordId]: body }, content.parts]);
-    try { const [records, parts] = mine(); return sha256(JSON.stringify(design.pages(records, parts).map(({ path, label }) => [path, label, design.render(path, records, look, parts)]))); } catch { return null; }
-  };
-  /** One of the site’s own pages by itself. Null if it stops. */
-  const alone = ({ design }: Built, recordId: string, body: Body, path: string): string | null => { try { return design.render(path, {}, look, structuredClone({ ...content.parts, [recordId]: body })); } catch { return null; } };
-  const all = { ...content.records, ...content.parts };
-  /** Whether it makes a difference there. When it can’t be tried, whatever keeps someone from losing it unasked. */
-  const reacts = (built: Built, whole: Map<string, string | null>, recordId: string, fieldId: string, unsure: boolean) => {
-    const body = all[recordId]!;
-    // Most fields of a page show on that page. Then there is no need to draw all the others four times.
-    if (typeof body[PAGE.path] === 'string' && Object.hasOwn(content.parts ?? {}, recordId)) {
-      const [has, hasnt] = [body, { ...body, [fieldId]: null }].map(b => alone(built, recordId, b, body[PAGE.path] as string));
-      if (has !== null && hasnt !== null && has !== hasnt) return true;
-    }
-    if (!whole.has(recordId)) whole.set(recordId, drawn(built, recordId, body));
-    return whole.get(recordId) === null ? unsure : whole.get(recordId) !== drawn(built, recordId, { ...body, [fieldId]: null });
-  };
-  const [was, now] = [new Map<string, string | null>(), new Map<string, string | null>()];
-  return fieldIds.flatMap(fieldId => {
-    // Three that show it now, because a design may show it only beside something else.
-    let shown = 0, tried = 0;
-    for (const recordId of Object.keys(all)) {
-      if (empty(all[recordId]![fieldId]) || !had(recordId, fieldId)) continue;
-      if (++tried > 50) break;
-      if (!reacts(before, was, recordId, fieldId, true)) continue;
-      if (!reacts(after, now, recordId, fieldId, false)) return [{ fieldId, recordId }];
-      if (was.get(recordId) !== null && ++shown === 3) break;
-    }
-    return [];
-  });
-}

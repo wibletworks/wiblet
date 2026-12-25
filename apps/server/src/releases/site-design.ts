@@ -2,7 +2,7 @@
 // them never gets this file, so its design stays the very one it was. It only draws: nothing else of the server may be used here.
 import type { Body, PageLink, PageTemplate } from '../../../admin/src/contracts.ts';
 import { DESIGN, DETAILS, MENU, MENUS, PAGE, wholeSite, type KeptPage, type Site, type WholeSite } from '../../../admin/src/site.ts';
-import type { Look, SiteDesign } from './design.ts';
+import type { Look, SiteDesign } from './drawing.ts';
 import { designOf, type Template } from './template.ts';
 
 type Records = { [id: string]: Body };

@@ -57,7 +57,7 @@ services:
       "bridge-dev:/var/lib/wiblet-bridge/live/dev", "bridge-test:/var/lib/wiblet-bridge/live/test", "bridge-production:/var/lib/wiblet-bridge/live/production",
       # These only so that they are made for the right user.
       "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production",
-      "link-dev:/var/lib/wiblet-links/dev", "link-test:/var/lib/wiblet-links/test", "link-production:/var/lib/wiblet-links/production"]
+      "link-dev:/var/lib/wiblet-links/dev", "link-test:/var/lib/wiblet-links/test", "link-production:/var/lib/wiblet-links/production", "draw:/var/lib/wiblet-draw"]
 
   db:
     <<: *database
@@ -66,19 +66,31 @@ services:
 
   wiblet:
     <<: *app
-    depends_on: { db: { condition: service_healthy } }
+    depends_on: { db: { condition: service_healthy }, draw: { condition: service_started } }
     restart: unless-stopped
     networks: [inside, front]
     ports: ["127.0.0.1:${PORT:-4320}:4320"]
-    environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}",
+    environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DRAW: /var/lib/wiblet-draw/draw.sock, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}",
       WIBLET_LINKS: /var/lib/wiblet-links, WIBLET_STAGES: /var/lib/wiblet-stages, WIBLET_DEV_REACH: "http://site-dev:4322", WIBLET_PRODUCTION_REACH: "http://site-production:4322", DEV_PORT: "${DEV_PORT:-4323}", PRODUCTION_PORT: "${PRODUCTION_PORT:-4324}" }
     volumes: ["private:/var/lib/wiblet", "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production",
-      "link-dev:/var/lib/wiblet-links/dev:ro", "link-test:/var/lib/wiblet-links/test:ro", "link-production:/var/lib/wiblet-links/production:ro", "./projects:/app/projects:ro"]
+      "link-dev:/var/lib/wiblet-links/dev:ro", "link-test:/var/lib/wiblet-links/test:ro", "link-production:/var/lib/wiblet-links/production:ro", "draw:/var/lib/wiblet-draw:ro", "./projects:/app/projects:ro"]
     healthcheck:
       test: ["CMD", "node", "apps/server/docker/healthy.mjs"]
       interval: 5s
       timeout: 5s
       retries: 12
+
+  # Runs a site's own code, to draw its pages for the admin. It has no network, no secret, no database and no volume but the one
+  # with the socket that the admin asks on. internal/publishing/README.md
+  draw:
+    <<: *app
+    depends_on: { prepare: { condition: service_completed_successfully } }
+    command: [node, apps/server/src/room/draw.ts, /var/lib/wiblet-draw/draw.sock]
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    mem_limit: 1280m # Two at once, of 384 MB and what Node and the pages themselves take.
+    volumes: ["draw:/var/lib/wiblet-draw"]
 
   # What visitors would get, once something is published. It reads that one volume and can't change it. It has no secrets
   # and no database, so it keeps answering when the rest has stopped.
@@ -168,3 +180,5 @@ volumes:
   link-dev:
   link-test:
   link-production:
+  # The same, where it has pages drawn.
+  draw:

@@ -1,18 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { a } from '../../admin/connected/words.ts';
 import type { Field, Json } from '../../admin/src/contracts.ts';
 import { DESIGN, DETAILS, MENU, MENUS, PAGE, partOf, type Site } from '../../admin/src/site.ts';
+import { distance, draw, origins, wholeOf, type Drawable, type Loaded, type Problem } from './checking.ts';
 import { partFields, sampleOf, tried } from './parts.ts';
-import { distance, wholeOf, type Problem, type Project } from './project.ts';
 import type { Body, Records } from './shapes.ts';
 
 // What is allowed in a template and probably wrong: words that go missing without a sign. `check` lists it under “Worth a look”.
-// It never stops an import or an update, so a site that works today goes on working.
+// It never stops an import or an update, so a site that works today goes on working. It draws, so it runs in the room (room/inside.ts).
 
 type Whole = ReturnType<typeof wholeOf>;
 type Drawn = { html: string; occurrences: { fieldIds?: string[] }[] };
-export type Draw = (whole: Whole, path: string, records: Records, purpose: 'preview' | 'public') => Drawn;
 
 /** An ID a template asked for, and the trace of each place that did. */
 interface Asked { what: string; id: string; known: string[]; traces: Set<string> }
@@ -46,17 +44,11 @@ type Place = Pick<Problem, 'file' | 'line' | 'column' | 'source'>;
 /** Whether a line says this ID, and not only reads whatever it is given. */
 const says = (id: string, { source = '' }: Place) => new RegExp(`['"\`]${id}['"\`]|\\.${id}(?![\\w-])|(?:^|[{,])\\s*${id}\\s*(?:[,}:=]|$)`).test(source);
 /** The lines these traces lead to, in the project’s own files. A helper that reads any field is passed over for the line that names this one. */
-export function placesOf(p: Pick<Project, 'at' | 'entry' | 'map'>, id: string, traces: Iterable<string>): Place[] {
-  const texts = new Map<string, string[]>(), found = new Map<string, Place>();
+export function placesOf(p: Pick<Drawable, 'at' | 'trace'>, id: string, traces: Iterable<string>): Place[] {
+  const found = new Map<string, Place>();
   const called = id.replace(/[^\w]/g, '\\$&'), said = new RegExp(`['"\`]${called}['"\`]|\\.${called}(?![\\w-])`), names = new RegExp(`(?<![\\w-])${called}(?![\\w-])`);
   for (const trace of traces) {
-    const way: Place[] = [];
-    for (const [, line, column] of trace.matchAll(/data:text\/javascript\S*?:(\d+):(\d+)/g)) {
-      const from = p.map.findOrigin(Number(line), Number(column));
-      if (!('fileName' in from)) continue;
-      if (!texts.has(from.fileName)) texts.set(from.fileName, readFileSync(join(resolve(p.at), from.fileName), 'utf8').split('\n'));
-      way.push({ file: join(p.at, from.fileName), line: from.lineNumber, column: from.columnNumber, source: texts.get(from.fileName)![from.lineNumber - 1] });
-    }
+    const way: Place[] = [...origins(p, trace)];
     // A helper can have a variable of the same name, so a line that says it as an ID comes first.
     const best = way.find(w => said.test(w.source ?? '')) ?? way.findLast(w => names.test(w.source ?? '')) ?? way[0];
     if (best) found.set(`${best.file}:${best.line}`, best);
@@ -72,8 +64,10 @@ const quiet = <T>(run: () => T): T | undefined => { try { return run(); } catch 
 /** One thing that people write on this site: a field of an entry, of a page or of the details, a page’s title, or a menu. */
 interface Written { id: string; called: string; entry: string | null; type: Field['type'] | 'menu'; value: Json }
 
-export function worthALook(p: Project, draw: Draw): Problem[] {
+/** `code` is the template as it runs, and `manifest` the words of wiblet.json. */
+export function worthALook(p: Loaded, { code, manifest }: { code: string; manifest: string }): Problem[] {
   const problems: Problem[] = [], { parts, ready = [] } = p.schema, main = join(p.at, p.entry);
+  const written = (id: string) => Object.hasOwn(p.places, id) ? p.places[id] : undefined;
   const sample = (f: Field) => sampleOf(f, p.links.find(l => l.field === f.id)?.kind, p.targets);
   const starts = tried(parts, p.kept, sample, true), first = Object.keys(p.fixtures)[0]!;
   const fieldOf = (id: string) => partFields(parts).find(f => f.id === id) as { of?: { value: string }[] } | undefined;
@@ -94,7 +88,7 @@ export function worthALook(p: Project, draw: Draw): Problem[] {
   const strange = noticer(), NOWHERE = '/not-found', full = Object.fromEntries(Object.entries(p.fixtures).map(([id, body]) => [id, { ...body, ...Object.fromEntries(ready.map(r => [r.id, r.sample])) }]));
   for (const [records, kept] of [[full, starts], [p.fixtures, p.kept]] as const) {
     const given = watched(strange, records, kept);
-    if (given) for (const path of [...given.whole.pages.map(g => g.path), NOWHERE]) for (const purpose of ['preview', 'public'] as const) quiet(() => draw(given.whole, path, given.records, purpose));
+    if (given) for (const path of [...given.whole.pages.map(g => g.path), NOWHERE]) for (const purpose of ['preview', 'public'] as const) quiet(() => draw(p, given.whole, path, given.records, purpose));
   }
   const NOT: { [what: string]: string } = { record: `is no field of ${a(p.schema.label)}`, page: 'is no field of this site’s pages', menu: 'is no menu of this site', details: 'isn’t one of the site details', design: 'isn’t one of the design settings' };
   const meant = new Set<string>(), there = new Set([...p.schema.fields, ...partFields(parts)].map(f => f.id));
@@ -123,24 +117,24 @@ export function worthALook(p: Project, draw: Draw): Problem[] {
   /** Two entries with something in every field. What only one of them brings is its own page. */
   const two: Records = Object.fromEntries(firstTwo.map(id => [id, full1])), one: Records = { [firstTwo[1]]: full1 };
   const put = (records: Records, kept: Records, w: Written, value: Json): [Records, Records] => w.entry === null ? [Object.fromEntries(Object.entries(records).map(([id, b]) => [id, { ...b, [w.id]: value }])), kept] : [records, { ...kept, [w.entry]: { ...kept[w.entry], [w.id]: value } }];
-  const pageOf = (records: Records, kept: Records, purpose: 'preview' | 'public' = 'public') => { const site = siteOf(records, kept), made = new Map<string, Drawn | undefined>(); return { pages: site?.pages ?? [], of: (path: string) => { if (!made.has(path)) made.set(path, site && site.pages.some(g => g.path === path) ? quiet(() => { const d = draw(site, path, records, purpose); return typeof d.html === 'string' && Array.isArray(d.occurrences) ? d : undefined; }) : undefined); return made.get(path); } }; };
+  const pageOf = (records: Records, kept: Records, purpose: 'preview' | 'public' = 'public') => { const site = siteOf(records, kept), made = new Map<string, Drawn | undefined>(); return { pages: site?.pages ?? [], of: (path: string) => { if (!made.has(path)) made.set(path, site && site.pages.some(g => g.path === path) ? quiet(() => { const d: Drawn = draw(p, site, path, records, purpose); return typeof d.html === 'string' && Array.isArray(d.occurrences) ? d : undefined; }) : undefined); return made.get(path); } }; };
   /** What a developer calls it: a menu’s own ID, and not that of the list in it. */
   const idOf = (w: Written) => w.type === 'menu' ? w.entry!.slice(MENUS.length) : w.id;
   /** Whether the template’s code has this ID anywhere, as a word of its own or a key: in a table of what to show, for one. */
-  const named = (id: string) => new RegExp(`['"\`]${id}['"\`]|[{,]\\s*${id}\\s*[:,}]`).test(p.code);
+  const named = (id: string) => new RegExp(`['"\`]${id}['"\`]|[{,]\\s*${id}\\s*[:,}]`).test(code);
   /** Where wiblet.json has it, among the fields. A picture or a list further up can have the same ID. */
   const declared = (id: string): Place => {
-    const inCode = p.written(id); if (inCode) return inCode;
-    const text = readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8'), from = Math.max(0, text.search(/"(schema|parts)"\s*:/)), found = new RegExp(`"id"\\s*:\\s*"${id}"`), at = [text.slice(from).search(found) + from, text.search(found)].find((n, i) => n >= (i ? 0 : from));
+    const inCode = written(id); if (inCode) return inCode;
+    const text = manifest, from = Math.max(0, text.search(/"(schema|parts)"\s*:/)), found = new RegExp(`"id"\\s*:\\s*"${id}"`), at = [text.slice(from).search(found) + from, text.search(found)].find((n, i) => n >= (i ? 0 : from));
     if (at === undefined) return { file: join(p.at, 'wiblet.json') };
     const line = text.slice(0, at).split('\n').length; return { file: join(p.at, 'wiblet.json'), line, source: text.split('\n')[line - 1] };
   };
   /** The places that read this, on one page or on all. A field that is written in the page’s code is told there. */
   const readAt = (w: Written, paths: string[]) => {
     const title = w.id === PAGE.title, id = title ? 'title' : idOf(w), what = title ? 'title' : w.entry === null ? 'record' : w.type === 'menu' ? 'menu' : partOf(w.entry) === 'pages' ? 'page' : partOf(w.entry), n = noticer(x => x === id), given = watched(n, two, starts, title);
-    if (given) for (const path of paths) quiet(() => draw(given.whole, path, given.records, 'public'));
-    const traces = [...n.asked.values()].filter(x => x.id === id && x.what === what).flatMap(x => [...x.traces]), written = w.entry === null || title ? undefined : p.written(id);
-    return written ? { place: written, also: '', named: false } : { ...at(id, traces), named: placesOf(p, id, traces).some(place => says(id, place)) };
+    if (given) for (const path of paths) quiet(() => draw(p, given.whole, path, given.records, 'public'));
+    const traces = [...n.asked.values()].filter(x => x.id === id && x.what === what).flatMap(x => [...x.traces]), inCode = w.entry === null || title ? undefined : written(id);
+    return inCode ? { place: inCode, also: '', named: false } : { ...at(id, traces), named: placesOf(p, id, traces).some(place => says(id, place)) };
   };
 
   /** Whether words on a page can be this picture, choice or date. A date is written in many ways, and each has the day. */
@@ -208,7 +202,7 @@ export function worthALook(p: Project, draw: Draw): Problem[] {
   problems.push(...never, ...unsafe, ...unmarked);
 
   // A release asks for this page too, and gives visitors a plain one if it stops.
-  try { draw(wholeOf(p.template, parts, p.fixtures, p.kept), NOWHERE, p.fixtures, 'public'); }
+  try { draw(p, wholeOf(p.template, parts, p.fixtures, p.kept), NOWHERE, p.fixtures, 'public'); }
   catch (error) { const { message = String(error), stack = '' } = Object(error) as Error; const [place = { file: main }] = placesOf(p, NOWHERE, [stack]); problems.push({ ...place, says: `The page for an address that isn’t there could not be drawn: ${message}. Visitors get a plain one instead.`, fix: 'correct this line. No record and no page belongs to that address.' }); }
   return problems;
 }

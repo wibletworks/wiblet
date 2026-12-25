@@ -1,6 +1,6 @@
 // Built into the page design of an imported site, together with the site’s own template. It only draws: nothing else of the server may be used here.
 import type { Body, PageLink } from '../../../admin/src/contracts.ts';
-import type { Look, SiteDesign } from './design.ts';
+import type { Look, SiteDesign } from './drawing.ts';
 
 type Records = { [id: string]: Body };
 /** What an imported template exports, as `wiblet check` tests it. */
