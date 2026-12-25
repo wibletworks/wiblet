@@ -52,5 +52,6 @@ For each later version: raise the version in the root `package.json` and in `sta
 
 ## What was tried
 
-- Linux, with Node 22.24, npm 10 and pnpm 10. `alone.test.mts` runs in CI with Node 24.
+- Linux, with Node 22.15, 24 and 26, npm 10 and pnpm 10. `alone.test.mts` runs in CI with Node 24.
+- An agent that had never seen Wiblet, with only the project to read, on 25 December 2026. It built a site of seven pages with a collection. Its check failed three times before the first clean one, and what it stumbled over is mended in the project’s guide and in two messages. The site went into an empty Docker installation as it was.
 - Not tried: a Mac, Windows, Yarn and Bun. Nothing in it is made for one system, and esbuild and TypeScript bring a program for each.

@@ -10,7 +10,7 @@ npm run dev     # see the site. It follows each time you save
 npm run check   # what is wrong, with its line and how to mend it
 ```
 
-The first of the last two also gives the site its name and ID, from this folder’s name. Change them in `wiblet.json` until the site is in a Wiblet. After that **the ID is for good.**
+Open the address that `npm run dev` prints, as it is. The first time, either command also gives the site a name and an ID, from this folder’s name. They are in `wiblet.json`, and `package.json` takes the same ID. Change them there until the site is in a Wiblet. After that **the ID is for good.**
 
 | Path | What it is |
 | --- | --- |
