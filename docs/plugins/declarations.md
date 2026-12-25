@@ -55,9 +55,13 @@ The Resend fixture restricts the consumer to Forms. Its `provider.json` uses a d
 
 When moving from the earlier offline example, replace the team setting and reference with office and add the fixed template. Recheck new package bytes under a fresh version. Never edit an approved pin in place.
 
+Compared with `internal/publishing/build.md` at `a67311db68458e1c2305524b3c38838267aa78b5`, the returned pins fit format 1. The validator allows 32 packages and the build allows 64. The example visitor add corresponds to `forms.send` with effect `act`. Human rights never become visitor operations. The manifest alone cannot supply ordered input and output fields, the reviewed presentation digest or the mapping to stored answers. The build expects one ordered input shape per action. Different field sets for that action and the encoding of questions and privacy text still need agreement. No compiler or provider adapter runs during validation.
+
+Change overlong IDs and versions in source and update all references together before preparing a new reviewed package.
+
 ## Data packages
 
-Use the required envelope fields in the provider example. A data package also requires nonempty `tables`, `operations` and `rights`, with optional `site` and the notification pair above. No other attributes at any level. Use unique JSON keys and unsigned integer tokens for numbers. IDs start with a lowercase ASCII letter and continue with lowercase letters, digits or hyphens, up to 63 characters. Avoid `constructor` and `prototype`. Labels, purposes, name and summary are nonblank plain text up to 500 UTF-16 units without control, format or unpaired surrogate characters.
+Use the required envelope fields in the provider example. A data package also requires nonempty `tables`, `operations` and `rights`, with optional `site` and the notification pair above. No other attributes at any level. Use unique JSON keys and unsigned integer tokens for numbers. IDs start with a lowercase ASCII letter and continue with lowercase letters, digits or hyphens, up to 63 characters. Package IDs, publisher IDs and operation names have a 61-character limit. The package ID `site` is reserved. Avoid `constructor` and `prototype`. Labels, purposes, name and summary are nonblank plain text up to 500 UTF-16 units without control, format or unpaired surrogate characters.
 
 Declare up to eight tables. Each requires these four fields.
 
@@ -80,7 +84,7 @@ State and column selections are nonempty arrays without duplicates. For example,
 
 ## Maintainers
 
-Call `validatePlugins(packages, history)` once per stage. Supply up to 32 private, stationary file maps, one per package, from relative path to Uint8Array. Use the [offline package rules](../architecture/02a-plugin-system.md#offline-package-inspection) for paths, guides, limits and digest. Each hard dependency names only publisher, id and version. Versions have three unsigned decimal parts of at most nine digits each without leading zeros. Supply every dependency exactly once. Results are dependency-first records of publisher, id, version and digest. Supply up to 4096 prior records from that stage as history. Omitting history compares only this set. Never truncate history to pass the check.
+Call `validatePlugins(packages, history)` once per stage. Supply up to 32 private, stationary file maps, one per package, from relative path to Uint8Array. Use the [offline package rules](../architecture/02a-plugin-system.md#offline-package-inspection) for paths, guides, limits and digest. Each hard dependency names only publisher, id and version. Versions have three unsigned decimal parts of at most six digits each without leading zeros. Supply every dependency exactly once. Results are dependency-first records of publisher, id, version and digest. Supply up to 4096 prior records from that stage as history. Omitting history compares only this set. Never truncate history to pass the check.
 
 A publisher conflict, cycle, missing dependency or different bytes at the same version throws before returning any records. Restore the original bytes or assign a new version and update dependents. A different version still needs compatibility and approval checks. Unsupported declarations require a contract change before use. No data migration or rollback runs here.
 
