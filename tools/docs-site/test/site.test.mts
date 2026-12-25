@@ -30,6 +30,62 @@ test('every guide has one place, and one nobody placed is still there', () => {
   assert.equal(new Set(slugs).size, slugs.length);
 });
 
+test('the curated plugin guides are discoverable as offline previews, never as installed plugin manuals', () => {
+  const root = mkdtempSync(join(tmpdir(), 'wiblet-plugin-guides-'));
+  const catalogue = [
+    ['plugins/forms/guides/use.md', 'use', '/use/forms/', 'Synthetic forms operator'],
+    ['docs/plugins/resend.md', 'use', '/use/resend/', 'Synthetic mail operator'],
+    ['docs/plugins/offline-store.md', 'use', '/use/plugins/offline-store/', 'Synthetic offline store operator'],
+    ['docs/plugins/declarations.md', 'build', '/build/plugins/declarations/', 'Synthetic plugin declarations'],
+    ['docs/plugins/operations.md', 'build', '/build/plugins/operations/', 'Synthetic plugin operations'],
+    ['docs/plugins/admin-pages.md', 'build', '/build/plugins/admin-pages/', 'Synthetic plugin admin pages'],
+    ['plugins/forms/guides/build.md', 'build', '/build/forms/', 'Synthetic forms developer'],
+    ['docs/plugins/forms-dashboard.md', 'build', '/build/forms/dashboard/', 'Synthetic project dashboard'],
+    ['internal/publishing/form.md', 'build', '/build/forms/declaration/', 'Synthetic form declaration'],
+    ['internal/publishing/build.md', 'build', '/build/plugins/build-contract/', 'Synthetic build contract'],
+    ['docs/plugins/provider-registry.md', 'build', '/build/plugins/provider-registry/', 'Synthetic provider registry'],
+    ['docs/plugins/resend-api.md', 'build', '/build/plugins/resend-api/', 'Synthetic provider adapter'],
+    ['docs/plugins/email-admission.md', 'maintain', '/maintain/plugins/email-admission/', 'Synthetic notification admission'],
+  ] as const;
+  const absent = 'plugins/forms/guides/build.md';
+  const optional = [absent, 'docs/plugins/operations.md'];
+  const ordinaryPlan = 'docs/plugins/unbuilt-integration.md';
+  const hidden = ['plugins/installed/guide.md', 'plugins/resend/guides/setup.md', 'plugins/forms/guides/note.md', 'plugins/forms/node_modules/dependency/README.md', 'plugins/forms/.private/key.md'];
+  const put = (file: string) => {
+    mkdirSync(join(root, file, '..'), { recursive: true });
+    writeFileSync(join(root, file), '# Synthetic guide\n');
+  };
+  try {
+    for (const file of [...catalogue.map(([file]) => file).filter(file => !optional.includes(file)), ordinaryPlan, ...hidden]) put(file);
+    assert.ok(!guides(root).some(guide => optional.includes(guide.file)), 'optional guides appear only when present');
+    for (const file of optional) put(file);
+    const all = guides(root);
+    assert.deepEqual(all.filter(guide => guide.preview).map(guide => [guide.file, guide.reader, guide.slug, guide.plan ?? false]), catalogue.map(([file, reader, slug]) => [file, reader, slug, false]));
+    assert.ok(all.filter(guide => guide.preview).every(guide => /offline preview/i.test(guide.label ?? '')));
+    for (const file of hidden) assert.ok(!all.some(guide => guide.file === file), file);
+    assert.deepEqual(all.filter(guide => guide.plan).map(guide => [guide.file, guide.reader]), [[ordinaryPlan, 'maintain']]);
+    assert.equal(new Set(all.map(guide => guide.slug)).size, all.length);
+    const index = all.filter(guide => guide.preview).flatMap(guide => {
+      const heading = catalogue.find(([file]) => file === guide.file)![3];
+      return sections(`<div class="theme-doc-markdown"><h1>Sample</h1><h2 id="example">${heading}</h2><p>Offline only.</p></div>`, guide.slug, guide.reader, guide.preview);
+    });
+    for (const [, reader, slug, heading] of catalogue) {
+      const found = search(index, heading, { near: reader, everything: reader === 'maintain' }).found[0];
+      if (reader === 'maintain') assert.ok(!search(index, heading).found.some(section => section.url.startsWith(slug)), 'maintainer-only fixtures remain out of ordinary search');
+      assert.deepEqual([found?.url, found?.preview], [`${slug}#example`, true], heading);
+    }
+    // Neither a linked file nor a linked package can smuggle an installed package's guide into the built-in catalogue.
+    rmSync(join(root, absent)); symlinkSync(join(root, hidden[0]!), join(root, absent));
+    assert.ok(!guides(root).some(guide => guide.file === absent));
+    const original = join(root, 'plugins/forms/guides');
+    rmSync(original, { recursive: true });
+    mkdirSync(join(root, 'plugins/installed/guides'), { recursive: true });
+    put('plugins/installed/guides/use.md');
+    symlinkSync(join(root, 'plugins/installed/guides'), original);
+    assert.ok(!guides(root).some(guide => guide.file.startsWith('plugins/forms/')));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('a link to a guide stays, one to a source file goes to GitHub, and one to nothing stops the build', () => {
   const follow = (url: string, from = 'docs/setup.md') => { const tree = { type: 'root', children: [{ type: 'link', url }] }; links()(tree, { path: join(ROOT, from) }); return tree.children[0]!.url; };
   for (const same of ['roadmap.md', '../apps/server/README.md#run-it', '#claim-it', 'https://example.org/a', 'http://127.0.0.1:4320/workbench/', 'mailto:a@example.org']) assert.equal(follow(same), same);
@@ -109,6 +165,36 @@ test('every message in the list of messages finds that list, or the guide with t
   for (const message of messages) for (const typed of [message, `“${message}.”`]) {
     const first = pages(typed)[0];
     assert.match(first ?? 'nothing', /^\/use\//, `${typed} finds ${first}`);
+  }
+});
+
+test('any built offline preview has its own labelled search address and page note', () => {
+  const catalogue = guides().filter(guide => guide.preview);
+  const index = built();
+  for (const guide of catalogue) {
+    const page = index.filter(section => section.url.split('#', 1)[0] === guide.slug);
+    assert.ok(page.length > 0 && page.every(section => section.preview && section.reader === guide.reader), guide.file);
+    const rendered = readFileSync(new URL(`../dist${guide.slug}index.html`, import.meta.url), 'utf8');
+    assert.match(rendered, /class="preview-note"/, guide.file);
+    const title = page[0]!.title;
+    assert.ok(pages(title, { near: guide.reader, everything: guide.reader === 'maintain' }).some(url => url.split('#', 1)[0] === guide.slug), title);
+    if (guide.reader === 'maintain') {
+      assert.ok(!pages(title).some(url => url.split('#', 1)[0] === guide.slug), title);
+      assert.match(rendered, /Offline previews/, guide.file);
+    }
+  }
+  for (const section of index.filter(section => section.preview)) assert.ok(catalogue.some(guide => section.url.split('#', 1)[0] === guide.slug), section.url);
+});
+
+test('site authors can find current choices and public offline previews from the guides', () => {
+  const index = built();
+  assert.ok(index.some(section => section.url === '/#offline-plugin-previews'), 'public guides have a start-page entry');
+  assert.ok(pages('React starter', { near: 'build' }).some(url => url.split('#', 1)[0] === '/build/'));
+  assert.ok(pages('site without React', { near: 'build' }).some(url => url.startsWith('/build/plain/')));
+  assert.ok(pages('put a document or a film on a page', { near: 'use' }).some(url => url.startsWith('/use/#put-a-document-or-a-film-on-a-page')));
+  for (const [query, route] of [['plugin operations', '/build/plugins/operations/'], ['plugin admin pages', '/build/plugins/admin-pages/'], ['project enquiry dashboard', '/build/forms/dashboard/'], ['declare a form', '/build/forms/declaration/']]) {
+    const found = search(index, query!, { near: 'build' }).found;
+    assert.ok(found.some(section => section.preview && section.url.startsWith(route!)), `${query}: ${found.map(s => s.url).slice(0, 5)}`);
   }
 });
 

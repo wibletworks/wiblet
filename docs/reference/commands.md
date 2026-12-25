@@ -42,7 +42,7 @@ Reads all of the project and draws every page, for editors and for visitors, fil
 
 With Docker and no installation: `docker compose run --rm --no-deps preview wiblet check projects/name`.
 
-Ordinary `check` skips full TypeScript and says `Not checked: types`. A developer working locally may choose `pnpm wiblet check projects/name --trusted-local-types` **only for a project and configuration they trust**. This runs the installed TypeScript compiler outside the project file guard: it can follow configurations, paths, references and declaration files elsewhere on the computer and quote them in messages. It is not allowed in an installation or container. Do not use it for a supplied site, in an agent's automatic checks, or as part of an import, update or preview. See [the React guide](../react-pages.md#5-check-it).
+Ordinary `check` skips full TypeScript and says `Not checked: types`. A developer working locally may choose `pnpm wiblet check projects/name --trusted-local-types` **only for a project and configuration they trust**. This runs the installed TypeScript compiler outside the project file guard: it can follow configurations, paths, references and declaration files elsewhere on the computer and quote them in messages. It is not allowed in an installation or container. Do not use it for a supplied site, in an agent's automatic checks, or as part of an import, update or preview. See [the React guide](../react-pages.md#4-check-it).
 
 ### `wiblet build <project folder> [new folder]`
 
@@ -127,7 +127,9 @@ Signs that person out of every browser at once. They can sign in again. What the
 
 ### `wiblet bridge`
 
-Says for each stage whether the program that will take forms and the like runs. Nothing is open to visitors yet, and you never set it up. Use this, or `wiblet bridge go-on <stage>`, only when [something sends you there](../setup.md#if-a-bridge-is-lost).
+Shows whether each stage’s Bridge is running. Use `wiblet bridge go-on <stage>` only when [the recovery instructions](../setup.md#if-a-bridge-is-lost) call for it.
+
+Checking the stages can finish pairing a Bridge and consume its one-time token. There is no command to verify a service key fingerprint. If you are unsure where a key will go, [stop before entering it](../setup.md#keys-for-services).
 
 ### `wiblet documents [go-on]`
 

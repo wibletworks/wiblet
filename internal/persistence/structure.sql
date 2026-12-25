@@ -84,7 +84,7 @@ BEGIN
     SELECT place, f ->> 'id', made, 'project', f ->> 'type', (SELECT l.kind FROM drafts.link_fields l WHERE l.site = place AND l.field = f ->> 'id'), true
     FROM jsonb_array_elements(given -> 'fields') f;
   INSERT INTO drafts.schema_revisions (site, collection, revision, definition)
-    SELECT place, made, 1, jsonb_strip_nulls(jsonb_build_object('ready', given -> 'ready')) || jsonb_build_object('types', 'core@1', 'label', given ->> 'label', 'plural', coalesce(given ->> 'plural', (given ->> 'label') || 's'),
+    SELECT place, made, 1, jsonb_strip_nulls(jsonb_build_object('ready', given -> 'ready', 'none', given -> 'none')) || jsonb_build_object('types', 'core@1', 'label', given ->> 'label', 'plural', coalesce(given ->> 'plural', (given ->> 'label') || 's'),
       'fields', (SELECT jsonb_agg(f.value - 'options' ORDER BY f.nth) FROM jsonb_array_elements(given -> 'fields') WITH ORDINALITY f(value, nth)));
   INSERT INTO drafts.entry_collections (site, name, collection)
     SELECT m.site, m.name, made FROM drafts.site_drafts m WHERE m.site = place;
@@ -126,7 +126,7 @@ BEGIN
     END IF;
   END LOOP;
   -- The project's fields in its own order, then what owners added in theirs.
-  fresh := jsonb_strip_nulls(jsonb_build_object('ready', given -> 'ready', 'away', about.definition -> 'away', 'retired', (
+  fresh := jsonb_strip_nulls(jsonb_build_object('ready', given -> 'ready', 'none', given -> 'none', 'away', about.definition -> 'away', 'retired', (
       SELECT jsonb_agg(o.value ORDER BY o.part, o.nth) FROM (
         SELECT 1 AS part, x.value, x.nth FROM jsonb_array_elements(about.definition -> 'retired') WITH ORDINALITY x(value, nth)
         UNION ALL SELECT 2, x.value, x.nth FROM jsonb_array_elements(about.definition -> 'fields') WITH ORDINALITY x(value, nth)
@@ -141,6 +141,14 @@ BEGIN
   INSERT INTO drafts.schema_revisions (site, collection, revision, definition) VALUES (place, about.id, about.revision + 1, fresh);
   RETURN about.revision + 1;
 END;
+$fn$;
+
+-- Whether this is the project's own collection, and it is only there because a site always has one: the project says nothing of entries, and there are none.
+-- No page shows it, and an entry can't be taken away again. So nobody makes the first, and an agent isn't told of it.
+CREATE OR REPLACE FUNCTION drafts.stands_in(place text, what text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT EXISTS (SELECT FROM drafts.collections c CROSS JOIN LATERAL drafts.newest(place, c.id) n WHERE c.site = place AND c.owner = 'project' AND c.id = coalesce(what, c.id) AND n.definition ? 'none'
+    AND NOT EXISTS (SELECT FROM drafts.entry_collections e WHERE e.site = place AND e.collection = c.id));
 $fn$;
 
 -- Whether someone may make an entry in this collection now. Null is the project's own. Nobody may in one that was put away. The rows behind a yes stay held
@@ -161,7 +169,7 @@ BEGIN
   IF NOT FOUND AND what IS NOT NULL THEN RETURN false; END IF;
   -- A site has the menus its design has a place for, and its details and design settings once.
   IF EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = what AND p.part <> 'pages') THEN RETURN false; END IF;
-  IF drafts.is_away(place, what) THEN RETURN false; END IF;
+  IF drafts.is_away(place, what) OR drafts.stands_in(place, what) THEN RETURN false; END IF;
   IF about.owner = 'site' THEN
     PERFORM 1 FROM drafts.site_owners o WHERE o.site = place AND o.actor = who FOR SHARE;
     IF FOUND THEN RETURN true; ELSIF about.kept_by = 'owners' THEN RETURN false; END IF;
@@ -212,6 +220,8 @@ BEGIN
     IF NOT drafts.may_add(place, who, what) THEN RETURN NULL; END IF;
   END IF;
   IF what IS NULL OR EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = what AND c.owner = 'project') THEN
+    PERFORM pg_advisory_xact_lock_shared(drafts.structure_turn(place)); -- so an update of the project ends first, or starts after this
+    IF drafts.stands_in(place, what) THEN RETURN NULL; END IF;
     label := drafts.create_own_draft(place, coalesce(behind, who));
     PERFORM drafts.share_entry(place, label) WHERE label IS NOT NULL;
     RETURN label;
@@ -636,7 +646,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
       OR k.adds AND k.owner = 'project' AND f.id IN (SELECT unnest(c.granted) FROM drafts.draft_creators c WHERE c.site = place AND c.actor = who)
       OR f.id IN (SELECT g.field FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read' AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))
   ), seen AS (
-    SELECT k.owner, k.id, k.definition ? 'putAway' AS gone, jsonb_strip_nulls(jsonb_build_object('id', k.id, 'label', k.definition -> 'label', 'plural', k.definition -> 'plural', 'main', CASE WHEN k.owner = 'project' THEN true END, 'mayAdd', k.adds,
+    SELECT k.owner, k.id, k.definition ? 'putAway' AS gone, jsonb_strip_nulls(jsonb_build_object('id', k.id, 'label', k.definition -> 'label', 'plural', k.definition -> 'plural', 'main', CASE WHEN k.owner = 'project' THEN true END, 'unused', CASE WHEN k.owner = 'project' AND drafts.stands_in(place, k.id) THEN true END, 'mayAdd', k.adds,
       'part', k.part, 'menus', k.definition -> 'menus', 'templates', (SELECT jsonb_agg(t.value || jsonb_build_object('fields', (SELECT coalesce(jsonb_agg(u.value ORDER BY u.nth), '[]') FROM jsonb_array_elements(t.value -> 'fields') WITH ORDINALITY u(value, nth) WHERE u.value #>> '{}' IN (SELECT f.id FROM fields f))) ORDER BY t.nth)
         FROM jsonb_array_elements(k.definition -> 'templates') WITH ORDINALITY t(value, nth)),
       'nameField', (SELECT f.id FROM fields f WHERE f.id = k.name_field),
@@ -673,11 +683,11 @@ CREATE OR REPLACE FUNCTION drafts.agent_site(place text, who text)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT jsonb_build_object('agent', d.client, 'until', to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'whole', r.whole, 'mayChange', r.saves, 'collections', coalesce((
       SELECT jsonb_agg((c.one - '{owner,revision,seenBy,keptBy,ready,menus,mayAdd,fields,away}'::text[]) || jsonb_build_object('mayAdd', k.every AND r.adds AND (c.one -> 'mayAdd')::boolean, 'entries', CASE WHEN k.every THEN 'all' ELSE 'some' END,
-          'fields', (SELECT coalesce(jsonb_agg(CASE WHEN f.value ? 'target' AND NOT drafts.reaches_link(place, f.value ->> 'target', who) THEN f.value - '{owner,shared,target}'::text[] ELSE f.value - '{owner,shared}'::text[] END ORDER BY f.nth), '[]')
+          'fields', (SELECT coalesce(jsonb_agg(CASE WHEN f.value ? 'target' AND (drafts.stands_in(place, f.value ->> 'target') OR NOT drafts.reaches_link(place, f.value ->> 'target', who)) THEN f.value - '{owner,shared,target}'::text[] ELSE f.value - '{owner,shared}'::text[] END ORDER BY f.nth), '[]')
             FROM jsonb_array_elements(c.one -> 'fields') WITH ORDINALITY f(value, nth) JOIN drafts.collection_fields x ON x.site = place AND x.id = f.value ->> 'id' WHERE x.shared OR r.private)) ORDER BY c.nth)
       FROM jsonb_array_elements(drafts.read_schema(place, d.sponsor) -> 'collections') WITH ORDINALITY c(one, nth)
         CROSS JOIN LATERAL (SELECT drafts.reaches_collection(place, c.one ->> 'id', who) AS every OFFSET 0) k
-      WHERE k.every OR EXISTS (SELECT FROM drafts.agent_places p JOIN drafts.entry_collections e ON e.site = p.site AND e.name = p.name WHERE p.actor = who AND e.collection = c.one ->> 'id' AND drafts.reaches_entry(place, p.name, who))), '[]'))
+      WHERE NOT c.one ? 'unused' AND (k.every OR EXISTS (SELECT FROM drafts.agent_places p JOIN drafts.entry_collections e ON e.site = p.site AND e.name = p.name WHERE p.actor = who AND e.collection = c.one ->> 'id' AND drafts.reaches_entry(place, p.name, who)))), '[]'))
   FROM drafts.delegations d JOIN drafts.agent_reaches r ON r.actor = d.actor WHERE d.actor = who AND d.site = place AND d.expires_at > clock_timestamp();
 $fn$;
 -- What one draft it can read may hold, as read_entry_schema has it, with the pages that a menu there may go to.

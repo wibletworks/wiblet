@@ -1,6 +1,6 @@
 # 21a · Wiblet CLI: building and operating a site
 
-G0 product and interface proposal · not an installed executable. Companion to [operations](13-operations.md), [SDK](15-sdk-library.md) and [source ownership](21-source.md). Names are proposed; no framework, package manager, hosting provider or service is required by this decision.
+G0 product and interface proposal · not an installed executable. Since 25/12/2026 there is [a small package for a site’s developer](../../tools/site-package/README.md), with `preview`, `check` and `name` and nothing else of this. Companion to [operations](13-operations.md), [SDK](15-sdk-library.md) and [source ownership](21-source.md). Names are proposed; no framework, package manager, hosting provider or service is required by this decision.
 
 ## Product promise
 
@@ -105,6 +105,47 @@ Start lightweight. Plain `dev` runs the renderer with fixtures and stub services
 Later, `fixtures capture /visit` proposes a minimal reproducible dataset. Require separate export permission. Show a field inventory, substitute synthetic values server-side by default and omit secrets, submissions, contact data and unrelated routes. Block unsupported redaction. Keep approved snapshots encrypted outside Git with expiry and revalidation; restricted snapshots require online authorisation, not offline fallback. Report what could not be reproduced. Test that a private field does not reach the fixture, logs, bundle or browser types.
 
 `create component` makes new source; `component add` copies an existing library item. `receipts get` verifies one operation; `trace` follows related steps. These are distinct jobs, not aliases.
+
+## Personal Development Bridges
+
+**Future requirement.** The [owner’s decision](../decisions/direction.md#personal-development-bridges--25122026) lets developers test a real local Bridge with their existing Wiblet admin. The commands below are proposals and do not run today. Plain `wiblet dev` keeps its lightweight preview. The disposable lab above remains available in the design for work without a management server.
+
+### Try a change
+
+After linking the worktree, a developer could request a personal environment called “Gallery enquiries”. The owner would see the developer, site, device fingerprint, requested capabilities and expiry before granting access. The admin would assign a unique environment ID such as `dev-7f32`. A second developer could use the same display name and would receive a different ID. The shared Development stage would keep its own address, pairing and release.
+
+```sh
+wiblet dev start --bridge --environment dev-7f32
+wiblet dev test --environment dev-7f32 --plugin ./plugins/enquiries
+wiblet dev stop --environment dev-7f32
+wiblet dev reconnect --environment dev-7f32
+```
+
+- **Start** would verify the linked installation and owner grant, pair the device once, then show the environment ID, build, fixture set, expiry and loopback preview URL. Change a local page or form setting and preview the resulting build here. Saving a file cannot change the shared workspace or deploy a release.
+- **Test** would run the enquiries plugin against synthetic visitors and a local mail capture service. Submit a form twice with the same attempt key and expect one receipt and one captured message. Disable the form in the local configuration and check that a new attempt is refused. Keep visitor records, messages and diagnostics local.
+- **Stop** would end this environment’s processes, listener and session while retaining its local state. **Reconnect** would reopen that same environment only after the admin verifies the binding, grant, versions and build again. A missing database, changed device or expired grant must stop the operation. Never silently create a replacement or fall back to shared Development.
+
+### Scope and connection
+
+Bind each signed request and response to the installation, site, Development stage, personal environment ID, device and pairing epoch. Give the developer only the owner-approved operations for that environment. Check scope, expiry, freshness and revocation at the admin and Bridge. Show the owner active devices and expiry and let them revoke any one pairing. On disconnect pause managed work, discard expired access and offer standalone fixtures. Queue no remote writes. Reconnection cannot revive revoked authority. The grant confers no permission to publish elsewhere, approve changes, modify shared policy or read another environment’s data.
+
+Run a separate local PostgreSQL server and volume, Keeper, Live, page server and isolated plugin runtime with private storage, network, generated keys and test credentials. Use synthetic fixtures and captured effects by default. Never import Test or Production records or keys into this workflow. Plugins cannot see the management credentials. Pin site and configuration builds, plugin packages and dependencies by digest. Pin the runtime and check protocol, API versions and requested capabilities before activating a build. A local edit produces a new digest. Refuse incompatible versions, changed artifacts and unapproved capabilities before running code. Use the ordinary approval process to propose changes for another stage.
+
+Where privately reachable, the management server would contact the Bridge over mutually authenticated private HTTPS with an explicitly configured endpoint. Keep the preview on loopback. Never quietly open a public port or forward a router port. Behind NAT, a Bridge-initiated authenticated session to management is an option to evaluate. Until a private path is available, explain the limitation and offer local fixtures. No relay or cloud service is assumed.
+
+### Could Tailcat help behind a router?
+
+Possibly, for the private management link to a personal or separately hosted Bridge. This is a research candidate only. No provider has been selected and no adapter has been built or tested. [Tailscale’s introduction](https://tailscale.com/blog/tailcat) and the [Tailcat project](https://github.com/tailscale/tailcat) describe an accountless userspace WireGuard connection. It uses a DERP server for initial rendezvous, tries a direct path through NAT and can relay encrypted traffic through DERP if the direct path fails. Hosted relays have bandwidth limits. Running a private relay adds hosting cost and maintenance. Keep direct private HTTPS available independently so Wiblet installations can operate without a relay.
+
+An optional adapter would map only the designated management socket or loopback port. Require an explicit peer key allowlist and Wiblet’s own signed pairing, stage and environment checks, permissions, expiry and revocation. A Tailcat address alone grants no access. Never expose an admin port publicly, open router ports or route public Production visitors through this management connection.
+
+Before considering adoption, run a time-limited trial with synthetic fixtures on two machines behind NAT. Verify the permitted admin can reach only its paired environment. Refuse unknown and revoked clients, including after disconnect and reconnect. Check that switching stage or personal environment IDs fails. Simulate a DERP outage during initial connection and after a direct path forms. Record which sessions survive and require failures to leave no public listener, unexpected relay, data leak or fallback to another stage.
+
+### Cost and acceptance checks
+
+Each active environment costs local CPU, memory and disk for a database, runtimes, builds and fixtures. Show prerequisites, expected storage and resource limits before startup. Stop releases compute while retained volumes still use disk. A host outage, exhausted disk or privileged local account can affect every environment on that computer.
+
+Before shipping, run two personal environments against one synthetic admin. Verify distinct IDs, keys, receipts and storage. Stop, corrupt and rebuild one while the other and all shared stages keep serving unchanged releases. Try the wrong environment ID, expired and revoked grants, a stale session after reconnect, a changed package digest and incompatible capabilities. Require refusal before access or activation. Verify that no listener is public, no message leaves the capture service, no Test or Production key is available and every attempt to publish to another stage is denied.
 
 ## Plugin author journey
 

@@ -37,6 +37,7 @@ for (const [name, viewport] of [['a computer', WIDE], ['a phone', PHONE]] as con
     const { inside, width } = await page.evaluate(() => ({ inside: document.documentElement.scrollWidth, width: innerWidth }));
     assert.ok(inside <= width, `${guide.slug} is ${inside} wide on ${width}`);
     assert.equal(await page.locator('.plan-note').count(), guide.plan ? 1 : 0, guide.slug);
+    assert.equal(await page.locator('.preview-note').count(), guide.preview ? 1 : 0, guide.slug);
   }
   assert.deepEqual(wrong, []);
   await close();

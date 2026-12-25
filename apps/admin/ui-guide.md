@@ -119,6 +119,7 @@ What it has no sign for is drawn in its manner in [`icons.tsx`](src/ui/icons.tsx
 | `structure` | Collections and fields |
 | `person` | One person, and one’s own account |
 | `agent` | A program that someone let in |
+| `key` | Keys for services on this stage |
 | `details` | What there is to know about something, such as Site details |
 | `document` | A PDF or another file |
 | `film` | A film |

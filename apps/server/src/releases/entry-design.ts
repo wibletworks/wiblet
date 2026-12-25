@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Built into the page design of a site whose code draws collections made in the admin, round site-design.ts. A site without that never
 // gets this file, so its design stays the very one it was. It only draws: nothing else of the server may be used here.
 import type { Body, DrawnCollection } from '../../../admin/src/contracts.ts';

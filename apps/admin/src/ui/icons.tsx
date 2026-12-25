@@ -12,6 +12,7 @@ export const ICONS = {
   structure: ['M4 4h16v16H4zM12 4v16M4 12h16', 'M4 4h8v8H4z'],
   person: ['M5 20.5c.5-4.5 3-6.5 7-6.5s6.5 2 7 6.5', 'M12 3a4 4 0 1 0 .01 0z'],
   agent: ['M3 5h18v14H3zM7 9.5l2.5 2.5L7 14.5', 'M12 13h5v2.5h-5z'],
+  key: ['M11 10a5.5 5.5 0 1 1 3 3l-3 3H8v3H4v-4z', 'M17 6a1.5 1.5 0 1 0 .01 0z'],
   details: ['M12 3a9 9 0 1 0 .01 0z', 'M12 6.5a1.4 1.4 0 1 0 .01 0zM10.8 10.5h2.4v7h-2.4z'],
   document: ['M6 3h8l4 4v14H6zM9 12.5h6M9 16.5h6', 'M13 2.5L18.5 8H13z'],
   film: ['M3 5h18v14H3z', 'M10 8.3l6 3.7-6 3.7z'],

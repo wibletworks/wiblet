@@ -58,6 +58,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `/api/documents`, `/api/documents/<id>`, `…/file`, `…/remove` | [The site’s documents](#documents): list, add, correct a name, open, take out |
 | `GET /api/site` | [Everything this person may read](#the-whole-site-at-once), for drawing every page |
 | `/api/agents`, `/api/agent/…` | [Letting an external agent in](#letting-an-external-agent-in) |
+| `GET` and `POST /api/secrets` | [Keys for services](#keys-for-services), for an owner |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
 | `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape, `413` for [more than one copy can have](../../internal/publishing/README.md#over-http). Until then `destinations` is `[]` and the rest are `404` |
@@ -86,7 +87,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 
 ### Collections and their entries
 
-An exhibition is an entry of the collection that the site's project brought. [An owner can make others](../../internal/persistence/README.md#changing-the-structure), such as Artist. `GET /api/schema` says which there are:
+An exhibition is an entry of the collection that the site's project brought. [An owner can make others](../../internal/persistence/README.md#changing-the-structure), such as Artist. `GET /api/schema` says which there are. One with `unused` is only there because a site always has one, [nobody can make an entry in it](../../docs/reference/project-files.md#schema), and the admin doesn't show it:
 
 ```json
 { "mayChange": false, "mark": "5b0c…", "collections": [
@@ -254,7 +255,7 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 
 - **`src/installation.sql` owns the rules,** as functions the server’s account login may call. That login can’t read the code’s hash, make a code or name an owner without one.
 - **One transaction** checks the code, makes the person through Better Auth, names the owner and spends the code. `within` in `src/identity.ts` gives Better Auth that one connection and turns its own `BEGIN` and `COMMIT` into a savepoint. A second claim waits for the first, then gets `closed`.
-- **`GET /workbench/site/<digest>.js`** is the imported site’s template, as plain text for the Workbench, so that no browser runs it from here. It needs a session, and any other digest is `404`.
+- **`GET /workbench/site/<digest>.js`** is the imported site’s template, as plain text for the Workbench, so that no browser runs it from here. It needs a session, and any other digest is `404`. Code in React gets [both licences](src/site-notice.ts) at its end.
 - **`GET /workbench/site-code`** is the page of [the frame that the template runs behind](../admin/README.md#where-the-sites-code-runs). It is the same for everyone and has nothing of the site in it. Its policy gives it an origin of its own, also for someone who opens the address, and lets it load and send nothing.
 - **`establish` in `src/installation.ts`** compares the ID in the private file with the one in the database before it changes anything.
 
@@ -315,6 +316,49 @@ Only an installation answers these. An owner uses them under [**People**](../../
 - **On a site with 1,000 more entries** a change took between 0.2 and 0.5 seconds on Linux.
 
 `test/people.test.ts` checks these for an owner, a colleague, an agent and nobody, with changes, saves and new entries at the same moment, and starts from an installation that has none of these tables.
+
+### Keys for services
+
+What a plugin needs a secret for, and what there is of it on each stage. **No plugin is built, so nothing needs one:** the address answers `404` to whoever is signed in, and `GET /api/installation` has no `secrets: true`. The owner sees Keys if a stage needs a key, has stored or pending keys, or its requirements cannot be read. What a stage needs comes from `needs` in [`src/bridge.ts`](src/bridge.ts), which only tests give. [What the Bridge does with a value](../bridge/README.md#secrets) is told there.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/secrets` | `{status: "ok", installation, stages, needs, uses, kept, record}` for an owner, otherwise `{status: "denied"}`. It is `Seen` in [`need.ts`](../../internal/bridge/need.ts). Never a value |
+| `POST /api/secrets` with `{operationId, change}` | One change. Always `200`, as for a save |
+
+| `change` | Does |
+| --- | --- |
+| `{do: "put", plugin, name, stages, reuse}` | Exactly one stage and its `{sealed, to, epoch, digest}`. The owner declares `reuse: true` only when deliberately re-entering a Production service key for a non-Production destination. Signing and verification keys cannot use this override. All other entries require `reuse: false` |
+| `{do: "use", plugin, stage, uses}` | Whose key a connection uses: `separate` or `off`. Without a choice it is `separate`, and `off` on Production |
+| `{do: "allow", plugin, name, stage: {id, digest}}` | Says yes to what it is for now. Only for one that the server supplies |
+| `{do: "try", plugin, name, stage: {id, digest}}` | Has the service asked again. The answer has `state`: `works`, `refused` or `untried` |
+| `{do: "remove", plugin, name, stages}` | Remove this key from exactly one named stage |
+
+The answers are those of [`/api/people`](#who-has-access), and:
+
+| | |
+| --- | --- |
+| `away` | A stage that had to answer doesn’t run. Nothing was changed |
+| `unknown` | It took too long or broke. It may have been done, and the same operation ID again says how it went |
+
+- **The server never has a value that it could read.** Anything that isn’t exactly a change with a sealed value in it is `invalid`, and is neither stored nor printed.
+- **`src/secrets.sql` decides who may:** an owner of the site, and never an agent. An agent’s token opens no address but [its own](#letting-an-external-agent-in), and none of those says that there are secrets. An owner sees all stages here, also a private one that they have no part in, so an owner can manage each destination.
+- **Each stage supplies its own list of needs.** After two seconds without an answer, or if the read fails, that list is unknown. The screen can still show other stages. A write checks ownership first and reads only the selected stage’s requirements. After a denied or stale request, the HTTP handler checks whether this installation has a Keys screen to preserve the empty installation’s 404 response. A concurrent connection choice can require a retry only for the same plugin and stage. It cannot use an unknown list as an empty one. A stage with unreadable requirements has `trouble: "needs"`. Its stored and pending keys appear under `kept` with their last known names, or their identifiers if the names are missing. An owner can still remove a known key with the exact stage, plugin and name. When that paired stage responds, the admin can deliver removals even while requirements remain unreadable. It publishes no policy and sends no values in that case.
+- **Saved means accepted by the admin.** Read the stage again for delivery, acceptance by a service or a refusal. The policy is refreshed after reading each waiting change, including the first. A key entered for another address can arrive after an earlier policy was read. After each policy refresh, a single database read checks the pending action, its turn and the owner’s current right to send a value. A revocation or superseding action committed before that read prevents delivery. After that read the request is in flight and cannot be recalled. The stage checks the current policy and connection together before use.
+- **Everything for a stage goes through `bridges.waiting`** and stays there until that stage has said that it did it. So one that is away gets it when it is back. The copy is sealed, and this server can’t open it. If the stage never can either, because it lost its key or was paired again, the copy is deleted and the row says why. The same if whoever typed it doesn’t own the site any more, and after `wiblet bridge go-on`.
+- **Removals go first, and one that goes wrong keeps no other.** It is tried again with every round, behind the others, and `waiting.why` has a word for it. Between two of them it is said again what is open, or a slow service could let that run out.
+- **`turn` counts the changes of a stage.** The stage takes none twice and none that is older than the last one it has.
+- **Every change has one destination.** The owner’s reuse choice goes in `bridges.secret_acts.reuse`. It never triggers a comparison or a second delivery. Setup turns former group connections off and clears unscoped queued payloads, including old group removals. Delivery repeats the scope check after a restore. The server treats any remaining group setting as off. Every removal carries the single-stage scope to the paired Bridge. A cancelled action has `why: legacy`. Owners must review and re-enter or remove keys individually. **What was done** shows when the owner accepted this risk and for which stage. This entry does not identify the key or confirm delivery.
+- **`kept`** is what a stage still has although nothing there needs it. It can be removed. A successful removal clears its label in the same statement that consumes that exact waiting removal. Earlier lists can reconcile labels only while the stage counter is unchanged and the key has no pending change.
+- **What is on goes with [the policy](../bridge/README.md#asking-it),** and a change of it is said at once.
+- **The answer waits up to six seconds** for the stages. What takes longer goes on, and the next read shows it.
+- **`record`** puts together what each stage has on record and the changes of `uses`, fifty lines of it, the newest first. What a stage did isn’t there while that stage is away.
+
+The existing stage status command can establish the installation and finish pairing. Do not reuse it as a passive fingerprint check. The [proposed sealing key check](../../docs/architecture/07b-secrets.md) remains unavailable.
+
+**What a stage goes by is what it was told last.** Turning a connection off for one that can’t be reached holds within thirty seconds, when what it knows runs out.
+
+`test/secrets.test.ts` checks these for an owner, an editor, an agent and nobody, with stages that stop, die and lose their key, and looks for the values afterwards in both databases, the folders, everything that was printed and every request and answer. `browser/secrets.check.ts` does it on [the real screen](../admin/README.md#keys).
 
 ### Your own account
 
@@ -586,7 +630,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 - **`parts` of a template** are read by `inCode` in `src/project.ts`, once the template is there, and then checked by `readParts` like those of a manifest. What is wrong with the manifest is still told first. `written` finds the line of an ID in the code, for a message of `check` and of an update. An error of the template’s own helper can bring a `fix`, and as its `cause` a second line. `test/page-code.test.ts` has them all.
 - **A project whose template ends in `.tsx` is in React.** The isolated WebAssembly worker loads React before the ordinary file handler. The parent sends collection data. Only the worker supplies the trusted runtime through its own namespace. Extension guesses use the same folder checks as a literal import, and only project files supply lines for messages. `src/react/bundle.ts` gives the bundle `wiblet`, which is the rest of that folder, and React. The module that comes out exports the same as any other, so nothing else asks how a site was written, and there is no React in one that isn’t. The files of `src/react` have names of their own in it and no folder, or the digest would depend on where Wiblet is. `neverAsked` finds a field that is written in the code and that no drawing came to when the template loaded, and `loose` hands it to `check`. [Why, and the limits](../../docs/architecture/01e-pages-in-react.md).
 - **`check` ends with what people can edit,** from `editable` in `src/parts.ts`, so whoever wrote a field sees that it was found.
-- **`src/types.ts`** writes the types of an entry’s fields for a site in React with a regular `tsconfig.json`, without following or overwriting links. It invokes TypeScript only with the explicit local developer option `--trusted-local-types`. Unlike the project bundler, this native CLI can traverse settings, paths, references and declaration files outside the project; ordinary checks never resolve it or give it a config, and the option is refused in containers. TypeScript is there after an install for development and not in the Docker image. `site.json` is what a trusted local site’s `tsconfig.json` extends. `test/starter.test.ts` tests the ordinary skip using an invented outside file and the intentional diagnostic on the trusted path, as well as regular types, links and invalid configs.
+- **`src/types.ts`** writes the types of an entry’s fields for a site in React with a regular `tsconfig.json`, without following or overwriting links. It invokes TypeScript only with the explicit local developer option `--trusted-local-types`. Unlike the project bundler, this native CLI can traverse settings, paths, references and declaration files outside the project; ordinary checks never resolve it or give it a config, and the option is refused in containers. [The package for a site’s developer](../../tools/site-package/README.md#why-a-package) runs it without being asked, only for the folder it is installed in. TypeScript is there after an install for development and not in the Docker image. `site.json` is what a trusted local site’s `tsconfig.json` extends. `test/starter.test.ts` tests the ordinary skip using an invented outside file and the intentional diagnostic on the trusted path, as well as regular types, links and invalid configs.
 - **`src/styles.ts`** brings a `.css` file into a template as words, in React and in the plain way, and refuses one that is imported and never printed.
 - **`src/worth.ts`** finds what is allowed in a template and probably wrong. It gives the template records and settings that note each ID that is asked for, so an ID that isn’t there is told with its line, whichever way the code reads it. It draws pages with and without each thing that people write, to see what never shows, has no mark or isn’t made safe. It draws, so it runs [away from the passwords](../../internal/publishing/README.md#where-it-runs) like the check. Only `wiblet check` asks for it, and lists it under **Worth a look**. An import and an update don’t, so a site that works goes on working. **A site that is right has to stay out of the list, or nobody reads it.** A list in groups, a date that shows only when it is another day, and words that switch something on are all fine, and `test/worth.test.ts` has them beside the mistakes. When it can’t tell, it says nothing. What the published site’s policy refuses is `refused` in `src/embedded.ts`, so a change of the policy in `apps/site/src/serve.ts` belongs there too.
 - **`Broken`** carries every problem found at that stage, each with its file, line and what to do. Lines inside a bundled template come from its source map.
@@ -625,7 +669,7 @@ Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install s
 | `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. Its connections ask PostgreSQL not to compile queries (`jit=off`): it took half a second to compile one that then ran for a millisecond. |
 | `esbuild` 0.28.2 | MIT | Bundles the Workbench in memory when the server starts, and the page design of a release from a template that is bundled already. |
 | `esbuild-wasm` 0.28.2 | MIT | The same, without a way to any file. Bundles a site project’s own code, which can be a stranger’s. Keep both at one version: a project’s digest comes from what it gives. 14 MB, without other packages or an install script. |
-| `react`, `react-dom` 19.3.1 | MIT | Draw [the pages of a site that is written in React](../../docs/architecture/01e-pages-in-react.md). Only `src/react/bundle.ts` knows where they are. It takes one renderer by its file, so look at that and run `test/react-pages.test.ts` when you update them. A site’s module holds them, with their licence. |
+| `react`, `react-dom` 19.3.1 | MIT | Draw [the pages of a site that is written in React](../../docs/architecture/01e-pages-in-react.md). Only `src/react/bundle.ts` knows where they are. It takes one renderer by its file, so look at that and run `test/react-pages.test.ts` when you update them. A site’s module holds them, with their short `@license` lines. |
 | `typescript` 7.1.2, `@types/*` | Apache-2.0, MIT | Development only. `pnpm typecheck` covers this server and the gateway, not the admin's screens. `@types/react` and `@types/react-dom` go with the React that a site is written in, and bring `csstype` (MIT). |
 
 Better Auth also prints whole database errors by default, which can include private values. `onAPIError.throw` stops that. Its sign-out reports success even when it could not delete the session. The server looks for the session again before passing that on. Keep both.
@@ -691,7 +735,7 @@ It first runs a browser that quietly keeps what it is told to remove, and requir
 
 ### Two people, one description
 
-[`browser/text.check.ts`](browser/text.check.ts) is a file of its own, with three more journeys. It shares the copy in `.wiblet-local/journey/`, so the files must not run at the same time: `node --test --test-concurrency=1 apps/server/browser/*.check.ts`. Two people sign in at their own Workbench and edit one exhibition. What the page does is in the [admin guide](../admin/README.md#writing-a-description-together).
+[`browser/text.check.ts`](browser/text.check.ts) is a file of its own, with three more journeys. It shares the copy in `.wiblet-local/journey/`, so the files must not run at the same time: `node --test --test-concurrency=1 apps/server/browser/*.check.ts`. Two people sign in at their own Workbench and edit one exhibition. What the page does is in the [admin guide](../admin/README.md#writing-a-description-together). The date undo journey selects all with Playwright’s `ControlOrMeta+a` before typing, and checks the replacement before pressing Enter. On Linux this is Ctrl+A; on a Mac Ctrl+A moves the caret to the start, which can leave the old date after the new one instead. The journey must exercise native keyboard behaviour and assert every resulting stored edit, rather than substituting a value at the server.
 
 | What happens | What is stored | What they see |
 | --- | --- | --- |
@@ -736,6 +780,8 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 `pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing reaches the internet, starts three stages and looks at each as a stranger and as the owner, cuts a first start short, and takes away or swaps each volume. It also updates the site to a newer version of its project while an entry is open. At that width an entry opens on its page, so it brings the fields up first. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
 
 `browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. The owner puts a field away, publishes one page without it, and brings it back with what was in it. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
+
+`browser/documents.check.ts` checks that opening a document after uploading it gives keyboard focus to its named heading. The browser check waits for the focused element itself without relaxing the installed Workbench’s script policy.
 
 `browser/pictures.check.ts` adds pictures from files on an imported site: a wide one that has to be made smaller, a photograph on its side with a place in its details, an SVG with a script in it and a program with a picture’s name, with one answer lost on its way. It corrects the words, chooses the picture in two exhibitions by keyboard, replaces it in one of them, and has a colleague add one from inside an exhibition at phone width. Last it adds a drawing with a picture inside it, and opens a hostile one as the public site would send it. It uses the tests’ own copy too.
 

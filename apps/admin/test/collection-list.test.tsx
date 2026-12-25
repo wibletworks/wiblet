@@ -166,5 +166,7 @@ test('a collection with nothing in it has the Archivist for someone who may add 
   assert.equal(seen(owned), 'there');
   assert.equal(seen(shared), 'nobody', 'there may be some that they aren’t shown');
   assert.equal(seen(owned, { mayAdd: false }), 'nobody');
+  assert.equal(seen(owned, { around: undefined }), 'nobody', 'an older server doesn’t say what they see');
+  assert.equal(seen(owned, {}, { code: directly({ ...template, pages() { throw new Error('stopped'); } } as Template) }), 'away');
   assert.equal(seen(owned, { unread: true }), 'away'); assert.equal(seen(owned, {}, { state: { content: bare, failed: true } }), 'away');
 });

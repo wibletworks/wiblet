@@ -30,7 +30,7 @@ export async function preview(at: string, o: { port: number; publicPort?: number
     try {
       const project = await sound(at, PATIENCE); keepTypes(project);
       good = await drawn(project);
-      o.tell(`${trouble ? 'Mended. ' : ''}${project.name}: ${project.pages.length} pages. ${origin}${project.pages[0]}`);
+      o.tell(`${trouble ? 'Mended. ' : ''}${project.name}: ${project.pages.length} ${project.pages.length === 1 ? 'page' : 'pages'}. ${origin}${project.pages[0]}`);
       trouble = null;
     } catch (error) {
       trouble = error instanceof Broken ? error.message : `The project could not be read: ${(error as Error).message}`;

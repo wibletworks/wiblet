@@ -136,6 +136,7 @@ export function onSite(all: Everything | null | undefined, collections: Collecti
     const { field } = named[0]!, an = a(main.label);
     return { ...result, where: quiet, problem: { why: 'unshown', by: 'developer', says: `None of the site’s pages that were tried shows ${many}. ${an[0]!.toUpperCase()}${an.slice(1)} can have one as ${field.label}, but the site’s template doesn’t seem to show that field.`, fix: `A developer has to make the template show the field “${field.label}”, whose ID is ${field.id}.` } };
   }
+  if (main.unused) return { ...result, where: quiet, problem: { why: 'unshown', by: 'developer', says: `No page of the site shows ${many}. The site’s code asks for none of them.`, fix: `A developer has to ask for them in the site’s code, as collection('${c.id}').` } };
   const ready = (main.ready ?? []).filter(r => r.type === 'choice' && !main.fields.some(f => f.id === r.id)).map(r => r.label);
   return { ...result, where: quiet, problem: { why: 'unlinked', by: 'owner', says: `No page of the site shows ${many}. The site’s code asks for none of them, and nothing in ${a(main.label)} leads to ${a(c.label)}.`,
     fix: `Add a field to ${main.plural} that links to ${c.plural}, in Collections and fields. ${ready.length ? `The site’s pages are ready to show ${listOf(ready)}. For any other field, a developer then makes the template show it.` : 'A developer then makes the site’s template show it.'} Or a developer gives ${many} pages of their own in the site’s code.` } };

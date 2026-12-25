@@ -1,6 +1,6 @@
 # Wiblet · Product specification
 
-**v0.4 · 23/12/2026 · G0 design baseline.** No application or release approval. The code’s licence came later: [AGPL-3.0-only](architecture/33-licensing.md). See the [delivery plan](roadmap.md) for scope and [evidence register](decisions/README.md) for outstanding proof.
+**v0.4 · 23/12/2026 · G0 design baseline.** No application or release approval. The code’s licence came later: [AGPL-3.0-only](architecture/33-licensing.md), but for [what a site is made of](architecture/33-licensing.md#what-a-sites-developer-gets), which is MIT. See the [delivery plan](roadmap.md) for scope and [evidence register](decisions/README.md) for outstanding proof.
 
 A team can design a completely custom website, keep it up to date together and release exactly what they reviewed. An editor can do that work in the admin. An authorised external agent can do the same work through documented interfaces. Neither needs to change the CMS to add a new kind of site.
 
@@ -67,7 +67,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [30 · Updates, upgrades and compatibility](architecture/30-updates.md) | Prepare plans without silently installing or republishing. |
 | [31 · Backups, recovery and portability](architecture/31-recovery.md) | Recover independently; distinguish restore, transfer and reuse. |
 | [32 · Testing, quality assurance and releases](architecture/32-quality.md) | Bind quality evidence to the actual release and destination. |
-| [33 · Licensing and commercial boundaries](architecture/33-licensing.md) | The code is AGPL-3.0-only. Clear each distributed artefact and its dependencies separately. |
+| [33 · Licensing and commercial boundaries](architecture/33-licensing.md) | The code is AGPL-3.0-only, and what a site’s developer gets is MIT. Clear each distributed artefact and its dependencies separately. |
 
 **Who this is for.** A small team where editors maintain content, designers review presentation, developers own templates and a publisher answers for what visitors see. The first measures of success are whether an editor can tell draft from live, whether a reviewed change reaches visitors intact and whether the team can recover without a developer repairing data. Capture current task times, errors and dependence on developer help before claiming an improvement.
 

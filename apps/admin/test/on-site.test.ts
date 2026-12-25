@@ -42,6 +42,9 @@ test('a collection that nothing leads to says so, and what an owner can do', () 
   assert.equal(own, 'none'); assert.equal(where, 'Portfolios have no pages of their own.');
   assert.deepEqual(problem, { why: 'unlinked', by: 'owner', says: 'No page of the site shows portfolios. The site’s code asks for none of them, and nothing in an exhibition leads to a portfolio.',
     fix: 'Add a field to Exhibitions that links to Portfolios, in Collections and fields. A developer then makes the site’s template show it. Or a developer gives portfolios pages of their own in the site’s code.' });
+  // Where the project says nothing of entries, nobody can add such a field, and nobody is told of what isn’t there.
+  const bare = plain.map(c => c.main ? { ...c, unused: true as const } : c), told = onSite(draw(bare, without), bare, 'portfolio').problem;
+  assert.deepEqual(told, { why: 'unshown', by: 'developer', says: 'No page of the site shows portfolios. The site’s code asks for none of them.', fix: 'A developer has to ask for them in the site’s code, as collection(\'portfolio\').' });
   const ready = plain.map(c => c.main ? { ...c, ready: [{ id: 'artist', label: 'Artist', type: 'choice' as const }] } : c);
   assert.match(onSite(draw(ready), ready, 'portfolio').problem!.fix, /The site’s pages are ready to show Artist\. For any other field, a developer then makes the template show it\. Or a developer gives portfolios pages of their own in the site’s code\.$/);
 });

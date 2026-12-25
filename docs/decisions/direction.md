@@ -88,6 +88,7 @@ How all of this works is proposed: [the Bridge](../architecture/07a-bridge-runti
 - **Not included:** the extension permission for closed plugins, and Apache-2.0 for independent public libraries. Both stay the target. Neither is granted by this.
 - **Separate:** the name, logos and artwork. [Who owns what](../../NOTICE.md).
 - **What it costs:** whoever received a version under this licence keeps it for that version. Until the permission exists, a closed plugin has nothing to rely on. Adding the permission later needs the agreement of everyone who holds rights in the code by then.
+- **Sites are free of it.** The empty site project, and the few files of Wiblet’s that are built into every site, are under the MIT licence, with the three files of types that go with them. The owner chose that on 25/12/2026 and 26/12/2026, so that whoever makes a site owes nobody their code. [Which files, and how that is kept true](../architecture/33-licensing.md#what-a-sites-developer-gets).
 - **Revisit** when the legal review is done, before the first outside contribution is merged, and before the plugin kit is offered to anyone.
 
 ## Four choices for G3 · 25/12/2026
@@ -108,6 +109,12 @@ The owner was asked four things with a suggestion for each, and answered: “Yes
 Keep one authoring space, separate approvals and release bindings, and the owner's choices for secrets and approved site changes. Provision in the background. Publishing a site or plugin uses the running stage without building an image. [The runtime design](../architecture/07a-bridge-runtime.md#the-database) gives the cost, shared risks and transition checks. Remote hosting is future work.
 
 **External service keys, decided at 22:37 Sydney time.** “Allow an explicit override”. Each stage uses separate credentials by default. Only an owner may explicitly supply the same external service key for a named connection in another stage. Warn before confirmation that Development can then change real Production orders or use up the service’s quota. Seal each value separately for its destination. No fallback, copying from Production, automatic fan-out on rotation or change to the Production Bridge. This supersedes broader sharing proposals in the secrets design. Database passwords, signing, pairing and sealing keys remain independent.
+
+## Personal Development Bridges · 25/12/2026
+
+**Owner requirement recorded at 23:18 Sydney time for future work.** A developer or plugin author should be able to run a Bridge on their computer to test a site, configuration or plugin with the existing Wiblet management server. Keep the shared Development Bridge. Give each personal environment its own identity under Development, local storage, runtime and credentials. Pair only with the owner’s permission. A personal Bridge has no access to Test or Production data, keys or publication authority.
+
+The [proposed developer workflow](../architecture/21a-developer-cli.md#personal-development-bridges) describes how to test this. Command names and connectivity behind a router remain open. This feature can follow the separate stage work. It is unimplemented and grants no deployment authority.
 
 ## Review follow-up · proposed checks
 

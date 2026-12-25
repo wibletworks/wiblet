@@ -16,13 +16,24 @@ For people who look after a site’s words and pictures. You need no technical k
 
 For developers. You own the pages. Editors fill in the fields you allow.
 
-1. [Build a site](react-pages.md): copy the starter, write its pages in React, check them and bring them into Wiblet.
-2. [Run the local example](../apps/server/README.md#run-it) if you want to change Wiblet itself. The same guide lists the HTTP requests.
-3. [Write a site without React](../projects/gallery/README.md), from the example gallery.
-4. [Let people edit the site’s own pages](editable-pages.md), its menu and its phone number, when they are still written in a template without React.
-5. [Bring in content you already have](import.md), such as from WordPress: many entries with pictures from one file.
-6. [Change a site that is in use](change-a-site.md): add a field, look at what an update would do, and bring it in.
-7. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
+1. [Build a site](../starter/blank/docs/README.md): six short guides, from the first page to the import. They come with an empty project, which isn’t published yet.
+2. [Where that project is, and how it gets into Wiblet](site-project.md).
+3. [Start from the fuller example](react-pages.md) inside this repository.
+4. [Run the local example](../apps/server/README.md#run-it) if you want to change Wiblet itself. The same guide lists the HTTP requests.
+5. [Write a site without React](../projects/gallery/README.md), from the example gallery.
+6. [Let people edit the site’s own pages](editable-pages.md), its menu and its phone number, when they are still written in a template without React.
+7. [Bring in content you already have](import.md), such as from WordPress: many entries with pictures from one file.
+8. [Change a site that is in use](change-a-site.md): add a field, look at what an update would do, and bring it in.
+9. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
+
+## Offline plugin previews
+
+These are public contracts, examples and local checks, not features of a running installation. No plugin activation, live forms or real email is offered by these previews. Use invented addresses and data; the guides say what is still owed before runtime integration.
+
+- For owners and operators: [the Forms walkthrough](../plugins/forms/guides/use.md), [Resend notices](plugins/resend.md), and [inspect and keep a package off](plugins/offline-store.md).
+- For developers and coding agents: [plugin declarations](plugins/declarations.md), [try plugin operations with synthetic records](plugins/operations.md), [Build with Forms](../plugins/forms/guides/build.md), [declare a form](../internal/publishing/form.md), [a project enquiry dashboard](plugins/forms-dashboard.md), [admin-page registration and extensions](plugins/admin-pages.md), and [the reviewed build contract](../internal/publishing/build.md).
+- For transactional email providers: [the provider registry contract](plugins/provider-registry.md) and [Resend adapter](plugins/resend-api.md). The provider is selected by the host with the owner’s permission; a visitor or a page cannot choose a service key or destination.
+- For maintainers only: [the notification admission exercise](plugins/email-admission.md), with its pinned synthetic packages.
 
 ## Connect an agent
 

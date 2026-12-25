@@ -131,6 +131,8 @@ export interface Collection {
   id: string; label: string; plural: string;
   /** The one the site’s project brought, whose entries have pages. */
   main?: true;
+  /** Only for that one: the project says nothing of entries, so nobody hears of it while there are none, and nobody can make the first. */
+  unused?: true;
   /** It is one of the parts every site can have, such as its pages. */
   part?: Part;
   /** Only for pages: the designs one can have. */
@@ -139,6 +141,7 @@ export interface Collection {
   menus?: string[];
   /** Left out when this person may not see what an entry is called. */
   nameField?: string;
+  /** Of one with `unused` it still says whether someone makes entries here, as that decides on pictures too. */
   mayAdd: boolean;
   fields: CollectionField[];
   /** What the site’s pages show of it, for one that an owner made. The site’s own code says it, and not the server: `drawnOn` puts it here. */
@@ -203,6 +206,8 @@ export interface Installation {
   tool: string;
   /** It runs in Docker. */
   contained?: boolean;
+  /** Something on a stage needs a key for a service. */
+  secrets?: boolean;
 }
 
 /** One session of someone’s that began, or that ended before its time. `person.name` is absent once they aren’t here. */
