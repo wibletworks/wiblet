@@ -4,7 +4,9 @@
 
 Wiblet is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3 only, as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but **without any warranty**; without even the implied warranty of merchantability or fitness for a particular purpose. See the [licence](LICENSE) for the details. Its identifier is `AGPL-3.0-only`.
 
-This covers everything in this repository, the guides and the example sites included, except the brand and other people’s work, named below. The admin’s icons and the examples’ pictures and letters are part of it.
+This covers everything in this repository, the guides and the example sites included, except the empty site project, the brand and other people’s work, named below. The admin’s icons and the examples’ pictures and letters are part of it.
+
+**The empty site project.** [`starter/blank`](starter/blank), which people copy to make a site of their own, is under the [MIT licence](starter/blank/LICENSE) instead, with the same copyright. That is that folder and nothing else.
 
 **The brand.** The Wiblet name, the logos, the crew and the other brand artwork belong to The Wiblet Works. The software licence gives no right to use them, and no public licence is given for any of them. Ask before you reuse or redistribute them. The licence’s own terms still let you say truthfully where the code came from.
 

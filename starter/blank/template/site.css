@@ -1,0 +1,8 @@
+* { box-sizing: border-box }
+:root { color-scheme: light dark }
+body { margin: 0; font: 1.125rem/1.6 system-ui, sans-serif }
+header, main { max-width: 42rem; margin: 0 auto; padding: 1.25rem }
+h1 { line-height: 1.15; overflow-wrap: anywhere }
+img { display: block; max-width: 100%; height: auto }
+.skip { position: absolute; left: -99rem }
+.skip:focus { left: 1rem; top: 1rem; padding: .5rem 1rem; background: Canvas }

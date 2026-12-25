@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { STAGES as BRIDGED, type Stage } from '../../bridge/src/folder.ts';
 import { goOnFrom, standing, type Bridges, type Standing } from './bridge.ts';
 import { bridgesHere, liveBeside } from './bridge-local.ts';
+import { checked } from './checked.ts';
 import { COLLEAGUE, colleagueLogin, compose, freePort, PORTS, projectName, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
 import { adminPool, draftsPool, forServing, identityPool } from './database.ts';
@@ -13,9 +14,7 @@ import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, r
 import { checkMedia, limitsFrom, openMedia } from './media.ts';
 import { prepare, prepareSeeds } from './prepare.ts';
 import { preview } from './preview.ts';
-import { editable } from './parts.ts';
-import { build, sound, told, worthALook } from './project.ts';
-import { keepTypes, wrongTypes } from './types.ts';
+import { build } from './project.ts';
 import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setRunner, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
 import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
 import { serve } from './serve.ts';
@@ -272,9 +271,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => { void shown.stop().then(() => process.exit(0)); });
   } },
   check: { needs: [1, 1], how: 'check <project folder>', async run(at) {
-    const p = await sound(at!), odd = await worthALook(p); keepTypes(p);
-    const types = wrongTypes(p);
-    console.log(`${p.name} is sound. ${p.pages.length} pages drawn for an editor and for visitors:\n${p.pages.map(g => `  ${g}`).join('\n')}\n${p.schema.ready ? `Drawn again on a site with ${p.schema.ready.map(r => r.label).join(' and ')}, which the design is ready for.\n` : ''}${editable(p)}${odd.length ? `Worth a look. ${odd.length === 1 ? 'This stops' : 'These stop'} no import or update, and ${odd.length === 1 ? 'is probably a mistake' : 'are probably mistakes'}:\n${odd.map(told).join('\n')}\n${odd.some(o => o.line && !/\.json$/.test(o.file)) ? 'If one is as it should be, begin a comment on the line above it with “on purpose”, and check leaves it out.\n' : ''}` : ''}${types?.length ? `TypeScript finds this. It stops no import or update either:\n${types.join('\n')}\n` : ''}Not checked: ${types ? '' : 'types, '}how it looks, accessibility.`);
+    console.log(await checked(at!));
   } },
   build: { needs: [1, 2], how: 'build <project folder> [new folder]', async run(at, to = join(at!, 'dist')) {
     const made = await build(at!, to).catch(error => {

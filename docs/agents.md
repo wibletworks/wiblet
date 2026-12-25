@@ -28,6 +28,7 @@ A developer writes a site’s pages as code. In it, they mark the words, dates a
 | To | Read |
 | --- | --- |
 | Make a site, from nothing to its first page | [A site project](../projects/gallery/README.md) |
+| Work on a site that has a repository of its own | Its own `AGENTS.md`, which says everything. [How it gets into Wiblet](site-project.md) |
 | Let people change a page, a menu, the phone number or a colour | [Editable pages](editable-pages.md) |
 | Look up a key of `wiblet.json`, a kind of field, a value or an address | [What a site’s files take](reference/project-files.md) |
 | Know what a command does before you run it | [Every command](reference/commands.md) |

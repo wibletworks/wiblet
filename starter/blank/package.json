@@ -1,0 +1,12 @@
+{
+  "name": "my-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wiblet preview",
+    "check": "wiblet check"
+  },
+  "devDependencies": {
+    "wiblet": "0.1.0"
+  }
+}

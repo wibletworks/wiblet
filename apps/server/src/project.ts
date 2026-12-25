@@ -13,6 +13,7 @@ import { styles, unused } from './styles.ts';
 import { forReact, neverAsked, reactOptions } from './react/bundle.ts';
 import { inReact, OWN } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
+import { idFor } from './site-id.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
 export type { Problem, View };
@@ -92,7 +93,8 @@ export async function load(at: string): Promise<Project> {
   if (!plain(m)) { wrong('The manifest isn’t an object.', 'start from projects/gallery/wiblet.json.'); throw new Broken(problems); }
   if (m.format !== 1) { wrong(`This Wiblet reads format 1, not ${JSON.stringify(m.format)}.`, 'set "format": 1, or use a Wiblet made for this project.', 'format'); stop(); }
   only(m, ['format', 'id', 'name', 'template', 'fixtures', 'schema', 'parts', 'records', 'pictures'], 'The manifest');
-  if (typeof m.id !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(m.id)) wrong('The project needs an ID.', 'set "id" to lower-case letters, digits and dashes, starting with a letter. It can’t change after an import.', 'id');
+  if (m.id === undefined || m.id === '') wrong('The project has no ID yet.', `write one in wiblet.json, such as "id": ${JSON.stringify(idFor(dir, m.name))}. It is for good once the site is imported.`, 'id');
+  else if (typeof m.id !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(m.id)) wrong('The project needs an ID.', 'set "id" to lower-case letters, digits and dashes, starting with a letter. It can’t change after an import.', 'id');
   if (!isWords(m.name)) wrong('The project needs a name.', 'set "name" to one line of text.', 'name');
   /** Names a file inside the project, and nothing outside it. */
   const own = (value: unknown, what: string): string | null => {

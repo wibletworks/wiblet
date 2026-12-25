@@ -1,6 +1,6 @@
 # 33 · Licensing and commercial boundaries
 
-**The code is under [AGPL-3.0-only](../../LICENSE) since 25/12/2026.** [Who owns what](../../NOTICE.md) has the notice and [the decision](../decisions/direction.md#licence--25122026) has the reasons. This chapter is the direction around it. It isn’t legal advice, a licence grant or release clearance.
+**The code is under [AGPL-3.0-only](../../LICENSE) since 25/12/2026, but for [the empty site project](#the-empty-site-project).** [Who owns what](../../NOTICE.md) has the notice and [the decision](../decisions/direction.md#licence--25122026) has the reasons. This chapter is the direction around it. It isn’t legal advice, a licence grant or release clearance.
 
 Every package in the repository names it in its `package.json`. A new one has to as well.
 
@@ -9,7 +9,7 @@ Every package in the repository names it in its `package.json`. A new one has to
 1. **The extension permission.** Not written and not granted. Its wording waits for the legal review. Until then, promise nobody that a closed plugin is allowed.
 2. **Apache-2.0 libraries.** No public library exists yet. When one does, it gets its own licence file, and no AGPL code is copied into it.
 3. **Legal review.** The [sign-off below](#release-policy-to-adopt-before-shipping) was meant to come before public licensing. The owner applied plain AGPL first. The review is still owed on everything it lists.
-4. **Example sites.** People are told to copy [one](../../projects/gallery/README.md) to start their own, and a copy is under the AGPL as well. Whether the examples should have a freer licence is the owner’s decision.
+4. **Example sites.** The empty project has [its own licence](#the-empty-site-project). For the others, people are told to copy [one](../../projects/gallery/README.md) to start their own, and a copy is under the AGPL as well. Whether the examples should have a freer licence is the owner’s decision.
 5. **Outside contributions.** How a contributor agrees to a permission that is added later has to be settled before the first one is merged.
 6. **Who counts as a user.** The admin offers its source since 25/12/2026. Whether anyone beyond the admin has to be offered it too is [for the legal review](#the-source-link).
 
@@ -23,6 +23,20 @@ The recommendations below are approved as design direction, not final legal term
 4. Permit competing commercial hosting. Check that no vendor account, fee or non-compete blocks an independent host.
 5. Keep the self-hosted platform complete; sell services and independent products. Rehearse offline installation, publishing and recovery without a subscription.
 6. Automate licence inventories, change review and distribution gates. Block a seeded incompatible or unidentified component; keep the Sharp native redistribution hold until resolved.
+
+## The empty site project
+
+**[`starter/blank`](../../starter/blank) is under the [MIT licence](../../starter/blank/LICENSE).** The owner chose that on 25/12/2026, so that whoever makes a site from it owes nobody their code. It was written for that folder, and no file of Wiblet’s is copied into it. Everything else in this repository stays under the AGPL, `starter/site` and the examples included.
+
+What its developer tools leave behind, looked at on the same day:
+
+| Where | What of Wiblet’s is there |
+| --- | --- |
+| The site’s repository | Nothing. The `wiblet` package and the file `wiblet-env.d.ts` that it writes are left out of Git |
+| A page that a visitor gets | None of Wiblet’s code: HTML, the site’s own styles, and its pictures. Only a film brings a short script of Wiblet’s |
+| What Wiblet keeps of the site, and runs to draw a page | The site’s code and `apps/server/src/react/` in one file |
+
+**Open, for the owner.** That last one is one program made of both. Whether a site’s own code has to be offered under the AGPL when it is only ever run that way isn’t settled by the MIT licence of the project. It is the question of combined works in [the source link](#the-source-link), and it holds for every site today. Two ways would settle it: an added permission for site code, or a freer licence for `apps/server/src/react/`, which is ten small files. Either is the owner’s to give.
 
 ## The source link
 
