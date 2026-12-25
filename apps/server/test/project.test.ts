@@ -220,6 +220,13 @@ test('a template brings its own font and picture as files, and hears what is wro
   rmSync(join(at, 'brand/letters.woff')); assert.match(String((await says())[2]), /^There is no \.\.\/brand\/letters\.woff beside/);
 });
 
+test('a style sheet comes into a template as words, and one that nothing prints is refused', async t => {
+  const at = copy(t); writeFileSync(join(at, 'template/look.css'), 'h1{color:teal}\n'); change(at, 'template/components/page.ts', "import { text }", "import '../look.css';\nimport { text }");
+  const [lost] = await wrong(at); assert.deepEqual([lost!.file, lost!.line, lost!.says], ['template/components/page.ts', 1, '../look.css is imported, and nothing prints it.']); assert.match(lost!.fix, /import style from '\.\.\/look\.css'/);
+  change(at, 'template/components/page.ts', "import '../look.css';", "import look from '../look.css';"); change(at, 'template/components/page.ts', '</head>', '<style>${look}</style></head>'); assert.match((await publicPages(await sound(at)))[0]!.html, /<style>h1\{color:teal\}\n<\/style>/);
+  writeFileSync(join(at, 'template/look.css'), 'h1{color:teal}\n@import "other.css";'); const [more] = await wrong(at); assert.deepEqual([more!.file, more!.line, more!.says], ['template/look.css', 2, 'Styles can’t bring another file.']);
+});
+
 test('the letters of the example are what its own program draws', async () => assert.ok((await import(new URL('../../../projects/quarry-steps/brand/letters.mjs', import.meta.url).href) as { letters(): Buffer }).letters().equals(readFileSync(join(quarry, 'brand/letters.woff')))));
 
 test('a project can be ready for a field its site doesn’t have, and is tried with and without it', async () => {

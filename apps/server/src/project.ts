@@ -8,6 +8,7 @@ import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
 import { inspect } from './pictures.ts';
+import { styles } from './styles.ts';
 import { forReact, neverAsked, reactOptions } from './react/bundle.ts';
 import { inReact, OWN } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
@@ -276,7 +277,7 @@ async function compile(dir: string, at: string, entry: string, collection: Param
   });
   let code: string, trace: Trace;
   try {
-    const { outputFiles } = await bundle({ ...(inReact(entry) ? reactOptions : {}), absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [...(inReact(entry) ? [forReact(dir, collection)] : []), ownFiles(dir, at)] });
+    const { outputFiles } = await bundle({ ...(inReact(entry) ? reactOptions : {}), absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [styles(dir, inReact(entry)), ...(inReact(entry) ? [forReact(dir, collection)] : []), ownFiles(dir, at)] });
     const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
     code = file('.js');
     const map = JSON.parse(file('.js.map')) as Trace['map'] & { sources: string[] };
