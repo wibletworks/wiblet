@@ -160,3 +160,19 @@ test('a different package gets its own names and declared move targets', () => {
   call(action, { ...change, state: 'handled' });
   assert.equal(read()[0]!.values.state, 'handled');
 });
+
+test('required Forms text rejects invisible-only answers and preserves embedded joiners', () => {
+  const form = { ...checked, fields: checked.fields.map(q => ({ ...q, required: true })) };
+  const { visitor, call, read, person } = setup(manifest, form);
+  const submit = (message: string, name = answers.name) =>
+    call(visitor, { ...send, fields: { ...answers, name, message } });
+  for (const blank of ['\u200b', '\u001b', '\u3000', '\u2028', ' \t\n\u00a0\u200d\u001b']) {
+    assert.throws(() => submit(blank));
+    assert.throws(() => submit('Question', blank));
+  }
+  assert.deepEqual(read(), []);
+  const message = '👩\u200d🔬\n你好';
+  const name = 'می\u200cنا';
+  assert.equal(submit(message, name).result, 'added');
+  assert.deepEqual(read(person, { ...page, columns: ['name', 'message'] })[0]!.values, { name, message });
+});

@@ -8,7 +8,7 @@ From the repository root with Node 24 run
 node --test internal/plugin/operations.test.mts
 ```
 
-All five [examples](../../internal/plugin/operations.test.mts) passed with Node 24.22.1. They build a package from the documented manifest and exercise a second package with different operation names. A separate local check with Forms 1.0.4 at `f9c17ef` added an invented question and read back only its form and state alongside the row reference and version. Restart the exercise for an empty store. No cleanup or migration is needed.
+All six [examples](../../internal/plugin/operations.test.mts) passed with Node 24.22.1. They build a package from the documented manifest and exercise a second package with different operation names. A separate local check with Forms 1.0.4 at `f9c17ef` added an invented question and read back only its form and state alongside the row reference and version. Restart the exercise for an empty store. No cleanup or migration is needed.
 
 ## A project dashboard
 
@@ -45,7 +45,7 @@ Changes return `changed`. Reload after a conflict and review the saved version. 
 
 Supply the approved digest, stable attempt key and trap decision through visitor access. The mock matches a private `CheckedForm` by digest and checks ID and target. It assumes the compiler has already authenticated the digest and bound questions, required flags and privacy text. It cannot derive that binding from the declaration.
 
-Use 1–50 distinct questions. Each value has at most 5,000 UTF-16 units. Required values must contain visible text. Optional omissions count as empty strings. Line, long and email map by exact column name and type. This example accepts a limited ASCII email syntax. Additional questions, including calendar dates in `YYYY-MM-DD`, need an explicit answers column and keep their original labels. No files. The host supplies a reviewed initial state. Trapped submissions take the declared spam state.
+Use 1–50 distinct questions. Each value has at most 5,000 UTF-16 units. Required values must contain at least one character outside the Unicode separator, control and format categories. A zero-width space or escape character alone fails. Embedded joiners in words and emoji stay intact. Optional omissions count as empty strings. Line, long and email map by exact column name and type. This example accepts a limited ASCII email syntax. Additional questions, including calendar dates in `YYYY-MM-DD`, need an explicit answers column and keep their original labels. No files. The host supplies a reviewed initial state. Trapped submissions take the declared spam state.
 
 A new attempt returns `added`. The same operation, form, digest and ordered answers with the same key return `replay`, even after deletion. Changed answers with that key fail. Independent matches within the declared window keep both records and link to the earlier one. Only a private keyed comparison survives deletion in the attempt map alongside the key. These decisions last only in this instance. They never confirm receipt.
 
