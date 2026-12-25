@@ -113,3 +113,8 @@ test('the limits in the guide are the ones in the code', () => {
     assert.ok(new RegExp(`(?<![\\d,.])${says(Number(found.replaceAll('_', ''))).replace('.', '\\.')}`).test(rows.get(row) ?? ''), `${row}: the code says ${says(Number(found.replaceAll('_', '')))}, and docs/reference/limits.md ${rows.get(row) ?? 'has no such row'}`);
   }
 });
+
+test('the guide to setting up names the database image that Wiblet starts', () => {
+  const image = /image: (postgres:\S+)/.exec(guide('apps/server/compose.yaml'))![1]!;
+  assert.ok(guide('docs/setup.md').includes(`docker pull ${image}\n`), image);
+});
