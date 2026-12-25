@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { introduce, STAGES, type Stage } from '../../bridge/src/folder.ts';
 import { keepAll } from '../../bridge/src/keeper.ts';
-import { ELSEWHERE, meetingPlace, socketOf } from '../../bridge/src/main.ts';
+import { ELSEWHERE, frontOf, meetingPlace, socketOf } from '../../bridge/src/main.ts';
 import type { Bridges } from './bridge.ts';
 import { compose, freePort, projectName, startDatabase, type State } from './checkout.ts';
 import { keepPrivate, secret } from './installation.ts';
@@ -22,11 +22,12 @@ export function bridgesHere(installation: string): Bridges {
   return { folder: admins, sockets: Object.fromEntries(STAGES.map(stage => [stage, socketOf(place, stage)])) };
 }
 
-/** Begins it beside the pages and forgets about it. It ends with this process. */
-export function liveBeside(installation: string, stages: string[]): void {
+/** Begins it beside the pages and forgets about it. It ends with this process. Gives where each stage’s pages hand over what visitors send. */
+export function liveBeside(installation: string, stages: string[]): (stage: string) => string | undefined {
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), installation, ...stages], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
   child.on('error', error => console.error(`What is live on the site isn’t running: ${error.message}`));
   child.unref(); (child.channel as unknown as { unref(): void }).unref();
+  try { const place = meetingPlace(installation); return stage => frontOf(place, stage); } catch { return () => undefined; } // The other process says why. The pages go on.
 }
 
 /** Whether the process that wrote this still runs. After another start of the computer its number can be anyone’s. */
@@ -40,7 +41,7 @@ function using(running: string) {
 }
 
 async function beside(installation: string, stages: Stage[]) {
-  const { lives, keeper, running } = parts(installation), { sockets } = bridgesHere(installation), stop = new AbortController(), children = new Set<ChildProcess>();
+  const { lives, keeper, running } = parts(installation), { sockets } = bridgesHere(installation), place = meetingPlace(installation), stop = new AbortController(), children = new Set<ChildProcess>();
   mkdirSync(keeper, { recursive: true, mode: 0o700 });
   const file = join(keeper, 'state.json'), here = using(running);
   if (!existsSync(file)) {
@@ -51,7 +52,7 @@ async function beside(installation: string, stages: Stage[]) {
 
   function live(stage: Stage, wait = 500) {
     if (stop.signal.aborted) return;
-    const began = Date.now(), child = spawn(process.execPath, [fileURLToPath(new URL('../../bridge/src/main.ts', import.meta.url)), stage, join(lives, stage), sockets[stage]!], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+    const began = Date.now(), child = spawn(process.execPath, [fileURLToPath(new URL('../../bridge/src/main.ts', import.meta.url)), stage, join(lives, stage), sockets[stage]!, frontOf(place, stage)], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
     children.add(child);
     child.once('exit', code => {
       children.delete(child);

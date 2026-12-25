@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 // What one destination serves, as files. `pointer.json` alone decides that. Nothing here knows about drafts,
 // people’s rights or a database, so whatever reads it keeps working when management has stopped.
 
-export interface Page { path: string; label: string; file: string }
+export interface Page { path: string; label: string; file: string; /** It has a form that sends to this site. Left out if not, so nothing changes for the others. */ sends?: true }
 export interface Media { path: string; type: string; file: string }
 /** Everything a visitor can get, by the SHA-256 of its bytes. Its own digest names the whole release. */
 export interface Manifest { format: 1; content: string; design: string; pages: Page[]; media: Media[]; missing: string }

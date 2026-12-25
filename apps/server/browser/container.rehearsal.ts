@@ -23,7 +23,7 @@ const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 /** The volumes of the Bridge. */
-const BRIDGE = ['bridge-database', 'bridge-keeper', ...['dev', 'test', 'production'].flatMap(s => [`bridge-${s}`, `link-${s}`])];
+const BRIDGE = ['bridge-database', 'bridge-keeper', ...['dev', 'test', 'production'].flatMap(s => [`bridge-${s}`, `link-${s}`, `visits-${s}`])];
 interface Said { code: number; text: string }
 const run = (command: string, args: string[], env: object = {}) => new Promise<Said>(ok => {
   execFile(command, args, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: out + err }));
@@ -260,15 +260,20 @@ test('each stage has a live side of its own, which nothing on a network leads to
   for (let i = 0; i < 40 && (await stands()).split('nothing is open').length < 4; i++) await delay(500);
   console.log((await stands()).trim());
   for (const [service, stage] of [['live', 'test'], ['live-dev', 'dev'], ['live-production', 'production']] as const) {
-    const has = await main.compose('exec', '-T', service, 'sh', '-c', `find /var/lib/wiblet /var/lib/wiblet-bridge /var/lib/wiblet-links /database -type f -o -type s | sort; for n in db wiblet site; do getent hosts $n; done; cat /proc/net/tcp /proc/net/tcp6 | awk '$4 == "0A"' | grep -v 0B00007F | wc -l`);
-    assert.equal(has.text, `/var/lib/wiblet-bridge/live/${stage}/bridge.json\n/var/lib/wiblet-bridge/live/${stage}/database.json\n/var/lib/wiblet-links/${stage}/live.sock\n0\n`, 'its own two files and its own socket, and it listens nowhere');
+    const has = await main.compose('exec', '-T', service, 'sh', '-c', `find /var/lib/wiblet /var/lib/wiblet-bridge /var/lib/wiblet-links /var/lib/wiblet-visits /database -type f -o -type s | sort; for n in db wiblet site; do getent hosts $n; done; cat /proc/net/tcp /proc/net/tcp6 | awk '$4 == "0A"' | grep -v 0B00007F | wc -l`);
+    assert.equal(has.text, `/var/lib/wiblet-bridge/live/${stage}/bridge.json\n/var/lib/wiblet-bridge/live/${stage}/database.json\n/var/lib/wiblet-links/${stage}/live.sock\n/var/lib/wiblet-visits/${stage}/visits.sock\n0\n`, 'its own two files and its own two sockets, and it listens nowhere');
   }
   for (const [service, no] of [['wiblet', 'bridge-db'], ['wiblet', 'live'], ['site', 'bridge-db'], ['site', 'live'], ['keeper', 'db'], ['keeper', 'wiblet']] as const) assert.notEqual((await main.compose('exec', '-T', service, 'getent', 'hosts', no)).code, 0, `${service} finds no ${no}`);
   assert.match((await main.compose('exec', '-T', 'wiblet', 'sh', '-c', 'ls /var/lib/wiblet-bridge/live/test; touch /var/lib/wiblet-links/test/x')).text, /Read-only file system/);
 
+  // A stage’s pages reach its live side, which has nothing open. With that stopped, the same is said.
+  const sends = async () => { const r = await fetch(`${main.production}/-/forms/enquiry/${'ab'.repeat(8)}`, { method: 'POST', headers: { origin: main.production }, body: new URLSearchParams({ message: 'Hello' }) }); return [r.status, /can’t confirm/.test(await r.text())]; };
+  assert.deepEqual(await sends(), [503, true]);
+  const front = await main.compose('exec', '-T', 'site-production', 'sh', '-c', 'find /var/lib/wiblet-visits /var/lib/wiblet-links /var/lib/wiblet-bridge -type s; touch /var/lib/wiblet-visits/production/x'); assert.match(front.text, /^\/var\/lib\/wiblet-visits\/production\/visits\.sock\n.*Read-only file system/);
+
   // Its database is emptied, and later all of it is stopped. The pages and the admin go on, and no new one looks like the old.
   const page = async () => (await fetch(main.production)).status; assert.equal(await page(), 200);
-  await main.good('stop', 'keeper', 'bridge-db', 'live', 'live-dev', 'live-production'); assert.equal(await page(), 200); await main.healthy();
+  await main.good('stop', 'keeper', 'bridge-db', 'live', 'live-dev', 'live-production'); assert.equal(await page(), 200); await main.healthy(); assert.deepEqual(await sends(), [503, true]);
   assert.match(await stands(), /Production: doesn’t run\./);
   await main.good('rm', '-f', 'bridge-db', 'prepare'); assert.equal((await docker('volume', 'rm', `${main.name}_bridge-database`)).code, 0);
   assert.equal((await main.up()).code, 0); await main.healthy();

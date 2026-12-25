@@ -57,7 +57,8 @@ services:
       "bridge-dev:/var/lib/wiblet-bridge/live/dev", "bridge-test:/var/lib/wiblet-bridge/live/test", "bridge-production:/var/lib/wiblet-bridge/live/production",
       # These only so that they are made for the right user.
       "published:/var/lib/wiblet-published", "published-dev:/var/lib/wiblet-stages/dev", "published-production:/var/lib/wiblet-stages/production",
-      "link-dev:/var/lib/wiblet-links/dev", "link-test:/var/lib/wiblet-links/test", "link-production:/var/lib/wiblet-links/production", "draw:/var/lib/wiblet-draw"]
+      "link-dev:/var/lib/wiblet-links/dev", "link-test:/var/lib/wiblet-links/test", "link-production:/var/lib/wiblet-links/production", "draw:/var/lib/wiblet-draw",
+      "visits-dev:/var/lib/wiblet-visits/dev", "visits-test:/var/lib/wiblet-visits/test", "visits-production:/var/lib/wiblet-visits/production"]
 
   db:
     <<: *database
@@ -93,8 +94,8 @@ services:
     mem_limit: 1280m # Two at once, of 384 MB and what Node and the pages themselves take.
     volumes: ["draw:/var/lib/wiblet-draw"]
 
-  # What visitors would get, once something is published. It reads that one volume and can't change it. It has no secrets
-  # and no database, so it keeps answering when the rest has stopped.
+  # What visitors would get, once something is published. It reads that one volume and can't change it. What someone sends with a
+  # form it hands over at the socket in the other. It has no secrets and no database, so its pages go on when the rest has stopped.
   site:
     <<: *app
     depends_on: { prepare: { condition: service_completed_successfully } }
@@ -102,8 +103,8 @@ services:
     restart: unless-stopped
     networks: [front]
     ports: ["127.0.0.1:${SITE_PORT:-4322}:4322"]
-    environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${SITE_PORT:-4322}" }
-    volumes: ["published:/var/lib/wiblet-published:ro"]
+    environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${SITE_PORT:-4322}", WIBLET_SITE_LIVE: /var/lib/wiblet-visits/test/visits.sock }
+    volumes: ["published:/var/lib/wiblet-published:ro", "visits-test:/var/lib/wiblet-visits/test:ro"]
 
   # What visitors do has a home of its own, apart from the admin's: a database server, a program that alone has its password, and one live
   # side for each stage. Nothing is open to visitors yet, and the pages need none of it. docs/architecture/07a-bridge-runtime.md
@@ -118,18 +119,18 @@ services:
     volumes: ["bridge-keeper:/var/lib/wiblet-bridge/keeper:ro", "bridge-dev:/var/lib/wiblet-bridge/live/dev", "bridge-test:/var/lib/wiblet-bridge/live/test", "bridge-production:/var/lib/wiblet-bridge/live/production"]
   live:
     <<: *live
-    command: [node, apps/bridge/src/main.ts, test, /var/lib/wiblet-bridge/live/test, /var/lib/wiblet-links/test/live.sock]
-    volumes: ["bridge-test:/var/lib/wiblet-bridge/live/test", "link-test:/var/lib/wiblet-links/test"]
+    command: [node, apps/bridge/src/main.ts, test, /var/lib/wiblet-bridge/live/test, /var/lib/wiblet-links/test/live.sock, /var/lib/wiblet-visits/test/visits.sock]
+    volumes: ["bridge-test:/var/lib/wiblet-bridge/live/test", "link-test:/var/lib/wiblet-links/test", "visits-test:/var/lib/wiblet-visits/test"]
   live-dev:
     <<: *live
     profiles: [stages]
-    command: [node, apps/bridge/src/main.ts, dev, /var/lib/wiblet-bridge/live/dev, /var/lib/wiblet-links/dev/live.sock]
-    volumes: ["bridge-dev:/var/lib/wiblet-bridge/live/dev", "link-dev:/var/lib/wiblet-links/dev"]
+    command: [node, apps/bridge/src/main.ts, dev, /var/lib/wiblet-bridge/live/dev, /var/lib/wiblet-links/dev/live.sock, /var/lib/wiblet-visits/dev/visits.sock]
+    volumes: ["bridge-dev:/var/lib/wiblet-bridge/live/dev", "link-dev:/var/lib/wiblet-links/dev", "visits-dev:/var/lib/wiblet-visits/dev"]
   live-production:
     <<: *live
     profiles: [stages]
-    command: [node, apps/bridge/src/main.ts, production, /var/lib/wiblet-bridge/live/production, /var/lib/wiblet-links/production/live.sock]
-    volumes: ["bridge-production:/var/lib/wiblet-bridge/live/production", "link-production:/var/lib/wiblet-links/production"]
+    command: [node, apps/bridge/src/main.ts, production, /var/lib/wiblet-bridge/live/production, /var/lib/wiblet-links/production/live.sock, /var/lib/wiblet-visits/production/visits.sock]
+    volumes: ["bridge-production:/var/lib/wiblet-bridge/live/production", "link-production:/var/lib/wiblet-links/production", "visits-production:/var/lib/wiblet-visits/production"]
 
   # The two stages that `wiblet stages` adds beside the test site. Only with COMPOSE_PROFILES=stages, which docs/setup.md puts in `.env`, so that `stop` and `down` know of them too. Each has a
   # volume of its own, so none can read what another serves.
@@ -137,14 +138,14 @@ services:
     <<: *stage
     command: [node, apps/site/src/serve.ts, /var/lib/wiblet-stages/dev/dev]
     ports: ["127.0.0.1:${DEV_PORT:-4323}:4322"]
-    environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${DEV_PORT:-4323}", WIBLET_SITE_NAME: Development }
-    volumes: ["published-dev:/var/lib/wiblet-stages/dev:ro"]
+    environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${DEV_PORT:-4323}", WIBLET_SITE_NAME: Development, WIBLET_SITE_LIVE: /var/lib/wiblet-visits/dev/visits.sock }
+    volumes: ["published-dev:/var/lib/wiblet-stages/dev:ro", "visits-dev:/var/lib/wiblet-visits/dev:ro"]
   site-production:
     <<: *stage
     command: [node, apps/site/src/serve.ts, /var/lib/wiblet-stages/production/production]
     ports: ["127.0.0.1:${PRODUCTION_PORT:-4324}:4322"]
-    environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${PRODUCTION_PORT:-4324}", WIBLET_SITE_NAME: Production }
-    volumes: ["published-production:/var/lib/wiblet-stages/production:ro"]
+    environment: { WIBLET_SITE_LISTEN: 0.0.0.0, SITE_PORT: "${PRODUCTION_PORT:-4324}", WIBLET_SITE_NAME: Production, WIBLET_SITE_LIVE: /var/lib/wiblet-visits/production/visits.sock }
+    volumes: ["published-production:/var/lib/wiblet-stages/production:ro", "visits-production:/var/lib/wiblet-visits/production:ro"]
 
   # Only when asked for: `docker compose up preview` draws a project's fixtures. It has no secrets and no database.
   preview:
@@ -181,5 +182,9 @@ volumes:
   link-dev:
   link-test:
   link-production:
+  # One in each of these too, where a stage's pages hand over what visitors send.
+  visits-dev:
+  visits-test:
+  visits-production:
   # The same, where it has pages drawn.
   draw:

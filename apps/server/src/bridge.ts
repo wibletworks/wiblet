@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { newPeer, peerFile, tokenFile, STAGES, type Peer, type Stage } from '../../bridge/src/folder.ts';
 import type { Policy, Status } from '../../bridge/src/live.ts';
 import { asking, NoAnswer, post, proof, proves, Refusal } from '../../../internal/bridge/link.ts';
@@ -16,6 +16,8 @@ export interface Bridges {
   /** For how many seconds what is open stays so without the admin, and how often in milliseconds it is said again. */
   fresh?: number;
   every?: number;
+  /** Which forms are open on a stage now. Asked before each time it is said. If it can’t say, nothing is said, and what was open runs out. Read it with this connection. */
+  open?: (stage: Stage, client: PoolClient) => Promise<Policy['open']>;
 }
 export interface Standing {
   stage: Stage;
@@ -81,15 +83,24 @@ export async function goOnFrom(pool: Pool, bridges: Bridges, stage: Stage): Prom
 
 /** While the server runs: tells each Bridge what visitors may do, again and again. If it stops, that runs out by itself. */
 export function keepBridges(pool: Pool, bridges: Bridges) {
-  const { fresh = 30, every = 10_000 } = bridges, stop = new AbortController(), last = new Map<Stage, Standing>();
+  const { fresh = 30, every = 10_000, open = async () => ({}) } = bridges, stop = new AbortController(), last = new Map<Stage, Standing>();
+  /** The number first, which holds its row until what is open has been read. So of two at once, the higher number never has the older reading. */
+  async function counted(stage: Stage): Promise<{ number: number; opened: Policy['open'] }> {
+    const client = await pool.connect(); let broken = true;
+    try {
+      await client.query('BEGIN');
+      const { rows: [next] } = await client.query('INSERT INTO bridges.policies AS p (stage, number) VALUES ($1, 1) ON CONFLICT (stage) DO UPDATE SET number = p.number + 1 RETURNING number', [stage]);
+      const opened = await open(stage, client);
+      await client.query('COMMIT'); broken = false; return { number: Number(next.number), opened };
+    } finally { client.release(broken); }
+  }
   async function round(stage: Stage): Promise<Standing> {
     const { now, ask } = await standing(pool, bridges, stage);
     if (!ask) return now;
-    const { rows: [next] } = await pool.query('INSERT INTO bridges.policies AS p (stage, number) VALUES ($1, 1) ON CONFLICT (stage) DO UPDATE SET number = p.number + 1 RETURNING number', [stage]);
-    // Nothing can be open yet. There is nothing that would take it.
-    await ask('policy.publish', { number: Number(next.number), fresh, open: {} } satisfies Policy);
-    await pool.query('UPDATE bridges.policies SET kept = greatest(kept, $2) WHERE stage = $1', [stage, next.number]);
-    return { ...now, policy: Number(next.number) };
+    const { number, opened } = await counted(stage);
+    await ask('policy.publish', { number, fresh, open: opened } satisfies Policy);
+    await pool.query('UPDATE bridges.policies SET kept = greatest(kept, $2) WHERE stage = $1', [stage, number]);
+    return { ...now, policy: number };
   }
   const work = Promise.all(STAGES.map(async stage => {
     while (!stop.signal.aborted) {

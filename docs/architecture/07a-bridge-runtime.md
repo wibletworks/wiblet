@@ -99,7 +99,7 @@ Live writes the attempt, the record, what has to be done next and the line in th
 
 - **A confirmation is an address of its own,** which the browser is sent on to. Loading it again, going back or restoring a tab sends nothing.
 - What stays after a record was deleted: the key, the receipt’s number and time, and a digest made with a key of the stage, so that nobody can guess short words from it. Ninety days, then that goes too.
-- **What this can’t promise:** a double click on a first page, or someone who fills in the form twice, makes two attempts with two keys. Both are kept, and the second [is marked](07d-what-g3-builds.md#sending-one).
+- **What this can’t promise:** a double click on a first page, someone who fills in the form twice, or a connection that breaks before the first answer makes two attempts with two keys. Both are kept, and the second [is marked](07d-what-g3-builds.md#sending-one).
 
 ### Room
 
