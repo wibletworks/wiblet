@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { resolvePage, type Access, type Catalogue, type PluginPage } from '../plugin-pages.ts';
 import { Card, Empty, Filters, PageHead, Row, Rows, SettingRow, Status, Waiting } from './parts.tsx';
 import { Icon } from './icons.tsx';
@@ -30,7 +30,8 @@ export function PluginScreen(props: PageProps) {
 function Screen({ catalogue, page, targets, nav, lines, filter, retry, move }: PageProps & NonNullable<ReturnType<typeof resolvePage>>) {
   const [query, search] = useState(''), [order, sort] = useState('0'), [offset, start] = useState(0);
   const [selected, select] = useState(''), [waiting, wait] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement>(null), backButton = useRef<HTMLButtonElement>(null);
+  const focus = useRef<'record' | 'list' | null>(null);
   const loading = lines === 'loading';
   useEffect(() => {
     if (!loading) { wait(false); return; }
@@ -54,10 +55,17 @@ function Screen({ catalogue, page, targets, nav, lines, filter, retry, move }: P
   const rows = found.slice(first, first + size);
   const headings = [...columns.map(c => c.label), 'State'];
   const current = all.find(row => row.id === selected);
-  const back = () => { select(''); requestAnimationFrame(() => input.current?.focus()); };
+  // Move focus in the same commit as the change of view. A queued animation
+  // frame could take the keyboard back after someone has chosen another record.
+  useLayoutEffect(() => {
+    const to = focus.current; focus.current = null;
+    if (to === 'record' && current) backButton.current?.focus();
+    if (to === 'list' && !current) input.current?.focus();
+  }, [selected, !!current]);
+  const back = () => { focus.current = 'list'; select(''); };
   const button = (title: string, action: () => void) => <button className="wb-button" type="button" onClick={action}>{title}</button>;
   if (current) return <>
-    <PageHead title={page.title} actions={button('Back to list', back)} />
+    <PageHead title={page.title} actions={<button ref={backButton} className="wb-button" type="button" onClick={back}>Back to list</button>} />
     <div className="wb-about"><p><span>Stage · {catalogue.reg.stage}</span></p></div>
     <div className="wb-body"><div className="wb-column"><h2>Details</h2>
       <dl>{columns.map((c, i) => <div key={c.field}><dt>{c.label}</dt><dd>{value(current, i) || 'Not set'}</dd></div>)}
@@ -81,8 +89,8 @@ function Screen({ catalogue, page, targets, nav, lines, filter, retry, move }: P
   const link = (line: RecordLine) => nav.href + '/record/' + encodeURIComponent(line.id);
   const open = (event: React.MouseEvent, line: RecordLine) => {
     event.preventDefault();
+    focus.current = 'record';
     select(line.id);
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.wb-bar button')?.focus());
   };
   const title = (line: RecordLine) => value(line, 0) || 'Not set';
   return <>

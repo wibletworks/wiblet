@@ -58,6 +58,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `/api/documents`, `/api/documents/<id>`, `…/file`, `…/remove` | [The site’s documents](#documents): list, add, correct a name, open, take out |
 | `GET /api/site` | [Everything this person may read](#the-whole-site-at-once), for drawing every page |
 | `/api/agents`, `/api/agent/…` | [Letting an external agent in](#letting-an-external-agent-in) |
+| `GET` and `POST /api/secrets` | [Keys for services](#keys-for-services), for an owner |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
 | `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape, `413` for [more than one copy can have](../../internal/publishing/README.md#over-http). Until then `destinations` is `[]` and the rest are `404` |
@@ -315,6 +316,49 @@ Only an installation answers these. An owner uses them under [**People**](../../
 - **On a site with 1,000 more entries** a change took between 0.2 and 0.5 seconds on Linux.
 
 `test/people.test.ts` checks these for an owner, a colleague, an agent and nobody, with changes, saves and new entries at the same moment, and starts from an installation that has none of these tables.
+
+### Keys for services
+
+What a plugin needs a secret for, and what there is of it on each stage. **No plugin is built, so nothing needs one:** the address answers `404` to whoever is signed in, and `GET /api/installation` has no `secrets: true`. The owner sees Keys if a stage needs a key, has stored or pending keys, or its requirements cannot be read. What a stage needs comes from `needs` in [`src/bridge.ts`](src/bridge.ts), which only tests give. [What the Bridge does with a value](../bridge/README.md#secrets) is told there.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/secrets` | `{status: "ok", installation, stages, needs, uses, kept, record}` for an owner, otherwise `{status: "denied"}`. It is `Seen` in [`need.ts`](../../internal/bridge/need.ts). Never a value |
+| `POST /api/secrets` with `{operationId, change}` | One change. Always `200`, as for a save |
+
+| `change` | Does |
+| --- | --- |
+| `{do: "put", plugin, name, stages, reuse}` | Exactly one stage and its `{sealed, to, epoch, digest}`. The owner declares `reuse: true` only when deliberately re-entering a Production service key for a non-Production destination. Signing and verification keys cannot use this override. All other entries require `reuse: false` |
+| `{do: "use", plugin, stage, uses}` | Whose key a connection uses: `separate` or `off`. Without a choice it is `separate`, and `off` on Production |
+| `{do: "allow", plugin, name, stage: {id, digest}}` | Says yes to what it is for now. Only for one that the server supplies |
+| `{do: "try", plugin, name, stage: {id, digest}}` | Has the service asked again. The answer has `state`: `works`, `refused` or `untried` |
+| `{do: "remove", plugin, name, stages}` | Remove this key from exactly one named stage |
+
+The answers are those of [`/api/people`](#who-has-access), and:
+
+| | |
+| --- | --- |
+| `away` | A stage that had to answer doesn’t run. Nothing was changed |
+| `unknown` | It took too long or broke. It may have been done, and the same operation ID again says how it went |
+
+- **The server never has a value that it could read.** Anything that isn’t exactly a change with a sealed value in it is `invalid`, and is neither stored nor printed.
+- **`src/secrets.sql` decides who may:** an owner of the site, and never an agent. An agent’s token opens no address but [its own](#letting-an-external-agent-in), and none of those says that there are secrets. An owner sees all stages here, also a private one that they have no part in, so an owner can manage each destination.
+- **Each stage supplies its own list of needs.** After two seconds without an answer, or if the read fails, that list is unknown. The screen can still show other stages. A write checks ownership first and reads only the selected stage’s requirements. After a denied or stale request, the HTTP handler checks whether this installation has a Keys screen to preserve the empty installation’s 404 response. A concurrent connection choice can require a retry only for the same plugin and stage. It cannot use an unknown list as an empty one. A stage with unreadable requirements has `trouble: "needs"`. Its stored and pending keys appear under `kept` with their last known names, or their identifiers if the names are missing. An owner can still remove a known key with the exact stage, plugin and name. When that paired stage responds, the admin can deliver removals even while requirements remain unreadable. It publishes no policy and sends no values in that case.
+- **Saved means accepted by the admin.** Read the stage again for delivery, acceptance by a service or a refusal. The policy is refreshed after reading each waiting change, including the first. A key entered for another address can arrive after an earlier policy was read. After each policy refresh, a single database read checks the pending action, its turn and the owner’s current right to send a value. A revocation or superseding action committed before that read prevents delivery. After that read the request is in flight and cannot be recalled. The stage checks the current policy and connection together before use.
+- **Everything for a stage goes through `bridges.waiting`** and stays there until that stage has said that it did it. So one that is away gets it when it is back. The copy is sealed, and this server can’t open it. If the stage never can either, because it lost its key or was paired again, the copy is deleted and the row says why. The same if whoever typed it doesn’t own the site any more, and after `wiblet bridge go-on`.
+- **Removals go first, and one that goes wrong keeps no other.** It is tried again with every round, behind the others, and `waiting.why` has a word for it. Between two of them it is said again what is open, or a slow service could let that run out.
+- **`turn` counts the changes of a stage.** The stage takes none twice and none that is older than the last one it has.
+- **Every change has one destination.** The owner’s reuse choice goes in `bridges.secret_acts.reuse`. It never triggers a comparison or a second delivery. Setup turns former group connections off and clears unscoped queued payloads, including old group removals. Delivery repeats the scope check after a restore. The server treats any remaining group setting as off. Every removal carries the single-stage scope to the paired Bridge. A cancelled action has `why: legacy`. Owners must review and re-enter or remove keys individually. **What was done** shows when the owner accepted this risk and for which stage. This entry does not identify the key or confirm delivery.
+- **`kept`** is what a stage still has although nothing there needs it. It can be removed. A successful removal clears its label in the same statement that consumes that exact waiting removal. Earlier lists can reconcile labels only while the stage counter is unchanged and the key has no pending change.
+- **What is on goes with [the policy](../bridge/README.md#asking-it),** and a change of it is said at once.
+- **The answer waits up to six seconds** for the stages. What takes longer goes on, and the next read shows it.
+- **`record`** puts together what each stage has on record and the changes of `uses`, fifty lines of it, the newest first. What a stage did isn’t there while that stage is away.
+
+The existing stage status command can establish the installation and finish pairing. Do not reuse it as a passive fingerprint check. The [proposed sealing key check](../../docs/architecture/07b-secrets.md) remains unavailable.
+
+**What a stage goes by is what it was told last.** Turning a connection off for one that can’t be reached holds within thirty seconds, when what it knows runs out.
+
+`test/secrets.test.ts` checks these for an owner, an editor, an agent and nobody, with stages that stop, die and lose their key, and looks for the values afterwards in both databases, the folders, everything that was printed and every request and answer. `browser/secrets.check.ts` does it on [the real screen](../admin/README.md#keys).
 
 ### Your own account
 

@@ -8,7 +8,7 @@ import { newReach, reachFile, selfFile, type Reach, type Stage } from './folder.
 // stage's folder. Nothing asks it for anything: no port, no socket.
 
 export interface Server { host: string; port: number; password: string }
-const sql = readFileSync(new URL('./live.sql', import.meta.url), 'utf8');
+const sql = ['live.sql', 'secrets.sql'].map(name => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8')).join(';\n');
 
 const connect = async ({ host, port, password }: Server, database = 'postgres') => {
   const client = new Client({ host, port, user: 'postgres', password, database, connectionTimeoutMillis: 3000, options: '-c statement_timeout=60s -c log_min_error_statement=panic' }); // It sends passwords, which the server would write into its log with a statement that is cut off.

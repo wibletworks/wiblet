@@ -58,6 +58,8 @@ This is an offline practice screen. It has four invented records, no provider an
 3. **Read enquiries** is required for either page. Only the native example declares a move. It also needs **Move enquiries and write notes**, even for someone who can read. The browser check exercises that form in memory. Reopening restores the examples. Export and deletion are separate rights and absent here.
 4. If reading fails, use **Try again**. The search stays. If the page becomes unavailable, ask the owner to check the selected stage, installation and rights. Do not copy visitor details into a report. No retained-record screen is wired up yet.
 
+Opening a record gives focus to Back to list; returning gives focus to the search in the same view commit, so no later frame can take the keyboard away from a newly chosen record.
+
 ### Run and review locally
 
 Use the [repository setup](../../CONTRIBUTING.md#run-the-checks) with Node 24, workspace dependencies and WIBLET_PLAYWRIGHT pointing to the folder containing node_modules/playwright with Chromium installed. In a shell at the root run
