@@ -155,9 +155,9 @@ export function anyPage(o: SitePreviewOptions, off?: string): PreviewAdapter {
   const inner = sitePreview({ ...o, content: page && off !== undefined ? { ...o.content, entries: { ...o.content.entries, [off]: { ...page, body: { ...page.body, [PAGE.path]: NOWHERE } } } } : o.content });
   return { ...inner, async render(ask) { const page = await inner.render(ask); return { ...page, occurrences: page.occurrences.filter(x => (o.content.mayChange ?? []).includes(x.other ? x.other.entry! : o.entry.id)) }; } };
 }
-/** The entries whose fields the page at this address shows, in its order, but for those that have a screen of their own only. */
-export function shownOn(all: Everything, path: string, apart: (fieldId: string) => boolean): string[] {
-  try { return [...new Set(draw(all, path, plainly).occurrences.filter(o => !o.fieldIds.every(apart)).map(o => ownerOf(all, o)).filter(id => id !== undefined))]; } catch { return []; }
+/** The entries whose fields the page at this address shows, in its order. */
+export function shownOn(all: Everything, path: string): string[] {
+  try { return [...new Set(draw(all, path, plainly).occurrences.map(o => ownerOf(all, o)).filter(id => id !== undefined))]; } catch { return []; }
 }
 
 /** What a release has for that when the template has no whole page for it. */

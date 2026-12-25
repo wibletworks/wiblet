@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import './full-screen.css';
-import { addressIn, Decisions, Notice, describeDraft, DESIGN, DETAILS, DraftSession, Empty, FieldSheet, Icon, PAGE, PictureLibrary, PreviewFrame, stateWord, Status, useFields, whyNot, Words, type Pointing, type PreviewAdapter, type PreviewSource, type RecordSchema } from '../src/index.ts';
+import { addressIn, Decisions, Notice, describeDraft, DESIGN, DETAILS, DraftSession, Empty, FieldSheet, Icon, PAGE, PictureLibrary, PreviewFrame, stateWord, Status, useComing, useFields, whyNot, Words, type Json, type Pointing, type PreviewAdapter, type PreviewSource, type RecordSchema } from '../src/index.ts';
 import type { Connection, Person, SiteContent, Structure } from './connection.ts';
 import { draftAt, draftRoute, leads, type DraftRoute } from './draft-address.ts';
 import { Elsewhere } from './elsewhere.ts';
+import { alsoOn, FullFields, fieldsLeft, leaveFields } from './full-screen-fields.tsx';
 import { opened } from './home.ts';
 import { OpenDrafts, type OpenDraft } from './open-drafts.ts';
-import { LOOK, PAGES, useSite } from './pages.tsx';
+import { LOOK, PAGES, useSite, useSiteFields } from './pages.tsx';
 import { choosingWith } from './picture-dialog.tsx';
 import { unfinished } from './picture-library.tsx';
+import { inOrder, usual } from './places.ts';
+import { usePlaces, useServed } from './release-area.tsx';
+import { releaseConnection } from './release-connection.ts';
 import { anyPage, asVisitor, blank, NOWHERE, recordOf, shownOn, titleOf, visited, type Everything, type Template } from './site-preview.ts';
-import { kindOf } from './workbench.tsx';
+import { kindOf, pageSchema } from './workbench.tsx';
 
 /** What is on screen. `key` stays the same while it is the same page, also at another address. `entry` is whose page it is, for one that is edited here. */
 export interface Place { path: string; key: string; entry?: string }
@@ -48,9 +52,12 @@ function step(): { step: string; back: boolean } {
 const LOOK_AGAIN = 2000, nothing = () => {}, looking: PreviewSource = { kind: 'draft', body: {} };
 /** Stands where no draft is open. It has nothing in it and asks nobody. */
 const never = () => new Promise<never>(() => {}), NO_DRAFT = new DraftSession({ draftId: '', gateway: { read: never, save: never } }), NO_SCHEMA: RecordSchema = { label: '', titleField: '', fields: [] };
-/** Kinds of field that are changed on a screen of their own, never beside a page. */
-const APART = ['menu', 'address', 'option', 'colour'], isApart = (all: Everything, id: string) => id === PAGE.template || APART.includes(all.collections.flatMap(c => c.fields).find(f => f.id === id)?.type ?? '');
+/** Kinds of field that have room beside what was chosen on the page. The others are only among the fields at the side. */
+const SMALL = ['text', 'long-text', 'date', 'choice', 'image'], /** Of those, the ones that nobody can type on the page itself. */ PICKED = ['date', 'choice', 'image'], /** Kinds that no part of a page stands for. */ UNSEEN = ['address', 'option', 'colour'];
 const NOBODY: string[] = [];
+/** Room for the bubble after the end of a page. */
+const BUBBLE = 76, NARROW = '(max-width:700px)';
+function useNarrow(): boolean { const query = useMemo(() => matchMedia(NARROW), []); return useSyncExternalStore(f => { query.addEventListener('change', f); return () => query.removeEventListener('change', f); }, () => query.matches); }
 /** Whether something in a draft waits for this person. */
 const waits = ({ session }: OpenDraft): boolean => { const s = session.get(); return Object.keys(s.conflicts).length > 0 || s.withdrawn.length > 0 || s.lostCopy || (describeDraft(s).tone === 'stop' && s.phase !== 'read-only') || (s.phase === 'read-only' && s.unsaved.length > 0); };
 /** One word about all of them: the one that matters most. */
@@ -125,15 +132,22 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
 
   const mayChange = content?.mayChange ?? NOBODY, own = place.entry ?? (all && recordOf(all, place.path)), mine = own && mayChange.includes(own) ? own : null;
   /** Whether there is anything here that this person may change. */
-  const may = useMemo(() => !!mine || (!!all && mayChange.length > 0 && all.pages.some(p => p.path === place.path) && shownOn(all, place.path, id => isApart(all, id)).some(id => mayChange.includes(id))), [mine, all, place.path, mayChange]);
+  const may = useMemo(() => !!mine || (!!all && mayChange.length > 0 && all.pages.some(p => p.path === place.path) && shownOn(all, place.path).some(id => mayChange.includes(id))), [mine, all, place.path, mayChange]);
   const now = editing ? (chosen?.on === place.key && mayChange.includes(chosen.entry) ? chosen.entry : mine) : null, collectionOf = (id: string) => structure?.collections.find(c => c.id === content?.entries[id]?.collection);
   active.current = now;
   useEffect(() => {
     const c = now && collectionOf(now);
     if (now && c && !drafts.get(now)) { drafts.open(now, c.id, kindOf(c).schema.fields); opened(person.id, now); }
   }, [now, drafts, structure]);
-  const draft = now ? drafts.get(now) : undefined, collection = draft && structure?.collections.find(c => c.id === draft.collection), given = useMemo(() => collection ? kindOf(collection).schema : NO_SCHEMA, [collection]);
-  const root = useRef<HTMLDivElement>(null), { state, label, go, inside, visit, refuse, said: about, sheet, asks } = useFields({ session: draft?.session ?? NO_DRAFT, choices: draft?.choices, schema: given, root });
+  const draft = now ? drafts.get(now) : undefined, collection = draft && structure?.collections.find(c => c.id === draft.collection), whole_ = useMemo(() => collection ? kindOf(collection).schema : NO_SCHEMA, [collection]);
+  const session = draft?.session ?? NO_DRAFT, live = useSyncExternalStore(session.subscribe, session.get), design: Json | undefined = live.body[PAGE.template], waiting_ = Object.keys({ ...live.conflicts, ...live.typed, ...live.issues }).sort().join(' ');
+  /** As the editor has them: for a page, what its template shows. */
+  const given = useMemo(() => collection?.part === 'pages' && structure ? pageSchema(whole_, structure.collections, design, waiting_.split(' ')) : whole_, [whole_, collection, structure, design, waiting_]);
+  // What visitors have now is asked for as in the editor, for the word about it in each field’s menu.
+  const releases = useMemo(() => releaseConnection(link), [link]), places = usePlaces(releases), stage = places && usual(places, null), several = !!places && (places.length > 1 || !!places[0]?.private), servedNow = useServed(releases, collection?.main || collection?.part ? now ?? '' : '', !!stage), served = stage ? servedNow : [];
+  const servedAt = inOrder((served ?? []).map(({ destination: { id, label }, body }) => ({ id, place: label, path: body[PAGE.path] }))).flatMap(({ place, path }) => typeof path === 'string' && path ? [{ place, path }] : []);
+  const { tools, more, around } = useSiteFields({ template, collections: structure?.collections ?? [], store, state: store.get(), address: id => editAt(collectionOf(id), id), entry: now ?? '', schema: whole_, session, draft: live, servedAt, several });
+  const root = useRef<HTMLDivElement>(null), { state, label, go, inside, visit, refuse, said: about, sheet, asks } = useFields({ session, choices: draft?.choices, schema: given, all: whole_.fields, tools, root });
   /** Its draft is there, or the answer that it can’t be had. */
   const known = !!draft && state.phase !== 'loading';
 
@@ -180,7 +194,11 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   };
 
   // ---- Changing something ----
-  const [pointing, setPointing] = useState<Pointing | null>(null), [panel, setAbove] = useState<{ entry: string; ids: string[] } | null>(null), above = panel && panel.entry === now ? panel.ids : null, [apart, setApart] = useState<{ says: string; href: string } | null>(null);
+  const [pointing, setPointing] = useState<Pointing | null>(null), [panel, setAbove] = useState<{ entry: string; ids: string[] } | null>(null), above = panel && panel.entry === now ? panel.ids : null;
+  /** The fields beside the page. On a computer they are as this person left them. On a phone they come from below, over the page, so they wait until they are asked for. */
+  const narrow = useNarrow(), [aside, setAside] = useState(() => fieldsLeft(person.id)), [below, setBelow] = useState(false), fields = editing && (narrow ? below : aside), [tall, setTall] = useState(0), [reveal, setReveal] = useState(0), [arrive, setArrive] = useState(0), /** Whether they have found out by now what a click on the page does. */ [knows, setKnows] = useState(false);
+  const turn = (on: boolean) => { if (!on && root.current!.querySelector('.wb-over')!.contains(document.activeElement)) setFocus(n => n + 1); if (narrow) setBelow(on); else { setAside(on); leaveFields(person.id, on); } };
+  const { onDown, onCurrent } = useComing(useCallback((id: string) => { setPointing(was => was?.part === id ? was : was?.fieldIds.includes(id) ? { ...was, part: id } : { fieldIds: [id], part: id }); setReveal(n => n + 1); }, []));
   /** What was chosen in another entry, until the page has that entry’s areas and its draft is there. */
   const next = useRef<{ entry: string; at: Pointing; occurrence: string | null } | null>(null), [choose, setChoose] = useState<{ n: number; occurrence: string; part: string | null } | null>(null);
   const shut = useCallback((back: boolean) => {
@@ -190,12 +208,14 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
     setAbove(null);
     if (back) setFocus(n => n + 1);
   }, []);
-  /** Opens the field of an area beside it. */
+  /** Goes to the field of an area: beside it, or among the fields at the side if they are there and it is a text, as in the editor. A menu has room only there. */
   const point = ({ fieldIds, part }: Pointing) => {
-    const ids = fieldIds.filter(id => given.fields.some(f => f.id === id) && all && !isApart(all, id)), at = part && ids.includes(part) ? part : ids[0], type = (id: string) => given.fields.find(f => f.id === id)!.type;
-    setApart(null); setSaid('');
-    if (!at) return setApart({ says: `${label(fieldIds)} is changed on a screen of its own.`, href: editor(now) });
-    setPointing({ fieldIds: ids, part: at }); setAbove({ entry: now!, ids: type(at) === 'date' ? ids.filter(id => type(id) === 'date') : [at] }); go(at);
+    const ids = fieldIds.filter(id => given.fields.some(f => f.id === id)), at = part && ids.includes(part) ? part : ids[0], type = (id: string) => given.fields.find(f => f.id === id)!.type;
+    setSaid('');
+    if (!at) return setSaid(whyNot(true));
+    const small = SMALL.includes(type(at)) && (!fields || !narrow && PICKED.includes(type(at)));
+    setPointing({ fieldIds: ids, part: at }); setAbove(small ? { entry: now!, ids: type(at) === 'date' ? ids.filter(id => type(id) === 'date') : [at] } : null); go(at);
+    if (!small) { if (narrow) setBelow(true); else setAside(true); setReveal(n => n + 1); }
   };
   /** The page that is in the frame now has the areas of the entry that is open. */
   const drawnWith = (a: PreviewAdapter) => {
@@ -206,21 +226,25 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
     next.current = null;
     // Back on the page’s own, the click does what it does there. For another entry, whose it is has to be said first.
     const { occurrence } = to;
+    setKnows(true);
     if (now === own && occurrence !== null) setChoose(was => ({ n: (was?.n ?? 0) + 1, occurrence, part: to.at.part })); else point(to.at);
   };
   const begin = () => { setSaid(''); setEditing(true); setFocus(n => n + 1); };
-  const finish = () => { shut(false); if (inside !== null) visit(null); next.current = null; setPointing(null); setApart(null); setSaid(''); setChosen(null); setMarked(false); setEditing(false); setFocus(n => n + 1); };
+  /** Goes to the fields of something else on the page, or back to the page’s own. */
+  const openFields = (entry: string | null) => { shut(false); if (inside !== null) visit(null); next.current = null; setPointing(null); setSaid(''); setChosen(entry === null ? null : { on: place.key, entry }); setArrive(n => n + 1); };
+  const finish = () => { shut(false); if (inside !== null) visit(null); next.current = null; setPointing(null); setSaid(''); setBelow(false); setArrive(0); setChosen(null); setMarked(false); setEditing(false); setFocus(n => n + 1); };
   // Another page, or nothing here to change any more.
-  useEffect(() => { setAbove(null); setPointing(null); setApart(null); setChosen(null); setMarked(false); next.current = null; }, [place.key, sight.frame]);
+  useEffect(() => { setAbove(null); setPointing(null); setChosen(null); setMarked(false); next.current = null; }, [place.key, sight.frame]);
   useEffect(() => { if (editing && all && !may && !now) finish(); }, [editing, !!all, may, now]);
+  const also = useMemo(() => editing && all ? alsoOn(all, [...shownOn(all, place.path), DESIGN].filter(id => mayChange.includes(id)), [now, own]) : [], [editing, all, place.path, mayChange, now, own]);
   /** What a field is called here: with whose it is, unless that is the page’s own. */
   const whose = now && all && now !== own ? titleOf(known && all.entries[now] ? { ...all, entries: { ...all.entries, [now]: { ...all.entries[now], body: state.body } } } : all, now) : null, named = (ids: string[]) => label(ids) + (whose === null ? '' : `${now === DETAILS || now === DESIGN ? ' in' : ' of'} ${whose}`);
   const open = drafts.all(), word = stateOf(open);
   // A question someone may be reading stays, whatever another draft has to ask by then.
   const asked_ = useRef<string | null>(null), waiting = open.find(o => o.entry === asked_.current && waits(o)) ?? (draft && waits(draft) ? draft : open.find(waits));
   asked_.current = waiting?.entry ?? null;
-  /** What was typed and can’t be used yet, such as half a date, where its field is closed. One at a time, and the one on screen stays. */
-  const halves = open.flatMap(o => { const { typed, conflicts } = o.session.get(); return Object.entries(typed).filter(([id]) => !conflicts[id] && !(o === draft && above?.includes(id))).map(([id, text]) => ({ key: `${o.entry} ${id}`, o, id, text })); });
+  /** What was typed and can’t be used yet, such as half a date, where its field isn’t on screen. One at a time, and the one on screen stays. */
+  const halves = open.flatMap(o => { const { typed, conflicts } = o.session.get(); return Object.entries(typed).filter(([id]) => !conflicts[id] && !(o === draft && (fields || above?.includes(id)))).map(([id, text]) => ({ key: `${o.entry} ${id}`, o, id, text })); });
   const read_ = useRef(''), half = halves.find(h => h.key === read_.current) ?? halves[0];
   read_.current = half?.key ?? '';
   const goOn = (entry: string, id: string) => {
@@ -235,14 +259,19 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   useEffect(() => { if (shown && called.current) (edit.current ?? bar.current?.querySelector<HTMLElement>('[tabindex]'))?.focus(); called.current = false; }, [shown]);
   const hide = useCallback(() => { setShown(false); setFocus(n => n + 1); }, []);
   const toggle = useRef(nothing); toggle.current = editing ? nothing : shown ? hide : show;
-  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) toggle.current(); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, []);
+  const press = useRef(nothing); press.current = editing ? () => turn(!fields) : nothing;
+  useEffect(() => { const key = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) toggle.current();
+    // As in the editor, and never while someone types.
+    if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.defaultPrevented && !(e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable],[role=dialog],dialog,[data-choice]'))) press.current();
+  }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, []);
   // The keyboard begins on the page, as on any site. A frame takes it only when it is asked to once it is there.
   useEffect(() => { if (from && !bar.current?.contains(document.activeElement)) setFocus(n => n + 1); }, [!from, sight.frame]);
 
   // Going to another screen in this tab ends every draft here, so what is on its way to the server gets there first.
   const unsaved = drafts.unsaved();
   useEffect(() => { if (leaving !== null && !unsaved) location.hash = leaving; }, [leaving, unsaved]);
-  const leave = (href: string) => (e: React.MouseEvent) => { if (!drafts.unsaved() || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); shut(false); setLeaving(href); };
+  const leave = (href: string) => { shut(false); if (drafts.unsaved()) setLeaving(href); else location.hash = href; };
   /** Where the page is edited, or this entry. */
   const editor = (id = own ?? now): string => {
     const entry = id ? content?.entries[id] : undefined;
@@ -253,25 +282,34 @@ export function FullScreen({ person, link, template, editAt }: FullScreenProps) 
   const note = said || (failed ? 'Can’t reach Wiblet, so this may be out of date. It is asked again by itself.' : '');
   if (stored === null || structure === null) return <div className="wb-app wb-full"><main><Empty title="This server can’t show the draft full screen." action={<a className="wb-button" href="#/">Go to the admin</a>}>It is an older version of Wiblet.</Empty></main></div>;
   if (!from) return <div className="wb-app wb-full"><main>{failed ? <div role="alert"><Empty title="Can’t read the site." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <p className="wb-loading" role="status">Reading the site…</p>}</main></div>;
-  return <PictureLibrary value={choosingWith(link, () => draft?.choices, structure.mayChange || structure.collections.some(c => c.main && c.mayAdd))}><div className="wb-app wb-full" ref={root}><main>
-    <PreviewFrame key={sight.frame} adapter={adapter} recordId={place.key} path="" source={source} mode={editing && marked ? 'edit' : 'browse'} fit="fill" title={title ? `Draft of ${title}` : 'Draft'} land={{ n: at.n, step: at.step, back: at.back, at: 'at' in route ? route.at : null }}
-      failing="The newest change can’t be drawn, so this is the page from before it." nothing="Nothing on this page can be changed here." pointing={pointing} label={pointing ? named(pointing.fieldIds) : ''} nameFields={named} reveal={0} focus={focus} choose={choose} onDrawn={drawnWith}
+  const kind = now ? collectionOf(now) : undefined, status = describeDraft(state), stopped = !!draft && ['unavailable', 'denied', 'missing'].includes(state.phase) && !Object.keys(state.body).length;
+  /** The page itself, by its name. Its words can be in the site’s code, or not theirs to change. */
+  const page = all?.pages.find(p => p.path === place.path), called_ = own && all ? titleOf(all, own) : page?.label ?? title;
+  const about_ = now && now !== own ? 'It changes wherever it is shown.' : now ? 'Choose a dashed part of the page, or change it here.' : `${own ? 'You can look at the words of this page, but not change them.' : 'The words of this page are in the site’s code, so a developer changes them there.'}`;
+  const sheetOf = (more: Pick<React.ComponentProps<typeof FieldSheet>, 'only' | 'onCurrent' | 'just' | 'elsewhere'>) => <FieldSheet key={draft!.entry} {...sheet} recordId={draft!.entry} served={served} preview={everywhere} path={place.path} current={pointing?.part ?? null} onLeave={() => { if (above) return shut(true); if (narrow) setBelow(false); setFocus(n => n + 1); }} onPage={to => { shut(false); location.hash = draftAt(to); }} {...more} />;
+  const marks = pointing && given.fields.some(f => pointing.fieldIds.includes(f.id) && !UNSEEN.includes(f.type) && f.id !== PAGE.template) ? pointing : null;
+  return <PictureLibrary value={choosingWith(link, () => draft?.choices, structure.mayChange || structure.collections.some(c => c.main && c.mayAdd))}><div className="wb-app wb-full" ref={root} data-room={narrow ? 'below' : 'beside'} data-fields={fields ? '' : undefined}><main>{around(<>
+    <PreviewFrame key={sight.frame} adapter={adapter} recordId={place.key} path="" source={source} mode={editing && marked ? 'edit' : 'browse'} fit="fill" foot={narrow && fields ? tall + 12 : BUBBLE} title={title ? `Draft of ${title}` : 'Draft'} land={{ n: at.n, step: at.step, back: at.back, at: 'at' in route ? route.at : null }}
+      failing="The newest change can’t be drawn, so this is the page from before it." nothing={mine ? 'Nothing on this page can be chosen. Use the fields instead.' : 'Nothing on this page can be changed here.'} pointing={marks} label={marks ? named(marks.fieldIds) : ''} nameFields={named} reveal={reveal} focus={focus} choose={choose} onDrawn={drawnWith}
       draft={draft && known ? { session: draft.session, schema: given } : undefined}
       above={above && draft ? { label: named(above), onAway: () => shut(false), onEscape: () => shut(true), children: <>{whose !== null && <p className="wb-whose">{whose}. It changes wherever it is shown.</p>}
-        <FieldSheet key={draft.entry} {...sheet} recordId={draft.entry} served={[]} preview={everywhere} path={place.path} current={pointing?.part ?? null} only={null} just={above} onCurrent={id => setPointing(was => was && { ...was, part: id })} onLeave={() => shut(true)} onPage={to => { shut(false); location.hash = draftAt(to); }} /></> } : undefined}
-      onPoint={point} onType={to => { setApart(null); setSaid(''); setAbove(null); setPointing(to); visit(to.part); }} onTyped={id => { if (inside === id) visit(null); }} onRefuse={refuse} onNothing={locked => { shut(false); setApart(null); setSaid(whyNot(locked)); }}
-      onOther={(o, where, occurrence) => {
-        shut(false); setPointing(null); setSaid('');
-        if (!o.entry || !all || where.fieldIds.every(id => isApart(all, id))) return setApart({ says: `${o.says} is changed on a screen of its own.`, href: o.href });
-        setApart(null); next.current = { entry: o.entry, at: where, occurrence }; setChosen({ on: place.key, entry: o.entry });
-      }} onBrowse={browse} onKey={k => { if (k === 'Escape') toggle.current(); }} />
-    <div role="status">{leaving !== null ? null : apart ? <p className="wb-float">{apart.says} <a href={apart.href} onClick={leave(apart.href)}>Open it</a> <button type="button" onClick={() => setApart(null)}>Close</button></p> : note && <p className="wb-float">{note}{said && <> <button type="button" onClick={() => setSaid('')}>Close</button></>}</p>}</div>
-    {(waiting || about || half || leaving !== null) && <Decisions key={(waiting ?? draft)?.entry} {...(waiting && waiting !== draft ? asked(waiting, structure, all) : asks)} leaving={leaving !== null} first={<>{about}{leaving !== null ? <Leaving open={open} nameOf={(o, id) => nameIn(o, id, structure, o.entry === own ? null : all)} onStay={() => { setLeaving(null); setFocus(n => n + 1); }} onLeave={() => { location.hash = leaving; }} /> : half && <Notice key={half.key} actions={<><button type="button" className="wb-button" onClick={() => goOn(half.o.entry, half.id)}>Go on with it</button><button type="button" className="wb-button" data-quiet="" onClick={() => { half.o.session.hold(half.id, null); setFocus(n => n + 1); }}>Drop it</button></>}><strong>{nameIn(half.o, half.id, structure, half.o.entry === own ? null : all)} isn’t saved.</strong> You typed “{half.text}”, which can’t be used as it is.</Notice>}</>} onReturn={id => { if (above?.includes(id)) go(id); else setFocus(n => n + 1); }} />}
+        {sheetOf({ only: null, just: above, onCurrent: id => setPointing(was => was && { ...was, part: id }) })}</> } : undefined}
+      onPoint={to => { setKnows(true); point(to); }} onType={to => { setKnows(true); setSaid(''); setAbove(null); setPointing(to); setBelow(false); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={refuse}
+      onOther={(o, where, occurrence) => { shut(false); setPointing(null); setSaid(''); next.current = { entry: o.entry!, at: where, occurrence }; setChosen({ on: place.key, entry: o.entry! }); }}
+      onNothing={locked => { shut(false); setSaid(whyNot(locked)); }} onBrowse={browse} onKey={k => { if (k === 'Escape') toggle.current(); else press.current(); }} />
+    {editing && <><i className="wb-ring" aria-hidden="true" />
+      <FullFields shown={fields} title={now && all ? whose ?? (String(state.body[given.titleField] ?? '') || called_) : called_} kind={kind?.label ?? ''} back={now && now !== own ? { title: called_, onBack: () => openFields(null) } : null} about={about_} arrive={arrive} onHeight={setTall} onDown={onDown} onOpen={openFields} also={also} among={now ? 'Also on this page' : 'What you can change here'}
+        more={[...more, { label: 'Open it in the editor', onSelect: () => leave(editor(now ?? own)) }]}>
+        {!now ? null : stopped ? <div role="alert"><Empty title={status.short} action={status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}>{status.detail}</Empty></div>
+          : known ? sheetOf({ only: null, elsewhere: above, onCurrent }) : <p className="wb-loading" role="status">Opening the draft…</p>}
+      </FullFields></>}
+    <div role="status">{leaving !== null ? null : note ? <p className="wb-float">{note}{said && <> <button type="button" onClick={() => setSaid('')}>Close</button></>}</p> : editing && marked && !fields && !knows && <p className="wb-float">Choose a dashed part of the page to change it.</p>}</div>
+    {(waiting || about || half || leaving !== null) && <Decisions key={(waiting ?? draft)?.entry} {...(waiting && waiting !== draft ? asked(waiting, structure, all) : asks)} leaving={leaving !== null} first={<>{about}{leaving !== null ? <Leaving open={open} nameOf={(o, id) => nameIn(o, id, structure, o.entry === own ? null : all)} onStay={() => { setLeaving(null); setFocus(n => n + 1); }} onLeave={() => { location.hash = leaving; }} /> : half && <Notice key={half.key} actions={<><button type="button" className="wb-button" onClick={() => goOn(half.o.entry, half.id)}>Go on with it</button><button type="button" className="wb-button" data-quiet="" onClick={() => { half.o.session.hold(half.id, null); setFocus(n => n + 1); }}>Drop it</button></>}><strong>{nameIn(half.o, half.id, structure, half.o.entry === own ? null : all)} isn’t saved.</strong> You typed “{half.text}”, which can’t be used as it is.</Notice>}</>} onReturn={id => { if (above?.includes(id) || (fields && id && (waiting ?? draft) === draft)) go(id); else setFocus(n => n + 1); }} />}
     <aside ref={bar} className="wb-draft" aria-label="This preview">
       {!shown && !editing ? <button type="button" className="wb-recall" aria-label={may ? 'Draft. Show the button to edit' : 'Draft. Show this again'} onClick={show}>Draft</button>
-        : editing ? <div><span role="status"><Status tone={word === 0 ? 'stop' : word === 1 ? 'busy' : word === 3 ? 'ok' : 'draft'}><Words of={STATES} show={word} /></Status></span><a className="wb-button" data-quiet="" href={editor()} onClick={leave(editor())}>All fields</a><button type="button" className="wb-button" data-main="" onClick={finish}>Done</button></div>
+        : editing ? <div><span role="status"><Status tone={word === 0 ? 'stop' : word === 1 ? 'busy' : word === 3 ? 'ok' : 'draft'}><Words of={STATES} show={word} /></Status></span><button type="button" className="wb-button" data-quiet="" aria-expanded={fields} onClick={() => { shut(false); turn(!fields); }}><Words of={['Show fields', 'Hide fields']} show={fields ? 1 : 0} /></button><button type="button" className="wb-button" data-main="" onClick={finish}>Done</button></div>
           : <div tabIndex={-1} title="This is the draft. Esc hides this, and brings it back."><Status tone="draft">Draft</Status>{may && <button ref={edit} type="button" className="wb-button" aria-label="Edit this page here" onClick={begin}><Icon name="edit" />Edit</button>}</div>}
-    </aside>
+    </aside></>, everywhere)}
   </main></div></PictureLibrary>;
 }
 /** Asked where someone goes to another screen before everything here is saved. If saving finishes, they go by themselves. */

@@ -7,6 +7,21 @@
 .wb-draft{position:absolute;right:12px;bottom:12px;z-index:3;max-width:calc(100% - 24px)}
 .wb-draft>div{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:99px;background:var(--raise);box-shadow:var(--shadow);color:var(--ink-2)}.wb-draft>div>:last-child:not(.wb-button){margin-right:8px}
 .wb-draft .wb-button{border-radius:99px}.wb-draft .wb-button .wb-icon{margin-right:6px}
+/* The fields at the right, over the page. The page stays as wide as the window and where it was: what they cover is reached by scrolling it sideways, or by hiding them. */
+.wb-full{--under:min(408px,58vw)}.wb-full>main>.wb-preview{overflow-x:auto;overflow-y:hidden}
+.wb-full[data-fields][data-room=beside]>main>.wb-preview{margin-right:var(--under);--wb-under:var(--under)}
+.wb-over{position:absolute;right:0;top:0;bottom:0;width:var(--under);z-index:2}
+.wb-over::after{content:"";flex:none;height:66px;border-top:1px solid var(--rule)}/* The bubble’s place, which it had before they came. */
+.wb-full[data-fields] .wb-draft>div{background:none;box-shadow:none}
+.wb-over>header>div{flex:1;min-width:0}.wb-app .wb-over>header h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:20px}.wb-over>header h2:focus{outline:0}.wb-over>header :is(small,.wb-link){font-size:12px;line-height:18px;color:var(--ink-3)}
+.wb-guide{padding:0 12px 8px!important;min-height:26px;color:var(--ink-3);font-size:12px;line-height:18px}
+.wb-also{margin-top:18px;padding:14px 4px 0;border-top:1px solid var(--rule)}.wb-also :is(h3,p){padding:0 8px 6px;color:var(--ink-3);font-size:12px;line-height:18px}.wb-also ul{list-style:none}
+.wb-also button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:4px 8px;border-radius:var(--round);color:var(--ink)}.wb-also button:hover{background:var(--tint)}.wb-also b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wb-also small{margin-left:auto;flex:none;color:var(--ink-3);font-size:12px}.wb-also .wb-icon{color:var(--ink-3)}
+/* That this page is being changed. It lies over its edge and takes no press. */
+.wb-ring{position:absolute;inset:0;z-index:1;border:2px solid var(--mark-page);pointer-events:none}.wb-full[data-fields][data-room=beside] .wb-ring{right:var(--under)}
+.wb-full[data-fields][data-room=beside] .wb-notices{right:var(--under)}.wb-full[data-fields][data-room=beside] main>div>.wb-float{max-width:calc(100% - var(--under) - 24px)}
+/* On a phone they come from below, and the page can be scrolled clear of them. */
+.wb-full[data-room=below] .wb-over{top:auto;left:0;width:auto;max-height:64%;border:0;border-radius:14px 14px 0 0;box-shadow:0 -8px 28px var(--edge-lift),0 0 0 1px var(--rule)}.wb-full[data-room=below] .wb-over::after{height:80px}.wb-full[data-room=below] .wb-also button{min-height:44px}
 /* Whose field it is that lies beside the page. */
 .wb-app .wb-whose{margin:6px 12px 0;color:var(--ink-3);font-size:12px;line-height:18px}
 /* Hidden with Escape, but for the keyboard. A touch screen has no key to bring it back, so there it stays, small. */

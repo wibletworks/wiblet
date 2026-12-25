@@ -12,7 +12,7 @@ import { exampleSite } from './example-site.ts';
 
 // The screen brings its own styles, which only a browser takes.
 registerHooks({ load: (url, context, next) => url.endsWith('.css') ? { format: 'module', shortCircuit: true, source: '' } : next(url, context) });
-const { hides, placeOf, stateOf } = await import('../connected/full-screen.tsx');
+const { hides, placeOf, stateOf } = await import('../connected/full-screen.tsx'), { alsoOn, fieldsLeft, leaveFields } = await import('../connected/full-screen-fields.tsx');
 
 test('each page of the draft has an address, which a reload and a colleague can use', () => {
   assert.deepEqual(['/', '/visit', '/exhibitions/a_b-1'].map(p => draftRoute(draftAt(p))), [{ path: '/', at: null }, { path: '/visit', at: null }, { path: '/exhibitions/a_b-1', at: null }]);
@@ -66,11 +66,22 @@ test('while editing, a page has the areas of every entry that this person may ch
   assert.ok((await areas('', ['home'])).every(o => o.other?.entry === 'home'), 'nothing is open yet, so each says whose it is'); assert.deepEqual(await areas('home', []), []);
 });
 test('what a page shows says whether there is anything to change on it', () => {
-  const on = (path: string) => shownOn(site(), path, id => id === 'menu_items'); assert.deepEqual(on('/visit').sort(), ['site_details', 'visit']); assert.deepEqual(on('/nowhere'), ['site_details']);
-  assert.ok(on('/').includes(Object.keys(content.entries)[0]!)); assert.equal(on('/').includes('menu_main'), false, 'a menu has a screen of its own');
-  assert.deepEqual(shownOn(visited({ template: { ...template, render: () => { throw new Error('stopped'); } }, collections, content }), '/', () => false), []);
+  const on = (path: string) => shownOn(site(), path); assert.deepEqual(on('/visit').sort(), ['menu_main', 'site_details', 'visit']); assert.deepEqual(on('/nowhere').sort(), ['menu_main', 'site_details']);
+  assert.ok(on('/').includes(Object.keys(content.entries)[0]!));
+  assert.deepEqual(shownOn(visited({ template: { ...template, render: () => { throw new Error('stopped'); } }, collections, content }), '/'), []);
 });
 test('one word speaks for all the drafts that are open, and the worst comes first', () => {
   const open = (...phases: Partial<SessionState>[]) => stateOf(phases.map(p => ({ session: { get: () => ({ conflicts: {}, typed: {}, unsure: {}, unsaved: [], ...p }) } }) as unknown as OpenDraft)), [WRONG, SAVING, , SAVED, DRAFT] = [0, 1, 2, 3, 4];
   assert.equal(open(), DRAFT); assert.equal(open({ phase: 'loading' }), DRAFT); assert.equal(open({ phase: 'saved' }, { phase: 'loading' }), SAVED); assert.equal(open({ phase: 'saved' }, { phase: 'waiting' }), SAVING); assert.equal(open({ phase: 'saving' }, { phase: 'rejected' }, { phase: 'saved' }), WRONG);
+});
+test('beside a page’s own fields is what else can be changed on it, with what is the whole site’s first', () => {
+  const all = site(), [a, b] = Object.keys(all.records), also = (shown: string[], ...but: (string | null)[]) => alsoOn(all, shown, but).map(x => [x.entry, x.icon]);
+  assert.deepEqual(also(['home', a!, b!, 'menu_main', 'site_details', a!], 'home', null), [['menu_main', 'menu'], ['site_details', 'details'], [a, 'entries'], [b, 'entries']]);
+  assert.deepEqual(also(['visit', 'site_details', 'gone'], 'site_details'), [['visit', 'page']], 'one that has gone meanwhile is left out');
+  const [menu, details] = alsoOn(all, ['menu_main', 'site_details'], []); assert.equal(menu!.title, 'Main menu'); assert.equal(details!.kind, '', 'it isn’t named twice');
+});
+test('the fields are there until someone hides them, and each person’s stay as they were left', () => {
+  const kept = new Map<string, string>(), storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } };
+  assert.equal(fieldsLeft('ada', storage), true); leaveFields('ada', false, storage); assert.equal(fieldsLeft('ada', storage), false); assert.equal(fieldsLeft('kit', storage), true); leaveFields('ada', true, storage); assert.equal(fieldsLeft('ada', storage), true); assert.equal(kept.size, 0);
+  const none = { getItem() { throw new Error('off'); }, setItem() { throw new Error('off'); }, removeItem() { throw new Error('off'); } }; assert.equal(fieldsLeft('ada', none), true); leaveFields('ada', false, none);
 });
