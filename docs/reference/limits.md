@@ -56,6 +56,10 @@ There is no limit to the number of entries. [Publishing](#publishing) sets one.
 | A list of entries | 50 at a time |
 | Requests that wait | 20 for each agent. It does one at a time, and the server does two for all agents |
 
+## Visitor forms in the Bridge rehearsal
+
+The [test form](../../apps/bridge/README.md#taking-something-once) still accepts submissions after sixty in a minute. It marks the later ones for review. The threshold is approximate because submissions arriving together can only count those already saved. Visitor forms are still in testing.
+
 ## One of each
 
 - **One site** for each installation, and it can’t be removed or replaced by another.

@@ -44,7 +44,7 @@ These come from the Bridge, are kept by no browser and work without a script. Th
 
 **Too much:** 200 KB in all, as a browser sends it, and 5,000 characters in a field are the most. Files are refused, with words that say so, and nothing is kept of them.
 
-**A flood doesn’t close the form,** or one person could shut it for everyone. After five in a minute from one address, where addresses [can be told apart](07a-bridge-runtime.md#limits), or sixty for the whole form, the rest is still taken, but set aside.
+**A flood doesn’t close the form,** or one person could shut it for everyone. After five in a minute from one address, where addresses [can be told apart](07a-bridge-runtime.md#limits), or sixty for the whole form, the rest is still taken, but set aside. The form count is approximate. When several arrive together, each sees only those already saved, so a few more may go unmarked.
 
 - **Set aside in a rush** is a list of its own with a number beside it, because a real one can be in there. It is kept as long as any other. If [its share of the room](07a-bridge-runtime.md#room) is full, further ones in a rush get “we can’t confirm”, and aren’t taken. Those that come at a normal pace still are.
 - **What fills in a field that people don’t see** is spam, and is kept for a month or until its share is full. **Nothing else that was confirmed is ever pushed out.**
