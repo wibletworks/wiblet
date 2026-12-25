@@ -1,6 +1,6 @@
 # Plugin pages in the admin
 
-**Offline preview.** The [Forms dashboard exercise](#try-the-forms-example) runs on invented records. There is no page to enable on a stage yet. For the planned enquiry workflow and separate rights, see plugins/forms/guides/use.md in the Forms package at f9c17ef.
+**Offline preview.** The [Forms dashboard exercise](#try-the-forms-example) runs on invented records. There is no page to enable on a stage yet. For the planned enquiry workflow and separate rights, see plugins/forms/guides/use.md in the Forms package at f9c17ef. The multiple-form interface below follows the 1.1.0 exercise at bbf0a0a5.
 
 ## Owner decision
 
@@ -21,12 +21,12 @@ Follow [In the admin](../architecture/02a-plugin-system.md#in-the-admin) and the
 {
   "version": 1, "plugin": "forms",
   "pages": [{
-    "version": 1, "id": "site.forms.questions", "title": "Questions",
+    "version": 1, "id": "site.forms.questions", "title": "Workshop follow-up",
     "right": "read", "read": "read",
     "blocks": [
-      {"kind": "heading", "words": "By form"},
+      {"kind": "text", "words": "New and open submissions by form."},
       {"kind": "list", "size": 10, "columns": [
-        {"field": "form", "label": "Form"}, {"field": "message", "label": "Question"}
+        {"field": "form", "label": "Form"}
       ]}
     ]
   }]
@@ -51,12 +51,26 @@ From the root run `node --test apps/admin/test/plugin-pages.test.ts` on Node 24.
 
 ## Try the Forms example
 
-This is an offline practice screen. It has four invented records, no provider and no connection to an installation. It does not send, save or publish anything.
+This offline practice screen has two simulated published forms and seven invented submissions. It has no connection to an installation or provider. It does not send, save or publish anything.
 
-1. Open forms.html from the exercise below. Check **Stage · Test**. Choose **Enquiries**, then **New**, and search for workshop. Open **Sample One** with Enter. **Back to list** returns to search. Use **Show all** when nothing matches. On a phone use **Menu** to switch pages.
-2. Sort with a column heading or **Order** on a phone. Use **Next** and **Previous** to change pages. Choose **Questions** for the site's own summary by form. It shows the same records through the same read operation. Its optional custom element has no runtime, so you always get an ordinary list.
-3. **Read enquiries** is required for either page. Only the native example declares a move. It also needs **Move enquiries and write notes**, even for someone who can read. The browser check exercises that form in memory. Reopening restores the examples. Export and deletion are separate rights and absent here.
-4. If reading fails, use **Try again**. The search stays. If the page becomes unavailable, ask the owner to check the selected stage, installation and rights. Do not copy visitor details into a report. No retained-record screen is wired up yet.
+1. Open forms.html from the exercise below. Check **Stage · Test**. **Forms** shows each name, ID and example count. **Workshop enquiry** (enquiry) has three submissions and **Quick question** (question) has four. These are counts of visible rows including spam. They say nothing about delivery or alert settings.
+2. Choose a form for its list or **All submissions** for both. The **Form** menu switches between them. Choose **Open** to narrow the list further. **All** clears the state filter. **All forms** clears the form filter. Search covers message and form name. **Show all** clears the search and state within the selected form. Sort with a column heading or **Order** on a phone. On a long list, use **Next** and **Previous**.
+3. Open **Is the workshop open?** with Enter to see the workshop name field and message. **Back to list** returns to search. Open **Can I bring a sketchbook?** in Quick question. This form has no name field. Both views show the form and state. Email, extra answers including the requested day, internal notes and duplicate links are absent from this read projection.
+4. Use **Menu** on a phone. **Workshop follow-up** is the site's separate project view of new and open records. Its host projection supplies only form labels, states and opaque references. The optional custom element falls back to a native list. The native pages stay registered.
+5. **Read enquiries** is required throughout. Only the native submission page declares a move. It also needs **Move enquiries and write notes**. The browser check exercises that form in memory. Reopening restores the examples. Export and deletion are separate rights and absent here.
+6. If reading fails, use **Try again**. The search stays. If a page becomes unavailable, ask the owner to check the selected stage, installation, approved project revision and rights. Do not copy visitor details into a report. No retained-record screen is wired up yet.
+
+### Multiple-form adapter and limits
+
+The [synthetic adapter](../../apps/admin/browser/plugin-forms.ts) registers forms.overview and forms.enquiries with the same list operation. The latter keeps its earlier ID and now displays **Submissions**. The host binds a reviewed directory of stable IDs and display names, intersects the current reader's permitted record references before counting or filtering and rejects unknown form IDs. This fixture also binds the native directory and records to the reviewed project revision. A mismatch clears all views. Different readers may see different counts including zero. A form selection never grants permission.
+
+The exercise follows docs/plugins/forms-multiple.md and the project example in docs/plugins/forms-dashboard.md at Forms worker revision bbf0a0a5. The shared read operation there supports state and rejects a form parameter. This fixture filters a bounded synthetic result locally. The host chooses the reduced project projection and its new and open states independently of the display text in the declaration. No real form filter, separate form grants, recipients, alerts, retention settings, stored records or shared state are demonstrated. Do not derive counts by filtering one page of a live result.
+
+Before integration, bind the reviewed form ID and schema digest to each record. Enforce current site, stage, viewer, package pin, revision, row, field and operation permissions on the server before projection, counts, paging, moves and export. Recheck on every request and discard stale replies. Keep private fields out of the browser until authorised. Never use export to fill gaps in a normal read. The [projection tests](../../apps/admin/test/plugin-forms.test.ts) include a restricted reader and stale authority.
+
+### Interface for the admin design work
+
+The isolated [shell fixture](../../apps/admin/browser/plugin-pages.tsx) owns example navigation and renders the directory using existing rows. Its project function in the adapter returns either a directory of names, IDs, counts and host links, or projected lines for the [page renderer](../../apps/admin/src/ui/PluginPage.tsx). Group options have stable IDs and names. The selected ID travels alongside state in the hash. Optional detail pairs carry approved labels and values in schema order. The design team can replace the presentation while preserving these inputs, accessible names, keyboard paths, refusal behaviour and the native fallback. No shared shell or stylesheet change is needed for this exercise.
 
 ### Run and review locally
 
@@ -73,4 +87,4 @@ Open the printed local file in a browser. Close it and discard only that tempora
 
 [The fixture](../../apps/admin/browser/plugin-pages.tsx) shows both registrations. [PluginScreen](../../apps/admin/src/ui/PluginPage.tsx) takes the catalogue, host access, pageId, state filter, current lines, retry and an optional move callback. The host owns routing and supplies a bounded current result of opaque record IDs, states and projected text values, or loading or error. Keep existing results during refresh only within the same valid scope. Search and paging are local. A move emits pageId, operation, record and state. Re-resolve and verify the record and target before dispatch. A callback cannot confer authority. A real adapter must also handle concurrent updates, asynchronous failures and retries.
 
-[The browser check](../../apps/admin/browser/plugin-pages.check.ts) bundles only the fixture and existing admin parts, blocks network access and checks keyboard use, text escaping, paging, movement during search, sorting, paging, waiting and retry, mobile overflow, denied views and native fallback. The local run passed in Chromium with Day and Ink at 1280, 640, 390 and 320 CSS pixels on the table, plus narrow Ink checks on the site list and a long record. The admin suite passed 582 tests. Actual browser zoom, screen readers, a full keyboard audit, real grants, project installation, shared navigation and custom code isolation remain unverified.
+[The browser check](../../apps/admin/browser/plugin-pages.check.ts) bundles only the fixture and existing admin parts, blocks network access and checks keyboard use, text escaping, paging, movement during search, sorting, paging, waiting and retry, mobile overflow, denied views and native fallback. The local Chromium run checked Day and Ink at 1280, 640, 390 and 320 CSS pixels on the directory, combined list, workshop list, both detail schemas and project list. Each has a screenshot in the optional output folder. The admin suite passed 585 tests. Actual browser zoom, screen readers, a full keyboard audit, real grants, project installation, shared navigation and custom code isolation remain unverified.

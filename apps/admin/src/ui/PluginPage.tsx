@@ -4,12 +4,13 @@ import { Card, Empty, Filters, PageHead, Row, Rows, SettingRow, Status, Waiting 
 import { Icon } from './icons.tsx';
 
 type Records = Extract<PluginPage['blocks'][number], { columns: unknown }>;
-export interface RecordLine { id: string; state: string; values: Record<string, string> }
+export interface RecordLine { id: string; state: string; values: Record<string, string>; details?: { label: string; value: string }[] }
 export interface PageProps {
   catalogue: Catalogue;
   access: Access;
   pageId: string;
   filter: string;
+  group?: { label: string; selected: string; options: readonly { id: string; name: string }[] };
   // Host supplies only the current authorised projection. Keep previous lines during a refresh.
   lines: RecordLine[] | 'loading' | 'error';
   retry(): void;
@@ -27,7 +28,7 @@ export function PluginScreen(props: PageProps) {
   return <Screen key={key} {...props} {...view} />;
 }
 
-function Screen({ catalogue, page, targets, nav, lines, filter, retry, move }: PageProps & NonNullable<ReturnType<typeof resolvePage>>) {
+function Screen({ catalogue, page, targets, nav, lines, filter, group, retry, move }: PageProps & NonNullable<ReturnType<typeof resolvePage>>) {
   const [query, search] = useState(''), [order, sort] = useState('0'), [offset, start] = useState(0);
   const [selected, select] = useState(''), [waiting, wait] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -37,7 +38,7 @@ function Screen({ catalogue, page, targets, nav, lines, filter, retry, move }: P
     const timer = setTimeout(() => wait(true), 500);
     return () => clearTimeout(timer);
   }, [loading]);
-  useEffect(() => { start(0); }, [filter]);
+  useEffect(() => { start(0); }, [filter, group?.selected]);
 
   const { columns, kind, size } = page.blocks.at(-1) as Records;
   const all = Array.isArray(lines) ? lines : [];
@@ -54,13 +55,16 @@ function Screen({ catalogue, page, targets, nav, lines, filter, retry, move }: P
   const rows = found.slice(first, first + size);
   const headings = [...columns.map(c => c.label), 'State'];
   const current = all.find(row => row.id === selected);
+  const address = (state: string, id = group?.selected) =>
+    nav.href + (id ? '/' + (state || 'all') + '/' + encodeURIComponent(id) : state ? '/' + state : '');
+  const details = current?.details ?? columns.map((c, i) => ({ label: c.label, value: current ? value(current, i) : '' }));
   const back = () => { select(''); requestAnimationFrame(() => input.current?.focus()); };
   const button = (title: string, action: () => void) => <button className="wb-button" type="button" onClick={action}>{title}</button>;
   if (current) return <>
     <PageHead title={page.title} actions={button('Back to list', back)} />
     <div className="wb-about"><p><span>Stage · {catalogue.reg.stage}</span></p></div>
     <div className="wb-body"><div className="wb-column"><h2>Details</h2>
-      <dl>{columns.map((c, i) => <div key={c.field}><dt>{c.label}</dt><dd>{value(current, i) || 'Not set'}</dd></div>)}
+      <dl>{details.map((d, i) => <div key={i}><dt>{d.label}</dt><dd>{d.value || 'Not set'}</dd></div>)}
         <div><dt>State</dt><dd>{badge(current)}</dd></div>
       </dl>
       {move && page.move && targets.length > 0 && <Card title="Change state"><form onSubmit={event => {
@@ -88,13 +92,21 @@ function Screen({ catalogue, page, targets, nav, lines, filter, retry, move }: P
   return <>
     <PageHead title={page.title} />
     <div className="wb-about">
-      <p><span>Stage · {catalogue.reg.stage}</span></p>
+      {group ? <>
+        <span>Stage · {catalogue.reg.stage}</span>
+        <select aria-label={group.label} className="wb-by" value={group.selected} onChange={e => {
+          location.hash = address(filter, e.target.value);
+        }}>
+          <option value="">All forms</option>
+          {group.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+      </> : <p><span>Stage · {catalogue.reg.stage}</span></p>}
       {page.blocks.map(b => b.kind === 'heading' ? <h2 key={b.kind}>{b.words}</h2>
         : b.kind === 'text' ? <p key={b.kind}><span>{b.words}</span></p> : null)}
     </div>
     <div className="wb-sift">
       <Filters label="State" items={['', ...catalogue.reg.states].map(s => ({
-        href: nav.href + (s ? '/' + s : ''), current: filter === s, label: label(s) || 'All'
+        href: address(s), current: filter === s, label: label(s) || 'All'
       }))} />
       <span className="wb-find">
         {kind === 'table' && <select aria-label="Order" className="wb-by" value={order} onChange={e => { sort(e.target.value); start(0); }}>
@@ -110,9 +122,9 @@ function Screen({ catalogue, page, targets, nav, lines, filter, retry, move }: P
         : lines === 'error' ? <Empty title="Can’t read the list" action={button('Try again', retry)}>Your search is still here.</Empty>
         : !all.length ? <Empty title={'No ' + page.title.toLowerCase() + ' yet'} action={button('Check again', retry)}>New records will appear here.</Empty>
         : !rows.length ? <Empty title={words ? 'Nothing found for “' + query + '”' : 'Nothing left in ' + label(filter)}
-          action={button('Show all', () => { search(''); location.hash = nav.href; input.current?.focus(); })} />
+          action={button('Show all', () => { search(''); location.hash = address(''); input.current?.focus(); })} />
         : <>
-          {all.length > size && <nav aria-label="Pages">
+          {all.length > size && <nav className="wb-act" aria-label="Pages">
             <button className="wb-button" aria-disabled={!first} onClick={() => start(Math.max(0, first - size))}>Previous</button>
             <button className="wb-button" aria-disabled={first + size >= found.length} onClick={() => first + size < found.length && start(first + size)}>Next</button>
           </nav>}

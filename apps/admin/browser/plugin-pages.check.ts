@@ -33,27 +33,72 @@ test('Forms and its site view in an offline, synthetic shell', async t => {
     dispatchEvent(new CustomEvent('fixture', { detail }));
   }, name);
   const role = (type: string, name: string) => page.getByRole(type, { name, exact: true });
-  const table = role('table', 'Enquiries');
-  await table.waitFor();
-  const fit = async () => assert.equal(await page.evaluate(() =>
-    [...document.querySelectorAll('html,main,.wb-body,.wb-sift,.wb-about')].every(el => el.scrollWidth <= el.clientWidth)), true);
-  for (const colorScheme of ['light', 'dark']) {
-    await page.emulateMedia({ colorScheme });
-    for (const width of [1280, 390, 320, 640]) {
-      await page.setViewportSize({ width, height: 800 });
-      await fit();
-      if (width < 640) await role('combobox', 'Order').waitFor();
-      if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, 'forms-' + colorScheme + width + '.png') });
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const search = role('searchbox', 'Search Enquiries');
+  const table = role('table', 'Submissions');
+  const group = role('combobox', 'Form');
+  const search = role('searchbox', 'Search Submissions');
   const still = async (act: () => Promise<unknown>) => assert.deepEqual(await moved(page, act), []);
+  const fit = async () => assert.deepEqual(await page.evaluate(() =>
+    [...document.querySelectorAll('html,main,.wb-body,.wb-sift,.wb-about,.wb-row,.wb-column')]
+      .filter(el => el.scrollWidth > el.clientWidth).map(el => el.className)), []);
+  const capture = async (name: string) => {
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      await page.waitForTimeout(160);
+      for (const width of [1280, 390, 320, 640]) {
+        await page.setViewportSize({ width, height: 800 });
+        await fit();
+        if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, name + '-' + colorScheme + width + '.png') });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+  const workshop = page.getByRole('link', { name: /Workshop enquiry.*3 submissions/ });
+  await workshop.waitFor();
+  await page.getByRole('link', { name: /Quick question.*4 submissions/ }).waitFor();
+  await capture('overview');
+  await workshop.press('Enter');
+  await table.waitFor();
+  assert.equal(await group.inputValue(), 'enquiry');
+  assert.equal(await page.locator('tbody tr').count(), 3);
+  await capture('enquiry');
+  await role('link', 'Is the workshop open?').press('Enter');
+  await page.getByText('Your name').waitFor();
+  await page.getByText('Sample One').waitFor();
+  await capture('enquiry-detail');
+  await role('button', 'Back to list').press('Enter');
+  await still(() => group.selectOption('question'));
+  await role('link', 'Can I bring a sketchbook?').press('Enter');
+  await page.getByText('What would you like to know?').waitFor();
+  assert.equal(await page.getByText('Your name').count(), 0);
+  assert.doesNotMatch(await page.locator('main').innerText(), /Which day|example.invalid|Sample One/);
+  await capture('question-detail');
+  for (const state of ['off', 'refused', 'site', 'stage', 'pin', 'revision']) {
+    await mode(state);
+    await page.getByText('Page unavailable').waitFor();
+    assert.equal(await page.locator('.wb-side a,dl,table,.wb-row').count(), 0);
+    assert.doesNotMatch(await page.locator('main').innerText(), /example.invalid|submission|sketchbook/i);
+    await mode('full');
+    await table.waitFor();
+  }
+  await role('link', 'Open').press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
+  await role('link', 'Are materials included?').waitFor();
+  assert.equal(await group.inputValue(), 'question');
+  await role('link', 'All').press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 4);
+  await still(() => group.selectOption(''));
+  await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 7);
+  await role('columnheader', 'Form').waitFor();
+  await capture('submissions');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await role('combobox', 'Order').selectOption('1');
+  await fit();
+  await page.setViewportSize({ width: 1280, height: 800 });
   await still(async () => { await mode('loading'); await page.getByText('Reading the list…').waitFor({ state: 'attached' }); });
   await still(() => mode('full'));
-  await still(() => role('button', 'Name').press('Enter'));
+  await still(() => role('button', 'Message').press('Enter'));
   await still(() => search.fill('workshop'));
-  await role('link', 'Sample One').waitFor();
+  await role('link', 'Is the workshop open?').waitFor();
   await still(() => mode('error'));
   await still(() => role('button', 'Try again').press('Enter'));
   assert.equal(await search.inputValue(), 'workshop');
@@ -63,7 +108,7 @@ test('Forms and its site view in an offline, synthetic shell', async t => {
   await role('button', 'Check again').press('Enter');
   await role('link', 'New').press('Enter');
   await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
-  await role('link', 'Sample One').press('Enter');
+  await role('link', 'Is the workshop open?').press('Enter');
   assert.equal(await role('button', 'Move').count(), 0);
   await mode('handler');
   await role('combobox', 'Move to').selectOption('open');
@@ -71,29 +116,26 @@ test('Forms and its site view in an offline, synthetic shell', async t => {
   await page.locator('.wb-word').filter({ hasText: 'Open' }).waitFor();
   await role('button', 'Back to list').press('Enter');
   await role('link', 'All').press('Enter');
+  await role('link', 'All').waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 7);
+  await mode('many');
+  await role('button', 'Next').waitFor();
   await still(() => role('button', 'Next').press('Enter'));
   assert.equal(await page.locator('tbody tr').count(), 1);
-  await role('link', 'Questions').press('Enter');
-  await role('heading', 'By form').waitFor();
-  assert.equal(await page.locator('iframe').count(), 0);
-  await page.getByText(/<script>test/).waitFor();
+  await mode('long');
   await page.setViewportSize({ width: 320, height: 700 });
-  await fit();
-  if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, 'questions.png') });
-  await page.getByRole('link', { name: /<script>test/ }).press('Enter');
+  await page.getByRole('link', { name: /<script>test/ }).first().press('Enter');
   await role('button', 'Back to list').waitFor();
   await fit();
-  await role('button', 'Back to list').press('Enter');
-  await page.getByRole('link', { name: /workshop open/i }).press('Enter');
+  await mode('full');
+  await role('button', 'Menu').press('Enter');
+  await role('link', 'Workshop follow-up').press('Enter');
+  await page.getByText('New and open submissions by form.').waitFor();
+  assert.equal(await page.locator('iframe').count(), 0);
+  assert.doesNotMatch(await page.locator('main').innerText(), /example.invalid|Sample One|materials included/i);
+  await capture('project');
+  await page.getByRole('link', { name: /Quick question/ }).press('Enter');
   await role('button', 'Back to list').waitFor();
   assert.equal(await role('button', 'Move').count(), 0);
-  for (const state of ['off', 'refused']) {
-    await mode(state);
-    await page.getByText('Page unavailable').waitFor();
-    assert.equal(await page.getByText(/workshop open/i).count(), 0);
-    assert.equal(await page.locator('.wb-side a').count(), 0);
-    await mode('full');
-    await role('heading', 'By form').waitFor();
-  }
   assert.deepEqual(errors, []);
 });
