@@ -648,6 +648,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 - **The screen comes from the state.** Only a form that nothing was sent from yet is in the address, `#/start/new`, `#/start/git` or `#/start/folder`. So a reload, a second window and a terminal all lead to the same step. Don’t add a step that only the browser remembers.
 - **Back always leads to the choice,** and takes nothing away. There is one filled button, always at the same place. Where a step has several uses for it, as at a key, `show` in `main` says which words are on it, and it is as wide as the longest from the start.
+- **The foot lines up with what is above it.** The filled button ends where that ends, and the words of Back, or a note, begin where it begins.
 - **The room for trouble is kept,** under the field it is about, or above the foot where it is about the whole step. The words are the server’s.
 - **Workers:** the Compositor at a new site, the Runner at an address and while it is fetched, the Lamplighter at the end. Nobody at a key, a server to agree to, a password, or anything wrong.
 - **A key that they have comes first** and is chosen from the start, as the owner asked, unless one is here already. The card beside it says that a new one is for this repository alone, and is the safer choice.
