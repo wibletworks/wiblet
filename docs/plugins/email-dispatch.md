@@ -12,7 +12,7 @@ Use Node 24 in a trusted checkout with Bridge dependencies installed and run fro
 node --test apps/bridge/test/notice-dispatch.test.mjs
 ```
 
-The [thirteen tests](../../apps/bridge/test/notice-dispatch.test.mjs) passed on Node 24.22.1. Twelve concurrent attempts for one job resulted in one mock acceptance. Independent SQLite connections reopen [the worker table](../../apps/bridge/recovery/dispatch.sql) for every statement. The cases include a stale worker, a lost reservation reply, an expired send, rate limits, malformed evidence and revoked grants. Temporary files are removed on completion. PostgreSQL locking and live delivery have not been demonstrated by these tests.
+The [fourteen tests](../../apps/bridge/test/notice-dispatch.test.mjs) passed on Node 24.22.1. Twelve concurrent attempts for one job resulted in one mock acceptance. Independent SQLite connections reopen [the worker table](../../apps/bridge/recovery/dispatch.sql) for every statement. The cases include a stale worker, a lost reservation reply, an expired send, rate limits, malformed evidence and revoked grants. Temporary files are removed on completion. PostgreSQL locking and live delivery have not been demonstrated by these tests.
 
 ## Host API
 
@@ -40,6 +40,21 @@ const admit = registry.noticeAdmission(
 ```
 
 Supply this as the operation’s winning receipt callback only in a combined test. The registry must lock the same scope and generation as the notice policy. A ticket insert failure propagates to the outer transaction. At dispatch, require a successful `registry.recheckIn(client, event, enabled, decision)` before returning evidence from the same locked host review. Include the original job bytes and receipt from the operation store, never a new address supplied by the worker. This branch has no running composition of those parallel revisions. A combined PostgreSQL check must still exercise the join, revocation and rollback under concurrent sessions. Leave the hook absent outside that exercise.
+
+## Reconcile an interrupted worker
+
+The original receipt records admission. Its queued marker and the waiting job supply evidence for the dispatcher. Neither authorises a second worker to send. Use the existing ticket for the same stage, database, epoch and job as the sole source of dispatch status. Never copy its state back into a suppression decision. If records disagree or a queued ticket is missing, stop for investigation. An absent ticket confers no permission to create one.
+
+After a lost write acknowledgement or a stale revision, discard the local result. Read the committed ticket on a fresh connection before deciding what to do. The local test interrupts the statement callback on either side of a commit and reopens the file. It does not kill a process or test database failover.
+
+| Last durable state | Reconciliation |
+| --- | --- |
+| Claimed before any send reservation | Wait for the original lease to expire. A new claim must win a revision check and repeat all authority checks. |
+| Sending, even if the mock returned acceptance locally | Wait while the lease is valid. At expiry record Unknown. Never reclaim a send reservation. |
+| Accepted with the database reply lost | Keep Accepted. Do not send again or infer delivery. |
+| Unknown | No more handoffs, retries or status changes by the worker. Preserve late evidence for a separate owner review. An already handed-off request may still complete. |
+
+The future host gate must order the start of a handoff against revocation and transitions to Unknown. Reject stale revisions there, including a worker paused after the final SQL response. This last interval is outside the mock’s guarantee. The gate must also prevent the generic job runner from independently sending the same request.
 
 ## Failures and replay
 

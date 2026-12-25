@@ -302,3 +302,34 @@ test('only a fresh queued admission reserves in the winning transaction', async 
     assert.deepEqual(f.calls, [payload]);
   }
 });
+
+test('restart reconciles a lost claim or acceptance write from the durable ticket only', async t => {
+  for (const [target, committed, persisted, calls, final] of [
+    ['claimed', true, 'claimed', 0, 'accepted'],
+    ['accepted', false, 'sending', 1, 'unknown'],
+    ['accepted', true, 'accepted', 1, 'accepted'],
+  ]) {
+    const f = fixture(t);
+    await f.admit();
+    const interrupt = async (sql, args) => {
+      if (!sql.startsWith('UPDATE') || args[0] !== target) return f.one(sql, args);
+      if (committed) await f.one(sql, args);
+      throw Error('worker interrupted');
+    };
+    await assert.rejects(dispatch(interrupt, f.outbox.event.job, f.host), /worker interrupted/);
+    assert.equal((await f.row()).state, persisted);
+    assert.equal(f.calls.length, calls);
+    f.now += 29999;
+    assert.equal(await f.run(), persisted === 'accepted' ? 'accepted' : 'pending');
+    assert.equal(f.calls.length, calls);
+    f.now++;
+    assert.equal(await f.run(), final);
+    const settled = await f.row();
+    assert.equal(settled.state, final);
+    assert.equal(settled.attempts, 1);
+    f.now += 86400000;
+    assert.equal(await f.run(), final);
+    assert.deepEqual(await f.row(), settled);
+    assert.deepEqual(f.calls, [f.outbox.payload]);
+  }
+});

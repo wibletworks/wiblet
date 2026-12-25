@@ -44,4 +44,6 @@ These are the outcomes modelled in the [offline checks](resend-api.md). There is
 | Held | The worker could not confirm the original approval. Check the stage settings. Restoring access will not release that notice. |
 | Unknown or conflicting | Stop even if a worker later reports success. Ask the owner to compare the original attempt with provider records. Another message could arrive twice. Any intentional resend requires a fresh, recorded decision. |
 
+If a worker stops after requesting an alert, check the saved alert status before taking action. A message can still arrive while its status is Unknown. Keep the original enquiry and ask the owner to check provider records before considering a new alert.
+
 If the address changes or a key may have leaked, suspend the connection and revoke the affected key at the provider. Review waiting notices separately before authorising a replacement. Never forward old notices to a new mailbox automatically.
