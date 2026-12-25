@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createCipheriv, createDecipheriv, createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +38,7 @@ export function readKey(given: string): string {
   if (/^PuTTY-User-Key-File/.test(said)) no('putty');
   if (/^(?:ssh|ecdsa|sk)-\S+ [A-Za-z0-9+/]/.test(said) || /^---- BEGIN SSH2 PUBLIC KEY|^-----BEGIN (?:RSA )?PUBLIC KEY/.test(said)) no('public-half');
   if (!/^-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----\n[^]+\n-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----$/.test(said)) no('bad-key');
+  if (said.match(/-----BEGIN /g)!.length > 1) no('bad-key'); // Only the first would be used, and all of them kept.
   return `${said}\n`;
 }
 
@@ -58,7 +59,7 @@ const printed = (command: string, args: string[], input: string, more: NodeJS.Pr
 });
 /** An agent with this one key in it. It signs, and never gives the key out. */
 async function agent(at: string, key: string, passphrase: string): Promise<{ child: ChildProcess; public: string }> {
-  const child = spawn('ssh-agent', ['-D', '-a', at], { stdio: 'ignore', env: env(), cwd: '/' }); let gone = false; child.once('error', () => { gone = true; }).once('exit', () => { gone = true; });
+  const child = spawn('ssh-agent', ['-D', '-P', 'none', '-a', at], { stdio: 'ignore', env: env(), cwd: '/' }); let gone = false; child.once('error', () => { gone = true; }).once('exit', () => { gone = true; });
   try {
     for (let n = 0; !existsSync(at); n++) { if (gone || n > 200) no('failed'); await new Promise(ok => setTimeout(ok, 10)); }
     const has = { SSH_AUTH_SOCK: at }, added = await printed('ssh-add', ['-q', '-t', String(LENT), '-'], key, { ...has, SSH_ASKPASS: fileURLToPath(new URL('./askpass.sh', import.meta.url)), SSH_ASKPASS_REQUIRE: 'force', DISPLAY: ':0', WIBLET_PASSPHRASE: passphrase });
@@ -76,7 +77,9 @@ export async function answerKeys({ said, bytes, over }: Asked, { secrets, agents
   const asked = Object(said) as Asking, answer = (value: KeySaid): Message => ({ said: value, bytes: [] });
   const keep = (whose: For, key: string, passphrase: string, half: string): Kept => {
     const id = randomBytes(16).toString('hex'), secret = randomBytes(32), fingerprint = fingerprintOf(half);
-    mkdirSync(secrets, { recursive: true, mode: 0o700 }); keepPrivate(join(secrets, id), secret.toString('base64url'));
+    mkdirSync(secrets, { recursive: true, mode: 0o700 }); chmodSync(secrets, 0o700); keepPrivate(join(secrets, id), secret.toString('base64url'));
+    // Nobody would ever ask for it.
+    if (over.aborted) { rmSync(join(secrets, id), { force: true }); no('failed'); }
     return { id, public: half, fingerprint, sealed: seal(secret, about(id, whose, fingerprint), JSON.stringify([key, passphrase])) };
   };
   try {

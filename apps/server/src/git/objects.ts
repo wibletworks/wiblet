@@ -9,18 +9,22 @@ export interface Left { name: string; why: Why }
 export interface Listed { name: string; id: string; size: number; file: boolean; why?: Why }
 
 /** The name of a file that can be written anywhere: no way up, nothing of Git’s, nothing that a disk or a person reads as something else. */
-export const isName = (name: string): boolean => name.length <= 500 && !/[\p{C}\\:*?"<>|\ufffd]/u.test(name) && name.split('/').every(p => p !== '' && p !== '.' && p !== '..' && Buffer.byteLength(p) <= 250 && !/[ .]$/.test(p) && !/^\.git/i.test(p) && !/^git~\d/i.test(p));
+export const isName = (name: string): boolean => name.length <= 500 && !/[\p{C}\\:*?"<>|\ufffd]/u.test(name) && name.split('/').every(p => p !== '' && p !== '.' && p !== '..' && Buffer.byteLength(p) <= 250 && !/[ .]$/.test(p) && !/^\.git/i.test(p) && !/^git~\d/i.test(p) && !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(p));
+/** What a Mac or Windows takes a name for. */
+const alike = (name: string) => name.normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
 /** Not a part of a site, and not worth a word: what begins with a dot, and packages, which a site can’t use. */
 const quiet = (name: string) => /(?:^|\/)(?:\.(?!\.)|node_modules(?:\/|$))/.test(name);
 /** How a name is said to people when it can’t be used. */
 const said = (name: string) => name.replace(/\p{C}/gu, '·').slice(0, 200);
 const POINTER = 'version https://git-lfs.github.com/spec/';
 
+/** The programs that were started and haven’t ended. Each leads a group, so that what it starts ends with it. */
+export const groups = new Set<number>();
 function lines(command: string[], objects: string, env: NodeJS.ProcessEnv, over: AbortSignal) {
-  const child = spawn('git', ['-C', objects, '-c', 'core.fsmonitor=false', ...command], { stdio: ['pipe', 'pipe', 'ignore'], env });
-  const end = () => child.kill('SIGKILL'); if (over.aborted) end(); over.addEventListener('abort', end, { once: true });
-  child.once('close', () => over.removeEventListener('abort', end)).on('error', () => {}); child.stdin.on('error', () => {});
-  return child;
+  const child = spawn('git', ['-C', objects, '-c', 'core.fsmonitor=false', ...command], { stdio: ['pipe', 'pipe', 'ignore'], env, detached: true }); if (child.pid) groups.add(child.pid);
+  const end = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* It has ended. */ } }; if (over.aborted) end(); over.addEventListener('abort', end, { once: true });
+  child.once('close', () => { over.removeEventListener('abort', end); groups.delete(child.pid!); }).on('error', () => {}); child.stdin.on('error', () => {});
+  return Object.assign(child, { end });
 }
 
 /** All of a commit’s files with their sizes, read as they come, so a list without an end ends here. */
@@ -42,7 +46,7 @@ export async function listOf(objects: string, env: NodeJS.ProcessEnv, over: Abor
     over.throwIfAborted();
     if (rest.length || await ended(child) !== 0) throw new Error('list');
     return found;
-  } finally { child.kill('SIGKILL'); }
+  } finally { child.end(); }
 }
 const ended = (child: ReturnType<typeof lines>) => new Promise<number | null>(ok => { if (child.exitCode !== null || child.signalCode !== null) ok(child.exitCode); else child.once('close', ok); });
 
@@ -52,19 +56,19 @@ export const commitOf = (text: Buffer): string => { const [, seconds] = /^commit
 export function ask(objects: string, env: NodeJS.ProcessEnv, over: AbortSignal) {
   const one = async (command: string[], most: number): Promise<Buffer> => {
     const child = lines(command, objects, env, over), parts: Buffer[] = []; let size = 0; child.stdin.end();
-    for await (const part of child.stdout as AsyncIterable<Buffer>) { if ((size += part.length) > most) { child.kill('SIGKILL'); throw new RangeError(command[0]); } parts.push(part); }
+    for await (const part of child.stdout as AsyncIterable<Buffer>) { if ((size += part.length) > most) { child.end(); throw new RangeError(command[0]); } parts.push(part); }
     over.throwIfAborted(); if (await ended(child) !== 0) throw new Error(command[0]);
     return Buffer.concat(parts);
   };
   /** The files that a site can use, and what was left out of those that might matter to it. Sizes are looked at before anything is read. */
   const files = async (all: Listed[], limits: { files: number; bytes: number; each: number }): Promise<{ names: string[]; bytes: Buffer[]; left: Left[] }> => {
-    const left: Left[] = [], take: Listed[] = [], seen = new Set<string>(); let sum = 0;
+    const left: Left[] = [], take: Listed[] = [], files = new Set<string>(), folders = new Set<string>(); let sum = 0;
     for (const f of all) {
       if (quiet(f.name)) continue;
       // Two that a Mac or Windows would take for one can’t both be written.
-      const same = f.name.normalize('NFC').toLowerCase(), why = f.why ?? (!f.file ? 'name' : f.size > limits.each ? 'large' : seen.has(same) ? 'name' : undefined);
+      const same = alike(f.name), above = same.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/')), clash = files.has(same) || folders.has(same) || above.some(a => files.has(a)), why = f.why ?? (!f.file ? 'name' : f.size > limits.each ? 'large' : clash ? 'name' : undefined);
       if (why) { left.push({ name: said(f.name), why }); continue; }
-      seen.add(same); take.push(f); if (take.length > limits.files || (sum += f.size) > limits.bytes) throw new RangeError('files');
+      files.add(same); for (const a of above) folders.add(a); take.push(f); if (take.length > limits.files || (sum += f.size) > limits.bytes) throw new RangeError('files');
     }
     const child = lines(['cat-file', '--batch'], objects, env, over), names: string[] = [], bytes: Buffer[] = [];
     child.stdin.end(take.map(f => `${f.id}\n`).join(''));
@@ -80,7 +84,7 @@ export function ask(objects: string, env: NodeJS.ProcessEnv, over: AbortSignal) 
         if (body.length < 1024 && body.toString('latin1', 0, POINTER.length) === POINTER) { left.push({ name: said(f.name), why: 'lfs' }); continue; }
         names.push(f.name); bytes.push(body);
       }
-    } finally { child.kill('SIGKILL'); }
+    } finally { child.end(); }
     return { names, bytes, left: left.slice(0, 200) };
   };
   return Object.assign(one, { files });
