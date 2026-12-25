@@ -621,7 +621,7 @@ Checked on the npm registry on 23/12/2026 and pinned. `esbuild` has an install s
 | `pg` 8.23.1 | MIT | The PostgreSQL driver. Only `src/database.ts` uses it for drafts. It returns every value as text, as the gateway expects. Its connections ask PostgreSQL not to compile queries (`jit=off`): it took half a second to compile one that then ran for a millisecond. |
 | `esbuild` 0.28.2 | MIT | Bundles the Workbench in memory when the server starts, and the page design of a release from a template that is bundled already. |
 | `esbuild-wasm` 0.28.2 | MIT | The same, without a way to any file. Bundles a site project’s own code, which can be a stranger’s. Keep both at one version: a project’s digest comes from what it gives. 14 MB, without other packages or an install script. |
-| `typescript` 7.1.2, `@types/*` | Apache-2.0, MIT | Development only. `pnpm typecheck` covers this server and the gateway, not the admin's screens. |
+| `typescript` 7.1.2, `@types/*` | Apache-2.0, MIT | Development only. `pnpm typecheck` covers this server and the gateway, not the admin's screens. `@types/react` and `@types/react-dom` go with the React that a site is written in, and bring `csstype` (MIT). |
 
 Better Auth also prints whole database errors by default, which can include private values. `onAPIError.throw` stops that. Its sign-out reports success even when it could not delete the session. The server looks for the session again before passing that on. Keep both.
 
