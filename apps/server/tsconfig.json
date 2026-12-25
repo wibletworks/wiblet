@@ -1,5 +1,5 @@
 {
   "extends": "../admin/tsconfig.json",
   "compilerOptions": { "lib": ["ES2023"], "types": ["node"], "module": "NodeNext", "moduleResolution": "NodeNext", "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "skipLibCheck": true },
-  "include": ["src", "test", "browser"]
+  "include": ["src", "test", "browser", "../../internal/files"]
 }

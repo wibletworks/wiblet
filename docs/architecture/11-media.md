@@ -71,7 +71,7 @@ Archiving is not erasure. Block routine purge while references, pending jobs, re
 - **The page’s own rules forbid it.** The public site’s content policy lets a page load pictures, fonts and styles, and nothing else.
 - **Nothing can be taken out.** Pictures only add up. With large files the disk would fill, so removing what is no longer needed has to come first, by [the rules above](#replacement-and-recovery). Releases aren’t removed today either, and each keeps its files.
 
-**The groundwork, once for documents, sound and video:** private files on disk in place of the database, as [Model and delivery](#model-and-delivery) has it, uploads in parts that can go on after a lost connection, a limit for each file and for the site, part of a file on request, and removal. Backup, restore and updates have to cover the new folder. It would also let a photograph’s original be kept.
+**The groundwork, once for documents, sound and video** ([the folder itself](../../internal/files/README.md) is built, and nothing uses it yet)**:** private files on disk in place of the database, as [Model and delivery](#model-and-delivery) has it, uploads in parts that can go on after a lost connection, a limit for each file and for the site, part of a file on request, and removal. Backup, restore and updates have to cover the new folder. It would also let a photograph’s original be kept.
 
 | Kind | Fields and templates | What is checked | Releases and visitors | Size of the work |
 | --- | --- | --- | --- | --- |

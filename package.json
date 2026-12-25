@@ -15,7 +15,7 @@
     "local:publishing": "node apps/server/src/releases/local.ts",
     "local:site": "node apps/site/src/serve.ts",
     "local:docs": "node tools/docs-site/start.mts",
-    "test": "node --test internal/persistence/*.test.ts internal/publishing/*.test.ts apps/site/test/*.test.ts apps/intake/test/*.test.ts apps/bridge/test/*.test.ts",
+    "test": "node --test internal/persistence/*.test.ts internal/publishing/*.test.ts internal/files/*.test.ts apps/site/test/*.test.ts apps/intake/test/*.test.ts apps/bridge/test/*.test.ts",
     "test:server": "node --test --test-concurrency=1 apps/server/test/*.test.ts apps/server/test/mcp/*.test.ts",
     "test:container": "node --test apps/server/browser/container.rehearsal.ts",
     "test:journey": "node --test --test-concurrency=1 apps/server/browser/*.check.ts",
