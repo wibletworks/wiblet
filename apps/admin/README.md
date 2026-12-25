@@ -632,6 +632,29 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 `test/pictures.test.tsx` covers all of this but the drawing. Opening the chooser on a fresh page shows the first read. After a visit to Media the same connection already has a list to show while it checks again. [`apps/server/browser/pictures.check.ts`](../server/README.md#test-it) does the whole journey in Chromium, against the real server.
 
+### The first launch
+
+[`connected/first-launch/`](connected/first-launch/) is what an owner sees until there is a site: **where it comes from, what it needs, what it looks like, and then it is in.** It asks the server through `SourceLink` in [`contract.ts`](connected/first-launch/contract.ts) alone. **Nothing opens it yet:** the server’s side and the line in `installed.tsx` come after it.
+
+| File | What |
+| --- | --- |
+| `contract.ts` | Everything the server says and can be asked. Each answer is the whole state |
+| `where.ts` | Which screen fits a state, and each host’s own words for its deploy keys. No React |
+| `use-source.tsx` | One question at a time, looking again while the server works, and asking for the password once more over a step, which then goes on by itself |
+| `frame.tsx` | `Desk` and `Step`: a sheet that keeps its size, with the way back and on at its foot |
+| `welcome.tsx` | `Welcome`, in place of `Claim`: the code first, then who they are |
+| `first-launch.tsx`, `screens.tsx`, `git.tsx`, `keys.tsx` | `FirstLaunch` and its steps |
+
+- **The screen comes from the state.** Only a form that nothing was sent from yet is in the address, `#/start/new`, `#/start/git` or `#/start/folder`. So a reload, a second window and a terminal all lead to the same step. Don’t add a step that only the browser remembers.
+- **Back always leads to the choice,** and takes nothing away. There is one filled button, always at the same place.
+- **The room for trouble is kept,** under the field it is about, or above the foot where it is about the whole step. The words are the server’s.
+- **Workers:** the Compositor at a new site, the Runner at an address and while it is fetched, the Lamplighter at the end. Nobody at a key, a server to agree to, a password, or anything wrong.
+- **A key is in the form’s memory only** until it is sent, and is cleared once it was taken. It never goes into the address or the browser’s storage.
+- **The first page is a stranger’s.** It is drawn in a frame with an empty `sandbox`, and `shut` puts a policy before anything in it, so that it runs nothing and asks nobody. Its pictures and fonts have to be in it, as `data:`.
+- **`Welcome` looks at the code only at the end,** because the server takes all four answers together. A wrong code leads back to its own field, and the rest stays typed.
+
+`test/first-launch.test.tsx` draws every moment in [`browser/first-launch-link.ts`](browser/first-launch-link.ts), a made-up link with invented people, sites and keys.
+
 ### Check it against the real server
 
 In a checkout that also has `apps/server`, from the repository root:
