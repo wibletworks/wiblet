@@ -20,7 +20,7 @@ const MOST = 40;
 
 /** Everything on the site as this person has it, with an entry’s open draft in place of what is stored. */
 export interface Everything extends WholeSite { records: Records; entries: { [id: string]: { collection: string; body: Body } }; template: Template; collections: Collection[] }
-export function everything(template: Template, collections: Collection[], content: Pick<SiteContent, 'entries'>, open?: { id: string; collection: string; body: Body }): Everything {
+export function everything(template: Template, collections: Collection[], content: Pick<Everything, 'entries'>, open?: { id: string; collection: string; body: Body }): Everything {
   const entries: Everything['entries'] = open ? { ...content.entries, [open.id]: open } : content.entries, records: Records = {}, parts: Records = {};
   const main = collections.find(c => c.main)?.id, part = new Set(collections.filter(c => c.part).map(c => c.id));
   for (const [id, e] of Object.entries(entries)) if (e.collection === main) records[id] = e.body; else if (part.has(e.collection)) parts[id] = e.body;

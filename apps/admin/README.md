@@ -220,6 +220,35 @@ An installation draws every page from [`GET /api/site`](#what-the-server-provide
 
 `test/site-preview.test.ts` shows each of these on a small invented template.
 
+### Whether an entry has a page
+
+[`connected/on-site.ts`](connected/on-site.ts) answers this once for every screen: does what is in a collection have a page, and if not, why, and who can change that? It asks the site’s own template, with only what this person may read, so no sentence names anything they can’t see. Give it `everything(…)`, or null when the template stopped.
+
+```ts
+const { own, where, problem, without, named } = onSite(all, collections, 'portfolio');
+// own: 'none', problem.why: 'unlinked', problem.by: 'owner', and problem.says and problem.fix in words
+```
+
+| `why` | What is so | `by` |
+| --- | --- | --- |
+| `stopped` | The template fails, so nothing can be said of any page | `developer` |
+| `unlinked` | An owner made the collection. [Only the site’s own has pages](../../docs/architecture/01a-collections.md#the-page-design), and no field there links to this one | `owner` |
+| `unshown` | A field links to it, and none of the pages that were tried shows its name | `developer` |
+| `unfilled` | The template makes its page once `fields` hold something | `editor` |
+| `unnamed` | A page seems to be the entry’s, but its ID isn’t in the address between two slashes, so nobody can tell | `developer` |
+| `left-out` | The template makes none, or none beside the other entries | `developer` |
+| `unseen` | Only from `whyNoPage`: this person sees no page, and may not see all that it depends on | `owner` |
+
+- **`whyNoPage`** gives the reason for one entry of the site’s own collection, and **`pagesByEntry`** where each has its page. An ID counts wherever it is between two slashes, as for the preview.
+- **`showsField`** says whether pages show a field of that collection. It draws them with several values, for invented entries that have passed, are to come or are on now, and for up to sixteen that are here. `true` needs a page that differs from one value to another, and for a link the name itself. `false` is strong but no proof, because a template can wait for something rare, so word it that way. Undefined means: say nothing.
+- **What can’t be known isn’t said.** `own` is `unknown` while the site is read, while its template stops, and for a collection without entries whose template gives an empty one no page. **Only an owner is told how the site is.** The server tells them who owns each collection, and by that they are known here. Anyone else may lack a field or a collection that a page depends on, so `where` and `whyNoPage` say what they can see, and `problem` is null for them unless the template stops.
+- **An empty field is found by trying,** not by reading the template: every gap is filled, and each is emptied again that makes no difference. That its page then comes is promised only if it does with any value and beside the other entries. A field that isn’t in someone’s answer is never called empty.
+- **The template gets copies,** so one that fills a gap in what it is given changes nothing on screen. One page of each kept template stands for the others.
+- **Answers are kept with the `Everything` they are about.** With a thousand entries and three hundred pages, a question takes some milliseconds the first time. An editor that makes a new `Everything` at each change should ask about the stored site.
+- **Not covered:** a template that reads a field its project never declared. The preview shows it, and a release leaves it out.
+
+`test/on-site.test.ts` holds each of these, on both example sites and on templates of a few lines.
+
 ### What is typed in another tab
 
 The editor of a site with a template tells the same person’s other tabs what is on its screen, at each change and before it is saved. [`connected/elsewhere.ts`](connected/elsewhere.ts) does both sides, over a `BroadcastChannel` whose name has the person’s ID in it. It stays inside the browser: the server hears nothing, nothing is stored, and neither a site at another address nor the preview’s frame can listen.
