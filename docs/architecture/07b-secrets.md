@@ -1,14 +1,14 @@
 # 07b · Secrets on the Bridge
 
-Design for [G3](07d-what-g3-builds.md), 25/12/2026. **Nothing of it is built.** The owner asked for it as a part of its own. Extends “Stage environment secrets” in [07](07-bridge.md#stage-environment-secrets), and [23](23-security.md).
+Design for [G3](07d-what-g3-builds.md), 25/12/2026. **Built so far: [the sealing itself](#how-a-value-is-sealed), which nothing uses yet.** The owner asked for it as a part of its own. Extends “Stage environment secrets” in [07](07-bridge.md#stage-environment-secrets), and [23](23-security.md).
 
 **You type a key once for each stage. After that nobody can read it back, and only the plugin it was for can use it.**
 
 ## From a name to a call
 
 1. **Live code names it.** A plugin says `mail.key`, what it is for, whether it can do without, and which address it goes to. So can the site’s own live code. *A page can’t:* what a page prints is public, so the compiler refuses a secret there.
-2. **An owner allows it** for that plugin on that stage. The screen shows what it is for and where it goes.
-3. **Someone with that right types the value,** under the stage it is for. It is sealed in their browser, and only that stage’s Bridge can open it.
+2. **An owner sees what it is for and where it goes,** on that stage. Typing the value says yes to exactly that. For one that is [set as a file](#from-the-server-instead) a yes is enough.
+3. **They type the value,** under the stage it is for. It is sealed in their browser, and only that stage’s Bridge can open it.
 4. **The Bridge tries it,** if the plugin says how, such as by asking the service who this is. The screen says **Works**, **Refused by the service** or **Not tried**.
 5. **Publishing checks it.** If a release needs one that isn’t there, the switch is refused and the screen names it. One that the plugin can do without turns off only what needs it.
 
@@ -28,21 +28,27 @@ The value is opened when it is needed and kept in Live’s memory only as long a
 
 ## How a value is sealed
 
-**With what browsers and Node bring, and nothing of our own:** a new AES-256-GCM key for each value, and that key sealed with the stage’s RSA-OAEP key (3072 bits, SHA-256). It is the ordinary way to send something to one receiver. X25519 would be smaller, but isn’t in every browser we support.
+**With what browsers and Node bring, and nothing of our own:** a new AES-256-GCM key for each value, and that key sealed with the stage’s RSA-OAEP key (3072 bits, SHA-256). It is the ordinary way to send something to one receiver. X25519 would be smaller, but isn’t in every browser we support. [One file](../../internal/bridge/seal.ts) does it in the browser and in Node, and [a test](../../apps/bridge/test/seal.test.ts) tries what follows.
 
-Sealed along with it, so that it can’t be moved: the installation, the stage, the plugin and the name. A value for Test is no use on Production, even if someone copies the row. The call that brings a value also says for which pairing it is, and one for an earlier pairing isn’t taken. **What was taken stays good** when the two are paired again.
+**Every value is filled up to 4 KB before it is sealed,** so what is stored doesn’t say how long it was. That is also the longest one.
+
+Sealed along with it, in both halves, so that it can’t be moved: the installation, the stage, the plugin and the name, **and what it is for.** That is a digest of the addresses it may go to, how it is sent there, where it is tried, and what it signs or checks. Other words on the screen are no other use. So a value for Test is no use on Production, even if someone copies the row, and **one that was typed for one address opens for no other,** whoever says that it may. The call that brings a value also says for which pairing it is, and one for an earlier pairing isn’t taken. **What was taken stays good** when the two are paired again.
 
 ### What sealing in the browser does, and doesn’t
 
 | Someone who | Can |
 | --- | --- |
 | Reads the admin’s database, backups, logs or disk, at any time | Not read it. It was never there in the clear |
-| Has the admin’s login of an owner | Replace or remove it, which is on record. Not read it |
+| Has the admin’s login of an owner | Not read it. Replace or remove it, turn it on or off, and say yes to where one that is set as a file goes, out of what the site asks for. All of it is on record |
 | **Controls the admin’s server while someone types** | **Catch it.** That server sends the page that does the sealing, and could send another |
+| **Takes over the admin’s server later** | Not read one that was typed, and not have it sent anywhere but where it was typed for. Do what an owner can, and have it used at its own service by code that they publish. Catch the next one that someone types. **One that is [set as a file](#from-the-server-instead) they can have sent to an address of their own,** because nothing is sealed there, and an owner’s yes comes through that server |
 | Reads the Bridge’s database or its backups | Not read it. The key isn’t in there |
+| Changes that database | Not read one that was typed, and not have it sent elsewhere. One that is set as a file they can have sent elsewhere |
 | Controls the Bridge’s server | Read it. The Bridge has to be able to use it |
 
-So “the admin can’t read it back” is true for afterwards, and not for an admin server that is already in someone else’s hands. For that case there is [the server’s own way in](#from-the-server-instead), where the admin takes no part. The screen shows a fingerprint of the stage’s key (SHA-256), and `wiblet bridge key <stage>` shows the same in the terminal. Comparing them finds a mix-up or a changed row in the admin’s database. **It doesn’t find an admin server that lies,** which can show one key and use another.
+So “the admin can’t read it back” is true for afterwards, and not for an admin server that is already in someone else’s hands. One that is [set as a file](#from-the-server-instead) never goes through that server, so it can’t be caught on the way. It has the other weakness, above. **Neither is better for everything.**
+
+`wiblet bridge key <stage>` shows the fingerprint of the stage’s key (SHA-256), and whether the admin’s database has the same one. That finds a mix-up or a changed row. **It doesn’t find an admin server that lies.** The screen says nothing of keys that seal, fingerprints or the Bridge. The owner’s rule is that the Bridge is put together in the background: people are asked which key, which stage uses it, and on or off.
 
 Browsers only do this on HTTPS and on the computer itself. Over plain HTTP from another computer the screen says so and doesn’t take a value.
 
@@ -64,7 +70,7 @@ That a restore asks for the values again is on purpose. The other way would be a
 
 - **Overlap:** where a service signs messages to us, both are believed for a day, or for as long as someone sets. Then the old one is deleted. For calls we make, only the new one is used.
 - **Remove now** ends it at once, without an overlap. What needs it stops and says so.
-- A plugin that asks for another address needs a new yes, and the value isn’t used until then.
+- **A plugin that asks for another address needs the value again,** because the one that is there opens only for what it was typed for. If the plugin goes back to what it wanted before, that one counts again.
 - **A stage never gets another’s by itself:** not by bringing work along, by a copy, by a restore or by “fill with examples”. Only a person can share one, as follows.
 
 ## One key for several stages
