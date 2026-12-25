@@ -131,7 +131,15 @@ The lines about a change or about the server go by themselves once that is over.
 
 | You see | What it means | What to do |
 | --- | --- | --- |
+| **That code isn’t right, or it has ended** | The claim code was refused. It is for one installation, works once and lasts 15 minutes | Check the installation named on the screen, or run the command it shows for another code |
+| **Type your name on one line, up to 100 characters**, **That email address wasn’t accepted** or **Use 16 to 128 characters for the password**, when claiming | One of the details didn’t pass the check | Correct that field and try again |
+| **This installation has an owner now** | Someone claimed it before this request could | Sign in if that was you. Otherwise check which installation the code was for |
+| **This installation is yours. Sign in with the email and password you just chose.** | The claim went through, but signing in didn’t finish | Sign in with those details. There is no need to claim it again |
+| **No clear answer came back. Try again: if it is yours already, you’ll be asked to sign in.** | The claim’s answer was lost, so this screen can’t tell whether it took effect | Try again, and sign in if asked |
 | **That email and password don’t match an account** | The server refused them, or an owner took your access away | Check both. If you lost your password, ask an owner for a new sign-in link |
+| **Too many tries. Wait a moment, then try again.** | Sign-in attempts are being limited | Wait, then check the email and password before trying again |
+| **This browser didn’t keep your sign-in. Allow cookies for this address, then try again.** | The password was accepted, but the browser didn’t keep a recognised session | Allow cookies for this Wiblet address, then sign in again |
+| **The server didn’t answer as expected, so we don’t know if you’re signed in. Try again.** | Signing in wasn’t confirmed | Try again. If it stays, check that Wiblet is running |
 | **… may or may not have been created** | The server gave no clear answer. The list has been read again, but another exhibition can have the same title | Choose **Try again**, now or later. It opens the one that was created, or creates it. It can’t make a second one unless you reload the page or sign out first. After that, look in the list |
 | **Published**, **Changed** or **Not published yet** beside an exhibition | Whether visitors have it, and as it is here. With several stages it is about the one named at the foot of the screen, and says **On …** or **Not on … yet**. Only people who may prepare a release get this | Nothing. **Review changes** shows what |
 | **Not in use** beside an artist or a venue | Nothing here that goes out links to it now. Visitors may still see it where an earlier release has it | Choose it in an exhibition, if it should be there |
