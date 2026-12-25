@@ -45,7 +45,11 @@ The PostgreSQL adapter receives both definitions in one fixed order. The stage h
 
 ## Allocated reviewer only
 
-The separate [PostgreSQL check](../../apps/bridge/test/forms-composed.check.mjs) passed syntax checking and refused an unallocated run. **No database result is claimed for this composition.** After independent allocation, use the same offline dependencies and the Apple Silicon OrbStack conditions in the [stage exercise](form-policy-stage.md). The pinned operation guard verifies the local engine, exact image, network, loopback port, temporary storage and owned resources. Never supply connection overrides or use global cleanup.
+The separate [PostgreSQL check](../../apps/bridge/test/forms-composed.check.mjs) passed syntax checking and refused an unallocated run. An independent allocated run at 74659b9767c775a5957c2b672ead6e9e2f4b49c7 (tree 90df941c1bf4de2d74dae17bd41bf593c5cdb95e) passed 1/1 on PostgreSQL 17.11 in 4.739 seconds alongside 19 service-free checks and the docs check. The reviewer restored the baseline.
+
+Four distinct physical receipts recorded queued, off, queued and unavailable. Only the four-field enquiry stored a day in more. The two-field question kept its off decision on retry after enablement. Changed payload returned other and exchanged keys failed. Two distinct routes produced only two waiting synthetic jobs. Withdrawal held the affected work and the next enquiry recorded unavailable. The fixture used a superuser harness and temporary physical roles. Owner approvals and routes were synthetic. Signed management HTTP, authority over real route locks and dispatch remain unproved.
+
+**Repeat only with allocation.** After independent allocation, use the same offline dependencies and the Apple Silicon OrbStack conditions in the [stage exercise](form-policy-stage.md). The pinned operation guard verifies the local engine, exact image, network, loopback port, temporary storage and owned resources. Never supply connection overrides or use global cleanup.
 
 ```sh
 WIBLET_FORMS_COMPOSED=allocated-local-test node --test apps/bridge/test/forms-composed.check.mjs

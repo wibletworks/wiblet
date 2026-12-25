@@ -2,6 +2,8 @@
 
 **Offline exercise for Forms 1.1.0.** A single package can describe both forms. The compiler, attempt helpers and in-memory operations support the examples below. No live page, settings screen or database was exercised here.
 
+**Correction to the archived [1.0.4 build notes](../../plugins/forms/guides/build.md).** The fixed-input warning describes a67311db. At 4c23e35c one operation with `input: 'form'` accepts both reviewed field lists in one build. Declare each ID once. See the [separate PostgreSQL result](forms-composed.md) for both definitions stored together and independent alert decisions. That exercise used different IDs on different pages. It does not demonstrate two placements of a single ID.
+
 ## Choose a form for each task
 
 Use the [workshop enquiry](../../plugins/forms-1.1.0/site/enquiry.ts.example) for a date request and the [short question](../../plugins/forms-1.1.0/site/question.ts.example) for general questions. Give them different IDs even on different pages. Both use forms.send. Neither needs a service address. Explain how each answer is used beside Send.
