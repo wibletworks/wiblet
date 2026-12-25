@@ -15,9 +15,9 @@ const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const jo = { id: 'u-jo', name: 'Jo Example', email: 'jo@example.test' }, TOKEN = `wiblet_agent_${'Ab3_-'.repeat(9).slice(0, 43)}`;
-const tomorrow = '2027-01-02T10:00:00Z';
+const tomorrow = '2027-01-02T10:00:00Z', later = '2027-01-31T10:00:00Z';
 type Says = number | 'lost' | 'done, then lost';
-let browser: any, url = '', stop = () => {}, who: typeof jo | null, owner: boolean, agents: any[], did: any[], posts: { path: string; body: any }[], says: { [path: string]: Says }, held: Promise<void> | null, made: Set<string>;
+let browser: any, url = '', stop = () => {}, who: typeof jo | null, owner: boolean, agents: any[], did: any[], collections: any[], posts: { path: string; body: any }[], says: { [path: string]: Says }, held: Promise<void> | null, made: Set<string>;
 
 before(async () => {
   const out = await build({ entryPoints: [fileURLToPath(new URL('agents-page.tsx', import.meta.url))], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
@@ -35,18 +35,21 @@ before(async () => {
     if (typeof now === 'number') return send({}, now);
     if (now === 'lost') return void res.destroy();
     const reply = (value: unknown, status?: number) => now ? void res.destroy() : send(value, status);
+    const longer = /^\/api\/agents\/([\w-]+)\/renew$/.exec(path)?.[1];
+    if (longer) { agents.find(a => a.id === longer).expiresAt = later; return reply({ status: 'renewed', expiresAt: later }); }
     const ending = /^\/api\/agents\/([\w-]+)\/end$/.exec(path)?.[1];
     if (ending) { agents.find(a => a.id === ending).ended = true; did.unshift({ id: `9-${did.length}`, at: tomorrow, what: 'ended', person: jo, agent: { id: ending, client: 'Example agent' } }); return reply({ status: 'ended' }); }
     if (path === '/api/agents' && req.method === 'POST') {
       if (made.has(body.operationId)) return reply({}, 409);
-      made.add(body.operationId); agents.unshift({ ...one, id: `a-${agents.length + 1}`, client: body.client, lent: [{ draftId: body.draftId, fields: body.fields }] }); return reply({ id: agents[0].id, token: TOKEN, expiresAt: tomorrow }, 201);
+      made.add(body.operationId); agents.unshift({ ...one, id: `a-${agents.length + 1}`, client: body.client, reach: { ...body.reach, entries: body.reach.entries.map((id: string) => ({ id, title: 'Tides' })) }, lent: [], choices: [] }); return reply({ id: agents[0].id, token: TOKEN, expiresAt: tomorrow }, 201);
     }
     switch (path) {
       case '/api/agents': return send({ owner, agents });
       case '/api/exhibitions': return send({ entries: [{ id: 'tides', title: 'Tides' }, { id: 'banks', title: 'Banks' }] });
-      case '/api/exhibitions/tides/draft': return send({ status: 'ok', draft: { draftId: 'tides', revision: 1, body: { title: 'Tides', artist: null, cover: null, opens: null }, readOnly: ['opens'] } });
-      case '/api/exhibitions/tides/choices/artist': return send({ status: 'ok', choices: [{ value: 'alex-lee', label: 'Alex Lee' }, { value: 'sam-ray', label: 'Sam Ray' }] });
-      case '/api/exhibitions/tides/activity': { const older = did.filter(a => !searchParams.get('before') || a.id < searchParams.get('before')!); return send({ status: 'ok', activity: older.slice(0, 100), more: older.length > 100 }); }
+      case '/api/schema': return send({ mayChange: true, mark: 'm', collections });
+      case '/api/collections/artists/entries': return send({ entries: [{ id: 'iris', title: 'Iris Calloway' }, { id: 'nameless', title: '' }] });
+      case '/api/collections/lenders/entries': return send({ entries: [{ id: 'ulla', title: 'Ulla Private' }] });
+      case '/api/agents/activity': { const by = searchParams.get('by')!, older = did.filter(a => (!by || (by === 'agents' ? a.agent : a.agent?.id === by)) && (!searchParams.get('before') || a.id < searchParams.get('before')!)); return send({ status: 'ok', activity: older.slice(0, 100), more: older.length > 100 }); }
       default: return send({ status: 'denied' });
     }
   };
@@ -57,19 +60,26 @@ before(async () => {
   browser = await chromium.launch();
 });
 after(async () => { await browser?.close(); stop(); });
-const one = { id: 'a-1', client: 'Example agent', yours: true, by: 'Jo Example', lent: [{ draftId: 'tides', fields: ['title', 'artist'] }], choices: ['Sam Ray'], expiresAt: tomorrow, ended: false };
-beforeEach(() => { who = jo; owner = true; agents = [{ ...one }]; did = []; posts = []; says = {}; held = null; made = new Set(); });
+const NONE = { whole: false, collections: [], entries: [], saves: false, adds: false, private: false };
+const one = { id: 'a-1', client: 'Example agent', yours: true, by: 'Jo Example', reach: { ...NONE, whole: true, saves: true } as any, lent: [] as any[], choices: [] as string[], expiresAt: tomorrow, ended: false };
+/** From before an owner could say how far one goes. */
+const lent = { ...one, id: 'a-0', client: 'Old agent', reach: undefined, lent: [{ draftId: 'tides', fields: ['title', 'artist'] }], choices: ['Sam Ray'] };
+const field = (id: string, label: string, more = {}) => ({ id, label, type: 'text', owner: 'project', shared: true, ...more });
+const COLLECTIONS = [{ id: 'exhibition', label: 'Exhibition', plural: 'Exhibitions', main: true, mayAdd: true, nameField: 'title', seenBy: 'everyone', fields: [field('title', 'Title'), field('artist', 'Artist', { type: 'choice', target: 'artists' }), field('fee', 'Fee', { shared: false })] },
+  { id: 'artists', label: 'Artist', plural: 'Artists', mayAdd: true, nameField: 'name', seenBy: 'everyone', fields: [field('name', 'Name')] },
+  { id: 'lenders', label: 'Lender', plural: 'Lenders', mayAdd: true, nameField: 'who', seenBy: 'owners', fields: [field('who', 'Who')] }];
+beforeEach(() => { who = jo; owner = true; agents = [{ ...one }]; did = []; collections = COLLECTIONS; posts = []; says = {}; held = null; made = new Set(); });
 
 async function open(size = { width: 1280, height: 900 }, more: object = {}) {
   const context = await browser.newContext({ viewport: size, ...more }), page = await context.newPage();
   page.setDefaultTimeout(5000);
   const errors: string[] = []; page.on('pageerror', (e: Error) => errors.push(e.message));
   await page.goto(url); await page.getByRole('heading', { name: 'Agents', exact: true }).waitFor();
-  const now = page.getByRole('region', { name: 'Agents with access' }), form = page.getByRole('dialog', { name: 'Let an agent in' }), log = page.getByRole('region', { name: 'Who did what' }), token = page.getByRole('dialog', { name: /^The token for/ }), sure = page.getByRole('dialog', { name: /^End / });
+  const now = page.getByRole('region', { name: 'Agents with access' }), form = page.getByRole('dialog', { name: 'Let an agent in' }), log = page.getByRole('region', { name: 'Who did what' }), token = page.getByRole('dialog', { name: /^The token for/ }), sure = page.getByRole('dialog', { name: /^End / }), longer = page.getByRole('dialog', { name: /^More time/ });
   const ask = () => page.getByRole('button', { name: 'Let an agent in', exact: true }).click();
-  const fill = async (name = 'Label writer') => { if (!await form.count()) await ask(); await form.getByLabel('Name of the agent').fill(name); await form.getByLabel('Exhibition').selectOption('tides'); await form.getByLabel('Title').check(); };
+  const fill = async (name = 'Label writer') => { if (!await form.count()) await ask(); await form.getByLabel('Name of the agent').fill(name); };
   const make = () => form.getByRole('button', { name: 'Make its token' }).click();
-  return { page, context, now, form, log, token, sure, ask, fill, make, errors, text: (): Promise<string> => page.locator('body').innerText(), close: () => context.close() };
+  return { page, context, now, form, log, token, sure, longer, ask, fill, make, errors, text: (): Promise<string> => page.locator('body').innerText(), close: () => context.close() };
 }
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`), fullPage: true }); };
 
@@ -77,24 +87,27 @@ test('an owner lets an agent in by keyboard, and its token is shown once', async
   const { page, context, form, token, now, errors, close } = await open(undefined, { permissions: ['clipboard-read', 'clipboard-write'] }), key = (k: string) => page.keyboard.press(k);
   await page.getByRole('button', { name: 'Let an agent in', exact: true }).focus(); await key('Enter'); await form.waitFor();
   await page.keyboard.type('Label writer'); await key('Tab');
-  await page.keyboard.type('Tides'); await form.getByLabel('Title').waitFor(); await key('Tab'); await page.keyboard.type('8');
-  assert.deepEqual(await form.locator('fieldset').first().locator('label').allTextContents(), ['Title', 'Artist'], 'not the locked date, and not the picture');
-  await key('Tab'); await key('Space'); await key('Tab'); await key('Space');
-  await form.getByText('With none ticked, it can only clear Artist.').waitFor();
-  await key('Tab'); await key('Tab'); await key('Space');
-  assert.equal(await form.getByLabel('Sam Ray').isChecked(), true);
-  await key('Tab'); await key('Tab'); await key('Enter');
+  await form.getByText('It can read and change everything on this site, as drafts. It can’t publish.').waitFor();
+  await key('ArrowDown'); await form.getByText('Tick what it may work on.').waitFor(); // Only some of it.
+  await key('Tab'); await page.keyboard.type('tid'); await form.getByLabel('Tides').waitFor(); assert.equal(await form.getByLabel('Banks').count(), 0);
+  await key('Tab'); await key('Space'); assert.equal(await form.getByLabel('Tides').isChecked(), true);
+  await form.getByText('It can read and change “Tides”, as drafts. It also sees what artists are called, to link to them. It can’t publish.').waitFor();
+  await key('Tab'); await key('Tab'); await key('Space'); assert.equal(await form.getByLabel('Also what only owners see').isChecked(), true, 'past adding, which one entry can’t have');
+  await key('Tab'); await page.keyboard.type('8'); await key('Tab'); await key('Tab'); await key('Enter');
   await token.waitFor();
   const { operationId } = posts[0]!.body; assert.match(operationId, /^[0-9a-f-]{36}$/);
-  assert.deepEqual(posts, [{ path: '/api/agents', body: { operationId, client: 'Label writer', draftId: 'tides', fields: ['title', 'artist'], links: { artist: ['sam-ray'] }, hours: 8 } }]);
+  assert.deepEqual(posts, [{ path: '/api/agents', body: { operationId, client: 'Label writer', reach: { whole: false, collections: [], entries: ['tides'], saves: true, adds: false, private: true }, hours: 8 } }]);
   assert.equal(await token.evaluate((e: any) => e.contains(document.activeElement)), true, 'the keyboard is with it');
   await key('Escape'); assert.equal(await token.count(), 1, 'Escape would lose it for good');
   await token.getByText('It is shown once.').waitFor();
-  await token.getByText(/can change Title and Artist in Tides/).waitFor();
+  await token.getByText(/any program that has it can read and change “Tides”, as drafts/).waitFor();
   assert.equal(await form.count(), 0, 'one at a time, so a second can’t push the first away');
   await token.getByRole('button', { name: 'Copy token' }).focus(); await key('Enter'); await token.getByText('Token copied.').waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), TOKEN);
-  await token.getByRole('button', { name: 'Copy settings' }).click(); await token.getByText('Settings copied.').waitFor();
+  await token.getByRole('button', { name: 'Copy for Claude Code' }).click(); await token.getByText('Command for Claude Code copied.').waitFor();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^claude mcp add --scope user wiblet --env WIBLET_AGENT_PORT=\d+ /);
+  await token.getByRole('button', { name: 'Copy request' }).click(); await token.getByText('Request copied.').waitFor();
+  await token.getByText('For another program').click(); await token.getByRole('button', { name: 'Copy settings' }).click(); await token.getByText('Settings copied.').waitFor();
   const settings = await page.evaluate(() => navigator.clipboard.readText());
   assert.ok(!settings.includes(TOKEN)); assert.equal(JSON.parse(settings).mcpServers.wiblet.env.WIBLET_AGENT_PORT, new URL(url).port);
   await shot(page, 'agents-token');
@@ -111,21 +124,55 @@ test('an owner lets an agent in by keyboard, and its token is shown once', async
 test('the settings are for the way Wiblet runs', async () => {
   const { page, token, fill, make, close } = await open(undefined, { permissions: ['clipboard-read', 'clipboard-write'] });
   await page.goto(`${url}#contained`); await page.reload(); await page.getByRole('heading', { name: 'Agents', exact: true }).waitFor();
-  await fill(); await make(); await token.getByText('with the path of your own copy of Wiblet').waitFor();
+  await fill(); await make(); await token.getByText('For another program').click(); await token.getByText('with the path of your own copy of Wiblet').waitFor();
+  assert.equal(await token.locator('pre').nth(1).innerText(), 'claude mcp add --scope user wiblet -- sh "$PWD/apps/server/docker/agent.sh"');
   await token.getByRole('button', { name: 'Copy settings' }).click(); await token.getByText('Settings copied.').waitFor();
   assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), { mcpServers: { wiblet: { command: 'sh', args: ['/path/to/wiblet/apps/server/docker/agent.sh'] } } });
   await close();
 });
 
 test('everything is called what the site calls it', async () => {
-  const { page, form, log, token, now, make, close } = await open(), says: string[] = [], look = async () => { says.push(await page.locator('body').innerText()); };
-  agents = [{ ...one, lent: [{ draftId: 'elsewhere', fields: ['title'] }] }];
+  const { page, form, token, now, make, close } = await open(), says: string[] = [], look = async () => { says.push(await page.locator('body').innerText()); };
+  agents = [{ ...lent, lent: [{ draftId: 'elsewhere', fields: ['title'] }] }]; collections = [{ ...COLLECTIONS[0]!, label: 'Show', plural: 'Shows' }, ...COLLECTIONS.slice(1)];
   await page.goto(`${url}#shows`); await page.reload(); await now.getByText('Title in a show you can’t open').waitFor(); await look();
-  await page.getByRole('button', { name: 'Let an agent in', exact: true }).click(); await form.getByLabel('Name of the agent').fill('Label writer'); await make(); await form.getByText('Choose the show it may work on.').waitFor();
-  await form.getByLabel('Show').selectOption('tides'); await form.getByLabel('Title').check(); await look(); await make();
-  await token.getByText(/needs the ID of the show,/).waitFor(); await look(); await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
-  await log.getByLabel('Show for').selectOption('banks'); await log.getByText('You can’t see who did what in this show now.').waitFor(); await look();
+  await page.getByRole('button', { name: 'Let an agent in', exact: true }).click(); await form.getByLabel('Name of the agent').fill('Label writer'); await form.getByLabel('Only some of it').check(); await form.getByLabel('Tides').waitFor(); await look();
+  await form.getByLabel('Shows').check(); await look(); await make(); await token.waitFor(); await look(); await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); await now.getByText('Shows', { exact: true }).waitFor(); await look();
   for (const words of says) assert.doesNotMatch(words, /exhibition/i);
+  await close();
+});
+
+test('what it may do follows from where it may work, and says so in words', async () => {
+  const { form, token, now, ask, fill, make, close } = await open(), sum = form.locator('.wb-sum'), adds = form.getByLabel('Also add new entries and pages'), secret = form.getByLabel('Also what only owners see');
+  await ask(); await adds.check(); assert.equal(await sum.innerText(), 'It can read and change everything on this site, as drafts, and add new entries. It can’t publish.');
+  await form.getByText('Fee in exhibitions and Lenders').waitFor(); assert.equal(await secret.isChecked(), false, 'never by itself');
+  await form.getByLabel('Only read').check(); assert.deepEqual([await adds.isDisabled(), await adds.isChecked(), await sum.innerText()], [true, false, 'It can read everything on this site. It can’t publish.']);
+  await form.getByLabel('Read and change drafts').check(); assert.equal(await adds.isChecked(), true, 'what was ticked is still there');
+  await form.getByLabel('Only some of it').check(); assert.equal(await adds.isDisabled(), true); await form.getByLabel('Artists').check(); assert.equal(await adds.isChecked(), true);
+  await secret.waitFor(); assert.equal(await secret.isDisabled(), true, 'nothing there is kept to them');
+  await form.getByLabel('Tides').check(); assert.equal(await form.getByLabel('Iris Calloway').count(), 0, 'in a part that is ticked already');
+  assert.equal(await sum.innerText(), 'It can read and change artists and “Tides”, as drafts, and add new entries. It can’t publish.');
+  await form.getByLabel('Artists').uncheck(); await form.getByLabel('Untitled artist').waitFor(); await form.getByLabel('Find a single entry').fill('zzz'); await form.getByText('Nothing else is called “zzz”.').waitFor(); assert.equal(await form.getByLabel('Tides').isChecked(), true, 'what is ticked stays in sight');
+  await form.getByLabel('Find a single entry').fill(''); await form.getByLabel('Artists').check(); await fill('Label writer'); await make(); await token.waitFor();
+  assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['artists'], entries: ['tides'], saves: true, adds: true, private: false });
+  await now.getByText('Artists and “Tides”').waitFor(); await now.getByText('Can read, change drafts and add new ones').waitFor();
+  await close();
+});
+
+test('when what is on the site can’t be read, one can still be let in to all of it', async () => {
+  says = { '/api/collections/artists/entries': 503 };
+  const { form, ask, close } = await open();
+  await ask(); await form.getByLabel('Only some of it').check(); await form.getByText('Can’t read what is on the site.').waitFor();
+  says = {}; await form.getByRole('button', { name: 'Try again' }).click(); await form.getByLabel('Tides').waitFor(); await close();
+  says = { '/api/schema': 503 }; const next = await open(); await next.now.getByText('The whole site').waitFor(); await next.fill(); await next.make(); await next.token.waitFor(); await next.close();
+});
+
+test('an owner gives one more time, and it keeps its token', async () => {
+  const { page, now, longer: more, close } = await open(); await now.getByText('Not used yet').waitFor(); agents[0].lastUsed = new Date(Date.now() - 300_000).toISOString();
+  await now.getByRole('button', { name: 'More time for Example agent' }).click(); await more.getByLabel('From now, for').selectOption('720');
+  says = { '/api/agents/a-1/renew': 503 }; const give = more.getByRole('button', { name: 'Change when it ends' }); assert.deepEqual(await moved(page, async () => { await give.click(); await more.getByText('Trying again is safe.').waitFor(); }), []);
+  says = { '/api/agents/a-1/renew': 409 }; await give.click(); await more.getByText('Example agent has ended already.').waitFor();
+  says = {}; await give.click(); await more.waitFor({ state: 'detached' }); await page.getByText(/Example agent now ends 31 Jan 2027.* It keeps its token\./).waitFor();
+  assert.deepEqual(posts.at(-1), { path: '/api/agents/a-1/renew', body: { hours: 720 } }); await now.getByText(/Ends 31 Jan 2027.*Last used 5 minutes ago/).waitFor();
   await close();
 });
 
@@ -167,11 +214,11 @@ test('pressed twice while the server is slow, it asks once', async () => {
 
 test('ending asks first, and says ended only when the server has', async () => {
   const { page, now, log, sure, close } = await open(), end = now.getByRole('button', { name: 'End Example agent' });
-  await now.getByText('Title and Artist in Tides. May choose Sam Ray').waitFor();
+  agents.push({ ...lent }); await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await now.getByText('Title and Artist in Tides').waitFor(); await now.getByText('Can change only that. May choose Sam Ray').waitFor(); agents.pop();
   const yes = async (press = () => end.click()) => { await press(); await sure.getByRole('button', { name: 'End it' }).click(); };
   await end.click(); await sure.getByRole('button', { name: 'Cancel' }).click(); await sure.waitFor({ state: 'detached' }); assert.equal(posts.length, 0);
   says = { '/api/agents/a-1/end': 503 }; await yes();
-  const unsure = page.getByText('The server didn’t give a clear answer, so Example agent may still be able to save. End it again to be sure.');
+  const unsure = page.getByText('The server didn’t give a clear answer, so Example agent may still have access. End it again to be sure.');
   await unsure.waitFor(); assert.equal(await page.getByText('has ended').count(), 0);
   says = { '/api/agents/a-1/end': 403 }; await yes(); await page.getByText('You can’t end Example agent. It still has access.').waitFor();
   // It was ended although its answer was lost, and the list then says so.
@@ -194,22 +241,24 @@ test('the keyboard goes to the heading when the button goes, even if the list co
 });
 
 test('who did what reads in plain words, in order, and older ones on request', async () => {
-  const at = '2027-01-01T09:30:00Z', agent = { id: 'a-1', client: 'Example agent' }, pat = { id: 'u-pat', name: 'Pat' };
-  did = [{ what: 'refused', reason: 'stale', person: jo, agent, operation: 'edit-86' }, { what: 'repeated', revision: 5, person: jo, agent }, { what: 'saved', revision: 5, person: jo, agent }, { what: 'issued', person: jo, agent }, { what: 'refused', reason: 'denied', person: pat }, { what: 'saved', revision: 4, person: { id: 'gone' } },
+  const at = '2027-01-01T09:30:00Z', agent = { id: 'a-1', client: 'Example agent' }, entry = { id: 'iris', collection: 'artists', title: 'Iris Calloway' }, pat = { id: 'u-pat', name: 'Pat' };
+  did = [{ what: 'refused', reason: 'stale', person: jo, agent, operation: 'edit-86' }, { what: 'repeated', revision: 5, person: jo, agent }, { what: 'saved', revision: 5, person: jo, agent, entry }, { what: 'added', person: jo, agent, entry: { id: 'moss', collection: 'exhibition', title: 'Moss' } }, { what: 'renewed', until: later, person: jo, agent }, { what: 'issued', person: jo, agent }, { what: 'refused', reason: 'denied', person: pat }, { what: 'saved', revision: 4, person: { id: 'gone' } },
     ...Array.from({ length: 120 }, (_, n) => ({ what: 'refused', reason: 'invalid', person: pat, operation: `p-${n}` })), { what: 'saved', revision: 1, person: jo, at: undefined }].map((a, n, all) => ({ id: String(all.length - n).padStart(4, '0'), at, ...a }));
   const { page, log, close } = await open(), rows = log.locator('ol > li');
+  await rows.nth(5).waitFor(); assert.equal(await rows.count(), 6, 'agents at first'); await log.getByLabel('Show').selectOption('Everyone, people too');
   await rows.nth(99).waitFor(); assert.equal(await rows.count(), 100);
-  assert.deepEqual((await rows.locator('div').allTextContents()).slice(0, 6), ['Example agent, an agent let in by Jo Example, sent a change to an older draft, so it wasn’t saved edit-86', 'Example agent, an agent let in by Jo Example, asked again about revision 5. Nothing was added',
-    'Example agent, an agent let in by Jo Example, saved revision 5', 'Jo Example let in Example agent', 'Pat wasn’t allowed to save that', 'Someone no longer here saved revision 4']);
-  await log.getByRole('button', { name: 'Show older' }).click(); await rows.nth(126).waitFor();
-  assert.equal(await rows.count(), 127); await rows.last().getByText('Time not recorded').waitFor();
+  assert.deepEqual((await rows.locator('div').allTextContents()).slice(0, 8), ['Example agent, an agent let in by Jo Example, sent a change to an older draft, so it wasn’t saved edit-86', 'Example agent, an agent let in by Jo Example, asked again about revision 5. Nothing was added',
+    'Example agent, an agent let in by Jo Example, saved revision 5 of Iris Calloway', 'Example agent, an agent let in by Jo Example, added Moss', `Jo Example gave Example agent until ${await page.evaluate((t: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(t)), later)}`, 'Jo Example let in Example agent', 'Pat wasn’t allowed to do that', 'Someone no longer here saved revision 4']);
+  assert.deepEqual([await log.getByRole('link', { name: 'Iris Calloway' }).getAttribute('href'), await log.getByRole('link', { name: 'Moss' }).getAttribute('href')], ['#/in/artists/iris', '#/exhibitions/moss']);
+  await log.getByRole('button', { name: 'Show older' }).click(); await rows.nth(128).waitFor();
+  assert.equal(await rows.count(), 129); await rows.last().getByText('Time not recorded').waitFor();
   // Something new keeps the older ones that are open.
-  did.unshift({ id: '0128', at, what: 'saved', revision: 6, person: pat });
+  did.unshift({ id: '0130', at, what: 'saved', revision: 6, person: pat });
   await page.evaluate(() => { dispatchEvent(new Event('focus')); });
-  await rows.first().getByText('Pat saved revision 6').waitFor(); assert.equal(await rows.count(), 128);
-  says = { '/api/exhibitions/tides/activity': 503 }; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
-  await log.getByText('Can’t read who did what. What you see may be out of date.').waitFor(); assert.equal(await rows.count(), 128);
-  await log.getByLabel('Show for').selectOption('banks'); await log.getByText('You can’t see who did what in this exhibition now.').waitFor(); assert.equal(await rows.count(), 0);
+  await rows.first().getByText('Pat saved revision 6').waitFor(); assert.equal(await rows.count(), 130);
+  says = { '/api/agents/activity': 503 }; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
+  await log.getByText('Can’t read who did what. What you see may be out of date.').waitFor(); assert.equal(await rows.count(), 130);
+  says = {}; await log.getByLabel('Show').selectOption('a-1'); await rows.nth(6).waitFor({ state: 'detached' }); await rows.nth(5).waitFor(); assert.equal(await rows.count(), 6, 'one agent alone');
   await close();
 });
 
@@ -235,9 +284,9 @@ test('nothing on the screen or in its windows moves by itself', async () => {
   says = {}; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
   await ask(); await form.waitFor();
   assert.deepEqual(await moved(page, make), [], 'a form sent too soon');
-  assert.deepEqual(await moved(page, async () => { await form.getByLabel('Exhibition').selectOption('tides'); await form.getByLabel('Title').waitFor(); }), [], 'what can be lent arrives in its own room');
-  assert.equal(await form.getByLabel('Sam Ray').isDisabled(), true);
-  assert.deepEqual(await moved(page, async () => { await form.getByLabel('Artist').check(); await form.getByLabel('Sam Ray').check(); }), []);
+  await form.getByLabel('Only some of it').check(); await form.getByLabel('Tides').waitFor(); const parts = form.locator('.wb-parts'), stood = await parts.boundingBox(), foot = () => form.getByLabel('For how long').boundingBox(), low = await foot();
+  await form.getByLabel('Find a single entry').fill('zzz'); assert.deepEqual([await parts.boundingBox(), await foot()], [stood, low], 'what there is to choose from has its own room');
+  await form.getByLabel('Find a single entry').fill(''); await form.getByLabel('Tides').check(); await form.getByLabel('Also what only owners see').check(); await form.getByLabel('Artists').check(); assert.deepEqual(await foot(), low);
   await form.getByLabel('Name of the agent').fill('Label writer'); says = { 'POST /api/agents': 503 };
   assert.deepEqual(await moved(page, async () => { await make(); await form.getByText(/may have been let in/).waitFor(); }), []);
   says = {}; await make(); await token.waitFor(); await now.getByText('Label writer').waitFor();
@@ -245,7 +294,7 @@ test('nothing on the screen or in its windows moves by itself', async () => {
   assert.deepEqual(await moved(page, async () => { await token.getByRole('button', { name: 'Copy token' }).click(); await token.getByText(/copy it yourself/).waitFor(); }), []);
   await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
   says = { '/api/agents/a-1/end': 503 }; await now.getByRole('button', { name: 'End Example agent' }).click();
-  assert.deepEqual(await moved(page, async () => { await sure.getByRole('button', { name: 'End it' }).click(); await page.getByText(/may still be able to save/).waitFor(); }), []);
+  assert.deepEqual(await moved(page, async () => { await sure.getByRole('button', { name: 'End it' }).click(); await page.getByText(/may still have access/).waitFor(); }), []);
   await close();
 });
 
@@ -261,13 +310,13 @@ test('when the browser won’t copy, the token is selected instead', async () =>
 test('it fits a phone, with targets big enough to touch', async () => {
   did = [{ id: '1', at: tomorrow, what: 'saved', revision: 5, person: jo, agent: { id: 'a-1', client: 'Example agent' }, operation: 'edit-with-a-rather-long-identifier-0123456789-0123456789' }];
   agents[0].client = 'A program with quite a long name, as people do give them';
-  const { page, form, token, fill, make, close } = await open({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+  const { page, now, form, token, fill, make, close } = await open({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
   const fits = async (what: string) => {
     assert.ok(await page.locator('.wb-agents').evaluate((e: any) => e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= 390), `${what} is no wider than the screen`);
-    const small = await page.locator('.wb-app').evaluate((e: any) => [...e.querySelectorAll('button,select,summary,.wb-tick,input:not([type=checkbox])')].filter((x: any) => x.getBoundingClientRect().height < 44).map((x: any) => x.outerHTML.slice(0, 80)));
+    const small = await page.locator('.wb-app').evaluate((e: any) => [...e.querySelectorAll('button,select,summary,.wb-tick,.wb-pick,input:not([type=checkbox],[type=radio])')].filter((x: any) => x.getBoundingClientRect().height < 44).map((x: any) => x.outerHTML.slice(0, 80)));
     assert.deepEqual(small, [], what);
   };
-  await page.getByText('A program with quite a long name').waitFor(); await fill(); await form.getByLabel('Artist').check(); await fits('the form'); await shot(page, 'agents-phone');
+  await now.getByText('A program with quite a long name').waitFor(); await fill(); await form.getByLabel('Only some of it').check(); await form.getByLabel('Tides').check(); await fits('the form'); await shot(page, 'agents-phone');
   assert.ok((await page.getByRole('button', { name: /^End/ }).first().boundingBox()).width < 160, 'a button in a card is as wide as its word');
   await make(); await token.waitFor(); await fits('the token'); await shot(page, 'agents-phone-token');
   await close();

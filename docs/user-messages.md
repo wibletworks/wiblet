@@ -316,6 +316,8 @@ Only owners of a site have this screen.
 | --- | --- | --- |
 | **… may have been let in** | The server didn’t give a clear answer. If the agent was made, its token is lost | Look in the list. If it is there, end it, then try again |
 | **… may still be able to save** | Ending it got no clear answer | End it again. That is safe. If the list then shows it as ended, the message says so |
+| **Can’t read what is on the site**, while you choose parts of it | The server didn’t answer | **Try again**, or choose the whole site |
+| **… has ended already**, under **More time** | One that has ended can’t go on | Let it in again, with a new token |
 | **Can’t read the list of agents** | The server didn’t answer. What you see may be out of date | **Try again** |
 | **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
 | **The name needs a letter or a number, on one line** | Nothing was made | Change the name |

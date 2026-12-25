@@ -290,14 +290,21 @@ To look at a field or change it, press it. Beside the list you see **What it hol
 
 To rename a collection, choose **Rename**, beside its fields. What came with the site’s project can be renamed only there. What a field holds can’t be changed, and nothing can be removed yet.
 
-## Let a program change a draft
+## Let an agent work on your site
 
-For owners of a site. You can let an outside program, such as an AI agent, change some fields of one exhibition’s draft. It can’t publish, and never has more access than you.
+For owners of a site. An agent is a program, such as Claude Code, that works in the drafts of your site for you. It can find its way around by itself, so you can ask for things like “change our opening hours everywhere” or “draft an entry for each of these six shows”. It never has more access than you, and only people approve, publish and change the site’s structure.
 
-1. Choose **Settings**, then **Agents**, then **Let an agent in**. Fill in **Name of the agent**, and choose the exhibition, or whatever your site calls it, and **For how long**.
-2. Tick what **It may change**. Pictures aren’t offered. For **Artist**, also tick which ones it may choose. Then choose **Make its token**.
-3. Choose **Copy token**. **It is shown once.** Anyone who has it can make those changes. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) says where to put it and what **Copy settings** is for, with the command for Claude Code.
-4. To stop it, choose **End**, then **End it**. **Who did what** lists each change and refusal, by people and agents, in the exhibition you choose there.
+1. Choose **Settings**, then **Agents**, then **Let an agent in**. Fill in **Name of the agent**.
+2. Choose **Where it may work**. **The whole site** includes what is made later. For **Only some of it**, tick whole parts, such as Pages, or find single entries by name.
+3. Choose **What it may do there**: **Only read**, or **Read and change drafts**. Adding new entries is a tick of its own. So is what only owners see, and its line says what that is.
+4. Choose **For how long**, 30 days at the most. Read the sentence at the foot, which says all of it in words. Then choose **Make its token**.
+5. Follow the four steps in the window: copy the token, put it in a file, run the command for Claude Code, and ask your first question. **It is shown once.** Anyone who has the token can do what you chose, so keep it to yourself. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) has more, also for other programs.
+
+**Agents with access** says what each agent can reach and do, when it ends and when it was last used. **More time** lets one go on for up to 30 days from now, with the token it has. **End** stops it at once. What it changed stays, as drafts.
+
+**Who did what** lists what agents added, changed and were refused on the whole site. Under **Show** you can choose one agent, or everyone. Before you publish, **Changes** says beside each change who made it, with the agent and the person who let it in.
+
+An agent can be fooled by what it reads, on your site or elsewhere. Give it no more than the work needs, and look over what it drafted before you publish.
 
 ## People
 

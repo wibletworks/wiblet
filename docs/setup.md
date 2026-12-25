@@ -288,9 +288,9 @@ Open the copy in Wiblet and choose **Open this copy**. A link does the same in a
 
 **To see submissions survive an outage,** start [a small program that keeps receipts](../apps/intake/README.md#try-it). It is for made-up ones, works with Node only, and is off unless you start it.
 
-## Let an AI agent change a draft
+## Let an AI agent work on the site
 
-An owner [lets it in on the **Agents** screen](user-guide.md#let-a-program-change-a-draft), which gives a token. Then connect the program, such as Claude Code, [to Docker or to Node](../apps/server/src/mcp/README.md#connect-it). With Docker nothing more has to be installed.
+An owner [lets it in on the **Agents** screen](user-guide.md#let-an-agent-work-on-your-site), which gives a token. Then connect the program, such as Claude Code, [to Docker or to Node](../apps/server/src/mcp/README.md#connect-it). With Docker nothing more has to be installed.
 
 ## If a volume is missing
 

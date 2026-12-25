@@ -164,10 +164,10 @@ test('an agent connects from this computer with the settings on the screen, and 
   const page = browser.contexts()[0].pages()[0], opened = (name: string) => page.getByRole('dialog', { name });
   await page.goto(`${main.url}#/agents`); await page.getByRole('button', { name: 'Let an agent in', exact: true }).click();
   const form = opened('Let an agent in');
-  await form.getByLabel('Name of the agent').fill('Example agent'); await form.getByLabel('Exhibition').selectOption({ label: 'Salt paper' });
-  await form.getByLabel('Description', { exact: true }).check(); await form.getByRole('button', { name: 'Make its token' }).click();
-  const shown = opened('The token for Example agent'), token: string = await shown.getByLabel('Token', { exact: true }).inputValue(), draftId: string = await shown.locator('code').innerText();
-  const { command, args, env } = JSON.parse(await shown.locator('pre').last().innerText()).mcpServers.wiblet;
+  await form.getByLabel('Name of the agent').fill('Example agent'); await form.getByLabel('Only some of it').check(); await form.getByLabel('Salt paper').check(); await form.getByRole('button', { name: 'Make its token' }).click();
+  const shown = opened('The token for Example agent'), token: string = await shown.getByLabel('Token', { exact: true }).inputValue();
+  const { command, args, env } = JSON.parse(await shown.locator('details pre').textContent()).mcpServers.wiblet;
+  assert.equal(await shown.locator('li > div > pre').nth(1).textContent(), 'claude mcp add --scope user wiblet -- sh "$PWD/apps/server/docker/agent.sh"');
   assert.deepEqual([command, args, env], ['sh', ['/path/to/wiblet/apps/server/docker/agent.sh'], undefined]);
 
   const dir = mkdtempSync(join(tmpdir(), 'wiblet-agent-')), file = join(dir, 'token'); writeFileSync(file, `${token}\n`, { mode: 0o600 });
@@ -177,11 +177,12 @@ test('an agent connects from this computer with the settings on the screen, and 
   let err = ''; child.stderr.on('data', d => { err += d; });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator](); let next = 0;
   const ask = async (method: string, params: object) => { child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: ++next, method, params })}\n`); const { value } = await lines.next(); assert.ok(value, err); return JSON.parse(value).result; };
-  const tool = async (name: string, given: object) => (await ask('tools/call', { name, arguments: { draftId, ...given } })).structuredContent;
+  const tool = async (name: string, given: object) => (await ask('tools/call', { name, arguments: given })).structuredContent;
   assert.equal((await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'fixture', version: '1' } })).serverInfo.name, 'wiblet');
-  assert.deepEqual((await tool('core_schema_read_v1', {})).fields.map((f: any) => f.id), ['summary']);
+  const found = (await tool('core_entries_find_v1', {})).entries; assert.deepEqual(found.map((e: any) => e.title), ['Salt paper'], 'only what it was let in to'); const { draftId } = found[0];
+  assert.ok((await tool('core_schema_read_v1', { draftId })).fields.some((f: any) => f.id === 'summary'));
   const { draft } = JSON.parse(await page.evaluate(`fetch('/api/exhibitions/${draftId}/draft').then(r => r.text())`));
-  assert.deepEqual(await tool('core_entry_set_field_v1', { operationId: 'first', baseRevision: draft.revision, field: 'summary', value: 'Set by an agent.' }), { status: 'saved', revision: draft.revision + 1, operationId: 'first' });
+  assert.deepEqual(await tool('core_entry_save_v1', { draftId, operationId: 'first', baseRevision: (await tool('core_entry_read_v1', { draftId })).revision, fields: { summary: 'Set by an agent.' } }), { status: 'saved', revision: draft.revision + 1, operationId: 'first' });
 
   const seen = (await docker('inspect', `${main.name}-wiblet-1`)).text + await main.good('logs') + await main.good('top') + (await run('ps', ['-eo', 'args'])).text;
   assert.ok(seen.includes('stdio.ts') && !seen.includes(token), 'the token is only in the input');

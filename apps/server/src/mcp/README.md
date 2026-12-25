@@ -2,9 +2,9 @@
 
 Lets an external agent work on a site’s drafts through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
-It can find its way around the site, search and read what is there, change drafts and add new ones. An owner of the site lets each agent in, for [the whole site or some of it](../../../../internal/persistence/README.md#how-far-an-agent-reaches), and gives it a token. So far that takes [a request](../../README.md#issue-list-and-end), because the screen only lends single fields of an exhibition. Approving, publishing and changing the site’s structure are for people, so there is no tool for them.
+It can find its way around the site, search and read what is there, change drafts and add new ones. An owner of the site lets each agent in, for [the whole site or some of it](../../../../internal/persistence/README.md#how-far-an-agent-reaches), and gives it a token. Approving, publishing and changing the site’s structure are for people, so there is no tool for them.
 
-The [**Agents**](../../../../docs/user-guide.md#let-a-program-change-a-draft) screen, where an owner does that, also gives the settings below, with the right port. Use the same integrated checkout for both components. The server decides who is calling and what they may do. This program only carries the call.
+The [**Agents**](../../../../docs/user-guide.md#let-an-agent-work-on-your-site) screen, where an owner does that, also gives the settings below, with the right port. Use the same integrated checkout for both components. The server decides who is calling and what they may do. This program only carries the call.
 
 ## Connect it
 

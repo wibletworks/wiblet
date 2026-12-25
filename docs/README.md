@@ -24,11 +24,11 @@ For developers. You own the pages. Editors fill in the fields you allow.
 
 ## Connect an agent
 
-For people who connect an outside program, such as an AI agent, and for the agent itself. It can change the fields an owner allows in one exhibition’s draft. It can’t publish.
+For people who connect an outside program, such as an AI agent, and for the agent itself. It can read, change and add drafts, as far as an owner lets it: on the whole site or on some of it. It can’t publish.
 
-1. An owner [makes its token](user-guide.md#let-a-program-change-a-draft) on the **Agents** screen.
+1. An owner [makes its token](user-guide.md#let-an-agent-work-on-your-site) on the **Agents** screen.
 2. [Connect it with MCP](../apps/server/src/mcp/README.md#connect-it).
-3. Read [what each answer means](../apps/server/src/mcp/README.md#the-tools) before you try again. Without MCP, it is [one HTTP request](../apps/server/README.md#set-a-field).
+3. Read [what each answer means](../apps/server/src/mcp/README.md#the-tools) before you try again. Without MCP, there are [the same requests over HTTP](../apps/server/README.md#what-an-agent-can-ask-for).
 
 ## Maintain Wiblet
 
