@@ -244,9 +244,9 @@ test('a drawing is known by what it is, and nothing makes that slow', async () =
   assert.deepEqual([kept.id, Buffer.from(kept.src.split(',')[1], 'base64').toString()], [`p-${createHash('sha256').update(files['pictures/a.svg']).digest('hex').slice(0, 32)}`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" width="1" height="1"/>']);
   const { problems: [hidden] } = await add(folder([{ from: 'hidden', fields: { title: 'Hidden', cover: { file: 'pictures/h.svg' } } }], { 'pictures/h.svg': drawing.replace('/>', '><script>alert(1)</script></svg>') })).then(() => assert.fail('it was taken'), e => e as Broken);
   assert.match(hidden!.says, /names pictures\/h\.svg, which can’t be used\. This SVG has code in it/);
-  const slow = { 'pictures/d.svg': '<!--'.repeat(200_000), 'pictures/e.svg': `${'<?a?>'.repeat(150_000)}<p>`, 'pictures/f.svg': ' '.repeat(900_000), 'pictures/g.svg': '<!DOCTYPE svg ['.repeat(50_000) }, at = folder([...Object.keys(slow).map(file => ({ from: file, fields: { title: file, cover: { file } } })), ...Array.from({ length: 400 }, (_, i) => ({ from: `m${i}`, fields: { title: `M${i}`, cover: { file: `pictures/missing-${i}.jpg` } } }))], { ...slow, ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`pictures/messing-${i}.jpg`, 'x'])) });
+  const slow = { 'pictures/unclosed.svg': drawing.replace('/>', '><path/>'), 'pictures/d.svg': '<!--'.repeat(200_000), 'pictures/e.svg': `${'<?a?>'.repeat(150_000)}<p>`, 'pictures/f.svg': ' '.repeat(900_000), 'pictures/g.svg': '<!DOCTYPE svg ['.repeat(50_000) }, at = folder([...Object.keys(slow).map(file => ({ from: file, fields: { title: file, cover: { file } } })), ...Array.from({ length: 400 }, (_, i) => ({ from: `m${i}`, fields: { title: `M${i}`, cover: { file: `pictures/missing-${i}.jpg` } } }))], { ...slow, ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`pictures/messing-${i}.jpg`, 'x'])) });
   const from = performance.now(), { problems } = await add(at).then(() => assert.fail('it was taken'), e => e as Broken);
-  assert.equal(problems.length, 404); assert.ok(performance.now() - from < 5000, 'no slow way through');
+  assert.equal(problems.length, 405); assert.ok(performance.now() - from < 5000, 'no slow way through');
 });
 
 test('one that stops half-way leaves nothing behind, and two at once make everything once', async () => {

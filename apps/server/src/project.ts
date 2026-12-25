@@ -1,4 +1,3 @@
-import { whole } from './pictures.ts';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -9,6 +8,7 @@ import { distance, origin, thrown, type check as checking, type pagesAs as viewi
 import { inside, near, NOT_LINKED, placed, readOwn } from './own-files.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
+import { projectPicture } from './project-picture.ts';
 import { type forReact, neverAsked } from './react/bundle.ts';
 import { inReact } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
@@ -124,7 +124,7 @@ export async function load(at: string): Promise<Project> {
       const fits = picture !== 'outside' && picture?.isFile() && picture.size <= LARGEST;
       const bytes = fits ? readOwn(dir, path) : Buffer.alloc(0);
       if (!type || !fits) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
-      else if (!whole(bytes)) wrong(`The picture ${t.id} isn’t a picture, or it is damaged or cut off.`, 'open it to see, and save it again.', file);
+      else if (!matchesPicture(type, bytes)) wrong(`The picture ${t.id} isn’t a picture, or it is damaged or cut off.`, 'check the file ending, then open it and save it again.', file);
       else targets.push({ kind, id: t.id, label: t.label, src: `data:${type};base64,${bytes.toString('base64')}` });
     }
   };
@@ -243,6 +243,10 @@ function readFixtures(dir: string, at: string, name: string, schema: RecordSchem
   if (!Object.keys(value).length) wrong('There are no fixtures, so no page can be tried.', 'add at least one invented record.');
   if (problems.length) throw new Broken(problems);
   return value as Records;
+}
+function matchesPicture(type: string, bytes: Buffer): boolean {
+  const picture = projectPicture(bytes);
+  return picture?.type === type && picture.whole;
 }
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
 async function compile(dir: string, at: string, entry: string, collection: Parameters<typeof forReact>[1]): Promise<{ code: string; trace: Trace; parts: unknown }> {

@@ -64,7 +64,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | --- | --- |
 | `… isn’t the kind of file its name says`, or `is larger than 1 MB` | A template can import [fonts and pictures](#pictures-and-fonts), and this one can’t go out |
 | `… is imported, and nothing prints it` | [A style sheet](#pictures-and-fonts) comes in as words. By itself the import does nothing |
-| `The picture … isn’t a picture, or it is damaged or cut off` | Visitors would see a gap. Open it, and save it again |
+| `The picture … isn’t a picture, or it is damaged or cut off` | Match the file ending to the picture’s format. An SVG needs a complete XML document with an SVG root in the SVG namespace. Export it in UTF-8 or UTF-16 with a byte order mark, without custom entities |
 | `… has more than one line, and its field has one` | A `text` field is one line. Give it another type, or write the words on one |
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
 | `… is larger than 5 MB` | It is a file of code, words or data, and a page design is made from it each time. Leave out what the pages don’t need |

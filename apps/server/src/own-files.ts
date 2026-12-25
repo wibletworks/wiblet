@@ -74,12 +74,13 @@ export function near(dir: string, file: string): string {
 
 /** Files a template can import beside code: a font, or a picture that belongs to no record. */
 export const BROUGHT = /\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i;
-export async function typeOf(file: string, bytes: Buffer): Promise<string | undefined> {
+async function typeOf(file: string, bytes: Buffer): Promise<string | undefined> {
   const end = extname(file).slice(1).toLowerCase(), named = Object.entries(ENDINGS).find(([, e]) => e === (end === 'jpeg' ? 'jpg' : end))?.[0], font = fontType(bytes);
   if (named?.startsWith('font/') || font) return font === named ? font : undefined;
-  const { inspect } = await import('./pictures.ts'); // It brings much else along, and most projects have none.
-  const seen = inspect(bytes), is = typeof seen === 'object' ? seen.type : seen === 'svg' ? 'image/svg+xml' : bytes.toString('latin1', 0, 4) === 'GIF8' ? 'image/gif' : undefined;
-  return is === named ? is : undefined;
+  if (named === 'image/gif') return bytes.toString('latin1', 0, 4) === 'GIF8' ? named : undefined;
+  const { projectPicture } = await import('./project-picture.ts');
+  const picture = projectPicture(bytes);
+  return picture?.type === named && picture?.whole ? named : undefined;
 }
 
 /** Imports reach this project's own files and nothing else: no packages, no addresses, nothing outside its folder. */
