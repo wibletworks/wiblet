@@ -20,3 +20,11 @@ A receipt means the enquiry was saved. It promises neither email nor a booking. 
 If access is refused, ask the owner to check your rights on that stage. If sending is unavailable, tell the operator which stage and form failed without copying the visitor’s details. Switching Forms off should stop new submissions while leaving records available to authorised readers. Deletion is permanent. Check the stage and entry carefully and never delete just to clear the list.
 
 [Package checks and outstanding work](build.md)
+
+## Check what visitors see
+
+Open the [practice question](../checks/question.html) locally. Read the explanation immediately above **Send**. Both fields and Send are disabled. If the explanation is missing or only appears after sending, keep the form closed.
+
+If a visitor tries again from the same retry page, look for one entry. If they started again from scratch, check both entries. If the busy list fills up, a visitor may see an uncertain result. Check for a saved entry before asking them to start again.
+
+Two decisions still need an owner. After reopening a handled enquiry, which date should count if it is handled again? Across a leap year, should expiry follow the calendar anniversary or a fixed number of days? For a message handled on 2 March 2027, those give 2 March or 1 March 2028 respectively. Do not schedule automatic deletion from these examples.
