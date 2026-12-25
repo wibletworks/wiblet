@@ -53,6 +53,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [21a · Wiblet CLI: building and operating a site](architecture/21a-developer-cli.md) | Develop against fixtures without cloning the platform. |
 | [21b · Building a site: what gets in the way](architecture/21b-building-a-site.md) | What two trial sites showed, and the round that mends it. |
 | [22 · Installation, hosting and recovery](architecture/22-installation.md) | Start bare on one prepared host, with no vendor account. |
+| [22a · The first launch, and a site from Git](architecture/22a-first-launch.md) | From a claim code to a first page. What fetches never holds a key, and what holds keys has no network. |
 | [23 · Security architecture](architecture/23-security.md) | Separate trust zones and test recovery without weakening policy. |
 | [24 · Admin and preview editing](architecture/24-admin.md) | Edit pages in preview and records in fields. Show exclusions. |
 | [24a · Editing on the page](architecture/24a-editing-on-the-page.md) | Type where the words are printed. Only the draft session writes. |
