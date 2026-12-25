@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { build as bundle, type Message, type Metafile, type Plugin } from 'esbuild';
+import { build as bundle, type Message, type Plugin } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
 import { distance, origin, thrown, type check as checking, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace } from './checking.ts';
 import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
@@ -265,16 +265,10 @@ const ownFiles = (dir: string, at: string): Plugin => ({
     b.onLoad({ filter: BROUGHT }, ({ path }) => { const bytes = readFileSync(path); return { contents: `export default "data:${typeOf(path, bytes)};base64,${bytes.toString('base64')}"`, loader: 'js' }; });
   },
 });
-/**
- * What was bundled and isn’t a file of this project. The bundler reads some files without asking the plugin above, such as all that a path made of
- * several strings could mean, so this looks at what came of it. What isn’t a file at all came from a plugin.
- */
-function strangers(dir: string, { inputs }: Metafile): { text: string; detail: string }[] {
-  return Object.keys(inputs).flatMap(name => {
-    const file = resolve(dir, name);
-    return !existsSync(file) || inside(dir, file) && !isLink(file) ? [] : [{ text: 'An import takes in a file that isn’t of this project.', detail: 'write the whole path of each file in its import, as one string. Copy what you need into the project.' }];
-  }).slice(0, 1);
-}
+/** Goes first. The bundler finds some files without asking the plugin above, such as all that a path made of several strings could mean. None of them is read before it was seen to be of this project, or a message could show a line of it. */
+const nothingElse = (dir: string): Plugin => ({ name: 'nothing-else', setup(b) { b.onLoad({ filter: /.*/, namespace: 'file' }, ({ path }) => ours(dir, path) ? undefined : STRANGE); } });
+const ours = (dir: string, file: string): boolean => existsSync(file) && inside(dir, file) && !isLink(file) && lstatSync(file).isFile();
+const STRANGE = { errors: [{ text: 'An import takes in a file that isn’t of this project.', detail: 'write the whole path of each file in its import, as one string. Copy what you need into the project.' }] };
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
 async function compile(dir: string, at: string, entry: string): Promise<{ code: string; trace: Trace; parts: unknown }> {
   const problem = ({ text, location, detail }: Message): Problem => ({
@@ -284,9 +278,10 @@ async function compile(dir: string, at: string, entry: string): Promise<{ code: 
   let code: string, trace: Trace;
   try {
     // A tsconfig.json is for whoever edits the project. Read here, it could name any file of this computer, and its words would be in the message.
-    const { outputFiles, metafile } = await bundle({ metafile: true, tsconfigRaw: {}, absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [ownFiles(dir, at)] });
+    const { outputFiles, metafile } = await bundle({ metafile: true, tsconfigRaw: {}, absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [nothingElse(dir), ownFiles(dir, at)] });
     const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
-    const strange = strangers(dir, metafile); if (strange.length) throw { errors: strange };
+    // Again, from what came of it. A name that is no file came from a plugin.
+    if (Object.keys(metafile.inputs).map(name => resolve(dir, name)).some(file => existsSync(file) && !ours(dir, file))) throw STRANGE;
     code = file('.js');
     const map = JSON.parse(file('.js.map')) as Trace['map'] & { sources: string[] };
     // So that a message can show the line. Fonts and pictures have none. A file can bring a map of its own, which can name any other.

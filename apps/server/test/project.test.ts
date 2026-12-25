@@ -88,6 +88,8 @@ test('nothing outside the folder is read in a way that no import shows', async t
     writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`${start}\${name}.json\`);\n`);
     const [p] = await wrong(at); assert.match(p!.says, /isn’t of this project/); assert.ok(!holds(p!));
   }
+  writeFileSync(kept, `{ ${words} }`); writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`../../\${name}.json\`);\n`);
+  for (const p of await wrong(at)) assert.ok(!holds(p), 'nor a line of one that can’t be read'); writeFileSync(kept, JSON.stringify({ words }));
   writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`../data/\${name}.json\`);\n`);
   symlinkSync(kept, join(at, 'data/linked.json')); assert.match((await wrong(at))[0]!.says, /isn’t of this project/, 'by a link'); unlinkSync(join(at, 'data/linked.json'));
   // A map in a file can say that its lines came from any other.
