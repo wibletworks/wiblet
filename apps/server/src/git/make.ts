@@ -53,6 +53,5 @@ export async function answerMake({ said }: Asked, places = usual()): Promise<Mes
 }
 if (import.meta.main) {
   if (process.argv[2] === '--as-owner') { const { name, places } = JSON.parse(process.argv[3]!) as { name: unknown; places: Places }; process.stdout.write(JSON.stringify(make(name, places))); }
-  else if (process.argv[2] === 'new') { const said = make(process.argv.slice(3).join(' '), usual()); console.log('folder' in said && 'id' in said ? `projects/${said.folder} is ready. Go back to the browser.` : 'problem' in said && said.problem === 'taken' ? `projects/${said.folder} is there already. Choose another name.` : 'It couldn’t be made here. Check who the projects folder belongs to.'); if ('problem' in said) process.exitCode = 1; }
   else await answerAs(asked => answerMake(asked), { most: 10_000, atOnce: 1 });
 }

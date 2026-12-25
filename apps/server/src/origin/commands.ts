@@ -4,6 +4,8 @@ import type { Ask, Fault, State, Trouble } from './state.ts';
 
 // The same as the screens, for a terminal. Whoever types them has this computer, so they need no password. They use the same records: what was begun in one goes on in the other.
 
+/** Long enough that nobody can make two sites with the same one. What `pull` fetches the second time is new to it, so this is all that it goes by. */
+const CODE = 48;
 type Command = { needs: [number, number]; how: string; run(...words: string[]): Promise<void> };
 const told = (t: Trouble) => `${t.says}${t.fix ? ` ${t.fix}` : ''}`;
 const fault = (f: Fault) => `${f.file}${f.line ? `:${f.line}${f.column ? `:${f.column}` : ''}` : ''}: ${f.says}${f.source ? `\n    ${f.source.trim()}` : ''}\n  To fix it: ${f.fix}`;
@@ -15,13 +17,13 @@ export async function readSecret(from: NodeJS.ReadStream = process.stdin, say: (
   const parts = (all: string) => { const end = /-----END [A-Z0-9 ]*PRIVATE KEY-----/.exec(all); return end ? { key: all.slice(0, end.index + end[0].length), rest: all.slice(end.index + end[0].length) } : undefined; };
   let all = '';
   if (!from.isTTY) { for await (const part of from.setEncoding('utf8')) if ((all += part).length > 100_000) break; const is = parts(all); return { key: is?.key ?? all, passphrase: is?.rest.replace(/^\r?\n/, '').split(/\r?\n/)[0] ?? '' }; }
-  from.setRawMode(true); from.setEncoding('utf8'); say('Paste the private key, from its first line to its last. It isn’t shown.\n');
+  from.setRawMode(true); from.setEncoding('utf8'); let since = 0; say('Paste the private key, from its first line to its last. It isn’t shown.\n');
   try {
     let key: string | undefined, words = '';
     for await (const part of from) {
       if (part.includes('\u0003')) throw new Stop('Stopped. Nothing was changed.');
-      if (key === undefined) { all += part.replaceAll('\r', '\n').replace(/\u001b\[20[01]~/g, ''); if (all.length > 100_000) throw new Stop('That is too long to be a key. Nothing was changed.'); const is = parts(all); if (is) { key = is.key; say('Its passphrase, or just Enter if it has none: '); } else if (/\u0004/.test(part)) return { key: all, passphrase: '' }; continue; }
-      for (const c of part) { if (c === '\r' || c === '\n' || c === '\u0004') { if (!words && c === '\n') continue; say('\n'); return { key, passphrase: words }; } if (c === '\u007f' || c === '\b') words = words.slice(0, -1); else words += c; }
+      if (key === undefined) { all += part.replaceAll('\r', '\n').replace(/\u001b\[20[01]~/g, ''); if (all.length > 100_000) throw new Stop('That is too long to be a key. Nothing was changed.'); const is = parts(all); if (is) { key = is.key; since = Date.now(); say('Its passphrase, or just Enter if it has none: '); } else if (/\u0004/.test(part)) return { key: all, passphrase: '' }; continue; }
+      for (const c of part) { if (c === '\r' || c === '\n' || c === '\u0004') { if (!words && c !== '\u0004' && Date.now() - since < 300) continue; /* What ends the pasted key is no answer. */ say('\n'); return { key, passphrase: words }; } if (c === '\u007f' || c === '\b') words = words.slice(0, -1); else words += c; }
     }
     return { key: key ?? all, passphrase: words };
   } finally { from.setRawMode(false); from.pause(); }
@@ -36,8 +38,10 @@ export function originCommands({ here, tool, quoted }: { here(): Promise<Here>; 
   /** What went wrong, with the command that goes on from there. */
   const next = (s: State): string => {
     const t = s.trouble!, r = s.repository;
-    if (t.code === 'unknown-server' && r?.fingerprints) return `${told(t)}\n${r.fingerprints.map(f => `  ${f.kind.padEnd(8)}${f.sha256}`).join('\n')}\nIf one of them is the same, run:\n  ${tool} trust ${r.server} ${r.fingerprints[0]!.sha256}`;
+    if (t.code === 'unknown-server' && r?.fingerprints) return `${told(t)}\n${r.fingerprints.map(f => `  ${f.kind.padEnd(8)}SHA256:${f.sha256}`).join('\n')}\nIf one of them is the same, run:\n  ${tool} trust ${r.server} SHA256:${r.fingerprints[0]!.sha256}`;
+    if (t.code === 'other-server' && r) return `${told(t)}\n  ${tool} forget ${r.server}`;
     if (t.code === 'needs-key' && r) return `${told(t)}\n  ${tool} keys add <name>    a key that opens it already\n  ${tool} keys make <name>   a new one, for this repository only. The safer choice\n${s.keys.some(k => k.server === r.server) ? `  ${tool} keys use <name>    one that is here: ${s.keys.filter(k => k.server === r.server).map(k => k.name).join(', ')}\n` : ''}`.trimEnd();
+    if ((t.code === 'refused-key' || t.code === 'no-access') && s.keys.some(k => k.server === r?.server)) return `${told(t)}\nThe key is kept here. To try one again, run:\n${s.keys.filter(k => k.server === r!.server).map(k => `  ${tool} keys use ${quoted(k.name)}`).join('\n')}`;
     return told(t);
   };
   const found = (s: State): void => {
@@ -47,7 +51,7 @@ export function originCommands({ here, tool, quoted }: { here(): Promise<Here>; 
     if (!f) { if (r?.folders && r.folders.length > 1) throw new Stop(`There is more than one site in it. Name one:\n${r.folders.map(x => `  ${tool} connect ${quoted(r.address)} ${quoted(r.branch ?? r.branches![0]!)} ${quoted(x || '.')}`).join('\n')}`); if (r?.branches && r.branches.length > 1) throw new Stop(`It has more than one branch. Name one:\n${r.branches.slice(0, 30).map(b => `  ${tool} connect ${quoted(r.address)} ${quoted(b)}`).join('\n')}`); throw new Stop(`Nothing is chosen yet. Run:\n  ${tool} connect <address>`); }
     const from = r ? ` from ${r.address}${r.branch ? `, ${r.branch}` : ''}${r.folder ? `, in ${r.folder}` : ''}${f.commit ? `, commit ${f.commit.id.slice(0, 7)}` : ''}` : '', extra = `${f.version ? `\n${f.version}` : ''}${f.worth.length ? `\nWorth a look, and it can come in as it is:\n${f.worth.map(fault).join('\n')}` : ''}${left(f.left)}`;
     if (s.site && !f.plan) return console.log(`${f.name} is here already, as it is${from}. Nothing was changed.${extra}`);
-    console.log(`${f.name}${from}. Nothing has changed yet.\n\n${s.site ? f.plan : `${f.pages.length} ${f.pages.length === 1 ? 'page' : 'pages'}:\n${f.pages.slice(0, 20).map(p => `  ${p}`).join('\n')}${f.pages.length > 20 ? `\n  and ${f.pages.length - 20} more` : ''}\nIts code will run in the admin, so only bring in a site that you trust.`}\n${extra}\nTo bring it in, run:\n  ${tool} pull ${s.site ? f.mark : f.mark.slice(0, 12)}`);
+    console.log(`${f.name}${from}. Nothing has changed yet.\n\n${s.site ? f.plan : `${f.pages.length} ${f.pages.length === 1 ? 'page' : 'pages'}:\n${f.pages.slice(0, 20).map(p => `  ${p}`).join('\n')}${f.pages.length > 20 ? `\n  and ${f.pages.length - 20} more` : ''}\n${f.examples ? 'The entries on them are its examples, which stay in its folder.\n' : ''}Its code draws what people see, here and online, so only bring in a site that you trust.`}\n${extra}\nTo bring it in, run:\n  ${tool} pull ${f.mark.slice(0, CODE)}`);
   };
   const named = (s: State, name: string) => { const all = s.keys.filter(k => k.name === name || k.id === name); if (all.length === 1) return all[0]!; throw new Stop(all.length ? `More than one key is called ${name}. Use its ID:\n${all.map(k => `  ${k.id}  ${k.server}, ${k.fingerprint}`).join('\n')}` : `No key is called ${name}. ${tool} keys lists them.`); };
   const tried = (s: State, name: string) => { if (s.trouble) throw new Stop(next(s)); console.log(`${name} opened ${s.repository!.address}, and is used from now on. To see what is in it, run:\n  ${tool} pull`); };
@@ -58,31 +62,36 @@ export function originCommands({ here, tool, quoted }: { here(): Promise<Here>; 
       console.log(`${made.path} is there now: a site with one page, in a Git repository of its own. Open it in your editor.${now.site ? '' : `\nTo see what Wiblet makes of it, run:\n  ${tool} pull`}`);
     }) },
     connect: { needs: [0, 3], how: 'connect [<address of a Git repository> [branch] [folder in it]]', run: (address, branch, folder) => using(async (_, ask, now) => {
-      if (address === undefined) { const r = now.repository; return console.log(r ? `This site comes from ${r.address}${r.branch ? `, ${r.branch}` : ''}${r.folder ? `, in ${r.folder}` : ''}.${r.key ? ` Opened with the key ${now.keys.find(k => k.id === r.key)?.name}.` : ''}\nTo look for something new there, run:\n  ${tool} pull` : `No repository is connected. Run:\n  ${tool} connect <address>`); }
+      if (address === undefined) { const r = now.way === 'git' ? now.repository : undefined; return console.log(r ? `This site comes from ${r.address}${r.branch ? `, ${r.branch}` : ''}${r.folder ? `, in ${r.folder}` : ''}.${r.key ? ` Opened with the key ${now.keys.find(k => k.id === r.key)?.name}.` : ''}\nTo look for something new there, run:\n  ${tool} pull` : `No repository is connected. Run:\n  ${tool} connect <address>`); }
       const s = await ask({ do: 'connect', address }); if (s.trouble) stop(s);
       const one = branch ?? (s.repository!.branches!.length === 1 ? s.repository!.branches![0] : undefined);
-      found(one ? await ask({ do: 'fetch', branch: one, ...(folder !== undefined ? { folder: folder === '.' ? '' : folder.replace(/\/+$/, '') } : {}) }) : s);
+      found(one ? await ask({ do: 'fetch', address: s.repository!.address, branch: one, ...(folder !== undefined ? { folder: folder === '.' ? '' : folder.replace(/\/+$/, '') } : {}) }) : s);
     }) },
     trust: { needs: [2, 6], how: 'trust <server> <fingerprint>', run: (server, ...prints) => using(async (_, ask, now) => {
-      if (!now.repository || now.repository.server !== server) throw new Stop(`No repository at ${server} is connected. Run ${tool} connect <address> first.`);
-      const seen = await ask({ do: 'connect', address: now.repository.address }); if (!seen.trouble) return console.log(`${server} is trusted already.`); if (!seen.repository?.fingerprints) stop(seen);
+      if (now.way !== 'git' || now.repository?.server !== server) throw new Stop(`No repository at ${server} is connected. Run ${tool} connect <address> first.`);
+      const seen = await ask({ do: 'connect', address: now.repository!.address }); if (!seen.trouble) return console.log(`${server} is trusted already.`); if (!seen.repository?.fingerprints) stop(seen);
       const s = await ask({ do: 'trust', server: server!, fingerprints: prints.map(p => p.replace(/^SHA256:/, '')) }); if (!s.servers.some(x => x.server === server)) throw new Stop(`That isn’t what ${server} shows now. Nothing was changed.`);
       console.log(`${server} is trusted from now on, as long as it shows this.`); if (s.trouble) console.log(next(s)); else console.log(`To see what is in the repository, run:\n  ${tool} pull`);
+    }) },
+    forget: { needs: [1, 1], how: 'forget <server>', run: server => using(async (_, ask, now) => {
+      if (!now.servers.some(x => x.server === server)) throw new Stop(now.servers.length ? `Nobody agreed to ${server}. These are agreed to:\n${now.servers.map(x => `  ${x.server}`).join('\n')}` : `Nobody agreed to ${server} yet.`);
+      const s = await ask({ do: 'forget', server: server! }); console.log(`${server} is forgotten.`); if (s.trouble) return console.log(next(s));
+      console.log(now.repository?.server === server ? `To see what it shows now, run:\n  ${tool} pull` : 'You’re asked about it again when something is read from it.');
     }) },
     keys: { needs: [0, 2], how: 'keys [make <name> | add <name> | use <name> | remove <name>]', run: (does, name) => using(async (_, ask, now) => {
       if (does === undefined) return console.log(now.keys.length ? now.keys.map(k => `${k.name}${k.used ? ', in use' : ''}${k.lost ? ', its secret is gone: add it again' : ''}\n  For ${k.server}. ${k.made ? 'Made' : 'Added'} ${k.added.slice(0, 10)}. ${k.lastUsed ? `Last used ${k.lastUsed.slice(0, 10)}.` : 'Not used yet.'}\n  SHA256:${k.fingerprint}\n  ${k.public}`).join('\n\n') : 'There are no keys. A public repository needs none.');
       if (!['make', 'add', 'use', 'remove'].includes(does) || name === undefined) throw new Stop(`Use one of:\n  ${tool} keys\n  ${tool} keys make <name>\n  ${tool} keys add <name>\n  ${tool} keys use <name>\n  ${tool} keys remove <name>`);
       if (does === 'remove') { const k = named(now, name), s = await ask({ do: 'remove-key', id: k.id }); if (s.trouble) throw new Stop(told(s.trouble)); return console.log(`${k.name} is gone from here, also from any backup of the database. ${k.server} still knows its public half. Take it off there too.`); }
-      const r = now.repository; if (!r?.ssh) throw new Stop(`A key is for a repository over SSH. Run ${tool} connect git@… first.`);
-      if (does === 'use') return tried(await ask({ do: 'use-key', id: named(now, name).id }), name);
-      if (does === 'add') { const { key, passphrase } = await readSecret(); return tried(await ask({ do: 'add-key', name, key, passphrase }), name); }
-      const s = await ask({ do: 'make-key', name }), k = s.keys.find(x => x.used && x.made); if (!k || s.trouble?.code !== 'needs-key') throw new Stop(s.trouble ? told(s.trouble) : 'It couldn’t be made.');
+      const r = now.way === 'git' ? now.repository : undefined, address = r?.address ?? ''; if (!r?.ssh) throw new Stop(`A key is for a repository over SSH. Run ${tool} connect git@… first.`);
+      if (does === 'use') return tried(await ask({ do: 'use-key', address, id: named(now, name).id }), name);
+      if (does === 'add') { const { key, passphrase } = await readSecret(); return tried(await ask({ do: 'add-key', address, name, key, passphrase }), name); }
+      const s = await ask({ do: 'make-key', address, name }), k = s.keys.find(x => x.made && !now.keys.some(o => o.id === x.id)); if (!k || s.trouble?.code !== 'needs-key') throw new Stop(s.trouble ? told(s.trouble) : 'It couldn’t be made.');
       console.log(`${k.public}\n\nThis is the public half. Put it among the deploy keys of the repository, for reading only${r.keysAt ? `:\n  ${r.keysAt}` : '.'}\nThen run:\n  ${tool} keys use ${quoted(name)}`);
     }) },
     pull: { needs: [0, 1], how: 'pull [the code it gave you]', run: mark => using(async (_, ask, now) => {
       if (!now.way) throw new Stop(`Nothing is chosen yet. Run:\n  ${tool} connect <address>`);
       const s = await ask({ do: 'look' }); if (mark === undefined || s.trouble || s.faults || !s.found) return found(s);
-      const same = s.site ? s.found.mark === mark : mark.length >= 12 && s.found.mark.startsWith(mark);
+      const same = mark.length === CODE && s.found.mark.slice(0, CODE) === mark;
       if (!same) { console.log('That code isn’t for what is there now. Something has changed since, or it was mistyped. Nothing was changed.\n'); found(s); process.exitCode = 1; return; }
       const done = await ask({ do: 'bring-in', mark: s.found.mark }); if (done.trouble || done.faults) return found(done);
       console.log(`${done.site!.name} is ${s.site ? 'up to date, and everything people made here is kept' : 'in'}. Nothing is published by this.`);

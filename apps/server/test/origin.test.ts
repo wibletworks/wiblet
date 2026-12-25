@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, nameOf, type Installation } from '../src/installation.ts';
 import { origins, type Origins, type Who } from '../src/origin/origin.ts';
+import { originCommands, readSecret } from '../src/origin/commands.ts';
 import type { Ask, State } from '../src/origin/state.ts';
-import { git, madeKey, put, repository, sshServer, webServer } from './git-kit.ts';
+import { git, madeKey, pressed, put, repository, sshServer, webServer, type Pressed } from './git-kit.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 
 // Where a site comes from, from the first choice to the site in the database, with a made-up private repository on this computer.
@@ -27,7 +28,7 @@ async function world(more: { projects?: string } = {}) {
   const env = { WIBLET_SECRETS: join(at, 'secrets'), WIBLET_AGENTS: join(at, 'agents'), WIBLET_PROJECTS: projects, WIBLET_GIT_NEARBY: 'localhost', ...(ca ? { WIBLET_GIT_CA: ca } : {}) };
   const open = () => { const o = origins({ installation: nameOf(state), database: state.database, dir: join(at, 'private'), builds: join(at, 'builds'), projects, place: '/Users/ada/wiblet', env }); ends.push(() => o.end()); return o; };
   const it = open(), me: Who = { actor: owner, sure: true };
-  return { at, projects, state, on, owner, it, me, open, env, ask: (what: Ask, who: Who = me) => it.ask(what, who, Infinity) as Promise<State> };
+  return { at, projects, state, on, owner, it, me, open, env, ask: async (what: Ask | Pressed, who: Who = me) => await it.ask(pressed(what, await it.read(who)), who, Infinity) as State };
 }
 let repo: ReturnType<typeof repository>, ssh: Awaited<ReturnType<typeof sshServer>>, web: Awaited<ReturnType<typeof webServer>>, ca = '', allowed: string[] = [];
 const address = () => `ssh://${ssh.user}@localhost:${ssh.port}${repo.bare}`;
@@ -117,7 +118,7 @@ test('what goes wrong is said, and nothing is left behind', async () => {
   s = await v.ask({ do: 'connect', address: `https://localhost:${server.port}/yard.git` }); s = await v.ask({ do: 'fetch', branch: 'main' }); assert.equal(s.trouble, undefined); assert.ok(s.faults!.length); assert.ok(s.faults!.every(f => !f.file.startsWith('/') && !`${f.says}${f.fix}`.includes(dir)), JSON.stringify(s.faults)); assert.equal(s.repository!.folder, 'site');
   assert.equal((await v.ask({ do: 'bring-in', mark: '' })).trouble?.code, 'changed'); assert.equal((await v.ask({ do: 'fetch', branch: '../x' })).trouble?.code, 'changed'); assert.equal((await v.ask({ do: 'fetch', branch: 'gone' })).trouble?.code, 'no-branch');
   // Two at once, and a stop half-way.
-  s = (await v.it.ask({ do: 'fetch', branch: 'main' }, v.me, 0))!; assert.equal(s.busy !== undefined || s.faults !== undefined, true); const second = (await v.it.ask({ do: 'look' }, v.me, 0))!; assert.equal(second.trouble?.code, 'busy');
+  s = (await v.it.ask({ do: 'fetch', address: s.repository!.address, branch: 'main' }, v.me, 0))!; assert.equal(s.busy !== undefined || s.faults !== undefined, true); const second = (await v.it.ask({ do: 'look' }, v.me, 0))!; assert.equal(second.trouble?.code, 'busy');
   s = await v.ask({ do: 'back' }); assert.deepEqual([s.busy, s.trouble, s.way, left(v.at)], [undefined, undefined, undefined, []]);
   await w.ask({ do: 'folder', folder: '../..' }).then(x => assert.equal(x.trouble?.code, 'changed')); put(w.projects, { 'mine/wiblet.json': '{"name":"Mine"}', 'away': { link: '/etc' } }); assert.deepEqual((await w.it.read(w.me))!.projects, [{ folder: 'mine', name: 'Mine' }]);
   void git; void importSite;
@@ -142,4 +143,73 @@ test('a repository that doesn’t fit is told apart, and nothing of it comes in'
   s = await look('newer'); assert.match(s.faults![0]!.says, /seasons/); assert.match(s.version!, /made with Wiblet 99\.1.*older/); s = await look('older'); assert.equal(s.faults, undefined); assert.match(s.found!.version!, /0\.0/);
   s = await look('scripts'); assert.ok(s.found); assert.ok(!existsSync('/tmp/wiblet-was-run'));
   assert.equal((await w.ask({ do: 'back' })).way, undefined); assert.deepEqual(left(w.at), []);
+});
+
+test('what was shown, what was pressed and what comes in are about the same repository', async () => {
+  const w = await world(), own = madeKey(repo.dir, 'bound'), second = await sshServer(repo.dir, () => [own.public]); ends.push(() => second.stop()); allowed = [own.public]; ssh.letIn();
+  const other = repository({ 'README.md': 'other' }); ends.push(() => other.done()); cpSync(gallery, other.work, { recursive: true }); other.push(); const at = { a: address(), b: `ssh://${second.user}@localhost:${second.port}${repo.bare}`, c: `ssh://${ssh.user}@localhost:${ssh.port}${other.bare}` };
+  // A second screen, or a command, with the same records.
+  const beside = w.open(), there = async (what: Ask | Pressed) => (await beside.ask(pressed(what, await beside.read('terminal')), 'terminal', Infinity))!, key = { name: 'Mine', key: readFileSync(own.file, 'utf8'), passphrase: '' };
+  let s = await w.ask({ do: 'connect', address: at.a }); s = await w.ask({ do: 'trust', server: s.repository!.server, fingerprints: [ssh.fingerprint] }); const seen = s.repository!.address;
+  await there({ do: 'connect', address: at.b }); await there({ do: 'trust', server: `localhost:${second.port}`, fingerprints: [second.fingerprint] });
+  for (const what of [{ do: 'add-key', address: seen, ...key }, { do: 'make-key', address: seen, name: 'New' }, { do: 'fetch', address: seen, branch: 'main' }] as const) { s = await w.ask(what); assert.equal(s.trouble?.code, 'changed', what.do); assert.equal(s.keys.length, 0); }
+  // A key that was picked for one repository isn’t used for the next one on the same server.
+  await there({ do: 'connect', address: at.a }); s = await w.ask({ do: 'add-key', address: seen, ...key }); assert.equal(s.trouble, undefined); const { id } = s.keys[0]!; await there({ do: 'connect', address: at.c }); s = await w.ask({ do: 'use-key', address: seen, id }); assert.equal(s.trouble?.code, 'changed'); assert.ok(!s.keys[0]!.used);
+  // What was found in one isn’t shown for another, and doesn’t come in.
+  await there({ do: 'connect', address: at.a }); s = await w.ask({ do: 'use-key', id }); s = await w.ask({ do: 'fetch', branch: 'main' }); const { mark } = s.found!; await there({ do: 'connect', address: at.c }); s = (await w.it.read(w.me))!; assert.equal(s.found, undefined); assert.equal((await w.ask({ do: 'bring-in', mark })).trouble?.code, 'changed'); assert.equal(s.site, null);
+  // Nor after a new site was started, without going back first.
+  await there({ do: 'connect', address: at.a }); await w.ask({ do: 'use-key', id }); s = await w.ask({ do: 'fetch', branch: 'main' }); assert.ok(s.found); s = await w.ask({ do: 'new', name: 'Fresh' }); assert.deepEqual([s.way, s.found, s.repository, left(w.at)], ['new', undefined, undefined, []]);
+  // The copy that is looked at went away meanwhile.
+  s = await w.ask({ do: 'connect', address: at.a }); await w.ask({ do: 'use-key', id }); s = await w.ask({ do: 'fetch', branch: 'main' }); rmSync(join(w.at, 'private', 'incoming'), { recursive: true }); assert.equal((await w.ask({ do: 'bring-in', mark: s.found!.mark })).trouble?.code, 'changed');
+});
+
+test('a server that shows something else is trusted again only after it was forgotten, and that way is open', async () => {
+  const w = await world(); let s = await w.ask({ do: 'connect', address: address() }); const { server } = s.repository!; await w.ask({ do: 'trust', server, fingerprints: [ssh.fingerprint] });
+  await w.on.admin.query('UPDATE installation.git_servers SET prints = $1', [JSON.stringify([{ kind: 'ED25519', sha256: 'A'.repeat(43) }])]);
+  s = await w.ask({ do: 'look' }); assert.equal(s.trouble?.code, 'other-server'); assert.equal(s.repository!.fingerprints, undefined, 'there is nothing to say yes to');
+  s = await w.ask({ do: 'trust', server, fingerprints: [ssh.fingerprint] }); assert.equal(s.trouble?.code, 'changed'); assert.equal(s.servers[0]!.fingerprints[0]!.sha256, 'A'.repeat(43));
+  s = await w.ask({ do: 'forget', server }); assert.equal(s.trouble?.code, 'unknown-server'); assert.deepEqual(s.repository!.fingerprints!.map(f => f.sha256), [ssh.fingerprint]); s = await w.ask({ do: 'trust', server, fingerprints: [ssh.fingerprint] }); assert.equal(s.trouble?.code, 'needs-key');
+});
+
+test('once there is a site, a key takes the place of the one that works only when it opens the repository, and an owner who isn’t one any more changes nothing', async () => {
+  const w = await world(), own = madeKey(repo.dir, 'works'), bad = madeKey(repo.dir, 'fails'), add = (name: string, k: typeof own, passphrase = '') => w.ask({ do: 'add-key', name, key: readFileSync(k.file, 'utf8'), passphrase }); allowed = [own.public]; ssh.letIn();
+  let s = await w.ask({ do: 'connect', address: address() }); await w.ask({ do: 'trust', server: s.repository!.server, fingerprints: [ssh.fingerprint] }); await add('Works', own); s = await w.ask({ do: 'fetch', branch: 'main' }); await w.ask({ do: 'bring-in', mark: s.found!.mark });
+  const used = async () => (await w.it.read(w.me))!.keys.filter(k => k.used).map(k => k.name);
+  s = await add('Fails', bad); assert.equal(s.trouble?.code, 'refused-key'); assert.deepEqual(await used(), ['Works']); s = await w.ask({ do: 'make-key', name: 'Made' }); assert.equal(s.trouble?.code, 'needs-key'); assert.deepEqual(await used(), ['Works']); assert.equal((await w.ask({ do: 'look' })).trouble, undefined);
+  assert.equal((await add('Locked', madeKey(repo.dir, 'locked', 'made up words'))).trouble?.says, 'This key has a passphrase.');
+  // The same key once more, as after its secret was lost.
+  await w.on.admin.query(`UPDATE installation.git_keys SET lost = true WHERE name = 'Works'`); s = await add('Works again', own); assert.equal(s.trouble, undefined); assert.deepEqual(s.keys.map(k => k.name).sort(), ['Fails', 'Made', 'Works again']); assert.deepEqual(await used(), ['Works again']);
+  const made = s.keys.find(k => k.name === 'Made')!; allowed = [made.public]; ssh.letIn(); s = await w.ask({ do: 'use-key', id: made.id }); assert.equal(s.trouble, undefined); assert.deepEqual(await used(), ['Made']);
+  // The right to do it goes away between the press and the end.
+  const file = join(repo.work, 'wiblet.json'), was = readFileSync(file, 'utf8'); writeFileSync(file, was.replace('Ninefold Yard', 'Ninefold Yard Three')); repo.push(); s = await w.ask({ do: 'look' }); assert.ok(s.found!.plan);
+  await w.on.admin.query(`INSERT INTO drafts.site_owners (site, actor) SELECT id, 'bo' FROM installation.sites`); const bo: Who = { actor: 'bo', sure: true };
+  const hold = await w.on.admin.connect(); await hold.query('BEGIN'); await hold.query('SELECT FROM installation.installation FOR UPDATE'); const going = w.it.ask({ do: 'bring-in', mark: s.found!.mark }, bo, Infinity); await new Promise(ok => setTimeout(ok, 2500));
+  await hold.query(`DELETE FROM drafts.site_owners WHERE actor = 'bo'`); await hold.query('COMMIT'); hold.release();
+  assert.equal(await going, null); assert.equal((await w.on.admin.query('SELECT name FROM installation.sites')).rows[0].name, 'Ninefold Yard'); writeFileSync(file, was); repo.push();
+});
+
+test('a repository made to harm stops at the program that reads it, and says nothing that a terminal obeys', async () => {
+  const m = JSON.parse(readFileSync(join(gallery, 'wiblet.json'), 'utf8')), evil = '\u001b]52;c;bWFkZSB1cA==\u0007\u202e\u009b2J';
+  const site = (more: object, files: { [name: string]: string | Buffer } = {}) => { const r = repository({ 'wiblet.json': '{}' }); cpSync(gallery, r.work, { recursive: true }); writeFileSync(join(r.work, 'wiblet.json'), JSON.stringify({ ...m, ...more })); for (const [name, bytes] of Object.entries(files)) writeFileSync(join(r.work, name), bytes); r.push(); return r; };
+  const head = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), all = { many: site(Object.fromEntries(Array.from({ length: 30_000 }, (_, n) => [`key-${n}`, 1]))), words: site({ [evil]: 1 }), pictures: site({ pictures: Array.from({ length: 1500 }, (_, n) => ({ id: `p${n}`, label: 'P', file: 'big.png' })) }, { 'big.png': Buffer.concat([head, Buffer.alloc(999_000)]) }), long: site({ note: 'x'.repeat(1_100_000) }) };
+  const servers = Object.fromEntries(await Promise.all(Object.entries(all).map(async ([name, r]) => { const s = await webServer(r.dir); ends.push(() => { s.stop(); r.done(); }); return [name, s] as const; }))) as { [name in keyof typeof all]: Awaited<ReturnType<typeof webServer>> };
+  const was = ca, bundle = join(dir, 'harm.crt'); writeFileSync(bundle, Object.values(servers).map(s => readFileSync(s.ca, 'utf8')).join('\n')); ca = bundle; const w = await world(); ca = was;
+  const look = async (name: keyof typeof all) => { await w.ask({ do: 'connect', address: `https://localhost:${servers[name].port}/yard.git` }); let late = 0, last = Date.now(); const beat = setInterval(() => { late = Math.max(late, Date.now() - last); last = Date.now(); }, 20); const s = await w.ask({ do: 'fetch', branch: 'main' }); clearInterval(beat); assert.ok(late < 1000, `${name}: everyone else waited ${late} ms`); return s; };
+  let s = await look('many'); assert.equal(s.faults!.length, 100); s = await look('pictures'); assert.match(s.faults!.at(-1)!.says, /larger than 40 MB together/); s = await look('long'); assert.match(s.faults![0]!.says, /larger than 1 MB/);
+  s = await look('words'); assert.ok(s.faults!.length); assert.doesNotMatch(JSON.stringify(s.faults).replace(/\\n/g, ''), /\p{C}|\\u00/u);
+});
+
+test('the code for a terminal stands for all of the files, and nothing else is taken for it', async () => {
+  const w = await world(), said: string[] = [], log = console.log; const commands = originCommands({ here: async () => ({ installation: nameOf(w.state), database: w.state.database, dir: join(w.at, 'private'), builds: join(w.at, 'builds'), projects: w.projects, env: w.env }), tool: 'wiblet', quoted: x => x });
+  const does = async (name: string, ...words: string[]) => { said.length = 0; console.log = (x: string) => { said.push(x); }; try { await commands[name]!.run(...words); } catch (error) { said.push((error as Error).message); } finally { console.log = log; } return said.join('\n'); };
+  await does('new', 'Terminal Yard'); const shown = await does('pull'), code = /pull ([0-9a-f]+)$/.exec(shown)![1]!; assert.equal(code.length, 48);
+  assert.match(await does('pull', code.slice(0, 12)), /isn’t for what is there now/); assert.match(await does('pull', `${code.slice(0, 47)}${code.endsWith('0') ? '1' : '0'}`), /isn’t for what is there now/); assert.match(await does('pull', code), /Terminal Yard is in\./); process.exitCode = 0;
+  assert.match(await does('connect'), /No repository is connected/); assert.match(await does('connect', address()), /trust localhost:\d+ SHA256:/); await does('trust', `localhost:${ssh.port}`, `SHA256:${ssh.fingerprint}`); await w.on.admin.query('UPDATE installation.git_servers SET prints = $1', [JSON.stringify([{ kind: 'ED25519', sha256: 'A'.repeat(43) }])]);
+  assert.match(await does('connect', address()), /forget localhost:\d+/); assert.match(await does('forget', `localhost:${ssh.port}`), /is forgotten/); assert.match(await does('forget', 'nowhere.example'), /Nobody agreed/);
+});
+
+test('a pasted key that ends late leaves its passphrase to be asked for', async () => {
+  const { PassThrough } = await import('node:stream'), tty = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => tty }) as unknown as NodeJS.ReadStream & NodeJS.WritableStream, going = readSecret(tty, () => {});
+  tty.write('-----BEGIN OPENSSH PRIVATE KEY-----\rmade up\r-----END OPENSSH PRIVATE KEY-----'); await new Promise(ok => setTimeout(ok, 30)); tty.write('\r'); await new Promise(ok => setTimeout(ok, 400)); tty.write('made up words\r');
+  assert.equal((await going).passphrase, 'made up words');
 });

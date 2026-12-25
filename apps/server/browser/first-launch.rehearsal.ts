@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../src/checkout.ts';
 import type { Ask, State } from '../src/origin/state.ts';
-import { madeKey, repository, sshServer } from '../test/git-kit.ts';
+import { madeKey, pressed, repository, sshServer, type Pressed } from '../test/git-kit.ts';
 
 /**
  * Bringing in a site with Docker, from nothing, with images built beforehand: a private repository on an SSH server of this computer, a new site, and what
@@ -27,7 +27,7 @@ after(async () => { await compose('--profile', '*', 'down', '--volumes'); ssh.st
 
 const origin = `http://127.0.0.1:${PORT}`, ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic words for ada' }; let cookie = '';
 const http = async (path: string, body?: object) => { const r = await fetch(origin + path, { method: body ? 'POST' : 'GET', headers: { origin, cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, headers: r.headers, text: await r.text() }; };
-const answers: string[] = [], ask = async (what?: Ask): Promise<State> => { let s: State; do { if (answers.length) await delay(what ? 0 : 200); const r = await http('/api/source', what); what = undefined; assert.equal(r.status, 200, r.text); answers.push(r.text); s = JSON.parse(r.text) as State; } while (s.busy); return s; };
+let latest: State | null = null; const answers: string[] = [], ask = async (given?: Ask | Pressed): Promise<State> => { let s: State | null = null, what: Ask | undefined = given && pressed(given, latest); do { if (answers.length) await delay(what ? 0 : 200); const r = await http('/api/source', what); what = undefined; assert.equal(r.status, 200, r.text); answers.push(r.text); s = JSON.parse(r.text) as State; } while (s.busy); return latest = s; };
 const healthy = async () => { for (let i = 0; i < 160; i++) { if (/healthy/.test(await docker('inspect', box('wiblet'), '--format', '{{.State.Health.Status}}'))) return; await delay(500); } assert.fail((await compose('logs')).text); };
 const address = `ssh://${ssh.user}@${HOST}:${ssh.port}${repo.bare}`;
 
@@ -52,6 +52,7 @@ test('with a key made here it comes in, and each thing that can stop says so and
   const half = http('/api/source', { do: 'look' }).catch(() => {}); await delay(300); await docker('kill', box('wiblet')); await half; await docker('start', box('wiblet')); for (let i = 0; i < 100; i++) { if (await fetch(`${origin}/api/setup`).catch(() => null)) break; await delay(300); }
   s = await ask(); assert.deepEqual([s.busy, s.site, s.repository?.branch, s.found], [undefined, null, 'main', undefined]); s = await ask({ do: 'look' }); assert.equal(s.found?.name, 'Ninefold Yard');
   for (const service of ['fetch', 'keys']) { await docker('stop', '-t', '1', box(service)); s = await ask({ do: 'look' }); assert.equal(s.trouble?.code, 'unavailable', service); await docker('start', box(service)); }
+  for (let i = 0; i < 40 && (s = await ask({ do: 'look' })).trouble?.code === 'unavailable'; i++) await delay(250); assert.equal(s.trouble, undefined, 'it answers again');
   await docker('network', 'disconnect', `${name}_outside`, box('fetch')); assert.equal((await ask({ do: 'look' })).trouble?.code, 'unreachable'); await docker('network', 'connect', `${name}_outside`, box('fetch')); await delay(1000);
   chmodSync(join(work, 'projects'), 0o555); const shut = await wiblet('new', 'Shut Room'); chmodSync(join(work, 'projects'), 0o755); if (process.getuid?.() !== 0) assert.match(shut.text, /can’t write in the projects folder/); assert.ok(!readdirSync(join(work, 'projects')).some(f => f.startsWith('.new-')));
   s = await ask({ do: 'look' }); s = await ask({ do: 'bring-in', mark: s.found!.mark }); assert.equal(s.trouble, undefined); assert.deepEqual(s.site, { name: 'Ninefold Yard' }); assert.match((await wiblet('pull')).text, /is here already/); assert.match((await wiblet('keys')).text, /Made, in use/);

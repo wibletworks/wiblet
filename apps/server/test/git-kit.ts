@@ -1,3 +1,4 @@
+import type { Ask, State } from '../src/origin/state.ts';
 import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer as web } from 'node:https';
@@ -47,3 +48,8 @@ export async function webServer(dir: string, { open = true, answer, change = b =
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok));
   return { port: (server.address() as AddressInfo).port, ca: cert, asked, stop: () => { server.closeAllConnections(); server.close(); } };
 }
+
+type Meant = Extract<Ask, { address: string }>['do'];
+/** An ask as a screen sends it, with the repository that it shows. */
+export type Pressed = Exclude<Ask, { do: Exclude<Meant, 'connect'> }> | { do: 'make-key'; name: string } | { do: 'add-key'; name: string; key: string; passphrase: string } | { do: 'use-key'; id: string } | { do: 'fetch'; branch: string; folder?: string };
+export const pressed = (what: Ask | Pressed, on: State | null): Ask => ['make-key', 'add-key', 'use-key', 'fetch'].includes(what.do) && !('address' in what) ? { address: on?.repository?.address ?? '', ...what } as Ask : what as Ask;

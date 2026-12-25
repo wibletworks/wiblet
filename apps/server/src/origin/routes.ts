@@ -7,7 +7,7 @@ import { others } from './words.ts';
 
 // The two addresses that the first launch and Settings, Source, ask. Every answer is the whole state. Anyone but an owner gets null, and nothing they send is looked at.
 
-const WORDS: { [does in Ask['do']]: string[] } = { back: [], new: ['name'], folder: ['folder'], example: [], connect: ['address'], trust: ['server'], forget: ['server'], 'make-key': ['name'], 'add-key': ['name', 'key', 'passphrase'], 'use-key': ['id'], 'remove-key': ['id'], fetch: ['branch'], look: [], 'bring-in': ['mark'], password: ['password'] };
+const WORDS: { [does in Ask['do']]: string[] } = { back: [], new: ['name'], folder: ['folder'], example: [], connect: ['address'], trust: ['server'], forget: ['server'], 'make-key': ['address', 'name'], 'add-key': ['address', 'name', 'key', 'passphrase'], 'use-key': ['address', 'id'], 'remove-key': ['id'], fetch: ['address', 'branch'], look: [], 'bring-in': ['mark'], password: ['password'] };
 /** Only what each needs, and only words. */
 function asked(sent: unknown): Ask | null {
   const all = Object(sent) as { [name: string]: unknown }, does = all.do; if (typeof does !== 'string' || !Object.hasOwn(WORDS, does)) return null;

@@ -5,6 +5,7 @@ import type { Body, Field, ReadyField, SiteParts } from '../../admin/src/contrac
 import type { HeldEntries } from '../../admin/src/entry-pages.ts';
 import { PAGE } from '../../admin/src/site.ts';
 import { adminPool, type DatabaseSettings } from './database.ts';
+import { NotAsShown } from './import.ts';
 import { Stop } from './installation.ts';
 import { LOST } from './checking.ts';
 import { Broken, check, seen, sound, type Problem, type Project } from './project.ts';
@@ -293,8 +294,10 @@ async function look(client: PoolClient, p: Project): Promise<{ now: Now; plan: P
  * there. For the operator’s terminal, like the import, and with the same trust in the project’s code. Without `agreed` it
  * only says what would happen. With the mark that gave, it does exactly that, or nothing if it would be something else by now.
  */
-export async function updateSite(s: DatabaseSettings, at: string, { agreed, builds }: { agreed?: string | undefined; builds?: string | undefined } = {}): Promise<Updated> {
-  const project = await sound(at), p: Project = project, admin = adminPool(s); // Checked before the database is asked for anything.
+export async function updateSite(s: DatabaseSettings, at: string, { agreed, builds, shown: files, by }: { agreed?: string | undefined; builds?: string | undefined; /** How the digest of the files starts that someone looked at. */ shown?: string; /** Who asks, where that isn’t whoever has this computer. */ by?: string } = {}): Promise<Updated> {
+  const project = await sound(at), p: Project = project;
+  if (files !== undefined && !(files && p.digest.startsWith(files))) throw new NotAsShown();
+  const admin = adminPool(s); // Checked before the database is asked for anything.
   try {
     const client = await admin.connect();
     try {
@@ -310,6 +313,7 @@ export async function updateSite(s: DatabaseSettings, at: string, { agreed, buil
       await client.query('SELECT pg_advisory_xact_lock(structure_turn($1))', [p.id]);
       // After the turn, as giving someone a job does. A change to the structure holds its owner’s row before it, but only to share, as this does.
       await client.query('SELECT FROM site_owners WHERE site = $1 ORDER BY actor FOR SHARE', [p.id]);
+      if (by !== undefined && (await client.query('SELECT installation.owned_by($1) AS yes', [by])).rows[0].yes !== true) throw new Stop('Only an owner can bring in a newer version. Nothing was changed.');
       for (const what of [now.collection, ...Object.values(now.parts).map(x => x.collection).sort()]) await client.query('SELECT hold_entries($1, $2)', [p.id, what]);
       // Every save waits now, for as short a time as this takes. Drawing pages would take longer, so the rest is compared.
       const held = (await read(client))!;

@@ -1,0 +1,55 @@
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import type { DatabaseSettings } from '../database.ts';
+import { importSite, NotAsShown } from '../import.ts';
+import { Stop } from '../installation.ts';
+import { Broken, publicPages, sound, worthALook, type Problem, type Project } from '../project.ts';
+import { planned, updateSite } from '../update.ts';
+import type { Found } from './state.ts';
+
+// Reads the files of a site that a stranger may have made, and brings them in. It is a program of its own, started for the one thing, because files can be made so that
+// reading them takes very long or a lot of memory. Then this program ends, and the one that everybody is using goes on. The site’s own code runs in neither: ../room has it.
+
+export interface Work { do: 'look' | 'bring-in'; at: string; builds: string; database: DatabaseSettings; /** There is a site here already. */ site: boolean; /** For `bring-in`: what was shown, and who asks. */ mark?: string; by?: string }
+export type Seen = Omit<Found, 'commit' | 'left' | 'version' | 'worth'> & { worth: Problem[] };
+export type Told = { seen: Seen } | { faults: Problem[] } | { stop: string } | { changed: true; seen?: Seen } | { done: true };
+export const LIMITS = { seconds: 180, memory: 320, answer: 60_000_000 };
+
+/** What is shown is known by the whole of its files, and, where a site is here already, by what is here too. The second alone is short, so both are in it. */
+const FILES = 40;
+const markOf = (p: Project, plan?: string) => plan === undefined ? p.digest : `${p.digest.slice(0, FILES)}${plan}`;
+async function seen(p: Project, more: { mark: string; plan?: string }, first: boolean): Promise<Seen> {
+  const pages = await publicPages(p), top = pages.find(x => x.path === '/') ?? pages[0];
+  return { ...more, name: p.name, pages: pages.map(x => x.path).slice(0, 500), first: top && top.html.length < 8_000_000 ? top.html : '', ...(first && !p.schema.none ? { examples: true as const } : {}), worth: (await worthALook(p)).slice(0, 100) };
+}
+async function did({ do: does, at, builds, database, site, mark, by }: Work): Promise<Told> {
+  try {
+    if (does === 'look') {
+      if (!site) { const p = await sound(at); return { seen: await seen(p, { mark: markOf(p) }, true) }; }
+      const said = await updateSite(database, at, { builds }); return { seen: await seen(said.project, 'plan' in said ? { mark: markOf(said.project, said.mark), plan: planned(said.plan) } : { mark: '', plan: '' }, false) };
+    }
+    if (!site) { await importSite(database, at, { shown: mark!, ...(by === undefined ? {} : { by }) }); return { done: true }; }
+    const said = await updateSite(database, at, { builds, agreed: mark!.slice(FILES), shown: mark!.slice(0, FILES), ...(by === undefined ? {} : { by }) });
+    return 'plan' in said ? { changed: true, seen: await seen(said.project, { mark: markOf(said.project, said.mark), plan: planned(said.plan) }, false) } : { done: true };
+  } catch (error) { if (error instanceof NotAsShown) return { changed: true }; if (error instanceof Broken) return { faults: error.problems.slice(0, 100) }; if (error instanceof Stop) return { stop: error.message }; throw error; }
+}
+
+/** Null if it took too long or too much, or was called off. `log` is the kind of error, for whoever looks after Wiblet. */
+export async function apart(work: Work, signal?: AbortSignal, { seconds, memory, answer } = LIMITS): Promise<{ told: Told | null; log?: string }> {
+  const child = spawn(process.execPath, [`--max-old-space-size=${memory}`, '--disable-warning=ExperimentalWarning', fileURLToPath(import.meta.url)], { stdio: ['pipe', 'pipe', 'pipe'], cwd: '/' });
+  const end = () => child.kill('SIGKILL'), timer = setTimeout(end, seconds * 1000), out: Buffer[] = []; let size = 0, log = '';
+  signal?.addEventListener('abort', end, { once: true }); if (signal?.aborted) end();
+  child.stdout.on('data', (part: Buffer) => { if ((size += part.length) > answer) end(); else out.push(part); }); child.stderr.on('data', (part: Buffer) => { if (log.length < 200) log += part.toString('latin1'); });
+  child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(work)); // Never on the command line: the database’s password is in it.
+  const code = await new Promise<number | null>(ok => { child.once('error', () => ok(null)).once('close', ok); });
+  clearTimeout(timer); signal?.removeEventListener('abort', end);
+  if (code === 0) try { return { told: JSON.parse(Buffer.concat(out).toString('utf8')) as Told }; } catch { /* Nothing sensible. */ }
+  const kind = /^wiblet:(\w{1,40})$/m.exec(log)?.[1]; return { told: null, ...(kind ? { log: kind } : {}) };
+}
+
+if (import.meta.main) {
+  const parts: Buffer[] = []; for await (const part of process.stdin) parts.push(part as Buffer);
+  try { process.stdout.write(JSON.stringify(await did(JSON.parse(Buffer.concat(parts).toString('utf8')) as Work)), () => process.exit(0)); }
+  // What it says can quote what someone wrote. Its kind can’t.
+  catch (error) { process.stderr.write(`wiblet:${String((error as { code?: string }).code ?? (error as Error).name).replace(/\W/g, '')}\n`, () => process.exit(1)); }
+}

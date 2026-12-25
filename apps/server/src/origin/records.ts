@@ -10,9 +10,11 @@ export interface ServerRow { server: string; prints: Shown[]; agreed_by: string;
 type Db = Pool | PoolClient;
 
 export const readRow = async (db: Db): Promise<Row> => (await db.query('SELECT way, folder, address, key, branches, branch, folders, part, commit FROM installation.origin')).rows[0];
-export async function writeRow(db: Db, now: Partial<Row>): Promise<void> {
-  const names = Object.keys(now) as (keyof Row)[]; if (!names.length) return;
-  await db.query(`UPDATE installation.origin SET ${names.map((name, n) => `${name} = $${n + 1}`).join(', ')}, changed_at = clock_timestamp()`, names.map(name => { const value = now[name]; return value !== null && typeof value === 'object' ? JSON.stringify(value) : value; }));
+/** With `of`, only while that is still the repository. A command and the server share the row. */
+export async function writeRow(db: Db, now: Partial<Row>, of?: Address): Promise<boolean> {
+  const names = Object.keys(now) as (keyof Row)[]; if (!names.length) return true;
+  const values = names.map(name => { const value = now[name]; return value !== null && typeof value === 'object' ? JSON.stringify(value) : value; });
+  return !!(await db.query(`UPDATE installation.origin SET ${names.map((name, n) => `${name} = $${n + 1}`).join(', ')}, changed_at = clock_timestamp()${of ? ` WHERE address = $${names.length + 1}::jsonb` : ''}`, [...values, ...(of ? [JSON.stringify(of)] : [])])).rowCount;
 }
 export const NOTHING: Row = { way: null, folder: null, address: null, key: null, branches: null, branch: null, folders: null, part: null, commit: null };
 export const readKeys = async (db: Db): Promise<KeyRow[]> => (await db.query('SELECT * FROM installation.git_keys ORDER BY added_at DESC, id')).rows;
