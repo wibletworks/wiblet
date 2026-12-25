@@ -37,7 +37,16 @@ Plugins and a kit for them. `wiblet init`, `inspect` and the rest of 21a: nobody
 
 ## Shown when
 
-1. The repair café is built again by another agent that hasn’t seen Wiblet, with the same instructions. Compared: words read, lines about Wiblet, and the six mistakes.
-2. A site is made from the starter, imported and updated in Docker.
+1. The repair café is built again by another agent that hasn’t seen Wiblet, with the same instructions. Compared: words read, lines about Wiblet, and the six mistakes. **Done, 25/12/2026:**
+
+| | Before | After |
+| --- | --- | --- |
+| Words read before the first `check` | 16,100 | 5,700 |
+| Lines that aren’t about the site | about 100 of 148 | about 50 of 149, mostly styles and the layout |
+| Six deliberate mistakes that `check` names, with a line | none | five. The sixth, a menu to a page that isn’t in the list, stopped at the menu’s line and now says to add the page |
+
+It found eleven more things, and an independent review as many. Those that lose words without a sign are mended. Left: a message such as “No who mended it yet” reads badly for some labels.
+
+2. A site is made from the starter, imported, edited, published and updated: [`starter-site.test.ts`](../../apps/server/test/starter-site.test.ts). **Done,** with Wiblet run by Node. In Docker, `check` was tried on it without a network and with the folder read-only, and import wasn’t.
 
 **Not shown by that:** a Mac, Windows, a person new to it, or an editor’s own completion.

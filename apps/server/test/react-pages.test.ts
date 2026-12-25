@@ -181,6 +181,24 @@ test('messages speak of what stands in the code', async t => {
   const p = await sound(site(t, [[h1, `<h1>{title}</h1><img src="/logo.png" alt="" />\n    {lead`]])), [logo, ...no] = (await worthALook(p)); assert.match(logo!.says, /^\/logo\.png is a picture or a film on \//); assert.match(logo!.source!, /logo\.png/); assert.deepEqual(no, []);
 });
 
+test('what a newcomer got wrong is told', async t => {
+  assert.match((await only(site(t, [["<p>{text('lead')}</p>", '<p>{(opening as any)}</p>']]))).fix, /^write opening above this, or import it/);
+  const p = await only(site(t, [['pages: [plain, about, home,', 'pages: [plain, home,']])); assert.match(p.says, /isn’t a page of the site/); assert.match(p.fix, /^add that page to the site’s own list of pages, or use one of home/);
+  const look = async (...change: [string, string][]) => { const p = await sound(site(t, change)); return (await worthALook(p)).map(f => [f.says, f.source?.trim()]); };
+  assert.deepEqual(await look(['<h1>{entry.title}</h1>', '<h1>{entry.title} {(entry as any).cover}</h1>']), [['cover is a field of an entry, and entry.cover gives nothing.', '<><h1>{entry.title} {(entry as any).cover}</h1>'].map((s, n) => n ? `return ${s}{starts.filled && <p>From {starts}</p>}<div>{entry.picture('cover')}</div></>;` : s)]);
+  assert.deepEqual(await look(['<h1>There is nothing here</h1>', '<ul>{useEntries().map(e => <li key={e.id}><a href={e.path}>{e.title}</a></li>)}</ul>']), []);
+  const [sorted] = await look(['useEntries().map(walk', "useEntries().sort((a, b) => a.title.value!.localeCompare(b.title.value!)).map(walk"], ['<ul>{', '<ul>{']); assert.match(sorted![0]!, /^\/ stops when two walks have nothing in them yet: /); assert.match(sorted![1]!, /localeCompare/);
+  const [menu, ...more] = await look(["href: 'mailto:hello@example.test' }", "href: '/contact' }"]); assert.deepEqual(more, []); assert.equal(menu![0], 'The menu main starts with Write, which goes to /contact, and that isn’t a page.'); assert.match(menu![1]!, /\/contact/);
+  assert.deepEqual((await look(['<h1>There is nothing here</h1>', '<a href="/hoem">Home</a>'])).map(f => f[0]), ['The page for an address that isn’t there links to /hoem, which isn’t a page either.']);
+  // One detail in a style, with more than ten fields beside it, is one finding and not one for each with the same beginning.
+  const many = Array.from({ length: 12 }, (_, n) => `{details.text('n${'abcdefghijkl'[n]}', 'x')}`).join(''); assert.equal((await look(['<style>{`', `<style>{\`b:after{content:"\${details.text('nl', 'x')}"}`], ['<nav>', `<b>${many}</b><nav>`])).length, 1);
+});
+
+test('a field stays one that no page shows, though the code reads the whole wiblet.json', async t => {
+  const at = site(t, [["<div>{entry.picture('cover')}</div>", '<i>{manifest.name}</i>']], "\nimport manifest from './wiblet.json';"), p = await sound(at);
+  assert.match((await worthALook(p)).map(f => f.says).join(), /No page shows Cover \(cover\)/);
+});
+
 test('names of the project’s own are left alone', async t => {
   await sound(site(t, [['<h1>{entry.title}</h1>', "<h1>{entry.title}</h1>{course('soup')}{notes.get('slow')}"]], "\nconst menu = (x: string) => <i>{x}</i>, course = (x: string) => { const menu = (y: string) => <b>{y}</b>; return menu('soup'); }; const notes = new Map([['slow', 'x']]);\nconst inner = () => { const details = new Map([['a', 'b']]); return details.get('a'); }; inner();".replace('const menu = (x: string) => <i>{x}</i>, ', 'const ')));
 });

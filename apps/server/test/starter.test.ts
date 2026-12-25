@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,7 @@ test('an editor is told which fields an entry has, again when they change', asyn
   const at = copy(t); keepTypes(await sound(at));
   change(at, 'template/pages/workshop.tsx', "entry.date('day')", "entry.date('dya' as never)");
   change(at, 'template/pages/workshop.tsx', 'as never', '');
-  change(at, 'template/pages/home.tsx', "text('lead', 'Come", "text('lead', 5, 'Come");
+  change(at, 'template/pages/home.tsx', "text('lead', 'Pottery", "text('lead', 5, 'Pottery");
   const said = wrongTypes({ at, entry: 'template/site.tsx' } as never)!;
   assert.equal(said.length, 2, said.join('\n')); assert.match(said.find(s => s.includes('workshop'))!, /workshop\.tsx:\d+:\d+: Argument of type '"dya"' is not assignable to parameter of type '"day"'\.\n {4}const day =/);
   const other = copy(t), fixtures = join(other, 'fixtures.json'); keepTypes(await sound(other)); writeFileSync(fixtures, readFileSync(fixtures, 'utf8').replaceAll('"title":', '"room": null, "title":')); change(other, 'wiblet.json', '"titleField": "title",\n    "fields": [', '"titleField": "title",\n    "fields": [\n      { "id": "room", "label": "Room", "type": "text" },'); change(other, 'template/pages/workshop.tsx', '<h1>{entry.title}</h1>', "<h1>{entry.title}</h1><p>{entry.text('room')}</p>");
@@ -37,6 +37,17 @@ test('a site without a tsconfig.json, or not in React, gets no file and is asked
   const at = copy(t); rmSync(join(at, 'tsconfig.json')); rmSync(join(at, 'wiblet-env.d.ts'), { force: true }); const p = await sound(at); keepTypes(p);
   assert.equal(wrongTypes(p), undefined); assert.throws(() => readFileSync(join(at, 'wiblet-env.d.ts')));
   assert.equal(wrongTypes(await sound(fileURLToPath(new URL('../../../projects/gallery', import.meta.url)))), undefined);
+});
+
+test('only a file that Wiblet wrote is written over, and never one behind a link', async t => {
+  const at = copy(t), file = join(at, 'wiblet-env.d.ts'), p = await sound(at); rmSync(file, { force: true });
+  writeFileSync(file, '// mine'); keepTypes(p); assert.equal(readFileSync(file, 'utf8'), '// mine');
+  const away = join(copy(t), 'notes.txt'); rmSync(file); symlinkSync(away, file); keepTypes(p); assert.throws(() => readFileSync(away)); rmSync(file); keepTypes(p); assert.match(readFileSync(file, 'utf8'), /"day": 'date'/);
+});
+
+test('types are checked behind a link too, and a long reason stays with its error', async t => {
+  const at = copy(t), link = join(copy(t), 'site'); symlinkSync(at, link); change(at, 'template/dates.ts', 'export const inWords', "const back: (f: (n: number) => void) => void = (f: (s: string) => void) => f('x');\nexport const inWords");
+  const p = await sound(link); keepTypes(p); const [one, ...no] = wrongTypes(p)!; assert.deepEqual(no, []); assert.ok(one!.startsWith(join(link, 'template/dates.ts'))); assert.match(one!, /\n {4}const back[^\n]*\n {4}Types of parameters/);
 });
 
 test('the starter’s own ID is never imported, as a site keeps its ID for good', async t => {

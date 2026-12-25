@@ -81,7 +81,7 @@ test('a template is tried with every template, with empty parts, with hidden one
     [swap("mark('main', 'menu_main', 'menu_items')", "mark('main', 'main', 'menu_items')"), /has a part of main, which isn’t an entry here\./],
     [swap("mark('main', 'menu_main', 'menu_items')", "mark('main', 'menu_main', 'items')"), /has a part that leads to no field in the schema\./],
     [swap("path: '/walks/' + id, label", "path: id === 'dusk' ? '/about' : '/walks/' + id, label"), /^Two pages have the same address, \/about\.$/],
-    [swap("page.template === 'front' ? '<ul>'", "page.template === 'front' ? '<a href=\"/tickets\">Tickets</a><ul>'"), /^\/ links to \/tickets, which isn’t a page\.$/],
+    [swap("page.template === 'front' ? '<ul>'", "page.template === 'front' ? '<a href=\"/tickets\">Tickets</a><ul>'"), /^\/ links to \/tickets, which isn’t a page\. It is written at .*site\.ts:\d+\.$/],
   ] as const) assert.match((await wrong(t, { template }))[0] ?? 'nothing', says);
   // An option that changes nothing when it is the usual one is shown all the same. One that never does isn’t.
   const layout = (m: Manifest) => { m.parts.pages.fields.push({ id: 'layout', label: 'Layout', type: 'option', of: [{ value: 'usual', label: 'Usual' }, { value: 'wide', label: 'Wide' }] }); m.parts.pages.templates[1]!.fields.push('layout'); };

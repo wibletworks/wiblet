@@ -74,6 +74,7 @@ Each is an error with its file and line. **React by itself drops most of them wi
 
 - **A site is in React or it isn’t.** The two can’t share a site page by page: `parts` comes from one place. With the same IDs, every word stays where it is when a site moves.
 - **A field is an object, so it is never false.** `{lead && …}` always draws, and nothing says so. `.filled` is what they mean.
+- **What a comparison means can’t be known.** `kind.value === 'Clothing'` is never true when the ID is `clothing`, and a group is empty without a word.
 - Some things that go wrong inside React itself have no line, only what is wrong.
 - **`check` runs TypeScript where it is there,** which is in this repository after an install and not in the Docker image, where it would add about 35 MB. A site’s `tsconfig.json` extends [`apps/server/site.json`](../../apps/server/site.json), which leads to the types of `wiblet` and of React. So the site’s folder has to stand two below the repository’s, as `projects/<name>` does. Anywhere else only the editor misses them.
 - `useId`, the clock and chance aren’t held still yet. That comes with the wall.
