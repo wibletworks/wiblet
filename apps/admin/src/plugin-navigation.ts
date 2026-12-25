@@ -40,8 +40,7 @@ const isText = (x: unknown, most: number): x is string => typeof x === 'string' 
 type Fields = { [key: string]: unknown };
 
 /** Stops at the first thing that isn’t as agreed. A menu is whole or it isn’t there: one with a page missing would say that there is none. */
-class Not extends Error {}
-const need = (ok: unknown): asserts ok => { if (!ok) throw new Not(); };
+const need = (ok: unknown): asserts ok => { if (!ok) throw new Error('Not as agreed'); };
 /** Exactly these, and perhaps those. Anything else is from another version, or was never meant to be here. */
 const fields = (x: unknown, always: string[], perhaps: string[] = []): Fields => {
   need(x && typeof x === 'object' && !Array.isArray(x)); const has = Object.keys(x);
@@ -87,8 +86,8 @@ function place(plugin: string, x: unknown): Place {
 const byName = (a: Place, b: Place) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }) || (a.thing! < b.thing! ? -1 : 1);
 
 const inOrder = (items: Place[]) => { const pages = [...new Set(items.map(i => i.page))]; return pages.flatMap(p => { const its = items.filter(i => i.page === p); return its.length > 1 ? its.sort(byName) : its; }); };
-/** All of it as agreed, or null. */
-const whole = <T,>(read: () => T): T | null => { try { return read(); } catch (e) { if (e instanceof Not) return null; throw e; } };
+/** All of it as agreed, or null, also for what can’t even be read, such as a thing in a thing twenty thousand deep. */
+const whole = <T,>(read: () => T): T | null => { try { return read(); } catch { return null; } };
 const HEAD = ['v', 'status', 'stage', 'plugin', 'title', 'icon', 'place'];
 /** What both answers begin with. */
 function headOf(x: unknown, all: Fields, { plugin, stage: at }: { plugin: string; stage: Stage }): Omit<Navigation, 'groups' | 'settings'> {
@@ -133,7 +132,8 @@ export const asksMenu = (stage: Stage) => ({ v: 1, action: 'menu', stage }) as c
 export const asksPage = (stage: Stage, page: string, thing: string | null) => ({ v: 1, action: 'open', stage, page, thing }) as const;
 export type Asks = ReturnType<typeof asksMenu> | ReturnType<typeof asksPage>;
 /** The names of before, when nobody answers for the numbers any more. */
-export const withoutNumbers = (nav: Navigation): Navigation => ({ ...nav, groups: nav.groups.map(g => ({ ...g, items: g.items.map(({ count: _, ...i }) => ({ ...i, tabs: i.tabs.map(({ count: _, ...t }) => t) })) })) });
+export const placeWithout = ({ count: _, ...place }: Place): Place => ({ ...place, tabs: place.tabs.map(({ count: _, ...tab }) => tab) });
+export const withoutNumbers = (nav: Navigation): Navigation => ({ ...nav, groups: nav.groups.map(g => ({ ...g, items: g.items.map(placeWithout) })) });
 
 const every = (nav: Navigation) => nav.groups.flatMap(g => g.items);
 /** Where someone is in it, or null when there is nothing for them there: it is gone, was never there or isn’t theirs, and nobody is told which. */

@@ -54,7 +54,7 @@ What a page shows (the table, its columns, what each field means) stays as in `a
 ## What Wiblet adds by itself
 - **Settings**, last in the menu, for whoever may change them. A page for all, and a sub-page for each thing. They come from the settings a plugin declares, so there is nothing to write here.
 - **The stage**, at the head of the menu, only where this person may use more than one. It counts for the menu, the numbers and the page together.
-- **A field to find one**, when a menu has more than 12 entries. All are in the list: nothing is cut off.
+- **A field to find one** over the things, when a menu has more than 12 entries. All are in the list: nothing is cut off.
 - **Views from the site's own project** (`site.forms.questions`), in a last group with the site’s name, at most 8.
 - **No menu at all** when there is one page, or one thing and a page of all that shows the same: the same operation, tabs and actions. Any other second page has a menu, or nobody would find it. The stage and Settings then stand in the head of the page.
 - **A quiet word** in place of a number for a thing that is closed.
@@ -85,14 +85,14 @@ The browser never gets the declaration, only what this person sees on this stage
 ```
 - `stage.of` has the stages where this person has a menu of this plugin. The admin puts Production first. An action that can’t be used now has one of two reasons, `not_registered` or `not_ready`, and Wiblet has the words for both. A name that is missing, or is only the ID again, is made readable.
 - A page or a thing that someone may not read isn't in the answer. A count holds only records they may read, and the one beside “All” is a count of its own from the same moment, not a sum the browser makes. If counts aren't allowed or can’t be had there is no number, which isn't the same as 0. Nothing in the answer says that something was left out.
-- Numbers are read again when a page is opened and after something was moved, and the old ones stay until then. If there is no answer, the names stay and the numbers go. **If the right has ended or can’t be told, the names, numbers and links go too.**
+- Numbers are read again when a page is opened and after something was moved, and the old ones stay until then. If there is no answer, the names stay and the numbers go. **If the right has ended, or the server says that it is unavailable, the names, numbers and links go too.**
 - Each action comes with whether it can be used now, its operation, the right it takes and its version, so the browser never works that out.
 - **All names come in one answer,** at most 128 on a stage, so the menu can be searched where it is and no name is missing or there twice because the list changed between two reads. If there are more, or a check fails, the whole menu is refused and never cut short. Submissions have no such limit and come 25 at a time with a cursor.
 - The request is `{"v":1,"action":"menu","stage":"test"}`. **An agent will ask the same way** and get what its rights allow. [What it may do](#people-and-agents).
 - Every page is checked again when it is opened. A menu entry is never a right.
 - **The browser holds the answer to all of this too,** and shows nothing where one part of it isn’t as agreed: a field more or less, another plugin’s operation, a version below 1, tabs without their words, a label that is too long, has nothing to see in it, or has a control sign or one that changes the direction of writing, or more than 128 KiB. A label can be any words otherwise, also a colon, an address or `<b>`, because it is only ever drawn as text.
 
-- **A page that is under another and in no menu** is asked for by itself: `{"v":1,"action":"open","stage":"test","page":"day","thing":"hall"}`. A page about nothing in particular says `"thing":null`. The answer has the same head, and one `item` in place of `groups` and `settings`. It counts only under a page that this person has in their menu. The server calls a page of a thing as the thing is called. Two pages with one name can’t be told apart, so here it gets the readable ID of the page, such as “Day”, until a plugin can name it.
+- **A page that is under another and in no menu** is asked for by itself: `{"v":1,"action":"open","stage":"test","page":"day","thing":"hall"}`. A page about nothing in particular says `"thing":null`. The answer has the same head, and one `item` in place of `groups` and `settings`. Its `under` names the page above it, such as `{"page":"all","thing":null}`, and an item about nothing in particular has no `thing`. It counts only under a page that this person has in their menu. The server calls a page of a thing as the thing is called. Two pages with one name can’t be told apart, so here it gets the readable ID of the page, such as “Day”, until a plugin can name it.
 
 ## People and agents
 Everything here goes through the operations of the server, and an agent asks the same way as the browser. **Agents have no access to plugins yet**, as [the plugin system](02a-plugin-system.md) says. An owner’s separate choice will be needed, no key that exists gains it, and what is `personal` stays out of an agent’s answer. What each thing on a screen will be for them:
@@ -101,10 +101,10 @@ Everything here goes through the operations of the server, and an agent asks the
 | --- | --- |
 | The menu, its names and numbers, a page | The same request. The answer has only what its rights allow, without what is `personal` |
 | Move one or several, undo, a note | The same operation, once an owner lets agents in. Each answers for itself, at most 25 at a time |
-| Set aside and back again, open or close a form, how long something is kept, trying again to send | Has to be an operation before a screen offers it. None is there yet |
-| Export, delete for good, turning a plugin on or off | People only, until an owner decides otherwise |
+| Set aside and back again, open or close a form, the times that can be booked, how long something is kept, trying again to send | Has to be an operation before a screen offers it. None is there yet |
+| Export, delete for good, turning a plugin on or off | People only: a file holds what is `personal`, a deletion can’t be undone, and turning on gives rights. Letting agents do any of it would be a new decision |
 | The line about privacy | An agent may propose it. A person publishes it, as with any text on the site |
-| Who can read, who is told, keys | People only, because these are rights, approved addresses and secrets |
+| Who can read, who is told, where email goes, keys | People only, because these are rights, approved addresses and secrets |
 | Picking lines, showing a list as it is now, folding a menu | Nothing. That is what one person’s screen looks like. An agent reads again, or names what it means |
 
 What visitors wrote, and names from a plugin, are content for an agent as they are for a person: marked as such, and never instructions.
