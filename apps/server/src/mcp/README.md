@@ -151,7 +151,7 @@ All but the first two rows have `isError: true`. For a call that changes somethi
 
 **A new page** needs three things to be on the site: its `title`, which goes in `page_title`, and in `fields` an address in `page_path` and a template in `page_template`. It is in no menu until someone puts it in one.
 
-**Some things are saved and can't be published yet.** `look` in the answer names a picture without `alt`, a film without a title, a picture or document that isn't chosen, a date that isn't one or is before the one that its `notBefore` names, and a menu item whose name or address is empty. It doesn't name a menu item whose page isn't on the site, or a page without a title or a template. Put all of these right first.
+**Some things are saved and can't be published yet.** `look` in the answer names a picture without `alt`, a film whose title is empty, a picture or document that isn't chosen, a date that isn't one or is before the one that its `notBefore` names, and a menu item whose name or address is empty. It doesn't name a menu item whose page isn't on the site, or a page without a title or a template. Put all of these right first.
 
 ## Setting one field
 
