@@ -38,11 +38,11 @@ test('owner route and template pin exactly one labelled, plain-text notice', () 
   assert.notEqual(prod.headers['Idempotency-Key'], request.headers['Idempotency-Key']);
 });
 
-test('off, unapproved, wrong stage or consumer never invokes transport', async () => {
+test('wrong approval, stage or consumer never invokes transport', async () => {
   let calls = 0;
   for (const stage of ['dev', 'test', 'production'] as const) {
     const send = rehearsal(stage, async () => { calls++; return success; }, () => 0);
-    for (const change of [{ approvedStage: undefined }, { approvedStage: stage === 'test' ? 'dev' : 'test' },
+    for (const change of [{ approvedStage: stage === 'test' ? 'dev' : 'test' },
       { stage: stage === 'production' ? 'dev' : 'production' }, { consumer: 'visitor' }, { consumer: 'agent' } ] as const)
       assert.equal(await send(job, { ...policy, stage, approvedStage: stage, ...change }, notice), 'denied');
   }
@@ -126,5 +126,33 @@ test('at 24 hours the same job requires manual reconciliation', async () => {
   assert.deepEqual(await send(job, policy, notice), { retryAt: 8000 });
   now = 86_400_000;
   assert.equal(await send(job, policy, notice), 'unknown');
+  assert.equal(calls, 1);
+});
+
+test('a valid Off event stays suppressed after connection, rerouting and stale replay', async () => {
+  let calls = 0;
+  const attempt = rehearsal('test', async () => { calls++; return success; }, () => 0);
+  const off = { stage: 'test', consumer: 'forms', generation: 1 } as const;
+  assert.equal(await attempt(job, off, notice), 'suppressed');
+  assert.equal(await attempt(job, policy, notice), 'suppressed');
+  assert.equal(await attempt(job, { ...policy, generation: 2, office: 'new@example.invalid' }, notice), 'suppressed');
+  assert.equal(await attempt(job, off, notice), 'suppressed');
+  assert.equal(await attempt(job, policy, { ...notice, recipient: 'visitor' }), 'denied');
+  assert.equal(await attempt(job, policy, notice), 'suppressed');
+  assert.equal(calls, 0);
+  assert.equal(await attempt(success.body.id, policy, notice), 'accepted');
+  assert.equal(calls, 1);
+});
+
+test('invalid callers and requests cannot reserve an event while Off', async () => {
+  let calls = 0;
+  const attempt = rehearsal('test', async () => { calls++; return success; }, () => 0);
+  const off = { ...policy, approvedStage: undefined };
+  for (const change of [{ consumer: 'visitor' }, { consumer: 'agent' }, { stage: 'production' },
+    { approvedStage: 'dev' }, { generation: 0 }] as const)
+    assert.equal(await attempt(job, { ...off, ...change }, notice), 'denied');
+  assert.equal(await attempt(job, off, { ...notice, to: 'new@example.invalid' }), 'denied');
+  assert.equal(calls, 0);
+  assert.equal(await attempt(job, policy, notice), 'accepted');
   assert.equal(calls, 1);
 });

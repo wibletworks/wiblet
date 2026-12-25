@@ -4,6 +4,12 @@
 
 **Offline 0.1.0.** The [provider declaration](../../plugins/resend/provider.json) records a proposed subset of `email.transactional` major 1. It is a repository fixture with repository-relative guide paths. It deliberately lacks an installable `plugin.json` until the [plugin contract](../architecture/02a-plugin-system.md) supports providers. No SDK, loader, live grant, HTTP client, public send operation, CLI or MCP action is added.
 
+## Registration and selection
+
+The declaration offers provider ID `resend` from publisher `wiblet-works`, package version `0.1.0`, for `email.transactional` major 1 and purpose `submission.notice`. Registering that offer never selects it. The host must resolve one explicitly approved provider ID, version, digest and binding generation per site, stage and capability. A missing, incompatible or suspended selection gives no external route. Never pick the last registered provider or switch pending work to a replacement.
+
+The registry and resolver are outside this fixture. The host supplies `approvedStage` to this adapter only after resolving this exact selection and checking current grants. The consumer sees only the capability and a recipient reference. It never imports a provider or supplies a key name, API address or binding. Keep the optional dependency and five-field notice below in sync with the Forms fixture at `d929257`.
+
 ## Site and consumer example
 
 A site author keeps the normal Forms submission. Never call the adapter from page code. A plugin author can declare the optional dependency from chapter 14 and propose the following **data** after a stored, eligible enquiry. The host must bind it to an authenticated consumer and a single accepted event. No visitor fields cross this boundary.
@@ -37,7 +43,13 @@ JS
 node --test plugins/resend/adapter.test.ts
 ```
 
-Expect `accepted`, then `denied`. Eight tests passed on Node 24.22.1, including concurrent, changed, delayed and uncertain attempts. The process holds all state. Exiting discards it. No installation or cleanup is needed. Agents may run this synthetic exercise only. They cannot set credentials, inspect live mail, approve routing or trigger sends.
+Expect `accepted`, then `denied`. Ten tests passed on Node 24.22.1, including concurrent, changed, delayed and uncertain attempts. The process holds all state. Exiting discards it. No installation or cleanup is needed. Agents may run this synthetic exercise only. They cannot set credentials, inspect live mail, approve routing or trigger sends.
+
+## Event admission before dispatch
+
+Call the rehearsal first at event time, including when mail is Off. An authenticated, eligible Forms event carries the same host-issued job UUID on every replay. Supply the stage, positive policy generation and authenticated consumer even when no addresses exist. Missing `approvedStage` on that first valid call records `suppressed`. Local capture has the same external outcome. Repeating that job with a later approval or different mailbox still yields `suppressed` and makes zero transport calls. A fresh event gets its own ID. An invalid caller, mismatched stage or malformed notice returns `denied` without reserving a key. Suspending an already admitted retry denies dispatch while preserving its existing record.
+
+The in-memory map models only the decisions. The host must record either a permanent no-send marker for that event or an authorised intent in the same transaction as the entry. Keep the marker free of addresses and answers, unique per stage and event, through the entire replay horizon. Never turn a missing historical decision into new work. Development and Test default to a stage-private local capture marked **Not sent**, with access and retention checks and no external job. Production defaults to Off. The adapter does not store a captured message or provide a capture inbox.
 
 ## Provider boundary
 
@@ -60,5 +72,7 @@ Expect `accepted`, then `denied`. Eight tests passed on Node 24.22.1, including 
 Keep the fixture out of application processes. Translate the declaration into the reviewed registry format and package its guides. Use the isolated engine for any plugin code. Bind one provider per site and stage. Enforce suppression, rate and purpose limits, no drafts without exact human approval, local capture defaults and immediate revocation. A key change or provider switch must advance the generation. Never fall back to another provider.
 
 Replace the in-memory map with the [stage worker and durable jobs](../architecture/07a-bridge-runtime.md). Atomically record an authorised intent with the business event, deduplicated by site, stage, event, purpose and recipient identity. Protect the exact payload at rest, enforce retention, persist the first attempt and reservation before dispatch and fence concurrent workers. Keep only safe status and protected reconciliation evidence. On a lost acknowledgement, restore, rollback or clone, hold unfinished work for a person. Disabling must halt dispatch without deleting entries.
+
+For the recovery prototype at `6d9e5cb`, only admitted external jobs should enter the job store. Pin the exact serialized request, schedule, stage, database identity and pairing epoch. A confirmed `recordSend` transition to sending still needs a fresh check at the gate. Fence stale workers before any recovery decision. The host must sample trusted stage time under lock and compare wall time against monotonic uptime and boot identity. A rollback, uncertain elapsed time or lost lease must hold work for reconciliation. A restarted clock cannot renew the 24-hour window. The fixture assumes a trustworthy increasing clock and cannot prove these guarantees.
 
 Require independent review and recovery, stage isolation, secret and permission tests before activation. Each stage needs its own deployable Bridge, database, worker, network, storage, runtime keys and release lifetime. A shared machine still shares hardware failure risk. No static release or ordinary plugin update needs an image rebuild for this fixture. No real provider, persistence, gate, installed plugin or G3 workflow was exercised.

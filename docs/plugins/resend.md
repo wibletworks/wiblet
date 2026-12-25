@@ -9,7 +9,7 @@ An enquiry receipt means Wiblet kept the entry. Email is optional. The proposed 
 1. Decide who should receive the notice and who may read entries. Keep the mailbox under your control. A visitor cannot choose where a notice goes. Describe the notification and the data shared with the provider in your privacy information.
 2. Choose a sender on a verified domain. Resend would see this address, the office address, the notice and a request identifier. Plan a separate [Sending access key restricted to that domain](https://resend.com/docs/dashboard/api-keys/permissions) for each stage that needs mail. Do not grant full account access or share keys with a site developer or agent.
 3. Keep Development and Test on local capture and Production off until separately approved. An owner must approve the provider, addresses and Forms notices for each stage. Sharing an external key would require a separate owner decision and warning. A test could then spend live quota or contact real people. This preview offers no sharing or sending switch.
-4. Review a captured notice before deciding about a live connection. Development and Test notices carry a stage label. Publishing a page gives nobody permission to change mail settings.
+4. Review a captured notice before deciding about a live connection. Development and Test notices carry a stage label. Adding a provider never selects it. Publishing a page gives nobody permission to change mail settings.
 
 ## What to do when a notice is missing
 
@@ -17,7 +17,8 @@ These are the outcomes modelled in the [offline checks](resend-api.md). There is
 
 | Outcome | Next action |
 | --- | --- |
-| Off or denied | Read the stored enquiries directly when Forms is available. Ask the owner to check the stage and recipient. Connecting later must never send a backlog. |
+| Suppressed | Mail was off or set to local capture when the enquiry arrived. Turning it on applies only to new enquiries. A captured copy stays on its original stage. |
+| Denied | Read the stored enquiries directly when Forms is available. Ask the owner to check the stage and recipient. Connecting later must never send a backlog. |
 | Accepted | The provider took the request. Delivery is unconfirmed. Check the mailbox and spam folder. |
 | Waiting or quota reached | Leave a short delay to the worker. If it stops, have the owner check provider limits. Do not submit the form again. |
 | Failed | Check the sender domain, address and key permissions with the owner. Keep the entry. |
