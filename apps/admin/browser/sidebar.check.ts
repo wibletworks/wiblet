@@ -27,21 +27,21 @@ async function open(more: object = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...more }), page = await context.newPage(), errors: string[] = [];
   page.setDefaultTimeout(5000); page.on('pageerror', (e: Error) => errors.push(e.message));
   await page.goto(url); await page.getByRole('heading', { level: 1 }).waitFor();
-  return { page, errors, turn: (to: 'Collapse' | 'Expand') => page.getByRole('button', { name: `${to} sidebar`, exact: true }), tip: page.locator('.wb-tip'), width: () => page.evaluate("Math.round(document.querySelector('.wb-side').getBoundingClientRect().width)"), close: () => context.close() };
+  return { page, errors, turn: (to: 'Collapse' | 'Expand') => page.getByRole('button', { name: `${to} sidebar`, exact: true }), tip: page.locator('.wb-tip'), width: () => page.evaluate("Math.round(document.querySelector('.wb-side').getBoundingClientRect().width)"), close: async () => { assert.deepEqual(errors, []); await context.close(); } };
 }
 /** Where the middle of each sign is: of the icon, or of the letter that stands in for it. */
 const SIGNS = `JSON.stringify([...document.querySelectorAll('.wb-brand,.wb-side li a,.wb-fold')].map(e => { const s = [...e.querySelectorAll('svg,.wb-mark,.wb-letter')].find(s => s.getClientRects().length).getBoundingClientRect(); return [e.textContent, Math.round(s.x + s.width / 2), Math.round(s.y + s.height / 2)]; }).map(([w, x, y]) => [w.replace(/^(Collapse|Expand)/, ''), x, y]))`;
 
 test('the sidebar becomes icons when someone asks, no icon moves, and the work gets the room', async () => {
   for (const colorScheme of ['light', 'dark']) {
-    const { page, turn, width, errors, close } = await open({ colorScheme });
+    const { page, turn, width, close } = await open({ colorScheme });
     const before = await page.evaluate(SIGNS), sheet = await page.locator('main').boundingBox(); assert.equal(await width(), 232); await shot(page, `sidebar-wide-${colorScheme}`);
     await turn('Collapse').click(); await page.mouse.move(900, 500); assert.equal(await width(), 52); await shot(page, `sidebar-icons-${colorScheme}`);
     assert.equal(await page.evaluate(SIGNS), before, 'each sign is where it was');
     assert.equal((await page.locator('main').boundingBox()).width, sheet.width + 180);
     assert.equal(await page.evaluate("document.querySelector('.wb-side').scrollWidth <= 52 || getComputedStyle(document.querySelector('.wb-side')).overflowX === 'hidden'"), true, 'nothing to scroll sideways');
     assert.equal(await page.evaluate("document.activeElement.textContent.startsWith('Expand sidebar')"), true, 'the button is still in hand');
-    await turn('Expand').click(); assert.equal(await width(), 232); assert.equal(await page.evaluate(SIGNS), before); assert.deepEqual(errors, []);
+    await turn('Expand').click(); assert.equal(await width(), 232); assert.equal(await page.evaluate(SIGNS), before);
     await close();
   }
 });
@@ -65,8 +65,8 @@ test('each name is in a tip for a pointer and the keyboard, and always there for
   const [at, of] = [await tip.boundingBox(), await place('Events').boundingBox()]; assert.ok(at.x >= of.x + of.width && Math.abs(at.y + at.height / 2 - of.y - of.height / 2) <= 1, 'beside its icon');
   await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 8 }); assert.equal(await tip.count(), 1, 'it can be pointed at');
   await page.mouse.move(900, 500, { steps: 4 }); await tip.waitFor({ state: 'detached' });
-  await page.getByRole('link', { name: 'Skip to the work area' }).focus(); await page.keyboard.press('Tab'); assert.equal(await tip.textContent(), 'Ninefold YardOn this computer');
-  await page.keyboard.press('Tab'); assert.equal(await tip.textContent(), 'Home'); await page.keyboard.press('Tab'); assert.equal(await tip.textContent(), 'Changes12');
+  await page.getByRole('link', { name: 'Skip to the work area' }).focus(); await page.keyboard.press('Tab'); await tip.getByText('Ninefold Yard').waitFor(); assert.equal(await tip.textContent(), 'Ninefold YardOn this computer');
+  await page.keyboard.press('Tab'); await tip.getByText('Home', { exact: true }).waitFor(); await page.keyboard.press('Tab'); await tip.getByText('Changes').waitFor(); assert.equal(await tip.textContent(), 'Changes12');
   await page.keyboard.press('Escape'); assert.equal(await tip.count(), 0, 'Escape puts it away'); assert.equal(await page.evaluate("document.activeElement.textContent"), 'Changes12', 'and leaves the keyboard there');
   await close();
 });
@@ -94,7 +94,7 @@ test('signing out and the source are one press further', async () => {
   await more.focus(); await page.keyboard.press('Enter'); await leave.waitFor(); await page.getByText('jo@example.test').last().waitFor(); assert.equal(await page.getByRole('link', { name: 'Source code', exact: true }).count(), 1); await shot(page, 'sidebar-out');
   const box = await page.locator('.wb-account').boundingBox(); assert.ok(box.x >= 52 && box.y >= 0 && box.y + box.height <= 800);
   await page.keyboard.press('Tab'); assert.equal(await page.evaluate("document.activeElement.textContent"), 'Sign out', 'next for the keyboard');
-  await page.evaluate("window.log=[]; for (const t of ['focusin','focusout','toggle','beforetoggle','keydown']) addEventListener(t, e => window.log.push(t + ' ' + (e.newState||'') + ' ' + (e.target.outerHTML||'win').slice(0,90) + ' active ' + document.activeElement.outerHTML.slice(0,60)), true)"); await page.keyboard.press('Escape'); await page.waitForTimeout(300); console.log('DEBUG', JSON.stringify(await page.evaluate('[window.log, document.activeElement.outerHTML.slice(0,200)]'), null, 1)); assert.equal(await leave.count(), 0); await page.waitForFunction("document.activeElement.getAttribute('aria-label') === 'Sign out and source code'");
+  await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0); await page.waitForFunction("document.activeElement.getAttribute('aria-label') === 'Sign out and source code'"); await page.locator('.wb-tip').waitFor();
   await more.click(); await leave.click(); await page.getByRole('status').getByText('Signed out').waitFor();
   await close();
 });

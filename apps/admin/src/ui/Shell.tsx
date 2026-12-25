@@ -43,7 +43,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   /** The tab names the site, because someone may have several open. */
   useEffect(() => { document.title = `${site.name} · Wiblet`; return () => { document.title = 'Wiblet'; }; }, [site.name]);
   /** It changes when this person asks, and never by itself: not for a pointer, a screen or a narrower window. */
-  const [collapsed, setCollapsed] = useState(() => sidebarCollapsed(person.id)), [tipped, setTipped] = useState<HTMLElement | null>(null), out = useId(), more = useRef<HTMLButtonElement>(null);
+  const [collapsed, setCollapsed] = useState(() => sidebarCollapsed(person.id)), [tipped, setTipped] = useState<HTMLElement | null>(null), out = useId();
   const turn = useCallback(() => { setTipped(null); setCollapsed(!collapsed); keepSidebar(person.id, !collapsed); }, [collapsed, person.id]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -68,15 +68,15 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
       <a className="wb-skip" href="#wb-main" onClick={e => { e.preventDefault(); document.getElementById('wb-main')?.focus(); }}>Skip to the work area</a>
       <button ref={button} type="button" className="wb-button wb-menu" aria-expanded={menu} aria-controls="wb-side" onClick={() => setMenu(m => !m)}>Menu</button>
       <aside id="wb-side" ref={side} className="wb-side" onKeyDown={e => { if (e.key === 'Escape' && menu) { setMenu(false); button.current?.focus(); } }}
-        onPointerOver={e => come(e.target, e.pointerType === 'mouse')} onPointerLeave={() => setTipped(null)} onPointerDown={() => setTipped(null)} onFocus={e => come(e.target, e.target.matches(':focus-visible'))} onBlur={() => setTipped(null)}
+        onPointerOver={e => come(e.target, e.pointerType === 'mouse')} onPointerLeave={() => setTipped(null)} onPointerDown={() => setTipped(null)} onFocus={e => { const at = e.target; if (at.matches(':focus-visible')) setTimeout(() => { if (at === document.activeElement) come(at, true); }); /* Not at once: a box that closes gives the keyboard back before it is gone, and until then no tip can open. */ }} onBlur={() => setTipped(null)}
         onClick={e => { if ((e.target as Element).closest('a:not([target])')) setMenu(false); /* One that opens a tab leaves this page as it is. */ }}>
         <a className="wb-brand" href="#/" aria-label="Wiblet, home" data-tip={site.name} data-more={site.address}><Mark />Wiblet</a>
         <div className="wb-site"><strong>{site.name}</strong><span>{site.address}</span></div>
         <nav aria-label="Admin">{sections.filter(s => s.items.length).map((s, n) => <div key={s.label ?? n}>{s.label && <h2><span>{s.label}</span></h2>}{list(s.items)}</div>)}
           {foot.length > 0 && <div className="wb-last">{list(foot)}</div>}</nav>
         <div className="wb-self"><div className="wb-person">{who}</div>
-          {collapsed && <><button ref={more} type="button" className="wb-square" popoverTarget={out} aria-label="Sign out and source code" data-tip="Sign out and source code"><Icon name="more" /></button>
-            <div id={out} popover="auto" className="wb-person wb-account" onToggle={e => { const on = document.activeElement; if (e.newState === 'closed' && (on === document.body || e.currentTarget.contains(on))) more.current?.focus(); }}>{who}</div></>}</div>
+          {collapsed && <><button type="button" className="wb-square" popoverTarget={out} aria-label="Sign out and source code" data-tip="Sign out and source code"><Icon name="more" /></button>
+            <div id={out} popover="auto" className="wb-person wb-account">{who}</div></>}</div>
         <button type="button" className="wb-fold" aria-keyshortcuts="[" data-tip={does} data-press="[" onClick={turn}><Icon name="sidebar" /><span className="wb-place">{does}</span><kbd aria-hidden="true">[</kbd></button>
         {collapsed && tipped && <SideTip key={tipped.dataset.tip} at={tipped} onShut={() => setTipped(null)} />}
       </aside>
