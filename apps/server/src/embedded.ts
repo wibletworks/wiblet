@@ -14,6 +14,20 @@ export function embedded(html: string): Set<'picture' | 'font'> {
   return found;
 }
 
+/** What a page asks a browser for that the published site’s policy refuses, though it looks right in the code. `name` is an address, or else how it is written. */
+export interface Refused { what: 'picture' | 'font' | 'style sheet' | 'film or sound' | 'form' | 'script'; name: string }
+export function refused(html: string): Refused[] {
+  const found = new Map<string, Refused>(), add = (what: Refused['what'], name: string) => found.set(`${what} ${name}`, { what, name }), away = /^(?:https?:)?\/\//i;
+  asks(html, (written, font) => { if (away.test(plain(written))) add(font ? 'font' : 'picture', plain(written)); }, (tag, has) => {
+    if (tag === 'form') add('form', '<form');
+    else if (/^(?:video|audio)$/.test(tag)) add('film or sound', `<${tag}`);
+    else if (tag === 'link' && /(?:^|\s)stylesheet(?:\s|$)/i.test(has.get('rel') ?? '')) add('style sheet', has.get('href') ?? '<link');
+    for (const name of has.keys()) if (/^on[a-z]+$/.test(name)) add('script', name);
+  });
+  for (const [, css] of html.matchAll(/<style[^>]*>([^]*?)<\/style/gi)) if (/@import\s/i.test(css!.replace(/\/\*[^]*?\*\//g, ''))) add('style sheet', '@import');
+  return [...found.values()];
+}
+
 /** The kinds of picture and font a published site gives, with the ending of their files. */
 export const ENDINGS: { [type: string]: string } = { 'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'font/woff2': 'woff2', 'font/woff': 'woff', 'font/ttf': 'ttf', 'font/otf': 'otf' };
 /** What a `data:` address holds, or null for one that can’t be read. */
