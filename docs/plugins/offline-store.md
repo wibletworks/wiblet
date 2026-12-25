@@ -61,3 +61,9 @@ The [module](../../internal/plugin/store.mts) requires existing store and source
 - `installedOff(store)` checks every record against its name, permissions, declarations and package envelope. It returns only pins and the off state. A simultaneous write may cause refusal or a stale view. This check cannot detect deletion of an entire record, rollback of the root or an attacker rewriting the store and its names. Future consumers must verify against independent approved pins.
 
 The [checks](../../internal/plugin/store.test.mts) exercise concurrent installers, stale locks, changed bytes, collisions and refusal after copying. Power loss, host failure and hostile parent replacement are untested. Before registration, bind verified bytes and retained version history to an authenticated stage transaction with recovery. The registry example at `95bbf0e` uses the same `uses` and `provides` fields as the declaration guide. Its owner grant and selected binding remain separate. Never infer either from an off record. This helper supplies no runtime authority or G3 acceptance.
+
+## Check the built-in examples together
+
+From a clean checkout with Node 24, run `node --test internal/plugin/packages.test.mts`. The [check](../../internal/plugin/packages.test.mts) copies Forms 1.0.4 and Resend 0.2.1 into private temporary directories. It verifies both reviewed byte digests and reopens both packages switched off. Generated files inside a package change the digest.
+
+Only Forms is pinned in the [form build](../../internal/publishing/form.md). The fixture passes each example’s separate privacy line as the required `privacy` option. Both the native and project enquiry pages stay closed. The test supplies a synthetic read export to check the proposed host interface. No operation is exported by installation. The [notification exercise](email-admission.md) needs a separate proposed consumer declaration to try the generic service.

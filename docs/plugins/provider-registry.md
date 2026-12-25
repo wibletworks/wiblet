@@ -45,7 +45,7 @@ For an eligible accepted enquiry the only allowed notice is
 
 The manifest calls the capability `service`. The notice calls it `uses`. Do not include visitor fields or let a visitor choose the recipient. A new purpose, recipient rule or major needs a separate contract review.
 
-These fragments match the declaration examples at `1db2afb`. Forms at `f9c17ef` keeps the matching notice in a check fixture outside its manifest. Resend at `6a50c39` still uses a standalone declaration with a dotted secret name and extra restrictions. Do not rename it or discard its restrictions to simulate an install. The dummy SMTP role demonstrates substitution only. No SMTP transport or package support is implied.
+Forms 1.0.4 keeps the matching notice in a check fixture outside its manifest. It has no service grant or provider dependency. [Resend 0.2.1](resend-api.md) offers the generic service and refers to `mail-key`. Its offline profile still needs host enforcement. The dummy SMTP role demonstrates substitution only. No SMTP transport or package support is implied.
 
 ## For host developers
 

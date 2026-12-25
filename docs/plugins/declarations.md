@@ -63,7 +63,7 @@ Only the owner selects the office mailbox for a stage. Never take it from visito
 
 The original 0.1.0 Resend fixture restricts the consumer to Forms. Its `provider.json` uses a dotted `mail.key` reference, repository guide paths and additional permission and route restrictions. It is incompatible with this package schema. Never silently rename the secret or drop those restrictions. Packaging needs a reviewed binding and a separate grant on each stage. No consumer receives the provider's URL or key.
 
-Resend 0.2.0 at `837f0ea` supplies a contract 1 manifest with `mail-key` and `sender` references. It passes the [off-only store check](offline-store.md). Never alias an older credential to the new reference. The additional offline profile remains opaque and supplies no host enforcement.
+[Resend 0.2.1](resend-api.md) supplies a contract 1 manifest with `mail-key` and `sender` references. It passes the [off-only store check](offline-store.md). Never alias an older credential to the new reference. The additional offline profile remains opaque and supplies no host enforcement.
 
 When moving from the earlier offline example, replace the team setting and reference with office and add the fixed template. Recheck new package bytes under a fresh version. Never edit an approved pin in place.
 
