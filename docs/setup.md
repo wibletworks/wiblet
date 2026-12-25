@@ -355,6 +355,27 @@ Open the copy in Wiblet and choose **Open this copy**. A link does the same in a
 
 An owner [lets it in on the **Agents** screen](user-guide.md#let-an-agent-work-on-your-site), which gives a token. Then connect the program, such as Claude Code, [to Docker or to Node](../apps/server/src/mcp/README.md#connect-it). With Docker nothing more has to be installed.
 
+## Inventory before a backup or upgrade
+
+Work from the installation’s directory with the same Docker context, Compose project name, profiles, files, overrides and environment that started it. If it used `-p` or `-f`, supply those options on every Compose command below. Check `docker context show` and `docker compose ls -a` first. Stop if the daemon or project differs. Prefixes such as `wiblet_` are examples. Searching by prefix misses renamed volumes, external storage and mounted folders.
+
+Keep the output private and outside the checkout. The rendered configuration can contain sensitive settings. With the correct project selected, record its model and **actual** containers, including stopped setup services:
+
+```sh
+docker compose config
+docker compose ps -a
+docker compose ps -aq | while read -r id; do
+  docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}} {{.State.StartedAt}}' "$id"
+  docker inspect --format '{{range .Mounts}}{{println .Type .Name .Source .Destination .RW}}{{end}}' "$id"
+done
+git rev-parse HEAD
+git status --short
+```
+
+Compare every service and mount with the model. Inspect each actual named volume with `docker volume inspect NAME` and record its driver, location and options. Include bind mount source paths, site code and files outside the checkout. Reconcile absent services and older volumes with the last inventory before proceeding. Record each stage’s **original build commit**, image tag and running image ID, and save those exact images for rollback. The checkout revision today may differ from all of them. Keep the Compose files, version settings and operator configuration with that record.
+
+An inventory is only a list. Stop writers and databases for a consistent offline copy. Include admin data and private files, each stage’s records, private keys, Keeper, seed, delivery folder and pairing, plus any legacy shared volumes. Preserve file ownership and permissions. Keep the backup independently protected. Verify restoration on an isolated copy before changing the installation. No supported automated backup or shared-server conversion exists yet.
+
 ## If a volume is missing
 
 With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows, and `wiblet_published-dev` and `wiblet_published-production` hold the same for [the other stages](#three-stages). Those that begin with `wiblet_bridge-` are [the Bridge’s](#if-a-bridge-is-lost), and The ones with `wiblet_link-` hold nothing to keep. Nothing stops without them, but then [nothing more can be published](#publish-to-a-test-site). `wiblet_media` holds [the documents](#documents): without it nobody can open or add one, and everything else goes on. Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
