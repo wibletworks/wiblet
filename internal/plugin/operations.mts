@@ -84,7 +84,7 @@ function submission(input: unknown, form: CheckedForm, access: Extract<Access, {
       ['line', 'long', 'email', 'date'].includes(q.kind) && !editable.has(q.id));
     const value = Object.hasOwn(supplied, q.id) ? supplied[q.id] : '';
     checkText(value, q.kind);
-    requireValid(!q.required || value.trim());
+    requireValid(!q.required || /[^\p{Z}\p{Cc}\p{Cf}]/u.test(value));
     ordered.push([q.id, value]);
     if (Object.hasOwn(table.columns, q.id)) {
       requireValid(table.columns[q.id] === (q.kind === 'line' ? 'text?' : q.kind + '?') && q.kind !== 'date');
