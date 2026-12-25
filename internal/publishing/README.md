@@ -108,6 +108,8 @@ A site’s code never runs in the program that has the passwords and the right t
 - **6.5 seconds and 384 MB,** because the database gives a whole copy seven. A page that never ends stops there. Others are drawn meanwhile, two at once with Docker, and the admin answers everyone.
 - **What comes back is looked at like anything from outside:** the pages as above, and every file has to be what its name says.
 
+An agent that asks [which pages the code makes](../../apps/server/README.md#pages-that-the-sites-code-makes) goes the same way, with 5 seconds and one at a time.
+
 It costs about a tenth of a second for each question. 800 short pages take as long as they did, and give the same digest.
 
 **A project’s template goes the same way** in `check`, `build`, `preview`, `import` and `update`: [`checking.ts`](../../apps/server/src/checking.ts) runs in there, and [`project.ts`](../../apps/server/src/project.ts) asks for it. What `check` finds [worth a look](../../projects/gallery/README.md#worth-a-look) does too. Loading has 30 seconds, and drawing every page every way ten minutes, because only the person at the command line waits. In `preview` it has one, so that a loop somebody just saved is soon said.

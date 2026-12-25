@@ -153,6 +153,7 @@ test('one let in to the whole site works through the same program, and hears wha
   const { id, use, http } = await connect({ reach: { whole: true, saves: true, adds: true, private: false } });
   const site = await use('core_site_read_v1'); assert.deepEqual(site, await http('site')); assert.ok(site.collections[0].main);
   const { entries } = await use('core_entries_find_v1', { collection: 'exhibition' }); assert.deepEqual({ status: 'ok', entries, more: false }, await http('entries', { collection: 'exhibition' })); assert.ok(entries.some((e: any) => e.draftId === DRAFT));
+  const pages = await use('core_pages_list_v1'); assert.equal(pages.status, 'stopped', 'this installation has no imported site'); assert.deepEqual(pages, await http('pages'));
   const seen = await use('core_entry_read_v1', { draftId: DRAFT }); assert.deepEqual(seen, await http('entry', { draftId: DRAFT })); assert.equal(seen.revision, (await draft()).revision);
   const saving = { draftId: DRAFT, operationId: 'whole-1', baseRevision: seen.revision, fields: { title: 'Slack water', summary: 'Between tides.' } };
   assert.deepEqual(await use('core_entry_save_v1', saving), { status: 'saved', revision: seen.revision + 1, operationId: 'whole-1' }); assert.deepEqual(await http('draft/save', saving), { status: 'saved', revision: seen.revision + 1 }, 'one receipt, whichever way it is asked for');

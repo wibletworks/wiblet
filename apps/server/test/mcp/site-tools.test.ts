@@ -12,7 +12,7 @@ async function call(name: string, args: unknown, answer: () => any = () => ({ st
 const SAVE = { draftId: 'tides', operationId: 'edit-1', baseRevision: 4, fields: { title: 'Low water', cover: { asset: 'wall', alt: 'A wall' }, opens: null } }, ADD = { collection: 'exhibition', operationId: 'new-1', title: 'Moss' };
 
 test('each tool sends exactly what it was given to one address, once', async () => {
-  for (const [name, args, path] of [['core_site_read_v1', {}, 'site'], ['core_entries_find_v1', { words: 'low water' }, 'entries'], ['core_entry_read_v1', { draftId: 'tides' }, 'entry'], ['core_entry_save_v1', SAVE, 'draft/save'], ['core_entry_create_v1', ADD, 'entries/create']] as const)
+  for (const [name, args, path] of [['core_site_read_v1', {}, 'site'], ['core_entries_find_v1', { words: 'low water' }, 'entries'], ['core_pages_list_v1', { after: '/' }, 'pages'], ['core_entry_read_v1', { draftId: 'tides' }, 'entry'], ['core_entry_save_v1', SAVE, 'draft/save'], ['core_entry_create_v1', ADD, 'entries/create']] as const)
     assert.deepEqual((await call(name, args)).sent, [[`/api/agent/${path}`, args]]);
   assert.deepEqual((await call('core_site_read_v1', undefined)).sent, [['/api/agent/site', {}]], 'a client may leave out no arguments at all');
 });
@@ -34,7 +34,7 @@ test('what people wrote comes as content, with a word on what it is, and never b
 });
 
 test('a refusal passes on what the server says to do next', async () => {
-  for (const status of ['denied', 'invalid', 'fields-only', 'stale', 'mismatch', 'missing', 'limit']) {
+  for (const status of ['denied', 'invalid', 'fields-only', 'stale', 'mismatch', 'missing', 'limit', 'stopped']) {
     const r = await call('core_entry_save_v1', SAVE, () => ({ status: 200, said: { status, next: 'Read it again.', ...(status === 'invalid' ? { issues: { opens: 'This has to be a real date.' } } : {}) } }));
     assert.deepEqual([r.isError, r.structuredContent.status, r.structuredContent.operationId], [true, status, 'edit-1']); assert.ok(r.content[0].text.startsWith(`${status}: Read it again.${status === 'invalid' ? ' opens: This has to be a real date.' : ''}`));
   }
@@ -55,6 +55,6 @@ test('no clear answer is never taken for one', async () => {
 test('without a connection every call is refused, and a client can see which tools only look', async () => {
   for (const t of SITE_TOOLS) assert.equal(JSON.parse((await mcpHandler()(line(t.name, {})))!).result.content[0].text, 'authority-unavailable');
   const { tools } = JSON.parse((await mcpHandler()('{"jsonrpc":"2.0","id":1,"method":"tools/list"}'))!).result;
-  assert.deepEqual(tools.filter((t: any) => t.annotations?.readOnlyHint).map((t: any) => t.name), ['core_site_read_v1', 'core_entries_find_v1', 'core_entry_read_v1', 'core_schema_read_v1']);
+  assert.deepEqual(tools.filter((t: any) => t.annotations?.readOnlyHint).map((t: any) => t.name), ['core_site_read_v1', 'core_entries_find_v1', 'core_pages_list_v1', 'core_entry_read_v1', 'core_schema_read_v1']);
   for (const t of tools) { assert.equal(t.inputSchema.additionalProperties, false); assert.doesNotMatch(t.name, /publish|approve|structure|delete/); }
 });

@@ -98,6 +98,7 @@ Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-fo
 | --- | --- | --- | --- |
 | `core_site_read_v1` | Says what this agent may reach and do, with every collection's fields | Nothing | `site` |
 | `core_entries_find_v1` | Lists entries and pages, 50 at a time, or finds those with some words | Optional: `collection`, `words`, `after` | `entries` |
+| `core_pages_list_v1` | Lists [the pages that the site's own code makes](../../README.md#pages-that-the-sites-code-makes), such as a front page, 100 at a time | Optional: `after` | `pages` |
 | `core_entry_read_v1` | Reads one draft as it is now, with its revision | `draftId` | `entry` |
 | `core_entry_save_v1` | Changes some fields of one draft | `draftId`, `operationId`, `baseRevision`, `fields` | `draft/save` |
 | `core_entry_create_v1` | Makes a new entry or page as a draft | `collection`, `operationId`, `title`. Optional: `fields` | `entries/create` |
@@ -113,7 +114,7 @@ Each answer has a sentence for the agent in `content`, and the whole answer in `
 | --- | --- |
 | `ok` | What was asked for, from a tool that only reads |
 | `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published |
-| `denied` and `invalid` (both sometimes with `issues`, a reason for each field that was wrong), `stale`, `mismatch`, `missing`, `limit`, `fields-only` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
+| `denied` and `invalid` (both sometimes with `issues`, a reason for each field that was wrong), `stale`, `mismatch`, `missing`, `limit`, `fields-only`, `stopped` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
 | `invalid-proof` | The server answered `401`: the token is wrong or has ended |
 | `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
 | `unavailable` | The same, when nothing was to be changed. Asking again is safe |
@@ -144,7 +145,7 @@ All but the first two rows have `isError: true`. For a call that changes somethi
 | `details` | One entry with what the site says once, such as its phone number | No |
 | `design` | One entry with settings such as a colour | No |
 
-**Some of a site is out of an agent’s reach.** Words in the code of its pages don’t show here, and nor does what a picture looks like. No tool adds a picture. `words` looks in titles and in what fields hold, not in their names.
+**Some of a site is out of an agent’s reach.** Words in the code of its pages don’t show here, and `core_pages_list_v1` gives only the addresses of the pages it makes. Nor does what a picture looks like show. No tool adds a picture. `words` looks in titles and in what fields hold, not in their names.
 
 **A new page** needs three things to be on the site: its `title`, which goes in `page_title`, and in `fields` an address in `page_path` and a template in `page_template`. It is in no menu until someone puts it in one.
 
