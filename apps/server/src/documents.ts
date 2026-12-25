@@ -41,7 +41,7 @@ export async function kindOf(file: Readable): Promise<DocumentKind | DocumentRea
   } catch (error) { if (error instanceof No) return error.reason; throw error; }
 }
 
-interface Entry { name: string; locked: boolean; packed: boolean; size: number; whole: number; at: number }
+interface Entry { name: string; packed: boolean; size: number; whole: number; at: number }
 /** The list at the end of a ZIP, which is what programs go by. It has to lie right behind the files and end the file, so nothing else hides in it. */
 async function entries(file: Readable): Promise<Entry[]> {
   const tail = await file.read(Math.max(0, file.size - 65_557), 65_557);
@@ -57,16 +57,17 @@ async function entries(file: Readable): Promise<Entry[]> {
     if (at + 46 > list.length || list.readUInt32LE(at) !== 0x02014b50) no('damaged');
     const title = list.readUInt16LE(at + 28), next = at + 46 + title + list.readUInt16LE(at + 30) + list.readUInt16LE(at + 32), name = list.toString('utf8', at + 46, at + 46 + title), how = list.readUInt16LE(at + 10);
     if (next > list.length || names.has(name) || how !== 0 && how !== 8) no('damaged'); // Two of one name are two different documents to two programs.
+    if (list.readUInt16LE(at + 8) & 0x41) no('locked');
     names.add(name);
-    found.push({ name, locked: !!(list.readUInt16LE(at + 8) & 1), packed: how === 8, size: list.readUInt32LE(at + 20), whole: list.readUInt32LE(at + 24), at: list.readUInt32LE(at + 42) });
+    found.push({ name, packed: how === 8, size: list.readUInt32LE(at + 20), whole: list.readUInt32LE(at + 24), at: list.readUInt32LE(at + 42) });
     at = next;
   }
   return at === list.length ? found : no('damaged');
 }
 /** What one part holds, if it is no longer than this. */
-async function held(file: Readable, { name, locked, packed, size, whole, at }: Entry, most: number): Promise<string> {
+async function held(file: Readable, { name, packed, size, whole, at }: Entry, most: number): Promise<string> {
   const head = await file.read(at, 30);
-  if (locked || size > most || whole > most || head.length < 30 || head.readUInt32LE(0) !== 0x04034b50) no('damaged');
+  if (size > most || whole > most || head.length < 30 || head.readUInt32LE(0) !== 0x04034b50) no('damaged');
   const title = await file.read(at + 30, head.readUInt16LE(26)), data = await file.read(at + 30 + title.length + head.readUInt16LE(28), size);
   if (title.toString() !== name || data.length !== size) no('damaged');
   if (!packed) return data.toString();
@@ -74,7 +75,14 @@ async function held(file: Readable, { name, locked, packed, size, whole, at }: E
 }
 async function office(file: Readable): Promise<DocumentKind> {
   const all = await entries(file), one = (name: string) => all.find(e => e.name === name), open = one('mimetype'), types = one('[Content_Types].xml');
+  // Local and directory flags must both allow reading, even on an attachment.
+  for (const entry of all) {
+    const head = await file.read(entry.at, 8);
+    if (head.length < 8 || head.readUInt32LE(0) !== 0x04034b50) no('damaged');
+    if (head.readUInt16LE(6) & 0x41) no('locked');
+  }
   if (open) {
+    if (types || !one('content.xml')?.whole) no('kind');
     const type = (await held(file, open, 200)).trim(), kind = (['odt', 'ods', 'odp'] as const).find(k => DOCUMENTS[k].type === type) ?? no('kind'), list = one('META-INF/manifest.xml');
     // Its parts are locked, though the archive doesn’t say so. A visitor couldn’t open it.
     if (list && /encryption-data/i.test(await held(file, list, 5_000_000))) no('locked');
@@ -86,5 +94,42 @@ async function office(file: Readable): Promise<DocumentKind> {
   // No program writes letters as numbers here, and nothing else has a reason to hide one.
   if (/&#/.test(said)) no('damaged');
   if (/macroEnabled|macrosheet|vbaProject|activeX/i.test(said) || all.some(e => /vbaProject|macrosheets\/|\/activeX\//i.test(e.name))) no('macros');
-  return (['docx', 'xlsx', 'pptx'] as const).find(k => [`"`, `'`].some(q => said.includes(`${q}${DOCUMENTS[k].type}.main+xml${q}`))) ?? no('kind');
+  const main = { docx: '/word/document.xml', xlsx: '/xl/workbook.xml', pptx: '/ppt/presentation.xml' };
+  // Read the ordinary flat package manifest. Refuse comments, declarations other
+  // than the XML prologue, nested elements and attributes we cannot interpret.
+  const xml = said.trim().replace(/^<\?xml\s+[^<>?]*\?>\s*/, '');
+  const root = /^<Types\s+xmlns\s*=\s*(["'])http:\/\/schemas\.openxmlformats\.org\/package\/2006\/content-types\1\s*>\s*/.exec(xml) ?? no('kind');
+  let at = root[0].length, kind: keyof typeof main | undefined;
+  const row = /<(Override|Default)\s+/y, attribute = /([A-Za-z]+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y, end = /\s*\/>\s*/y;
+  const seen = new Set<string>();
+  while (!xml.startsWith('</Types>', at)) {
+    row.lastIndex = at;
+    const override = (row.exec(xml) ?? no('kind'))[1] === 'Override';
+    const fields = new Map<string, string>();
+    at = row.lastIndex;
+    for (let i = 0; i < 2; i++) {
+      if (i) {
+        const space = /\s+/y;
+        space.lastIndex = at;
+        if (!space.test(xml)) no('kind');
+        at = space.lastIndex;
+      }
+      attribute.lastIndex = at;
+      const [, key, a, b] = attribute.exec(xml) ?? no('kind');
+      fields.set(key!, a ?? b!);
+      at = attribute.lastIndex;
+    }
+    end.lastIndex = at;
+    if (!end.test(xml)) no('kind');
+    at = end.lastIndex;
+    const name = fields.get(override ? 'PartName' : 'Extension'), type = fields.get('ContentType');
+    if (!name || !type || seen.has(name)) return no('kind');
+    seen.add(name);
+    if (override) for (const k of ['docx', 'xlsx', 'pptx'] as const) {
+      if (type !== DOCUMENTS[k].type + '.main+xml') continue;
+      if (kind || name !== main[k] || !one(name.slice(1))?.whole) no('kind');
+      kind = k;
+    }
+  }
+  return xml.slice(at) === '</Types>' && kind ? kind : no('kind');
 }

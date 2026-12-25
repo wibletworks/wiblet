@@ -37,7 +37,7 @@ test('one that is cut off or put together wrong is refused', async () => {
   // The list of types says it is short, and isn’t. It is never written out whole.
   const huge = deflateRawSync(Buffer.alloc(200_000_000, 32));
   await is('damaged', zip([['[Content_Types].xml', huge, 'as it is', 1000], ['word/document.xml', '']]));
-  await is('damaged', zip([['[Content_Types].xml', docx.types, 'locked'], ['word/document.xml', '']]), zip([['[Content_Types].xml', docx.types], ['[Content_Types].xml', docx.types], ['word/document.xml', '']]));
+  await is('damaged', zip([['[Content_Types].xml', docx.types], ['[Content_Types].xml', docx.types], ['word/document.xml', '']]));
 });
 
 test('only the parts that say what it is are read', async () => {
@@ -65,4 +65,15 @@ test('one with a password, a hidden macro or an odd beginning is told apart as w
   assert.equal(await of(zip([['[Content_Types].xml', docx.types.replace('<Default ', '<Override PartName="/word/a.bin" ContentType="application/vnd.ms-office.vba&#80;roject"/><Default ')], ['word/a.bin', 'x']])), 'damaged');
   assert.equal(await of(OFFICE('xlsx', [['xl/macrosheets/sheet1.xml', '<x/>']])), 'macros'); assert.equal(await of(zip([['[Content_Types].xml', docx.types.replaceAll('"', "'")], ['word/document.xml', '<x/>']])), 'docx');
   assert.equal(await of(`\r\n${PDF}`), 'pdf'); assert.equal(await of(`<html>${PDF}`), 'kind');
+});
+
+test('every part must be unlocked and the manifest must describe a main part that exists', async () => {
+  const file = (types: string) => zip([['[Content_Types].xml', types], ['word/document.xml', '<x/>']]);
+  const local = docx();
+  local.writeUInt16LE(1, local.indexOf('PK\x03\x04', 4) + 6);
+  await is('locked', local, docx([['extra', 'secret', 'locked']]), odt('odt', [['extra', 'secret', 'locked']]),
+    zip([['[Content_Types].xml', docx.types, 'locked'], ['word/document.xml', '']]));
+  await is('kind', zip([['[Content_Types].xml', docx.types]]), zip([['mimetype', DOCUMENTS.odt.type]]),
+    file(`<!--${docx.types}-->`), file(docx.types.replace('<Override ', '<!--<Override ').replace('</Types>', '--></Types>')),
+    file(docx.types.replace('word/document.xml', 'word/other.xml')), file(docx.types.replace('Override', 'Default')));
 });
