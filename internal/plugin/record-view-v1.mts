@@ -214,9 +214,11 @@ function reply<T extends object>(body: T) {
 export function syntheticRecordViewV1(source: RecordSourceV1) {
   const s = structuredClone(source);
   validateRecordSourceV1(s);
-  const tickets = new Map<string, Ticket>();
-  let epoch = 0, clock = 0;
+  const cursors = new Map<string, Ticket>();
+  const undos = new Map<string, Ticket>();
+  let clock = 0;
   function issue(t: Ticket) {
+    const tickets = t.prior ? undos : cursors;
     if (tickets.size >= 256) tickets.delete(tickets.keys().next().value!);
     const token = randomUUID();
     tickets.set(token, t);
@@ -269,12 +271,15 @@ export function syntheticRecordViewV1(source: RecordSourceV1) {
     const expires = Math.min(now + 300000, a.expires);
     if (q.action === 'list') {
       const query = fold(q.query);
-      const binding = bind(a, epoch, q.form, query, q.state, q.limit);
       const matches = rows.filter(r => !q.state || q.state === r.state).map(r => project(r, p, false))
         .filter(r => !query || Object.values(r.summary).some(value => fold(value).includes(query)));
+      // Hash only ordered, projected matches. Never put the fingerprint on the wire.
+      const snapshot = createHash('sha256');
+      for (const match of matches) snapshot.update(JSON.stringify(match)).update('\n');
+      const binding = bind(a, q.form, query, q.state, q.limit, snapshot.digest('hex'));
       let start = 0;
       if (q.cursor) {
-        const t = tickets.get(q.cursor);
+        const t = cursors.get(q.cursor);
         if (!t || now >= t.expires) return fail('expired');
         if (t.binding !== binding || t.prior) return fail('stale');
         start = matches.findIndex(r => r.ref === t.ref && r.version === t.version) + 1;
@@ -313,7 +318,6 @@ export function syntheticRecordViewV1(source: RecordSourceV1) {
       if (action === 'note') r.note = value;
       else r.state = value as State;
       r.version++;
-      epoch++;
       r.history = [...r.history.slice(-49), { at: now, action }];
       return { ref, version: r.version, result: 'changed',
         ...(action === 'move' && { undo: issue({ binding, expires, ref, prior, version: r.version }) }) };
@@ -321,11 +325,11 @@ export function syntheticRecordViewV1(source: RecordSourceV1) {
     if (q.action === 'move') return reply({ results: q.rows.map(row => apply(row, 'move', q.to)) });
     if (q.action === 'note') return reply({ results: [apply(q.row, 'note', q.value)] });
     if (q.action !== 'undo') return fail('invalid');
-    const t = tickets.get(q.token);
+    const t = undos.get(q.token);
     if (!t || now >= t.expires) return fail('expired');
     if (t.binding !== binding || !t.prior || t.ref !== q.row.ref || t.version !== q.row.version)
       return fail('stale');
-    tickets.delete(q.token);
+    undos.delete(q.token);
     return reply({ results: [apply(q.row, 'undo', t.prior)] });
   };
 }

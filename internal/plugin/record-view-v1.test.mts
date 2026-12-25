@@ -97,7 +97,7 @@ test('project before filtering, preserve historical labels and gate links, notes
   assert.equal(ask({ ...list, query: 'sample', state: 'new' }).status, 'empty');
   assert.equal(ask({ ...detail, row: { ...row, ref: uuid(4) } }).status, 'unavailable');
 });
-test('opaque stable pagination, grant/query/view/epoch isolation and expiry', () => {
+test('opaque stable pagination, grant/query/view/result isolation and expiry', () => {
   const { ask, a, p } = fixture();
   const first = ask(list);
   assert.equal(first.rows[0].ref, uuid(1));
@@ -197,4 +197,48 @@ test('review reductions apply immediately to existing page and Undo tickets', ()
   assert.equal(ask(undo, 300500).status, 'expired');
   Object.assign(a, { kind: 'agent' });
   assert.equal(ask(directory, 300500).status, 'forbidden');
+});
+
+test('another person editing a hidden form or hidden row preserves paging, changing a visible later row invalidates it', () => {
+  const { host, ask, a, p } = fixture();
+  p.rows = [uuid(1), uuid(2)];
+  const editor: ReviewV1 = { ...a, actor: uuid(20), session: uuid(21), forms: [
+    { ...p, rows: [uuid(2), uuid(3)] },
+    { ...p, form: 'tour', digest: other, rows: [uuid(4)], answers: [] }
+  ] };
+  const next = { ...list, cursor: ask(list).cursor };
+  const expected = ask(next);
+  assert.equal(expected.rows[0].ref, uuid(2));
+  function edit(target: string, n: number, version = 1) {
+    const request = { v: 1, ...move, form: target, rows: [{ ref: uuid(n), version }],
+      to: version % 2 ? 'handled' : 'open' };
+    const result = host(editor, JSON.stringify(request), 500);
+    assert.ok('results' in result && result.results[0]?.result === 'changed');
+  }
+  edit('tour', 4);
+  assert.deepEqual(ask(next), expected);
+  edit(form, 3);
+  assert.deepEqual(ask(next), expected);
+  // A full Undo cache must not evict unrelated cursors either.
+  for (let v = 2; v <= 257; v++) edit(form, 3, v);
+  assert.deepEqual(ask(next), expected);
+  edit(form, 2);
+  assert.equal(ask(next).status, 'stale');
+});
+
+test('filtered paging survives an unrelated state change until the row enters the result', () => {
+  const { s, a, p } = fixture();
+  p.rows = [uuid(1), uuid(2), uuid(3)];
+  const host = syntheticRecordViewV1(s);
+  const ask = (q: object) => host(a, JSON.stringify({ v: 1, ...q }), 500);
+  const filtered = { ...list, state: 'new' };
+  const first = ask(filtered);
+  assert.ok('cursor' in first && first.cursor);
+  const next = { ...filtered, cursor: first.cursor };
+  const before = ask(next);
+  assert.equal(before.status, 'ok');
+  assert.equal(ask({ ...move, rows: [{ ref: uuid(2), version: 1 }] }).status, 'ok');
+  assert.deepEqual(ask(next), before);
+  assert.equal(ask({ ...move, rows: [{ ref: uuid(2), version: 2 }], to: 'new' }).status, 'ok');
+  assert.equal(ask(next).status, 'stale');
 });
