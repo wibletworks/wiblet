@@ -12,7 +12,7 @@ export { PreviewFrame, whyNot, type Pointing } from './ui/PreviewFrame.tsx';
 export { Decisions } from './ui/Decisions.tsx';
 export { FieldSheet } from './ui/FieldSheet.tsx';
 export { useComing, useFields } from './ui/use-fields.tsx';
-export { RecordEditor } from './ui/RecordEditor.tsx';
+export { RecordEditor, type NoPageHere } from './ui/RecordEditor.tsx';
 export type { Chosen } from './selection.ts';
 export { PictureLibrary } from './ui/ImageValue.tsx';
 export { ReviewChanges } from './ui/ReviewChanges.tsx';

@@ -65,6 +65,7 @@ Click a date, a picture or something you choose from a list, and its field comes
 - Everything else you can do with a field is behind the three dots at its right end, such as **More for Opens**. It also says what visitors have now.
 - To take back a change, choose **Undo my change** there. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
 - For more room, open **More for this exhibition** at the top. **Hide fields** leaves only the page. **Put the fields first** gives them the room, and **Put the page first** gives it back.
+- Some have no page yet. The place of the page then says why, and what to do, such as **Fill in Opens**. The page comes there once that is saved. On a small screen, a sign beside the title says the same.
 - To follow links on the page, choose **Browse** above it. **Edit** makes a click choose fields again.
 - If you leave before a change is saved, Wiblet waits and then moves on by itself. If it can’t save, choose **Stay here** or **Leave anyway**.
 
@@ -270,7 +271,7 @@ A venue or an artist can be kept once and used in many exhibitions. Its name is 
 2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
 3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
 
-A venue has no page of its own. Above its fields it says where it is used, as far as you can see, and **Publishing** says how it gets to visitors. The list of venues has the same under **Used in**. **No name yet** in a list of choices is one whose name is empty.
+A venue has no page of its own. Above its fields it says where it is used, as far as you can see, and **Publishing** says how it gets to visitors. The list of venues has the same under **Used in**. If no page of the site shows venues, an owner is told so beside the fields, with what to add. **No name yet** in a list of choices is one whose name is empty.
 
 ## Add a collection or a field
 

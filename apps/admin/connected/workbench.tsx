@@ -27,7 +27,8 @@ import { EntryList, Publishing, type Listed, type Seen } from './entry-list.tsx'
 import { choosingWith } from './picture-dialog.tsx';
 import { MEDIA, renamed, unfinished } from './picture-library.tsx';
 import { PicturesScreen } from './pictures.tsx';
-import { sitePreview, type Look, type Template } from './site-preview.ts';
+import { noPageHere } from './no-page.ts';
+import { everything, sitePreview, type Look, type Template } from './site-preview.ts';
 import { STRUCTURE, StructureScreen } from './structure.tsx';
 import { lower } from './words.ts';
 
@@ -349,6 +350,13 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     try { return sitePreview({ template: project.template, collections: structure.collections, content: content ?? { mark: '', entries: {}, names: {} }, pictures: site.store.pictures, entry: { id: record, collection: own! }, lists, address: siteAddress, served: (path, destinationId) => servedPreview(releases, path, destinationId) }); }
     catch { return noPages; }
   }, [project, structure, schema, paged, record, lists, releases, content, late, own, siteAddress]);
+  /** Why there is no page beside the fields. It is about the site as it is stored, and one that was just made is read from its own draft until it is there. */
+  const its = content?.entries[record]?.body ?? state?.saved;
+  const noPage = useMemo(() => {
+    if (!project.template || !structure || !content || !its || !own) return null;
+    let all; try { all = everything(project.template, structure.collections, content, { id: record, collection: own, body: its }); } catch { all = null; }
+    return noPageHere(all, structure.collections, record, own, STRUCTURE);
+  }, [project, structure, content, its, own, record]);
   const servedAt = inOrder((served ?? []).map(({ destination: { id, label }, body }) => ({ id, place: label, path: body[PAGE.path] }))).flatMap(({ place, path }) => typeof path === 'string' && path ? [{ place, path }] : []);
   /** The same one from letter to letter, so that the editor doesn’t begin anew at each. */
   const template = state?.body[PAGE.template], waiting = state && kind?.part === 'pages' ? Object.keys({ ...state.conflicts, ...state.typed, ...state.issues }).sort().join(' ') : '';
@@ -396,7 +404,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     {shown?.session && kind ? <>
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       {whole && content === undefined && !site.state.failed ? <><PageHead title={titled(kind, record, titleOf(record) ?? '')} /><p className="wb-loading" role="status">Reading the site…</p></>
-        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} served={served} full={whole && content ? path => kind.part === 'pages' && path === preview.pages(record)[0]?.path ? draftOf(record) : draftAt(path) : undefined} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
+        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} noPage={noPage} served={served} full={whole && content ? path => kind.part === 'pages' && path === preview.pages(record)[0]?.path ? draftOf(record) : draftAt(path) : undefined} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
         ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}><span>Review<span className="wb-wide"> {place?.alone ? 'and publish' : 'changes'}</span></span></a> } : prepares && !paged && around ? { actions: <Publishing key={record} {...around} id={record} /> } : {})} /></PictureLibrary>)}</>
       : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} stage={stage} changes={changes} comparing={place === undefined ? !waited : prepares && answer?.of !== place?.id} entries={project.template && place === undefined && !waited && rows?.length ? undefined : rows} around={around} href={addressOf(idOf(kind))} show={sift} seen={seen.current[kind.id ?? ''] ??= { words: '', all: false }}

@@ -22,6 +22,8 @@ export interface RecordEditorProps {
   choices?: ChoiceLists | undefined;
   /** Undefined while being read, null when it can’t be. */
   served: Served[] | null | undefined;
+  /** Why the entry has no page of its own, and what to do. It is said where the page would be, or beside the title where there is no room for that or another page is shown. */
+  noPage?: NoPageHere | null | undefined;
   /** Where the page on screen is shown in a whole window, as a visitor would have it. Left out where that can’t be. */
   full?: ((path: string) => string) | undefined;
   /** The list it is in. Left out for something there is only one of. */
@@ -39,6 +41,9 @@ export interface RecordEditorProps {
   onReview?(fieldId: string): void;
 }
 
+/** What is said where there is no page: what is so, and what puts it right. One thing can be offered with it: the fields to fill in, of which the first can be gone to, or a screen. */
+export interface NoPageHere { title: string; says: string; fix: string; fields?: string[]; link?: { label: string; href: string } }
+
 /** Fields that a page can’t have an area for: it is only different with another value. */
 const NOWHERE = ['address', 'option', 'colour', 'menu'];
 export function RecordEditor(p: RecordEditorProps) {
@@ -49,7 +54,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [sight, setSight] = useState({ keys, frame: 0 });
   if (sight.keys !== keys) setSight({ keys, frame: sight.frame + Number(sight.keys !== '' && sight.keys.split('\n').some(k => !Object.hasOwn(state.saved, k))) });
   const pages = useMemo(() => preview.pages(recordId), [preview, recordId]);
-  const [view, setView] = useState<'page' | 'sheet'>(pages.length ? p.initialView ?? 'page' : 'sheet');
+  const [asIs, setView] = useState<'page' | 'sheet'>(pages.length ? p.initialView ?? 'page' : 'sheet');
   const [fields, setFields] = useState(true);
   const [chosen, setPath] = useState(pages[0]?.path ?? '');
   // A link on the page can lead further than the pages listed, and a page’s own address can change while it is open.
@@ -62,7 +67,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [reveal, setReveal] = useState(0);
   const [pageFocus, setPageFocus] = useState(0);
   const [notice, setNotice] = useState<{ says: string; href?: string } | null>(null);
-  const [room, setRoom] = useState<Room>('beside');
+  const [room, setRoom] = useState<Room>('beside'), view = pages.length || room === 'beside' ? asIs : 'sheet';
 
   useLayoutEffect(() => {
     const fits = (w: number): Room => (w >= 1000 ? 'beside' : w > 700 ? 'narrow' : 'compact');
@@ -134,7 +139,7 @@ export function RecordEditor(p: RecordEditorProps) {
   /** The field someone was in last. */
   const last = useRef('');
   if (inside !== null) last.current = inside;
-  const status = describeDraft(state), leftOutId = useId();
+  const status = describeDraft(state), leftOutId = useId(), noneId = useId();
   const look = (to: 'page' | 'sheet') => { setView(to); p.onView?.(to); if (to === 'page') setFields(room === 'beside'); };
   const wrong = schema.fields.filter(f => notes[f.id] && notes[f.id]!.tone !== 'help' && !notes[f.id]!.waits).map(f => f.id);
   const servedFrom = p.served?.find(s => s.destination.id === showing);
@@ -144,6 +149,9 @@ export function RecordEditor(p: RecordEditorProps) {
   const away = schema.fields.filter(f => accessOf(state, f.id) === 'none').map(f => f.id);
   const title = away.includes(schema.titleField) ? schema.label : String(state.body[schema.titleField] ?? '') || (schema.titleField ? `Untitled ${schema.label.toLowerCase()}` : schema.label);
   const showSheet = view === 'sheet' || fields;
+  // Without a page the fields are all there is, so hidden ones come back: beside its place, or with less room in all of it, until a page comes.
+  if (!pages.length && !fields) setFields(true);
+  const none = p.noPage ?? null, fill = none?.fields?.[0], may = (none?.fields ?? []).every(id => accessOf(state, id) === 'edit'), fix = may ? none?.fix : 'You can’t change that here. Ask a site administrator.', bare = !pages.length && !!none && room === 'beside';
   const showPage = pages.length > 0 && !(view === 'sheet' && room !== 'beside');
   const group = room === 'compact' && view === 'page' && pointing && !everything ? pointing.fieldIds : null;
   const actualFit = fit ?? (room === 'compact' ? 'fill' : view === 'sheet' || (room === 'narrow' && fields) ? 'phone' : 'desktop');
@@ -185,6 +193,8 @@ export function RecordEditor(p: RecordEditorProps) {
   return (
     <div className="wb-editor" ref={root} data-room={room} data-view={view} data-fields={showSheet ? '' : undefined}>
       <PageHead crumb={p.listing} title={ready ? title : schema.label} state={stateWord(state)} actions={ready && <>
+        {/* First, so that nothing beside it moves when it goes. */}
+        {none && !bare && <Caution id={noneId} about="The page">{none.title}. {none.says} {fix}</Caution>}
         {/* Keeps its place while there is nothing to say. */}
         <button type="button" className="wb-button" data-quiet="" style={wrong.length ? undefined : { visibility: 'hidden' }} onClick={() => { setFields(true); setEverything(true); go(wrong[0]!, true); }}>
           <Words of={['99 to fix', `${wrong.length} to fix`]} show={1} /></button>
@@ -195,6 +205,7 @@ export function RecordEditor(p: RecordEditorProps) {
       {!ready ? state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
         : <div role="alert"><Empty title={status.short} action={status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}>{status.detail}</Empty></div> : (
         <div className="wb-work">
+          {bare && <section className="wb-page" aria-label="Page"><Empty title={none.title} action={fill !== undefined ? may && <button type="button" className="wb-button" onClick={() => go(fill)}>Go to {label([fill])}</button> : none.link && <a className="wb-button" href={none.link.href}>{none.link.label}</a>}>{none.says} {fix}</Empty></section>}
           {pages.length > 0 && <section className="wb-page" aria-label="Page" hidden={!showPage}>
             <div className="wb-tools">
               <select aria-label="Page to show" value={path} onChange={e => setPath(e.currentTarget.value)}>{[...pages, ...(further ? [further] : [])].map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>
