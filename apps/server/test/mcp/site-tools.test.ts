@@ -22,6 +22,8 @@ test('anything else is refused before it is sent', async () => {
   for (const [name, args] of wrong) { const r = await call(name, args); assert.deepEqual([r.sent.length, r.isError, r.structuredContent.status], [0, true, 'invalid-arguments'], JSON.stringify([name, args])); }
   const handle = mcpHandler(undefined, undefined, async () => assert.fail('sent')); // A number that JavaScript can’t hold would arrive as null, and clear the field.
   assert.equal(JSON.parse((await handle(line('core_entry_save_v1', SAVE).replace('"Low water"', '1e400')))!).result.structuredContent.status, 'invalid-arguments');
+  // One nested this deeply used to end the program.
+  assert.equal(JSON.parse((await handle(line('core_entry_save_v1', SAVE).replace('"Low water"', '['.repeat(20_000) + ']'.repeat(20_000))))!).result.structuredContent.status, 'invalid-arguments');
 });
 
 test('what people wrote comes as content, with a word on what it is, and never breaks out of it', async () => {

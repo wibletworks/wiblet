@@ -69,7 +69,7 @@ On Connect agent show the actual client, installation, requested actions, data e
 - Successful and refused writes are recorded, without what was written.
 - Approval and publication stay with people throughout G1.
 
-This covers a private prototype with synthetic data. An owner does this under Agents in the Workbench. There is no fresh sign-in check before issuing. The [local server](../../apps/server/README.md#letting-an-external-agent-in) says what is built.
+This covers a private prototype with synthetic data. An owner does this under Agents in the Workbench, or with a request to the server for more than single fields. There is no fresh sign-in check before issuing. The [local server](../../apps/server/README.md#letting-an-external-agent-in) says what is built.
 
 **Changed by the owner, 25/12/2026:** “an agent isnt just for a single collection. They can be for literally the whole install/site.” Until then an agent was lent single fields of one draft. The rules above stay as they are. Within them, this was settled for the build:
 

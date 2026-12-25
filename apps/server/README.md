@@ -304,7 +304,7 @@ The database trusts this server to say who is acting. The limited draft login ca
 
 ## Letting an external agent in
 
-A program can work on drafts as an agent. It proves who it is with a token that an owner of the site made for it, which also says how far it may go: the whole site, some of it, or single fields of one draft. An owner does that under [**Agents**](../../docs/user-guide.md#let-a-program-change-a-draft) in the Workbench, or with the requests below. The [MCP adapter](src/mcp/README.md) uses it. This is a private prototype: use only synthetic data and tokens.
+A program can work on drafts as an agent. It proves who it is with a token that an owner of the site made for it, which also says how far it may go: the whole site, some of it, or single fields of one draft. An owner does that under [**Agents**](../../docs/user-guide.md#let-a-program-change-a-draft) in the Workbench, which so far offers single fields of an exhibition, or for any of them with the requests below. The [MCP adapter](src/mcp/README.md) uses it. This is a private prototype: use only synthetic data and tokens.
 
 ### Issue, list and end
 

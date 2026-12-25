@@ -2,7 +2,7 @@
 
 Lets an external agent work on a site’s drafts through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
-It can find its way around the site, search and read what is there, change drafts and add new ones. An owner of the site lets each agent in, for [the whole site or some of it](../../../../internal/persistence/README.md#how-far-an-agent-reaches), and gives it a token. Approving, publishing and changing the site’s structure are for people, so there is no tool for them.
+It can find its way around the site, search and read what is there, change drafts and add new ones. An owner of the site lets each agent in, for [the whole site or some of it](../../../../internal/persistence/README.md#how-far-an-agent-reaches), and gives it a token. So far that takes [a request](../../README.md#issue-list-and-end), because the screen only lends single fields of an exhibition. Approving, publishing and changing the site’s structure are for people, so there is no tool for them.
 
 The [**Agents**](../../../../docs/user-guide.md#let-a-program-change-a-draft) screen, where an owner does that, also gives the settings below, with the right port. Use the same integrated checkout for both components. The server decides who is calling and what they may do. This program only carries the call.
 
@@ -104,9 +104,22 @@ Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-fo
 | `core_schema_read_v1` | Says [what one draft may hold](#reading-what-a-draft-holds), with the choices for each link | `schema` |
 | `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draft/set-field` |
 
-- **A refusal says what to do next,** in the server's own words, which begin the answer's `content`. `structuredContent` has the whole answer.
+- **A refusal says what to do next,** in the server's own words.
 - **What entries hold is marked as content.** Each reading answer begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
-- **`unknown`, `unavailable`, `invalid-proof` and `invalid-arguments`** are the adapter's own, as below.
+
+Each answer has a sentence for the agent in `content`, and the whole answer in `structuredContent`, with the `operationId` of a change:
+
+| `status` | Meaning |
+| --- | --- |
+| `ok` | What was asked for, from a tool that only reads |
+| `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published |
+| `denied`, `stale`, `mismatch`, `invalid` (sometimes with `issues`), `missing`, `limit`, `fields-only` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
+| `invalid-proof` | The server answered `401`: the token is wrong or has ended |
+| `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
+| `unavailable` | The same, when nothing was to be changed. Asking again is safe |
+| `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
+
+All but the first two rows have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
 
 ## Setting one field
 
@@ -121,18 +134,6 @@ Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-fo
 **Whoever owns the site can read [what the agent did](../../README.md#who-did-what),** with each `operationId` it chose, so the tool tells it to put no words there. One with other characters still works, but is left out of what the owner reads.
 
 **The adapter never merges a draft.** The server changes the fields that were sent and leaves the others as they are. An adapter that read a body and saved it back could overwrite someone else's edit.
-
-Each answer has a sentence for the agent in `content`, and `status` and `operationId` in `structuredContent`:
-
-| `status` | Meaning |
-| --- | --- |
-| `saved` with `revision` | The draft was saved. Nothing is published |
-| `denied`, `stale`, `mismatch`, `invalid` (sometimes with `issues`), `missing` | The server's own answers |
-| `invalid-proof` | The server answered `401`: the token is wrong or has ended |
-| `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
-| `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
-
-All but `saved` have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
 
 It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one message at a time, in order. A message ends only at a newline, so `stdio.ts` doesn't use `node:readline`, which also splits at two characters that JSON allows inside a string. A call sent as a notification is ignored, because its outcome could not be reported.
 
