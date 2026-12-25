@@ -180,10 +180,10 @@ Visitors see the new one once [a release includes it](#send-a-change-for-approva
 
 ### Documents
 
-Price lists, forms and programmes. Wiblet takes PDF, Word, Excel and PowerPoint files, and those of LibreOffice, up to 20 MB each. Whoever runs Wiblet can allow more or less. **A document can’t go on a page yet.** The field for that is being made. It will be a field of its own: long text holds no links to files.
+Price lists, forms and programmes. Wiblet takes PDF, Word, Excel and PowerPoint files, and those of LibreOffice, up to 20 MB each. Whoever runs Wiblet can allow more or less. A document can’t go on a page yet. The field for that is being made. It will be a field of its own: long text holds no links to files.
 
-- **It stays exactly as it is,** with everything written in it, such as the author’s name and hidden notes. Look through it first. A PDF is best for visitors, because every phone and computer opens it.
-- **Wiblet looks inside,** so a program that is called a PDF isn’t taken. It can’t tell whether a real document is safe, or whether someone who can’t see it can use it. Older Word, Excel and PowerPoint files, and any with a password or macros, aren’t taken. It can’t tell that a PDF has a password, so open yours once to see that it asks for none. Save them as a PDF, or as .docx, .xlsx or .pptx.
+- It stays exactly as it is, with everything written in it, such as the author’s name and hidden notes. Look through it first. A PDF is best for visitors, because every phone and computer opens it.
+- Wiblet looks inside, so a program that is called a PDF isn’t taken. It can’t tell whether a real document is safe, or whether someone who can’t see it can use it. Older Word, Excel and PowerPoint files, and any with a password or macros, aren’t taken. It can’t tell that a PDF has a password, so open yours once to see that it asks for none. Save them as a PDF, or as .docx, .xlsx or .pptx.
 - **Name** is what it is called here and what the file is called when someone saves it. Choose a document to change it.
 
 ### Remove a document
