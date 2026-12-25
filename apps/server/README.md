@@ -314,7 +314,9 @@ The answers are those of [`/api/people`](#who-has-access), and:
 
 `wiblet bridge key <stage>` shows the fingerprint of a stage’s key, asked from the stage itself, and says whether this server’s database has the same one.
 
-`test/secrets.test.ts` checks these for an owner, an editor, an agent and nobody, with stages that stop, die and lose their key, and looks for the values afterwards in both databases, the folders, everything that was printed and every request and answer.
+**What a stage goes by is what it was told last.** Turning a connection off for one that can’t be reached holds within thirty seconds, when what it knows runs out.
+
+`test/secrets.test.ts` checks these for an owner, an editor, an agent and nobody, with stages that stop, die and lose their key, and looks for the values afterwards in both databases, the folders, everything that was printed and every request and answer. `browser/secrets.check.ts` does it on [the real screen](../admin/README.md#keys).
 
 ### Your own account
 

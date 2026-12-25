@@ -360,6 +360,22 @@ What was approved and isn’t published yet needs approval again. What visitors 
 
 The second one guards against mistakes, not against an owner who means to get around it. An owner can change this setting, and can make a sign-in link for whoever approves. **What was changed here**, under **People**, shows both.
 
+## Keys for services
+
+For owners of a site. **You see this only if something on your site needs a key,** such as one for a service that sends mail. Nothing does in this version, and don’t enter a real one yet.
+
+Choose **Settings**, then **Keys**. For each it says what the key is for, where it goes, and how it is on each stage.
+
+1. **Enter** opens a window. Paste the key from the service, and choose **Allow this and save**. That also allows it to be used for what the window says.
+2. The stage tries it, if the service has a way to. **Works** means that the service took it. If it refuses a new one, the one before stays.
+3. On Production, set the connection to **On**. Until then nothing goes to the service.
+
+**Nobody can read a key afterwards,** not even you, so keep it where you got it. To change it, choose **Replace**. **More** has **Ask the service again**, **Allow what it is for now** and **Remove it now**. **What was done**, at the top, lists who did what.
+
+**Same as Production** lets another stage use the same key. What happens there is then real. Enter the key once more afterwards: it goes to both.
+
+[What each word means](user-messages.md#keys).
+
 ## Your account
 
 For everyone. Choose your own name at the bottom left, or in **Menu** on a phone.

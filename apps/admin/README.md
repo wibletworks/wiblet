@@ -518,6 +518,18 @@ An installation’s owners have it at `#/people`, and one person at `#/people/<i
 
 `test/people.test.ts` holds the words and what counts as an answer. `apps/server/browser/people.check.ts` walks through it in Chromium.
 
+### Keys
+
+At `#/keys`, in the settings, for owners. **It is there only if something on a stage needs a key,** which `GET /api/installation` says with `secrets: true`. Nothing does yet. [`connected/secrets.tsx`](connected/secrets.tsx) is the screen, [`connected/secret-access.ts`](connected/secret-access.ts) reads [the server](../server/README.md#keys-for-services) and seals, and [`connected/secret-words.ts`](connected/secret-words.ts) has what it says about each.
+
+- **A key is in one place on the page, the field it is typed in.** It is never in React’s state, an address, storage or a log. **Allow this and save** seals it with [the code that the Bridge opens it with](../../internal/bridge/seal.ts), a copy for each stage, and empties the field before anything is sent. What is kept to ask again after no clear answer is the sealed copies.
+- **The fingerprint is worked out here,** from the very key that the page seals with.
+- **Without `crypto.subtle` it takes nothing** and says why. A browser has that only over HTTPS and on the computer itself. Wiblet answers only there today, so this is for later.
+- **Every change has a window,** so choosing **Off** or **Same as Production** can be read before it holds.
+- **State, detail and buttons have room for the longest,** so nothing moves while a stage answers. Trouble is a sign beside the stage’s name. **What was done** has a window, because a list that grows at its top would push everything under it.
+
+`test/secrets.test.tsx` holds the words, what leaves the page and what is read out. `apps/server/browser/secrets.check.ts` enters one in Chromium, with the real server, three live sides and a made-up service, and looks for it in every request, answer, store and log. **It runs only in GitHub’s checks,** so whether anything moves on the real screen is known from there.
+
 ### Use it
 
 [Use Wiblet](../../docs/user-guide.md) has the steps, from signing in to signing out. [`browser/guide.check.ts`](../server/README.md#test-it) follows them on the real server. What they rely on:

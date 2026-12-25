@@ -321,7 +321,7 @@ Beside each site runs a [live side](../apps/bridge/README.md), for forms and oth
 
 ## Keys for services
 
-Later, a plugin can need a key for a service, such as one that sends mail. **Nothing in Wiblet needs one yet,** so there is no screen for it, and don’t give it a real one. This is for whoever runs the computer. [The design](architecture/07b-secrets.md) says how a key is kept, and what that doesn’t protect from.
+Later, a plugin can need a key for a service, such as one that sends mail. **Nothing in Wiblet needs one yet,** so there is no screen for it. **Don’t give it a real one:** a site’s own code runs in the admin’s page, and [could read a key while it is typed](architecture/07b-secrets.md#what-this-doesnt-protect-from). This is for whoever runs the computer. [The design](architecture/07b-secrets.md) says how a key is kept, and what that doesn’t protect from.
 
 | What happened | Do |
 | --- | --- |
