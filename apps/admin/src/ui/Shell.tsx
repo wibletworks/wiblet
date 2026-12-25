@@ -28,8 +28,10 @@ const GENERAL: { [icon in IconName]?: true } = { entries: true, extension: true 
 /** On a phone the places are in a menu, with their names. */
 const beside = () => matchMedia('(min-width:821px)').matches;
 
-/** Someone writes there, or has something open above the page. Then the key for the sidebar isn’t for it. */
-const busy = (at: EventTarget | null) => at instanceof Element && !!at.closest('input:not([type=checkbox],[type=radio]),textarea,select,[contenteditable],[data-choice]') || !!document.querySelector('dialog[open],[role=dialog],:popover-open:not(.wb-tip)');
+const seen = (e: Element | null) => !!e?.isConnected && e.checkVisibility({ visibilityProperty: true });
+const WRITES = 'textarea,select,[contenteditable],input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color],[type=button],[type=submit])';
+/** Someone writes there, or has something open above the page: a dialog, a box, or a plugin’s menu where it has no column. Then the key for the sidebar isn’t for it. */
+const busy = (at: EventTarget | null) => at instanceof Element && !!at.closest(WRITES) || !!document.querySelector('dialog[open],[role=dialog],:popover-open:not(.wb-tip)') || seen(document.querySelector('.wb-second-shut'));
 
 /** The name of what has the pointer or the keyboard, while the sidebar is icons only. A screen reader has it from the place itself. */
 function SideTip({ at, words, more, onShut }: { at: HTMLElement; words: string; more?: string | undefined; onShut(): void }) {
@@ -48,15 +50,22 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   /** It changes when this person asks, and never by itself: not for a pointer, a screen or a narrower window. */
   const [collapsed, setCollapsed] = useState(() => sidebar.collapsed(person.id)), [tipped, setTipped] = useState<HTMLElement | null>(null), out = useId();
   const box = useRef<HTMLDivElement>(null), fold = useRef<HTMLButtonElement>(null);
-  // What is under the person’s name goes behind the three dots and back, so the keyboard can’t stay on it.
-  const turn = () => { if (side.current?.querySelector('.wb-self')?.contains(document.activeElement)) fold.current?.focus(); setTipped(null); setCollapsed(!collapsed); sidebar.keep(person.id, !collapsed); };
+  /** What had the keyboard when it was asked to change. */
+  const held = useRef<Element | null>(null);
+  const turn = () => { held.current = document.activeElement; setTipped(null); setCollapsed(!collapsed); sidebar.keep(person.id, !collapsed); };
   const press = useRef(turn); useEffect(() => { press.current = turn; });
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (!isKey(e) || e.defaultPrevented || e.isComposing || !beside() || busy(e.target)) return; e.preventDefault(); if (!e.repeat) press.current(); };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
   }, []);
-  // The sheet has another width, and a tip that is open on it goes by the window’s.
-  const was = useRef(collapsed); useEffect(() => { if (was.current !== collapsed) { was.current = collapsed; dispatchEvent(new Event('resize')); } }, [collapsed]);
+  useEffect(() => {
+    if (!held.current) return;
+    dispatchEvent(new Event('resize')); // The sheet has another width, and a tip that is open on it goes by the window’s.
+    // What had the keyboard can go behind the three dots, or have no place in the other width. A screen can take a moment to see that it has one.
+    let frames = 0, next = 0; const at = held.current; held.current = null;
+    const look = () => { const now = document.activeElement; if (!seen(at) && (now === at || now === document.body)) fold.current?.focus(); else if (++frames < 10) next = requestAnimationFrame(look); };
+    look(); return () => cancelAnimationFrame(next);
+  }, [collapsed]);
   // What it is about can go, such as when the settings have a list of their own.
   useEffect(() => { if (tipped && !tipped.isConnected) setTipped(null); });
   /** A pointer or the keyboard came to something. The tip itself can be pointed at too. */

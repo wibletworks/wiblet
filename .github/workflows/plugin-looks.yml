@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [sidebar, parts, admin]
+        part: [sidebar, plugin-menu, admin]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -16,7 +16,7 @@ jobs:
       - run: .github/prepare.sh ${{ matrix.part != 'admin' && 'browser' || '' }}
       - if: matrix.part == 'pictures'
         run: cd apps/admin && node --import tsx browser/plugin-looks.pictures.ts "$RUNNER_TEMP/looks"
-      - if: contains('parts sidebar', matrix.part)
+      - if: matrix.part != 'admin' && matrix.part != 'pictures'
         run: mkdir -p "$RUNNER_TEMP/looks" && cd apps/admin && WIBLET_SHOTS="$RUNNER_TEMP/looks" node --import tsx --test browser/${{ matrix.part }}.check.ts
       - if: always() && matrix.part != 'admin'
         run: cd "$RUNNER_TEMP/looks" && tar cf - *.png | base64 -w 4000 | sed 's/^/PIC /'

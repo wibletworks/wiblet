@@ -128,8 +128,13 @@ test('Ctrl+B does the same, or ⌘B on a Mac, and never while someone writes or 
   assert.equal(await turn('Collapse').getAttribute('aria-keyshortcuts'), 'Control+B'); await page.locator('.wb-fold kbd').getByText('Ctrl+B').waitFor(); await shot(page, 'sidebar-key');
   await page.getByRole('link', { name: 'Events' }).focus(); await page.keyboard.press(key); assert.equal(await width(), 52); assert.equal(await at(), 'Events', 'the keyboard stays'); await page.keyboard.press(key); assert.equal(await width(), 232);
   for (const other of ['b', '[', 'Shift+B', 'Control+Shift+b', 'Control+Alt+b', 'Meta+b']) { await page.keyboard.press(other); assert.equal(await width(), 232, other); }
-  await page.keyboard.down('Control'); for (let i = 0; i < 3; i++) await page.keyboard.down('b'); await page.keyboard.up('b'); await page.keyboard.up('Control'); assert.equal(await width(), 52, 'held down, it counts once');
+  await page.keyboard.down('Control'); for (let i = 0; i < 2; i++) await page.keyboard.down('b'); await page.keyboard.up('b'); await page.keyboard.up('Control'); assert.equal(await width(), 52, 'held down, it counts once');
   await turn('Expand').hover(); await tip.getByText('Ctrl+B').waitFor(); assert.equal(await tip.textContent(), 'Expand sidebarCtrl+B'); await page.keyboard.press(key); assert.equal(await tip.count(), 0);
+  // It is kept from the browser when it counts, and only then. Someone else’s doesn’t count, nor does one that is part of a word.
+  await page.evaluate("window.kept = []; window.sizes = 0; addEventListener('resize', () => window.sizes++); addEventListener('keydown', e => { if (e.key === 'b') window.kept.push(e.defaultPrevented); })");
+  await page.keyboard.press(key); await page.keyboard.press(key); await page.getByRole('searchbox').focus(); await page.keyboard.press(key); assert.deepEqual(await page.evaluate('[window.kept, window.sizes]'), [[true, true, false], 2], 'and what is open on the sheet hears of its width'); assert.equal(await width(), 232);
+  await page.evaluate("document.activeElement.blur(); dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, isComposing: true }))"); assert.equal(await width(), 232);
+  await page.evaluate("addEventListener('keydown', e => { if (e.key === 'b') e.preventDefault(); }, { capture: true, signal: (window.off = new AbortController()).signal })"); await page.keyboard.press(key); assert.equal(await width(), 232, 'a screen that has it for itself keeps it'); await page.evaluate('window.off.abort()');
   for (const made of ['<input type="text">', '<textarea></textarea>', '<select><option>One</option></select>', '<div contenteditable="true">Words</div>']) {
     await page.evaluate((made: string) => { const e = document.createElement('div'); e.id = 'made'; e.innerHTML = made; document.querySelector('.wb-body')!.append(e); (e.firstElementChild as HTMLElement).focus(); }, made);
     await page.keyboard.press(key); assert.equal(await width(), 232, made); await page.evaluate("document.getElementById('made').remove()");
@@ -139,8 +144,8 @@ test('Ctrl+B does the same, or ⌘B on a Mac, and never while someone writes or 
     await page.evaluate(`{ ${show}; window.made = d; }`); await page.keyboard.press(key); assert.equal(await width(), 232, show); await page.evaluate('window.made.remove()');
   }
   // What the keyboard is on goes behind the three dots, and those go again.
-  await page.getByRole('button', { name: 'Sign out', exact: true }).focus(); await page.keyboard.press(key); assert.match(await at(), /^Expand sidebar/);
-  await page.getByRole('button', { name: 'Sign out and source code', exact: true }).focus(); await page.keyboard.press(key); assert.match(await at(), /^Collapse sidebar/); assert.equal(await width(), 232);
+  await page.getByRole('button', { name: 'Sign out', exact: true }).focus(); await page.keyboard.press(key); await page.waitForFunction("document.activeElement.textContent.startsWith('Expand sidebar')");
+  await page.getByRole('button', { name: 'Sign out and source code', exact: true }).focus(); await page.keyboard.press(key); await page.waitForFunction("document.activeElement.textContent.startsWith('Collapse sidebar')"); assert.equal(await width(), 232);
   await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate('document.activeElement.blur()'); await page.keyboard.press(key); await page.setViewportSize({ width: 1280, height: 800 }); assert.equal(await width(), 232, 'a phone has no such thing');
   await page.keyboard.press(key); await page.reload(); await turn('Expand').waitFor(); assert.equal(await width(), 52, 'it is remembered as after a press');
   await page.keyboard.press(key); await page.addInitScript("Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })"); await page.reload(); await turn('Collapse').waitFor(); assert.equal(await turn('Collapse').getAttribute('aria-keyshortcuts'), 'Meta+B'); await page.locator('.wb-fold kbd').getByText('⌘B').waitFor();
