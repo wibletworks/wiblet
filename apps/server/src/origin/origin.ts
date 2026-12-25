@@ -110,7 +110,7 @@ export function origins(here: Here) {
     const { said, bytes } = await fetching<Extract<Fetched, { names: string[] } | { folders: string[] }>>(row.address!, row.key, { what: 'take', branch: row.branch!, ...(row.part !== null ? { folder: row.part } : {}) });
     if ('folders' in said) { await writeRow(db(), { folders: said.folders.filter(isFolder) }); return undefined; }
     if (!isFolder(said.folder)) throw new Error('a folder');
-    drop(); now.at = layOut(incoming, said.names, bytes); now.commit = /^[0-9a-f]{40,64}$/.test(said.commit.id) ? said.commit.id : undefined; now.left = said.left.map(({ name, why }) => ({ name: String(name).slice(0, 200), why }));
+    drop(); sweep(incoming); now.at = layOut(incoming, said.names, bytes); now.commit = /^[0-9a-f]{40,64}$/.test(said.commit.id) ? said.commit.id : undefined; now.left = said.left.map(({ name, why }) => ({ name: String(name).slice(0, 200), why }));
     await writeRow(db(), { part: said.folder });
     looked = { id: now.commit ?? '', at: String(said.commit.at) };
     return now.at;

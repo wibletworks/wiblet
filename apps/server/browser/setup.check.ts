@@ -61,16 +61,20 @@ const inventory = () => page.getByRole('region', { name: 'This installation' }).
 const nav = (p: any, name: string) => p.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
 
 test('an empty installation is claimed with a code from this computer, and is still empty', async () => {
-  await page.getByRole('heading', { name: 'Claim this installation' }).waitFor();
+  await page.getByRole('heading', { name: 'Welcome to Wiblet' }).waitFor();
   await page.getByText('pnpm wiblet claim', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Sign in' }).count(), 0);
   const told = await wiblet('claim'), code = /^\S+/.exec(told)![0], [which] = /installation [0-9a-f]{8}/.exec(told)!;
   await page.getByText(which, { exact: true }).waitFor(); // The page and the terminal name the same one.
-  await type(page, 'Code', 'AAAA-AAAA-AAAA'); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
+  await type(page, 'Code', 'AAAA-AAAA-AAAA'); await page.getByRole('button', { name: 'Go on' }).click(); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByText('That code isn’t right, or it has ended.').waitFor();
   await shot(page, 'setup-claim');
-  await type(page, 'Code', code); await page.getByRole('button', { name: 'Claim it' }).click();
+  await type(page, 'Code', code); await page.getByRole('button', { name: 'Go on' }).click(); await page.getByRole('button', { name: 'Claim it' }).click();
+  await page.getByRole('heading', { name: 'Where does your site come from?' }).waitFor();
+  await shot(page, 'setup-choose');
+  // Its settings are at their own address until there is a site. The first launch itself has a check of its own.
+  await page.goto(`${page.url().split('#')[0]}#/installation`);
   await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   await page.locator('.wb-person').getByText(ada.email).waitFor();
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed', 'Source', 'Source code']);

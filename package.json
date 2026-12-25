@@ -21,7 +21,7 @@
     "test": "node --test internal/persistence/*.test.ts internal/publishing/*.test.ts internal/files/*.test.ts apps/site/test/*.test.ts apps/intake/test/*.test.ts apps/bridge/test/*.test.ts",
     "test:site-project": "node --test tools/site-package/test/*.test.mts",
     "test:server": "node --test --test-concurrency=1 apps/server/test/*.test.ts apps/server/test/mcp/*.test.ts",
-    "test:container": "node --test apps/server/browser/container.rehearsal.ts",
+    "test:container": "node --test --test-concurrency=1 apps/server/browser/container.rehearsal.ts apps/server/browser/first-launch.rehearsal.ts",
     "test:journey": "node --test --test-concurrency=1 apps/server/browser/*.check.ts",
     "typecheck": "apps/server/node_modules/.bin/tsc -p apps/server && apps/server/node_modules/.bin/tsc -p apps/bridge && apps/server/node_modules/.bin/tsc -p apps/site"
   }
