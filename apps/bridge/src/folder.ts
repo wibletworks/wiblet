@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { newPair, type Pair } from '../../../internal/bridge/link.ts';
 import { keepPrivate, secret, Stop } from '../../../internal/bridge/private.ts';
+import type { SealingPair } from '../../../internal/bridge/seal.ts';
 
 // The files that make a Bridge this Bridge. They are never in a database, a backup or a release.
 
@@ -23,6 +24,8 @@ export interface Self { format: 1; stage: Stage; epoch: number; key: Pair; /** T
 /** In the admin's folder: the other side of that. */
 export interface Peer { format: 1; stage: Stage; epoch: number; key: Pair; /** The Bridge's public key and the name of its database, once paired. */ bridge: string | null; name: string | null }
 export interface Token { format: 1; token: string }
+/** In a stage's own folder, from Live: what opens the secrets that were sealed for it, and the installation they are for. */
+export interface Sealing { format: 1; stage: Stage; installation: string | null; key: SealingPair }
 
 function read<T>(file: string): T | null {
   let text: string;
@@ -41,7 +44,7 @@ const file = <T extends { format: 1 }>(name: (dir: string) => string) => ({
     try { const made = make(); this.keep(dir, made); return made; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; return read<T>(name(dir))!; }
   },
 });
-export const reachFile = file<Reach>(dir => join(dir, 'database.json')), selfFile = file<Self>(dir => join(dir, 'bridge.json')), tokenFile = file<Token>(dir => join(dir, 'pairing.json'));
+export const reachFile = file<Reach>(dir => join(dir, 'database.json')), selfFile = file<Self>(dir => join(dir, 'bridge.json')), tokenFile = file<Token>(dir => join(dir, 'pairing.json')), sealingFile = file<Sealing>(dir => join(dir, 'secrets.json'));
 /** For the admin, one folder for each stage. */
 export const peerFile = file<Peer>(dir => join(dir, 'bridge.json'));
 

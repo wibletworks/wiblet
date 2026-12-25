@@ -25,6 +25,7 @@ import { a, lower } from '../../admin/connected/words.ts';
 import type { RecordSchema } from '../../admin/src/contracts.ts';
 import { addContent, describeContent, differs } from './content.ts';
 import { planned, updateSite } from './update.ts';
+import { fingerprintOf, grouped } from '../../../internal/bridge/seal.ts';
 import { serveCopies } from '../../site/src/copies.ts';
 import { serveSite } from '../../site/src/serve.ts';
 
@@ -58,7 +59,7 @@ const reach: Reach = { test: process.env.WIBLET_SITE_REACH, dev: process.env.WIB
 /** The live side of each stage. In a container they are others, and a folder for each has the socket. */
 const bridgesOf = (dir: string): Bridges => CONTAINED ? { folder: join(dir, 'bridge'), sockets: Object.fromEntries(BRIDGED.map(id => [id, join(process.env.WIBLET_LINKS ?? '/nowhere', id, 'live.sock')])) } : bridgesHere(dir);
 /** Wiblet goes on without it. */
-const bridged = (dir: string): { bridges?: Bridges } => { try { return { bridges: bridgesOf(dir) }; } catch (error) { console.error(`What is live on the site can’t be reached (${String((error as Error).message).split('\n')[0]}). Everything else goes on.`); return {}; } };
+const bridged = (dir: string, installation: string): { bridges?: Bridges } => { try { return { bridges: { ...bridgesOf(dir), installation } }; } catch (error) { console.error(`What is live on the site can’t be reached (${String((error as Error).message).split('\n')[0]}). Everything else goes on.`); return {}; } };
 const STANDS: { [is in Standing['is']]: string } = {
   ready: 'runs, and nothing is open to visitors yet', absent: 'doesn’t run', new: 'is being set up', away: 'can’t be used just now', unpaired: 'isn’t paired with this Wiblet',
   stranger: 'isn’t the one that was paired with this Wiblet', lost: 'has lost its database. Nothing was made in its place', older: 'waits for you',
@@ -123,7 +124,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     const source = sourceHere(), limits = limitsFrom(process.env.DOCUMENT_MB, process.env.DOCUMENTS_MB), { dir, state, stopDatabase } = await ready(), admin = adminPool(state.database);
     const documents = await openMedia(mediaIn(dir), state.id, admin, limits).finally(() => admin.end());
     if (documents.trouble) console.error(`${documents.trouble} None can be added or opened until then. Everything else goes on. ${TOOL} documents says more.`);
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`, documents.store ?? undefined), intake: { folder: join(dir, 'intake') }, documents, ...bridged(dir) });
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`, documents.store ?? undefined), intake: { folder: join(dir, 'intake') }, documents, ...bridged(dir, state.id) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -212,13 +213,20 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     const { dir, state } = await ready(), may = [...new Set(rights.filter((r): r is Right => r !== 'nothing'))], { name, label } = await allowOn(state.database, folders(dir), email!, id!, may);
     console.log(may.length ? `${name} may ${listed(may)} on ${label}, and nothing else there.` : `${name} takes no part in ${label} any more.`);
   } },
-  bridge: { needs: [0, 2], how: 'bridge [go-on and a stage]', async run(what, id) {
-    if (what !== undefined && (what !== 'go-on' || !BRIDGED.includes(id as Stage))) throw new Stop(`Say nothing, to see how each stage’s live side is, or go-on and one of ${BRIDGED.join(', ')}. Nothing was changed.`);
-    const { dir, state } = await ready(), bridges = bridgesOf(dir), pool = draftsPool(state.database);
+  bridge: { needs: [0, 2], how: 'bridge [go-on or key, and a stage]', async run(what, id) {
+    if (what !== undefined && (what !== 'go-on' && what !== 'key' || !BRIDGED.includes(id as Stage))) throw new Stop(`Say nothing, to see how each stage’s live side is, or go-on or key and one of ${BRIDGED.join(', ')}. Nothing was changed.`);
+    const { dir, state } = await ready(), bridges = { ...bridgesOf(dir), installation: state.id }, pool = draftsPool(state.database);
     try {
+      if (what === 'key') {
+        const { now, ask } = await standing(pool, bridges, id as Stage), { label } = STAGES[id as Stage];
+        if (!ask) throw new Stop(`${label} can’t be asked for its key, because it ${STANDS[now.is]}.`);
+        const { key } = await ask<{ key: string }>('secrets.key', { installation: state.id }), noted = (await pool.query('SELECT key FROM bridges.sealing_keys WHERE stage = $1', [id])).rows[0]?.key;
+        console.log(`${label} opens only what was sealed with this key:\n  ${grouped(await fingerprintOf(key))}`);
+        return console.log(!noted || noted === key ? noted ? 'Wiblet’s own database has the same one.' : 'Wiblet’s own database has none yet.' : `Wiblet’s own database has another one: ${grouped(await fingerprintOf(noted))}\nThat is so for some seconds after ${label} got a new one. If it stays, enter no key, and find out who changed it.`);
+      }
       if (what) {
         const was = await goOnFrom(pool, bridges, id as Stage);
-        return console.log(was.is === 'older' ? `${STAGES[id as Stage].label}: what this Wiblet says counts again.` : `${STAGES[id as Stage].label} isn’t waiting for that. It ${STANDS[was.is]}. Nothing was changed.`);
+        return console.log(was.is === 'older' ? `${STAGES[id as Stage].label}: what this Wiblet says counts again. If a key was on its way there, Keys in Wiblet says that it has to be entered again.` : `${STAGES[id as Stage].label} isn’t waiting for that. It ${STANDS[was.is]}. Nothing was changed.`);
       }
       for (const stage of BRIDGED) {
         const { now } = await standing(pool, bridges, stage);
