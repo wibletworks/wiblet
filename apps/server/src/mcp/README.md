@@ -105,7 +105,7 @@ Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-fo
 | `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draftId`, `operationId`, `baseRevision`, `field`, `value` | `draft/set-field` |
 
 - **A refusal says what to do next,** in the server's own words.
-- **What entries hold is marked as content.** Each answer with something from the site begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. Only `core_schema_read_v1`, which has names and labels, doesn't. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
+- **What entries hold is marked as content.** Each answer with something from the site begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. `core_schema_read_v1`, which has names and labels, doesn't, and nor does a refusal, which can have the IDs of fields. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
 
 Each answer has a sentence for the agent in `content`, and the whole answer in `structuredContent`, with the `operationId` of a change:
 
@@ -113,7 +113,7 @@ Each answer has a sentence for the agent in `content`, and the whole answer in `
 | --- | --- |
 | `ok` | What was asked for, from a tool that only reads |
 | `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published |
-| `denied`, `stale`, `mismatch`, `invalid` (sometimes with `issues`), `missing`, `limit`, `fields-only` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
+| `denied` and `invalid` (both sometimes with `issues`, a reason for each field that was wrong), `stale`, `mismatch`, `missing`, `limit`, `fields-only` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
 | `invalid-proof` | The server answered `401`: the token is wrong or has ended |
 | `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
 | `unavailable` | The same, when nothing was to be changed. Asking again is safe |
@@ -129,23 +129,26 @@ All but the first two rows have `isError: true`. For a call that changes somethi
 | --- | --- | --- |
 | A choice, a picture's `asset`, a menu's `entry` | An ID, from `choices` of `core_schema_read_v1` | A name is refused |
 | An option | One of the values under `of`, such as `book` | Its label is refused |
+| Text | `First thought.\n\nSecond thought.` | It is plain. In a `longText` an empty line begins a new paragraph. Send a `text` as one line: a line break in it isn't refused |
 | A picture | `{"asset": "cut-stone", "alt": "Three pale steps."}` | Without `crop` it loses the framing it had. To keep that, send the one you read |
-| `menu_items` | The whole list, such as `[{"label": "Visit", "entry": "visit"}, {"label": "Write", "href": "mailto:hello@example.test"}]` | What isn't in it is gone from the menu |
-| `page_path` | `/find-us` | [As for any address](../../../../docs/reference/project-files.md#addresses). `null` takes the page off the site |
+| `menu_items` | The whole list, such as `[{"label": "Visit", "entry": "visit"}, {"label": "Write", "href": "mailto:hello@example.test"}]` | What isn't in it is gone from the menu. Publish a new page before its menu, or together |
+| `page_path` | `/find-us` | [As for any address](../../../../docs/reference/project-files.md#addresses). `null` takes the page off the site, once that is published |
 | `page_template` | The ID of one of `templates`, such as `words` | What the new template doesn't show stays in the draft |
 
 **The site's own parts are collections too.** `core_site_read_v1` marks them with `part`:
 
 | `part` | Holds | Can an agent add to it? |
 | --- | --- | --- |
-| `pages` | Each page that people edit. `templates` says which fields each template shows | Yes |
+| `pages` | Each page that people edit. `templates` says which fields each template shows | Yes, if it was let in to add |
 | `menus` | One entry for each menu, with `menu_items` | No |
 | `details` | One entry with what the site says once, such as its phone number | No |
 | `design` | One entry with settings such as a colour | No |
 
+**Some of a site is out of an agent’s reach.** Words in the code of its pages don’t show here, and nor does what a picture looks like. No tool adds a picture. `words` looks in titles and in what fields hold, not in their names.
+
 **A new page** needs three things to be on the site: its `title`, which goes in `page_title`, and in `fields` an address in `page_path` and a template in `page_template`. It is in no menu until someone puts it in one.
 
-**Some things are saved and can't be published yet:** a picture without `alt`, a date before the one that its `notBefore` names, a menu item without a name or an address, and a page without a title. A person is told when they review it, so put these right first.
+**Some things are saved and can't be published yet:** a picture without `alt`, a date before the one that its `notBefore` names, a menu item whose name or address is empty or whose page isn't on the site, a page without a title or a template, and a text over [100,000 characters](../../../../docs/reference/limits.md#words-and-entries). Put these right first.
 
 ## Setting one field
 

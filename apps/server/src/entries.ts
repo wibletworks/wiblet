@@ -1,5 +1,5 @@
 import { draftGateway, TAKEN, type Body, type Host } from '../../../internal/persistence/gateway.ts';
-import { usable } from './agents.ts';
+import { STRANGE, usable } from './agents.ts';
 
 export interface Entry { id: string; title: string }
 /** What a draft's name is in when nobody wrote down which collection it belongs to. */
@@ -76,7 +76,7 @@ export function entriesOf(host: Host, actor: string, site: string) {
         const empty = await draft.read(id);
         if (empty.status !== 'ok') throw new Unmade('denied');
         const strange = Object.keys(values).filter(f => !Object.hasOwn(empty.draft.body, f));
-        if (strange.length) throw new Unmade('values', Object.fromEntries(strange.map(f => [f, 'There is no such field here that you can set.'])));
+        if (strange.length) throw new Unmade('values', Object.fromEntries(strange.map(f => [f, STRANGE])));
         const said = await draft.save({ ...first, body: { ...empty.draft.body, ...filled } });
         if (said.status === 'denied') throw new Unmade('denied');
         if (said.status === 'invalid' && Object.keys(values).length) throw new Unmade(said.issues?.page_path === TAKEN ? 'address' : 'values', said.issues);

@@ -407,7 +407,7 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 | `status` | An adapter should |
 | --- | --- |
 | `saved` with `revision` | Report the draft was saved. Nothing is published |
-| `denied` | Say so and stop. It covers no right, ended access, and a draft or field that isn't there. If it answers a repeat, the first attempt may still have been stored: say that too |
+| `denied` | Say so and stop, unless there are `issues`, which only `draft/save` gives. Then correct the ID of each field there: `mayChange` lists what there is. It covers no right, ended access, and a draft or field that isn't there. If it answers a repeat, the first attempt may still have been stored: say that too |
 | `stale` | Read the draft again with `entry`, or ask the person if this agent was lent single fields, then decide again. Never resend by itself with a newer revision |
 | `mismatch` | Say the operation ID was already used for something else |
 | `invalid`, sometimes with `issues` | Correct the value. `issues` names the field |

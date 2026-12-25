@@ -80,11 +80,13 @@ export class NotAnAgent extends Error {}
 export const MOST = 100;
 /** A refusal, with what to do next in plain words. The words are the same for every way in, and tell nothing of what is out of reach. */
 type Told<T> = T | { status: 'denied' | 'invalid' | 'fields-only'; next: string };
-type Saved = SaveResult & { next?: string };
+type Saved = SaveResult & { next?: string; mayChange?: string[]; issues?: { [part: string]: string } };
 const OUTSIDE = 'This is outside what you were let in for, or it isn’t there. Read the site to see what you may reach. If you need more, stop and tell the person who let you in: an owner can let you in again, for more.';
 const FIELDS = 'You were let in for some fields of one draft, and no more. Read its schema and set its fields one at a time, with the draft’s ID and revision from the person who let you in. To read or do more, an owner has to let you in again.';
 const READING = 'You were let in to read, not to change anything. Stop, and tell the person who let you in what you would change.';
 const PICTURE = 'A picture is {"asset": its ID, "alt": text}, and may have "crop": {"x", "y", "zoom"} with whole numbers.';
+/** The same for one that isn’t there and one that is out of reach. */
+export const STRANGE = 'There is no such field here that you can set.';
 const SHAPE = 'Nothing was done. Send exactly the parts this takes, each of its own kind.';
 
 /**
@@ -149,6 +151,12 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
     async saveFields(sent: unknown): Promise<Saved> {
       const given = Object(sent) as { [name: string]: unknown }, may = await kind();
       const said = await recorded(given, isExactly(sent, 'baseRevision', 'draftId', 'fields', 'operationId'), async d => may === 'fields' ? { status: 'denied' } : d.setFields(sent as SetFieldsRequest)); // One lent single fields sets them one at a time, as before.
+      if (said.status === 'denied' && (may === 'change' || may === 'add')) {
+        // Mostly a mistyped field. It names only what is missing from the ones that reading the draft gives this agent.
+        const seen = await ask<{ mayChange: string[] }>(true, 'SELECT agent_entry($1, $2, $3)', [site, String(given.draftId), agent]);
+        const odd = seen.status === 'ok' ? Object.keys(Object(given.fields)).filter(f => !seen.mayChange.includes(f)) : [];
+        if (seen.status === 'ok' && odd.length) return { ...said, issues: Object.fromEntries(odd.map(f => [f, STRANGE])), mayChange: seen.mayChange, next: 'Not saved. Correct what `issues` names. `mayChange` lists the fields that you can set in this draft.' };
+      }
       return { ...said, ...advice(said, may!) };
     },
     /** Makes an entry of a collection as a draft, with its title and perhaps more. The same request again gives the same one. */
@@ -186,7 +194,7 @@ function advice({ status }: SaveResult, may: string): { next?: string } {
     case 'denied': return { next: may === 'fields' ? FIELDS : may === 'read' ? READING : `Not saved. ${OUTSIDE}` };
     case 'stale': return { next: 'Not saved. Someone changed the draft after the revision you read. Read it again, look at what is there now, and decide again. Then save with its new revision and a new operationId.' };
     case 'mismatch': return { next: 'Not saved. You used this operationId before, for something else. Choose a new one for a new change.' };
-    case 'invalid': return { next: 'Not saved. Correct what `issues` names. If it names nothing, look at the parts of the request. ' + PICTURE + ' The draft’s schema says what each field may hold.' };
+    case 'invalid': return { next: 'Not saved. Correct what `issues` names. If it names nothing, look at the parts of the request. ' + PICTURE + ' The draft’s schema says what each field may hold, with the pictures and entries there are to choose from.' };
     case 'missing': return { next: 'Not saved. No draft can have that ID.' };
   }
 }

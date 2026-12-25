@@ -103,6 +103,11 @@ test('an agent let in to the whole site finds its way, reads, drafts and adds, a
   assert.deepEqual((await no({ opens: '6 March 2027', summary: 'Kept.' })).issues, { opens: 'This has to be a real date, such as 2027-03-06.' });
   assert.deepEqual((await no({ [id.fee]: 'Nine', nothing: 'x' })).issues, { [id.fee]: 'There is no such field here that you can set.', nothing: 'There is no such field here that you can set.' });
   assert.deepEqual(Object.keys((await no({ page_title: 'Twice' }, 'site_pages')).issues), ['page_title']);
+  // Saving says the same, and what there is.
+  const { status: how, issues, next, mayChange } = (await bot.put(id.rain, { sumary: 'x', [id.fee]: 'Nine', summary: 'Not kept.' })) as { status: string; issues: object; next: string; mayChange: string[] };
+  assert.deepEqual([how, Object.keys(issues).sort()], ['denied', ['sumary', id.fee].sort()]); assert.deepEqual(mayChange, (await bot.read({ draftId: id.rain })).json.mayChange); assert.ok(!mayChange.includes(id.fee));
+  assert.ok(!mayChange.some(field => next.includes(field))); // People choose the names of fields, so they never stand among Wiblet’s own words.
+  assert.equal((await bot.read({ draftId: id.rain })).json.fields.summary === 'Not kept.', false);
   const bare = await no({ cover: 'cut-stone' }); assert.equal(bare.issues, undefined); assert.match(bare.next, /A picture is \{"asset"/);
   assert.deepEqual(await bot.titles({ words: 'never made' }), []);
   // What anyone makes later is in reach at once, with nobody letting it in again.
