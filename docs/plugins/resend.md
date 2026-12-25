@@ -18,6 +18,7 @@ These are the outcomes modelled in the [offline checks](resend-api.md). There is
 | Outcome | Next action |
 | --- | --- |
 | Suppressed | Mail was off or set to local capture when the enquiry arrived. Turning it on applies only to new enquiries. A captured copy stays on its original stage. |
+| Alerts unavailable | The chosen service could not prepare the notice. Check the sender and office addresses. Correcting an address applies only to new enquiries. |
 | Denied | Read the stored enquiries directly when Forms is available. Ask the owner to check the stage and recipient. Connecting later must never send a backlog. |
 | Accepted | The provider took the request. Delivery is unconfirmed. Check the mailbox and spam folder. |
 | Waiting or quota reached | Leave a short delay to the worker. If it stops, have the owner check provider limits. Do not submit the form again. |

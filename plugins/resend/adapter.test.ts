@@ -156,3 +156,16 @@ test('invalid callers and requests cannot reserve an event while Off', async () 
   assert.equal(await attempt(job, policy, notice), 'accepted');
   assert.equal(calls, 1);
 });
+
+test('repairing missing or invalid owner addresses never backfills an eligible event', async () => {
+  for (const stage of ['dev', 'test', 'production'] as const) {
+    const repaired = { ...policy, stage, approvedStage: stage };
+    for (const change of [{ office: undefined }, { office: 'invalid' }, { sender: undefined }]) {
+      let calls = 0;
+      const attempt = rehearsal(stage, async () => { calls++; return success; }, () => 0);
+      assert.equal(await attempt(job, { ...repaired, ...change }, notice), 'suppressed');
+      assert.equal(await attempt(job, repaired, notice), 'suppressed');
+      assert.equal(calls, 0);
+    }
+  }
+});
