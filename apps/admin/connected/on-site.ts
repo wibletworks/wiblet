@@ -11,9 +11,10 @@ export interface NoPage {
    * `stopped`: the site’s template fails. `unlinked`: only the site’s own collection has pages, and nothing there names these.
    * `unshown`: something names them, and no page that was tried shows it. `unfilled`: it gets a page once `fields` are filled in.
    * `unnamed`: a page seems to be its own, and the address doesn’t say whose it is. `left-out`: the template makes none, and
-   * doesn’t say why. `unseen`: this person sees none, and may not see everything it depends on.
+   * doesn’t say why. `unseen`: this person sees none, and may not see everything it depends on. `closed`: the site’s code asks for
+   * these, and only owners can see them, so all that goes out is the name of one that something links to.
    */
-  why: 'stopped' | 'unlinked' | 'unshown' | 'unfilled' | 'unnamed' | 'left-out' | 'unseen';
+  why: 'closed' | 'stopped' | 'unlinked' | 'unshown' | 'unfilled' | 'unnamed' | 'left-out' | 'unseen';
   /** What is so, as whole sentences. */
   says: string;
   /** What puts it right, as whole sentences. */
@@ -32,9 +33,9 @@ export interface OnSite {
   where: string;
   /** What is wrong with the collection as a whole. Null when nothing is, when only some entries lack a page, and, but for a template that stops, when this person may not see all that it depends on. */
   problem: NoPage | null;
-  /** The entries this person can read that have no page, only for the site’s own collection. */
+  /** The entries this person can read that have no page, only for the site’s own collection. One of an owner’s collection has one or none, all alike. */
   without: string[];
-  /** Only for a collection an owner made: where its entries are named on the site’s own. */
+  /** Only for a collection an owner made that has no pages: where its entries are named on others that go out. */
   named: NamedIn[];
 }
 
@@ -54,33 +55,39 @@ const mainOf = (collections: Collection[]) => collections.find(c => c.main);
 /** Whether this person sees every collection and field. The server says who owns what only to those who do. To anyone else a page can be missing for something they don’t know of. */
 const seesAll = (collections: Collection[]) => mainOf(collections)?.owner !== undefined;
 
+/** The site’s code draws what this leads to, so a page can find it there by its ID. */
+const drawnTo = (all: Everything, f: CollectionField) => !!f.target && all.collections.some(c => c.drawn && c.id === f.target);
+/** Two of a collection that has names, or as many as there are, and then one that isn’t there. */
+const realIn = (all: Everything, collection: string): string[] => { const name = all.collections.find(c => c.id === collection)?.nameField ?? ''; return [...some(Object.entries(all.entries).filter(([, e]) => e.collection === collection && !isEmpty(e.body[name])).map(([id]) => id), 2), 'sample-a', 'sample-b'].slice(0, 2); };
 const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
 /** Values a field could have, none like another. A date is one that has passed and one to come. Nothing for a type that can’t be made up. */
-const samples = (f: CollectionField): Json[] => f.type === 'date' ? [day(-400), day(400)] : f.type === 'image' ? [{ asset: 'sample-a', alt: 'Sample A' }, { asset: 'sample-b', alt: 'Sample B' }] : f.type === 'choice' ? ['sample-a', 'sample-b']
+const samples = (f: CollectionField, from?: Everything): Json[] => from && f.type === 'choice' && drawnTo(from, f) ? realIn(from, f.target!) : f.type === 'date' ? [day(-400), day(400)] : f.type === 'image' ? [{ asset: 'sample-a', alt: 'Sample A' }, { asset: 'sample-b', alt: 'Sample B' }] : f.type === 'choice' ? ['sample-a', 'sample-b']
   : f.type === 'option' ? (f.of ?? []).slice(0, 8).map(o => o.value) : f.type === 'colour' ? ['#010203', '#fdfcfb'] : f.type === 'text' || f.type === 'long-text' ? ['Sample A', 'Sample B'] : [];
 
-/** The site’s own pages, menus and settings, for trying. One page of each template stands for the rest, because each drawing copies them all. */
+/** The site’s own pages, menus and settings, for trying, and a few entries of each collection that its code draws. One page of each template stands for the rest, because each drawing copies them all. */
 const partsOf = kept<[string, { collection: string; body: Body }][]>();
 /** The site with these entries of its own collection in place of the ones there are, all of it copied: a template that fills a gap in what it gets must not fill it in what is on screen. */
 function withOnly(all: Everything, records: { [id: string]: Body }): Everything | undefined {
   const main = mainOf(all.collections)?.id, pages = all.collections.find(c => c.part === 'pages')?.id;
   if (main === undefined) return undefined;
-  const parts = partsOf(all, '', () => { const seen = new Set<Json | undefined>(); return Object.entries(all.entries).filter(([, { collection, body }]) => {
+  const parts = partsOf(all, '', () => { const seen = new Set<Json | undefined>(), drawn = new Map(all.collections.filter(c => c.drawn).map(c => [c.id, realIn(all, c.id)])); return Object.entries(all.entries).filter(([id, { collection, body }]) => {
+    if (drawn.has(collection)) return drawn.get(collection)!.includes(id);
     if (collection !== pages) return collection !== main && all.collections.some(c => c.part && c.id === collection);
     if (body[PAGE.path] !== '/' && seen.has(body[PAGE.template])) return false;
     seen.add(body[PAGE.template]); return true;
   }); });
-  return attempt(() => everything(all.template, all.collections, structuredClone({ entries: Object.fromEntries([...parts, ...Object.entries(records).map(([id, body]): [string, { collection: string; body: Body }] => [id, { collection: main, body }])]) })));
+  return attempt(() => everything(all.code, all.collections, structuredClone({ entries: Object.fromEntries([...parts, ...Object.entries(records).map(([id, body]): [string, { collection: string; body: Body }] => [id, { collection: main, body }])]) })));
 }
 const emptySite = kept<Everything | undefined>();
 /** What a template listed that could be a page. An import checks this, but only with the project’s own fixtures. */
 const listed = (site: Everything) => site.pages.filter(p => typeof p?.path === 'string');
 
 const addresses = kept<Map<string, string>>();
-/** Where each entry of the site’s own collection has its page: the first address that has its ID between two slashes. */
+/** Where each entry has its page. One of the site’s own collection has the first address with its ID between two slashes. One of an owner’s says itself whose it is. */
 export const pagesByEntry = (all: Everything): ReadonlyMap<string, string> => addresses(all, '', () => {
   const found = new Map<string, string>();
-  for (const { path, entry } of listed(all)) if (entry === undefined) for (const part of path.split('/')) if (Object.hasOwn(all.records, part) && !found.has(part)) found.set(part, path);
+  const drawn = new Set(all.collections.filter(c => c.drawn).map(c => c.id));
+  for (const { path, entry } of listed(all)) if (entry !== undefined) { if (drawn.has(all.entries[entry]?.collection ?? '') && !found.has(entry)) found.set(entry, path); } else for (const part of path.split('/')) if (Object.hasOwn(all.records, part) && !found.has(part)) found.set(part, path);
   return found;
 });
 
@@ -100,7 +107,7 @@ const shows = kept<boolean | undefined>();
 export const showsField = (all: Everything, fieldId: string): boolean | undefined => shows(all, fieldId, () => {
   const main = mainOf(all.collections), field = main?.fields.find(f => f.id === fieldId);
   if (!main || !field) return undefined;
-  const made = samples(field), full = (n: number): Body => Object.fromEntries(main.fields.map(f => { const s = samples(f); return [f.id, s[Math.min(n, s.length - 1)] ?? null]; }));
+  const made = samples(field, all), full = (n: number): Body => Object.fromEntries(main.fields.map(f => { const s = samples(f, all); return [f.id, s[Math.min(n, s.length - 1)] ?? null]; }));
   /** Open now, as an exhibition can be: what has a start has passed it, and what has an end hasn’t. */
   const now = Object.fromEntries(main.fields.filter(f => f.type === 'date').map((f, n) => [f.id, samples(f)[f.notBefore || n % 2 ? 1 : 0]!]));
   // Those that hold something first. A field that was just added is empty in all of them.
@@ -117,7 +124,7 @@ export const showsField = (all: Everything, fieldId: string): boolean | undefine
     for (const path of paths) {
       const draw = (s: Everything | undefined): string | null | undefined => { if (!listed(s!).some(p => p.path === path)) return null; const html = attempt(() => s!.template.render({ path, records: s!.records, purpose: 'public', look: plainly, ...s!.at(path) }).html); return typeof html === 'string' ? html : undefined; };
       const drawn = sites.map(draw), others = without.map(draw), there = drawn.filter(d => typeof d === 'string');
-      if (field.type === 'choice' ? made.some((v, n) => drawn[n]?.includes(label(fieldId, String(v)))) : new Set(there).size > 1) return true;
+      if (field.type === 'choice' && !(drawnTo(all, field) && new Set(there).size > 1) ? made.some((v, n) => drawn[n]?.includes(label(fieldId, String(v)))) : new Set(there).size > 1) return true;
       if (new Set([...drawn, ...others]).size > 1 || [...drawn, ...others].includes(undefined)) unsure = true;
     }
   }
@@ -184,15 +191,22 @@ export function onSite(all: Everything | null | undefined, collections: Collecti
     const problem = whyNone(all, c, without);
     return { ...nothing, own: 'none', without, where: sees ? problem?.why === 'unfilled' ? `No ${one} has a page yet.` : `Wiblet finds no page for any ${one}.` : `You can’t see a page for any ${one}.`, problem: sees ? problem : null };
   }
-  const named = (main?.fields ?? []).filter(f => f.target === c.id).map((field): NamedIn => ({ collection: main!, field, shown: showsField(all, field.id) })), shown = named.filter(n => n.shown);
+  if (c.drawn) {
+    const lists = c.drawn.path === undefined, { address } = c.drawn, by = address === undefined ? undefined : c.fields.find(f => f.id === address && f.shared !== false)?.label; // One that only owners get is no part of an address.
+    return { ...nothing, own: lists ? 'none' : 'all', where: lists ? `The site’s pages list ${many}. They have no pages of their own.` : `Each ${one} has a page of its own, at an address made from its ${by === undefined ? 'name' : lower(by)}.` };
+  }
+  // What the site’s code asks for of another collection shows. Its own template has to be tried.
+  const named = [...(main?.fields ?? []).filter(f => f.target === c.id).map((field): NamedIn => ({ collection: main!, field, shown: showsField(all, field.id) })),
+    ...collections.filter(x => x.drawn).flatMap(x => x.fields.filter(f => f.target === c.id && f.shared !== false && x.drawn!.fields.some(d => d.id === f.id)).map((field): NamedIn => ({ collection: x, field, shown: true })))], shown = named.filter(n => n.shown);
+  if (all.code.draws?.some(d => d.id === c.id) && c.seenBy === 'owners') return { ...nothing, own: 'none', where: `${c.plural} have no pages of their own.`, named, problem: { why: 'closed', by: 'owner', says: `The site’s code asks for ${many}, but only owners can see them here, so they have no pages and are in no list. A name still shows where something links to it.`, fix: `Who can see ${many} was chosen when the collection was made. For something that visitors may read, make another collection that everyone can see.` } };
   const quiet = `${c.plural} have no pages of their own.`, result = { ...nothing, own: 'none' as const, named };
-  if (shown.length) return { ...result, where: `${quiet} Their names show on the site where ${a(main!.label)} has one as ${shown.map(n => n.field.label).join(' or ')}.` };
+  if (shown.length) return { ...result, where: `${quiet} Their names show on the site where ${listOf([...new Set(shown.map(n => n.collection))].map(x => `${a(x.label)} has one as ${shown.filter(n => n.collection === x).map(n => n.field.label).join(' or ')}`))}.` };
   if (!main || !seesAll(collections) || named.some(n => n.shown === undefined)) return { ...result, where: quiet };
   if (named.length) {
     const { field } = named[0]!, an = a(main.label);
     return { ...result, where: quiet, problem: { why: 'unshown', by: 'developer', says: `None of the site’s pages that were tried shows ${many}. ${an[0]!.toUpperCase()}${an.slice(1)} can have one as ${field.label}, but the site’s template doesn’t seem to show that field.`, fix: `A developer has to make the template show the field “${field.label}”, whose ID is ${field.id}.` } };
   }
   const ready = (main.ready ?? []).filter(r => r.type === 'choice' && !main.fields.some(f => f.id === r.id)).map(r => r.label);
-  return { ...result, where: quiet, problem: { why: 'unlinked', by: 'owner', says: `No page of the site shows ${many}. Only ${lower(main.plural)} have pages of their own, and nothing in ${a(main.label)} leads to ${a(c.label)}.`,
-    fix: `Add a field to ${main.plural} that links to ${c.plural}, in Collections and fields. ${ready.length ? `The site’s pages are ready to show ${listOf(ready)}. For any other field, a developer then makes the template show it.` : 'A developer then makes the site’s template show it.'}` } };
+  return { ...result, where: quiet, problem: { why: 'unlinked', by: 'owner', says: `No page of the site shows ${many}. The site’s code asks for none of them, and nothing in ${a(main.label)} leads to ${a(c.label)}.`,
+    fix: `Add a field to ${main.plural} that links to ${c.plural}, in Collections and fields. ${ready.length ? `The site’s pages are ready to show ${listOf(ready)}. For any other field, a developer then makes the template show it.` : 'A developer then makes the site’s template show it.'} Or a developer gives ${many} pages of their own in the site’s code.` } };
 }

@@ -5,7 +5,7 @@ import { onSite, whyNoPage, type NoPage } from './on-site.ts';
 import type { Everything } from './site-preview.ts';
 
 const TITLES: { [why in NoPage['why']]: string } = {
-  stopped: 'The site’s pages can’t be shown', unlinked: 'Not on any page', unshown: 'Not on any page', unfilled: 'No page yet', unnamed: 'Can’t tell which page is its own', 'left-out': 'No page of its own', unseen: 'No page that you can see',
+  stopped: 'The site’s pages can’t be shown', unlinked: 'Not on any page', unshown: 'Not on any page', unfilled: 'No page yet', unnamed: 'Can’t tell which page is its own', 'left-out': 'No page of its own', unseen: 'No page that you can see', closed: 'Only owners can see this',
 };
 /**
  * Why there is no page beside these fields, and what puts that right. `all` is the site as it is stored, or null when its template

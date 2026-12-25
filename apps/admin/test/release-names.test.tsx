@@ -67,6 +67,8 @@ test('a link to something that isn’t out yet asks for its name before anything
   assert.deepEqual(run([link]), [{ key: 'tides.maker', message: 'Iris Calloway isn’t on Test site yet. Tick that name too, or leave Made by out.' }]);
   assert.deepEqual(run([link, own]), []);
   assert.deepEqual(run([link], [link, { ...own, live: 'Iris Calloway', draft: 'Iris Galloway' }]), [], 'one that is out keeps the name it has there');
+  const drawn = 'full-name', born: Difference = { ...own, drawn, fieldId: 'born-in', draft: 'Somewhere' }; assert.deepEqual(run([link], [link, born, { ...own, drawn, live: 'Iris Calloway' }]), [], 'nor does another new field of one that the design draws');
+  assert.deepEqual(run([link], [link, born, { ...own, drawn }]).map(p => p.message), ['Iris Calloway isn’t on Test site yet. Tick that name too, or leave Made by out.']);
 });
 
 test('a field that never goes out isn’t counted as different from what is served', () => {

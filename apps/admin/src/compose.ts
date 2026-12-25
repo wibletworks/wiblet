@@ -7,6 +7,12 @@ import type { Change, Comparison, Difference } from './release-contracts.ts';
 export interface Pick { value: Json; decided?: string }
 export const keyOf = (c: { recordId: string; fieldId: string }) => `${c.recordId}.${c.fieldId}`;
 
+type Row = { kind?: string | undefined; drawn?: string | undefined };
+/** An entry that goes out only as a name, because the page design doesn’t draw it by itself. A menu counts as one here. */
+export const onlyNamed = (d: Row): boolean => d.kind !== undefined && d.drawn === undefined;
+/** Whether this is the name of an entry that something else can link to, and not another field of one. */
+export const isName = (d: Row & { fieldId: string }): boolean => d.kind !== undefined && (d.drawn === undefined || d.drawn === d.fieldId);
+
 export interface ComposeInput {
   comparison: Comparison;
   picks: { [key: string]: Pick };
@@ -52,7 +58,7 @@ export function compose({ comparison, picks, schema, unsettled, design = false }
     if (d.corrected && pick.decided !== d.corrected.releaseId) say(`${label(d.fieldId)} was corrected on ${place} in ${d.corrected.releaseId}, after this draft value was written. Choose which one goes out.`);
     else if (same(pick.value, d.live)) say(`${place} already has this value for ${label(d.fieldId)}.`);
     // A link to an entry that isn’t out yet can’t go without its name.
-    const first = comparison.differences.find(x => x.kind && x.recordId === pick.value && x.live === null && !picks[keyOf(x)]);
+    const first = comparison.differences.find(x => isName(x) && x.recordId === pick.value && x.live === null && !picks[keyOf(x)]);
     if (first) say(`${first.recordTitle} isn’t on ${place} yet. Tick that name too, or leave ${label(d.fieldId)} out.`);
     for (const b of comparison.blockers) if (keyOf(b) === key) say(b.message);
     changes.push({ recordId: d.recordId, fieldId: d.fieldId, value: pick.value, ...(d.away ? { away: true as const } : {}), ...(d.corrected && pick.decided === d.corrected.releaseId ? { replaces: pick.decided } : {}) });

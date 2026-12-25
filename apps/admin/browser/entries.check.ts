@@ -92,6 +92,19 @@ for (const size of SIZES) test(`at ${size.width}px, a collection that no page sh
   const shown = await open('#/in/venue/hall', size); await shown.page.getByRole('button', { name: 'Publishing' }).click(); await shown.page.getByRole('dialog', { name: 'How a venue is published' }).getByText(/This venue is used in Paper weather\./).waitFor(); await shot(shown.page, 'venue-publishing', size); await shown.page.keyboard.press('Escape'); await shown.close();
 });
 
+for (const size of SIZES) test(`at ${size.width}px, a collection that the site’s code draws is worked on and published like the site’s own`, async () => {
+  site.draws = [{ id: 'portfolio', label: 'Portfolio', plural: 'Portfolios', path: '/work', fields: [{ id: 'client', label: 'Client', type: 'text' }] }]; site.published.glass = structuredClone(site.content.entries.glass!.body);
+  const { page, go, row, close } = await open('#/in/portfolio', size), about = page.getByRole('region', { name: 'About portfolios' });
+  await about.getByText('Each portfolio has a page of its own, at an address made from its name.').waitFor(); await about.getByText('The site’s own, for portfolios').waitFor(); assert.equal(await about.getByRole('link', { name: '/work/works-on-paper' }).getAttribute('href'), '#/draft/work/works-on-paper');
+  await row('Works on paper').getByText('Not published yet').waitFor(); await row('Glass and rope').getByText('Published', { exact: true }).waitFor(); await shot(page, 'drawn', size);
+  await row('Works on paper').getByRole('link').click(); await page.getByRole('heading', { name: 'Works on paper', level: 1 }).waitFor(); assert.equal(await page.getByRole('button', { name: 'Publishing' }).count(), 0); assert.equal(await page.getByRole('link', { name: 'Review and publish' }).getAttribute('href'), '#/review/works'); await shot(page, 'drawn-entry', size);
+  await go('#/structure'); await page.getByRole('link', { name: /^Portfolios/ }).getByText('Has pages').waitFor(); await go('#/structure/portfolio'); await page.getByText('/work/…', { exact: true }).waitFor(); await shot(page, 'drawn-settings', size);
+  await page.getByRole('button', { name: 'Add a field' }).click(); await page.getByRole('dialog').getByText('Visitors see it if the site’s code asks for it, unless only owners get it. The code asks for Client (one line of text) already, and that isn’t here yet. Give it exactly that name, because the code finds it by the ID that is made from its first name.').waitFor(); await page.keyboard.press('Escape');
+  // Another with the same name gets the same address, and only one of them can have it.
+  site.content.entries.glass!.body.portfolio_name = 'Works on paper'; await close();
+  const twice = await open('#/in/portfolio', size); await twice.page.getByRole('button', { name: 'Works on paper needs attention' }).nth(1).waitFor(); await twice.go('#/home'); await twice.page.getByText('Another page has the address /work/works-on-paper too.').nth(1).waitFor(); await twice.go('#/pages'); await twice.page.getByText('Address used twice').nth(1).waitFor(); await shot(twice.page, 'drawn-twice', size); await twice.close();
+});
+
 for (const size of SIZES) test(`at ${size.width}px, what needs a look has a sign, a list of its own and a place on Home`, async () => {
   Object.assign(site.content.entries[light]!.body, { closes: '2020-01-01' }); site.content.entries[long]!.body.cover = { asset: Object.keys(site.pictures)[0]!, alt: '' };
   const { page, go, row, are, close } = await open('#/exhibitions', size), sign = row('Second-hand light').getByRole('button', { name: 'Second-hand light needs attention' }), of = page.getByRole('navigation', { name: 'Which exhibitions' });

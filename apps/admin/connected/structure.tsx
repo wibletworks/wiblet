@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Empty, Icon, More, Notice, Notices, PageHead, room, Row, Rows, Status, Waiting } from '../src/index.ts';
 import type { AwayField, Collection, CollectionField, Connection, SiteContent, Structure, StructureChange } from './connection.ts';
 import { onSite, showsField, type OnSite } from './on-site.ts';
+import { outOf } from './trouble.ts';
 import { addressesOf, templateOf } from './drawn-by.ts';
 import { everything, type Everything, type Template } from './site-preview.ts';
-import { filled, holdsOf, linksTo, Still, StructureForm, useStill, type Asked, type Shown } from './structure-forms.tsx';
+import { filled, holdsOf, linksTo, onPages, Still, StructureForm, useStill, type Asked, type Shown } from './structure-forms.tsx';
 import { onDay } from './when.ts';
 import { a, and, lower, several } from './words.ts';
 
@@ -85,7 +86,7 @@ function useLate(known: boolean): boolean {
 /** What visitors have of a collection, in a word. Nothing while that isn’t known. */
 function Seen({ place: { own, problem, named } }: { place: OnSite }) {
   const [through] = named.filter(n => n.shown);
-  return own === 'all' ? <Status tone="ok">Has pages</Status> : own === 'some' ? <Status tone="draft">Some have pages</Status> : problem?.why === 'stopped' ? null : through ? <Status tone="ok">In {lower(through.collection.plural)}</Status> : problem ? <Status tone="draft">Not on the site</Status> : null;
+  return own === 'all' ? <Status tone="ok">Has pages</Status> : own === 'none' && !problem && !named.length ? <Status tone="ok">On the site’s pages</Status> : own === 'some' ? <Status tone="draft">Some have pages</Status> : problem?.why === 'stopped' ? null : through ? <Status tone="ok">In {lower(through.collection.plural)}</Status> : problem ? <Status tone="draft">Not on the site</Status> : null;
 }
 
 type Kinds = StructureProps & { collections: Collection[]; all: Everything | null | undefined; places: ReadonlyMap<string, OnSite>; ask(asked: Asked): void };
@@ -119,7 +120,7 @@ function KindScreen({ c, field, notices, children, ...p }: Kinds & { c: Collecti
   const words = (f: CollectionField) => ask({ key: `words ${f.id}`, what: 'field-words', collection: c.id, field: f.id });
   const put = (f: CollectionField) => ask({ key: `away ${f.id}`, what: 'away', collection: c.id, field: f.id }), bring = (f: CollectionField) => ask({ key: `back ${f.id}`, what: 'back', collection: c.id, field: f.id });
   /** Undefined while it isn’t known. */
-  const sees = (f: CollectionField) => !p.site || all === null ? undefined : c.main ? shown.get(f.id) : f.id !== c.nameField || place?.problem?.why === 'unlinked' || place?.problem?.why === 'unshown' ? false : place?.named.some(n => n.shown) || undefined, row = (f: CollectionField) => {
+  const sees = (f: CollectionField) => !p.site || all === null ? undefined : c.main ? shown.get(f.id) : c.drawn ? outOf(c).includes(f) : f.id !== c.nameField || place?.problem?.why === 'unlinked' || place?.problem?.why === 'unshown' || place?.problem?.why === 'closed' && !place.named.length ? false : place?.named.some(n => n.shown) || undefined, row = (f: CollectionField) => {
     const on = sees(f), n = order.places.indexOf(f.id);
     return <Row key={f.id} title={f.label} icon={holdsOf(f).icon} detail={holds(f, collections)} href={at(c, f)} current={f === one} status={<span className="wb-slot">{on !== undefined && <Status tone={on ? 'ok' : 'none'}>{on ? 'On the site' : 'Not on the site'}</Status>}</span>}
       actions={f.owner === 'site' ? <More label={f.label} items={[{ label: 'Change its name or help', onSelect: () => words(f) }, ...(n < 0 ? [] : [{ label: 'Move up', disabled: n === 0, onSelect: () => order.move(f, -1) }, { label: 'Move down', disabled: n === order.places.length - 1, onSelect: () => order.move(f, 1) }]), ...(f.id === c.nameField ? [] : [{ label: 'Put away', onSelect: () => put(f) }])]} /> : <i className="wb-gap" />} />;
@@ -162,7 +163,7 @@ function AwayKind({ c, collections, structure, shown, ask }: Kinds & { c: Collec
   const { lines, known } = useStill(shown, true, c.id), main = collections.find(c => c.main), links = [...collections, ...structure.away ?? []].flatMap(x => (x.away ?? []).filter(f => f.with === c.id).map(f => `${f.label} in ${lower(x.plural)}`));
   return <><PageHead crumb={{ label: 'Collections and fields', href: STRUCTURE }} title={c.plural} /><div className="wb-body">{known && <Empty title={`${c.plural} are put away`} action={<button type="button" className="wb-button" data-main="" onClick={() => ask({ key: `back ${c.id}`, what: 'back', collection: c.id })}>Bring them back</button>}>
     Since {onDay(c.at!)}. {!c.entries ? 'There were no entries in it, and nobody can add one.' : c.entries === 1 ? 'Its one entry is kept as it was, but nobody can open or choose it.' : `All ${c.entries} entries are kept as they were, but nobody can open or choose them.`}{links.length > 0 && ` ${and(links)} went away with them.`}
-    {lines.map(l => <span key={l.id} className="wb-line" style={{ minHeight: room(1, 2) }}>{l.on === undefined ? `Looking at ${l.label}…` : !l.on || l.on.count === null ? `What ${l.label} shows can’t be told now.` : !l.on.count ? `${l.label} doesn’t show them.` : `${l.label} still shows them on ${main ? several(l.on.count, lower(main.label), lower(main.plural)) : several(l.on.count, 'page', 'pages')}.`}</span>)}</Empty>}</div></>;
+    {lines.map(l => <span key={l.id} className="wb-line" style={{ minHeight: room(1, 2) }}>{l.on === undefined ? `Looking at ${l.label}…` : !l.on || l.on.count === null ? `What ${l.label} shows can’t be told now.` : !l.on.count ? `${l.label} doesn’t show them.` : `${l.label} still shows them on ${main && !onPages(structure, c) ? several(l.on.count, lower(main.label), lower(main.plural)) : several(l.on.count, 'page', 'pages')}.`}</span>)}</Empty>}</div></>;
 }
 function AboutAway({ c, f, main, collections, structure, shown, changes, heading, onBring }: AboutProps & { f: AwayField; heading: React.RefObject<HTMLHeadingElement | null>; onBring(): void }) {
   const { lines, known } = useStill(shown, true, c.id, f.id), kept = keptWith(f, structure);
@@ -170,7 +171,7 @@ function AboutAway({ c, f, main, collections, structure, shown, changes, heading
     {known && <><dl><div><dt>Put away</dt><dd>{onDay(f.at)}<small>Nobody can see it or fill it in, and everything in it is kept.</small></dd></div>
       <div><dt>What it holds</dt><dd>{holds(f, [...collections, ...structure.away ?? []])}</dd></div>
       <div><dt>ID in code</dt><dd><code>{f.id}</code></dd></div>
-      {lines.map(l => <Still key={l.id} label={l.label} on={l.on} main={main} />)}</dl>
+      {lines.map(l => <Still key={l.id} label={l.label} on={l.on} main={onPages(structure, c, f) ? undefined : main} />)}</dl>
     {kept ? <p>{kept}.</p> : <div className="wb-actions"><button type="button" className="wb-button" onClick={onBring}>Bring back</button></div>}
     {lines.length > 0 && changes && <p>What the site still shows of it goes once you publish that under <a href={changes}>Changes</a>.</p>}</>}</>;
 }
@@ -196,11 +197,12 @@ function AboutKind({ c, main, all, place, site, count, listAt, people, ask, stru
       : <><p>Hides {many} from everyone but keeps all of them, so that you can bring them back.</p><button type="button" className="wb-button" aria-label={`Put ${many} away`} onClick={() => ask({ key: `away ${c.id}`, what: 'away', collection: c.id })}>Put away</button></>}</section>}{late && seen}</>;
 }
 
-function AboutField({ c, f, main, collections, all: drawn, site, order, on, known, heading, onWords, onPut }: AboutProps & { f: CollectionField; order: Order; on: boolean | undefined; /** Whether that has been worked out. */ known: boolean; heading: React.RefObject<HTMLHeadingElement | null>; onWords(): void; onPut(): void }) {
+function AboutField({ c, f, main, collections, all: drawn, place: on_, site, order, on, known, heading, onWords, onPut }: AboutProps & { f: CollectionField; order: Order; on: boolean | undefined; /** Whether that has been worked out. */ known: boolean; heading: React.RefObject<HTMLHeadingElement | null>; onWords(): void; onPut(): void }) {
   const { content } = site ?? {}, all = useMemo(() => content ? Object.values(content.entries).filter(e => e.collection === c.id) : undefined, [content, c.id]), n = all?.filter(e => filled(e.body[f.id])).length;
-  const place = order.places.indexOf(f.id), named = f.id === c.nameField, theirs = main ? lower(main.plural) : 'the site', target = collections.find(x => x.id === f.target);
+  const place = order.places.indexOf(f.id), named = f.id === c.nameField, theirs = and([...new Set(on_?.named.filter(n => n.shown).map(n => lower(n.collection.plural)))]), target = collections.find(x => x.id === f.target);
   const late = useLate(!site || known && !!all), ready = !site || known && !!all || late;
   const where = !known || drawn === null ? 'That can’t be told now.' : on === undefined ? 'That can’t be told from the site’s pages.' : c.main ? on ? target ? `What the ${lower(target.label)} is called.` : 'The site’s pages show it.' : 'Nothing. No page of the site seems to show it. A developer can make the site’s template do that.'
+    : c.drawn ? on ? named ? c.drawn.path === undefined ? `The site’s pages show it where they list ${lower(c.plural)}.` : `It is on each of its pages${c.fields.some(x => x.id === c.drawn!.address && x.shared !== false) ? '' : ', and their address is made from it'}.` : 'The site’s code shows it.' : f.shared === false ? 'Nothing. Only owners can see it, so it never goes out.' : `Nothing. The site’s code doesn’t ask for it. A developer can, with the ID ${f.id}.`
     : on ? `They see it where ${theirs} link to ${a(c.label)}.` : named ? `Nothing, because no page of the site shows ${lower(c.plural)}.` : `Nothing. Only ${a(c.label)}’s ${lower(c.fields.find(x => x.id === c.nameField)?.label ?? 'name')} can go to the site.`;
   return <><header><h2 ref={heading} tabIndex={-1}>{f.label}</h2><a className="wb-square" href={at(c)} aria-label={`Close ${f.label}`}><Icon name="close" /></a></header>
     {ready && <><dl>

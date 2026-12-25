@@ -32,8 +32,8 @@ export function Home(p: HomeProps) {
   const last = recent.filter(id => content.entries[id]), rest = every ? 0 : needs.length - FEW;
   /** Never say that nothing is there before that is known. */
   const unknown = all === null ? 'The site’s template stopped, so its pages and menus can’t be looked through. Whoever looks after its code has to correct that.' : copies?.all === false ? 'The server didn’t say which copies wait for someone. It is asked again by itself.' : undefined;
-  /** As their own lists have it: a page can be off the site, and an artist is somewhere only where an exhibition names them. */
-  const state = (id: string) => { const kind = kindOf(id); return kind?.part === 'pages' && !all ? null : kind?.part === 'pages' && off.has(id) ? <Status tone="none">Off the site</Status> : kind?.menus && !kind.menus.includes(id) ? <Status tone="none">Not on any page now</Status> : kind?.main || kind?.part ? standing(changes, id, stage) : changes?.has(id) && <Status tone="draft">{stage && changes.get(id) === 'new' ? `Not on ${stage} yet` : 'Changed'}</Status>; };
+  /** As their own lists have it: a page can be off the site, and an artist without a page is somewhere only where an exhibition names them. */
+  const state = (id: string) => { const kind = kindOf(id); return kind?.part === 'pages' && !all ? null : kind?.part === 'pages' && off.has(id) ? <Status tone="none">Off the site</Status> : kind?.menus && !kind.menus.includes(id) ? <Status tone="none">Not on any page now</Status> : kind?.main || kind?.part || kind?.drawn ? standing(changes, id, stage) : changes?.has(id) && <Status tone="draft">{stage && changes.get(id) === 'new' ? `Not on ${stage} yet` : 'Changed'}</Status>; };
   return <><PageHead title="Home" />
     <div className="wb-body wb-home" ref={lists}>
       {place !== null && <Out key={place?.id ?? ''} several={!!stage} {...{ place, late, releases, changes, compared }} name={id => content.entries[id] ? titleOf(named, id) : undefined} />}

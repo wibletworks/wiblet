@@ -10,7 +10,7 @@ import { libraryOf, Thumb } from './picture-library.tsx';
 import type { Changes } from './release-area.tsx';
 import type { SiteState } from './site-content.ts';
 import { titleOf, type Everything } from './site-preview.ts';
-import { goesOut, inWords, troubles } from './trouble.ts';
+import { goesOut, inWords, outOf, troubles } from './trouble.ts';
 import { when } from './when.ts';
 import { a, lower } from './words.ts';
 
@@ -110,7 +110,7 @@ export function EntryList({ kind, mayAdd, entries, around, href, show: asked, se
   const image = c && pictureField(c);
   const lines = useMemo(() => entries?.map((e): Line => {
     const body = content?.entries[e.id]?.body;
-    return { id: e.id, title: e.title, ...(e.mark ? { mark: e.mark } : {}), cells: columns.map(x => body ? x.of(e.id, body) : ''), by: columns.map(x => body ? x.by ? x.by(e.id, body) : x.of(e.id, body) : ''), state: changes?.get(e.id) ?? (changes && nameless(c, body) && (c?.main || out?.has(e.id)) ? 'new' : undefined), last: last?.[e.id], trouble: wrong.get(e.id) ?? [] };
+    return { id: e.id, title: e.title, ...(e.mark ? { mark: e.mark } : {}), cells: columns.map(x => body ? x.of(e.id, body) : ''), by: columns.map(x => body ? x.by ? x.by(e.id, body) : x.of(e.id, body) : ''), state: changes?.get(e.id) ?? (changes && nameless(c, body) && (c?.main || c?.drawn || out?.has(e.id)) ? 'new' : undefined), last: last?.[e.id], trouble: wrong.get(e.id) ?? [] };
   }), [entries, content, columns, changes, last, wrong, out]);
 
   const keep = useMemo(() => link.keep('order'), [link]), [order, setOrder] = useState((): Order => { const [by = '', way] = (keep.load(kind.id ?? '') ?? '').split(' '); return { by: by || '~title', down: way === 'down' }; });
@@ -126,7 +126,7 @@ export function EntryList({ kind, mayAdd, entries, around, href, show: asked, se
   useEffect(() => { if (every && pressed.current) { pressed.current = false; table.current?.querySelectorAll<HTMLElement>('tbody a')[MANY]?.focus(); } }, [every]);
   const addresses = new Map(entries?.map(e => [e.id, e.href]));
   /** Something without a page is published by what uses it. Only an owner hears that nothing does, because anyone else may not see all that there is. */
-  const status = (l: Line) => c?.main || !c || changes === undefined || out?.has(l.id) || l.state ? c ? standing(l.state ? new Map([[l.id, l.state]]) : changes, l.id, stage) : l.state && <Status tone="draft">{stage && l.state === 'new' ? `Not on ${stage} yet` : 'Changed'}</Status> : owns && content ? <Status tone="none">Not in use</Status> : null;
+  const status = (l: Line) => c?.main || c?.drawn || !c || changes === undefined || out?.has(l.id) || l.state ? c ? standing(l.state ? new Map([[l.id, l.state]]) : changes, l.id, stage) : l.state && <Status tone="draft">{stage && l.state === 'new' ? `Not on ${stage} yet` : 'Changed'}</Status> : owns && content ? <Status tone="none">Not in use</Status> : null;
 
   const again = <button type="button" className="wb-button" onClick={onRead}>Try again</button>, none = entries?.length === 0, failed = unread ? `Can’t read the list of ${many}` : '';
   const add = (mayAdd || !entries) && <button type="button" className="wb-button" data-main="" style={mayAdd ? undefined : { visibility: 'hidden' }} aria-disabled={!!busy} onClick={() => { if (!busy) setAsking(true); }}><Icon name="add" /><Words of={[`New ${one}`, 'Creating…']} show={busy ? 1 : 0} /></button>;
@@ -193,18 +193,18 @@ const both = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(
 /** What is so for the whole collection: which page design shows it and where, how many there are, and its settings. Every part has its room from the start. */
 function About({ collection: c, collections, all, settings, site, lines, changes, stage }: Around & { all: Everything | null | undefined; site: OnSite | undefined; lines: Line[] | undefined; changes: Changes | undefined; stage: string | undefined }) {
   const [open, setOpen] = useState(false), problem = site?.problem ?? null, many = lower(c.plural);
-  const example = useMemo(() => { if (!all || !c.main || !lines) return undefined; const pages = pagesByEntry(all); for (const l of lines) { const path = pages.get(l.id); if (path) return path; } return undefined; }, [all, c, lines]);
+  const example = useMemo(() => { if (!all || !c.main && !c.drawn || !lines) return undefined; const pages = pagesByEntry(all); for (const l of lines) { const path = pages.get(l.id); if (path) return path; } return undefined; }, [all, c, lines]);
   const fresh = lines?.filter(l => l.state === 'new').length ?? 0, changed = lines?.filter(l => l.state === 'changed').length ?? 0;
-  const state = !lines?.length || !changes ? '' : c.main ? fresh || changed ? [fresh && (stage ? `${fresh} not on ${stage}` : `${fresh} not published`), changed && `${changed} changed`].filter(Boolean).join(', ') : stage ? `all on ${stage}` : 'all published' : '';
+  const state = !lines?.length || !changes ? '' : c.main || c.drawn ? fresh || changed ? [fresh && (stage ? `${fresh} not on ${stage}` : `${fresh} not published`), changed && `${changed} changed`].filter(Boolean).join(', ') : stage ? `all on ${stage}` : 'all published' : '';
   /** Fields that no visitor sees, for whoever can do something about it. */
-  const hidden = useMemo(() => all && settings && site && site.own !== 'unknown' ? c.fields.filter(f => f.id !== c.nameField && (c.main ? site.own !== 'none' && showsField(all, f.id) === false : !site.problem)).map(f => f.label) : [], [all, settings, site, c]);
+  const hidden = useMemo(() => all && settings && site && site.own !== 'unknown' ? c.fields.filter(f => f.id !== c.nameField && (c.drawn ? !outOf(c).includes(f) : c.main ? site.own !== 'none' && showsField(all, f.id) === false : !site.problem)).map(f => f.label) : [], [all, settings, site, c]);
   const template = templateOf(c, site, !!settings);
   return <section className="wb-about" aria-label={`About ${many}`}>
     <dl>
       <div><dt>Template <Caution id="wb-about-page" about="Template">{problem && problem.says}</Caution></dt><dd>{template}</dd></div>
       <div><dt>Address</dt><dd>{example ? <a href={draftAt(example)} target="_blank" rel="noopener" title="Opens the draft of this page in a new tab">{example}</a> : site && template === 'None' ? 'None' : ''}</dd></div>
       <div><dt>Entries</dt><dd title={state || undefined}>{lines && <>{lines.length}{state && `, ${state}`}</>}</dd></div>
-      <div><dt>Fields <Caution id="wb-about-fields" about="Fields" tone={c.main ? 'caution' : 'help'}>{hidden.length > 0 && (c.main ? `No page seems to show ${both(hidden)}, so visitors don’t see ${hidden.length > 1 ? 'them' : 'it'}. A developer can make the site’s template show ${hidden.length > 1 ? 'them' : 'it'}.` : `Visitors can only see the name of ${a(c.label)}. What is in ${both(hidden)} stays with whoever works on the site.`)}</Caution></dt><dd>{c.fields.length}{c.main && hidden.length > 0 && `, ${hidden.length} on no page`}</dd></div>
+      <div><dt>Fields <Caution id="wb-about-fields" about="Fields" tone={c.main ? 'caution' : 'help'}>{hidden.length > 0 && (c.drawn ? `Visitors don’t see ${both(hidden)}. The site’s code doesn’t ask for ${hidden.length > 1 ? 'them, or only owners can see them' : 'it, or only owners can see it'}.` : c.main ? `No page seems to show ${both(hidden)}, so visitors don’t see ${hidden.length > 1 ? 'them' : 'it'}. A developer can make the site’s template show ${hidden.length > 1 ? 'them' : 'it'}.` : `Visitors can only see the name of ${a(c.label)}. What is in ${both(hidden)} stays with whoever works on the site.`)}</Caution></dt><dd>{c.fields.length}{(c.main || c.drawn) && hidden.length > 0 && `, ${hidden.length} on no page`}</dd></div>
     </dl>
     {settings && <a className="wb-button" href={settings(c.id)} aria-label={`Settings of ${many}`}><Icon name="settings" /><span className="wb-wide">Settings</span></a>}
     <p data-trouble={problem ? '' : undefined}><span title={problem ? problem.says : site?.where}>{problem ? problem.says : site?.where}</span>{problem && <> <button type="button" className="wb-link" onClick={() => setOpen(true)}>What to do</button></>}</p>

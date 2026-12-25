@@ -1,5 +1,17 @@
+import { PAGE, type Body, type Served } from '../src/index.ts';
+import type { Collection } from './connection.ts';
+import { inOrder } from './places.ts';
+import { madeAddress } from './site-preview.ts';
+
 /** Where one stage has a page now. */
 export interface ServedAt { path: string; place: string }
+/** Where each stage has the page of this entry: at the address that is kept with it, or at the one that is made from what is in it there. `c` is its collection. */
+export const servedAtOf = (served: Served[] | null | undefined, c: Collection | undefined, id: string): ServedAt[] => inOrder((served ?? []).map(({ destination: { id, label }, body }) => ({ id, place: label, body }))).flatMap(({ place, body }) => { const path = pathIn(c, id, body); return path ? [{ place, path }] : []; });
+const pathIn = (c: Collection | undefined, id: string, body: Body): string | undefined => {
+  if (typeof body[PAGE.path] === 'string') return body[PAGE.path] as string;
+  const name = c?.drawn && c.nameField !== undefined ? body[c.nameField] : undefined;
+  return typeof name === 'string' && name.trim() ? madeAddress(c, id, body)?.path : undefined; // Without its name it isn’t out.
+};
 
 const and = (words: string[]) => new Intl.ListFormat('en-GB').format(words);
 /** Each address once, with the stages that have the page there. */

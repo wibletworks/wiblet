@@ -108,7 +108,7 @@ This changes the picture in this exhibition only. Others that use the same pictu
 
 ## Change a page of the site
 
-**Pages** on the left has every page: the site’s own first, then one for each exhibition. **In the site’s code** means that a developer changes its words. You can open it to look. If you see no **New page** button, you can’t add pages here. **Full screen preview** opens [the whole site as a visitor would have it](#see-it-as-a-visitor).
+**Pages** on the left has every page: the site’s own first, then one for each exhibition, and for each entry of any other collection that a developer has [given pages](editable-pages.md#7-pages-for-a-collection-made-in-the-admin). **In the site’s code** means that a developer changes its words. You can open it to look. If you see no **New page** button, you can’t add pages here. **Full screen preview** opens [the whole site as a visitor would have it](#see-it-as-a-visitor).
 
 Choose a page to change its words and pictures, as you would an exhibition’s. What many pages share is kept once, under **Site** on the left: **Menus**, **Site details**, such as the phone number, and **Design**. Choose a menu or a detail on a page to see where it is changed, then **Open it**.
 
@@ -271,7 +271,9 @@ A venue or an artist can be kept once and used in many exhibitions. Its name is 
 2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
 3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
 
-A venue has no page of its own. Above its fields it says where it is used, as far as you can see, and **Publishing** says how it gets to visitors. The list of venues has the same under **Used in**. If no page of the site shows venues, an owner is told so beside the fields, with what to add. **No name yet** in a list of choices is one whose name is empty.
+A venue has no page of its own, unless a developer has [given them pages](editable-pages.md#7-pages-for-a-collection-made-in-the-admin). Above its fields it says where it is used, as far as you can see, and **Publishing** says how it gets to visitors. The list of venues has the same under **Used in**. If no page of the site shows venues, an owner is told so beside the fields, with what to add. **No name yet** in a list of choices is one whose name is empty.
+
+If they do have pages, you work on a venue as on an exhibition: its page is beside the fields, and you send and publish it by itself. Its address is made from its name. When you change that, the page moves: a sign beside the name says which address visitors have now. Whoever publishes agrees that the old one goes.
 
 ## Add a collection or a field
 
@@ -280,11 +282,12 @@ For owners of a site. Nothing has to be restarted, and no text or picture change
 Choose **Settings**, then **Collections and fields**. Each line is a collection, with what visitors have of it, such as **Has pages** or **Not on the site**. Open one to see its fields, in the order your colleagues get them in, and beside them its settings: which **Template** draws its pages, who can use it and what it is called. **Open exhibitions**, or whatever your site calls those, leads to the entries.
 
 1. Choose **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
-2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it.
+2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it. A collection that only owners can see never gets pages of its own.
 3. Choose **Make the collection**. It opens, with one field for the name. Its place is on the left, under **Content**, when you go back to the site.
 4. To use it in exhibitions, choose **Collections and fields** at the top, open **Exhibitions**, and choose **Add a field**. Fill in **Name of the field**, choose **A link** under **What it holds**, and **Venues** under **What it links to**.
 5. If the page design has a place for such a field, choose it under **Where the page shows it**. Only one field can have each place. If there is none, the field is there for you and your colleagues, and visitors won’t see it until a developer adds it to the page.
-6. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.
+6. If the site’s code draws this collection and waits for a field, the window names it and says what it has to hold, such as “Finished (a date)”. Give the field exactly that name, and choose that under **What it holds**: the code finds it by an ID made from its first name, and neither can be changed later.
+7. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.
 
 To look at a field or change it, press it. Beside the list you see **What it holds**, **What visitors see**, and in how many entries it is **Filled in**. A field that was added here has **Change its name or help**, and arrows that move it up or down. The three dots at its line have the same.
 
@@ -296,7 +299,7 @@ A field or a collection that was added here can be put away when nobody needs it
 
 1. Open the field and choose **Put away**. For a whole collection, **Put away** is at the end of what stands beside its fields.
 2. A window says how many entries have something in it, and which fields elsewhere link to a collection and go along. It also says where visitors still have it. Choose **Put away** there.
-3. The site doesn’t change by itself. What visitors still have is listed under **Changes** as put away, and goes when you publish that. Until then its line says **Still on the site**.
+3. The site doesn’t change by itself. What visitors still have is listed under **Changes** as put away, and goes when you publish that. An artist with a page of their own is one line there, and the page goes with it. Until then its line says **Still on the site**.
 
 It stays in a list of its own, under **Put away**. To have it again, open it there and choose **Bring back**, or **Bring them back** for a collection. It comes back as it was. If something else has its name by now, you give it another one first. A field that went along with a collection comes back with that collection, unless its own name is taken. Then it stays in the list, and you can bring it back by itself. It shows on the site again only when that is published. Bringing back an older release can also show it again on the site, and **Changes** then offers to take it off once more.
 

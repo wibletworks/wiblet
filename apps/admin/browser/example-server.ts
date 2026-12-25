@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import type { Body } from '../src/contracts.ts';
+import type { Body, DrawnCollection } from '../src/contracts.ts';
 import { same } from '../src/json.ts';
 import { PAGE } from '../src/site.ts';
 import type { Collection, LastChange } from '../connected/connection.ts';
@@ -38,6 +38,8 @@ export interface Stand extends ExampleSite {
   owns: boolean;
   /** Which release is served, counted up when something goes out. */
   generation: number;
+  /** What the site’s code asks for of collections that an owner made. */
+  draws: DrawnCollection[];
   /** What an owner’s change to the collections does here, for a check of that screen. Without it this person owns nothing. */
   change: ((change: any, operationId: string) => object) | null;
   /** Collections that an owner put away. What is in their entries, and in a field that was put away, is left out of `content` meanwhile. */
@@ -53,9 +55,9 @@ export async function stand(name: string): Promise<Stand> {
   const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template = (name === 'gallery' ? gallery : quarry) as unknown as Template;
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
   const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, { plugins: [{ name: 'own-files', setup: (b: any) => b.onLoad({ filter: /\.(woff|svg)$/ }, ({ path }: { path: string }) => ({ contents: addressed(path), loader: 'js' })) }] })).outputFiles[0]!.contents;
-  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, change: null, away: [], called: {}, begin, stop: () => {} };
+  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, draws: [], change: null, away: [], called: {}, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
-  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, change: null, away: [], called: {} }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
+  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, draws: [], change: null, away: [], called: {} }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
   begin();
   const touch = () => { here.content.mark = String(Number(here.content.mark) + 1); };
   const kind = (id: string) => here.collections.find(c => c.id === here.content.entries[id]?.collection), pages = here.collections.find(c => c.part === 'pages');
@@ -69,7 +71,7 @@ export async function stand(name: string): Promise<Stand> {
     const list = path === '/api/exhibitions' ? main : /^\/api\/collections\/([\w-]+)\/entries$/.exec(path)?.[1], release = /^\/api\/release\/([\w-]+)$/.exec(path)?.[1], lately = /^\/api\/collections\/([\w-]+)\/changes$/.exec(path)?.[1];
     if (path === '/api/auth/get-session') return [{ session: {}, user: jo }];
     if (path === '/api/setup') return [{ claimed: true }];
-    if (path === '/api/installation') return [{ owner: false, site: { id: here.id, name: here.name, digest: 'example' }, tool: 'pnpm wiblet' }];
+    if (path === '/api/installation') return [{ owner: false, site: { id: here.id, name: here.name, digest: 'example', ...(here.draws.length ? { draws: here.draws } : {}) }, tool: 'pnpm wiblet' }];
     if (path === '/api/schema' && method === 'POST') return [here.change?.(body.change, body.operationId) ?? { status: 'denied' }];
     if (path === '/api/schema') return [{ mayChange: here.owns || !!here.change, mark: here.change ? JSON.stringify([here.collections, here.away]) : '1', ...(here.away.length ? { away: here.away } : {}), collections: here.owns ? here.collections.map(c => ({ owner: 'project', revision: 1, ...c })) : here.collections }];
     if (path === '/api/site') return [query.get('mark') === here.content.mark ? { mark: here.content.mark } : { mayChange: Object.keys(entries), ...here.content }];
@@ -108,8 +110,10 @@ export async function stand(name: string): Promise<Stand> {
     if (release === 'served-page') { const all = everything(template, here.collections, { entries: Object.fromEntries(Object.entries(servedBy(body.destinationId)).map(([id, body]) => [id, { collection: kind(id)!.id, revision: 1, body }])) }); return [{ html: template.render({ path: body.path, records: all.records, purpose: 'public' as 'preview', look: (_, v) => here.pictures[v] ?? { label: v }, ...all.at(body.path) }).html }]; }
     if (release === 'compare') {
       const published = servedBy(body.destinationId), destination = here.stages[body.destinationId] ? placeOf(body.destinationId) : place;
-      const linked = new Set(Object.values(entries).flatMap(e => Object.values(e.body)).filter(v => typeof v === 'string')), out = (id: string) => kind(id)?.main || kind(id)?.part || linked.has(id); // What nothing leads to doesn’t go out.
-      const differences = Object.entries(entries).filter(([id]) => out(id)).flatMap(([id, e]) => Object.keys(e.body).filter(f => !same(e.body[f], published[id]?.[f] ?? null)).map(fieldId => ({ recordId: id, recordTitle: String(e.body[kind(id)!.nameField ?? ''] ?? ''), fieldId, live: published[id]?.[fieldId] ?? null, draft: e.body[fieldId] })));
+      const linked = new Set(Object.values(entries).flatMap(e => Object.values(e.body)).filter(v => typeof v === 'string')), name = (id: string) => kind(id)!.nameField ?? '', code = (id: string) => here.draws.find(d => d.id === kind(id)?.id);
+      // One that the site’s code draws goes out with what that asks for, and what nothing leads to doesn’t go out.
+      const out = (id: string, f: string) => kind(id)?.main || kind(id)?.part ? true : code(id) ? f === name(id) || code(id)!.fields.some(x => x.id === f) && kind(id)!.fields.some(x => x.id === f && x.shared !== false) : linked.has(id);
+      const differences = Object.entries(entries).flatMap(([id, e]) => Object.keys(e.body).filter(f => out(id, f) && !same(e.body[f], published[id]?.[f] ?? null)).map(fieldId => ({ recordId: id, recordTitle: String(e.body[name(id)] ?? ''), ...(code(id) ? { kind: kind(id)!.label, drawn: name(id) } : {}), fieldId, live: published[id]?.[fieldId] ?? null, draft: e.body[fieldId] })));
       const gone = here.collections.find(c => c.main)!.away ?? [];
       for (const [id, body] of Object.entries(published)) for (const f of gone) if (kind(id)?.main && body[f.id]) differences.push({ recordId: id, recordTitle: String(body[kind(id)!.nameField!] ?? ''), fieldId: f.id, live: body[f.id]!, draft: null, away: true, mine: true } as never);
       return [{ destination, serving: { releaseId: `r-${here.generation}`, generation: here.generation }, differences, blockers: [], fields: gone.map(f => ({ ...f, options: [] })), names: Object.fromEntries(gone.filter(f => f.target).map(f => [f.id, here.called])), records: published, ...(here.redesigned ? { design: { live: 'd-1', next: 'd-2' } } : {}) }];
