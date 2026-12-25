@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { constants, promises as fs } from 'node:fs';
+import { constants, promises as fs, type ReadStream } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -8,10 +8,16 @@ import { promisify } from 'node:util';
 // people’s rights or a database, so whatever reads it keeps working when management has stopped.
 
 export interface Page { path: string; label: string; file: string; /** It has a form that sends to this site. Left out if not, so nothing changes for the others. */ sends?: true }
-export interface Media { path: string; type: string; file: string }
+/** With a `size` it is a large file, such as a document: never read whole into memory, and sent in parts. `name` is what a download of it is called, without its ending. */
+export interface Media { path: string; type: string; file: string; size?: number; name?: string }
+export type Large = Media & { size: number };
 /** Everything a visitor can get, by the SHA-256 of its bytes. Its own digest names the whole release. */
 export interface Manifest { format: 1; content: string; design: string; pages: Page[]; media: Media[]; missing: string }
-export interface Bundle { digest: string; manifest: Manifest; files: Map<string, Buffer> }
+/** Where large files come from, such as [the folder that management keeps them in](../files/README.md). */
+export interface Source { open(hash: string): Promise<{ size: number; read(): ReadStream; close(): Promise<void> }> }
+/** `files` has every file but the large ones. Those come out of `large` when they are put in place. */
+export interface Bundle { digest: string; manifest: Manifest; files: Map<string, Buffer>; large?: Source }
+export const largeOf = (manifest: Manifest): Large[] => manifest.media.filter((m): m is Large => m.size !== undefined);
 
 /** One switch. Written before the pointer moves, and live only once the pointer reaches it. */
 export interface Activation {
@@ -53,6 +59,8 @@ async function exact(file: string, hash: string): Promise<Buffer> {
 
 /** Reading only. The public site uses this and nothing else in here. */
 export function readDelivery(root: string) {
+  /** Large files whose every byte was read, and what they were like on disk then. */
+  const sound = new Map<string, string>(), checking = new Map<string, Promise<void>>();
   const record = async (link: Link): Promise<Activation> => {
     if (!RECORD.test(link?.record) || !HASH.test(link?.sha256)) throw new Unreadable('a link to a record is damaged');
     return JSON.parse((await exact(join(root, 'records', link.record), link.sha256)).toString());
@@ -86,6 +94,27 @@ export function readDelivery(root: string) {
       if (!HASH.test(hash)) throw new Unreadable('a file name is damaged');
       return exact(join(root, 'files', hash), hash);
     },
+    /** A large file, open for reading any part of it. All of it is checked the first time and once more after anything about it changed on disk, because each part is a request of its own. */
+    async open(hash: string, size: number): Promise<{ read(first: number, last: number): ReadStream; close(): Promise<void> }> {
+      if (!HASH.test(hash)) throw new Unreadable('a file name is damaged');
+      const file = await fs.open(join(root, 'files', hash), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(error => { throw new Unreadable(`${hash}: ${error.code}`); });
+      try {
+        const is = await file.stat(), now = `${is.ino} ${is.size} ${is.mtimeMs} ${is.ctimeMs}`;
+        if (!is.isFile() || is.size !== size) throw new Unreadable(`${hash} is not what was published`);
+        if (sound.get(hash) !== now) {
+          // Many can ask at once for a file that nobody has asked for yet. They wait for one check.
+          const one = `${hash} ${now}`;
+          if (!checking.has(one)) checking.set(one, (async () => {
+            const sum = createHash('sha256'), whole = await fs.open(join(root, 'files', hash), constants.O_RDONLY | constants.O_NOFOLLOW);
+            for await (const piece of whole.createReadStream()) sum.update(piece);
+            if (sum.digest('hex') !== hash) throw new Unreadable(`${hash} is not what was published`);
+            sound.set(hash, now);
+          })().finally(() => checking.delete(one)));
+          await checking.get(one);
+        }
+        return { read: (start, end) => file.createReadStream({ start, end }), close: () => file.close() };
+      } catch (error) { await file.close(); throw error; }
+    },
     /** Whether a writer that still runs has the lock. If not, a switch that had passed its last check is over: read `live()` after this. */
     async busy(): Promise<boolean> {
       const held = await holder(join(root, 'writer.lock'));
@@ -107,6 +136,16 @@ export function writeDelivery(root: string, at: (step: Step) => Promise<void> | 
 
   return {
     ...reader,
+
+    /** Puts the large files of a release in place before anything else, because that can take minutes and `activate` holds everyone else up. Nothing refers to them yet. */
+    async prepare(bundle: Pick<Bundle, 'manifest' | 'large'>): Promise<void> {
+      if (!largeOf(bundle.manifest).length) return;
+      const files = join(root, 'files');
+      await fs.mkdir(files, { recursive: true, mode: 0o755 });
+      // Halves that a crash left. A page's is small, and one of these can be 200 MB.
+      for (const name of (await fs.readdir(files)).filter(f => f.endsWith('.new'))) if (Date.now() - (await fs.stat(join(files, name)).catch(() => null))?.mtimeMs! > 86_400_000) await fs.rm(join(files, name), { force: true });
+      await bring(bundle);
+    },
 
     /**
      * Makes `bundle` live, or changes nothing a visitor gets. `last` runs when everything else is ready and may still refuse, by
@@ -142,13 +181,14 @@ export function writeDelivery(root: string, at: (step: Step) => Promise<void> | 
   }
 
   /** Puts every file in place and reads each one back. A damaged copy is replaced. Until the pointer moves, nothing refers to them. */
-  async function stage({ digest, manifest, files }: Bundle) {
-    const needed = new Set([...manifest.pages, ...manifest.media].map(f => f.file).concat(manifest.missing)), absent = await wrong(needed);
+  async function stage({ digest, manifest, files, large }: Bundle) {
+    const needed = new Set([...manifest.pages, ...manifest.media].filter(f => !('size' in f)).map(f => f.file).concat(manifest.missing)), absent = await wrong(needed);
     for (const hash of needed) {
       const data = files.get(hash);
       if (!data || sha256(data) !== hash) throw new Error('the release is incomplete');
       if (absent.has(hash)) await durable(join(root, 'files', hash), data);
     }
+    await bring({ manifest, ...(large ? { large } : {}) });
     const text = canonical(manifest);
     if (sha256(text) !== digest) throw new Error('the release does not match its digest');
     if (await reader.manifest(digest).then(() => false, () => true)) await durable(join(root, 'releases', `${digest}.json`), text);
@@ -156,6 +196,11 @@ export function writeDelivery(root: string, at: (step: Step) => Promise<void> | 
     if (error) throw error;
     await reader.manifest(digest);
   }
+  /** Puts the large files in place, one at a time, and reads each one back. */
+  async function bring({ manifest, large }: Pick<Bundle, 'manifest' | 'large'>): Promise<void> {
+    for (const { file, size } of largeOf(manifest)) if (!await there(file, size)) { await copyLarge(large, file, size, join(root, 'files', file)); await (await reader.open(file, size)).close(); }
+  }
+  async function there(file: string, size: number): Promise<boolean> { try { await (await reader.open(file, size)).close(); return true; } catch (error) { if (error instanceof Unreadable) return false; throw error; } }
   /** Reads every one of these, and gives those that aren’t there or aren’t what their name says. A few at a time: it only reads, so the order doesn’t matter. Writing stays one by one. */
   async function wrong(hashes: Iterable<string>): Promise<Map<string, unknown>> {
     const left = [...hashes], found = new Map<string, unknown>();
@@ -180,6 +225,23 @@ async function ready(file: string, data: string | Buffer): Promise<{ place(): Pr
     },
     drop: () => fs.unlink(fresh),
   };
+}
+
+/** Puts a large file at `to`, whole and on disk or not at all. What comes has to be what its name says. */
+export async function copyLarge(from: Source | undefined, hash: string, size: number, to: string): Promise<void> {
+  if (!from) throw new Error('the release is incomplete');
+  const source = await from.open(hash), fresh = `${to}.${randomUUID()}.new`, sum = createHash('sha256');
+  try {
+    const file = await fs.open(fresh, 'wx', 0o644).catch(async error => { await source.close(); throw error; });
+    try {
+      for await (const piece of source.read() as AsyncIterable<Buffer>) { sum.update(piece); for (let done = 0; done < piece.length;) done += (await file.write(piece, done)).bytesWritten; }
+      if (source.size !== size || sum.digest('hex') !== hash) throw new Unreadable(`${hash} is not what was added`);
+      await file.sync();
+    } finally { await file.close(); }
+    await fs.rename(fresh, to);
+    const dir = await fs.open(dirname(to), constants.O_RDONLY);
+    try { await dir.sync(); } finally { await dir.close(); }
+  } catch (error) { await fs.rm(fresh, { force: true }).catch(() => {}); throw error; }
 }
 
 const run = promisify(execFile);

@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileStore } from '../files/files.ts';
 import { canonical, digestOf, NotSwitched, readDelivery, sha256, Unreadable, writeDelivery, type Bundle, type Manifest, type Next, type Step } from './delivery.ts';
 
 const made: string[] = [];
@@ -156,4 +157,24 @@ test('a paused writer keeps its turn, so nobody can go past it and be overwritte
   paused.kill('SIGCONT'); await gone;
   assert.equal(await words(root), '<p>B</p>');
   await assert.rejects(site.activate(c, next(c, 0), fine), NotSwitched);
+});
+
+test('a large file is copied from where it is kept, checked, and never read whole by who sends it', async () => {
+  const root = place(), kept = place(), bytes = Buffer.alloc(300_000, 'price '), hash = sha256(bytes), b = bundle('A'), store = fileStore(kept, { spare: 0 });
+  await store.put((async function* () { yield bytes; })(), 1e6);
+  const manifest: Manifest = { ...b.manifest, media: [...b.manifest.media, { path: `/files/${hash}/Price-list.pdf`, type: 'application/pdf', file: hash, size: bytes.length, name: 'Price list' }] }, large: Bundle = { ...b, manifest, digest: digestOf(manifest), large: store };
+  const site = writeDelivery(root), part = async (size = bytes.length) => { const open = await readDelivery(root).open(hash, size), got: Buffer[] = []; for await (const p of open.read(6, 11)) got.push(p as Buffer); return Buffer.concat(got).toString(); };
+  await assert.rejects(site.activate({ ...large, large: undefined } as never, next(large, -1), fine), /incomplete/); assert.equal(await site.live(), null);
+  await site.activate(large, next(large, -1), fine); assert.equal(await part(), 'price '); await assert.rejects(part(5), Unreadable);
+  // A reader that has checked it notices a change, and going live again mends it.
+  const reader = readDelivery(root), file = join(root, 'files', hash); await (await reader.open(hash, bytes.length)).close();
+  writeFileSync(file, Buffer.alloc(bytes.length, 'x')); await assert.rejects(reader.open(hash, bytes.length), Unreadable);
+  await site.activate(large, next(large, 0), fine); assert.equal(await part(), 'price '); await (await reader.open(hash, bytes.length)).close();
+  // Brought beforehand it is all there, and another place can have it too.
+  const ahead = place(), early = writeDelivery(ahead); await early.prepare(large); assert.equal(await early.live(), null); assert.deepEqual(readdirSync(join(ahead, 'files')), [hash]); await early.activate({ ...large, large: undefined } as never, next(large, -1), fine); await writeDelivery(place()).prepare(b);
+  // Once it is there, the place it came from isn’t needed. One that holds something else is no source, and leaves nothing behind.
+  await site.activate({ ...large, large: undefined } as never, next(large, 1), fine);
+  writeFileSync(join(kept, hash.slice(0, 2), hash), Buffer.alloc(bytes.length, 'y')); rmSync(file);
+  await assert.rejects(site.activate(large, next(large, 2), fine), Unreadable); assert.deepEqual(readdirSync(join(root, 'files')).filter(f => f.endsWith('.new') || f === hash), []);
+  assert.equal((await site.live())!.generation, 2);
 });

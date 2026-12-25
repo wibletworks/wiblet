@@ -4,6 +4,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileStore } from '../../../internal/files/files.ts';
 import { digestOf, sha256, writeDelivery, type Bundle, type Manifest } from '../../../internal/publishing/delivery.ts';
 import { writeStage } from '../../../internal/publishing/access.ts';
 import { serveSite } from '../src/serve.ts';
@@ -85,5 +86,31 @@ test('nothing it loads can reach a database or the drafts', () => {
     }
   };
   for (const program of ['../src/serve.ts', '../src/copies.ts']) look(new URL(program, import.meta.url).pathname);
-  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/bridge/post.ts', 'internal/bridge/visit.ts', 'internal/publishing/access.ts', 'internal/publishing/copies.ts', 'internal/publishing/delivery.ts', 'site/src/copies.ts', 'site/src/forms.ts', 'site/src/serve.ts']);
+  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/bridge/post.ts', 'internal/bridge/visit.ts', 'internal/files/send.ts', 'internal/publishing/access.ts', 'internal/publishing/copies.ts', 'internal/publishing/delivery.ts', 'site/src/copies.ts', 'site/src/forms.ts', 'site/src/serve.ts']);
+});
+
+test('a document is sent whole or in part, under its own name, and opens no page', async () => {
+  const at = mkdtempSync(join(tmpdir(), 'wiblet-site-large-')), kept = mkdtempSync(join(tmpdir(), 'wiblet-kept-')), store = fileStore(kept, { spare: 0 }), b = release('Large');
+  const bytes = Buffer.from(Array.from({ length: 200_000 }, (_, n) => n % 251)), hash = sha256(bytes), pdf = `/files/${hash}/Price-list.pdf`, word = `/files/${hash}/Terms.docx`;
+  await store.put((async function* () { yield bytes; })(), 1e6);
+  const manifest: Manifest = { ...b.manifest, media: [{ path: pdf, type: 'application/pdf', file: hash, size: bytes.length, name: 'Price list' }, { path: word, type: 'application/x-word', file: hash, size: bytes.length, name: 'Terms' }] };
+  const large = { ...b, manifest, digest: digestOf(manifest), large: store }, other = await serveSite(at, 0);
+  const ask = (path: string, headers = {}, method = 'GET') => new Promise<{ status: number; headers: Record<string, any>; body: Buffer }>((ok, no) => { request(other.origin + path, { method, agent: false, headers }, res => { const got: Buffer[] = []; res.on('data', c => got.push(c)).on('end', () => ok({ status: res.statusCode!, headers: res.headers, body: Buffer.concat(got) })); }).on('error', no).end(); });
+  try {
+    await writeDelivery(at).activate(large, { expected: -1, bundle: large.digest, approved: null, operationId: 'x', actor: 'kit', by: 'Kit', at: '2026-12-24T09:00:00Z' }, async () => {});
+    const all = await ask(pdf); assert.equal(all.status, 200); assert.ok(all.body.equals(bytes));
+    assert.deepEqual(['content-type', 'content-length', 'accept-ranges', 'x-content-type-options', 'content-security-policy', 'x-robots-tag'].map(h => all.headers[h]), ['application/pdf', '200000', 'bytes', 'nosniff', "frame-ancestors 'none'", 'noindex, nofollow']);
+    assert.match(all.headers['content-disposition'], /^inline; filename="Price list\.pdf"/); assert.match(all.headers['cache-control'], /immutable/);
+    const doc = await ask(word); assert.match(doc.headers['content-disposition'], /^attachment; filename="Terms\.docx"/); assert.match(doc.headers['content-security-policy'], /sandbox/);
+    const mark = all.headers.etag;
+    for (const [range, status, says, body, more = {}] of [['bytes=0-9', 206, 'bytes 0-9/200000', bytes.subarray(0, 10)], ['bytes=199990-', 206, 'bytes 199990-199999/200000', bytes.subarray(199_990)], ['bytes=-5', 206, 'bytes 199995-199999/200000', bytes.subarray(-5)],
+      ['bytes=200000-', 416, 'bytes */200000', Buffer.alloc(0)], ['bytes=5-2', 200, undefined, bytes], ['bytes=0-9', 206, 'bytes 0-9/200000', bytes.subarray(0, 10), { 'if-range': mark }], ['bytes=0-9', 200, undefined, bytes, { 'if-range': '"old"' }]] as [string, number, string | undefined, Buffer, object?][]) {
+      const r = await ask(pdf, { range, ...more }); assert.deepEqual([r.status, r.headers['content-range'], r.body.equals(body)], [status, says, true], range);
+    }
+    const head = await ask(pdf, {}, 'HEAD'); assert.deepEqual([head.status, head.headers['content-length'], head.body.length], [200, '200000', 0]); assert.equal((await ask(pdf, { 'if-none-match': mark })).status, 304);
+    for (const path of [`/files/${hash}`, `/files/${hash}/Other.pdf`, '/files/']) assert.equal((await ask(path)).status, 404, path);
+    // Someone who leaves halfway stops nothing.
+    await new Promise<void>(ok => { const r = request(other.origin + pdf, { agent: false }, res => { res.once('data', () => { r.destroy(); ok(); }); }); r.on('error', () => {}); r.end(); }); assert.equal((await ask(pdf, { range: 'bytes=0-0' })).status, 206);
+    writeFileSync(join(at, 'files', hash), Buffer.alloc(bytes.length)); const bad = await ask(pdf); assert.equal(bad.status, 500); assert.ok(bad.body.length < 1000);
+  } finally { await other.stop(); rmSync(at, { recursive: true }); rmSync(kept, { recursive: true }); }
 });

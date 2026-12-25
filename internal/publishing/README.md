@@ -16,7 +16,7 @@ apps/server/node_modules/.bin/tsc -p apps/site
 | `pointer.json` | The name and SHA-256 of one record. Replaced whole, never edited |
 | `records/<generation>-….json` | One switch: which release, who, when, the operation and candidate it came from, and a link to the record before it |
 | `releases/<digest>.json` | One release: every page and picture with the SHA-256 of its bytes. The digest is its own SHA-256 |
-| `files/<sha256>` | The bytes |
+| `files/<sha256>` | The bytes, of a page or a picture and of a document of 200 MB alike |
 | `writer.lock` | The process that is switching now |
 | `copies/<name>/` | One [copy that is shown for a limited time](#a-copy-for-a-limited-time): `copy.json` says until when, and its pages lie beside that. No part of what is served |
 | `stage.json`, `has-stage` | [Who may look](#who-may-look), and an empty file that says there has to be one. Neither is there for a test site from before stages |
@@ -31,6 +31,8 @@ await site.since(4);   // every later switch, oldest first
 **A switch, in order.** Take the lock. Refuse unless the live generation is `expected`. Write each file and read it back. Write the record and the new pointer beside the old one. Run the caller’s last check. Rename the new pointer into place. Files, record, pointer and their folders are each flushed to disk before the next step.
 
 - **Every file is read and checked twice,** before anything is written and once all is there. Up to eight are read at once, because a site has one for each page. They are written one by one, so a switch that stops leaves nothing still writing. The database gives them in answers of up to 8 MB. With 300 exhibitions a visitor had the new page 157 ms after pressing **Publish** over HTTP, 185 at the 95th of 50. One file at a time it was 278 and 327.
+- **A large file never goes through memory.** In the manifest it has a `size`, and `files` of the bundle doesn’t have it: it comes out of `large`, such as [the folder that management keeps documents in](../files/README.md). Call `prepare(bundle)` before anything else, because copying can take minutes and a switch holds everyone else up. What it brings is checked as it comes and once more where it lies. Nothing refers to it until the switch.
+- **`open(hash, size)` gives any part of a large file.** All of it is checked the first time a program sends it, and again after anything about it changed on disk. Many who ask at once wait for one check.
 - **The generation rises on every switch,** also when the same release goes live again. An approval given before that no longer fits.
 - **A record nothing points to never happened.** It stays after a refusal or a crash and does no harm.
 - **After a lost answer, read `live()` or `since()`** and look for the operation ID. Repeating the switch is refused if the first one worked.

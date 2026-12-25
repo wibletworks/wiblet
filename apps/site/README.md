@@ -14,7 +14,8 @@ Run it in its own terminal. It needs no login, password or database, and stops w
 
 - **Every request asks again what is live,** and gets all of its answer from that one release. `x-wiblet-release` on a page says which.
 - **Only what the live release lists has an address.** Anything else gets that release’s own **Page not found**. Copies waiting for approval are never in the folder.
-- **The bytes are checked on each request.** If a file was changed, the answer is `500`, not an older page.
+- **The bytes are checked on each request.** If a file was changed, the answer is `500`, not an older page. A document can be large, so it is read whole once, and again only after it changed on disk.
+- **A document is sent in the parts a browser asks for,** so a PDF shows its first page early and a broken download goes on. A PDF opens in the browser and the others are downloaded, each under the name it has in Media. Someone who takes nothing for two minutes is let go.
 - **What someone sends with a form** goes to the stage’s [live side](../bridge/README.md#taking-something-once), at the socket in `WIBLET_SITE_LIVE`. Without one, or if it doesn’t answer in five seconds, the visitor reads that it can’t be confirmed. Only a page that the release marks with `sends` may send anywhere, and only here.
 - **It listens on this computer only** and refuses any other name. In [the root `compose.yaml`](../../compose.yaml) it has a container of its own, where `WIBLET_SITE_LISTEN` opens it to the published port.
 

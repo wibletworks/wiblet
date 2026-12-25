@@ -1,7 +1,7 @@
 import { door, ENTER, ticket, TICKET } from '../../../internal/publishing/access.ts';
 import { asStage, claimed, copyFolder, readCopy } from '../../../internal/publishing/copies.ts';
-import { canonical, readDelivery, sha256 } from '../../../internal/publishing/delivery.ts';
-import { HIDDEN, MEDIA, NEVER, note, PAGE, refuse, showPages, type Listening } from './serve.ts';
+import { canonical, readDelivery, sha256, type Large } from '../../../internal/publishing/delivery.ts';
+import { HIDDEN, MEDIA, NEVER, note, PAGE, pourLarge, refuse, showPages, type Listening } from './serve.ts';
 
 // Whole pages of a copy that isn’t published, for a limited time and only for someone Wiblet let in. Like a stage’s site it only reads folders.
 
@@ -16,12 +16,15 @@ export async function serveCopies(folders: { [stage: string]: string }, port: nu
   const cookie = `wb-copy-${sha256(canonical(folders)).slice(0, 8)}`, entrance = door(clock());
   /** Tickets whose holder was asked, each with the copy it may take the place of. */
   const agreed = new Map<string, string>();
+  /** One reader for each copy, because it remembers which large files it has checked. */
+  const readers = new Map<string, ReturnType<typeof readDelivery>>();
+  const readerOf = (folder: string) => { let found = readers.get(folder); if (!found) { if (readers.size > 100) readers.clear(); readers.set(folder, found = readDelivery(folder)); } return found; };
   async function find(text: string) {
     const said = claimed(text), folder = said && Object.hasOwn(folders, said.stage) ? folders[said.stage] : undefined, copy = folder ? await readCopy(folder, said!.stage, said!.name, clock()) : null;
-    return copy && { copy, as: asStage(copy, cookie), pages: readDelivery(copyFolder(folder!, copy.name)) };
+    return copy && { copy, as: asStage(copy, cookie), pages: readerOf(copyFolder(folder!, copy.name)) };
   }
   // An address, a page’s or a file’s name could tell what is in a copy, so the log has none.
-  return showPages(port, how, () => 'A page of a copy can’t be shown.', async ({ method, headers, url }, path, send, origin) => {
+  return showPages(port, how, () => 'A page of a copy can’t be shown.', async ({ method, headers, url }, path, send, origin, pour) => {
     const held = headers.cookie?.split(';').map(c => c.trim()).find(c => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1) ?? '', here = await find(held);
     // A page elsewhere can’t send someone in: a browser would leave out the cookie, and nobody would be asked.
     if (path === ENTER) {
@@ -39,6 +42,7 @@ export async function serveCopies(folders: { [stage: string]: string }, port: nu
     if (!here || !entrance.admits(here.as, headers.cookie, here.copy.generation, clock())) return send(401, refuse, CLOSED);
     try {
       const { pages, media, missing } = await here.pages.manifest(here.copy.bundle), found = pages.find(p => p.path === path), picture = found ? undefined : media.find(m => m.path === path);
+      if (picture?.size !== undefined) return await pourLarge(here.pages, picture as Large, headers, { ...HIDDEN, ...NEVER }, send, pour);
       if (picture) return send(200, { ...MEDIA, ...HIDDEN, ...NEVER, 'content-type': picture.type }, await here.pages.file(picture.file));
       send(found ? 200 : 404, { ...PAGE, ...HIDDEN, ...NEVER }, await here.pages.file(found ? found.file : missing));
     } catch (error) {
