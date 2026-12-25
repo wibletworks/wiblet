@@ -92,7 +92,9 @@ Runs `check`, then brings the site in, all or none: its name, fields, lists, pic
 
 ### `wiblet update <project folder> [code]`
 
-Brings a changed version of the same project in. **Without a code it changes nothing:** it says what it would do, and ends with the same command and a code. That does exactly what was shown, or nothing if anything has changed since. What people wrote stays. Visitors see a new design once someone publishes it. [Update a site](../setup.md#update-a-site).
+Brings a changed version of the same project in. **Without a code it changes nothing on the site:** it says what it would do, and ends with the same command and a code. That does exactly what was shown, or nothing if anything has changed since. What people wrote stays. Visitors see a new design once someone publishes it. [Update a site](../setup.md#update-a-site).
+
+It also keeps the folder as the place where **Settings → Source** looks for changes. With the files that the site has already, it does that at once, without a code. That needs a folder directly in `projects/`, and not the gallery. After an update from a folder elsewhere there is no **Look for changes**, also if there was before. A repository that you connected stays the place.
 
 ### `wiblet fields`
 
@@ -161,7 +163,7 @@ Signs that person out of every browser at once. They can sign in again. What the
 
 ### `wiblet bridge`
 
-Shows whether each stage’s Bridge is running. Use `wiblet bridge go-on <stage>` only when [the recovery instructions](../setup.md#if-a-bridge-is-lost) call for it.
+Shows whether each stage’s Bridge is running. For a stage that you never set up it says so, and nothing is wrong. Use `wiblet bridge go-on <stage>` only when [the recovery instructions](../setup.md#if-a-bridge-is-lost) call for it.
 
 Checking the stages can finish pairing a Bridge and consume its one-time token. There is no command to verify a service key fingerprint. If you are unsure where a key will go, [stop before entering it](../setup.md#keys-for-services).
 

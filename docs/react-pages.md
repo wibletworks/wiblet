@@ -130,4 +130,4 @@ pnpm wiblet import projects/lighthouse
 
 ## Move a site that is in use
 
-Write it in React with the same IDs for pages, menus and fields, and run `pnpm wiblet update <your project>`. The update says what it would change before it does. Every word, draft and release stays, and visitors see the new pages once someone publishes them.
+Write it in React with the same IDs for pages, templates, menus and fields. If a page’s template has another ID than the page, name it: `page('home', '/', 'Home', Home, { template: 'front', label: 'Front page' })`. If `wiblet.json` has `"parts"`, take out what is in your code now, all pages together, and `"parts"` itself once it is empty. Then run `pnpm wiblet update <your project>`. The update says what it would change before it does. Every word, draft and release stays, and visitors see the new pages once someone publishes them.

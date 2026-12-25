@@ -48,9 +48,15 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
   const target = (field: string) => p.links.find(l => l.field === field)?.kind ?? null;
   const titled = (e: { body: Body }) => nameIn(e.body, PAGE.title) || 'one without a title';
   const pages = Object.entries(now.kept).filter(([id]) => partOf(id) === 'pages').map(([id, body]) => ({ id, body })).sort((a, b) => titled(a) < titled(b) ? -1 : 1), count = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
-  /** The pages that get words of the project’s for this field, by name. */
-  const more = begins(now, p), begun = (id: string) => Object.keys(more).filter(page => Object.hasOwn(more[page]!, id)).map(page => titled({ body: now.kept[page]! })).sort();
-  const words = (id: string) => { const own = begun(id), rest = pages.length - own.length; return own.length ? `It starts with the project’s words in ${few(own)}${rest ? `, and empty in ${rest === 1 ? 'the other page' : 'the other pages'}` : ''}.` : 'It is empty in every page there is.'; };
+  /** The pages here that get words of the project’s for this field, by name. */
+  const more = begins(now, p), begun = (id: string) => pages.filter(e => Object.hasOwn(more[e.id] ?? {}, id)).map(titled);
+  /** What a new field holds in each page whose template shows it: those that are here, and those that this version brings. */
+  const words = (id: string) => {
+    const all = [...pages.map(e => [e.body, more[e.id]?.[id]] as const), ...Object.entries(fresh).filter(([page]) => partOf(page) === 'pages').map(([, body]) => [body, body[id]] as const)]
+      .filter(([body]) => parts?.pages?.templates.some(t => t.id === body[PAGE.template] && t.fields.includes(id)));
+    const [full, empty] = [true, false].map(with_ => all.filter(([, words]) => filled(words) === with_).map(([body]) => titled({ body })).sort()) as [string[], string[]];
+    return full.length ? `It starts with the project’s words in ${few(full)}${empty.length ? `, and empty in ${few(empty)}` : ''}.` : empty.length ? `It starts empty in ${few(empty)}.` : 'No page here shows it yet.';
+  };
   for (const part of ['pages', 'menus', 'details', 'design'] as const) {
     const has = now.parts[part], next = parts?.[part], { heading, labels } = NAMES[part], lines: string[] = [];
     if (!next) {

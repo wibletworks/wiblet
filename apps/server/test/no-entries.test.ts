@@ -1,12 +1,16 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { newPeer, peerFile } from '../../bridge/src/folder.ts';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { COLLEAGUE } from '../src/checkout.ts';
 import { addContent, CONTENT, describeContent } from '../src/content.ts';
 import { importSite } from '../src/import.ts';
-import { newClaimCode, type Installation } from '../src/installation.ts';
+import { keepInstallation, newClaimCode, type Installation } from '../src/installation.ts';
 import { load, sound, worthALook } from '../src/project.ts';
 import { updateSite } from '../src/update.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
@@ -72,6 +76,8 @@ test('an installation says so until the project has entries of its own, and then
   page("{text('lead', 'Lit at six.')}", ", entryPages('/lamps', ({ entry }) => <h1>{entry.title} {entry.date('lit')}</h1>)");
   assert.match(JSON.stringify((await update()).says), /Site entries are now called Lamps/);
   assert.deepEqual([(await main()).plural, (await main()).fields.length, 'unused' in await main()], ['Lamps', 2, false]);
+  // It keeps the field that the empty one went by, and is spoken of by its own name all the same.
+  page("{text('lead', 'Lit at seven.')}<i>Lamps</i>", ", entryPages('/lamps', ({ entry }) => <h1>{entry.title} {entry.date('lit')}</h1>)"); assert.match(JSON.stringify((await update()).says), /Every lamp, its history/);
   assert.deepEqual(await lists(), [place, 'site_pages']); assert.deepEqual(JSON.parse(await found(place)), { status: 'ok', entries: [], more: false }, 'it is there now, and empty'); assert.equal((await post(`/api/collections/${place}/entries`, { title: 'Two', operationId: 'two-1', values: {} })).status, 201);
   // Taking them out again loses nothing: the field leaves the form, as in any project.
   put(); page("{text('lead', 'Lit at six.')}"); await update(); assert.equal((await main()).unused, undefined, 'there is one, so it has to be seen'); assert.equal(JSON.parse(await found(place)).entries.length, 1); assert.deepEqual(await lists(), [place, 'site_pages']);
@@ -101,4 +107,28 @@ test('where an owner’s collection leads to entries that the site hasn’t got,
     writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: ['l/1', 7].map((says, n) => ({ from: `w/${n}`, collection: walks, fields: { [first]: 'By the harbour', [field]: says } })) }));
     await assert.rejects(addContent(other.database, folder), (error: Error) => { assert.equal(error.message.match(/leads to entries that this site hasn’t got\.[^]*?leave it out/g)?.length, 2, error.message); return true; });
   } finally { await there.stop(); }
+});
+
+test('what Wiblet says of such a site is about its pages, and a stage that was never set up isn’t a fault', async () => {
+  const other = await bare(), there = await run(other, entry), ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' };
+  try { assert.equal((await there.http('POST', '/api/claim', { body: { code: await newClaimCode(other.database), ...ada } })).status, 201); } finally { await there.stop(); }
+  put(); page("{text('lead', 'Lit at six.')}"); await importSite(other.database, at);
+  const look = async () => { const said = await updateSite(other.database, at, { builds }); assert.ok('plan' in said, said.status); return new Map(said.plan.says.map(s => [s.about, s.lines.join('\n')])); };
+  page("{text('lead', 'Lit at six.')}{text('hint', 'Mind the step.')}", ", page('visit', '/visit', 'Visit', () => <p>{text('hint', 'Ring twice.')}{text('late', '')}</p>)");
+  const said = await look();
+  assert.match(said.get('Pages people edit')!, /New: Hint, one line of text\. It starts with the project’s words in Home and Visit\./, 'a page that comes along counts too');
+  assert.match(said.get('Pages people edit')!, /New: Late, one line of text\. It starts empty in Visit\./);
+  assert.match(said.get('Not touched')!, /^What people wrote, its history, everyone’s access and what an owner made here stay as they are\./); assert.doesNotMatch([...said.values()].join('\n'), /site entr/i);
+  mkdirSync(join(work, 'private')); keepInstallation(join(work, 'private'), other);
+  const wiblet = (...args: string[]) => execFileSync(process.execPath, [fileURLToPath(new URL('../src/wiblet.ts', import.meta.url)), ...args], { env: { ...process.env, WIBLET_PRIVATE: join(work, 'private') }, encoding: 'utf8' });
+  assert.match(wiblet('publishing'), /What people edit, such as pages, is only there once it is published/);
+  assert.match(wiblet('bridge'), /^Development: isn’t set up here, so nothing of it has to run\.\nTest site: doesn’t run\.\nProduction: isn’t set up here, so nothing of it has to run\.\n$/);
+  assert.match(wiblet('bridge', 'go-on', 'dev'), /^Development isn’t waiting for that\. It isn’t set up here\. Nothing was changed\./);
+  mkdirSync(join(work, 'private/bridge/dev'), { recursive: true }); peerFile.keep(join(work, 'private/bridge/dev'), newPeer('dev')); assert.match(wiblet('bridge'), /^Development: doesn’t run\./, 'one that was there before is missed');
+  assert.match(wiblet('add-colleague'), /^Kit Example, an invented second person, can change and add to whatever owners let others edit, such as its pages\./, 'it has no menus');
+  const again = await run(other, entry);
+  try {
+    const login = JSON.parse(readFileSync(join(work, 'private', COLLEAGUE), 'utf8')), cookie = await again.signIn(login), { draft: now } = (await again.http('GET', '/api/entries/home/draft', { cookie })).json;
+    assert.equal((await again.http('POST', '/api/entries/home/draft', { cookie, body: { draftId: 'home', operationId: randomUUID(), baseRevision: now.revision, body: { ...now.body, lead: 'Kit was here.' } } })).json.status, 'saved', 'as it says');
+  } finally { await again.stop(); }
 });

@@ -182,12 +182,14 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     if (!site) throw new Stop('There is no site yet, so there is nothing to work on together. Import one first. Nothing was changed.');
     const n = await addColleague(state.database, state.secret, site.id, colleagueLogin(dir));
     const now = ['There are none to edit yet, so run this again after the first', 'They can edit the one there is now'][n] ?? `They can edit all ${n} there are now`;
-    console.log(`Kit Example, an invented second person, can create ${called(site.schema).several}. ${now}.\n${signIn(dir)}`);
+    const { parts } = site.schema, such = [parts?.pages && 'pages', parts?.menus?.length && 'menus'].filter(Boolean).join(' and ');
+    const may = site.schema.none && !n ? `can change and add to whatever owners let others edit${such && `, such as its ${such}`}` : `can create ${called(site.schema).several}. ${now}`;
+    console.log(`Kit Example, an invented second person, ${may}.\n${signIn(dir)}`);
   } },
   publishing: { needs: [0, 1], how: 'publishing [solo or team]', async run(mode = 'solo') {
     if (mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
     const { dir, state } = await ready(), url = `http://127.0.0.1:${SITE_PORT}`;
-    const { several } = called(await openPublishing(state.database, folders(dir), url, mode, () => kitIn(dir, state)));
+    const schema = await openPublishing(state.database, folders(dir), url, mode, () => kitIn(dir, state)), several = schema.none ? 'pages' : called(schema).several;
     console.log(`${mode === 'solo' ? 'The owner can now prepare, approve and publish to the test site alone.' : `The owner prepares, and Kit Example, an invented second person, approves and publishes. ${signIn(dir)}`}\n`
       + (CONTAINED ? `It is at ${url}/.` : `Run ${TOOL} site in another terminal to see it at ${url}/.`) + ` What people edit, such as ${several}, is only there once it is published, so it can look empty until then.`);
   } },
@@ -229,12 +231,17 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     if (what !== undefined && (what !== 'go-on' || !BRIDGED.includes(id as Stage))) throw new Stop(`Say nothing, to see how each stage’s live side is, or go-on and one of ${BRIDGED.join(', ')}. Nothing was changed.`);
     const { dir, state } = await ready(), bridges = { ...bridgesOf(dir), installation: state.id }, pool = draftsPool(state.database);
     try {
+      const admin = adminPool(state.database); let here: string[];
+      try { here = (await admin.query('SELECT DISTINCT id FROM releases.destinations')).rows.map(r => r.id); } finally { await admin.end(); }
+      /** Nobody set that stage up, and nothing ever ran for it. Someone would read that it doesn’t run as a fault. */
+      const never = (stage: Stage, is: Standing['is']) => is === 'absent' && !here.includes(stage) && !existsSync(join(bridges.folder, stage, 'bridge.json'));
       if (what) {
         const was = await goOnFrom(pool, bridges, id as Stage);
-        return console.log(was.is === 'older' ? `${STAGES[id as Stage].label}: what this Wiblet says counts again. If a key was on its way there, Keys in Wiblet says that it has to be entered again.` : `${STAGES[id as Stage].label} isn’t waiting for that. It ${STANDS[was.is]}. Nothing was changed.`);
+        return console.log(was.is === 'older' ? `${STAGES[id as Stage].label}: what this Wiblet says counts again. If a key was on its way there, Keys in Wiblet says that it has to be entered again.` : `${STAGES[id as Stage].label} isn’t waiting for that. It ${never(id as Stage, was.is) ? 'isn’t set up here' : STANDS[was.is]}. Nothing was changed.`);
       }
       for (const stage of BRIDGED) {
         const { now } = await standing(pool, bridges, stage);
+        if (never(stage, now.is)) { console.log(`${STAGES[stage].label}: isn’t set up here, so nothing of it has to run.`); continue; }
         console.log(`${STAGES[stage].label}: ${STANDS[now.is]}${now.why && now.is !== 'absent' ? ` (${now.why})` : ''}.${now.is === 'older' ? `\n  Look under People at who may do what, because an older copy can let someone in again. Then run ${TOOL} bridge go-on ${stage}.` : ''}`);
       }
     } finally { await pool.end(); }

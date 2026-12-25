@@ -19,6 +19,8 @@ export interface Now {
   id: string; name: string; digest: string; template: string;
   /** The project’s own collection. `fields` are all of its fields in order, with the ones an owner added. */
   collection: string; revision: number; label: string; plural: string; titleField: string;
+  /** It only stands there, as the project has no entries of its own. Nobody can make one, so nothing is said of any. */
+  none: boolean;
   fields: Field[]; retired: Field[]; ready: ReadyField[];
   /** Fields that an owner put away. They keep their IDs, and not their names. */
   away: Field[];
@@ -157,7 +159,7 @@ export function planUpdate(now: Now, given: Project): Plan {
     if (was.label !== t.label) no(`${what} was called ${was.label}, and would be called ${t.label}. Whatever uses it would change without anyone choosing that.`, `put the name back, or give ${t.label} an ID of its own.`);
     else if (was.sum !== (t.src ? sum(t.src) : null)) no(`${what} is another file than before. Whatever uses it would change without anyone choosing that.`, 'put the file back, or give the new picture an ID of its own. People then choose it where they want it.');
   }
-  const lists = [...new Set(added.map(t => t.kind))].map(kind => { const them = added.filter(t => t.kind === kind); return `New ${kind === 'asset' ? them.length === 1 ? 'picture' : 'pictures' : `in ${kind}`}: ${few(them.map(t => t.label))}. ${now.targets.some(t => !t.added) ? 'Whoever could use every one there was' : `Whoever can make ${several}, or approve or publish here,`} can use ${them.length === 1 ? 'it' : 'them'}.`; });
+  const lists = [...new Set(added.map(t => t.kind))].map(kind => { const them = added.filter(t => t.kind === kind); return `New ${kind === 'asset' ? them.length === 1 ? 'picture' : 'pictures' : `in ${kind}`}: ${few(them.map(t => t.label))}. ${now.targets.some(t => !t.added) ? 'Whoever could use every one there was' : `Whoever can make ${now.none || schema.none ? 'entries' : several}, or approve or publish here,`} can use ${them.length === 1 ? 'it' : 'them'}.`; });
   // One that came with content, under the hash of its bytes, was never in the project.
   const dropped = now.targets.filter(t => !t.added && !p.targets.some(x => x.kind === t.kind && x.id === t.id) && !(t.kind === 'asset' && /^p-[0-9a-f]{32}$/.test(t.id)));
   if (dropped.length) lists.push(`Not in the project any more, and kept here because drafts and releases may use ${dropped.length === 1 ? 'it' : 'them'}: ${few(dropped.map(t => t.label))}.`);
@@ -244,7 +246,7 @@ async function read(client: PoolClient): Promise<Now | undefined> {
       (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', m.definition ->> 'label', 'plural', m.definition ->> 'plural', 'nameField', o.name_field, 'apart', o.seen_by = 'owners', 'away', m.definition ? 'putAway', 'off', coalesce(m.definition -> 'away', '[]'),
         'entries', (SELECT coalesce(json_agg(json_build_object('id', e.name, 'name', entry_name(s.id, e.name), 'body', d.body) ORDER BY e.name), '[]') FROM entry_collections e JOIN site_drafts g ON g.site = e.site AND g.name = e.name CROSS JOIN LATERAL read_draft(g.draft) d WHERE e.site = s.id AND e.collection = o.id)) ORDER BY o.id), '[]')
         FROM collections o CROSS JOIN LATERAL newest(s.id, o.id) m WHERE o.site = s.id AND o.owner = 'site' AND NOT EXISTS (SELECT FROM site_parts x WHERE x.site = s.id AND x.collection = o.id)) AS others,
-      s.schema -> 'parts' AS given,
+      s.schema -> 'parts' AS given, s.schema ? 'none' AS none,
       (SELECT coalesce(json_object_agg(x.part, json_build_object('collection', x.collection, 'revision', m.revision, 'label', m.definition ->> 'plural', 'fields', m.definition -> 'fields', 'retired', coalesce(m.definition -> 'retired', '[]'), 'templates', coalesce(m.definition -> 'templates', '[]'))), '{}')
         FROM site_parts x CROSS JOIN LATERAL newest(s.id, x.collection) m WHERE x.site = s.id) AS parts,
       (SELECT coalesce(json_object_agg(e.name, d.body ORDER BY e.name), '{}') FROM site_parts x JOIN entry_collections e ON e.site = x.site AND e.collection = x.collection JOIN site_drafts m ON m.site = e.site AND m.name = e.name
@@ -339,7 +341,7 @@ export async function updateSite(s: DatabaseSettings, at: string, { agreed, buil
 const refusal = (problems: Problem[]) => new Broken(problems.map(q => ({ ...q, says: clean(q.says), fix: clean(q.fix) })), 'Nothing was changed. The site goes on with the version it has.');
 
 function shown(now: Now, { refused, says }: Plan, pages: string[]): Plan {
-  const last = [`Every ${lower(now.label)}, its history, everyone’s access and what an owner made here ${now.entries.length ? 'stay as they are' : 'are left alone'}.`,
+  const last = [`${now.none ? 'What people wrote' : `Every ${lower(now.label)}`}, its history, everyone’s access and what an owner made here ${now.entries.length || now.none ? 'stay as they are' : 'are left alone'}.`,
     ...(now.publishes ? [`Visitors see no change until someone publishes one.${now.waiting ? ` ${now.waiting === 1 ? 'A copy that waits' : `${now.waiting} copies that wait`} to be published ${now.waiting === 1 ? 'keeps' : 'keep'} the design ${now.waiting === 1 ? 'it was' : 'they were'} made with.` : ''}`] : [])];
   return { refused, says: [...says, { about: 'Pages', lines: pages }, { about: 'Not touched', lines: last }] };
 }

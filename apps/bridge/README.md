@@ -9,9 +9,9 @@ wiblet bridge
 ```
 
 ```text
-Development: runs, and nothing is open to visitors yet.
+Development: isn’t set up here, so nothing of it has to run.
 Test site: runs, and nothing is open to visitors yet.
-Production: doesn’t run.
+Production: isn’t set up here, so nothing of it has to run.
 ```
 
 [If it says something else](../../docs/setup.md#if-a-bridge-is-lost). Checking the stages can finish pairing when a bootstrap token is waiting.
