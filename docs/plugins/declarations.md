@@ -41,6 +41,16 @@ Use the exact keys and constants shown. Each role has one service and one requir
 
 The [service binding](../architecture/14-services.md) is separate from package dependencies. No package can require a provider in `needs`. A consumer must declare at least one visitor add operation. It needs no provider for this check. This does not establish readiness to notify. No direct visitor mail operation, bulk delivery, provider code, provider site source, tables or human rights on the provider.
 
+## Provider registration contract
+
+A `provides` item offers a capability. A `uses` item requests one. For this subset both identify `service` as `email.transactional` and `major` as 1. Version matching is exact. The only supported purpose is `submission.notice`. It is explicit on the request and fixed by this limited provider profile on the offer. Support for other purposes needs a reviewed extension. The provider example is independent of its package name. Two providers may offer the same service under distinct IDs.
+
+The provider's `sender` references its own email setting. Its `secret` references a bearer credential declaration bound to a single POST endpoint. The consumer references only its own `office` email setting. Neither package can name the chosen provider, approve a stage, declare an active binding or confer a send right. A visitor, member, agent or person with a table right gains no service authority. A package version is independent of a service major.
+
+**Default off.** Registration records an offer only. The stage must separately select exactly one enabled compatible provider and have explicit owner approval for the consumer, purpose, sender and recipient. Missing, revoked, ambiguous or incompatible bindings must block notification. Never fall back to the first or last provider or another stage. Forms can still store entries. Correct the stage binding and review affected pending work before retrying.
+
+The future registry must take declarations from the same validated immutable bytes as the package pin. The validator returns pins only. No approved registry record format, adapter, permission check, stage selection or dispatch is implemented here. Preserve these distinctions when translating `service`, `major`, `purpose`, `recipient`, `template`, `sender` and `secret` into that interface.
+
 ## Compatibility with the offline examples
 
 Compared with `docs/plugins/resend-api.md` at `219de791197fa82902e8595b465a38b3632224de`, the consumer requests the same service, major, purpose, recipient and template. The manifest uses `service` where the notice uses `uses`. The exact proposed notice after an eligible stored submission is
