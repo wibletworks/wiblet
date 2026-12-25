@@ -86,7 +86,7 @@ test('nothing it loads can reach a database or the drafts', () => {
     }
   };
   for (const program of ['../src/serve.ts', '../src/copies.ts']) look(new URL(program, import.meta.url).pathname);
-  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/bridge/post.ts', 'internal/bridge/visit.ts', 'internal/files/send.ts', 'internal/publishing/access.ts', 'internal/publishing/copies.ts', 'internal/publishing/delivery.ts', 'site/src/copies.ts', 'site/src/forms.ts', 'site/src/serve.ts']);
+  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/bridge/post.ts', 'internal/bridge/visit.ts', 'internal/files/send.ts', 'internal/publishing/access.ts', 'internal/publishing/copies.ts', 'internal/publishing/delivery.ts', 'internal/publishing/players.ts', 'site/src/copies.ts', 'site/src/forms.ts', 'site/src/serve.ts']);
 });
 
 test('a document is sent whole or in part, under its own name, and opens no page', async () => {
@@ -113,4 +113,15 @@ test('a document is sent whole or in part, under its own name, and opens no page
     await new Promise<void>(ok => { const r = request(other.origin + pdf, { agent: false }, res => { res.once('data', () => { r.destroy(); ok(); }); }); r.on('error', () => {}); r.end(); }); assert.equal((await ask(pdf, { range: 'bytes=0-0' })).status, 206);
     writeFileSync(join(at, 'files', hash), Buffer.alloc(bytes.length)); const bad = await ask(pdf); assert.equal(bad.status, 500); assert.ok(bad.body.length < 1000);
   } finally { await other.stop(); rmSync(at, { recursive: true }); rmSync(kept, { recursive: true }); }
+});
+
+test('only a page that has a film may show a frame, and only from there', async () => {
+  const at = mkdtempSync(join(tmpdir(), 'wiblet-site-film-')), b = release('Film'), [home] = b.manifest.pages;
+  const pages = [home!, { ...home!, path: '/film', players: ['vimeo'] }, { ...home!, path: '/both', sends: true, players: ['youtube', 'vimeo'] }, { ...home!, path: '/odd', players: ['https://elsewhere.example', 'constructor'] }] as Manifest['pages'], manifest = { ...b.manifest, pages };
+  const film = { ...b, manifest, digest: digestOf(manifest) }, other = await serveSite(at, 0), policy = async (path: string) => /frame-src ([^;]*)/.exec((await fetch(other.origin + path)).headers.get('content-security-policy')!)?.[1];
+  try {
+    await writeDelivery(at).activate(film, { expected: -1, bundle: film.digest, approved: null, operationId: 'x', actor: 'kit', by: 'Kit', at: '2026-12-24T09:00:00Z' }, async () => {});
+    assert.match((await fetch(other.origin + '/both')).headers.get('content-security-policy')!, /form-action 'self'/);
+    assert.deepEqual([await policy('/'), await policy('/film'), await policy('/both'), await policy('/odd'), await policy('/none')], [undefined, 'https://player.vimeo.com', 'https://www.youtube-nocookie.com https://player.vimeo.com', undefined, undefined]);
+  } finally { await other.stop(); rmSync(at, { recursive: true }); }
 });

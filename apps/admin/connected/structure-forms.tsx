@@ -12,9 +12,11 @@ export const HOLDS = {
   'long-text': { label: 'Longer text', help: 'Sentences and paragraphs.', icon: 'lines' },
   date: { label: 'A date', help: 'One day, from a calendar.', icon: 'calendar' },
   choice: { label: 'A link', help: 'An entry of a collection.', icon: 'link' },
+  document: { label: 'A document', help: 'A PDF or another file.', icon: 'page' },
+  video: { label: 'A film', help: 'One on YouTube or Vimeo.', icon: 'film' },
   image: { label: 'A picture', help: 'One picture, with a description of its own.', icon: 'picture' },
 } as const satisfies { [type: string]: { label: string; help: string; icon: IconName } };
-export const filled = (v: Json | undefined) => v !== null && v !== undefined && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && 'asset' in v && !v.asset);
+export const filled = (v: Json | undefined) => v !== null && v !== undefined && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && ('asset' in v && !v.asset || 'file' in v && !v.file));
 export const holdsOf = (f: Pick<CollectionField, 'type'>) => HOLDS[f.type as keyof typeof HOLDS] ?? HOLDS.text;
 
 /** One change someone asked to make, in a window of its own. What was typed in it stays while the screen does, also when it is closed. */

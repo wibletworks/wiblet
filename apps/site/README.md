@@ -52,3 +52,9 @@ The folder says so, in [`stage.json`](../../internal/publishing/README.md#who-ma
 `showPages` holds what any program here does with a request: one address, only reading, no older page after an error. `serveSite` adds what one stage answers, and [`copies.ts`](src/copies.ts) what someone gets of a copy that isn’t published.
 
 One test follows every import from both and fails if it reaches a package, a database or the rest of Wiblet. Keep it that way. This is not production hosting: there is no HTTPS, caching, compression or load test.
+
+## A film on a page
+
+A published page can name YouTube or Vimeo in its manifest. Its frame policy permits only those players, while the form policy still depends on whether the page sends a form. A kept preview cannot send a form. The link in the frame is local HTML until a visitor follows it. The provider then learns of the visit. The film stays with that provider and can disappear independently of the release.
+
+The reader reconstructs the whole frame from the link and text and checks it byte for byte. An extra frame prevents granting a player origin. Use the generated frame unchanged. Run `node --test internal/publishing/players.test.ts apps/site/test/serve.test.ts apps/server/browser/film.check.ts` with the browser setup in CONTRIBUTING.md. The browser test intercepts both providers locally.

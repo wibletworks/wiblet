@@ -56,7 +56,7 @@ test('one answer has everything a person may read, and nothing else', async () =
   assert.equal(walk.status, 201, walk.text);
   const { mark, entries, names, mayChange, ...more } = await site(owner);
   assert.deepEqual(mayChange, Object.keys(entries).sort(), 'an owner may change all of it');
-  assert.deepEqual([more, names], [{}, { cover: { lamp: 'Lamp' }, poster: { lamp: 'Lamp' } }]);
+  assert.deepEqual([more, names], [{ files: null }, { cover: { lamp: 'Lamp' }, poster: { lamp: 'Lamp' } }]);
   assert.deepEqual(Object.keys(entries).sort(), [walk.json.id, 'about', 'home', 'menu_foot', 'menu_main', 'site_design', 'site_details'].sort());
   for (const [id, e] of Object.entries<any>(entries)) { const { revision, body } = await read(owner, id); assert.deepEqual(e, { collection: e.collection, revision, body }); }
   assert.equal(entries[walk.json.id].collection, 'walk'); assert.equal(entries.home.collection, 'site_pages');

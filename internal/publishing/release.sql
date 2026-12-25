@@ -59,6 +59,8 @@ DO $setup$ BEGIN
 
   -- Each is named by the SHA-256 of what it holds, so none can change.
   CREATE TABLE IF NOT EXISTS releases.files (hash text PRIMARY KEY, bytes bytea NOT NULL, CHECK (hash = encode(sha256(bytes), 'hex')));
+  -- A large file of a release, such as a document. Its bytes lie in the installation's own folder, and this row keeps them there.
+  CREATE TABLE IF NOT EXISTS releases.large_files (hash text PRIMARY KEY CHECK (hash ~ '^[0-9a-f]{64}$'), size bigint NOT NULL CHECK (size > 0));
   CREATE TABLE IF NOT EXISTS releases.contents (hash text PRIMARY KEY, body text NOT NULL, CHECK (hash = encode(sha256(convert_to(body, 'UTF8')), 'hex')));
   CREATE TABLE IF NOT EXISTS releases.bundles (hash text PRIMARY KEY, manifest text NOT NULL, CHECK (hash = encode(sha256(convert_to(manifest, 'UTF8')), 'hex')));
 

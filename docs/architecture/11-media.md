@@ -62,13 +62,13 @@ Archiving is not erasure. Block routine purge while references, pending jobs, re
 
 ## Other kinds of files
 
-**Proposed and chosen on 25/12/2026.** The owner chose SVG, then documents with removal and files kept on disk, then a field for a film on YouTube or Vimeo. SVG is built, and documents in Media, though no field shows one yet. Sound and video of one’s own wait. This is what each kind takes, starting from the code as it was.
+**Proposed and chosen on 25/12/2026.** The owner chose SVG, then documents with removal and files kept on disk, then a field for a film on YouTube or Vimeo. All three are built. Sound and video of one’s own wait. This is what each kind takes, starting from the code as it was.
 
 **What stands in the way today**
 
 - **Everything goes through memory whole.** A draft’s picture is text in PostgreSQL, of a file of at most 1 MB, and its published copy is in the database once more and then a file. The database has 256 MB in the container and the server 512 MB. That suits pictures, not a 200 MB video.
 - **A visitor’s browser can’t ask for part of a file.** The public site always sends all of it. Safari doesn’t play video or sound without that, and nobody could skip ahead.
-- **The page’s own rules forbid it.** The public site’s content policy lets a page load pictures, fonts and styles, and nothing else.
+- **The page’s own rules forbid it.** The public site’s content policy lets a page load pictures, fonts and styles, and a frame of YouTube or Vimeo where it has [such a film](#a-film-on-youtube-or-vimeo). Nothing else.
 - **Pictures can’t be taken out.** They only add up. Documents can. With large files the disk would fill, so removing what is no longer needed has to come first, by [the rules above](#replacement-and-recovery). Releases aren’t removed today either, and each keeps its files.
 
 **The groundwork, once for documents, sound and video** ([the folder](../../internal/files/README.md) is built and [holds documents](../../internal/persistence/README.md#documents), with a limit for each and for all, and removal)**:** private files on disk in place of the database, as [Model and delivery](#model-and-delivery) has it, uploads in parts that can go on after a lost connection, a limit for each file and for the site, part of a file on request, and removal. Backup, restore and updates have to cover the new folder. It would also let a photograph’s original be kept.
@@ -76,15 +76,26 @@ Archiving is not erasure. Block routine purge while references, pending jobs, re
 | Kind | Fields and templates | What is checked | Releases and visitors | Size of the work |
 | --- | --- | --- | --- | --- |
 | **SVG** (built) | The picture field as it is. A logo stays sharp at any size | An SVG can hold a program. [The server writes a new file](../../apps/server/README.md#an-svg) from a short list of drawing parts. It leaves out what nobody sees and refuses the rest with a reason. No new package | As now. A page shows it as a picture, where a browser runs nothing in it | Small. Needs no groundwork while it stays under 1 MB |
-| **Documents**, PDF first (in Media, without the field) | A new field: the file, and the words of its link. The template prints the link, with its kind and size | The file is what it says it is. Wiblet can’t tell whether a PDF is harmful or readable for everyone, and has to say so | Downloaded, never opened as a page of the site. Frozen in the release like a picture. To begin with 20 MB each | Medium, after the groundwork |
+| **Documents**, PDF first (built) | A new field: the file, and the words of its link. The template prints the link, with its kind and size | The file is what it says it is. Wiblet can’t tell whether a PDF is harmful or readable for everyone, and has to say so | Downloaded, never opened as a page of the site. Frozen in the release like a picture. To begin with 20 MB each | Medium, after the groundwork |
 | **Sound** | A new field: the file, a title and a transcript. The template gets a player that is the browser’s own | MP3 or M4A, and its length | Parts on request. A release can’t go out without a transcript or a clear “there are no words in it”. To begin with 50 MB each | Medium. Little more than documents once those are there |
 | **Video** | A new field: the file, a still picture, captions and whether it plays by itself | MP4 with H.264, which nearly every browser plays. Others are refused, because converting needs a program such as FFmpeg, which is large, has to open files that strangers may have made, and may need more memory than the container has | Parts on request. One film can take more room than the rest of the site, for as long as any kept release has it, and hosts often charge for the traffic | Large |
 
 **The order proposed:** SVG, then the groundwork with documents, then sound, then video. Each step is of use by itself, and sound and video build on what documents need first.
 
-**A film on YouTube or Vimeo** would be small in place of large: a field with its address, a still picture, and the player only once a visitor asks for it. The visitor’s browser then talks to that company, which the site has to say, and the film isn’t in the release. The public site’s content policy blocks every outside frame today, so it would have to allow those two, and only on pages that have one. Many sites want just this.
+### A document in a field
 
-**To decide first:** which kinds, whether video is kept here or elsewhere, and the limits.
+- **The field keeps which document and, if someone wrote them, the words of its link.** The name, the kind and the size come from Media, so correcting a name corrects it everywhere at the next release. A link inside long text would need text with links in it, which is a piece of its own.
+- **A copy keeps the document as it was,** by its SHA-256, with its name and size. Removing it from Media takes nothing from a release that has it, and going back to one works. It can’t be chosen again.
+- **The visitor gets it from the site’s own address,** with the name it has in Media. They see the kind and size before they press, because a phone may have to pay for it.
+- **Removal looks at every draft,** also in fields that were put away. It doesn’t look at releases, because those keep the file themselves.
+
+### A film on YouTube or Vimeo
+
+- **The field keeps which film it is, and a title.** Not the address: that has many shapes, and some of them tell who copied it. Nothing else than one film of those two is ever stored.
+- **Nothing is asked of either before a visitor presses.** The page has a frame that Wiblet writes, which holds one link. Following it brings the player into that frame, so it needs no script, works by keyboard, and the site’s own pages still run none. It says beforehand that the film comes from that company, which then learns of the visit.
+- **There is no still picture from them,** because fetching one would already tell them. The frame is dark, with the title.
+- **The policy opens on that page alone,** and for that company alone. A site without films has the policy it had. YouTube is asked at `youtube-nocookie.com` and Vimeo with `dnt=1`, which are their own ways to keep less.
+- **The film isn’t in the release.** Whoever owns it can change it or take it down, also on a page that was approved. Wiblet doesn’t check, because that would need the server to ask outside.
 
 ## Proof and scope
 

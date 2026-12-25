@@ -2,7 +2,7 @@ import { get } from 'node:http';
 import { join } from 'node:path';
 import type { Pool, PoolClient } from 'pg';
 import type { RecordSchema } from '../../../admin/src/contracts.ts';
-import { writeDelivery } from '../../../../internal/publishing/delivery.ts';
+import { writeDelivery, type Source } from '../../../../internal/publishing/delivery.ts';
 import { adminPool, type DatabaseSettings } from '../database.ts';
 import { Stop } from '../installation.ts';
 import { copyNames } from '../../../../internal/publishing/copies.ts';
@@ -141,9 +141,9 @@ export async function allowOn(s: DatabaseSettings, folders: Folders, email: stri
 /**
  * What a running server needs to publish, or undefined until there is a destination. The site can be imported or updated and
  * the commands above run while it is up, so it looks each time what is there. It has only the server’s own login. The test site comes
- * first, because a screen that knows one destination shows the first. `copies` is the address of the program that shows whole copies, if there is one.
+ * first, because a screen that knows one destination shows the first. `copies` is the address of the program that shows whole copies, if there is one, and `large` where the documents of a release come from.
  */
-export function installedPublishing(folders: Folders, reach: Reach | string = {}, copies?: string): (pool: Pool) => Promise<Publishing[] | undefined> {
+export function installedPublishing(folders: Folders, reach: Reach | string = {}, copies?: string, large?: Source): (pool: Pool) => Promise<Publishing[] | undefined> {
   const at: Reach = typeof reach === 'string' ? { [DESTINATION]: reach } : reach, mended = new Set<string>(), looked = new Map<string, number>();
   let ready: { digest: string; made: Promise<Omit<Publishing, 'destination' | 'delivery'>> } | undefined;
   return async pool => {
@@ -172,7 +172,7 @@ export function installedPublishing(folders: Folders, reach: Reach | string = {}
     }
     return [DESTINATION, ...Object.keys(STAGES)].filter((id, n, order) => stages.includes(id) && order.indexOf(id) === n).map(id => {
       const folder = folderOf(folders, id), found = at[id];
-      return { ...same, destination: id, folder, delivery: writeDelivery(folder, undefined, letterOf(id)), ...(found ? { reach: found } : {}), ...(copies ? { copies } : {}) };
+      return { ...same, destination: id, folder, delivery: writeDelivery(folder, undefined, letterOf(id)), ...(found ? { reach: found } : {}), ...(copies ? { copies } : {}), ...(large ? { large } : {}) };
     });
   };
 }

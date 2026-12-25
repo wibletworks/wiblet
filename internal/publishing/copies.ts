@@ -35,7 +35,7 @@ export async function writeCopy(root: string, stage: Stage, its: Pick<Copy, 'nam
   const at = copyFolder(root, its.name), copy: Copy = { format: 1, stage: stage.id, bundle: digest, key: keyFor(stage, its.name), ...its };
   for (const dir of ['files', 'releases']) await fs.mkdir(join(at, dir), { recursive: true, mode: 0o755 });
   for (const [hash, bytes] of files) await fs.writeFile(join(at, 'files', hash), bytes);
-  for (const file of new Map(largeOf(manifest).map(m => [m.file, m.size]))) await copyLarge(large, ...file, join(at, 'files', file[0]));
+  for (const file of new Map(largeOf(manifest).map(m => [m.file, m.size]))) { const to = join(at, 'files', file[0]); await fs.link(join(root, 'files', file[0]), to).catch(() => copyLarge(large, ...file, to)); } // The stage has them already if `prepare` was asked first.
   await fs.writeFile(join(at, 'releases', `${digest}.json`), canonical(manifest));
   await durable(join(at, 'copy.json'), canonical(copy));
   return copy;

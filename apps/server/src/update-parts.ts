@@ -4,7 +4,7 @@ import { DESIGN, DETAILS, MENU, PAGE, partOf, type Part } from '../../admin/src/
 import { startsOf } from './parts.ts';
 import type { Project } from './project.ts';
 import type { Now, Plan } from './update.ts';
-import { alike, few, filled, lower, nameIn, short, TYPES } from './update-words.ts';
+import { alike, few, filled, lower, nameIn, OWN_KINDS, short, TYPES } from './update-words.ts';
 
 /** One of the site’s own collections: pages, menus, details or design. */
 export interface HeldPart { collection: string; revision: number; label: string; fields: Field[]; retired: Field[]; templates: PageTemplate[] }
@@ -75,7 +75,7 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
         continue;
       }
       if (!has || known.collection !== has.collection || !was) { no(`${f.id} is a field ${known.owner === 'site' ? 'that an owner added in the admin' : `of ${known.collection === now.collection ? now.plural : Object.values(now.parts).find(x => x.collection === known.collection)?.label ?? 'another collection'}`}, so ${part === 'pages' ? 'pages' : `the ${part}`} can’t have one with that ID.`, 'give this field another ID. Each is used once on a site.', f.id); continue; }
-      if (known.target !== target(f.id) || !alike(was.type, f.type)) { no(`${f.label} (${f.id}) was ${TYPES[was.type]}${known.target && known.target !== 'asset' ? ` from ${known.target}` : ''}, and would become ${TYPES[f.type]}${target(f.id) && target(f.id) !== 'asset' ? ` from ${target(f.id)}` : ''}. What people chose in it would mean something else.`, `give the new field an ID of its own. ${f.id} then leaves the form, and everything in it is kept.`, f.id); continue; }
+      if (known.target !== target(f.id) || !alike(was.type, f.type)) { no(`${f.label} (${f.id}) was ${TYPES[was.type]}${known.target && !OWN_KINDS.includes(known.target) ? ` from ${known.target}` : ''}, and would become ${TYPES[f.type]}${target(f.id) && !OWN_KINDS.includes(target(f.id)!) ? ` from ${target(f.id)}` : ''}. What people chose in it would mean something else.`, `give the new field an ID of its own. ${f.id} then leaves the form, and everything in it is kept.`, f.id); continue; }
       if (was.type === 'long-text' && f.type === 'text') {
         const long = entries.filter(e => /[\r\n]/.test(String(e.body[f.id] ?? '')));
         if (long.length) no(`${f.label} (${f.id}) would become one line of text, but it has several lines${part === 'pages' ? ` in ${count(long.length)}: ${few(long.map(titled))}` : ''}.`, 'keep "long-text", or put it on one line first.', f.id);

@@ -16,7 +16,13 @@ export type Content = string | number | boolean | null | undefined | Html | Raw 
 export interface More { label?: string; help?: string }
 /** `attributes` are the others of the <img>, as they were: 'class="wide" width="600" loading="lazy"'. */
 export interface MorePicture extends More { attributes?: string }
+/** `attributes` are more of the <a>, such as 'class="button"'. */
+export interface MoreLink extends More { attributes?: string }
 export interface Picture { asset: string; alt?: string; crop?: { x: number; y: number; zoom: number } }
+/** `words` are what the link says. Left out, it has the document’s own name. */
+export interface Document { file: string; words?: string }
+/** `id` is what comes after `watch?v=` on YouTube, or the number of the film on Vimeo. */
+export interface Film { from: 'youtube' | 'vimeo'; id: string; key?: string; title: string }
 type Part = 'pages' | 'details' | 'design' | 'entries';
 interface Kind { type: string; of?: { value: string; label: string }[]; records?: string; target?: string }
 
@@ -68,6 +74,10 @@ function ownPicture(id: string, more: MorePicture | undefined, at: Error): MoreP
   if (own) stop(`${id} has ${own} among the attributes of its picture, and Wiblet writes that itself.`, own === 'style' ? 'give it a class, and put the style there.' : own === 'alt' ? 'write it in what the picture starts with: { asset, alt }.' : 'take it out.', at);
   return more;
 }
+function ownLink(id: string, more: MoreLink | undefined, at: Error): MoreLink | undefined {
+  if (/(?:^|[\s"'])href\s*=/i.test((more?.attributes ?? '').replace(/"[^"]*"|'[^']*'/g, '""'))) stop(`${id} has href among the attributes of its link, and Wiblet writes that itself.`, 'take it out.', at);
+  return more;
+}
 /** `Opening hours` for `opening-hours` and `openingHours`, and `Person 1 name` for `person1Name`. */
 const labelOf = (id: string) => { const words = id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Za-z])(\d)/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2').replace(/[-_]+/g, ' ').trim().toLowerCase(); return words.charAt(0).toUpperCase() + words.slice(1); };
 function kinds(part: Part) {
@@ -81,6 +91,10 @@ function kinds(part: Part) {
     date: function date(id: string, start?: string, more?: More): Field { return make(date, id, { type: 'date' }, start, more); },
     /** `asset` is the ID of one under "pictures" in wiblet.json. */
     picture: function picture(id: string, start?: Picture, more?: MorePicture): Field<Picture> { return make<Picture>(picture, id, { type: 'image' }, start, ownPicture(id, more, here(picture))); },
+    /** A link to a PDF or another file that people add in Media, with its kind and size. It starts empty. `as` gets its address and name with `now.look(id, value.file)`. */
+    document: function document(id: string, more?: MoreLink): Field<Document> { return make<Document>(document, id, { type: 'document' }, undefined, ownLink(id, more, here(document))); },
+    /** A film that stays with YouTube or Vimeo, as wide as the place it is in. Nothing comes from there until a visitor presses play. */
+    video: function video(id: string, start?: Film, more?: More): Field<Film> { return make<Film>(video, id, { type: 'video' }, start, more); },
     colour: function colour(id: string, start?: string, more?: More): Field { return make(colour, id, { type: 'colour' }, start, more); },
     /** One of a few, each with what to call it: { round: 'Round corners', square: 'Square corners' }. */
     option: function option(id: string, of: { [value: string]: string }, start?: string, more?: More): Field { return make(option, id, { type: 'option', of: Object.entries(of).map(([value, label]) => ({ value, label })) }, start, more); },
@@ -89,7 +103,7 @@ function kinds(part: Part) {
   };
 }
 /** Fields of a page. Each page has its own words under the same ID. */
-export const { text, longText, date, picture, colour, option, choice } = kinds('pages');
+export const { text, longText, date, picture, document, video, colour, option, choice } = kinds('pages');
 /** Kept once for the whole site, such as a phone number: details.text('phone', '01632 960 077'). */
 export const details = kinds('details');
 /** Settings of the site’s styles: design.colour('accent', '#7a3b1d'). */
@@ -130,6 +144,8 @@ export function collection(id: string, more: MoreCollection = {}) {
     longText: function longText(id: string, sample?: string, more?: More): Field { return make(longText, id, { type: 'long-text' }, sample, more); },
     date: function date(id: string, sample?: string, more?: More): Field { return make(date, id, { type: 'date' }, sample, more); },
     picture: function picture(id: string, more?: MorePicture): Field<Picture> { return make<Picture>(picture, id, { type: 'image' }, undefined, ownPicture(id, more, here(picture))); },
+    document: function document(id: string, more?: MoreLink): Field<Document> { return make<Document>(document, id, { type: 'document' }, undefined, ownLink(id, more, here(document))); },
+    video: function video(id: string, more?: More): Field<Film> { return make<Film>(video, id, { type: 'video' }, undefined, more); },
     /** The name of what an entry leads to. `target` is the ID of that collection. */
     choice: function choice(id: string, target: string, sample?: string, more?: More): Field { return make(choice, id, { type: 'choice', target }, sample, more); },
     /** The same HTML for each of them: works.each(html`<li><a href="${address}">${title}</a></li>`). */
@@ -457,9 +473,11 @@ function print(c: Content, d: Drawing, place: Place): string {
   if (c instanceof Field || c instanceof Menu) {
     // Between other words it gets an element of its own, for visitors too, so that a page is the same for both. A picture is one already.
     if (place.is === 'text') {
-      const { words, mark } = field(c, d, place), picture = c instanceof Field && c.kind.type === 'image' && !c.draw;
+      const { words, mark } = field(c, d, place), picture = c instanceof Field && (c.kind.type === 'image' || c.kind.type === 'document') && !c.draw;
       if (words === undefined || picture && !words) return '';
-      return picture && words.startsWith('<img ') ? `<img${mark}${words.slice(4)}` : `<span${mark}>${words}</span>`;
+      if (picture && /^<(img|a) /.test(words)) return words.replace(/ /, () => `${mark} `);
+      // A film is a block, and a <span> by itself isn’t one.
+      return c instanceof Field && c.kind.type === 'video' && !c.draw ? `<span${mark} style="display:block">${words}</span>` : `<span${mark}>${words}</span>`;
     }
     const no = unfit(c, place, 'a function', d.at);
     return no ? leave(d, no) : field(c, d, place).words ?? '';
@@ -515,6 +533,12 @@ function usual(c: AnyField, value: unknown, { look, purpose }: Now, place: Place
     if (typeof found === 'string' || !found.src) return missing(typeof found === 'string' ? found : 'Can’t show this picture');
     return place.is === 'text' ? `<img src="${text_(found.src)}" alt="${text_(alt)}"${c.more.attributes ? ` ${c.more.attributes}` : ''}${crop ? ` style="object-position:${point};transform-origin:${point};transform:scale(${Number(crop.zoom) / 100})"` : ''}>` : text_(found.src);
   }
+  if (c.kind.type === 'document') {
+    const { file, words } = value as Document, found = file ? look(c.id, file) : 'No document yet';
+    if (typeof found === 'string' || !found.src) return missing(typeof found === 'string' ? found : 'Can’t show this document');
+    return place.is !== 'text' ? place.is === 'value' && place.link ? text_(found.src) : put(words || found.label) : `<a href="${text_(found.src)}"${c.more.attributes ? ` ${c.more.attributes}` : ''}>${text_(words || found.label)}${found.about ? ` (${text_(found.about)})` : ''}</a>`;
+  }
+  if (c.kind.type === 'video') return place.is === 'text' ? look.film?.(value) ?? '' : put((value as Film).title);
   if (c.kind.type === 'choice') { const found = look(c.id, String(value)); return typeof found === 'string' ? missing(found) : put(found.label); }
   if (c.kind.type === 'option' && (place.is === 'text' || place.is === 'words')) return text_(c.kind.of?.find(o => o.value === value)?.label ?? value);
   const words = put(String(value));

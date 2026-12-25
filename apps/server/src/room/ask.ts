@@ -12,7 +12,7 @@ export const LIMITS = { seconds: 30, memory: 384, answer: 400_000_000 };
 export const LONGEST = 600;
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 /** All that it can read. A checkout’s private files are in none of these, and neither is an installation’s. */
-const READS = ['../', '../../package.json', '../../../admin/src/', '../../../admin/connected/words.ts', '../../../admin/package.json', '../../../../internal/publishing/', '../../../../internal/bridge/'].map(at);
+const READS = ['../', '../../package.json', '../../../admin/src/', '../../../admin/connected/words.ts', '../../../admin/package.json', '../../../../internal/publishing/', '../../../../internal/files/', '../../../../internal/bridge/'].map(at);
 
 /** The site’s code stopped. `stack` has the place in it, and the words can quote what someone wrote. */
 export class Stopped extends Error {

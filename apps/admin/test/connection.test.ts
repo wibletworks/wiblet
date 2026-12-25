@@ -431,7 +431,7 @@ test('the structure is the server’s answer, null where it has none, and anythi
   const ask = (a: unknown) => linked({ 'GET /api/schema': () => a }).whole.structure();
   assert.deepEqual(await ask({ mayChange: false, mark: 'm', collections: [exhibition], more: 1 }), { mayChange: false, mark: 'm', collections: [exhibition] });
   assert.equal(await ask(404), null);
-  for (const odd of [503, {}, { mayChange: true, mark: 'm', collections: [{ ...exhibition, id: '../x' }] }, { mayChange: true, mark: 'm', collections: [{ ...exhibition, fields: [{ id: 'x', label: 'X', type: 'video' }] }] }]) await assert.rejects(ask(odd));
+  for (const odd of [503, {}, { mayChange: true, mark: 'm', collections: [{ ...exhibition, id: '../x' }] }, { mayChange: true, mark: 'm', collections: [{ ...exhibition, fields: [{ id: 'x', label: 'X', type: 'hologram' }] }] }]) await assert.rejects(ask(odd));
 });
 
 test('a change to the structure is asked once, and only a clear answer counts', async () => {

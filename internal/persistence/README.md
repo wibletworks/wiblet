@@ -129,7 +129,7 @@ SELECT change_structure('north', 'ana', 'op-6', '{"make": "order", "collection":
 | `denied` | They don't own the site, or this is an agent |
 
 - **An ID is made from the first label and never changes.** If a collection, a field or a kind of link on the site has it, a few random letters follow. That goes for the project's own collection too. Labels can change as often as someone likes, and no entry or link is touched. What came with the project can only be renamed there.
-- **A field's type and target can't change,** and nothing can be removed for good. A field an owner adds can be `text`, `long-text`, `date`, `choice` or `image`. A choice links to a collection, and an image to a picture of the site. The project's own collection gets image fields only from the project.
+- **A field's type and target can't change,** and nothing can be removed for good. A field an owner adds can be `text`, `long-text`, `date`, `choice`, `image`, `document` or `video`. A choice links to a collection, an image to a picture and a document to a file in Media. The project's own collection gets image fields only from the project.
 - **`help`** goes with a field's label. Left out, it stays as it is. An empty one takes it away.
 - **`order` names every field that was added here,** once. The project's fields stay before them, in the project's order, and so does the field that names an entry. That is where [a newer version of the project](#a-newer-version-of-the-project) puts them too, so an update never undoes someone's order. Anything else in the list is `invalid`. The order there is already makes no new revision.
 - **What the site's code asks for gets the IDs it has there.** `{"make": "collection", …, "id": "work", "fields": [{"id": "client", "label": "Client", "type": "text"}]}` makes a collection with its fields, and `{"make": "fields", "collection": "work", "base": 1, "fields": […]}` adds some to one that an owner made. A choice has its `target` too. All of it is done or nothing. An ID that anything on the site has or had is `invalid`. The server puts what the code asks for in the setting `wiblet.asks`, and no other name gets an ID out of that by chance. Everyone who can see the entries gets these fields, as with `shared`.
@@ -485,7 +485,7 @@ SELECT remove_document('north', 'jo', '5b0e…');  -- {"status": "removed"}
 | `remove_document(site, person, id)` | `removed`, `denied`, or `used` with the places they may know of, and `more` for others |
 | `kept_files(hashes)` | Which of these files something still needs: a document that wasn’t removed, one removed less than a day ago, or a release |
 
-- **A removal is a row in `document_ends`,** because nothing in `link_targets` is ever deleted. From then on nobody may link to it, open it or see it.
+- **A removal is a row in `document_ends`,** because nothing in `link_targets` is ever deleted. From then on nobody may choose it, open it or find it in Media: `link_ended` says so, and `hold_choice` asks it for each save, after any wait. A release that has it still shows its name, so it can be looked at and brought back.
 - **Removing and putting it in a draft take turns** on the grants of the people who can use it. Either the draft has it and it stays, or it is gone and that save is refused.
 - **An owner can remove any, and others what they added.** An agent can’t, and can’t add one either.
 - **The caller looks at the file.** [`src/documents.ts`](../../apps/server/src/documents.ts) says what it is.
@@ -561,6 +561,8 @@ If you ever cache replies, include the site in the key. A copy of the gateway wi
 | `date` | `null`, empty text, or a real date such as `2027-03-06` |
 | `choice`, `image` | What [a link or an image](#linking-an-image-or-a-record) takes |
 | `address` | `null`, or a path such as `/about`: letters, digits, `-`, `_` and `/`, at most 200 characters |
+| `document` | `null`, or `{"file": "<its ID>"}`, with `"words"` for what the link says, on one line of at most 200 characters |
+| `video` | `null`, or `{"from": "youtube", "id": "…", "title": "…"}`, or `vimeo`, and there a `"key"` for a film that isn’t listed. An empty title is a film that isn’t finished |
 | `option` | `null`, or a value that the field's newest definition lists in `of`. `listed` checks it |
 | `colour` | `null`, or `#` and six hexadecimal digits |
 | `menu` | `null`, or at most 50 items, each with a `label` of one line and either an `entry` or an `href` |

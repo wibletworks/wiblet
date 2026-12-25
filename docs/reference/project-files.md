@@ -80,12 +80,14 @@ What a field holds, in the fixtures, in [a file of content](../import.md) and [f
 | `date` | all | `"2027-03-06"`, a real day, with no time |
 | `choice` | all | `"iris-calloway"`, an ID from its list |
 | `image` | all | `{ "asset": "kite-field", "alt": "A kite.", "crop": { "x": 50, "y": 20, "zoom": 150 } }`. `x` and `y` are 0 to 100 and `zoom` is 100 to 400, whole. `alt` and `crop` can be left out, but a picture without `alt` can’t be published |
+| `document` | all | `{ "file": "sample-document" }` stands for a document in fixtures only. Leave it out of a content import. Add the file in Media and choose it in the entry |
+| `video` | all | `{ "from": "vimeo", "id": "76979871", "title": "Round the yard" }` in fixtures. In a content import give `address` and `title` for a YouTube or Vimeo film |
 | `option` | pages, details and design | `"round"`, one of the values that the code lists |
 | `colour` | pages, details and design | `"#7a3b1d"`, always six digits |
 
 A menu has a list of `{ "label": "Visit", "entry": "visit" }`, for a page or an entry, and `{ "label": "Write", "href": "mailto:hello@example.test" }`. An `href` starts with `https://`, `http://`, `mailto:`, `tel:` or `/`.
 
-There is no type yet for a number, yes or no, a time, several choices, a list with pictures, bold or linked words, a file or a video. Use a `text`, an `option` with two values, or a collection.
+There is no type yet for a number, yes or no, a time, several choices, a list with pictures, bold or linked words, or an uploaded film. Use a `text`, an `option` with two values, or a collection.
 
 ## The fixtures
 
@@ -113,7 +115,7 @@ One module that exports:
 
 | Write a field of a page with | For |
 | --- | --- |
-| `text`, `longText`, `date`, `picture`, `colour`, `option`, `choice` | One page. `text('lead', 'What it says first')` |
+| `text`, `longText`, `date`, `picture`, `document`, `video`, `colour`, `option`, `choice` | One page. `text('lead', 'What it says first')` |
 | `details.text` and the others | What the whole site has once, such as a phone number |
 | `design.colour` and the others | A setting of the styles |
 | `title`, `menu('main', 'Main menu', [home])` | The page’s own title, and a menu |
@@ -126,7 +128,7 @@ They come from [a file in your project](../editable-pages.md#1-copy-the-two-file
 - **The same content always has to give the same page.** Nothing may depend on the time, on chance or on anything outside the folder.
 - **It has no packages,** nothing of Node’s and no network, and imports only files of the folder, with their ending: `./components/page.ts`. `.ts`, `.js`, `.json` and `.txt` work. A `.css` file isn’t refused, but its styles don’t arrive: write them in the code.
 - **In the admin it runs in the browser of whoever is signed in,** and can do there what they can. So use only code that you trust.
-- **Visitors get HTML, styles in the page, and pictures and fonts of the site.** Scripts, forms, frames, video, and anything from another address don’t work on the published site, whatever the code prints.
+- **Visitors get HTML, styles in the page, and pictures and fonts of the site.** The [film field](../editable-pages.md#a-document-or-a-film) loads a YouTube or Vimeo player only when a visitor chooses to play it. Other frames, scripts and forms don’t work on the published site.
 
 ### Addresses
 

@@ -1,3 +1,5 @@
+import { aboutFile } from '../../../internal/files/kinds.ts';
+import { filmFrame, isFilm } from '../../../internal/publishing/players.ts';
 import { drawn, inAddress, withEntries, type HeldEntries, type WithEntries } from '../src/entry-pages.ts';
 import type { Body, ChoiceState, DrawnCollection, Field, Json, Occurrence, PageLink, PreviewAdapter, RenderedPage } from '../src/index.ts';
 import { addressIn, DESIGN, DETAILS, PAGE, wholeSite, type KeptPage, type Site, type SitePage, type WholeSite } from '../src/site.ts';
@@ -6,7 +8,8 @@ import type { Pictures } from './site-content.ts';
 import { lower } from './words.ts';
 
 /** Finds what a field names: something to draw, or words to show an editor in its place. */
-export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
+export interface Look { (fieldId: string, value: string): { label: string; src?: string; about?: string } | string; /** The frame for a film. The preview shows what it is and plays nothing. */ film?(value: Json): string }
+export const film = (value: Json): string => isFilm(value) ? filmFrame(value) : '';
 type Records = { [id: string]: Body };
 interface Asked { path: string; records: Records; purpose: 'preview' | 'public'; look: Look; site: Site; page: KeptPage | null; /** Whose page is wanted, of the entries that the site’s code draws. Two can have one address until someone settles that, and the address alone gives the first. The template never gets this. */ of?: string | undefined }
 /** What an imported template exports. One made before a site could have pages of its own ignores `site` and `page`. */
@@ -76,8 +79,8 @@ export function ownerOf(all: Everything, { id, fieldIds, entry }: Occurrence): s
 }
 
 /** What a field names, out of what was read with the site and, for the entry that is open, its own lists. `wanted` gets the pictures there are no bytes for yet, and `used` the bytes of the others. */
-function lookIn(all: Everything, names: SiteContent['names'], pictures: Pictures, lists: ChoiceState, wanted: Set<string>, used: { [standIn: string]: string }): Look {
-  return (fieldId, value) => {
+function lookIn(all: Everything, names: SiteContent['names'], pictures: Pictures, lists: ChoiceState, wanted: Set<string>, used: { [standIn: string]: string }, files: SiteContent['files'] = {}): Look {
+  return Object.assign((fieldId: string, value: string) => {
     const { f } = fieldOf(all, fieldId) ?? {}, called = lower(f?.label ?? 'one'), picked = lists[fieldId]?.choices.find(o => o.value === value);
     const missing = `This ${called} isn’t available to you`;
     if (f?.type === 'image') {
@@ -89,11 +92,12 @@ function lookIn(all: Everything, names: SiteContent['names'], pictures: Pictures
       return { label: found.label, src };
     }
     const label = names[fieldId]?.[value] ?? picked?.label ?? (Object.hasOwn(all.entries, value) ? titleOf(all, value) : undefined);
+    if (f?.type === 'document' && label !== undefined) { const its = files[value], about = its ? aboutFile(its.type, its.bytes) : picked?.about; return { label, src: `/files/${value}/document.pdf`, ...(about ? { about } : {}) }; }
     return label === undefined ? missing : { label };
-  };
+  }, { film });
 }
 /** The same words for the same thing, and no bytes, to tell whether two drawings differ. */
-const plainly: Look = (fieldId, value) => ({ label: `${fieldId} ${value}`, src: `data:,${encodeURIComponent(value)}` });
+const plainly: Look = Object.assign((fieldId: string, value: string) => ({ label: `${fieldId} ${value}`, src: `data:,${encodeURIComponent(value)}` }), { film });
 
 /** Another value of the same kind, to see whether a page changes with it. */
 const another = (f: Field | undefined, value: Json | undefined): Json => f?.type === 'colour' ? (value === '#010203' ? '#030201' : '#010203')
@@ -149,7 +153,7 @@ export function sitePreview({ template, collections, content, pictures, entry, l
       if (source.kind !== 'draft') throw new Error('A fixed copy has its own screen');
       const all = with_(source.body), where = at(all, path);
       if (kept && path === home && !all.pages.some(p => p.path === where)) return blank('Choose a template to see this page.');
-      const wanted = new Set<string>(), used = {}, look = lookIn(all, content.names, pictures, lists, wanted, used);
+      const wanted = new Set<string>(), used = {}, look = lookIn(all, content.names, pictures, lists, wanted, used, content.files);
       let page = draw(all, where, look, 'preview', whose(path));
       if (wanted.size) { await pictures.want(wanted); page = draw(all, where, look, 'preview', whose(path)); }
       return { html: page.html, pictures: used, occurrences: page.occurrences.flatMap((o): Occurrence[] => {
@@ -172,7 +176,7 @@ export function sitePreview({ template, collections, content, pictures, entry, l
 
 /** One page as it stands, for a screen that only shows it. */
 export async function look({ template, collections, content, pictures }: Pick<SitePreviewOptions, 'template' | 'collections' | 'content' | 'pictures'>, path: string): Promise<RenderedPage> {
-  const all = everything(template, collections, content), wanted = new Set<string>(), used = {}, see = lookIn(all, content.names, pictures, {}, wanted, used), draws = () => ({ html: draw(all, path, see).html, pictures: used, occurrences: [] });
+  const all = everything(template, collections, content), wanted = new Set<string>(), used = {}, see = lookIn(all, content.names, pictures, {}, wanted, used, content.files), draws = () => ({ html: draw(all, path, see).html, pictures: used, occurrences: [] });
   const page = draws();
   if (!wanted.size) return page;
   await pictures.want(wanted);

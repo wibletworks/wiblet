@@ -2,7 +2,7 @@
 // It is worked out by asking the site’s own template, with nothing but what this person may read. What can’t be known isn’t said.
 import { PAGE, type Body, type Json } from '../src/index.ts';
 import type { Collection, CollectionField } from './connection.ts';
-import { everything, type Everything, type Look } from './site-preview.ts';
+import { everything, film, type Everything, type Look } from './site-preview.ts';
 import { a, lower } from './words.ts';
 
 /** What stands in the way of a page, in words for whoever is looking. */
@@ -61,7 +61,7 @@ const drawnTo = (all: Everything, f: CollectionField) => !!f.target && all.colle
 const realIn = (all: Everything, collection: string): string[] => { const name = all.collections.find(c => c.id === collection)?.nameField ?? ''; return [...some(Object.entries(all.entries).filter(([, e]) => e.collection === collection && !isEmpty(e.body[name])).map(([id]) => id), 2), 'sample-a', 'sample-b'].slice(0, 2); };
 const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
 /** Values a field could have, none like another. A date is one that has passed and one to come. Nothing for a type that can’t be made up. */
-const samples = (f: CollectionField, from?: Everything): Json[] => from && f.type === 'choice' && drawnTo(from, f) ? realIn(from, f.target!) : f.type === 'date' ? [day(-400), day(400)] : f.type === 'image' ? [{ asset: 'sample-a', alt: 'Sample A' }, { asset: 'sample-b', alt: 'Sample B' }] : f.type === 'choice' ? ['sample-a', 'sample-b']
+const samples = (f: CollectionField, from?: Everything): Json[] => from && f.type === 'choice' && drawnTo(from, f) ? realIn(from, f.target!) : f.type === 'date' ? [day(-400), day(400)] : f.type === 'image' ? [{ asset: 'sample-a', alt: 'Sample A' }, { asset: 'sample-b', alt: 'Sample B' }] : f.type === 'document' ? [{ file: 'sample-a' }, { file: 'sample-b' }] : f.type === 'video' ? [{ from: 'youtube', id: 'sample-fi-a', title: 'Sample A' }, { from: 'youtube', id: 'sample-fi-b', title: 'Sample B' }] : f.type === 'choice' ? ['sample-a', 'sample-b']
   : f.type === 'option' ? (f.of ?? []).slice(0, 8).map(o => o.value) : f.type === 'colour' ? ['#010203', '#fdfcfb'] : f.type === 'text' || f.type === 'long-text' ? ['Sample A', 'Sample B'] : [];
 
 /** The site’s own pages, menus and settings, for trying, and a few entries of each collection that its code draws. One page of each template stands for the rest, because each drawing copies them all. */
@@ -95,7 +95,7 @@ export const pagesByEntry = (all: Everything): ReadonlyMap<string, string> => ad
 const FEW = 16, MOST = 10;
 /** With ends, so that `artist` isn’t found in `guest-artist`. */
 const label = (fieldId: string, value: string) => `[${fieldId} ${value}]`;
-const plainly: Look = (fieldId, value) => ({ label: label(fieldId, value), src: `data:,${encodeURIComponent(value)}` });
+const plainly: Look = Object.assign((fieldId: string, value: string) => ({ label: label(fieldId, value), src: `data:,${encodeURIComponent(value)}` }), { film });
 const shows = kept<boolean | undefined>();
 /**
  * Whether a page shows this field of the site’s own collection to visitors. Pages are drawn with several values and with none, for
