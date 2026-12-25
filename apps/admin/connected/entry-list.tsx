@@ -3,6 +3,7 @@ import { Caution, Dialog, Empty, Filters, Icon, Notice, Notices, PageHead, Said,
 import { columnsOf, found, lately, pictureField, pictureIn, sorted, usedIn, WORDS, type Column, type Line, type Order, type Show } from './collection-list.ts';
 import type { Collection, Connection, Entry, LastChange } from './connection.ts';
 import { draftAt } from './draft-address.ts';
+import { templateOf } from './drawn-by.ts';
 import { onSite, pagesByEntry, showsField, type NoPage, type OnSite } from './on-site.ts';
 import { standing, whole, type Site } from './pages.tsx';
 import { libraryOf, Thumb } from './picture-library.tsx';
@@ -197,7 +198,7 @@ function About({ collection: c, collections, all, settings, site, lines, changes
   const state = !lines?.length || !changes ? '' : c.main ? fresh || changed ? [fresh && (stage ? `${fresh} not on ${stage}` : `${fresh} not published`), changed && `${changed} changed`].filter(Boolean).join(', ') : stage ? `all on ${stage}` : 'all published' : '';
   /** Fields that no visitor sees, for whoever can do something about it. */
   const hidden = useMemo(() => all && settings && site && site.own !== 'unknown' ? c.fields.filter(f => f.id !== c.nameField && (c.main ? site.own !== 'none' && showsField(all, f.id) === false : !site.problem)).map(f => f.label) : [], [all, settings, site, c]);
-  const template = !site || site.own === 'unknown' && !problem ? '' : problem?.why === 'stopped' ? 'Can’t be shown' : site.own === 'none' && c.main && !settings ? '' : site.own === 'none' && problem?.why !== 'unfilled' ? 'None' : `The site’s own, for ${many}`;
+  const template = templateOf(c, site, !!settings);
   return <section className="wb-about" aria-label={`About ${many}`}>
     <dl>
       <div><dt>Template <Caution id="wb-about-page" about="Template">{problem && problem.says}</Caution></dt><dd>{template}</dd></div>

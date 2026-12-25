@@ -5,6 +5,7 @@ import './connected.css';
 import './pages.css';
 import './site.css';
 import './entries.css';
+import './structure.css';
 import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Said, Shell, Waiting, Words, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Claim } from './claim.tsx';
@@ -27,7 +28,7 @@ import { choosingWith } from './picture-dialog.tsx';
 import { MEDIA, renamed, unfinished } from './picture-library.tsx';
 import { PicturesScreen } from './pictures.tsx';
 import { sitePreview, type Look, type Template } from './site-preview.ts';
-import { StructureScreen } from './structure.tsx';
+import { STRUCTURE, StructureScreen } from './structure.tsx';
 import { lower } from './words.ts';
 
 /** The site whose entries these are. Its fields and its page template are its own. */
@@ -179,7 +180,7 @@ function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person:
 /** For words that come later at the foot of a list. A second line would push up all that is above it. */
 const ONE_LINE = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */
-const LIST = '#/exhibitions', IN = '#/in/', STRUCTURE = '#/structure', CHANGES = '#/changes';
+const LIST = '#/exhibitions', IN = '#/in/', CHANGES = '#/changes';
 export const ACCOUNT = '#/account';
 /** Where an entry is edited, for a screen that knows only its collection. */
 export const editAt = (collection: Pick<Collection, 'id' | 'main'> | undefined, id: string) => !collection || collection.main ? `${LIST}/${id}` : `${IN}${collection.id}/${id}`;
@@ -226,7 +227,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     return { href: addressOf(idOf(k, use.id)), kind: k.plural, field: k.schema.fields.find(f => f.id === use.field)?.label ?? use.field };
   }} /> }] : [];
   /** Someone who doesn’t own the site has nothing to set but their own account. A server that can’t say who owns it says so on the screen itself. */
-  const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, deep: true as const, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : [])];
+  const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], __: RecordSchema, at: string) => <StructureScreen {...{ link, structure, at }} onRead={readList} site={project.template && { template: project.template, content }}
+    count={c => (c.main ? entries ?? undefined : others[c.id])?.length} listAt={c => c.main ? LIST : `${IN}${c.id}`} people={given.find(x => x.icon === 'people')?.href} /> }] : [])];
   const screens: Screen[] = entries && structure !== undefined ? [...pages, ...pictures, ...settings,
     { label: 'Your account', href: ACCOUNT, icon: 'person', under: 'settings', render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> }] : [];
   const [unread, setUnread] = useState(false);

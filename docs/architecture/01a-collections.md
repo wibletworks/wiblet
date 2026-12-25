@@ -79,7 +79,7 @@ The last two are written by the database as an edit is stored, so no way of savi
 
 ## Changing the structure
 
-One database function, `change_structure`, makes a collection, adds a field or renames something. Everything else calls it.
+One database function, `change_structure`, makes a collection, adds a field, renames something or puts fields in order. Everything else calls it.
 
 1. Refuse an agent, and anyone who doesn’t own the site. Hold that ownership until the end. Editing entries, or every field of one, doesn’t include this right.
 2. Take the site’s turn for structure changes. Two at once, or one request sent twice, go one after the other. Making an entry shares that turn, so it sees the structure from before or after, never half.
@@ -129,7 +129,7 @@ Changing the structure through MCP isn’t offered. An agent may read the struct
 ## The Workbench
 
 - **One section for each collection,** with its own list and create form. The word “exhibition” goes from code and stays only where the site supplies it. An imported project can give `plural`. Without one it is the label and an s.
-- **Collections and fields**, in **Settings**: collections, their fields, who owns each, the ID a page design uses, and the three actions.
+- **Collections and fields**, in **Settings**: collections, their fields, who owns each, the ID a page design uses, and what can be done with them. [Its screens](24c-collections-and-fields.md) were drawn anew on 25/12/2026, and fields can be put in order since.
 - **An answer that never came** is handled as creating an exhibition is now: it may or may not have happened, and trying again can’t do it twice.
 - **An open page picks up a change** with its next regular look, within a few seconds. That look now reads the lists of choices too, so a corrected or withdrawn name doesn’t wait for the window to be used. An artist whose name is empty for a moment shows as **No name yet**. What someone is typing stays.
 

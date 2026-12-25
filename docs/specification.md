@@ -54,6 +54,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [24 · Admin and preview editing](architecture/24-admin.md) | Edit pages in preview and records in fields. Show exclusions. |
 | [24a · Editing on the page](architecture/24a-editing-on-the-page.md) | Type where the words are printed. Only the draft session writes. |
 | [24b · Full screen preview of the draft](architecture/24b-full-screen-preview.md) | See the draft as a visitor, following each change. |
+| [24c · The screens for collections and fields](architecture/24c-collections-and-fields.md) | A short list, then one screen for each. Limits are said before the choice. |
 | [25 · Wiblet technology stack](architecture/25-technology-stack.md) | React/TypeScript first, HTML supported, renderer open. |
 | [26 · Repository structure and packages](architecture/26-repository.md) | Keep only necessary packages and services on the default path. |
 | [27 · Data architecture and migrations](architecture/27-data.md) | Roll back public output without rewinding business records. |

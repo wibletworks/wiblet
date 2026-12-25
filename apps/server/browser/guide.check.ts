@@ -49,7 +49,7 @@ const ELSEWHERE: { [words: string]: string } = {
   ...Object.fromEntries(['People', 'Who has access', 'Invite someone', 'Their name', 'Their email address', 'What they may do', 'Editor', 'Reviewer', 'Owner', 'Make the invitation link', 'Copy link', 'Open invitations', 'Take it back', 'Save', 'Make a sign-in link', 'Take it away', 'What was changed here', 'Other access',
     'General', 'This installation', 'Publishing', 'Who may approve a change', 'The owner alone', 'Someone who didn’t work on the change', 'Change who approves', 'Sign someone out everywhere', 'Who signed in and out']
     .map(words => [words, 'apps/server/browser/people.check.ts'])),
-  ...Object.fromEntries(['Entries', 'What to do', 'Last change', 'Needs a look', 'To publish', 'Not shown to you', 'Search']
+  ...Object.fromEntries(['What to do', 'Last change', 'Needs a look', 'To publish', 'Not shown to you', 'Search']
     .map(words => [words, 'apps/admin/browser/entries.check.ts'])),
   'Needs you': 'apps/admin/browser/pages.check.ts',
   'Where you left off': 'apps/admin/browser/pages.check.ts',
@@ -73,6 +73,8 @@ const ELSEWHERE: { [words: string]: string } = {
   'Template': 'apps/admin/browser/pages.check.ts',
   'Address': 'apps/admin/browser/pages.check.ts',
   'Pages': 'apps/admin/browser/pages.check.ts',
+  // What visitors have comes from the site’s template, and this copy has none.
+  ...Object.fromEntries(['Has pages', 'Not on the site', 'What visitors see', 'Filled in'].map(words => [words, 'apps/admin/browser/structure.check.ts'])),
 };
 /** Printed as a part of something longer, such as the field’s name before it or a full stop after it. Everything else has to match whole. */
 const PARTS = ['No answer from the server', 'has two values', 'Locked', 'This includes work by', 'Both edits were put together here.', 'Start again'];
@@ -257,10 +259,10 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await button(jo, /Use yours/).click(); await box(jo, 'Title').waitFor(); await kit.locator('.wb-bar h1').getByText('Banks and beds').waitFor();
 
   // Keep something that several exhibitions share, and add a collection or a field
-  await nav(jo, 'Settings').click(); await look(jo); await nav(jo, 'Collections and fields').click(); await look(jo); await button(jo, 'New collection').click(); await jo.getByLabel('What one is called').fill('Venue'); await look(jo); await button(jo, 'Make the collection').click(); await jo.getByRole('heading', { name: 'Venues', level: 2, exact: true }).waitFor();
-  await button(jo, 'Add a field to exhibitions').click();
-  const adding = jo.getByRole('dialog', { name: 'Add a field to exhibitions' }); await adding.getByLabel('Name of the field').fill('Venue'); await adding.getByLabel('What it holds').selectOption({ label: 'A link to venues' });
-  await adding.getByText('The page design has no place for this', { exact: false }).waitFor(); await look(jo); await button(jo, 'Add the field').click(); await jo.getByRole('status').filter({ hasText: 'Venue is now a field of exhibitions.' }).waitFor(); await look(jo);
+  await nav(jo, 'Settings').click(); await look(jo); await nav(jo, 'Collections and fields').click(); await look(jo); await button(jo, 'New collection').click(); await jo.getByLabel('What one is called').fill('Venue'); await look(jo); await button(jo, 'Make the collection').click(); await jo.getByRole('heading', { name: 'Venues', level: 1, exact: true }).waitFor(); await look(jo);
+  await jo.getByRole('link', { name: 'Collections and fields' }).last().click(); await look(jo); await jo.locator('.wb-rows').getByRole('link', { name: /^Exhibitions/ }).click(); await look(jo); await button(jo, 'Add a field').click();
+  const adding = jo.getByRole('dialog', { name: 'Add a field to exhibitions' }); await adding.getByLabel('Name of the field').fill('Venue'); await adding.getByRole('radio', { name: 'A link' }).check(); await adding.getByLabel('What it links to').selectOption({ label: 'Venues' });
+  await adding.getByText('The page design has no place for this', { exact: false }).waitFor(); await look(jo); await button(jo, 'Add the field').click(); await jo.getByRole('status').filter({ hasText: 'Venue is now a field of exhibitions.' }).waitFor(); await look(jo); await jo.locator('.wb-rows').getByRole('link', { name: /^Venue/ }).click(); await button(jo, 'Close Venue').or(jo.getByRole('link', { name: 'Close Venue' })).waitFor(); await look(jo);
   await to(jo, 'Venues'); await look(jo); await button(jo, 'New venue').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await look(jo); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
   await entry(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
   await entry(jo, 'Upper loft', 'Venues'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);

@@ -437,7 +437,7 @@ test('the structure is the server’s answer, null where it has none, and anythi
 test('a change to the structure is asked once, and only a clear answer counts', async () => {
   const change = { make: 'label', collection: 'artist', base: 1, label: 'Maker', plural: 'Makers' } as const;
   const said = async (a: unknown) => { const w = linked({ 'POST /api/schema': () => a }); return [await w.whole.change('op', change), w.calls.filter(c => c.method === 'POST').map(c => c.body)]; };
-  assert.deepEqual(await said({ status: 'saved', collection: 'artist', revision: 2 }), [{ status: 'saved', collection: 'artist' }, [{ operationId: 'op', change }]]);
+  assert.deepEqual(await said({ status: 'saved', collection: 'artist', revision: 2 }), [{ status: 'saved', collection: 'artist', revision: 2 }, [{ operationId: 'op', change }]]);
   assert.deepEqual((await said({ status: 'invalid', issues: { label: 'Taken', odd: 7 } }))[0], { status: 'invalid', issues: { label: 'Taken' } });
   for (const status of ['stale', 'mismatch', 'denied']) assert.deepEqual((await said({ status }))[0], { status });
   for (const lost of [503, {}, { status: 'saved' }, { status: 'odd' }]) assert.deepEqual((await said(lost))[0], { status: 'unknown' });

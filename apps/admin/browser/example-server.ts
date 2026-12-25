@@ -38,6 +38,8 @@ export interface Stand extends ExampleSite {
   owns: boolean;
   /** Which release is served, counted up when something goes out. */
   generation: number;
+  /** What an owner’s change to the collections does here, for a check of that screen. Without it this person owns nothing. */
+  change: ((change: any, operationId: string) => object) | null;
   begin(): void;
   stop(): void;
 }
@@ -47,9 +49,9 @@ export async function stand(name: string): Promise<Stand> {
   const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template = (name === 'gallery' ? gallery : quarry) as unknown as Template;
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
   const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, { plugins: [{ name: 'own-files', setup: (b: any) => b.onLoad({ filter: /\.(woff|svg)$/ }, ({ path }: { path: string }) => ({ contents: addressed(path), loader: 'js' })) }] })).outputFiles[0]!.contents;
-  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, begin, stop: () => {} };
+  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, change: null, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
-  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1 }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
+  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, change: null }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
   begin();
   const touch = () => { here.content.mark = String(Number(here.content.mark) + 1); };
   const kind = (id: string) => here.collections.find(c => c.id === here.content.entries[id]?.collection), pages = here.collections.find(c => c.part === 'pages');
@@ -64,7 +66,8 @@ export async function stand(name: string): Promise<Stand> {
     if (path === '/api/auth/get-session') return [{ session: {}, user: jo }];
     if (path === '/api/setup') return [{ claimed: true }];
     if (path === '/api/installation') return [{ owner: false, site: { id: here.id, name: here.name, digest: 'example' }, tool: 'pnpm wiblet' }];
-    if (path === '/api/schema') return [{ mayChange: here.owns, mark: '1', collections: here.owns ? here.collections.map(c => ({ owner: 'project', revision: 1, ...c })) : here.collections }];
+    if (path === '/api/schema' && method === 'POST') return [here.change?.(body.change, body.operationId) ?? { status: 'denied' }];
+    if (path === '/api/schema') return [{ mayChange: here.owns || !!here.change, mark: here.change ? JSON.stringify(here.collections) : '1', collections: here.owns ? here.collections.map(c => ({ owner: 'project', revision: 1, ...c })) : here.collections }];
     if (path === '/api/site') return [query.get('mark') === here.content.mark ? { mark: here.content.mark } : here.content];
     if (picture) return here.pictures[picture] ? [here.pictures[picture]] : [{}, 404];
     if (choices) return here.lists[choices] ? [{ status: 'ok', choices: here.lists[choices] }] : [{ status: 'ok', choices: Object.values(here.pictures).map(({ id, ...p }) => ({ value: id, ...p })) }];

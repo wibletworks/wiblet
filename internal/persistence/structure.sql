@@ -287,6 +287,7 @@ DECLARE
   everyone boolean := (asked -> 'shared') = 'true'; -- who has the entry's name
   about record;
   prior record;
+  fresh jsonb;
   slot jsonb;
   issues jsonb := '{}';
   taken text;
@@ -302,7 +303,9 @@ BEGIN
     WHEN 'collection' THEN asked - '{make,label,plural,nameLabel,seenBy,keptBy}'::text[] = '{}' AND asked ?& '{label,plural,nameLabel,seenBy,keptBy}'
     WHEN 'field' THEN asked - '{make,collection,base,label,help,type,target,ready,shared}'::text[] = '{}' AND asked ?& '{collection,base,label,type,shared}'
       AND jsonb_typeof(asked -> 'shared') = 'boolean' AND coalesce(jsonb_typeof(asked -> 'help'), 'string') = 'string'
-    WHEN 'label' THEN asked - '{make,collection,base,field,label,plural}'::text[] = '{}' AND asked ?& '{collection,base,label}' AND CASE WHEN asked ? 'field' THEN jsonb_typeof(asked -> 'field') = 'string' AND NOT asked ? 'plural' ELSE asked ? 'plural' END
+    WHEN 'label' THEN asked - '{make,collection,base,field,label,plural,help}'::text[] = '{}' AND asked ?& '{collection,base,label}' AND CASE WHEN asked ? 'field' THEN jsonb_typeof(asked -> 'field') = 'string' AND NOT asked ? 'plural' ELSE asked ? 'plural' AND NOT asked ? 'help' END
+      AND coalesce(jsonb_typeof(asked -> 'help'), 'string') = 'string'
+    WHEN 'order' THEN asked - '{make,collection,base,fields}'::text[] = '{}' AND asked ?& '{collection,base,fields}' AND jsonb_typeof(asked -> 'fields') = 'array'
     ELSE false END) THEN RETURN '{"status": "invalid"}'; END IF;
   PERFORM pg_advisory_xact_lock(drafts.structure_turn(place));
 
@@ -320,6 +323,20 @@ BEGIN
     IF asked -> 'base' <> to_jsonb(about.revision) THEN RETURN '{"status": "stale"}'; END IF;
     IF EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = what) THEN
       RETURN '{"status": "invalid", "issues": {"label": "The site’s project says what this holds, so it can only be changed there."}}'; END IF;
+  END IF;
+
+  -- What an owner added, but for the field that names an entry. That one stays first, and the project's fields stay before the rest, in the project's order.
+  IF make = 'order' THEN
+    IF (SELECT jsonb_agg(f ORDER BY f) FROM jsonb_array_elements(asked -> 'fields') f) IS DISTINCT FROM (SELECT jsonb_agg(d -> 'id' ORDER BY d -> 'id') FROM jsonb_array_elements(about.definition -> 'fields') d
+         JOIN drafts.collection_fields c ON c.site = place AND c.id = d ->> 'id' WHERE c.owner = 'site' AND c.id <> about.name_field) THEN
+      RETURN '{"status": "invalid", "issues": {"fields": "Name each field that was added here once, but for the one that names an entry."}}'; END IF;
+    fresh := (SELECT jsonb_agg(d.value ORDER BY o.nth NULLS FIRST, d.nth) FROM jsonb_array_elements(about.definition -> 'fields') WITH ORDINALITY d(value, nth)
+      LEFT JOIN jsonb_array_elements_text(asked -> 'fields') WITH ORDINALITY o(id, nth) ON o.id = d.value ->> 'id');
+    -- The order there is already needs no revision, which would make what a colleague is doing stale for nothing.
+    IF fresh = about.definition -> 'fields' THEN RETURN jsonb_build_object('status', 'saved', 'collection', what, 'revision', about.revision); END IF;
+    INSERT INTO drafts.schema_revisions (site, collection, revision, definition, actor, operation, request) VALUES (place, what, about.revision + 1,
+      jsonb_set(about.definition, '{fields}', fresh), who, attempt, asked);
+    RETURN jsonb_build_object('status', 'saved', 'collection', what, 'revision', about.revision + 1);
   END IF;
 
   issues := jsonb_strip_nulls(jsonb_build_object('label', drafts.label_issue(asked -> 'label'))
@@ -357,7 +374,8 @@ BEGIN
       RETURN '{"status": "invalid", "issues": {"label": "This came with the site’s project, so it can only be renamed there."}}'; END IF;
     INSERT INTO drafts.schema_revisions (site, collection, revision, definition, actor, operation, request) VALUES (place, what, about.revision + 1,
       CASE WHEN fid IS NULL THEN about.definition || jsonb_build_object('label', asked -> 'label', 'plural', asked -> 'plural')
-        ELSE jsonb_set(about.definition, '{fields}', (SELECT jsonb_agg(CASE WHEN f.value ->> 'id' = fid THEN f.value || jsonb_build_object('label', asked -> 'label') ELSE f.value END ORDER BY f.nth)
+        ELSE jsonb_set(about.definition, '{fields}', (SELECT jsonb_agg(CASE WHEN f.value ->> 'id' = fid THEN CASE WHEN asked ? 'help' THEN f.value - 'help' ELSE f.value END
+            || jsonb_strip_nulls(jsonb_build_object('label', asked -> 'label', 'help', nullif(btrim(asked ->> 'help'), ''))) ELSE f.value END ORDER BY f.nth)
           FROM jsonb_array_elements(about.definition -> 'fields') WITH ORDINALITY f(value, nth))) END, who, attempt, asked);
     RETURN jsonb_build_object('status', 'saved', 'collection', what, 'revision', about.revision + 1);
   END IF;
@@ -384,11 +402,13 @@ BEGIN
 END;
 $fn$;
 
--- Makes a collection, adds a field or changes a label. Answers {status, and collection, revision and field, or issues}. The
+-- Makes a collection, adds a field, changes a label or puts fields in order. Answers {status, and collection, revision and field, or issues}. The
 -- same request again gets the same answer and does nothing. Nothing else writes a site's structure.
 --   {make: 'collection', label, plural, nameLabel, seenBy: 'everyone' | 'owners', keptBy: 'creators' | 'owners'}
 --   {make: 'field', collection, base, label, help?, type, target?, ready?, shared}
---   {make: 'label', collection, base, label, and plural or field}
+--   {make: 'label', collection, base, label, and plural, or field and help?}: without help it stays, and an empty one takes it away
+--   {make: 'order', collection, base, fields}: every field an owner added there, but for the one that names an entry.
+--     The order there is already is answered and not kept, so that request sent again later is asked anew
 CREATE OR REPLACE FUNCTION drafts.change_structure(place text, who text, attempt text, asked jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE

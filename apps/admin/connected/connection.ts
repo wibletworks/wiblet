@@ -149,8 +149,10 @@ export interface Structure { mayChange: boolean; /** Changes when this answer do
 export type StructureChange =
   | { make: 'collection'; label: string; plural: string; nameLabel: string; seenBy: 'everyone' | 'owners'; keptBy: 'creators' | 'owners' }
   | { make: 'field'; collection: string; base: number; label: string; help?: string; type: 'text' | 'long-text' | 'date' | 'choice'; target?: string; ready?: string; shared: boolean }
-  | { make: 'label'; collection: string; base: number; label: string; plural?: string; field?: string };
-export type Changed = { status: 'saved'; collection: string; field?: string } | { status: 'stale' | 'mismatch' | 'denied' | 'unknown' } | { status: 'invalid'; issues: { [part: string]: string } };
+  | { make: 'label'; collection: string; base: number; label: string; plural?: string; field?: string; /** With a field. Left out it stays, and an empty one takes it away. */ help?: string }
+  /** Every field that was added there, but for the one that names an entry. */
+  | { make: 'order'; collection: string; base: number; fields: string[] };
+export type Changed = { status: 'saved'; collection: string; field?: string; /** The one it made. */ revision?: number } | { status: 'stale' | 'mismatch' | 'denied' | 'unknown' } | { status: 'invalid'; issues: { [part: string]: string } };
 /** An entry that links to another one, and through which field. */
 export interface Use { id: string; collection: string; field: string; title: string }
 const TYPES = ['text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu'];
@@ -300,7 +302,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
         await stillUs(); // Before, so nothing is changed in someone else’s name.
         const said = await answered('/api/schema', { operationId, change });
         if (plain(said)) switch (said.status) {
-          case 'saved': if (typeof said.collection === 'string') return { status: 'saved', collection: said.collection, ...(typeof said.field === 'string' ? { field: said.field } : {}) }; break;
+          case 'saved': if (typeof said.collection === 'string') return { status: 'saved', collection: said.collection, ...(typeof said.field === 'string' ? { field: said.field } : {}), ...(Number.isInteger(said.revision) ? { revision: said.revision as number } : {}) }; break;
           case 'stale': case 'mismatch': case 'denied': return { status: said.status };
           case 'invalid': return { status: 'invalid', issues: Object.fromEntries(Object.entries(Object(said.issues)).filter((e): e is [string, string] => typeof e[1] === 'string')) };
         }

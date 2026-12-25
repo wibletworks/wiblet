@@ -22,7 +22,7 @@ function Page() {
           actions={<More label="Visit" items={[{ label: 'Move up', onSelect: say('up') }, { label: 'Move down', onSelect: say('down'), disabled: true }, { label: 'Take off the site', onSelect: say('off'), stop: true }]} />} /></Rows>
       {read ? <Rows label="On the site" count={2}>
         <Row title="Home" detail="/" href="#/pages/home" icon="page" status={<Status tone="ok">Published</Status>} end="9 Dec" />
-        <Row title="Shop" detail="/shop" href="#/pages/shop" icon="page" level={1} status={<Status tone="none">Not on the site</Status>} /></Rows>
+        <Row title="Shop" detail="/shop" href="#/pages/shop" icon="page" level={1} current status={<Status tone="none">Not on the site</Status>} /></Rows>
         : <div className="wb-group"><h2>On the site</h2><Waiting label="Reading the pages…" rows={2} /></div>}
       <div style={{ padding: 24 }}>
         <Card title="Publishing" detail="Who may put changes on the site.">

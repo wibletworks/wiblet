@@ -287,10 +287,17 @@ Only owners of a site have this screen.
 | You see | What it means | What to do |
 | --- | --- | --- |
 | **Something here has that name already** | Two collections, or two fields of one, can’t have the same name | Choose another |
+| **Not on the site** at a collection | No page shows any of them. Beside its fields, **What visitors see** says why | Do what it says there. **Link to them from exhibitions**, or whatever your site calls those, opens the form for the field that is missing |
+| **Not on the site** at a field | No page seems to show what is in it. Press it, and **What visitors see** says more | Nothing, if it is only for you and your colleagues. Otherwise ask a developer. Of a collection you made, only the name can go to the site |
+| **That can’t be told now** | What is on the site couldn’t be read, or its template stopped | Go on. The rest works, and it is tried again by itself |
+| **That can’t be told from the site’s pages** | Wiblet drew the pages, and they don’t show clearly whether this field is on them | Look at a page that has it, or ask a developer |
+| **Someone changed this meanwhile, so nothing was done. It says “…” now** | A colleague changed the same words while you were typing yours | Save again to use yours, or **Cancel** to keep theirs |
 | **This came with the site’s project, so it can only be renamed there** | A developer’s project owns it | Ask a developer |
 | **The page design has no place for this** | The field will work here. Visitors won’t see it | Go on if that’s fine, or ask a developer to add it to the page |
 | **Someone changed this meanwhile, so nothing was done** | The collection isn’t what your screen had. It has been read again | Look at it again, then repeat what you wanted |
 | **… this may or may not have been done** | The server gave no clear answer | **Try again**. If you closed the window, choose **Open it again** at the foot first. It can’t do it twice. If you left the screen, look whether it is there |
+| **The new order may not be saved** | You moved a field, and the server gave no clear answer | **Try again**. That is safe |
+| **The order wasn’t saved** | These fields changed while you moved one, by a colleague or in another window, or you don’t own this site any more | Look at them again, then move what you wanted |
 | **You can’t change this now** | You don’t own this site any more | Ask another owner |
 
 ## Agents
