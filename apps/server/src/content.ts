@@ -11,7 +11,7 @@ import { distance } from './checking.ts';
 import { isCrop, isDay, isWords, plain } from './shapes.ts';
 import { drawing, SVG_REASONS } from './svg.ts';
 import { filmAt, isFilm } from '../../../internal/publishing/players.ts';
-import { kindOf, whole } from './pictures.ts';
+import { projectPicture } from './project-picture.ts';
 import { clean, few, short, TYPES } from './update-words.ts';
 import { addTargets, type Plan } from './update.ts';
 
@@ -218,12 +218,12 @@ function readContent(at: string, now: Now): Read {
       if (!inside(dir, path)) return refuse(`names a file outside this folder, ${said}.`, 'copy it in.');
       if (!type) return refuse(`names ${said}, which is a kind that can’t be used.`, 'save it as JPEG, PNG or WebP, or as SVG for a drawing.');
       if (is.size > LARGEST) return refuse(`names ${said}, which is ${sized(is.size)}. A picture can be ${LARGEST / 1_000_000} MB.`, 'use a smaller copy. 1600 pixels wide is plenty for a page, and docs/import.md says how to make them all at once.');
-      const bytes = readFileSync(path), really = kindOf(bytes);
+      const bytes = readFileSync(path), picture = projectPicture(bytes), really = picture?.type;
       if (really !== type) return refuse(`names ${said}, which ${really ? `is really ${really === 'image/svg+xml' ? 'an SVG' : `a ${really.slice(6).toUpperCase()}`}` : 'isn’t a picture, or is damaged'}.`, really ? 'give it the ending of what it is.' : 'open it to see, and save it again.');
+      if (!picture?.whole) return refuse(`names ${said}, which is damaged or cut off, so nobody could see it.`, 'open it to see, and save it again.');
       const drawn = type === 'image/svg+xml' ? drawing(bytes) : null;
       if (typeof drawn === 'string') { const [says, fix = 'open it to see, and save it again.'] = SVG_REASONS[drawn].split(/(?<=\.) /); return refuse(`names ${said}, which can’t be used. ${says}`, fix[0]!.toLowerCase() + fix.slice(1)); }
       if (drawn && drawn.bytes.length > LARGEST) return refuse(`names ${said}, which is ${sized(drawn.bytes.length)} once it is written out. A picture can be ${LARGEST / 1_000_000} MB.`, 'make it simpler, or save it as a PNG.');
-      if (!whole(bytes)) return refuse(`names ${said}, which is damaged or cut off, so nobody could see it.`, 'open it to see, and save it again.');
       const own = basename(name).replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
       return { id: `p-${sha256(bytes).slice(0, 32)}`, label: short(label ?? (isWords(own) ? own : 'Picture'), 100), type, file: path, size: is.size };
     } catch (error) { return refuse(`names ${said}, which can’t be read (${(error as { code?: string }).code ?? 'no reason given'}).`, 'correct the path, or let Wiblet read the file.'); }

@@ -246,8 +246,13 @@ test('a picture that isn’t one, and words on two lines where a field has one, 
   assert.deepEqual((await wrong(at)).map(p => p.says), [`The picture ${picture.id} isn’t a picture, or it is damaged or cut off.`]);
   // Whatever a browser would show goes on, whichever way it was saved.
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2"><path d="M0 0h3v2z"/></svg>', big = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'); big.writeUInt32BE(10_000, 16); big.writeUInt32BE(6_000, 20);
-  for (const good of [big, `<!-- ${'words '.repeat(1000)} -->${svg}`, svg.replace('<svg xmlns', '<x:svg xmlns:x').replace('</svg>', '</x:svg>'), Buffer.from(`\ufeff${svg}`, 'utf16le')]) { writeFileSync(join(at, 'fake.png'), good); assert.deepEqual(await wrong(at), []); }
-  for (const bad of [svg.slice(0, 40), big.subarray(0, -12)]) { writeFileSync(join(at, 'fake.png'), bad); assert.equal((await wrong(at)).length, 1); }
+  writeFileSync(join(at, 'fake.png'), big); assert.deepEqual(await wrong(at), []);
+  for (const bad of [svg, big.subarray(0, -12)]) { writeFileSync(join(at, 'fake.png'), bad); assert.equal((await wrong(at)).length, 1); }
+  change(at, 'wiblet.json', 'fake.png', 'fake.svg');
+  for (const good of [`<!-- ${'words '.repeat(1000)} -->${svg}`, svg.replace('<svg xmlns', '<x:svg xmlns:x').replace('</svg>', '</x:svg>'), Buffer.from(`\ufeff${svg}`, 'utf16le')]) { writeFileSync(join(at, 'fake.svg'), good); assert.deepEqual(await wrong(at), []); }
+  for (const bad of [big, svg.slice(0, 40), '<svg><path/>', svg.slice(0, -6), svg.replace('<path', '<g><path'), `<root>${svg}</root>`]) {
+    writeFileSync(join(at, 'fake.svg'), bad); assert.equal((await wrong(at)).length, 1);
+  }
 });
 
 test('the letters of the example are what its own program draws', async () => assert.ok((await import(new URL('../../../projects/quarry-steps/brand/letters.mjs', import.meta.url).href) as { letters(): Buffer }).letters().equals(readFileSync(join(quarry, 'brand/letters.woff')))));

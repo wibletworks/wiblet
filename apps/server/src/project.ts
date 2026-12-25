@@ -7,7 +7,7 @@ import { distance, origin, thrown, type check as checking, type pagesAs as viewi
 import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
-import { inspect, whole } from './pictures.ts';
+import { projectPicture } from './project-picture.ts';
 import { styles, unused } from './styles.ts';
 import { forReact, neverAsked, reactOptions } from './react/bundle.ts';
 import { inReact, OWN } from './react/name.ts';
@@ -116,7 +116,7 @@ export async function load(at: string): Promise<Project> {
       if (!file) continue;
       const bytes = readFileSync(join(dir, file));
       if (!type || bytes.length > LARGEST) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
-      else if (!whole(bytes)) wrong(`The picture ${t.id} isn’t a picture, or it is damaged or cut off.`, 'open it to see, and save it again.', file);
+      else if (!matchesPicture(type, bytes)) wrong(`The picture ${t.id} isn’t a picture, or it is damaged or cut off.`, 'check the file ending, then open it and save it again.', file);
       else targets.push({ kind, id: t.id, label: t.label, src: `data:${type};base64,${bytes.toString('base64')}` });
     }
   };
@@ -250,11 +250,15 @@ function near(dir: string, file: string): string {
 
 /** Files a template can import beside code: a font, or a picture that belongs to no record. */
 const BROUGHT = /\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i;
+function matchesPicture(type: string, bytes: Buffer): boolean {
+  const picture = projectPicture(bytes);
+  return picture?.type === type && picture.whole;
+}
 function typeOf(file: string, bytes: Buffer): string | undefined {
   const end = extname(file).slice(1).toLowerCase(), named = Object.entries(ENDINGS).find(([, e]) => e === (end === 'jpeg' ? 'jpg' : end))?.[0], font = fontType(bytes);
   if (named?.startsWith('font/') || font) return font === named ? font : undefined;
-  const seen = inspect(bytes), is = typeof seen === 'object' ? seen.type : seen === 'svg' ? 'image/svg+xml' : bytes.toString('latin1', 0, 4) === 'GIF8' ? 'image/gif' : undefined;
-  return is === named ? is : undefined;
+  if (named === 'image/gif') return bytes.toString('latin1', 0, 4) === 'GIF8' ? named : undefined;
+  return named && matchesPicture(named, bytes) ? named : undefined;
 }
 
 /** Imports reach this project's own files and nothing else: no packages, no addresses, nothing outside its folder. */
