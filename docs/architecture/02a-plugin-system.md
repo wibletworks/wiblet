@@ -1,6 +1,6 @@
 # 02a · The plugin system
 
-Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Nothing of it is built.** Makes [02 · Plugins](02-plugins.md) concrete, now that [the Bridge](07a-bridge-runtime.md) is where a site’s back end runs. [03](03-composition.md), [13](13-operations.md), [14](14-services.md) and [20](20-distribution.md) stay the wider picture. All of it is proposed, but where it says otherwise.
+Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Only [offline package inspection](#offline-package-inspection) is built.** Makes [02 · Plugins](02-plugins.md) concrete, now that [the Bridge](07a-bridge-runtime.md) is where a site’s back end runs. [03](03-composition.md), [13](13-operations.md), [14](14-services.md) and [20](20-distribution.md) stay the wider picture. All of it is proposed, but where it says otherwise.
 
 **A plugin says what it brings. Wiblet makes the tables, the screens and the checks from that, and runs the plugin’s own code only where it can’t reach anything else.**
 
@@ -67,6 +67,20 @@ A folder with `plugin.json`, from this computer. No registry, account or network
 | `screens` | Its own pages for the admin, if Wiblet’s aren’t enough |
 | `site` | Source for the site’s developer |
 | `guides` | One for people who use it, one for developers. Without them it isn’t complete |
+
+## Offline package inspection
+
+[inspectPlugin](../../apps/server/src/plugin-package.ts) reads a stationary local folder with ordinary read access. Give it a private copy under a trusted parent that nobody can change during inspection. It writes nothing, imports nothing from the folder and contacts no service. It checks the identity, contract, guides, site path and dependency list in the example above. For tables and operations it checks names and object shape only. The meaning of those declarations and permission to use them still need separate checks.
+
+These limits are provisional for Forms.
+
+- Up to 256 entries, eight folders deep. Use ordinary files without links and distinct names even ignoring case. Start with an ASCII letter, digit or underscore. Dots and hyphens are also allowed inside names of up to 100 characters. No trailing dot.
+- Up to 64 KiB for UTF-8 `plugin.json`, 1 MiB per file and 4 MiB in all. Two different, nonempty UTF-8 Markdown guides are required. Unrecognised top-level declarations are refused.
+- The digest covers the exact bytes, including the manifest, guides and unused files. Sort relative paths with `/` separators in ASCII order. Encode the list of pairs `[path, lowercase SHA-256 hex of bytes]` as compact UTF-8 JSON, then take its SHA-256 in lowercase hex. Empty folders do not count towards this digest.
+
+Run `node --test apps/server/test/plugin-package.test.ts` from the root with Node 24. The [tests](../../apps/server/test/plugin-package.test.ts) make the example in a temporary folder and remove it afterwards. On refusal, correct the folder and inspect again. There is nothing to undo.
+
+The intended path is ordinary publish to each stage’s independent Bridge. This helper has no CLI, installation, activation or stage state. The lifecycle below is still a proposal.
 
 ## From a folder to gone
 
