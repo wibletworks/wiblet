@@ -174,3 +174,20 @@ test('a long list, a filter that uses itself up and rules for everything count e
   for (const fine of [svg(`<style>.a{fill:none;stroke:#ccc;stroke-dasharray:4 2}.b{fill:#357;font-family:Inter,Helvetica,Arial,sans-serif}</style>${'<path class="a" d="M0 10h100"/><rect class="b" width="9" height="9"/>'.repeat(5000)}`),
     svg(`<filter id="f"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dy="2" result="o"/><feFlood flood-opacity=".3"/><feComposite in2="o" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>${'<g filter="url(#f)"><rect width="9" height="9"/></g>'.repeat(500)}`)]) assert.equal(typeof read(fine), 'object');
 });
+
+test('a filter cannot hide repeated work behind names, skipped children or a second filter', () => {
+  const filtered = (steps: string) => svg(`<filter id="f">${steps}</filter><rect width="9" height="9" filter="url(#f)"/>`);
+  for (const input of [' SourceGraphic ', ' SourceAlpha ', 'BackgroundImage', 'BackgroundAlpha', 'FillPaint', 'StrokePaint']) {
+    refused('heavy', filtered(`<feBlend in="${input}" in2="${input}"/>`.repeat(40)));
+  }
+  for (const result of ['r', 'SourceGraphic']) {
+    refused('heavy', filtered(`<feFlood result="${result}"/>` + `<feBlend in="${result}" in2="${result}" result="${result}"/><feFlood result="${result} "/>`.repeat(40)));
+  }
+  for (const skipped of ['feFuncR', 'feMergeNode', 'fePointLight']) {
+    refused('heavy', filtered(`<feBlend/><${skipped} in="SourceGraphic"/>`.repeat(40)));
+  }
+  refused('heavy', filtered('<feDropShadow/>'.repeat(40)), filtered('<feBlend/>'.repeat(40) + '<feFlood in="SourceGraphic"/>'),
+    svg('<g filter="url(#a) url(#b)"/>'), svg('<style>g{-webkit-filter:URL(#a) url(#a)}</style><g/>'),
+    svg(`<g style="filter:${'drop-shadow(1px 1px) '.repeat(40)}"/>`));
+  assert.equal(typeof read(filtered('<feDropShadow/>'.repeat(2))), 'object');
+});

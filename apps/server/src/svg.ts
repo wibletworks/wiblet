@@ -326,7 +326,12 @@ function named(property: string, words: string, known: Known, into: Says): void 
   if (/(?:path|polygon)\(/i.test(words)) into.long += words.length;
   into.size += words.length;
   // One filter after another works on what the one before made, and each can take that several times.
-  if (/filter\s*$/i.test(property)) { into.effects += words.match(/\((?!\s*["']?#)/g)?.length ?? 0; if ((words.match(/url\(/gi)?.length ?? 0) > 3) no('heavy'); }
+  if (/filter\s*$/i.test(property)) {
+    const references = words.match(/url\(/gi)?.length ?? 0;
+    const shadows = words.match(/drop-shadow\(/gi)?.length ?? 0;
+    if (references > 1 || (references && shadows) || shadows > 15) no('heavy');
+    into.effects += ((words.match(/\(/g)?.length ?? 0) - references) * 2 ** shadows;
+  }
 }
 const declared = (words: string, known: Known, into: Says): void => { for (const one of words.split(';')) { const at = one.indexOf(':'); if (at > 0) named(one.slice(0, at), one.slice(at + 1), known, into); } };
 /** What is between two names in a style sheet and in a `class`. Other spaces are part of a name. */
@@ -458,21 +463,20 @@ function weight(root: Part): number {
   return of(root).all * (1 + Math.max(0, down - USUAL) / 20);
 }
 
-/** What a filter’s step can take without another having made it. */
-const GIVEN = list('SourceGraphic SourceAlpha BackgroundImage BackgroundAlpha FillPaint StrokePaint'), PAIRS = list('feBlend feComposite feDisplacementMap');
-/** How often a filter goes through its steps, if it keeps none of them: each can take the one before twice. A name that nothing has means the one before. */
+const PAIRS = list('feBlend feComposite feDisplacementMap feDropShadow');
+/** Bound every input by the most expensive earlier result. Browsers may ignore a
+ * child, resolve a name differently or fall back to the previous result. None
+ * of those choices can lower this bound. A shadow also draws its source. */
 function steps(filter: Part): number {
-  const made = new Map<string, number>(); let last = 1;
+  let most = 1;
   for (const step of filter.inside) {
     if (typeof step === 'string' || !step.name.startsWith('fe')) continue;
-    const takes = step.name === 'feMerge' ? step.inside.filter(p => typeof p !== 'string' && p.name === 'feMergeNode') as Part[] : [step];
-    let all = 1;
-    const from = (name: string | undefined) => { const exact = name && made.get(name), near = name?.trim() ?? ''; all += exact || (GIVEN.has(near) ? 1 : Math.max(last, made.get(near) ?? 0)); };
-    for (const { name, has } of takes) { from(has.get('in')); if (PAIRS.has(name)) from(has.get('in2')); }
-    const result = step.has.get('result'); if (result) { made.set(result, all); if (result !== result.trim()) made.set(result.trim(), all); }
-    last = all;
+    const inputs = step.name === 'feMerge'
+      ? step.inside.filter(p => typeof p !== 'string' && p.name === 'feMergeNode').length
+      : PAIRS.has(step.name) ? 2 : 1;
+    most = Math.max(most, 1 + inputs * most);
   }
-  return last;
+  return most;
 }
 
 const safe = (words: string) => words.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r/g, '&#13;');
