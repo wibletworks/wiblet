@@ -178,15 +178,15 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
       const said = await recorded(given, isExactly(sent, 'baseRevision', 'draftId', 'fields', 'operationId'), async d => may === 'fields' ? { status: 'denied' } : d.setFields(sent as SetFieldsRequest)); // One lent single fields sets them one at a time, as before.
       if (said.status === 'denied' && (may === 'change' || may === 'add')) {
         // Mostly a mistyped field. It names only what is missing from the ones that reading the draft gives this agent.
-        const seen = await ask<{ mayChange: string[] }>(true, 'SELECT agent_entry($1, $2, $3)', [site, String(given.draftId), agent]);
-        const odd = seen.status === 'ok' ? Object.keys(Object(given.fields)).filter(f => !seen.mayChange.includes(f)) : [];
-        if (seen.status === 'ok' && odd.length) return { ...said, issues: Object.fromEntries(odd.map(f => [f, STRANGE])), mayChange: seen.mayChange, next: 'Not saved. Correct what `issues` names. `mayChange` lists the fields that you can set in this draft.' };
+        const seen = await ask<{ mayChange: string[] }>(true, 'SELECT agent_entry($1, $2, $3)', [site, String(given.draftId), agent]).catch(() => null);
+        const odd = seen?.status === 'ok' ? Object.keys(Object(given.fields)).filter(f => !seen.mayChange.includes(f)) : [];
+        if (seen?.status === 'ok' && odd.length) return { ...said, issues: Object.fromEntries(odd.map(f => [f, STRANGE])), mayChange: seen.mayChange, next: 'Not saved. Correct what `issues` names. `mayChange` lists the fields that you can set in this draft.' };
       }
       if (said.status === 'saved') return { ...said, ...await look(String(given.draftId)) };
       if (said.status === 'stale') {
         // It says that someone else changed it only if that can be so.
-        const seen = await ask<{ revision: number }>(true, 'SELECT agent_entry($1, $2, $3)', [site, String(given.draftId), agent]);
-        if (seen.status === 'ok' && (given.baseRevision as number) > seen.revision) return { ...said, next: AHEAD };
+        const seen = await ask<{ revision: number }>(true, 'SELECT agent_entry($1, $2, $3)', [site, String(given.draftId), agent]).catch(() => null); // Nothing was stored, whatever became of this question.
+        if (seen?.status === 'ok' && (given.baseRevision as number) > seen.revision) return { ...said, next: AHEAD };
       }
       return { ...said, ...(said.status === 'invalid' && said.issues ? { issues: inItsWords(said.issues) } : {}), ...advice(said, may!) };
     },
@@ -233,10 +233,11 @@ const blank = (v: unknown) => typeof v !== 'string' || !v.trim();
 /** Why a value can’t be published as it is, or null. In Wiblet’s own words: people choose the names of fields. The release asks the same again, in releases/gateway.ts. */
 function unready(f: { id: string; type: string; notBefore?: string }, body: { [fieldId: string]: Json }): string | null {
   const v = body[f.id];
-  const { asset, alt, title } = Object(v) as { [part: string]: Json };
+  const { asset, alt, file, title } = Object(v) as { [part: string]: Json };
   if (v === null || v === undefined) return null;
-  if (f.type === 'date') { const first = f.notBefore === undefined ? undefined : body[f.notBefore]; return isDate(v) && isDate(first) && v < first ? 'This date is before the one that its `notBefore` names.' : null; }
+  if (f.type === 'date') { const first = f.notBefore === undefined ? undefined : body[f.notBefore]; return !isDate(v) ? 'This isn’t a date. Send one such as 2027-03-06, or null to clear it.' : isDate(first) && v < first ? 'This date is before the one that its `notBefore` names.' : null; }
   if (f.type === 'image') return blank(asset) ? 'No picture is chosen.' : blank(alt) ? 'The picture has no `alt`, which describes it for people who can’t see it.' : null;
+  if (f.type === 'document') return blank(file) ? 'No document is chosen. Send its ID as `file`, or null to clear it.' : null;
   if (f.type === 'video') return blank(title) ? 'The film has no `title`, for people who can’t see it.' : null;
   if (f.type === 'menu') return Array.isArray(v) && v.every(i => { const { label, entry, href } = Object(i) as { [part: string]: Json }; return !blank(label) && (!blank(entry) || !blank(href)); }) ? null : 'Every item needs a `label`, and an `entry` or an `href`.';
   return null;

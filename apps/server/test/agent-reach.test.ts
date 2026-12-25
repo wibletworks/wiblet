@@ -429,7 +429,8 @@ test('a save says what keeps the draft from being published, and only that', asy
   const bot = await agent(ALL), made = (await bot.add({ collection: 'exhibition', operationId: op(), title: 'Backwards', fields: { opens: '2027-06-02', closes: '2027-06-01', summary: '<b>Bold</b>' } })).json;
   assert.deepEqual([made.status, made.look], ['created', { closes: 'This date is before the one that its `notBefore` names.' }]);
   const bare = await bot.put(made.draftId, { cover: { asset: 'cut-stone', alt: ' ' } }); assert.deepEqual([bare.status, Object.keys(bare.look)], ['saved', ['closes', 'cover']]); assert.match(bare.look.cover, /no `alt`/);
-  const right = await bot.put(made.draftId, { closes: '2027-06-03', cover: null }); assert.deepEqual(right, { status: 'saved', revision: 3 });
+  assert.match((await bot.put(made.draftId, { closes: '', cover: null })).look.closes, /isn’t a date.*null to clear it/);
+  const right = await bot.put(made.draftId, { closes: '2027-06-03' }); assert.deepEqual(right, { status: 'saved', revision: 4 });
   assert.deepEqual(Object.keys((await bot.put('menu_main', { menu_items: [{ label: 'Nowhere', href: '' }] })).look ?? {}), ['menu_items']); await bot.put('menu_main', { menu_items: [{ label: 'Visit', entry: 'visit' }] });
   await bot.end();
 });

@@ -37,8 +37,8 @@ test('what was saved and still can’t be published is said with it, and the sav
   const look = { closes: 'This date is before the one that its `notBefore` names.' };
   for (const [name, args, said] of [['core_entry_save_v1', SAVE, { status: 'saved', revision: 5 }], ['core_entry_create_v1', ADD, { status: 'created', draftId: 'moss', revision: 1 }]] as const) {
     const odd = await call(name, args, () => ({ status: 200, said: { ...said, look } })), fine = await call(name, args, () => ({ status: 200, said }));
-    assert.deepEqual([odd.isError, odd.structuredContent], [false, { ...said, look, operationId: args.operationId }]); assert.match(odd.content[0].text, /can’t be published like this.*closes: This date is before/);
-    assert.deepEqual(fine.structuredContent, { ...said, operationId: args.operationId }); assert.doesNotMatch(fine.content[0].text, /like this/);
+    assert.deepEqual([odd.isError, odd.structuredContent], [false, { ...said, look, operationId: args.operationId }]); assert.match(odd.content[0].text, /can’t be published as it is.*closes: This date is before/);
+    assert.deepEqual(fine.structuredContent, { ...said, operationId: args.operationId }); assert.doesNotMatch(fine.content[0].text, /as it is/);
   }
 });
 

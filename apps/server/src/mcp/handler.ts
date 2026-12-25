@@ -85,7 +85,7 @@ async function call(setField: SetField | undefined, args: unknown) {
   switch (said?.status) {
     case 'saved': return tell(`The draft was saved as revision ${said.revision}. Nothing is published.`);
     case 'denied': return tell(`Refused. Stop, and tell the person. ${EARLIER}`);
-    case 'stale': return tell('Not saved. The draft has changed since that revision. Read it again with core_entry_read_v1, or ask the person for the current one if you can’t, and decide again. Never resend with a newer number by yourself.');
+    case 'stale': return tell('Not saved. The draft has changed since that revision, or never had it. Read it again with core_entry_read_v1, or ask the person for the current one if you can’t, and decide again. Never resend with a newer number by yourself.');
     case 'mismatch': return tell('Not saved. This operationId was already used for something else.');
     case 'invalid': return tell(`Not saved. Correct the value or arguments.${Object.entries(said.issues ?? {}).map(([field, issue]) => ` ${field}: ${issue}`).join('')}`);
     case 'missing': return tell('Not saved. No draft can have that draft ID. Correct it.');
