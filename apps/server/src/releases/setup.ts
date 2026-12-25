@@ -8,6 +8,7 @@ import { endVisits, hold, letterOf, within, type Right, type Terms } from './sta
 
 const releaseSql = readFileSync(new URL('../../../../internal/publishing/release.sql', import.meta.url), 'utf8');
 const bridgeSql = readFileSync(new URL('../bridge.sql', import.meta.url), 'utf8');
+const secretsSql = readFileSync(new URL('../secrets.sql', import.meta.url), 'utf8');
 const receiptSql = readFileSync(new URL('../../../../internal/publishing/receipts.sql', import.meta.url), 'utf8');
 
 /** Run after `setUp`. Safe to repeat. No destination, people or content. */
@@ -36,6 +37,7 @@ export async function setUpPublishing(s: DatabaseSettings): Promise<void> {
       GRANT SELECT, INSERT ON intake.receipts TO wiblet_drafts;
       GRANT USAGE ON SCHEMA bridges TO wiblet_drafts;
       GRANT SELECT, INSERT, UPDATE ON bridges.policies TO wiblet_drafts`);
+    await admin.query(secretsSql);
   } finally { await Promise.all([admin.end(), identity.end()]); }
 }
 

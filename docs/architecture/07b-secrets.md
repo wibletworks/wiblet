@@ -1,6 +1,6 @@
 # 07b · Secrets on the Bridge
 
-Design for [G3](07d-what-g3-builds.md), 25/12/2026. **Built so far: [the Bridge’s side](../../apps/bridge/README.md#secrets),** without a way to type one, and nothing asks for one. The owner asked for it as a part of its own. Extends “Stage environment secrets” in [07](07-bridge.md#stage-environment-secrets), and [23](23-security.md).
+Design for [G3](07d-what-g3-builds.md), 25/12/2026. **Built so far: [the Bridge’s side](../../apps/bridge/README.md#secrets) and [the admin server’s](../../apps/server/README.md#keys-for-services),** without a screen, and nothing asks for one. The owner asked for it as a part of its own. Extends “Stage environment secrets” in [07](07-bridge.md#stage-environment-secrets), and [23](23-security.md).
 
 **You type a key once for each stage. After that nobody can read it back, and only the plugin it was for can use it.**
 
@@ -39,7 +39,7 @@ Sealed along with it, in both halves, so that it can’t be moved: the installat
 | Someone who | Can |
 | --- | --- |
 | Reads the admin’s database, backups, logs or disk, at any time | Not read it. It was never there in the clear |
-| Has the admin’s login of an owner | Not read it. Replace or remove it, turn it on or off, and say yes to where one that is set as a file goes, out of what the site asks for. All of it is on record |
+| Has the admin’s login of an owner | Not read it. Replace or remove it, turn it on or off, and say yes to where one that is set as a file goes, out of what the site asks for. Guess at Production’s, [five times an hour](#one-key-for-several-stages). All of it is on record |
 | **Controls the admin’s server while someone types** | **Catch it.** That server sends the page that does the sealing, and could send another |
 | **Takes over the admin’s server later** | Not read one that was typed, and not have it sent anywhere but where it was typed for. Do what an owner can, and have it used at its own service by code that they publish. Catch the next one that someone types. **One that is [set as a file](#from-the-server-instead) they can have sent to an address of their own,** because nothing is sealed there, and an owner’s yes comes through that server |
 | Reads the Bridge’s database or its backups | Not read it. The key isn’t in there |
@@ -69,7 +69,7 @@ That a restore asks for the values again is on purpose. The other way would be a
 **Without publishing.** A new value is typed and tried. If it works, it counts from then on. If it doesn’t, the old one stays and the screen says that the change isn’t finished.
 
 - **Overlap:** where a service signs messages to us, both are believed for a day. Nobody is asked for how long. Then the old one is deleted. For calls we make, only the new one is used.
-- **Every change has a number that rises,** from the admin’s database. The Bridge keeps the last one of each secret, also after a removal, and takes none that isn’t higher. So an earlier change that turns up again brings nothing back.
+- **Every change has a number that rises,** from the admin’s database. The Bridge keeps the last one of each secret, also after a removal, and takes none that isn’t higher. So an earlier change that turns up again brings nothing back. After the admin’s database was put back from an earlier copy, `wiblet bridge go-on` lets go of what was on its way then, and the screen says what to enter again.
 - **Remove it** ends it at once, without an overlap. What needs it stops and says so.
 - **A plugin that asks for another address needs the value again,** because the one that is there opens only for what it was typed for. If the plugin goes back to what it wanted before, that one counts again.
 - **A stage never gets another’s by itself:** not by bringing work along, by a copy, by a restore or by “fill with examples”. Only a person can share one, as follows.
@@ -78,11 +78,13 @@ That a restore asks for the values again is on purpose. The other way would be a
 
 The owner wants Development to be able to use [the same keys as Production](07a-bridge-runtime.md#which-key-a-stage-uses). **The browser seals the value once for each stage that shares it,** when it is typed. Each stage then has its own sealed copy, and neither can open the other’s.
 
-- **Picking “Same as Production” later asks for the value again.** Nobody can read the one that is there, and there is on purpose no call that has one Bridge hand a value to another: whoever took over the admin could ask for it with a key of their own.
-- **A new value goes to every stage that shares it,** from one typing. If a Bridge can’t be reached, the admin keeps that stage’s sealed copy, which it can’t open, and hands it over later. Until then the screen says which stages have the new one and which still have the old one.
-- **Remove now** asks whether for this stage or for all that share it.
+- **Picking “Same as Production” asks for the key once, and never changes Production’s.** What was typed goes sealed to Production, which compares it in constant time with the one that it uses, and says yes or no. Only on yes does the stage get its copy. On no, or if Production doesn’t answer now, nothing is changed anywhere. So a slip of the hand for Development can’t reach Production.
+- **That is a place to guess,** also for whoever has the admin’s server. So each comparison is on record, and after five wrong ones in an hour Production compares no more for that secret, whoever asks.
+- **Nobody can read the one that is there,** and there is on purpose no call that has one Bridge hand a value to another: whoever took over the admin could ask for it with a key of their own.
+- **Production’s key is changed only on Production’s own row.** It says beforehand which other stages use the same one, and one typing goes to all of them. Which ones is fixed when the window opens. If that changed meanwhile, nothing is done.
+- **A stage that doesn’t run gets its copy when it runs again.** The admin keeps it until then and can’t open it. The screen says which stages have the new one. If whoever typed it doesn’t own the site any more by then, it isn’t used.
+- **Remove it,** on Production, asks whether for Production or for all that use the same one.
 - Only an owner, or someone they gave that right, can share a key or make a connection live. Both are on record.
-- The record says that they were typed together. If someone types the same value twice by hand, nobody can tell.
 
 ## From the server instead
 
@@ -115,6 +117,7 @@ An agent sees neither values nor names, and can’t type one.
 | The admin’s server in other hands, later | With its own key: another address said yes to, published and tried, and the sealed value sent again for it. Nothing arrives there |
 | An earlier change again | Refused, also after a removal |
 | Publishing without one | Refused, with its name. The site stays as it is |
+| Same as Production | The right one, a wrong one, one too many, and with Production away. Nothing of Production’s changes in any of them |
 | Changing one | While a job uses the old one, with a new one that is wrong, and killed at each step |
 | Restored | With and without the folder |
 | Not leaked by an echo | A service that sends the value back, in the clear and encoded |

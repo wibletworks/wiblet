@@ -185,7 +185,7 @@ A *connection* is one plugin’s access to one service: its secrets and the addr
 | | Means |
 | --- | --- |
 | **Separate** | A key of its own, such as the service’s test key. Without one, the connection does nothing and says so |
-| **Same as Production** | The same key. What happens at the service is real |
+| **Same as Production** | The same key. What happens at the service is real. Whoever picks it [has to enter that key](07b-secrets.md#one-key-for-several-stages), and Production’s stays as it is |
 | **Off** | Nothing |
 
 For mail there are three more for Development and Test: **Caught** and shown in the admin, **Only to me**, which is whoever set it off, and **Really send**.

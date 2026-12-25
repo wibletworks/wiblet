@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import type { Pool } from 'pg';
+import { STAGES as BRIDGED } from '../../bridge/src/folder.ts';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
 import { ownAccount, signingIn } from './account.ts';
 import { activityOf, lastChangesOf, personDrafts, signInsOf } from './activity.ts';
@@ -10,7 +11,7 @@ import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
 import { entriesOf } from './entries.ts';
 import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
-import { keepBridges, type Bridges } from './bridge.ts';
+import { keepBridges, standing, type Bridges } from './bridge.ts';
 import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
@@ -18,6 +19,7 @@ import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
 import { askReleases, RELEASES } from './releases/http.ts';
 import { askRunner } from './releases/reports.ts';
+import { anyKeys, secretsOf } from './secrets.ts';
 import { readSite } from './site.ts';
 
 export interface ServerSettings {
@@ -69,6 +71,8 @@ export async function serve(settings: ServerSettings) {
   const { tool = 'pnpm wiblet' } = settings;
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
+  /** Without any key to look after there is no screen for them, and no address. */
+  const hasKeys = async () => settings.bridges?.needs ? anyKeys(pool, BRIDGED, settings.bridges.needs) : false;
   const publishing = async () => typeof settings.publishing === 'function' ? settings.publishing(pool) : settings.publishing;
   let origin = '', identity: ReturnType<typeof betterAuthIdentity>;
 
@@ -150,10 +154,20 @@ export async function serve(settings: ServerSettings) {
         const said = path.endsWith('/events') ? await people.events(beforeIn(req)) : path === '/api/settings' ? await people.settings() : await people.read();
         return reply(said ? { status: 'ok', ...said } : { status: 'denied' });
       }
+      case 'GET /api/secrets': case 'POST /api/secrets': {
+        const session = await identity.current(request(req).headers), { installation = '', needs } = settings.bridges ?? {};
+        if (!session) throw new SignedOut();
+        const site = await siteNow();
+        if (!site || !needs || !bridges || !await hasKeys()) throw new Refused(404, 'not-found');
+        const secrets = secretsOf(pool, session, site, { installation, needs, tell: bridges.tell, reach: stage => standing(pool, settings.bridges!, stage) });
+        if (req.method === 'POST') { jsonOnly(req); return reply(await secrets.change(await sentOrNothing(req))); }
+        return reply(await secrets.read() ?? { status: 'denied' });
+      }
       case 'GET /api/installation': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
-        return reply({ ...await sessionHost(pool, session).transact(async value => JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!)), tool, ...(settings.contained ? { contained: true } : {}) });
+        const holds = await sessionHost(pool, session).transact(async value => JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!));
+        return reply({ ...holds, tool, ...(settings.contained ? { contained: true } : {}), ...(holds.owner && await hasKeys() ? { secrets: true } : {}) });
       }
     }
     switch (route) {

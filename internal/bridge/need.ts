@@ -104,3 +104,29 @@ export interface Typed {
 }
 export type Did = 'allowed' | 'typed' | 'works' | 'refused' | 'untried' | 'replaced' | 'removed' | 'same' | 'other' | 'echoed' | 'file' | 'no-file';
 export interface Line { id: number; at: string; plugin: string; name: string; what: Did; by: string | null }
+
+/** What a person chose for one connection on one stage. */
+export type Uses = 'separate' | 'same' | 'off';
+/** What the screen gets of one stage for one secret. */
+export interface AtStage {
+  /** Names what a yes would be to. */
+  digest: string; to: string[]; tries: boolean; checks: boolean;
+  /** Only letters, digits and signs without accents or spaces can go where it is sent. */
+  plain: boolean;
+  /** What the stage’s Bridge has, or null if it can’t be asked. */
+  held: Held | null;
+  waiting: Waits | null;
+}
+/** What a stage hasn’t done yet. `why` is what went wrong with it so far. `undone` never will be, because of `why`. */
+export interface Waits { what: 'put' | 'remove' | 'undone'; why: string | null; by: string; at: string }
+export interface Seen {
+  status: 'ok'; installation: string;
+  /** `key` is what to seal with, from when the stage was last reached. `trouble` is a word for why one that is there can’t be used. */
+  stages: { id: string; label: string; reached: boolean; trouble: string | null; key: string | null; epoch: number | null }[];
+  needs: (Pick<Need, 'plugin' | 'of' | 'name' | 'title' | 'for' | 'optional' | 'test'> & { at: { [stage: string]: AtStage } })[];
+  uses: { [plugin: string]: { [stage: string]: Uses } };
+  /** What a stage still has, although nothing there needs it any more. */
+  kept: { stage: string; plugin: string; of: string; name: string; title: string; waiting: Waits | null }[];
+  /** The newest first. `what` is `use` for a change of whose key it uses. */
+  record: { id: string; at: string; by: string | null; stage: string; plugin: string; name: string | null; what: string; uses?: Uses }[];
+}
