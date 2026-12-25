@@ -94,6 +94,26 @@ Each of up to 32 operations requires `do` and `by`. Declare each used human righ
 
 State and column selections are nonempty arrays without duplicates. For example, changing delete to use read fails even when both rights exist. Correct the declaration and check again. A future runtime must separately enforce stage grants, protect submitted fields from editing, and verify the approved form mapping.
 
+## Project-owned admin views
+
+A website developer can design a project view against a plugin's public operations without modifying or rebuilding the plugin. This is the intended contract for the admin integration. There is no view loader, export registry or invocation API in the offline validator.
+
+Keep the view and its requested references in project source. For contract 1, use the stable qualified operation ID `<plugin-id>.<operations key>` and identify the reviewed interface by contract number, publisher, package ID, exact version and digest. Derive the required right from the validated operation’s `by` and the effect from `do`. Never resolve by a label, table name, package folder, latest version or a right supplied by the view.
+
+The [Forms example](../architecture/02a-plugin-system.md#a-package) and Forms 1.0.4 at `f9c17ef` declare these IDs. This table records candidates for the future public catalogue. **No operation is exported to a project view by the current store.**
+
+| ID | Effect | Required plugin right | Boundary |
+| --- | --- | --- | --- |
+| `forms.read` | Read | `read` | List permitted entries only |
+| `forms.sort` | Action | `handle` | Move to a declared state |
+| `forms.note` | Action | `handle` | Change the note only |
+| `forms.export` | Action | `export` | Separate disclosure and download checks |
+| `forms.delete` | Action | `delete` | Separate destructive action checks |
+
+For example, an inbox view requesting `forms.read` and `forms.note` could show a permitted list to someone with only `read`. A note change by that person must fail at the host even if a client exposes the control. The visitor operation `forms.send`, internal jobs and provider offers never become admin actions through the view. A view needs no plugin source, direct table access, credentials or transport.
+
+Before enabling any reference, the host needs an explicit public export catalogue with versioned input, output, field visibility, concurrency and error contracts. The manifest currently names actions and rights but lacks those schemas and an export decision. Reject undeclared, incompatible, disabled and unapproved targets. On every call recheck the authenticated person's current site, stage, record access and plugin right alongside the approved view scope and exact enabled pin. A site membership, view installation or package pin grants nothing. On change or revocation, stop affected calls and revalidate the project references against the reviewed catalogue. Keep the ordinary admin available. An independent API version and compatibility policy across different package pins remain open.
+
 ## Maintainers
 
 Call `validatePlugins(packages, history)` once per stage. Supply up to 32 private, stationary file maps, one per package, from relative path to Uint8Array. Use the [offline package rules](../architecture/02a-plugin-system.md#offline-package-inspection) for paths, guides, limits and digest. Each hard dependency names only publisher, id and version. Versions have three unsigned decimal parts of at most six digits each without leading zeros. Supply every dependency exactly once. Results are dependency-first records of publisher, id, version and digest. Supply up to 4096 prior records from that stage as history. Omitting history compares only this set. Never truncate history to pass the check.
