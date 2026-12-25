@@ -217,9 +217,9 @@ test('a drawing is known by what it is, and nothing makes that slow', async () =
     'pictures/a.svg': `<?xml version="1.0"?>\n<!-- Made by a program > -->\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x" [ <!ENTITY ns "http://www.w3.org/2000/svg"> ]>\n${drawing}`, 'pictures/b.svg': `\ufeff${drawing}`, 'pictures/c.svg': `<!DOCTYPE svg>${drawing}<!-- c -->`, 'pictures/deep.svg': `${'\n'.repeat(3000)}${drawing}`,
   };
   await bring(folder(Object.keys(files).map(file => ({ from: file, fields: { title: file, cover: { file, alt: 'x' } } })), files));
-  const slow = { 'pictures/d.svg': '<!--'.repeat(200_000), 'pictures/e.svg': `${'<?a?>'.repeat(150_000)}<p>`, 'pictures/f.svg': ' '.repeat(900_000), 'pictures/g.svg': '<!DOCTYPE svg ['.repeat(50_000) }, at = folder([...Object.keys(slow).map(file => ({ from: file, fields: { title: file, cover: { file } } })), ...Array.from({ length: 400 }, (_, i) => ({ from: `m${i}`, fields: { title: `M${i}`, cover: { file: `pictures/missing-${i}.jpg` } } }))], { ...slow, ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`pictures/messing-${i}.jpg`, 'x'])) });
+  const slow = { 'pictures/unclosed.svg': drawing.replace('/>', '><path/>'), 'pictures/d.svg': '<!--'.repeat(200_000), 'pictures/e.svg': `${'<?a?>'.repeat(150_000)}<p>`, 'pictures/f.svg': ' '.repeat(900_000), 'pictures/g.svg': '<!DOCTYPE svg ['.repeat(50_000) }, at = folder([...Object.keys(slow).map(file => ({ from: file, fields: { title: file, cover: { file } } })), ...Array.from({ length: 400 }, (_, i) => ({ from: `m${i}`, fields: { title: `M${i}`, cover: { file: `pictures/missing-${i}.jpg` } } }))], { ...slow, ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`pictures/messing-${i}.jpg`, 'x'])) });
   const from = performance.now(), { problems } = await add(at).then(() => assert.fail('it was taken'), e => e as Broken);
-  assert.equal(problems.length, 404); assert.ok(performance.now() - from < 5000, 'no slow way through');
+  assert.equal(problems.length, 405); assert.ok(performance.now() - from < 5000, 'no slow way through');
 });
 
 test('one that stops half-way leaves nothing behind, and two at once make everything once', async () => {
