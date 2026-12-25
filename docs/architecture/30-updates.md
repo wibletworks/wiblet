@@ -53,7 +53,7 @@ Claude Sonnet challenged boot authority and disconnected intake. Adopt both with
 ## Gate evidence required
 
 - Upgrade with an old browser tab and a redesign. Public files and behaviour unchanged; verify unsent input recovery, fresh grants and no implicit promotion. Change package bytes or grants between review and execution and require refusal.
-- Accept on a disconnected Bridge, upgrade, reconnect twice with a lost acknowledgement. One inbox record and one outbound intent. An uncertain external effect must reconcile or escalate, not repeat. Test shared-DB interruption separately.
+- Accept on a disconnected Bridge, on an eligible form inside its policy window, then upgrade and reconnect twice with a lost acknowledgement. A form that is not eligible is refused with no receipt. One inbox record and one outbound intent. An uncertain external effect must reconcile or escalate, not repeat. Test shared-DB interruption separately.
 - Interrupt at every journal boundary, exhaust staging space and restart with an old worker. Require one write authority and a verified restart path. Attempt incompatible downgrade after newer records; require refusal and successful forward repair.
 - Import offline with full, missing, stale and substituted artefacts. Restore without a registry. Verify no production side effects from trial. Compare CLI, UI and agent evidence and check that read-only access cannot activate.
 
