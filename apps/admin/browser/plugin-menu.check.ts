@@ -37,7 +37,7 @@ const texts = (l: any) => l.allTextContents();
 
 test('the menu has what the server says, each thing has an address, and Back goes back', async () => {
   const { page, menu, link, title, hash, close } = await open(); await title('All bookings'); await shot(page, 'plugin-menu');
-  assert.deepEqual(await texts(menu.locator('li')), ['All bookings5', 'Kiln', 'Long hallClosed', 'Print studio999+', 'Tasting table with a name that is far too long999+', 'Settings'], 'nothing beside what has none');
+  assert.deepEqual(await texts(menu.locator('li')), ['All bookings5', 'Kiln', 'Long hallClosed', 'Print studio999+', 'Tasting table with a very long name999+', 'Settings'], 'nothing beside what has none');
   assert.equal(await menu.locator('[aria-current=page]').textContent(), 'All bookings5');
   await link('Print studio 999+').click(); await title('Print studio'); assert.equal(hash(), '#/plugins/rooms/one/t2'); assert.equal(await menu.locator('[aria-current=page]').textContent(), 'Print studio999+');
   await link('Settings').click(); await title('Settings'); assert.equal(hash(), '#/plugins/rooms/settings'); assert.deepEqual(await texts(menu.locator('[aria-current=page]')), ['Settings']);

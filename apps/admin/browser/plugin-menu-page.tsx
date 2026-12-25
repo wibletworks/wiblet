@@ -13,7 +13,7 @@ import { readNavigation, routeOf, type Navigation, type Stage } from '../src/plu
 
 /** For plugin-menu.check.ts only: a plugin with several of its thing, invented, and a server that answers when it is told to. `?things=` says how many there are and `?stages=` on how many stages. */
 const asked = new URLSearchParams(location.search), many = Number(asked.get('things') ?? 4), stages = ['production', 'test', 'dev'].slice(0, Number(asked.get('stages') ?? 3));
-const NAMES = ['Kiln', 'Long hall', 'Print studio', 'Tasting table with a name that is far too long'];
+const NAMES = ['Kiln', 'Long hall', 'Print studio', 'Tasting table with a very long name'];
 const answer = (stage: Stage) => {
   const op = (id: string, more: object = {}) => ({ id: `rooms.${id}`, right: 'read', version: 1, available: true, ...more }), page = (more: object) => ({ read: op('list'), actions: [op('print'), op('export', { available: false })], tabs: ['ask', 'coming'], ...more });
   const things = Array.from({ length: stage === 'dev' ? 1 : many }, (_, n) => page({ page: 'one', thing: `t${n}`, label: NAMES[n] ?? `Room ${n + 1}`, settings: n === 0, ...(n === 1 ? { word: 'Closed' } : { count: stage === 'production' ? n * 700 : 0 }) }));
