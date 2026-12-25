@@ -266,7 +266,7 @@ for (const [what, file, from, to, line, says] of [
   ['a plural that is no word', 'wiblet.json', '"titleField": "title"', '"titleField": "title", "plural": " "', 9, /"plural" isn’t one line of text/],
   ['a title field that is not one', 'wiblet.json', '"titleField": "title"', '"titleField": "opens"', 9, /doesn’t name a text field/],
   ['a link to nothing', 'fixtures.json', '"iris-calloway"', '"iris-galloway"', 4, /isn’t among this project’s artists/],
-  ['an impossible crop', 'fixtures.json', '"zoom": 180', '"zoom": 18.5', 2, /cover of paper-weather isn’t an image value/],
+  ['an impossible crop', 'fixtures.json', '"zoom": 180', '"zoom": 18.5', 8, /cover of paper-weather isn’t an image value/],
   ['a day that never was', 'fixtures.json', '2027-05-16', '2027-02-30', 6, /closes of paper-weather isn’t a date/],
   ['a field the schema does not have', 'fixtures.json', '"room": "Upper loft"', '"roof": "Upper loft"', 7, /field the schema doesn’t: roof/],
   ['a slip in the template', 'template/components/dates.ts', 'return `<p', 'retrun `<p', 13, /retrun is not defined/],
@@ -386,6 +386,16 @@ test('a style sheet comes into a template as words, and one that nothing prints 
   const [lost] = await wrong(at); assert.deepEqual([lost!.file, lost!.line, lost!.says], ['template/components/page.ts', 1, '../look.css is imported, and nothing prints it.']); assert.match(lost!.fix, /import style from '\.\.\/look\.css'/);
   change(at, 'template/components/page.ts', "import '../look.css';", "import look from '../look.css';"); change(at, 'template/components/page.ts', '</head>', '<style>${look}</style></head>'); assert.match((await publicPages(await sound(at)))[0]!.html, /<style>h1\{color:teal\}\n<\/style>/);
   writeFileSync(join(at, 'template/look.css'), 'h1{color:teal}\n@import "other.css";'); const [more] = await wrong(at); assert.deepEqual([more!.file, more!.line, more!.says], ['template/look.css', 2, 'Styles can’t bring another file.']);
+});
+
+test('a picture that isn’t one, and words on two lines where a field has one, are refused at their line', async t => {
+  const at = copy(t), manifest = JSON.parse(readFileSync(join(at, 'wiblet.json'), 'utf8')), text = () => readFileSync(join(at, 'fixtures.json'), 'utf8');
+  const fixtures = JSON.parse(text()), [first, second] = Object.keys(fixtures), title = manifest.schema.titleField;
+  writeFileSync(join(at, 'fixtures.json'), JSON.stringify({ ...fixtures, [second!]: { ...fixtures[second!], extra: 1, [title]: 'One\nTwo' }, [first!]: { ...fixtures[first!], aside: fixtures[first!][title] } }, null, 2)); const lines = text().split('\n');
+  const found = await wrong(at), on = (key: string, of: string) => { const from = lines.findIndex(l => l.includes(`"${of}": {`)); return lines.findIndex((l, n) => n > from && l.includes(`"${key}":`)) + 1; };
+  assert.deepEqual(found.map(p => [p.line, p.says]).sort(), [[on('aside', first!), `${first} has a field the schema doesn’t: aside.`], [on('extra', second!), `${second} has a field the schema doesn’t: extra.`], [on(title, second!), `The ${title} of ${second} has more than one line, and its field has one.`]].sort());
+  writeFileSync(join(at, 'fixtures.json'), JSON.stringify(fixtures)); const [picture] = manifest.pictures; writeFileSync(join(at, 'fake.png'), 'words'); writeFileSync(join(at, 'wiblet.json'), JSON.stringify({ ...manifest, pictures: [{ ...picture, file: 'fake.png' }, ...manifest.pictures.slice(1)] }, null, 2));
+  assert.deepEqual((await wrong(at)).map(p => p.says), [`The picture ${picture.id} isn’t the kind of file that its name says, or it is damaged.`]);
 });
 
 test('the letters of the example are what its own program draws', async () => assert.ok((await import(new URL('../../../projects/quarry-steps/brand/letters.mjs', import.meta.url).href) as { letters(): Buffer }).letters().equals(readFileSync(join(quarry, 'brand/letters.woff')))));

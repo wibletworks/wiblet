@@ -131,7 +131,7 @@ Under **Worth a look first** it names what is allowed but probably wrong: HTML i
 | `It has the same "from" as entry …` | Give each entry its own |
 | `names …, and 2 artists are called that` | Write the `from` of the one you mean |
 | `… may not make … now`, or `may not use` | The owner’s access to that was taken away. Every entry is made in the owner’s name, so give it back first |
-| `is really a PNG`, or `isn’t a picture, or is damaged` | Give the file its true ending, or save it again |
+| `is really a PNG`, or `isn’t a picture, or is damaged`, or `is damaged or cut off` | Give the file its true ending, or save it again |
 | `This SVG …` | The drawing holds code, or asks for something elsewhere. Only the drawing itself is kept, [as in Media](user-messages.md#media). Export it again as it says |
 | `Someone’s work held this up for too long` | Nothing was changed. Run it again |
 

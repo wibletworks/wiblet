@@ -74,7 +74,7 @@ export function near(dir: string, file: string): string {
 
 /** Files a template can import beside code: a font, or a picture that belongs to no record. */
 export const BROUGHT = /\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i;
-async function typeOf(file: string, bytes: Buffer): Promise<string | undefined> {
+export async function typeOf(file: string, bytes: Buffer): Promise<string | undefined> {
   const end = extname(file).slice(1).toLowerCase(), named = Object.entries(ENDINGS).find(([, e]) => e === (end === 'jpeg' ? 'jpg' : end))?.[0], font = fontType(bytes);
   if (named?.startsWith('font/') || font) return font === named ? font : undefined;
   const { inspect } = await import('./pictures.ts'); // It brings much else along, and most projects have none.

@@ -12,6 +12,7 @@ import { distance } from './checking.ts';
 import { isCrop, isDay, isWords, plain } from './shapes.ts';
 import { drawing, SVG_REASONS } from './svg.ts';
 import { filmAt, isFilm } from '../../../internal/publishing/players.ts';
+import { inspect } from './pictures.ts';
 import { clean, few, short, TYPES } from './update-words.ts';
 import { addTargets, type Plan } from './update.ts';
 
@@ -240,6 +241,7 @@ function readContent(at: string, now: Now): Read {
       const drawn = type === 'image/svg+xml' ? drawing(bytes) : null;
       if (typeof drawn === 'string') { const [says, fix = 'open it to see, and save it again.'] = SVG_REASONS[drawn].split(/(?<=\.) /); return refuse(`names ${said}, which can’t be used. ${says}`, fix[0]!.toLowerCase() + fix.slice(1)); }
       if (drawn && drawn.bytes.length > LARGEST) return refuse(`names ${said}, which is ${sized(drawn.bytes.length)} once it is written out. A picture can be ${LARGEST / 1_000_000} MB.`, 'make it simpler, or save it as a PNG.');
+      if (inspect(bytes) === 'damaged') return refuse(`names ${said}, which is damaged or cut off, so nobody could see it.`, 'open it to see, and save it again.');
       const own = basename(name).replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
       return { id: `p-${sha256(bytes).slice(0, 32)}`, label: short(label ?? (isWords(own) ? own : 'Picture'), 100), type, file: path, size: is.size };
     } catch (error) { return refuse(`names ${said}, which can’t be read (${(error as { code?: string }).code ?? 'no reason given'}).`, 'correct the path, or let Wiblet read the file.'); }
