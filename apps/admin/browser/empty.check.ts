@@ -4,9 +4,10 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { Page } from './open.ts';
 import { stand, type Stand } from './example-server.ts';
+import { recode } from './site-code.ts';
 import { moved } from './still.ts';
 
-/** TRANSPORT DOUBLE. Seven empty screens, over example-server.ts: the heading, a sentence, the drawing, and that nothing moves when that comes. The others use the same part. */
+/** TRANSPORT DOUBLE. Eleven empty screens, over example-server.ts: the heading, a sentence, the drawing, and that nothing moves when that comes. The others use the same part. */
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
@@ -21,8 +22,15 @@ const LOOKS = { computer: WIDE, 'computer-ink': { ...WIDE, colorScheme: 'dark' }
 const shot = async (page: Page, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 const says = (path: string, said: object) => () => { site.says[path] = [said, 200]; };
 
-const SCREENS: { name: string; at: string; title: string; drawing: string; first?: () => void; act?: (page: Page) => Promise<unknown> }[] = [
+/** Takes every entry of the main collection away. */
+const none = () => { const main = site.collections.find(c => c.main)!.id; for (const [id, e] of Object.entries(site.content.entries)) if (e.collection === main) { delete site.content.entries[id]; delete site.published[id]; } };
+
+const SCREENS: { name: string; at: string; title: string; drawing: string; first?: () => void; /** What the site’s code does instead. */ code?: string; act?: (page: Page) => Promise<unknown> }[] = [
   { name: 'nothing-to-publish', at: '#/changes', title: 'Nothing here differs from Test site', drawing: 'crew/runner' },
+  { name: 'no-entries', at: '#/exhibitions', title: 'There are no exhibitions yet.', drawing: 'crew/archivist', first: none },
+  { name: 'no-menus', at: '#/menus', title: 'There are no menus.', drawing: 'crew/archivist' },
+  { name: 'no-pages', at: '#/pages', title: 'There are no pages yet.', drawing: 'crew/compositor', first: none, code: 'export const pages = () => []; export const { render } = t;' },
+  { name: 'no-such-page', at: '#/pages/look/nowhere', title: 'There is no such page.', drawing: 'crew/editor' },
   { name: 'nothing-found', at: '#/exhibitions', title: 'No exhibitions have “zebra”.', drawing: 'crew/editor', act: page => page.getByRole('searchbox').fill('zebra') },
   { name: 'nothing-left', at: '#/exhibitions', title: 'None of the exhibitions needs a look.', drawing: 'crew/editor', act: page => page.getByRole('link', { name: /^Needs a look/ }).click() },
   { name: 'no-media', at: '#/pictures', title: 'No pictures yet', drawing: 'crew/archivist', first: says('GET /api/pictures', { mayAdd: true, pictures: [] }) },
@@ -38,6 +46,7 @@ for (const [look, how] of Object.entries(LOOKS)) test(`${look}: an empty screen 
     const context = await browser.newContext(how), page: Page = await context.newPage(); page.setDefaultTimeout(5000);
     let come = () => {}; const until = new Promise<void>(ok => { come = ok; });
     await page.route(/\/workbench\/brand\/(spots|crew)\//, async (route: any) => { await until; await route.continue(); });
+    if (s.code) await recode(page, s.code);
     try {
       await page.goto(`${site.url}${s.at}`, { waitUntil: 'domcontentloaded' }); await page.locator('h1').first().waitFor(); await s.act?.(page);
       const empty = page.locator('.wb-empty').filter({ hasText: s.title }), spot = empty.locator(DRAWN); await empty.waitFor();
@@ -58,6 +67,11 @@ test('what can’t be read, and what isn’t shared with someone, has plain word
     site.begin(); site.says['GET /api/pictures'] = said as number; await page.goto(`${site.url}#/pictures`); await page.locator('.wb-empty h2').getByText(title).waitFor();
     assert.equal(await page.locator(DRAWN).count(), 0); await shot(page, `empty-plain-${said === 503 ? 'unread' : 'unshared'}`); await context.close();
   }
+  // Someone who doesn’t own the site may only not be shown what there is.
+  site.begin(); const context = await browser.newContext(WIDE), page: Page = await context.newPage(); page.setDefaultTimeout(5000);
+  none();
+  for (const [at, title] of [['#/menus', 'There are no menus.'], ['#/pages/look/nowhere', 'There is no such page.'], ['#/exhibitions', 'There are no exhibitions yet.']]) { await page.goto(`${site.url}${at}`); await page.locator('.wb-empty h2').getByText(title!).waitFor(); assert.equal(await page.locator(DRAWN).count(), 0); }
+  await context.close();
 });
 
 test('a worker leaves when trouble comes, and nothing moves', async () => {
