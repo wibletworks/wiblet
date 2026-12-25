@@ -9,13 +9,13 @@ export interface Left { name: string; why: Why }
 export interface Listed { name: string; id: string; size: number; file: boolean; why?: Why }
 
 /** The name of a file that can be written anywhere: no way up, nothing of Git’s, nothing that a disk or a person reads as something else. */
-export const isName = (name: string): boolean => name.length <= 500 && !/[\p{C}\\:*?"<>|\ufffd]/u.test(name) && name.split('/').every(p => p !== '' && p !== '.' && p !== '..' && Buffer.byteLength(p) <= 250 && !/[ .]$/.test(p) && !/^\.git/i.test(p) && !/^git~\d/i.test(p) && !/^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[\d¹²³]) *(?:\.|$)/i.test(p));
+export const isName = (name: string): boolean => name.length <= 500 && !/[\p{C}\p{Zl}\p{Zp}\\:*?"<>|\ufffd]/u.test(name) && name.split('/').every(p => p !== '' && p !== '.' && p !== '..' && Buffer.byteLength(p) <= 250 && !/[ .]$/.test(p) && !/^\.git/i.test(p) && !/^git~\d/i.test(p) && !/^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[\d¹²³]) *(?:\.|$)/i.test(p));
 /** What a Mac or Windows takes a name for. */
 const alike = (name: string) => name.normalize('NFC').replaceAll('ẞ', 'ß').toUpperCase().toLowerCase().normalize('NFC');
 /** Not a part of a site, and not worth a word: what begins with a dot, and packages, which a site can’t use. */
 const quiet = (name: string) => /(?:^|\/)(?:\.(?!\.)|node_modules(?:\/|$))/.test(name);
 /** How a name is said to people when it can’t be used. */
-const said = (name: string) => name.replace(/\p{C}/gu, '·').slice(0, 200);
+const said = (name: string) => name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '·').slice(0, 200);
 const POINTER = 'version https://git-lfs.github.com/spec/';
 
 /** The programs that were started and haven’t ended. Each leads a group, so that what it starts ends with it. */
@@ -65,8 +65,9 @@ export function ask(objects: string, env: NodeJS.ProcessEnv, over: AbortSignal) 
     const left: Left[] = [], take: Listed[] = [], files = new Set<string>(), folders = new Set<string>(); let sum = 0;
     for (const f of all) {
       if (quiet(f.name)) continue;
+      if (f.why) { left.push({ name: said(f.name), why: f.why }); continue; } // Before any work on its name: there can be 20,000 of these.
       // Two that a Mac or Windows would take for one can’t both be written.
-      const same = alike(f.name), above = same.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/')), clash = files.has(same) || folders.has(same) || above.some(a => files.has(a)), why = f.why ?? (!f.file ? 'name' : f.size > limits.each ? 'large' : clash ? 'name' : undefined);
+      const same = alike(f.name), above = same.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/')), clash = files.has(same) || folders.has(same) || above.some(a => files.has(a)), why = !f.file ? 'name' : f.size > limits.each ? 'large' : clash ? 'name' : undefined;
       if (why) { left.push({ name: said(f.name), why }); continue; }
       files.add(same); for (const a of above) folders.add(a); take.push(f); if (take.length > limits.files || (sum += f.size) > limits.bytes) throw new RangeError('files');
     }

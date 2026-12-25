@@ -23,10 +23,12 @@ export function isBeside(ip: string, own = Object.values(networkInterfaces()).fl
 /** What whoever runs this computer allows by name, `git.home.example` or `git.home.example:2222`, with spaces between. Nobody can from a browser. */
 export const nearby = (said = process.env.WIBLET_GIT_NEARBY ?? ''): Set<string> => new Set(said.toLowerCase().split(/[\s,]+/).filter(Boolean));
 
+/** Every address that a name leads to, once. */
+export const lookUp = async (host: string): Promise<string[]> => (await lookup(host, { all: true, verbatim: true })).map(a => a.address);
 /** The one address to use, or why there is none. All that a name leads to have to be public, so that none is tried by chance. */
-export async function reach(host: string, port: number, allowed = nearby()): Promise<{ ip: string } | 'unreachable' | 'inside'> {
+export async function reach(host: string, port: number, allowed = nearby(), find = lookUp): Promise<{ ip: string } | 'unreachable' | 'inside'> {
   let found: string[];
-  try { found = (await lookup(host, { all: true, verbatim: true })).map(a => a.address); } catch { return 'unreachable'; }
+  try { found = await find(host); } catch { return 'unreachable'; }
   if (!found.length) return 'unreachable';
   if (!allowed.has(host) && !allowed.has(`${host}:${port}`) && !found.every(ip => isPublic(ip) && !isBeside(ip))) return 'inside';
   return { ip: found.find(a => isIP(a) === 4) ?? found[0]! };
