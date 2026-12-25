@@ -265,3 +265,19 @@ test('pages, menus and settings go on to another stage value by value, and what 
     await out(await bring()); assert.equal((await see('/about')).status, 404); assert.doesNotMatch((await see('/')).text, /Who we are/);
   } finally { await production.stop(); await dev.stop(); }
 });
+
+test('hundreds of new pages, and a very long text, go out in one copy, and more than a copy can have is said as such', async () => {
+  const words = 'Lamps along the water, and a coat for the wind. '.repeat(20), long = 'A long walk home. '.repeat(8000);
+  for (let n = 0; n < 300; n += 10) await Promise.all(Array.from({ length: 10 }, (_, i) => make('site_pages', `Walk ${n + i}`, { page_path: `/walk-${n + i}`, page_template: 'plain', lead: words })));
+  const book = await make('site_pages', 'The book', { page_path: '/book', page_template: 'plain', lead: long });
+  const { serving, differences } = await compare(), changes = differences.filter(d => String(d.recordTitle).startsWith('Walk ') || d.recordId === book).map(({ recordId, fieldId, draft }) => ({ recordId, fieldId, value: draft }));
+  const request = { operationId: randomUUID(), destinationId: 'test', expectedGeneration: serving.generation, note: '', changes };
+  assert.equal(changes.length, 301 * 4); assert.ok(JSON.stringify(request).length > 400_000 && long.length > 100_000);
+  const c = await copy(await ask(owner, 'freeze', request)); assert.equal(c.included.length, 301 * 4);
+
+  // Nothing is made of these, and that is certain.
+  for (const more of [{ changes: Array.from({ length: 10_001 }, () => changes[0]) }, { note: 'x'.repeat(10_000_000) }]) {
+    const operationId = randomUUID(), r = await on.http('POST', '/api/release/freeze', { cookie: owner, body: { ...request, operationId, ...more } });
+    assert.deepEqual([r.status, r.json], [413, { error: 'too-large' }]); assert.deepEqual(await ask(owner, 'operation', { operationId }), { status: 'not-applied' });
+  }
+});

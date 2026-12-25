@@ -3,7 +3,7 @@ import { agreement, asAsked, choose, chooseDesign, common, compareAgain, designO
 import type { DrawnCollection, RecordSchema, RecoveryStore } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
 import type { Between, BringLine, BringRequest, Destination, ReleaseGateway, ReleaseHistory, StageGateway, Take } from '../release-contracts.ts';
-import { entryName, valueName } from '../release-status.ts';
+import { entryName, notMade, valueName } from '../release-status.ts';
 import { sideBySide } from '../values.ts';
 import { Both, Card, Empty, More, Notice, Notices, PageHead, SettingRow, Several, TickRow, Waiting, Words, room } from './parts.tsx';
 
@@ -21,7 +21,6 @@ export interface BringScreenProps {
   newId?: () => string;
 }
 
-const UNMADE = { text: 'The copy wasn’t made. You can try again.' };
 
 /** What one stage would get from another, line by line. Whatever both changed waits for a choice, and any line can be turned round. It makes a fixed copy and publishes nothing. */
 export function BringScreen({ from, to, schema: own, gateway, back, draws, onFrozen, recovery, newId }: BringScreenProps) {
@@ -56,7 +55,7 @@ export function BringScreen({ from, to, schema: own, gateway, back, draws, onFro
       setUnread(failed.current = now === undefined);
       if (now === undefined) continue;
       last.current = now;
-      if (!now) { ended.current++; want(NOTHING); setSaid(null); setNews(''); setTrouble(t => t?.quoted ? UNMADE : t); continue; }
+      if (!now) { ended.current++; want(NOTHING); setSaid(null); setNews(''); setTrouble(t => t?.quoted ? { text: notMade() } : t); continue; }
       const { choosing: kept, lost: gone } = stillStands(now, wanted.current, was);
       if (was) setNews(old => movedOn(was, now, gone) || old);
       if (kept !== wanted.current) want(kept);
@@ -67,13 +66,13 @@ export function BringScreen({ from, to, schema: own, gateway, back, draws, onFro
   }, [gateway, from.id, to.id]);
 
   const forget = () => { try { recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
-  const settle = async (operationId: string) => {
+  const settle = async (operationId: string, why?: unknown) => {
     setBusy(true);
     const r = await gateway.operation(operationId).catch(() => null);
     if (!here.current) return;
     setBusy(false);
     if (r?.status === 'applied') { forget(); return onFrozen(r.candidateId); }
-    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(UNMADE); return void compare(); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble({ text: notMade(why) }); return void compare(); }
     setLost(operationId); setTrouble(null);
   };
   useEffect(() => {
@@ -115,14 +114,15 @@ export function BringScreen({ from, to, schema: own, gateway, back, draws, onFro
     try { recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     const before = ended.current;
     setBusy(true); setTrouble(null); sending.current = true;
-    const r = await gateway.bring(request).catch(() => null);
+    let why: unknown;
+    const r = await gateway.bring(request).catch(error => { why = error; return null; });
     sending.current = false;
     if (!here.current) return;
     setBusy(false);
-    if (!r) return settle(request.operationId);
+    if (!r) return settle(request.operationId, why);
     forget();
     if (r.status === 'frozen') return onFrozen(r.candidateId);
-    setTrouble(r.status === 'denied' ? { text: `You don’t have permission to bring this to ${to.label}, or you can’t see everything it would change.` } : before === ended.current ? { text: r.message, quoted: true } : UNMADE);
+    setTrouble(r.status === 'denied' ? { text: `You don’t have permission to bring this to ${to.label}, or you can’t see everything it would change.` } : before === ended.current ? { text: r.message, quoted: true } : { text: notMade() });
     void compare();
   };
 

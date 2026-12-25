@@ -16,7 +16,7 @@ import { claim, isClaimed } from './installation.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
-import { askReleases, RELEASES } from './releases/http.ts';
+import { askReleases, LARGEST_REQUEST, RELEASES } from './releases/http.ts';
 import { askRunner } from './releases/reports.ts';
 import { readSite } from './site.ts';
 
@@ -258,11 +258,12 @@ export async function serve(settings: ServerSettings) {
     if (req.method === 'POST' && path.startsWith(RELEASES)) {
       const { people: ask } = await signedIn(req);
       jsonOnly(req);
-      const input = parse(await body(req)), people = await ask();
+      const input = parse(await body(req, LARGEST_REQUEST)), people = await ask();
       if (!people && path === `${RELEASES}destinations`) return reply([]);
       const said = people ? await askReleases(people, path, input) : null;
       if (said === null) throw new Refused(404, 'not-found');
       if (said === 'invalid') throw new Refused(400, 'invalid');
+      if (said === 'too-large') throw new Refused(413, 'too-large');
       return reply(said.answer);
     }
     const opened = req.method === 'GET' && /^\/open\/(copy\/)?([\w-]{1,100})$/.exec(path);
@@ -400,8 +401,8 @@ async function sentOrNothing(req: IncomingMessage): Promise<unknown> {
 }
 function jsonOnly(req: IncomingMessage) { if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Refused(415, 'json-only'); }
 function parse(text: string): unknown { try { return JSON.parse(text); } catch { throw new Refused(400, 'not-json'); } }
-async function body(req: IncomingMessage): Promise<string> {
-  const all = await bytes(req, LIMIT);
+async function body(req: IncomingMessage, limit = LIMIT): Promise<string> {
+  const all = await bytes(req, limit);
   if (!all) throw new Refused(413, 'too-large');
   return all.toString('utf8');
 }

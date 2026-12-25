@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { RecoveryStore } from '../contracts.ts';
 import type { Destination, PastRelease, ReleaseGateway, ReleaseHistory, RestorePart, RestoreRequest, WaitingCopy } from '../release-contracts.ts';
+import { notMade } from '../release-status.ts';
 import { Card, Dialog, Empty, More, Notice, Notices, PageHead, Said, SettingRow, Status, Waiting, Words } from './parts.tsx';
 
 export interface ReleaseListProps {
@@ -21,7 +22,6 @@ type Choice = { release: PastRelease; part: RestorePart; over: number };
 /** A moment with its year, because a history can be long. */
 export const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d); };
 
-const UNMADE = 'The copy wasn’t made. You can try again.';
 
 /** What a destination has served, newest first, and a way back to any of it. Going back only makes a fixed copy. */
 export function ReleaseList({ destination, back, gateway, mayPrepare, onFrozen, recovery, newId }: ReleaseListProps) {
@@ -54,18 +54,18 @@ export function ReleaseList({ destination, back, gateway, mayPrepare, onFrozen, 
     if (was && !(next?.some(r => r.current && r.generation === was.over) && next.some(r => JSON.stringify(r) === JSON.stringify(was.release)))) {
       setChoice(null); setAgreed(false);
       // While a reply is missing there is only that question. If its answer has just come, that stays readable.
-      if (!open.current) setTrouble(said => `${said === UNMADE ? 'The copy wasn’t made, and ' : ''}${destination.label} has changed since you chose. Look again.`);
+      if (!open.current) setTrouble(said => `${said.startsWith('The copy wasn’t made') ? 'The copy wasn’t made, and ' : ''}${destination.label} has changed since you chose. Look again.`);
     }
   }, [gateway, destination]);
 
   const forget = () => { try { recovery?.clear(key); } catch { /* Asking about it again is harmless. */ } };
-  const settle = async (operationId: string) => {
+  const settle = async (operationId: string, why?: unknown) => {
     setBusy(true);
     const r = await gateway.operation(operationId).catch(() => null);
     if (!here.current) return;
     setBusy(false);
     if (r?.status === 'applied') { forget(); return onFrozen(r.candidateId); }
-    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(UNMADE); return void read(); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(notMade(why)); return void read(); }
     setLost(operationId); setTrouble('');
   };
   useEffect(() => {
@@ -101,10 +101,11 @@ export function ReleaseList({ destination, back, gateway, mayPrepare, onFrozen, 
     const request: RestoreRequest = { operationId: (newId ?? (() => crypto.randomUUID()))(), destinationId: destination.id, expectedGeneration: choice.over, releaseId: choice.release.releaseId, part: choice.part, removes: removes.map(r => r.path), note };
     try { recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     setBusy(true); setTrouble('');
-    const r = await gateway.restore(request).catch(() => null);
+    let why: unknown;
+    const r = await gateway.restore(request).catch(error => { why = error; return null; });
     if (!here.current) return;
     setBusy(false);
-    if (!r) return settle(request.operationId);
+    if (!r) return settle(request.operationId, why);
     forget();
     if (r.status === 'frozen') return onFrozen(r.candidateId);
     setTrouble(r.status === 'denied' ? 'You don’t have permission to bring this back, or you can’t see everything it would change.' : r.message);

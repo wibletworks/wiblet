@@ -86,7 +86,7 @@ const SECONDS = 6.5;
 /** Asks the room. What a person may hear about a design that stopped is said there already. */
 async function inRoom<T>(work: string, built: Built[], given: unknown): Promise<{ value: T; bytes: Buffer[] }> {
   try { return await ask<T>(work, built.map(b => b.code), given, SECONDS); } catch (error) {
-    if (error instanceof NoAnswer) throw new Unfit(`The pages couldn’t be drawn: ${error.message}. Try again. If it stays, the page design’s developer has to look at it.`);
+    if (error instanceof NoAnswer) throw new Unfit(`The pages couldn’t be drawn: ${error.message}. Try again. If it stays, send fewer new pages at once, or have the page design’s developer look at it.`);
     if (error instanceof Stopped) throw new Unfit(error.loading ? 'The page design stopped while it was started. Its developer has to correct that.' : 'The page design stopped. Its developer has to correct that.');
     throw error;
   }

@@ -8,7 +8,7 @@ import type { Change, Comparison, Difference, FreezeRequest, ReleaseGateway } fr
 import { allPartners, chosen, include, missingNames, missingParts, ownWork, partners, ready, recall, type Chosen } from '../selection.ts';
 import { DateField } from './DateField.tsx';
 import { Both, Card, Dialog, More, Notice, Notices, PageHead, SettingRow, TickRow, Words, room } from './parts.tsx';
-import { entryName, valueName } from '../release-status.ts';
+import { entryName, notMade, valueName } from '../release-status.ts';
 import { same } from '../json.ts';
 import { showValue } from '../values.ts';
 
@@ -49,7 +49,6 @@ const few = (names: string[], most = 3) => names.length > most + 1 ? `${names.sl
 const changesOf = (n: number) => n === 1 ? '1 change' : `${n} changes`;
 /** Someone who chooses another place sees this screen begin again. On a phone the button is then as wide as its empty place, so that the row above the places is as high before the list is there as after. */
 const SEND = { minWidth: 'clamp(0px, (700px - 100vw) * 999, 9em)', minHeight: 'var(--tall)' };
-const NOT_MADE = { text: 'The copy wasn’t made. You can try again.' };
 
 export function ReviewChanges(p: ReviewChangesProps) {
   const { gateway, recordId, destinationId } = p;
@@ -110,7 +109,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
     if (next === null) refusedAt.current = asked.current;
     const theirs = latest && pressed.current;
     if (latest) { pressed.current = false; setTrying(0); setWaiting(false); }
-    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); waitingChoice.current = null; outs.current = []; ended.current++; setTaken(null); setTrouble(t => t?.quoted ? NOT_MADE : t); }
+    if (next === null) { setComparison(null); setPicks(null); seen.current = null; setUnticked(u => u.map(named)); waitingChoice.current = null; outs.current = []; ended.current++; setTaken(null); setTrouble(t => t?.quoted ? { text: notMade() } : t); }
     if (!next) {
       return setStale(was => {
         // Getting no answer doesn’t give access back. Only a list does.
@@ -182,13 +181,13 @@ export function ReviewChanges(p: ReviewChangesProps) {
   };
 
   /** `publish` only straight after the press it belongs to. Whoever asks later sees the copy first. */
-  const settle = async (operationId: string, publish = false) => {
+  const settle = async (operationId: string, publish = false, why?: unknown) => {
     setBusy(true);
     const r = await gateway.operation(operationId).catch(() => null);
     setBusy(false);
     if (!here.current) return; // Whoever left is asked again when they come back.
     if (r?.status === 'applied') { forget(); return frozen(r.candidateId, publish); }
-    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble(NOT_MADE); return void compare(); }
+    if (r?.status === 'not-applied') { forget(); setLost(null); setTrouble({ text: notMade(why, true) }); return void compare(); }
     setLost(operationId);
   };
   useEffect(() => {
@@ -231,15 +230,16 @@ export function ReviewChanges(p: ReviewChangesProps) {
     try { p.recovery?.store(key, request.operationId); } catch { /* The server still has the operation. */ }
     const before = ended.current;
     setBusy(true); setTrouble(null);
-    const r = await gateway.freeze(request).catch(() => null);
+    let why: unknown;
+    const r = await gateway.freeze(request).catch(error => { why = error; return null; });
     if (!here.current) return;
     setBusy(false);
-    if (!r) return settle(request.operationId, publish);
+    if (!r) return settle(request.operationId, publish, why);
     forget();
     if (r.status === 'frozen') return frozen(r.candidateId, publish);
     if (r.status === 'changed' && r.removes?.length) setTaken({ pages: r.removes, publish }); // Not a mistake: they only have to say so.
     else if (r.status === 'denied') setTrouble({ text: 'You don’t have permission to prepare a release.' });
-    else setTrouble(before === ended.current ? { text: r.message, quoted: true } : NOT_MADE);
+    else setTrouble(before === ended.current ? { text: r.message, quoted: true } : { text: notMade() });
     void compare(); // Either way what is shown may be old, or no longer theirs to see.
   };
   for (const x of problems) if (x.key) asking.current.add(comparison.differences.find(d => keyOf(d) === x.key)!.recordId);

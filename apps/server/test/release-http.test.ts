@@ -20,6 +20,13 @@ test('each address asks its one question with exactly what was sent', async () =
   }
 });
 
+test('a text can be as long as a request, and too many things are told apart from what could never work', async () => {
+  asked.length = 0;
+  const ask = (changes: unknown[]) => askReleases(people, '/api/release/freeze', { ...freeze, changes }), change = freeze.changes[0]!;
+  for (const changes of [[{ ...change, value: 'x'.repeat(150_000) }], Array(10_000).fill(change)]) assert.deepEqual(await ask(changes), { answer: null });
+  assert.equal(await ask(Array(10_001).fill(change)), 'too-large'); assert.equal(asked.length, 2);
+});
+
 test('anything else is refused before it reaches the releases', async () => {
   asked.length = 0;
   for (const [name, input] of [
