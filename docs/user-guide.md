@@ -139,7 +139,7 @@ Beside **Template**, choose **Change**. Pick one to see the page both ways, with
 
 ## Media
 
-Choose **Media** to see every picture you can use on this site. It takes pictures only: video, sound and documents can’t be added yet. You can add some if you may create exhibitions, or own the site.
+Choose **Media** to see every picture you can use on this site. It takes pictures and drawings: video, sound and documents can’t be added yet. You can add some if you may create exhibitions, or own the site.
 
 ### Add some
 
@@ -147,7 +147,9 @@ Choose **Media** to see every picture you can use on this site. It takes picture
 2. Wait until it says how many were added. You can close the box and look at other screens meanwhile. Keep the tab open until then.
 3. Choose **Describe it** beside each. Fill in **Name**, **Credit** and **Suggested description**. Each is saved when you leave its field, and **Saved** shows at the top. Everyone who uses the site’s pictures has it now.
 
-You don’t have to make photographs smaller first. Wiblet turns each one the right way up and makes it at most 2400 pixels long and 1 MB. It leaves out the camera’s own details, such as where it was taken. It keeps only this smaller copy, so keep your original. An SVG drawing can’t be added here. Save it as a PNG first.
+You don’t have to make photographs smaller first. Wiblet turns each one the right way up and makes it at most 2400 pixels long and 1 MB. It leaves out the camera’s own details, such as where it was taken. It keeps only this smaller copy, so keep your original.
+
+A logo or an icon is best as an SVG file, which stays sharp at any size. Wiblet keeps the drawing and leaves out what your drawing program stored beside it. An SVG can also hold code, or ask for something at another address. Then it isn’t added, and the message says what to change. If it has text in it, each visitor sees that in a font of their own computer. To keep its look, turn the text into outlines in your drawing program first.
 
 ### Find one
 

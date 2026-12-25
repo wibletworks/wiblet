@@ -23,9 +23,11 @@ export async function fit({ width, height }: { width: number; height: number }, 
   throw new Unusable('This browser couldn’t make it small enough. Make it smaller in another program first.');
 }
 
-/** Turns a chosen file the right way up and makes it small enough. Only what can be seen is left: the camera’s details, such as the place, are not. */
+/** Turns a chosen photograph the right way up and makes it small enough. Only what can be seen is left: the camera’s details, such as the place, are not. */
 export async function prepare(file: File): Promise<Blob> {
-  if (/svg/i.test(file.type) || /\.svgz?$/i.test(file.name)) throw new Unusable('An SVG can hold a program, so it can’t be added here. Save it as a PNG and add that. A site’s project can still bring one.');
+  if (/\.svgz$/i.test(file.name)) throw new Unusable('This SVG is compressed. Export it again as an ordinary SVG.');
+  // A drawing has no pixels to make fewer of. The server takes the drawing out of it and leaves the rest.
+  if (/svg/i.test(file.type) || /\.svg$/i.test(file.name)) { if (file.size > 4_000_000) throw new Unusable('This SVG is larger than 4 MB. Export it again without what your drawing program keeps for itself, or save it as a PNG.'); return file; }
   const picture = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Unusable('This browser can’t open it as a picture. Use a PNG, JPEG or WebP file.'); });
   try {
     const canvas = document.createElement('canvas'), pen = canvas.getContext('2d');

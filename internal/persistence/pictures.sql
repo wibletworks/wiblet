@@ -27,7 +27,8 @@ RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn
     WHEN line #>> '{}' ~ '[\u0001-\u001f\u007f-\u009f\u2028\u2029]' OR line #>> '{}' <> btrim(line #>> '{}') THEN 'Use one line, with no space around it.' END;
 $fn$;
 
--- Keeps a new picture under an ID made here, and shares it. The caller has read its type and size from the bytes. Gives
+-- Keeps a new picture under an ID made here, and shares it. The caller has read its type and size from the bytes,
+-- and hands over only what svg.ts wrote of an SVG. Gives
 -- 'new ' or 'again ' and the ID, 'mismatch' if this person used the operation ID for another, 'invalid' or 'denied'. A
 -- repeat needs today's rights too, as a repeated save does. Locks, in this order: the request's own turn, the site's turn, the
 -- right to add, the new row and its grants. Whoever gives or takes a job holds the site's turn, so nobody gets half of one.
@@ -42,7 +43,7 @@ BEGIN
     RAISE EXCEPTION 'add_picture requires READ COMMITTED';
   END IF;
   IF coalesce(attempt, '') = '' OR drafts.line_issue(to_jsonb(named), 200, true) IS NOT NULL OR wide IS NULL OR high IS NULL OR wide::bigint * high NOT BETWEEN 1 AND 50000000
-     OR coalesce(left(picture, 30), '') !~ '^data:image/(png|jpeg|webp);base64,' THEN RETURN 'invalid'; END IF;
+     OR coalesce(left(picture, 30), '') !~ '^data:image/(png|jpeg|webp|svg\+xml);base64,' THEN RETURN 'invalid'; END IF;
   file := decode(substr(picture, strpos(picture, ',') + 1), 'base64');
   IF octet_length(file) NOT BETWEEN 1 AND 1000000 THEN RETURN 'invalid'; END IF;
 

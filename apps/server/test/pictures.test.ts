@@ -67,7 +67,6 @@ test('what isn’t a picture, or is too large, is refused in words, and nothing 
   const count = async () => (await on.admin.query('SELECT count(*)::int AS n FROM link_targets')).rows[0].n, before = await count();
   const refused = async (body: Buffer | string, name?: string) => { const r = await add(owner, 'no', body, name); assert.equal(typeof r.json.message, 'string', r.text); return [r.status, r.json.error]; };
   assert.deepEqual(await refused(Buffer.from('MZ\x90\0'), 'holiday.png'), [422, 'kind'], 'its name says nothing');
-  assert.deepEqual(await refused(readFileSync(join(gallery, 'pictures/kite-field.svg'))), [422, 'svg']);
   assert.deepEqual(await refused(png(4, 3).subarray(0, 40)), [422, 'damaged']);
   assert.deepEqual(await refused(png(10_000, 10_000)), [422, 'pixels']);
   const most = LARGEST - png(4, 3, { padding: 1 }).length + 1;
@@ -77,6 +76,23 @@ test('what isn’t a picture, or is too large, is refused in words, and nothing 
   assert.deepEqual((await add(owner, '', png(4, 3))).json, { error: 'operation' }); assert.equal((await post(owner, '/api/pictures', png(4, 3))).status, 422);
   assert.equal(await count(), before);
   assert.equal((await add(owner, 'largest', png(4, 3, { padding: most }))).status, 201);
+});
+
+test('an SVG is added as the drawing alone, and one with code in it is refused', async () => {
+  const file = (inside: string) => `<?xml version="1.0"?><!-- made by a program --><svg xmlns="http://www.w3.org/2000/svg" xmlns:i="i" viewBox="0 0 30 20">${inside}</svg>`, mark = file('<metadata>Ada’s computer</metadata><path i:name="Hill" d="M0 20L15 0L30 20Z"/>');
+  const { status, json: { id, ...said } } = await add(owner, 'mark', mark, 'Mark'), again = await add(owner, 'mark', mark, 'Mark');
+  assert.deepEqual([status, said, again.json], [201, { label: 'Mark' }, { id, ...said }], 'the same request again gets the same one');
+  const src = (await get(owner, `/api/pictures/${id}`)).json.src as string, kept = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20" width="30" height="20"><path d="M0 20L15 0L30 20Z"/></svg>';
+  assert.equal(src, `data:image/svg+xml;base64,${Buffer.from(kept).toString('base64')}`);
+  const one = (await pictures(owner)).find(p => p.id === id);
+  assert.deepEqual([one.type, one.width, one.height, one.bytes], ['image/svg+xml', 30, 20, kept.length]);
+  assert.equal((await add(owner, 'words', file('<text x="1">Hill</text>'), 'Words')).json.words, true);
+  assert.equal((await add(owner, 'wide', Buffer.from(`\ufeff${file('')}`, 'utf16le'))).json.error, 'svg-encoding');
+  // More than a picture may have, and nearly all of it is what the program left behind.
+  assert.equal((await add(owner, 'left', file(`<metadata>${'x'.repeat(2_000_000)}</metadata><path d="M0 0"/>`), 'Left')).status, 201);
+  const refused = async (body: string) => { const r = await add(owner, 'no', body, 'x'); assert.match(r.json.message, /^[A-Z].*\.$/); return [r.status, r.json.error]; };
+  assert.deepEqual([await refused(file('<script>alert(1)</script>')), await refused(file('<image href="https://elsewhere.example/x.png"/>')), await refused(file('<g>')), await refused(`<html>${file('')}</html>`), await refused(file(`<text>${'x'.repeat(1_100_000)}</text>`)), await refused(file(`<metadata>${'x'.repeat(4_100_000)}</metadata>`))],
+    [[422, 'svg-code'], [422, 'svg-outside'], [422, 'svg-damaged'], [422, 'kind'], [413, 'too-large'], [413, 'too-large']]);
 });
 
 test('words are corrected for everyone, and an old answer never undoes a newer one', async () => {

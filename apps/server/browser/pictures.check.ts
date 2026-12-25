@@ -1,6 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +12,7 @@ import { newClaimCode, type Installation } from '../src/installation.ts';
 import { colleagueLogin } from '../src/local.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
 import { png } from '../test/picture-kit.ts';
+import { MEDIA } from '../../site/src/serve.ts';
 import { moved } from '../../admin/browser/still.ts';
 import { saved } from './editor.ts';
 
@@ -79,9 +81,9 @@ test('several files are added at once: turned upright, made smaller, without the
   await owner.route('**/api/pictures?*', async (route: any) => { if (!lose) return route.continue(); lose--; assert.equal((await route.fetch()).status(), 201); await route.abort('connectionreset'); });
   assert.deepEqual(await moved(owner, async () => { await press(owner, 'Add media'); await owner.getByRole('dialog', { name: 'Add media' }).waitFor(); }), []);
   await owner.getByLabel('Files to add').setInputFiles([{ name: 'Wide wall.png', mimeType: 'image/png', buffer: png(3000, 300) }, { name: 'Harbour.jpg', mimeType: 'image/jpeg', buffer: await photograph() },
-    { name: 'plan.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') }, { name: 'holiday.png', mimeType: 'image/png', buffer: Buffer.from('MZ not a picture') }]);
+    { name: 'plan.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><script>alert(1)</script></svg>') }, { name: 'holiday.png', mimeType: 'image/png', buffer: Buffer.from('MZ not a picture') }]);
   await status(owner, '1 of 4 added. The rest say why.');
-  for (const words of ['can hold a program', 'can’t open it as a picture', 'may or may not have been added']) await owner.getByRole('alert').filter({ hasText: words }).waitFor();
+  for (const words of ['has code in it', 'can’t open it as a picture', 'may or may not have been added']) await owner.getByRole('alert').filter({ hasText: words }).waitFor();
   await press(owner, 'Try again'); await status(owner, '2 of 4 added.'); await owner.unroute('**/api/pictures?*'); await shot(owner, 'pictures-adding');
   await press(owner, 'Close'); await shown(owner, '5 of 5 shown'); assert.equal(await focused(owner), 'Add media');
   const wide = await listed('Wide wall'), harbour = await listed('Harbour');
@@ -210,4 +212,30 @@ test('after a while in which the list can’t be read, one that was added is at 
   await status(owner, '1 of 1 added.'); await late.waitFor(); await press(owner, 'Close'); await owner.unroute('**/api/pictures');
   assert.deepEqual(await moved(owner, async () => { await owner.evaluate("dispatchEvent(new Event('focus'))"); await shown(owner, '8 of 8 shown'); }), []); assert.equal((await names())[7], 'Late');
   await owner.getByLabel('Order', { exact: true }).selectOption({ label: 'By name' }); await owner.getByLabel('Order', { exact: true }).selectOption({ label: 'Newest first' }); assert.equal((await names())[0], 'Late'); assert.deepEqual(problems, []);
+});
+
+test('a drawing keeps its sharp edges and what is inside it, and even one that nobody checked runs nothing at an address of its own', async () => {
+  const inner = `data:image/png;base64,${png(4, 3).toString('base64')}`, svg = (inside: string) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 40 20">${inside}</svg>`;
+  const mark = svg(`<style>.a{fill:#0a0}</style><rect id="r" class="a" width="20" height="20"/><use xlink:href="#r" x="20"/><image width="4" height="4" xlink:href="${inner}"/><text x="4" y="12" font-size="6">Hill</text>`);
+  await press(owner, 'Add media'); await owner.getByLabel('Files to add').setInputFiles({ name: 'Mark.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(mark) });
+  await status(owner, '1 of 1 added.'); await owner.getByRole('note').filter({ hasText: 'turn the text into outlines' }).waitFor(); await shot(owner, 'media-svg-added'); await press(owner, 'Close'); await shown(owner, '9 of 9 shown');
+  await tile(owner, 'Mark').click(); await heading(owner, 'Mark', 2); await owner.getByText(/^A drawing, sharp at any size/).waitFor(); await owner.locator('.wb-one img').waitFor(); await shot(owner, 'media-svg');
+  const { src } = await asked(`/api/pictures/${(await listed('Mark')).id}`);
+  /** Two points of it as a page shows it, four times as large: the part that is repeated, and the picture inside it. */
+  const drawnAt = await owner.evaluate(async (src: string) => {
+    const page: any = globalThis, img = new page.Image(); img.src = src; await img.decode();
+    const canvas = page.document.createElement('canvas'); canvas.width = 160; canvas.height = 80; const pen = canvas.getContext('2d'); pen.drawImage(img, 0, 0, 160, 80);
+    return [img.naturalWidth, img.naturalHeight, [...pen.getImageData(150, 70, 1, 1).data], [...pen.getImageData(4, 4, 1, 1).data].join() !== [...pen.getImageData(4, 70, 1, 1).data].join()];
+  }, src);
+  assert.deepEqual(drawnAt, [40, 20, [0, 170, 0, 255], true]);
+
+  // The public site’s own headers, on what a project could bring without asking.
+  let reached = 0; const hostile = svg(`<script>document.documentElement.setAttribute('data-ran', '1'); fetch('/reached')</script><image href="/reached" width="9" height="9" onload="document.documentElement.setAttribute('data-ran', '2')" onerror="document.documentElement.setAttribute('data-ran', '3')"/><style>@import "/reached";</style><rect width="40" height="20" onclick="1"/>`);
+  const site = createServer((req, res) => { if (req.url === '/reached') reached++; res.writeHead(200, { ...MEDIA, 'content-type': 'image/svg+xml' }).end(req.url === '/x.svg' ? hostile : mark); }); await new Promise<void>(ok => { site.listen(0, '127.0.0.1', ok); });
+  const at = `http://127.0.0.1:${(site.address() as { port: number }).port}`, visitor = await (await browser.newContext()).newPage();
+  try {
+    await visitor.goto(`${at}/x.svg`); await visitor.waitForTimeout(300); assert.deepEqual([await visitor.evaluate("document.documentElement.localName + document.documentElement.hasAttribute('data-ran')"), reached], ['svgfalse', 0]);
+    await visitor.goto(`${at}/mark.svg`); assert.equal(await visitor.evaluate("document.querySelector('image').getBBox().width"), 4); if (process.env.WIBLET_SHOTS) await visitor.screenshot({ path: join(process.env.WIBLET_SHOTS, 'svg-by-itself.png') });
+  } finally { await visitor.close(); site.closeAllConnections(); site.close(); }
+  assert.deepEqual(problems, []);
 });

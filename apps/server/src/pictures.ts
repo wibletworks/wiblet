@@ -1,27 +1,30 @@
 import type { Host } from '../../../internal/persistence/gateway.ts';
 import { usable } from './agents.ts';
+import { drawing, SVG_REASONS, type SvgReason } from './svg.ts';
 
 /** As a picture of an imported project. A larger one belongs in the browser, which makes it smaller before it is sent. */
 export const LARGEST = 1_000_000;
+/** A drawing program can leave far more in an SVG than the drawing. That is left out, and then the same limit holds. */
+const SENT = 4_000_000;
 const PIXELS = 50_000_000;
 export const PICTURES = '/api/pictures';
 
 /** Why a file can’t be added, for the person who chose it. */
 const REASONS = {
-  kind: 'This isn’t a PNG, JPEG or WebP picture.',
-  svg: 'An SVG can hold a program, so it can’t be added here. Save it as a PNG and add that. A site’s project can still bring one.',
+  kind: 'This isn’t a PNG, JPEG, WebP or SVG picture.',
   damaged: 'This file is damaged or cut off, so nobody could see it.',
   pixels: 'This picture has more than 50 million pixels. Make it smaller first.',
   'too-large': 'A picture can take up 1 MB at most.',
   name: 'Give the picture a name of 200 characters or fewer, on one line.',
 } as const;
-type Reason = keyof typeof REASONS;
+type Reason = keyof typeof REASONS | `svg-${SvgReason}`;
+const words = (reason: Reason): string => reason.startsWith('svg-') ? SVG_REASONS[reason.slice(4) as SvgReason] : REASONS[reason as keyof typeof REASONS];
 
-/** What a file is and how large, from its own bytes. Its name and what the sender calls it are never asked. */
-export function inspect(b: Buffer): { type: 'image/png' | 'image/jpeg' | 'image/webp'; width: number; height: number } | Reason {
+/** What a file is and how large, from its own bytes. Its name and what the sender calls it are never asked. An `svg` is for `drawing` to read. */
+export function inspect(b: Buffer): { type: 'image/png' | 'image/jpeg' | 'image/webp'; width: number; height: number } | 'svg' | 'kind' | 'damaged' | 'pixels' {
   const starts = (text: string, at = 0) => b.toString('latin1', at, at + text.length) === text;
   const type = starts('\x89PNG\r\n\x1a\n') ? 'image/png' : starts('\xff\xd8\xff') ? 'image/jpeg' : starts('RIFF') && starts('WEBP', 8) ? 'image/webp' : null;
-  if (!type) return /<svg[\s>]/i.test(b.toString('latin1', 0, 4000)) ? 'svg' : 'kind';
+  if (!type) return /<(?:[\w.-]{1,60}:)?svg[\s>/]/i.test(b.toString('latin1', 0, 20_000)) ? 'svg' : 'kind';
   let size: readonly [number, number] | null;
   try { size = { 'image/png': ofPng, 'image/jpeg': ofJpeg, 'image/webp': ofWebp }[type](b); } catch { size = null; } // It ended before it should.
   if (!size || size[0] < 1 || size[1] < 1) return 'damaged';
@@ -57,11 +60,11 @@ function ofWebp(b: Buffer): [number, number] | null {
 export function picturesOf(host: Host, actor: string, site: string) {
   return {
     list: (): Promise<object> => host.transact(async value => JSON.parse((await value('SELECT list_pictures($1, $2)', [site, actor]))!)),
-    /** Keeps these bytes as a new picture. The same request again gets the same one. */
-    async add(bytes: Buffer, given: unknown, operationId: unknown): Promise<{ id: string; label: string } | Reason | 'denied' | 'mismatch' | 'operation'> {
-      if (bytes.length > LARGEST) return 'too-large';
-      const seen = inspect(bytes), label = typeof given === 'string' ? given.trim() : '';
+    /** Keeps these bytes as a new picture, and of an SVG the drawing alone. The same request again gets the same one. `words`: it has text, which each visitor sees in a font of their own. */
+    async add(sent: Buffer, given: unknown, operationId: unknown): Promise<{ id: string; label: string; words?: true } | Reason | 'denied' | 'mismatch' | 'operation'> {
+      const { bytes, seen, has } = read(sent), label = typeof given === 'string' ? given.trim() : '';
       if (typeof seen === 'string') return seen;
+      if (bytes.length > LARGEST) return 'too-large';
       if (label.length > 200 || !visible(label)) return 'name';
       if (!usable(operationId)) return 'operation';
       return host.transact(async value => {
@@ -70,7 +73,7 @@ export function picturesOf(host: Host, actor: string, site: string) {
         if (said === 'denied' || said === 'mismatch') return said;
         const [, id] = /^(?:new|again) (\S+)$/.exec(said) ?? [];
         if (!id) throw new Error('add_picture gave an unexpected reply');
-        return { id, label };
+        return { id, label, ...(has ? { words: true as const } : {}) };
       });
     },
     /** Corrects the name, the credit and the suggested description. The picture itself never changes. */
@@ -86,6 +89,15 @@ export function picturesOf(host: Host, actor: string, site: string) {
     },
   };
 }
+/** What is kept of a file, or why it isn’t. */
+function read(bytes: Buffer): { bytes: Buffer; seen: { type: string; width: number; height: number } | Reason; has?: boolean } {
+  const seen = inspect(bytes);
+  if (seen === 'kind' && /^(?:\xff\xfe|\xfe\xff)/.test(bytes.toString('latin1', 0, 2)) && /<svg[\s>]/i.test(bytes.toString('latin1', 0, 20_000).replaceAll('\0', ''))) return { bytes, seen: 'svg-encoding' };
+  if (seen !== 'svg') return { bytes, seen };
+  if (bytes.length > SENT) return { bytes, seen: 'too-large' };
+  const is = drawing(bytes);
+  return typeof is === 'string' ? { bytes, seen: is === 'kind' ? 'kind' : `svg-${is}` } : { bytes: is.bytes, seen: { type: 'image/svg+xml', width: is.width, height: is.height }, has: is.words };
+}
 /** Something to see, on one line. */
 const visible = (text: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(text) && !/[\p{Cc}\p{Zl}\p{Zp}\p{Surrogate}]/u.test(text);
 
@@ -96,8 +108,8 @@ export async function askPictures(pictures: ReturnType<typeof picturesOf>, { met
   if (method === 'GET' && id === '') return { status: 200, answer: await pictures.list() };
   if (id === undefined || method !== 'POST') return null;
   if (id) return { status: 200, answer: await pictures.correct(id, await json()) };
-  const file = await bytes(LARGEST), made = file ? await pictures.add(file, query.get('name'), query.get('operationId')) : 'too-large';
+  const file = await bytes(SENT), made = file ? await pictures.add(file, query.get('name'), query.get('operationId')) : 'too-large';
   if (typeof made !== 'string') return { status: 201, answer: made };
-  const message = made in REASONS ? REASONS[made as Reason] : undefined;
+  const message = made in REASONS || made.startsWith('svg-') ? words(made as Reason) : undefined;
   return { status: made === 'denied' ? 403 : made === 'mismatch' ? 409 : made === 'too-large' ? 413 : 422, answer: { error: made, ...(message ? { message } : {}) } };
 }

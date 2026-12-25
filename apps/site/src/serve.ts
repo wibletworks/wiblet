@@ -10,8 +10,8 @@ import { forms } from './forms.ts';
 
 const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
 export const PAGE = { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
-// An SVG opened by itself runs nothing.
-export const MEDIA = { ...BASE, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
+// An SVG opened by itself runs nothing and asks for nothing. It shows the pictures written into it, as it does on a page.
+export const MEDIA = { ...BASE, 'content-security-policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox" };
 export const HIDDEN = { 'x-robots-tag': 'noindex, nofollow' }, NEVER = { 'cache-control': 'private, no-store' };
 export const refuse = { ...PAGE, ...HIDDEN, ...NEVER };
 /** A page with a form may send it here, and says to this site alone which site it was sent from. */

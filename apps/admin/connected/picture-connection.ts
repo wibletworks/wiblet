@@ -8,7 +8,7 @@ export interface Picture extends Words { id: string; /** Of its words. */ revisi
 /** `pictures` holds what this person may use. Nothing says that there are others. */
 export interface Library { mayAdd: boolean; pictures: Picture[] }
 /** `unknown`: it may have been added. The same file, name and operation ID can’t add it twice. */
-export type Added = { status: 'added'; id: string } | { status: 'refused'; message?: string } | { status: 'denied' | 'unknown' };
+export type Added = { status: 'added'; id: string; /** A drawing with text in it, which each visitor sees in a font of their own. */ words?: true } | { status: 'refused'; message?: string } | { status: 'denied' | 'unknown' };
 export type Corrected = { status: 'saved' | 'stale' | 'denied' | 'unknown' } | { status: 'invalid'; issues: { [part: string]: string } };
 export interface Pictures {
   /** Rejects when we can’t tell. */
@@ -56,7 +56,7 @@ export function pictureConnection(link: Pick<Connection, 'exchange'>): Pictures 
     async add(file, name, operationId) {
       try {
         const { status, said } = await link.exchange(`${AT}?${new URLSearchParams({ name, operationId })}`, { file });
-        if (status === 201 && plain(said) && isId(said.id)) return { status: 'added', id: said.id };
+        if (status === 201 && plain(said) && isId(said.id)) return { status: 'added', id: said.id, ...(said.words === true ? { words: true } : {}) };
         if (status === 403 && plain(said) && said.error === 'denied') return { status: 'denied' };
         return [409, 413, 422].includes(status) ? { status: 'refused', ...(plain(said) && typeof said.message === 'string' ? { message: said.message } : {}) } : { status: 'unknown' };
       } catch { return { status: 'unknown' }; }
