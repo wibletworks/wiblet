@@ -50,8 +50,8 @@ function Menu({ nav: given, at, name, onGo, onAgain, start = false, children }: 
   /** The menu and what is beside it. It is one piece of the page whatever is in it, so the keyboard stays on the stage that someone just chose. */
   const beside = (here: string, stages: Stage[], inside: React.ReactNode, foot: React.ReactNode, screen: React.ReactNode) => <Second.Provider value={{ name: called, here, menu: true, open, toggle: () => setOpen(o => !o), button, alone: null }}><div className="wb-two" data-open={open ? '' : undefined}>
     <nav id="wb-second" ref={side} className="wb-second" aria-label={called} onKeyDown={e => { if (e.key === 'Escape' && open && !e.defaultPrevented) { e.preventDefault(); setOpen(false); button.current?.focus(); } }} onClick={e => { if ((e.target as Element).closest('li a')) setOpen(false); }}>
-      <a className="wb-skip" href="#wb-second-past" onClick={e => { e.preventDefault(); past.current?.focus(); }}>Skip the menu of {called}</a>
-      <header><h2>{called}</h2><StagePick quiet of={stages} at={at.stage} onPick={go} /></header><div>{inside}</div>{foot}</nav>
+      <a className="wb-skip" href="#wb-second-past" onClick={e => { e.preventDefault(); past.current?.focus(); }}>Skip the menu of <bdi>{called}</bdi></a>
+      <header><h2 dir="auto">{called}</h2><StagePick quiet of={stages} at={at.stage} onPick={go} /></header><div>{inside}</div>{foot}</nav>
     <div ref={past} id="wb-second-past" tabIndex={-1} className="wb-two-in">{screen}</div></div></Second.Provider>;
   if (nav === null) return <NothingHere name={called} stage={at.stage} onAgain={onAgain} />;
   if (nav === undefined || lost) {
@@ -64,10 +64,10 @@ function Menu({ nav: given, at, name, onGo, onAgain, start = false, children }: 
   const here = settings?.current ? 'Settings' : all.find(chosen)?.label ?? called;
   if (!hasMenu(nav)) return <Second.Provider value={{ name: called, here, menu: false, open, toggle: () => {}, button, alone: nav.stages.length > 1 || settings && !settings.current ? <><StagePick of={nav.stages} at={at.stage} onPick={go} />{settings && !settings.current && <a className="wb-button" href={settings.href} aria-label={`Settings of ${called}`}><Icon name="settings" /><span className="wb-wide">Settings</span></a>}</> : null }}>{screen}</Second.Provider>;
   const wanted = text.trim().toLocaleLowerCase(), fits = (p: Place) => p.label.toLocaleLowerCase().includes(wanted);
-  const line = (p: Place) => <li key={`${p.page} ${p.thing}`}><a href={addressOf({ plugin: at.plugin, page: p.page, thing: p.thing, stage: at.stage })} aria-current={chosen(p) ? 'page' : undefined}><b title={p.label}>{p.label}</b>{p.word ? <small>{p.word}</small> : p.count ? <span>{p.count > 999 ? '999+' : p.count}</span> : null}</a></li>;
+  const line = (p: Place) => <li key={`${p.page} ${p.thing}`}><a href={addressOf({ plugin: at.plugin, page: p.page, thing: p.thing, stage: at.stage })} aria-current={chosen(p) ? 'page' : undefined}><b dir="auto" title={p.label}>{p.label}</b>{p.word ? <small>{p.word}</small> : p.count ? <span>{p.count > 999 ? '999+' : p.count}</span> : null}</a></li>;
   return beside(here, nav.stages, nav.groups.map((g, n) => {
     const search = long && g.items.length > 1 && g.items.every(p => p.thing), shown = search ? g.items.filter(fits) : g.items;
-    return <section key={g.label ?? n} aria-label={g.label}>{g.label && <h3>{g.label}</h3>}
+    return <section key={g.label ?? n} aria-label={g.label}>{g.label && <h3 dir="auto">{g.label}</h3>}
       {search && <><input type="search" aria-label={`Find in ${g.label ?? called}`} placeholder="Find" value={text} onChange={e => setText(e.currentTarget.value)} /><p className="wb-vh" role="status">{wanted ? `${shown.length} of ${g.items.length}` : ''}</p></>}
       {shown.length ? <ul>{shown.map(line)}</ul> : <p>None has “{text.trim()}” in its name.</p>}</section>;
   }), settings && <footer><ul><li><a href={settings.href} aria-current={settings.current ? 'page' : undefined}><Icon name="settings" /><b>Settings</b></a></li></ul></footer>, screen);
@@ -76,13 +76,13 @@ function Menu({ nav: given, at, name, onGo, onAgain, start = false, children }: 
 /** The top row of a plugin’s screen, as `PageHead` draws it. Where the menu has no room beside it, a button with what is chosen in it stands here, in place of the same words as a title. */
 export function PluginHead({ title, crumb, state, actions }: { title: string; crumb?: { label: string; href: string } | undefined; state?: string | undefined; actions?: React.ReactNode }) {
   const at = useContext(Second), menu = at?.menu ? at : null, act = at?.alone || actions;
-  return <div className="wb-bar"><nav aria-label="Where you are" data-same={menu?.here === title ? '' : undefined}>{menu && <button ref={menu.button} type="button" className="wb-button wb-second-open" aria-label={`${menu.here}. Menu of ${menu.name}`} aria-expanded={menu.open} aria-controls="wb-second" onClick={menu.toggle}><span>{menu.here}</span><Icon name="down" /></button>}
-    {crumb && <><a href={crumb.href}>{crumb.label}</a><span aria-hidden="true">/</span></>}<h1>{title}</h1></nav>{state !== undefined && <span className="wb-state" role="status">{state}</span>}{act && <div className="wb-act">{at?.alone}{actions}</div>}</div>;
+  return <div className="wb-bar"><nav aria-label="Where you are" data-same={menu?.here === title ? '' : undefined}>{menu && <button ref={menu.button} type="button" className="wb-button wb-second-open" aria-label={`${menu.here}. Menu of ${menu.name}`} aria-expanded={menu.open} aria-controls="wb-second" onClick={menu.toggle}><span dir="auto">{menu.here}</span><Icon name="down" /></button>}
+    {crumb && <><a href={crumb.href}><bdi>{crumb.label}</bdi></a><span aria-hidden="true">/</span></>}<h1 dir="auto">{title}</h1></nav>{state !== undefined && <span className="wb-state" role="status">{state}</span>}{act && <div className="wb-act">{at?.alone}{actions}</div>}</div>;
 }
 
 /** What can be done with all that a page shows, a button for each operation the server offers. One that can’t be used now keeps its place and says why. */
 export const Offers = ({ of, onDo }: { of: Offer[]; onDo(offer: Offer): void }) => <>{of.map(o =>
-  <button key={o.id} type="button" className="wb-button" aria-disabled={o.why ? true : undefined} aria-label={o.why && `${o.label}. ${o.why}`} title={o.why} onClick={() => { if (!o.why) onDo(o); }}>{o.label}</button>)}</>;
+  <button key={o.id} type="button" className="wb-button" aria-disabled={o.why ? true : undefined} aria-label={o.why && `${o.label}. ${o.why}`} title={o.why} onClick={() => { if (!o.why) onDo(o); }}><bdi>{o.label}</bdi></button>)}</>;
 
 /**
  * For what is gone, was never there or isn’t this person’s, and for no answer. It doesn’t say which, because that would tell someone what there is. Plain words
