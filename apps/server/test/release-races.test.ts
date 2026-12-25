@@ -10,16 +10,17 @@ import { stagesWorld, type StagesWorld } from './stages-world.ts';
 
 // Several servers on one database and one set of folders, each a process of its own. Each test goes on from the one before.
 let w: StagesWorld;
+const started: ReturnType<typeof spawn>[] = [];
 before(async () => { w = await stagesWorld('races'); await w.drafts(); await w.publish(await w.frozen('test', w.everything())); await w.publish(await w.brought('test', 'production')); await w.publish(await w.brought('test', 'dev')); });
-after(async () => { await w?.stop(); });
+after(async () => { for (const child of started) child.kill('SIGKILL'); await w?.stop(); });
 
-function server(stage: StageId, intents: Intent[], step?: string) {
+function server(stage: StageId, intents: Intent[], { step, hold }: { /** It is killed there. */ step?: string; /** It waits there for another line. */ hold?: string } = {}) {
   const child = spawn(process.execPath, [fileURLToPath(new URL('./release-crash.ts', import.meta.url))], { stdio: ['pipe', 'pipe', 'inherit'],
-    env: { ...process.env, CRASH: JSON.stringify({ database: w.database, delivery: w.folders[stage], builds: w.builds, design: w.design.id, site: SITE, intents, step, destination: stage, rights: true }) } });
-  let said = ''; child.stdout.on('data', d => { said += d; });
-  const ended = once(child, 'close');
-  return { ended, ready: step ? Promise.resolve() : (async () => { while (!said.includes('\n')) await once(child.stdout, 'data'); })(), go: () => child.stdin.write('go\n'),
-    answers: async (): Promise<ActResult[]> => { assert.deepEqual(await ended, [0, null]); return JSON.parse(said.split('\n')[1]!); } };
+    env: { ...process.env, CRASH: JSON.stringify({ database: w.database, delivery: w.folders[stage], builds: w.builds, design: w.design.id, site: SITE, intents, step, hold, wait: true, destination: stage, rights: true }) } });
+  started.push(child); let said = ''; child.stdout.on('data', d => { said += d; });
+  const ended = once(child, 'close'), says = async (word: string) => { while (!said.includes(`${word}\n`)) await once(child.stdout, 'data'); };
+  return { ended, ready: says('ready'), held: () => says('held'), go: () => child.stdin.write('go\n'),
+    answers: async (): Promise<ActResult[]> => { assert.deepEqual(await ended, [0, null]); return JSON.parse(said.trim().split('\n').at(-1)!); } };
 }
 /** They begin at the same moment. */
 async function together(...servers: ReturnType<typeof server>[]) { await Promise.all(servers.map(s => s.ready)); for (const s of servers) s.go(); return Promise.all(servers.map(s => s.answers())); }
@@ -68,12 +69,12 @@ test('a correction races what is brought from Test, and an approval from before 
   }
 });
 
-test('one stage’s server is killed at each step while another publishes: each stage comes back with its own truth', async () => {
+test('one stage’s server is killed at each step while another is at that step: each stage comes back with its own truth', { timeout: 120_000 }, async () => {
   for (const [dying, going] of [['test', 'production'], ['production', 'test'], ['dev', 'production']] as [StageId, StageId][]) for (const step of ['staged', 'recorded', 'checked', 'switched']) {
-    const [a, b] = [await next(dying), await next(going)], i = w.intent(a), before = await w.live(dying), page = await w.page(dying), other = server(going, [w.intent(b)]);
-    await other.ready;
-    const cut = server(dying, [i], step); other.go();
-    assert.deepEqual(await cut.ended, [null, 'SIGKILL'], step); assert.deepEqual(await other.answers(), [{ status: 'applied' }], `${dying} at ${step}`);
+    const [a, b] = [await next(dying), await next(going)], i = w.intent(a), before = await w.live(dying), page = await w.page(dying), other = server(going, [w.intent(b)], { hold: step }), cut = server(dying, [i], { step });
+    // The other one is in the middle of its publishing from before this one begins until after it is killed.
+    await Promise.all([other.ready, cut.ready]); other.go(); await other.held(); cut.go();
+    assert.deepEqual(await cut.ended, [null, 'SIGKILL'], step); other.go(); assert.deepEqual(await other.answers(), [{ status: 'applied' }], `${dying} at ${step}`);
     const out = step === 'switched', live = await w.live(dying);
     assert.deepEqual([live.generation, live.bundle !== before.bundle], [before.generation + (out ? 1 : 0), out], `${dying} at ${step}`);
     if (!out) assert.equal(await w.page(dying), page, 'visitors keep every byte');

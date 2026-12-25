@@ -184,11 +184,12 @@ test('every address of a private stage gives the same answer without a visit, an
     const { pages, media } = await paths(s), was = await w.enter(s), stage = (await readStage(w.folders[s]))!, { generation } = await w.live(s), signed = (key: string, g: number) => `${stage.cookie}=${visit({ ...stage, key }, g)}`;
     assert.equal((await get(w.sites[s].origin, '/exhibitions', { cookie: signed(stage.key, generation) })).status, 200, 'made like this one is good');
     const other = signed((await readStage(w.folders.production))!.key, generation), earlier = signed(stage.key, generation - 1);
-    // Somebody loses a right there, so the key is a new one.
-    await w.allowed(s, 'jo', []); await w.allowed(s, 'jo', ['prepare']);
     const said = await get(w.sites[s].origin, '/never-was'), plain = ({ status, headers: { date, ...rest }, body }: Answer) => [status, rest, body.toString()];
     assert.equal(said.status, 401);
     const asked = [...pages, ...media, '/exhibitions/only-production', '/never-was', '/stage.json', '/pointer.json', '/-/enter'];
+    for (const path of asked) assert.deepEqual(plain(await get(w.sites[s].origin, path, { cookie: earlier })), plain(said), `${s} ${path}, for an earlier release, with the key that counts`);
+    // Somebody loses a right there, so the key is a new one.
+    await w.allowed(s, 'jo', []); await w.allowed(s, 'jo', ['prepare']);
     for (const path of asked) for (const cookie of ['', was, earlier, signed(stage.key, generation), other]) assert.deepEqual(plain(await get(w.sites[s].origin, path, { cookie })), plain(said), `${s} ${path}`);
     assert.equal((await get(w.sites[s].origin, pages[0]!, { cookie: await w.enter(s) })).status, 200);
   }
