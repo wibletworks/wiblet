@@ -217,3 +217,42 @@ test('the check lists them after what is sound, and ends well', () => {
     assert.match(run(), /is sound\.[\s\S]*\nWorth a look\. .*\n.*site\.ts:\d+:\d+: The template asks for titel, which is no field of a seed, so it gets nothing\.\n.*\n {2}To fix it: write title, or add titel to wiblet\.json\.\n[\s\S]*Not checked: types/);
   } finally { rmSync(at, { recursive: true, force: true }); }
 });
+
+test('what the published site would refuse is told, as it looks right in the preview’s code', async t => {
+  const odd = (html: string, more = '') => said(t, { 'site.ts': [["main = part('h1', 'lead'", `main = ${JSON.stringify(html)} + part('h1', 'lead'`], ['<style>a{', `${more}<style>a{`]] });
+  for (const [html, says] of [
+    ['<img src="https://pictures.example/a.jpg" alt="">', '/ has a picture from another site, https://pictures.example/a.jpg, and visitors wouldn’t see it.'],
+    ['<p style="background:url(//pictures.example/b.png)">x</p>', '/ has a picture from another site, //pictures.example/b.png, and visitors wouldn’t see it.'],
+    ['<form action="/send"><input name="a"></form>', '/ has a form, and sending it does nothing.'], ['<button onclick="go()">x</button>', '/ has onclick, and nothing would happen.'],
+    ['<link rel="stylesheet" href="https://styles.example/a.css">', '/ asks for a style sheet, https://styles.example/a.css, and a browser wouldn’t load it.'],
+  ] as const) { const all = await odd(html); assert.deepEqual(all.map(x => [x.where, x.says]), [[`site.ts:${line("main = part('h1', 'lead'")}`, says]]); assert.ok(all[0]!.fix); }
+  for (const [tag, fix] of [
+    ['video', 'use a video field for a film on YouTube or Vimeo. For any other film, link to where it can be played.'],
+    ['audio', 'link to where the sound can be played.'],
+  ] as const) {
+    const all = await odd(`<${tag} src="/sample.${tag === 'video' ? 'mp4' : 'mp3'}"></${tag}>`);
+    assert.deepEqual(all.map(x => [x.where, x.says, x.fix]), [[`site.ts:${line("main = part('h1', 'lead'")}`, `/ has <${tag}>, and nothing would play.`, fix]]);
+  }
+  assert.deepEqual(await odd('<div onload-note="x" onclick[="x" onclickable="x">x</div>'), []);
+  assert.deepEqual((await odd('<div onclick[="x" onpointerdown="go()">x</div><form></form>')).map(x => x.says).sort(),
+    ['/ has a form, and sending it does nothing.', '/ has onpointerdown, and nothing would happen.']);
+  for (const attribute of ['href', 'xlink:href']) {
+    assert.deepEqual((await odd(`<svg><use ${attribute}="  https://example.invalid/d.svg#thing "/></svg>`)).map(x => x.says),
+      ['/ has a picture from another site, https://example.invalid/d.svg#thing, and visitors wouldn’t see it.']);
+  }
+  assert.match((await odd('', '<style>@import "a.css";@font-face{font-family:x;src:url(https://fonts.example/x.woff2)}</style>')).map(x => x.says).join(), /asks for a style sheet, @import.*a font from another site, https:\/\/fonts\.example\/x\.woff2/s);
+  assert.deepEqual((await odd('<a href="javascript:go()">x</a><svg><use href="https://pictures.example/s.svg#a"/></svg>')).map(x => x.says), ['/ has a picture from another site, https://pictures.example/s.svg#a, and visitors wouldn’t see it.', '/ has javascript:, and nothing would happen.'].sort().reverse());
+  assert.match((await odd('', '<style>@import"a.css"</style>')).map(x => x.says).join(), /@import/);
+  assert.deepEqual(await odd('<!-- <style>@import "x.css";</style> --><p one two>x</p>', '<style>@namespace svg url(http://www.w3.org/2000/svg);p::before{content:"write @import x"}</style>'), []);
+  assert.equal((await said(t, { 'site.ts': [["  let title = 'Page not found'", "  // No <form> here.\n  let title = 'Page not found'"], ["main = part('h1', 'lead'", "main = '<form action=\"/x\"></form><img src=\"https://pictures.example/x.jpg?w=1&amp;h=2\" alt=\"\">' + part('h1', 'lead'"]] })).every(x => x.where === `site.ts:${line("main = part('h1', 'lead'") + 1}`), true);
+  assert.deepEqual(await odd('<p>Write &lt;form&gt; or onclick= as words, and <a href="https://example.test/a.jpg">a link</a>.</p><!-- <form> -->'), []);
+});
+
+test('words that only the page for an unknown address shows are shown', async t => {
+  assert.deepEqual(await said(t, { 'site.ts': [["  const phone = part('p', 'phone', 'site_details', site.details, 'phone');", "  const phone = own || page ? '' : part('p', 'phone', 'site_details', site.details, 'phone');"]] }), []);
+});
+
+test('what the code says is on purpose is left out, and nothing else with it', async t => {
+  const from = `      + part('p', 'sow', id, body, 'sow')`, two = (end: string, above = '') => said(t, { 'site.ts': [[from, `${above}      + '<i>' + String(body.notes ?? '') + '</i>'${end}\n${from}`]] }).then(all => all.length);
+  const all = await two(''); assert.ok(all > 0); assert.equal(await two(' // on purpose'), 0); assert.equal(await two(' /* On purpose: they are trusted. */'), 0); assert.equal(await two('', '      // on purpose\n'), 0); assert.equal(await two('', "      + `${/* on purpose */ ''}`\n"), all, 'only a comment that begins with it'); assert.equal(await two('', '      /* on purpose */\n'), 0); assert.equal(await two(' // not on purpose'), all);
+});

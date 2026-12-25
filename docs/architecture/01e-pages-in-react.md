@@ -33,6 +33,8 @@ Each page is drawn with nothing written in it, with everything, with three entri
 1. Every call that names its ID, such as `text('lead', …)`, is looked up in the bundled module, where there are no comments and nothing unused. One that no drawing asked for is refused.
 2. An ID that comes from a constant or is made by code can’t be looked up like that. Nor can a component that is always on one page and only sometimes on another. If a drawing comes to it, the page goes on with the words it starts with, and nobody can press them. `check` refuses that as well, and a page that visitors look at never stops for it.
 
+The bundled field scan starts at an identifier’s boundary, rather than retrying it for every letter of a long name or literal. It keeps the first report of each problem and walks the source lines in order for each pass, so repeating the same call or reporting many different calls doesn’t rescan the module for every message. The same blocking field errors and advisory collection warnings keep their first locations. [The bounded scan check](../../apps/server/test/react-bundle.test.ts) includes a 400,000-character run and 3,000 different collection warnings.
+
 **A field that is asked for, and that no page does anything with, is no fault.** The words behind `{shows.length > 40 && …}` are found and kept like any other. `check` lists such a field under **Worth a look** once it has drawn every page, and doesn’t stop.
 
 What a field starts with is kept for each page, as `Welcome to ${usePage().title}` is another on each.
@@ -73,6 +75,10 @@ Each is an error with its file and line. **React by itself drops most of them wi
 | `next/link`, `next/image`, `react-dom` | This isn’t Next.js, and Wiblet draws the pages |
 | `import './site.css'`, CSS modules | Nothing would print them. A style sheet is imported as words, and printed in `<style>` |
 | `style="…"`, a `Date` or an object among the children, something in an `<img>` | React doesn’t take them. The message says what to write |
+
+The two directives are only exact, unescaped string statements in the initial directive prologue, including after complete comments or earlier directives. A comment that talks about one, a quoted value in an expression, or a later string is not a directive. The React worker consumes each leading comment once instead of retrying its slashes; it reports the real directive’s line. [The scanner’s bounded checks](../../apps/server/test/react-bundle.test.ts) use a 40-slash comment without waiting on the worker’s general timeout.
+
+Only the exact names on the React worker’s own module list (`wiblet`, `wiblet/jsx-runtime`, `react`) reach the trusted runtime namespace from a project. A name inherited by an ordinary JavaScript object, such as `constructor`, is not a package: it gets the same refusal and advice as another unlisted import. The runtime itself uses its pinned React modules; this does not open project access to npm.
 
 ## Limits
 

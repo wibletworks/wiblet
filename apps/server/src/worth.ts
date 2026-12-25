@@ -3,6 +3,7 @@ import { a, lower } from '../../admin/connected/words.ts';
 import type { Field, Json } from '../../admin/src/contracts.ts';
 import { DESIGN, DETAILS, MENU, MENUS, PAGE, partOf, type Site } from '../../admin/src/site.ts';
 import { distance, draw, origins, placeIn, unusedIn, wholeOf, type Drawable, type Loaded, type Problem } from './checking.ts';
+import { refused, type Refused } from './embedded.ts';
 import { partFields, sampleEntries, sampleOf, tried } from './parts.ts';
 import { inReact } from './react/name.ts';
 import type { Body, Records } from './shapes.ts';
@@ -67,6 +68,16 @@ const AROUND: { [type: string]: [key: string, called: string] | undefined } = { 
 /** One thing that people write on this site: a field of an entry, of a page or of the details, a page’s title, or a menu. */
 interface Written { id: string; called: string; entry: string | null; type: Field['type'] | 'menu'; value: Json }
 
+const REFUSED: { [what in Refused['what']]: (name: string, path: string) => { says: string; fix: string } } = {
+  picture: (name, path) => ({ says: `${path} has a picture from another site, ${name}, and visitors wouldn’t see it.`, fix: 'copy the file into the project, import it in your code, and use what the import gives as its address.' }),
+  font: (name, path) => ({ says: `${path} has a font from another site, ${name}, and visitors would get another one.`, fix: 'copy the file into the project, import it in your code, and use what the import gives as its address.' }),
+  'style sheet': (name, path) => ({ says: `${path} asks for a style sheet, ${name}, and a browser wouldn’t load it.`, fix: 'copy it into the project, import it as words, and print those in a <style>.' }),
+  'film or sound': (name, path) => ({ says: `${path} has ${name}>, and nothing would play.`, fix: name === '<video'
+    ? 'use a video field for a film on YouTube or Vimeo. For any other film, link to where it can be played.'
+    : 'link to where the sound can be played.' }),
+  form: (_, path) => ({ says: `${path} has a form, and sending it does nothing.`, fix: 'give an address to write to, such as a mailto: link. A page can’t have a form yet.' }),
+  script: (name, path) => ({ says: `${path} has ${name}, and nothing would happen.`, fix: 'take it out. Pages can’t have scripts yet. <details> opens and closes without one.' }),
+};
 /** `manifest` is the words of wiblet.json. */
 export function worthALook(p: Loaded, { manifest }: { manifest: string }): Problem[] {
   const problems: Problem[] = [], react = inReact(p.entry), { parts, ready = [] } = p.schema, main = join(p.at, p.entry);
@@ -122,12 +133,14 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   /** Two entries with something in every field. What only one of them brings is its own page. */
   const two: Records = Object.fromEntries(firstTwo.map(id => [id, full1])), one: Records = { [firstTwo[1]]: full1 };
   const put = (records: Records, kept: Records, w: Written, value: Json): [Records, Records] => w.entry === null ? [Object.fromEntries(Object.entries(records).map(([id, b]) => [id, { ...b, [w.id]: value }])), kept] : [records, { ...kept, [w.entry]: { ...kept[w.entry], [w.id]: value } }];
-  const pageOf = (records: Records, kept: Records, purpose: 'preview' | 'public' = 'public', those = others) => { const site = siteOf(records, kept, those), made = new Map<string, Drawn | undefined>(); return { pages: site?.pages ?? [], of: (path: string) => { if (!made.has(path)) made.set(path, site && site.pages.some(g => g.path === path) ? quiet(() => { const d: Drawn = draw(p, site, path, records, purpose); return typeof d.html === 'string' && Array.isArray(d.occurrences) ? d : undefined; }) : undefined); return made.get(path); } }; };
+  const pageOf = (records: Records, kept: Records, purpose: 'preview' | 'public' = 'public', those = others) => { const site = siteOf(records, kept, those), made = new Map<string, Drawn | undefined>(); return { pages: site?.pages ?? [], of: (path: string) => { if (!made.has(path)) made.set(path, site && (path === NOWHERE || site.pages.some(g => g.path === path)) ? quiet(() => { const d: Drawn = draw(p, site, path, records, purpose); return typeof d.html === 'string' && Array.isArray(d.occurrences) ? d : undefined; }) : undefined); return made.get(path); } }; };
   /** What a developer calls it: a menu’s own ID, and not that of the list in it. */
   const idOf = (w: Written) => w.type === 'menu' ? w.entry!.slice(MENUS.length) : w.id;
   const code = Object.entries(p.trace.sources).filter(([s]) => !/(^|\/)wiblet\.json$/.test(s)).map(([, text]) => text).join('\n');
   /** Whether the template’s code has this ID anywhere, as a word of its own or a key: in a table of what to show, for one. */
   const named = (id: string) => new RegExp(`['"\`]${id}['"\`]|[{,]\\s*${id}\\s*[:,}]`).test(code);
+  /** The first line of the project’s own code that has the first of these that is there. One that is only a comment draws nothing. */
+  const wordsIn = (...whats: RegExp[]): Place | undefined => { for (const what of whats) for (const [s, text] of Object.entries(p.trace.sources)) { const lines = text.split('\n'), n = lines.findIndex(l => what.test(l) && !/^\s*(?:\/\/|\/?\*|\{\/\*|<!--)/.test(l)); if (n >= 0) return { file: join(p.at, s), line: n + 1, source: lines[n]! }; } return undefined; };
   /** Where wiblet.json has it, among the fields. A picture or a list further up can have the same ID. */
   const declared = (id: string): Place => {
     const inCode = written(id); if (inCode) return inCode;
@@ -163,7 +176,7 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
       const other: Json[] = w.type === 'option' ? (fieldOf(w.id)?.of ?? []).map(o => o.value) : w.type === 'colour' ? ['#010203', null] : w.type === 'menu' ? [[]]
         // A setting of the design can go on with what it started with when there is nothing in it.
         : w.entry !== null && partOf(w.entry) === 'design' ? [null, w.type === 'image' ? { asset: 'another-one', alt: 'Another' } : 'Wordsofmine'] : [null];
-      const differs = (records: Records, kept: Records, was = pageOf(records, kept)) => other.some(v => { const now = pageOf(...put(records, kept, w, v)), paths = new Set([...was.pages, ...now.pages].map(g => g.path)); return [...paths].some(path => was.of(path)?.html !== now.of(path)?.html); });
+      const differs = (records: Records, kept: Records, was = pageOf(records, kept)) => other.some(v => { const now = pageOf(...put(records, kept, w, v)), paths = new Set([...was.pages, ...now.pages].map(g => g.path)).add(NOWHERE); return [...paths].some(path => was.of(path)?.html !== now.of(path)?.html); });
       // With what the project came with, with everything there is, and with nothing beside it.
       const shows = differs(p.fixtures, p.kept, asIs) || differs(two, starts, everything) || w.entry === null && differs(Object.fromEntries(firstTwo.map(id => [id, { ...nothing, [w.id]: w.value }])), starts);
       // One that decides something for certain words only is read by its name, and nobody can say here which words.
@@ -223,12 +236,18 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   }
   // An address on the site that nothing is at. A page has its pictures and fonts in it until it is published.
   const lost: Problem[] = [], ours = new Set(p.targets.map(t => t.src));
-  for (const { path } of asIs.pages) for (const [, to] of (asIs.of(path)?.html ?? '').matchAll(/<(?:img|source|video|audio|image)\b[^>]*? (?:src|href)="(\/[^/"][^"]*)"/g)) if (!ours.has(to) && !lost.some(l => l.says.startsWith(`${to} `))) lost.push({ ...placeIn(p, to!) ?? { file: main }, says: `${to} is a picture or a film on ${path}, and nothing is at that address.`, fix: 'import the file in your code, and use what the import gives as its address.' });
+  for (const { path } of asIs.pages) for (const [, to] of (asIs.of(path)?.html ?? '').matchAll(/<(?:img|image)\b[^>]*? (?:src|href)="(\/[^/"][^"]*)"/g)) if (!ours.has(to) && !lost.some(l => l.says.startsWith(`${to} `))) lost.push({ ...placeIn(p, to!) ?? { file: main }, says: `${to} is a picture on ${path}, and nothing is at that address.`, fix: 'import the file in your code, and use what the import gives as its address.' });
   // `check` follows the links between the pages. It leaves out what a menu goes to, as people write that, and the page for an unknown address.
   const pages = new Set([...asIs.pages, ...everything.pages].map(g => g.path)), dead = (href: string) => /^\/(?!\/)/.test(href) && !pages.has(href.replace(/[?#].*/s, ''));
   for (const [id, body] of Object.entries(p.kept)) if (partOf(id) === 'menus') for (const { label, href } of (body[MENU.items] ?? []) as { label: string; href?: string }[]) if (href && dead(href)) lost.push({ ...placeIn(p, href) ?? written(id.slice(MENUS.length)) ?? { file: main }, says: `The menu ${id.slice(MENUS.length)} starts with ${label}, which goes to ${href}, and that isn’t a page.`, fix: 'correct the address, or put the page itself in the menu.' });
   const nowhere = quiet(() => draw(p, wholeOf(p.template, parts, p.fixtures, p.kept, others), NOWHERE, p.fixtures, 'public').html) ?? '', menus = new Set(lost.flatMap(l => / goes to (\S+), and that/.exec(l.says)?.[1] ?? []));
   for (const [, href] of nowhere.matchAll(/<a\b[^>]*? href="([^"]*)"/g)) if (dead(href!) && !menus.has(href!) && !lost.some(l => l.says.includes(` ${href},`))) lost.push({ ...placeIn(p, href!) ?? { file: main }, says: `The page for an address that isn’t there links to ${href}, which isn’t a page either.`, fix: 'correct the link.' });
+  // What the published site’s policy refuses. The preview refuses it too, and says so only in the browser’s own tools.
+  const away = new Set<string>();
+  for (const { path } of [...asIs.pages, { path: NOWHERE }]) for (const { what, name } of refused(path === NOWHERE ? nowhere : asIs.of(path)?.html ?? '')) {
+    if (away.has(`${what} ${name}`)) continue; away.add(`${what} ${name}`);
+    problems.push({ ...wordsIn(...name.startsWith('on') ? [new RegExp(`\\b${name.replace(/[^\w]/g, '\\$&')}\\s*=`, 'i')] : [name, name.replaceAll('&', '&amp;'), ...(/\/\//.test(name) ? [name.replace(/[?#].*/s, ''), name.replace(/[?#].*/s, '').split('/').at(-1)!, name.split('/')[2]!] : [])].filter(Boolean).map(words => new RegExp(`${words.replace(/[^\w<@]/g, '\\$&')}(?![\\w-])`, 'i'))) ?? { file: main }, ...REFUSED[what](name, path) });
+  }
   problems.push(...never, ...unusedIn(p).filter(u => !never.some(n => n.line === u.line && n.file === u.file)), ...unsafe, ...unmarked, ...lost);
 
   // `check` tries one entry with nothing in it. Two are compared where a list is put in order.

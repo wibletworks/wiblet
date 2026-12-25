@@ -136,9 +136,9 @@ test('everything that is wrong is listed at once with its entry and line, and no
     { from: 'a', fields: { title: 'One', subtitle: 'x', opens: '2026-09-05T10:00:00', closes: 'soon', summary: 12 } },
     { from: 'a', fields: { title: 'Two' } }, { fields: { title: 'Three' } }, { from: 'd', fields: { summary: 'No title' } }, { from: 'e', collection: 'news', fields: { title: 'Five' } },
     { from: 'f', fields: { title: 'Two\nlines' } }, { from: 'g', fields: { title: 'Seven', artist: 'Nobody Known' } }, 'eight', { from: 'post/118', collection: artists, fields: { name: 'Moved' } },
-    ...['big.jpg', 'moving.gif', 'really.jpg', 'broken.png', 'gone.png', '../outside.png', 'https://example.test/a.png', 'linked.png'].map((file, i) => ({ from: `p${i}`, fields: { title: `Picture ${i}`, cover: { file: file.includes(':') || file.startsWith('..') ? file : `pictures/${file}` } } })),
+    ...['big.jpg', 'moving.gif', 'really.jpg', 'broken.png', 'cut.png', 'gone.png', '../outside.png', 'https://example.test/a.png', 'linked.png'].map((file, i) => ({ from: `p${i}`, fields: { title: `Picture ${i}`, cover: { file: file.includes(':') || file.startsWith('..') ? file : `pictures/${file}` } } })),
     { from: 'q', fields: { title: 'Q', cover: { asset: 'nothing' } } }, { from: 'r', fields: { title: 'R', cover: 'pictures/big.jpg' } }, { from: 's', fields: { title: 'S', summary: 'word '.repeat(40_000) } }, { from: 't', fields: { title: 'T', cover: { file: 'pictures/big.jpg' } } },
-  ], { 'pictures/big.jpg': Buffer.concat([Buffer.from('ffd8ff', 'hex'), Buffer.alloc(3_400_000)]), 'pictures/moving.gif': 'GIF89a', 'pictures/really.jpg': PNG, 'pictures/broken.png': 'not a picture' });
+  ], { 'pictures/big.jpg': Buffer.concat([Buffer.from('ffd8ff', 'hex'), Buffer.alloc(3_400_000)]), 'pictures/moving.gif': 'GIF89a', 'pictures/really.jpg': PNG, 'pictures/broken.png': 'not a picture', 'pictures/cut.png': PNG.subarray(0, -10) });
   symlinkSync(outside, join(at, 'pictures/linked.png'));
   const before = await rows(), error = await add(at).then(() => assert.fail('it was taken'), e => e as Broken);
   assert.ok(error instanceof Broken); assert.deepEqual(await rows(), before);
@@ -146,10 +146,10 @@ test('everything that is wrong is listed at once with its entry and line, and no
   for (const says of [
     /entry 1 \(a\): Exhibitions have no field “subtitle”\.\n  To fix it: use one of title, opens, closes, cover, summary, artist/, /entry 1 \(a\): Opens \(opens\) isn’t a date: 2026-09-05T10:00:00\.\n  To fix it: write only the day: "2026-09-05"/, /Closes \(closes\) isn’t a date: soon/, /Description \(summary\) isn’t text/,
     /entry 2 \(a\): It has the same "from" as entry 1/, /entry 3: It needs a "from"/, /entry 4 \(d\): It needs a title/, /entry 5 \(e\): There is no collection “news” here/, /entry 6 \(f\): Title \(title\) has more than one line/, /entry 7 \(g\): Artist \(artist\) names Nobody Known, which is no artist here or in this file/, /entry 8: This isn’t an entry/,
-    /entry 9 \(post\/118\): It is here already, among the exhibitions/, /big\.jpg, which is 3\.5 MB\. A picture can be 1 MB\.\n  To fix it: use a smaller copy/, /moving\.gif, which is a kind that can’t be used/, /really\.jpg, which is really a PNG/, /broken\.png, which isn’t a picture, or is damaged/, /gone\.png, which isn’t a file here/, /a file outside this folder/, /names an address.*Wiblet fetches nothing/s, /linked\.png, which is a link/,
-    /names the picture nothing, which isn’t here/, /entry 19 \(r\): Cover image \(cover\) isn’t a picture/, /entry 20 \(s\): It is 201 kB, and an entry can be 150 kB/, /entry 21 \(t\).*uses pictures\/big\.jpg too/,
+    /entry 9 \(post\/118\): It is here already, among the exhibitions/, /big\.jpg, which is 3\.5 MB\. A picture can be 1 MB\.\n  To fix it: use a smaller copy/, /moving\.gif, which is a kind that can’t be used/, /really\.jpg, which is really a PNG/, /broken\.png, which isn’t a picture, or is damaged/, /cut\.png, which is damaged or cut off/, /gone\.png, which isn’t a file here/, /a file outside this folder/, /names an address.*Wiblet fetches nothing/s, /linked\.png, which is a link/,
+    /names the picture nothing, which isn’t here/, /entry 20 \(r\): Cover image \(cover\) isn’t a picture/, /entry 21 \(s\): It is 201 kB, and an entry can be 150 kB/, /entry 22 \(t\).*uses pictures\/big\.jpg too/,
   ]) assert.match(all, says);
-  assert.equal(all.match(/To fix it/g)!.length, 24, 'each once'); assert.match(all, /Nothing was changed\.$/);
+  assert.equal(all.match(/To fix it/g)!.length, 25, 'each once'); assert.match(all, /Nothing was changed\.$/);
   const own = all.split('\n').flatMap(l => /content\.json:(\d+): entry \d+ \(p0\): Cover/.exec(l)?.[1] ?? []);
   assert.match(lines[Number(own[0]) - 1]!, /"cover": \{/, 'at its own line, also below others with the same mistakes');
   const sure = folder([{ from: 'x', fields: { title: 'X' } }, { from: 'y', fields: { title: 'Y "from": "z"', opens: 'never' } }]), text = readFileSync(join(sure, 'content.json'), 'utf8').split('\n');
@@ -244,9 +244,9 @@ test('a drawing is known by what it is, and nothing makes that slow', async () =
   assert.deepEqual([kept.id, Buffer.from(kept.src.split(',')[1], 'base64').toString()], [`p-${createHash('sha256').update(files['pictures/a.svg']).digest('hex').slice(0, 32)}`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" width="1" height="1"/>']);
   const { problems: [hidden] } = await add(folder([{ from: 'hidden', fields: { title: 'Hidden', cover: { file: 'pictures/h.svg' } } }], { 'pictures/h.svg': drawing.replace('/>', '><script>alert(1)</script></svg>') })).then(() => assert.fail('it was taken'), e => e as Broken);
   assert.match(hidden!.says, /names pictures\/h\.svg, which can’t be used\. This SVG has code in it/);
-  const slow = { 'pictures/d.svg': '<!--'.repeat(200_000), 'pictures/e.svg': `${'<?a?>'.repeat(150_000)}<p>`, 'pictures/f.svg': ' '.repeat(900_000), 'pictures/g.svg': '<!DOCTYPE svg ['.repeat(50_000) }, at = folder([...Object.keys(slow).map(file => ({ from: file, fields: { title: file, cover: { file } } })), ...Array.from({ length: 400 }, (_, i) => ({ from: `m${i}`, fields: { title: `M${i}`, cover: { file: `pictures/missing-${i}.jpg` } } }))], { ...slow, ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`pictures/messing-${i}.jpg`, 'x'])) });
+  const slow = { 'pictures/unclosed.svg': drawing.replace('/>', '><path/>'), 'pictures/d.svg': '<!--'.repeat(200_000), 'pictures/e.svg': `${'<?a?>'.repeat(150_000)}<p>`, 'pictures/f.svg': ' '.repeat(900_000), 'pictures/g.svg': '<!DOCTYPE svg ['.repeat(50_000) }, at = folder([...Object.keys(slow).map(file => ({ from: file, fields: { title: file, cover: { file } } })), ...Array.from({ length: 400 }, (_, i) => ({ from: `m${i}`, fields: { title: `M${i}`, cover: { file: `pictures/missing-${i}.jpg` } } }))], { ...slow, ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`pictures/messing-${i}.jpg`, 'x'])) });
   const from = performance.now(), { problems } = await add(at).then(() => assert.fail('it was taken'), e => e as Broken);
-  assert.equal(problems.length, 404); assert.ok(performance.now() - from < 5000, 'no slow way through');
+  assert.equal(problems.length, 405); assert.ok(performance.now() - from < 5000, 'no slow way through');
 });
 
 test('one that stops half-way leaves nothing behind, and two at once make everything once', async () => {

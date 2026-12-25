@@ -12,6 +12,7 @@ import { distance } from './checking.ts';
 import { isCrop, isDay, isWords, plain } from './shapes.ts';
 import { drawing, SVG_REASONS } from './svg.ts';
 import { filmAt, isFilm } from '../../../internal/publishing/players.ts';
+import { projectPicture } from './project-picture.ts';
 import { clean, few, short, TYPES } from './update-words.ts';
 import { addTargets, type Plan } from './update.ts';
 
@@ -43,22 +44,6 @@ const sized = (bytes: number) => bytes < 100_000 ? `${Math.ceil(bytes / 1000)} k
 const count = (n: number, { label, plural }: { label: string; plural: string }) => `${n} ${lower(n === 1 ? label : plural)}`;
 /** NUL, or half of a character. PostgreSQL holds neither. */
 const unstorable = (words: string) => /[\0\p{Surrogate}]/u.test(words);
-/** What a picture’s own first bytes say it is, whatever its name says. */
-function kindOf(bytes: Buffer): string | undefined {
-  if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
-  if (bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
-  if (bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
-  // A drawing can have a declaration, comments and a document type before it, and the last can hold names of its own.
-  const text = bytes.toString('utf8').replace(/^\ufeff/, '');
-  for (let at = 0; ;) {
-    while (/\s/.test(text[at] ?? '')) at++;
-    const next = text.slice(at, at + 9), ends = next.startsWith('<?') ? '?>' : next.startsWith('<!--') ? '-->' : /^<!doctype/i.test(next) ? '>' : undefined;
-    if (!ends) return /^<svg[\s/>]/i.test(next) ? 'image/svg+xml' : undefined;
-    const bracket = ends === '>' ? text.indexOf('[', at) : -1, from = bracket >= 0 && bracket < text.indexOf('>', at) ? text.indexOf(']', bracket) : at, end = from < 0 ? -1 : text.indexOf(ends, from);
-    if (end < 0) return undefined;
-    at = end + ends.length;
-  }
-}
 /** Where each entry starts in the file, and each of its keys and fields. For text that is known to be JSON. */
 function places(text: string): { start: number; keys: Map<string, number> }[] {
   let i = 0, found: { start: number; keys: Map<string, number> }[] = [];
@@ -235,8 +220,9 @@ function readContent(at: string, now: Now): Read {
       if (!inside(dir, path)) return refuse(`names a file outside this folder, ${said}.`, 'copy it in.');
       if (!type) return refuse(`names ${said}, which is a kind that can’t be used.`, 'save it as JPEG, PNG or WebP, or as SVG for a drawing.');
       if (is.size > LARGEST) return refuse(`names ${said}, which is ${sized(is.size)}. A picture can be ${LARGEST / 1_000_000} MB.`, 'use a smaller copy. 1600 pixels wide is plenty for a page, and docs/import.md says how to make them all at once.');
-      const bytes = readOwn(dir, path), really = kindOf(bytes);
+      const bytes = readOwn(dir, path), picture = projectPicture(bytes), really = picture?.type;
       if (really !== type) return refuse(`names ${said}, which ${really ? `is really ${really === 'image/svg+xml' ? 'an SVG' : `a ${really.slice(6).toUpperCase()}`}` : 'isn’t a picture, or is damaged'}.`, really ? 'give it the ending of what it is.' : 'open it to see, and save it again.');
+      if (!picture?.whole) return refuse(`names ${said}, which is damaged or cut off, so nobody could see it.`, 'open it to see, and save it again.');
       const drawn = type === 'image/svg+xml' ? drawing(bytes) : null;
       if (typeof drawn === 'string') { const [says, fix = 'open it to see, and save it again.'] = SVG_REASONS[drawn].split(/(?<=\.) /); return refuse(`names ${said}, which can’t be used. ${says}`, fix[0]!.toLowerCase() + fix.slice(1)); }
       if (drawn && drawn.bytes.length > LARGEST) return refuse(`names ${said}, which is ${sized(drawn.bytes.length)} once it is written out. A picture can be ${LARGEST / 1_000_000} MB.`, 'make it simpler, or save it as a PNG.');

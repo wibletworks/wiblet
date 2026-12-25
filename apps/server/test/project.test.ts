@@ -8,10 +8,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { origin, thrown, type Trace } from '../src/checking.ts';
+import { origin, seen, thrown, type Trace } from '../src/checking.ts';
+import { NOT_FOUND } from '../src/releases/template.ts';
 import { asFiles, embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
 import { Broken, build, publicPages, readJson, sound, type Problem } from '../src/project.ts';
+import { jpeg, png, webp } from './picture-kit.ts';
 import { templateOf } from './template-kit.ts';
 import { templateDesign } from '../src/releases/design.ts';
 
@@ -177,6 +179,30 @@ test('a source name quoted in a map still points at the actual file and line', a
   }
 });
 
+test('plain, React and CSS inputs keep outside maps out of the trace', async t => {
+  const starter = join(root, 'starter/site');
+  for (const [from, file, directive] of [
+    [gallery, 'template/site.ts', '//# sourceMappingURL=../../outside.map'],
+    [starter, 'template/site.tsx', '//@ sourceMappingURL=../../outside.map'],
+    [starter, 'template/site.css', '/*# sourceMappingURL=../../outside.map */'],
+  ] as const) {
+    const at = copy(t, from), source = join(at, file);
+    const marker = 'synthetic-map-source.ts';
+    writeFileSync(join(dirname(at), 'outside.map'), JSON.stringify({ version: 3, sources: [marker], names: [], mappings: 'AAAA' }));
+    writeFileSync(source, readFileSync(source, 'utf8') + '\n' + directive + '\n');
+    const project = await sound(at);
+    assert.ok(!JSON.stringify(project.trace).includes(marker));
+  }
+});
+
+test('a file that is asked for as words goes in as words', async t => {
+  const at = copy(t), was = readFileSync(join(at, 'template/site.ts'), 'utf8');
+  writeFileSync(join(at, 'template/note.md'), '# Words'); writeFileSync(join(at, 'template/site.ts'), `import note from './note.md' with { type: 'text' };\n${was}\nexport const more = [note];\n`);
+  assert.match((await sound(at)).code, /"# Words"/);
+  writeFileSync(join(at, 'template/big.css'), ' '.repeat(5_000_001)); writeFileSync(join(at, 'template/site.ts'), `import big from './big.css';\n${was}\nexport const more = [big];\n`);
+  assert.match((await wrong(at))[0]!.says, /big\.css is larger than 5 MB/);
+});
+
 test('an inline map cannot rename a project error or replace its line', async t => {
   const at = copy(t), file = 'template/components/dates.ts', path = join(at, file);
   change(at, file, 'return `<p', 'retrun `<p');
@@ -266,7 +292,7 @@ for (const [what, file, from, to, line, says] of [
   ['a plural that is no word', 'wiblet.json', '"titleField": "title"', '"titleField": "title", "plural": " "', 9, /"plural" isn’t one line of text/],
   ['a title field that is not one', 'wiblet.json', '"titleField": "title"', '"titleField": "opens"', 9, /doesn’t name a text field/],
   ['a link to nothing', 'fixtures.json', '"iris-calloway"', '"iris-galloway"', 4, /isn’t among this project’s artists/],
-  ['an impossible crop', 'fixtures.json', '"zoom": 180', '"zoom": 18.5', 2, /cover of paper-weather isn’t an image value/],
+  ['an impossible crop', 'fixtures.json', '"zoom": 180', '"zoom": 18.5', 8, /cover of paper-weather isn’t an image value/],
   ['a day that never was', 'fixtures.json', '2027-05-16', '2027-02-30', 6, /closes of paper-weather isn’t a date/],
   ['a field the schema does not have', 'fixtures.json', '"room": "Upper loft"', '"roof": "Upper loft"', 7, /field the schema doesn’t: roof/],
   ['a slip in the template', 'template/components/dates.ts', 'return `<p', 'retrun `<p', 13, /retrun is not defined/],
@@ -379,6 +405,67 @@ test('a template brings its own font and picture as files, and hears what is wro
   writeFileSync(join(at, 'brand/letters.woff'), readFileSync(join(quarry, 'brand/letters.woff')));
   for (const odd of ['', '<!doctype html><p>Not found</p>']) { writeFileSync(join(at, 'brand/mark.svg'), odd); assert.deepEqual(await says(), ['template/site.ts', 4, '../brand/mark.svg isn’t the kind of file its name says.']); }
   rmSync(join(at, 'brand/letters.woff')); assert.match(String((await says())[2]), /^There is no \.\.\/brand\/letters\.woff beside/);
+});
+
+test('a template can import a raster of 50 million pixels but no larger, even when the file is small', async t => {
+  const fullPng = (w: number, h: number) => png(w, h, { grey: 0, includeRows: true });
+  for (const [end, make] of [['png', fullPng], ['jpg', jpeg], ['webp', (w: number, h: number) => webp('VP8X', w, h)]] as const) {
+    const at = copy(t, quarry), name = `brand/mark.${end}`;
+    change(at, 'template/site.ts', 'brand/mark.svg', name);
+    writeFileSync(join(at, name), make(10_000, 5_000));
+    assert.deepEqual(await wrong(at), [], end);
+    const large = make(10_000, 6_000);
+    assert.ok(large.length < 1_000_000);
+    writeFileSync(join(at, name), large);
+    assert.deepEqual((await wrong(at)).map(p => [p.file, p.line, p.says]),
+      [['template/site.ts', 4, `../${name} isn’t the kind of file its name says.`]], end);
+  }
+});
+
+test('a linked parent folder keeps import errors relative to the project as opened', async t => {
+  const at = copy(t), parent = join(dirname(at), 'alias');
+  symlinkSync(dirname(at), parent, 'dir');
+  const opened = join(parent, 'site');
+  change(at, 'template/site.ts', './components/cover.ts', './components/covr.ts');
+  const [error] = await wrong(opened);
+  assert.equal(error!.file, 'template/site.ts');
+  assert.equal(error!.says, 'There is no ./components/covr.ts beside template/site.ts.');
+  assert.ok(error!.fix.includes(join(opened, 'template/components/covr.ts')));
+});
+
+test('a style sheet comes into a template as words, and one that nothing prints is refused', async t => {
+  const at = copy(t); writeFileSync(join(at, 'template/look.css'), 'h1{color:teal}\n'); change(at, 'template/components/page.ts', "import { text }", "import '../look.css';\nimport { text }");
+  const [lost] = await wrong(at); assert.deepEqual([lost!.file, lost!.line, lost!.says], ['template/components/page.ts', 1, '../look.css is imported, and nothing prints it.']); assert.match(lost!.fix, /import style from '\.\.\/look\.css'/);
+  change(at, 'template/components/page.ts', "import '../look.css';", "import look from '../look.css';"); change(at, 'template/components/page.ts', '</head>', '<style>${look}</style></head>'); assert.match((await publicPages(await sound(at)))[0]!.html, /<style>h1\{color:teal\}\n<\/style>/);
+  const code = join(at, 'template/components/page.ts'), sound_ = readFileSync(code, 'utf8');
+  for (const never of ["const a = 1; import '../look.css';", "import {} from '../look.css';", "export * from '../look.css';"]) { writeFileSync(code, `${sound_.replace("import look from '../look.css';", never).replace('${look}', '')}`); assert.deepEqual((await wrong(at)).map(p => [p.line, p.says]), [[1, '../look.css is imported, and nothing prints it.']], never); }
+  writeFileSync(code, sound_); writeFileSync(join(at, 'template/look.css'), 'p::before{content:"@import url(x)"}'); assert.deepEqual(await wrong(at), []);
+  writeFileSync(join(at, 'template/look.css'), 'h1{color:teal}\n@import "other.css";'); const [more] = await wrong(at); assert.deepEqual([more!.file, more!.line, more!.says], ['template/look.css', 2, 'Styles can’t bring another file.']);
+});
+
+test('a fault in a record is told at that record, whatever its name', async t => {
+  const at = copy(t), fixtures = JSON.parse(readFileSync(join(at, 'fixtures.json'), 'utf8')), [first] = Object.keys(fixtures);
+  writeFileSync(join(at, 'fixtures.json'), JSON.stringify({ ...fixtures, title: { ...fixtures[first!], zoom: 1, room: 5 } }, null, 2)); const lines = readFileSync(join(at, 'fixtures.json'), 'utf8').split('\n'), last = (key: string) => lines.findLastIndex(l => l.startsWith(`    "${key}":`)) + 1;
+  assert.deepEqual((await wrong(at)).map(p => p.line), [last('zoom'), last('room')]);
+});
+
+test('a picture that isn’t one, and words on two lines where a field has one, are refused at their line', async t => {
+  const at = copy(t), manifest = JSON.parse(readFileSync(join(at, 'wiblet.json'), 'utf8')), text = () => readFileSync(join(at, 'fixtures.json'), 'utf8');
+  const fixtures = JSON.parse(text()), [first, second] = Object.keys(fixtures), title = manifest.schema.titleField;
+  writeFileSync(join(at, 'fixtures.json'), JSON.stringify({ ...fixtures, [second!]: { ...fixtures[second!], extra: 1, [title]: 'One\nTwo' }, [first!]: { ...fixtures[first!], aside: fixtures[first!][title] } }, null, 2)); const lines = text().split('\n');
+  const found = await wrong(at), on = (key: string, of: string) => { const from = lines.findIndex(l => l.includes(`"${of}": {`)); return lines.findIndex((l, n) => n > from && l.includes(`"${key}":`)) + 1; };
+  assert.deepEqual(found.map(p => [p.line, p.says]).sort(), [[on('aside', first!), `${first} has a field the schema doesn’t: aside.`], [on('extra', second!), `${second} has a field the schema doesn’t: extra.`], [on(title, second!), `The ${title} of ${second} has more than one line, and its field has one.`]].sort());
+  writeFileSync(join(at, 'fixtures.json'), JSON.stringify(fixtures)); const [picture] = manifest.pictures; writeFileSync(join(at, 'fake.png'), 'words'); writeFileSync(join(at, 'wiblet.json'), JSON.stringify({ ...manifest, pictures: [{ ...picture, file: 'fake.png' }, ...manifest.pictures.slice(1)] }, null, 2));
+  assert.deepEqual((await wrong(at)).map(p => p.says), [`The picture ${picture.id} isn’t a picture, or it is damaged or cut off.`]);
+  // Whatever a browser would show goes on, whichever way it was saved.
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2"><path d="M0 0h3v2z"/></svg>', big = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'); big.writeUInt32BE(10_000, 16); big.writeUInt32BE(6_000, 20);
+  writeFileSync(join(at, 'fake.png'), big); assert.deepEqual(await wrong(at), []);
+  for (const bad of [svg, big.subarray(0, -12)]) { writeFileSync(join(at, 'fake.png'), bad); assert.equal((await wrong(at)).length, 1); }
+  change(at, 'wiblet.json', 'fake.png', 'fake.svg');
+  for (const good of [`<!-- ${'words '.repeat(1000)} -->${svg}`, svg.replace('<svg xmlns', '<x:svg xmlns:x').replace('</svg>', '</x:svg>'), Buffer.from(`\ufeff${svg}`, 'utf16le')]) { writeFileSync(join(at, 'fake.svg'), good); assert.deepEqual(await wrong(at), []); }
+  for (const bad of [big, svg.slice(0, 40), '<svg><path/>', svg.slice(0, -6), svg.replace('<path', '<g><path'), `<root>${svg}</root>`]) {
+    writeFileSync(join(at, 'fake.svg'), bad); assert.equal((await wrong(at)).length, 1);
+  }
 });
 
 test('the letters of the example are what its own program draws', async () => assert.ok((await import(new URL('../../../projects/quarry-steps/brand/letters.mjs', import.meta.url).href) as { letters(): Buffer }).letters().equals(readFileSync(join(quarry, 'brand/letters.woff')))));
@@ -527,4 +614,13 @@ test('a template can’t get at the computer that checks it, and one that never 
   const [env, net, late, ends] = await Promise.all([tried("const all = process.env;"), tried("await fetch('http://127.0.0.1:1/');"), tried("await import(['node', 'fs'].join(':'));"), tried('await new Promise(() => {});')]);
   assert.match(env, /site\.ts:1:\d+: The template stopped while loading: process is not defined\./); assert.match(net, /fetch is not defined/); assert.match(late, /The template stopped while loading: A page can’t import anything\./);
   assert.match(ends, /The template didn’t finish loading/);
+});
+
+test('the update compares the page a release serves at an unknown address', () => {
+  const digest = (html?: string) => seen({
+    pages: () => [],
+    render() { if (!html) throw new Error('No such page'); return { html, occurrences: [] }; },
+  }, { parts: null, records: {}, kept: {}, links: [], targets: [] })[0]!.digest;
+  for (const html of [undefined, '<h1>A</h1>', '<h1>B</h1>', ' <!doctype html>']) assert.equal(digest(html), digest(NOT_FOUND));
+  assert.notEqual(digest('<!DOCTYPE html><h1>A</h1>'), digest('<!DOCTYPE html><h1>B</h1>'));
 });

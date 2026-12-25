@@ -63,6 +63,9 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | It says | Why |
 | --- | --- |
 | `… isn’t the kind of file its name says`, or `is larger than 1 MB` | A template can import [fonts and pictures](#pictures-and-fonts), and this one can’t go out |
+| `… is imported, and nothing prints it` | [A style sheet](#pictures-and-fonts) comes in as words. By itself the import does nothing |
+| `The picture … isn’t a picture, or it is damaged or cut off` | Match the file ending to the picture’s format. An SVG needs a complete XML document with an SVG root in the SVG namespace. Export it in UTF-8 or UTF-16 with a byte order mark, without custom entities |
+| `… has more than one line, and its field has one` | A `text` field is one line. Give it another type, or write the words on one |
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
 | `… is larger than 5 MB` | It is a file of code, words or data, and a page design is made from it each time. Leave out what the pages don’t need |
 | `… is outside this project` | An import would leave that file behind. Copy it in |
@@ -77,6 +80,8 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 
 `check` reads the manifest and the fields, finds everything the fixtures name, and draws every page for an editor and for visitors: with the fixtures, empty, with fields hidden, and for visitors without each field in turn. It compares the two, and follows links between pages. **It doesn’t check** types, looks, accessibility, performance or browsers.
 
+Import errors use the project path you gave to `check`, even when a parent folder has another name on disk, as `/var` does on a Mac. Links inside the project still can’t bring in files from outside it.
+
 ### Worth a look
 
 Some mistakes stop nothing, and words go missing without a sign. `check` lists them after what is sound, each with its line. They never stop an import or an update.
@@ -88,13 +93,17 @@ projects/gallery/template/site.ts:17:73: The template asks for opnes, which is n
   To fix it: write opens, or add opnes to wiblet.json.
 ```
 
+**The project is sound either way.** When one is as it should be, begin a comment on the line above it with `on purpose`: `// on purpose`, and in the middle of a template string `${/* on purpose */ ''}`. Then `check` leaves that line out. Mind that `//` inside a template string is words that visitors see.
+
 | It says | Why |
 | --- | --- |
 | `The template asks for …, which is no field of …` | The name is misspelt, or the field was never declared. The same for a menu, a detail and a design setting |
 | `No page shows …` | People can write something there that visitors never see. The same for a menu, a detail and a design setting |
 | `Nobody can press … on … to change it` | It shows without a mark, on its own page or everywhere. People find it only in the form |
 | `… goes into … as it is` | Someone’s `<`, `"` or `'` can break the page. Make it safe first, as `text` does in the examples, and write quotes round every attribute |
-| `The page for an address that isn’t there could not be drawn` | Your own “Page not found” stops, so visitors would get a plain one |
+| `… has a picture from another site`, a font, a style sheet, a form, or `onclick` | The published site blocks these resources and actions, so visitors would see a gap or press something that does nothing. This includes external SVG references in `<use>` and event handlers such as `onpointerdown`. An attribute like `onload-note` isn’t a handler |
+| `… has <video>` or `… has <audio>` | These tags won’t play on the published site. For a film on YouTube or Vimeo, use a [`video` field](#what-a-template-does). For other films and for sound, link to where visitors can play them |
+| `The page for an address that isn’t there could not be drawn` | Visitors get a plain page if the template stops or its HTML doesn’t start with `<!doctype html>`. An update compares the pages visitors would get |
 
 ## What a template does
 
@@ -118,10 +127,11 @@ The published site gives visitors only files of its own. So everything a page sh
 | A film on YouTube or Vimeo | In a `video` field, as `{ from, id, title }` | `look.film(value)` gives the whole frame. Nothing is asked of either until a visitor presses it |
 | A font, a logo, a photograph that belongs to no record, or the icon in the browser’s tab | A file in this project, wherever you like | Import it: `import letters from '../brand/letters.woff';` |
 | A small drawing | An `<svg>` in the page itself | |
+| A style sheet | A `.css` file in this project | Import it as words, `import style from './site.css';`, and print those: `<style>${style}</style>`. It can’t bring other files itself |
 
 **An import gives an address, and the template puts it where one goes:** `<img src="${mark}">`, `url("${letters}")`, or `<link rel="icon" href="${mark}">`. [Quarry Steps](../quarry-steps/README.md#a-font-and-a-mark-of-its-own) does all three.
 
-- **WOFF2, WOFF, TTF and OTF** for fonts, and **SVG, PNG, JPEG, WebP and GIF** for pictures, at most 1 MB each. `check` refuses a file that isn’t what its name says.
+- **WOFF2, WOFF, TTF and OTF** for fonts, and **SVG, PNG, JPEG, WebP and GIF** for pictures, at most 1 MB each. A PNG, JPEG or WebP imported directly in a template can have at most 50 million pixels, even when the file is small. `check` refuses a file that isn’t what its name says.
 - **Keep them small.** While someone edits, the address is the whole file, and each page is drawn with it. A font as WOFF2 with only the letters you need is often under 30 KB.
 - **On the published site** each is one file with an address that comes from its contents. Browsers keep it, however many pages use it. A new version gets a new address.
 - **Use a font you may put on a website.** Wiblet doesn’t look at its licence.

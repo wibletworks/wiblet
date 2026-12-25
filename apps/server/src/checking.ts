@@ -9,6 +9,7 @@ import { withoutFilms } from '../../../internal/publishing/players.ts';
 import { emptied, partFields, SAMPLE_NAME, sampleChoice, sampleEntries, sampleOf, tried } from './parts.ts';
 import { inReact, OWN } from './react/name.ts';
 import { marked, sharing, withFilm } from './releases/drawing.ts';
+import { NOT_FOUND } from './releases/template.ts';
 import { isWords, plain, SAMPLE_DOCUMENT, type Records } from './shapes.ts';
 
 // Everything that loads a project’s template or draws with it. It runs in the room (room/inside.ts), so it can read no file: what it needs of
@@ -323,12 +324,24 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
 }
 /** What is kept of a page to compare it. Whole ones would fill the memory of a small computer, with a font in each, and a piece cut out of a page keeps all of it. */
 export interface Seen { path: string; digest: string; to: string[] }
-/** Every page of a site, as visitors would get it. `links` and `targets` are what is there to choose from. */
+/** Where the page for an address that isn’t there is in that list. No page has this address. */
+export const LOST = '';
+/** Every page of a site, as visitors would get it, and at the end its page for an address that isn’t there. `links` and `targets` are what is there to choose from. */
 export function seen(template: Template, { parts, records, kept, links, targets, held }: Pick<Drawable, 'kept' | 'links' | 'targets' | 'held'> & { parts: SiteParts | null | undefined; records: Records }): Seen[] {
   const look = withFilm((field, value) => target(links, targets, field, value) ?? value);
   const whole = wholeOf(template, parts, records, kept, held);
-  return whole.pages.map(({ path }) => {
-    const { html } = whole.template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) });
+  const render = (path: string) => whole.template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) }).html;
+  const one = (path: string): Seen => {
+    const html = render(path);
     return { path, digest: sha256(html), to: [...new Set([...html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)].map(m => Buffer.from(m[1]!).toString()))] };
-  });
+  };
+  // Compare what a release serves, even when two different fragments both give the same fallback.
+  const lost = (): Seen => {
+    let at = '/not-found';
+    while (whole.pages.some(g => g.path === at)) at += '-';
+    let page = NOT_FOUND;
+    try { const html = render(at); if (/^<!doctype html>/i.test(html)) page = html; } catch { /* Keep the plain page. */ }
+    return { path: LOST, digest: sha256(page), to: [] };
+  };
+  return [...whole.pages.map(({ path }) => one(path)), lost()];
 }

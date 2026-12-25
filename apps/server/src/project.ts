@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Message } from 'esbuild';
 import { bundled } from './bundle.ts';
@@ -8,6 +8,7 @@ import { distance, origin, thrown, type check as checking, type pagesAs as viewi
 import { inside, near, NOT_LINKED, placed, readOwn } from './own-files.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
+import { projectPicture } from './project-picture.ts';
 import { type forReact, neverAsked } from './react/bundle.ts';
 import { inReact } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
@@ -40,6 +41,15 @@ export const LARGEST = 1_000_000;
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 
 /** A JSON file, with the line each named thing is on. */
+/** Where this key is, by the keys that lead to it, in text that is known to be JSON. */
+function keyIn(text: string, path: string[]): number {
+  const inside: (string | null)[] = []; let key: string | null = null;
+  for (const m of text.matchAll(/"(?:[^"\\]|\\[^])*"(\s*:)?|[{}[\]]/g)) {
+    if (m[1]) { key = JSON.parse(m[0].slice(0, -m[1].length)) as string; if (inside.length === path.length && [...inside.slice(1), key].every((k, i) => k === path[i])) return m.index; }
+    else if (/^[{[]$/.test(m[0])) { inside.push(key); key = null; } else if (/^[}\]]$/.test(m[0])) inside.pop();
+  }
+  return -1;
+}
 export function readJson(dir: string, at: string, name: string, missing?: string) {
   const file = join(at, name);
   let text: string;
@@ -49,13 +59,14 @@ export function readJson(dir: string, at: string, name: string, missing?: string
   try { text = readOwn(dir, path).toString('utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
   catch { throw new Broken([{ file, says: 'There is no such file.', fix: missing ?? (name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.`) }]); }
   const problems: Problem[] = [];
-  /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. */
-  const wrong = (says: string, fix: string, about?: string) => {
+  /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. Several are keys, each inside the one before. */
+  const wrong = (says: string, fix: string, about?: string | string[]): void => {
+    if (Array.isArray(about)) { const at = keyIn(text, about); return at < 0 ? wrong(says, fix, about[0]) : tell(at, says, fix); }
     const quoted = JSON.stringify(about ?? null), named = about === undefined ? -1 : text.lastIndexOf(`"id": ${quoted}`);
     const from = about === undefined || named >= 0 ? named : text.indexOf(quoted);
-    const line = from < 0 ? undefined : text.slice(0, from).split('\n').length;
-    problems.push({ file, line, source: line === undefined ? undefined : text.split('\n')[line - 1], says, fix });
+    tell(from, says, fix);
   };
+  const tell = (from: number, says: string, fix: string) => { const line = from < 0 ? undefined : text.slice(0, from).split('\n').length; problems.push({ file, line, source: line === undefined ? undefined : text.split('\n')[line - 1], says, fix }); };
   try { return { value: JSON.parse(text) as unknown, text, wrong, problems }; }
   catch (error) {
     const [, line, column] = /line (\d+) column (\d+)/.exec((error as Error).message) ?? [];
@@ -63,7 +74,7 @@ export function readJson(dir: string, at: string, name: string, missing?: string
   }
 }
 
-/** Reads and bundles a project without changing anything. Its template is code: only load one you trust. */
+/** Reads and bundles a project without changing anything. It reads only that folder, whoever wrote what is in it. Whether its pages may go in is for whoever asks. */
 export async function load(at: string): Promise<Project> {
   const dir = resolve(at);
   const { value: m, text: json, wrong: inManifest, problems } = readJson(dir, at, 'wiblet.json');
@@ -113,6 +124,7 @@ export async function load(at: string): Promise<Project> {
       const fits = picture !== 'outside' && picture?.isFile() && picture.size <= LARGEST;
       const bytes = fits ? readOwn(dir, path) : Buffer.alloc(0);
       if (!type || !fits) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
+      else if (!matchesPicture(type, bytes)) wrong(`The picture ${t.id} isn’t a picture, or it is damaged or cut off.`, 'check the file ending, then open it and save it again.', file);
       else targets.push({ kind, id: t.id, label: t.label, src: `data:${type};base64,${bytes.toString('base64')}` });
     }
   };
@@ -180,7 +192,8 @@ export async function load(at: string): Promise<Project> {
     if (!fields.some(f => f.id === s.titleField && f.type === 'text')) wrong('"titleField" doesn’t name a text field.', 'name the field that holds the title.', 'titleField');
   }
   // Compiled before the parts are read, because they can be in there. What is wrong with the code is told after what is wrong here.
-  const made = entry ? await compile(dir, at, entry, { titleField: String(plain(s) ? s.titleField : ''), fields, ready }).catch((error: unknown) => { if (error instanceof Broken) return error; throw error; }) : undefined;
+  // esbuild resolves directory aliases (including /var on macOS). Compare its paths under that same root, but report the spelling the developer used.
+  const made = entry ? await compile(realpathSync(dir), at, entry, { titleField: String(plain(s) ? s.titleField : ''), fields, ready }).catch((error: unknown) => { if (error instanceof Broken) return error; throw error; }) : undefined;
   let given: unknown = m.parts;
   if (made && !(made instanceof Broken) && made.parts !== undefined) {
     if (m.parts === undefined) for (const f of [...fields, ...ready]) if (RESERVED.includes(f.id)) wrong(`${f.id} is a field of Wiblet’s own.`, 'give yours another ID.', f.id);
@@ -220,17 +233,21 @@ function readFixtures(dir: string, at: string, name: string, schema: RecordSchem
   for (const [id, body] of Object.entries(value as Records)) {
     if (!/^[\w-]{1,100}$/.test(id)) wrong(`${id} can’t be an ID.`, 'use letters, digits, _ and -.', id);
     if (Object.hasOwn(startsOf(schema.parts), id)) wrong(`${id} is a page that the site starts with.`, 'give the record another ID. A menu couldn’t tell them apart.', id);
-    for (const k of Object.keys(body)) if (!schema.fields.some(f => f.id === k)) wrong(`${id} has a field the schema doesn’t: ${k}.`, schema.ready?.some(r => r.id === k) ? 'leave it out. The pages are tried with its "sample" in wiblet.json.' : 'correct its name, or add it to the schema in wiblet.json.', k);
+    for (const k of Object.keys(body)) if (!schema.fields.some(f => f.id === k)) wrong(`${id} has a field the schema doesn’t: ${k}.`, schema.ready?.some(r => r.id === k) ? 'leave it out. The pages are tried with its "sample" in wiblet.json.' : 'correct its name, or add it to the schema in wiblet.json.', [id, k]);
     for (const f of schema.fields) {
       const v = body[f.id], kind = links.find(l => l.field === f.id)?.kind;
       if (v === undefined) { wrong(`${id} leaves out ${f.id}.`, 'add it. Use null when it is empty.', id); continue; }
       const no = unfit(f, v, kind, targets, id);
-      if (no) wrong(no.says, no.fix, no.at ?? id);
+      if (no) wrong(no.says, no.fix, [id, f.id]);
     }
   }
   if (!Object.keys(value).length) wrong('There are no fixtures, so no page can be tried.', 'add at least one invented record.');
   if (problems.length) throw new Broken(problems);
   return value as Records;
+}
+function matchesPicture(type: string, bytes: Buffer): boolean {
+  const picture = projectPicture(bytes);
+  return picture?.type === type && picture.whole;
 }
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
 async function compile(dir: string, at: string, entry: string, collection: Parameters<typeof forReact>[1]): Promise<{ code: string; trace: Trace; parts: unknown }> {
@@ -270,8 +287,14 @@ async function drawn<T>(p: Drawable & { code: string }, work: string, more: obje
 export const publicPages = (p: Project, seconds?: number) => drawn<{ path: string; label: string; html: string }[]>(p, 'public', {}, seconds);
 /** `pagesAs` in checking.ts. */
 export const pagesAs = (p: Project, as: View, seconds?: number) => drawn<ReturnType<typeof viewing>>(p, 'view', { as }, seconds);
+/** Whether the project says of this line, on it or on the one above, that it is on purpose. A line that stops an import can’t be excused like that. */
+const meant = (p: Project, { file, line }: Problem): boolean => {
+  const [, text] = Object.entries(p.trace.sources).find(([s]) => join(p.at, s) === file) ?? []; if (text === undefined || line === undefined) return false;
+  const lines = text.split('\n'), says = (n: number, before: string) => new RegExp(`${before}(?:\\/\\/|\\/\\*|<!--)\\s*on purpose\\b`, 'i').test(lines[n] ?? '');
+  return says(line - 1, '') || says(line - 2, '^\\s*(?:\\$?\\{)?');
+};
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
-export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readOwn(resolve(p.at), join(resolve(p.at), 'wiblet.json')).toString('utf8') }).then(all => [...all, ...p.loose.filter(l => l.perhaps).map(({ perhaps: _, ...l }) => l)]).catch(error => { if (error instanceof Broken) return []; throw error; });
+export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readOwn(resolve(p.at), join(resolve(p.at), 'wiblet.json')).toString('utf8') }).then(all => [...all, ...p.loose.filter(l => l.perhaps).map(({ perhaps: _, ...l }) => l)].filter(q => !meant(p, q))).catch(error => { if (error instanceof Broken) return []; throw error; });
 /** `check` in checking.ts. */
 export async function check(p: Project, real = false, seconds?: number): Promise<ReturnType<typeof checking>> {
   const { problems, ...more } = await drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
