@@ -3,7 +3,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { build as bundle, type Message, type Plugin } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
-import { distance, origin, thrown, type check as checking, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace } from './checking.ts';
+import { distance, origin, thrown, type check as checking, type pagesAs as viewing, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace, type View } from './checking.ts';
 import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
@@ -13,7 +13,7 @@ import { inReact, OWN } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
-export type { Problem };
+export type { Problem, View };
 export class Broken extends Stop {
   problems: Problem[];
   /** `also` is one more thing to know, after them. */
@@ -306,6 +306,8 @@ async function drawn<T>(p: Drawable & { code: string }, work: string, more: obje
 }
 /** Every page of the fixtures and of what the project starts with, as visitors would get it. */
 export const publicPages = (p: Project, seconds?: number) => drawn<{ path: string; label: string; html: string }[]>(p, 'public', {}, seconds);
+/** `pagesAs` in checking.ts. */
+export const pagesAs = (p: Project, as: View, seconds?: number) => drawn<ReturnType<typeof viewing>>(p, 'view', { as }, seconds);
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
 export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).catch(error => { if (error instanceof Broken) return []; throw error; });
 /** `check` in checking.ts. */
