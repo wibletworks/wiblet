@@ -148,6 +148,7 @@ An empty screen has one, above its heading, through `spot` on `Empty`. A first s
 | `plugins` | Plugins | A spanner |
 | `hosting` | Where it runs | A lantern |
 
+- **Which one:** a subject’s own drawing if it has one, so `pages` for a site with no pages and `history` for no releases. Everything else has `nothing`. Nothing found is always `search`, whatever was looked for.
 - **None beside trouble:** not when something can’t be read, access has ended, or something is about to be deleted. Those are plain words.
 - **None while loading,** in a dialog, in a row, or beside a list that has something in it. One a screen.
 - The brand’s workers aren’t in the admin at all.

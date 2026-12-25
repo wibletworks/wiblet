@@ -97,7 +97,7 @@ The owner: an icon beside it, not a box, with a tooltip, so nothing shifts.
 `<Caution id about tone>words or nothing</Caution>` from parts.tsx, right after the field's name and outside the `<label>`. Always render it, so it keeps its 24 px. Add its `id` to the control's `aria-describedby` while it has words.
 - `caution` (amber): missing or odd, and saved. Say what is missing and what it stops: "Add a description for people who can't see this picture. You can't publish without it."
 - `stop` (red): not accepted, said first: "Not saved. A web address starts with https://"
-- `help` (quiet i): what the field is for.
+- `help` (quiet question mark): what the field is for.
 - **The field gets an outline in the sign's colour by itself** (the owner's wish), as long as the control's `aria-describedby` holds the sign's `id`. It takes no room. While someone is in the field it looks like any other field in use. `aria-invalid="true"` gets the red one too.
 - The tip opens on hover, keyboard focus and tap, closes with Escape, and is read out with the field. That is all built in.
 - It comes when the person leaves the field, never while they type, and goes as soon as it is right. What is missing already shows on opening.
