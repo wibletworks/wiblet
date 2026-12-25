@@ -125,7 +125,7 @@ export function sitePreview({ template, collections, content, pictures, entry, l
       return { html: page.html, pictures: used, occurrences: page.occurrences.flatMap((o): Occurrence[] => {
         const id = ownerOf(all, o);
         if (id === entry.id) return [{ id: o.id, fieldIds: o.fieldIds }];
-        if (id === undefined) return [];
+        if (id === undefined || content.mayChange && !content.mayChange.includes(id)) return []; // It isn’t theirs to change, so nothing offers it.
         const labels = o.fieldIds.map(f => fieldOf(all, f)?.f.label ?? f).join(', '), title = titleOf(all, id);
         return [{ id: o.id, fieldIds: o.fieldIds, other: { says: id === DETAILS || id === DESIGN ? `${labels} in ${title}` : `${labels} of ${title}`, href: address(id), entry: id } }];
       }) };
@@ -155,9 +155,9 @@ export function anyPage(o: SitePreviewOptions, off?: string): PreviewAdapter {
   const inner = sitePreview({ ...o, content: page && off !== undefined ? { ...o.content, entries: { ...o.content.entries, [off]: { ...page, body: { ...page.body, [PAGE.path]: NOWHERE } } } } : o.content });
   return { ...inner, async render(ask) { const page = await inner.render(ask); return { ...page, occurrences: page.occurrences.filter(x => (o.content.mayChange ?? []).includes(x.other ? x.other.entry! : o.entry.id)) }; } };
 }
-/** The entries whose fields the page at this address shows, in its order, but for those that have a screen of their own only. */
-export function shownOn(all: Everything, path: string, apart: (fieldId: string) => boolean): string[] {
-  try { return [...new Set(draw(all, path, plainly).occurrences.filter(o => !o.fieldIds.every(apart)).map(o => ownerOf(all, o)).filter(id => id !== undefined))]; } catch { return []; }
+/** The entries whose fields the page at this address shows, in its order. */
+export function shownOn(all: Everything, path: string): string[] {
+  try { return [...new Set(draw(all, path, plainly).occurrences.map(o => ownerOf(all, o)).filter(id => id !== undefined))]; } catch { return []; }
 }
 
 /** What a release has for that when the template has no whole page for it. */

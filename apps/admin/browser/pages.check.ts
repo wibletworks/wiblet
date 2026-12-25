@@ -127,6 +127,29 @@ test('part of a page that belongs to something else says whose it is, and offers
   await close();
 });
 
+test('where an entry has no page, its place says so and what to do, and the page comes there without moving a field', async () => {
+  const [show] = Object.entries(quarry.content.entries).find(([, e]) => e.body.title === 'Slow granite')!; body(show).opens = null;
+  quarry.owns = true; quarry.collections.push({ id: 'portfolio', label: 'Portfolio', plural: 'Portfolios', nameField: 'portfolio-name', mayAdd: true, owner: 'site', fields: [{ id: 'portfolio-name', label: 'Name', type: 'text' }] }); quarry.content.entries.folio = { collection: 'portfolio', revision: 1, body: { 'portfolio-name': 'Early work' } };
+  /** The site’s own template, but for exhibitions without a date. */
+  const picky = (page: any) => page.route(/\/workbench\/site\/example\.js(\?\d+)?$/, (r: any) => r.fulfill({ contentType: 'text/javascript', body: `import * as t from '/workbench/site/example.js?real'; export * from '/workbench/site/example.js?real'; export const pages = (records, site) => t.pages(records, site).filter(p => { const of = /^\\/exhibitions\\/([^/]+)$/.exec(p.path); return !of || records[of[1]].opens; }); export const render = r => t.render({ ...r, records: Object.fromEntries(Object.entries(r.records).filter(([, b]) => b.opens)) });` }));
+  const { page, frame, field, go, saved, close } = await open('#/pages'); await picky(page); await go(`#/exhibitions/${show}`); await page.reload();
+  const place = page.getByRole('region', { name: 'Page' }); await place.getByRole('heading', { name: 'No page yet' }).waitFor(); await place.getByText('This exhibition has no page yet, because Opens is empty. Fill in Opens.', { exact: false }).waitFor(); await shot(page, 'no-page');
+  await place.getByRole('button', { name: 'Go to Opens' }).click(); await page.waitForFunction(() => !!(globalThis as any).document.activeElement?.closest('[data-field=opens]'));
+  assert.deepEqual((await moved(page, async () => { await field('Opens').getByRole('textbox').fill('3 apr 2027'); await page.keyboard.press('Enter'); await saved(); await frame.getByRole('heading', { name: 'Slow granite' }).waitFor(); })).filter(m => !m.startsWith('div.wb-act ')), [], 'but for the menu that a page brings, which comes left of the buttons'); assert.equal(await place.getByRole('heading', { name: 'No page yet' }).count(), 0);
+  // It goes again while the fields are hidden, because of a colleague. They come back, beside the reason.
+  const gone = () => { const e = quarry.content.entries[show]!; e.body.opens = null; e.revision++; quarry.content.mark = String(Number(quarry.content.mark) + 1); };
+  await page.reload(); await frame.getByRole('heading', { name: 'Slow granite' }).waitFor(); await page.keyboard.press('p'); await field('Opens').waitFor({ state: 'hidden' }); gone(); await place.getByRole('heading', { name: 'No page yet' }).waitFor(); await field('Opens').waitFor(); assert.equal(await place.evaluate((e: any) => e.getBoundingClientRect().width > 600), true, 'its place is where the page was');
+  await place.getByRole('button', { name: 'Go to Opens' }).click(); await page.waitForFunction(() => !!(globalThis as any).document.activeElement?.closest('[data-field=opens]')); await page.keyboard.press('Control+a'); await page.keyboard.type('3 apr 2027'); await page.keyboard.press('Enter'); await saved(); await frame.getByRole('heading', { name: 'Slow granite' }).waitFor();
+  await page.setViewportSize(PHONE); await page.reload(); await frame.getByRole('heading', { name: 'Slow granite' }).waitFor(); await field('Opens').waitFor({ state: 'hidden' }); gone(); await field('Opens').waitFor(); await page.getByRole('button', { name: 'The page needs attention' }).waitFor(); await page.setViewportSize(WIDE);
+  // Someone who may only read that field is told whom to ask.
+  quarry.says[`GET /api/exhibitions/${show}/draft`] = [{ status: 'ok', draft: { draftId: show, revision: quarry.content.entries[show]!.revision, body: body(show), readOnly: ['opens'] } }, 200]; await page.reload(); await place.getByText('You can’t change that here. Ask a site administrator.', { exact: false }).waitFor(); assert.equal(await place.getByRole('button').count(), 0);
+  // Nothing on the site leads to these at all. An owner can change that.
+  await go('#/in/portfolio/folio'); await place.getByRole('heading', { name: 'Not on any page' }).waitFor(); await place.getByText('No page of the site shows portfolios.', { exact: false }).waitFor(); assert.equal(await place.getByRole('link', { name: 'Collections and fields' }).getAttribute('href'), '#/structure/exhibition'); await shot(page, 'no-page-collection');
+  // With less room the fields stay, and a sign beside the title says it.
+  await page.setViewportSize(PHONE); await place.waitFor({ state: 'detached' }); await field('Name').waitFor(); await page.getByRole('button', { name: 'The page needs attention' }).click(); await page.locator('.wb-bar .wb-tip', { hasText: 'Not on any page. No page of the site shows portfolios.' }).waitFor(); await shot(page, 'no-page-phone');
+  await close();
+});
+
 test('a list of the site has everything on it, with the open exhibition as it is being typed', async () => {
   const { page, frame, field, saved, close } = await open('#/exhibitions/slow-granite');
   await page.getByRole('combobox', { name: 'Page to show' }).selectOption({ label: 'Exhibitions' });
@@ -195,6 +218,13 @@ for (const size of [WIDE, PHONE]) test(`at ${size.width}px, a template is change
   assert.equal(await field('Opening hours').locator('input').inputValue(), 'Friday to Sunday, eleven until dusk');
   await frame.getByText('eleven until dusk').waitFor({ state: 'attached' });
   await close();
+});
+
+test('a question about a page goes when another page is opened', async () => {
+  const { page, dialog, go, close } = await open('#/in/pages/visit'); await go('#/in/pages/about'); await page.getByRole('heading', { name: 'About the quarry', level: 1 }).waitFor();
+  await page.getByRole('button', { name: 'More for this page' }).click(); await page.getByRole('button', { name: 'Take off the site' }).click(); await dialog.getByRole('heading', { name: 'Take About the quarry off the site?' }).waitFor();
+  await page.goBack(); await page.getByRole('heading', { name: 'Visit', level: 1 }).waitFor(); assert.equal(await dialog.count(), 0);
+  await page.goForward(); await page.getByRole('heading', { name: 'About the quarry', level: 1 }).waitFor(); assert.equal(await dialog.count(), 0); assert.deepEqual([body('visit').page_path, body('about').page_path], ['/visit', '/about']); await close();
 });
 
 test('clearing the address asks first, and then the page is off the site and out of the menu', async () => {

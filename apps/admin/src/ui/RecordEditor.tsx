@@ -7,8 +7,8 @@ import { Decisions } from './Decisions.tsx';
 import { FieldSheet, type FieldSheetProps } from './FieldSheet.tsx';
 import { Icon } from './icons.tsx';
 import { Caution, Empty, More, Notice, PageHead, Words, type MoreItem } from './parts.tsx';
-import { PreviewFrame, type Fit, type Pointing } from './PreviewFrame.tsx';
-import { useFields } from './use-fields.tsx';
+import { PreviewFrame, whyNot, type Fit, type Pointing } from './PreviewFrame.tsx';
+import { useComing, useFields } from './use-fields.tsx';
 
 /** `beside`: the page keeps 560px next to its fields. `narrow`: it switches to its phone layout. `compact`: fields come up from the bottom. */
 type Room = 'beside' | 'narrow' | 'compact';
@@ -22,6 +22,8 @@ export interface RecordEditorProps {
   choices?: ChoiceLists | undefined;
   /** Undefined while being read, null when it can’t be. */
   served: Served[] | null | undefined;
+  /** Why the entry has no page of its own, and what to do. It is said where the page would be, or beside the title where there is no room for that or another page is shown. */
+  noPage?: NoPageHere | null | undefined;
   /** Where the page on screen is shown in a whole window, as a visitor would have it. Left out where that can’t be. */
   full?: ((path: string) => string) | undefined;
   /** The list it is in. Left out for something there is only one of. */
@@ -39,6 +41,9 @@ export interface RecordEditorProps {
   onReview?(fieldId: string): void;
 }
 
+/** What is said where there is no page: what is so, and what puts it right. One thing can be offered with it: the fields to fill in, of which the first can be gone to, or a screen. */
+export interface NoPageHere { title: string; says: string; fix: string; fields?: string[]; link?: { label: string; href: string } }
+
 /** Fields that a page can’t have an area for: it is only different with another value. */
 const NOWHERE = ['address', 'option', 'colour', 'menu'];
 export function RecordEditor(p: RecordEditorProps) {
@@ -49,7 +54,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [sight, setSight] = useState({ keys, frame: 0 });
   if (sight.keys !== keys) setSight({ keys, frame: sight.frame + Number(sight.keys !== '' && sight.keys.split('\n').some(k => !Object.hasOwn(state.saved, k))) });
   const pages = useMemo(() => preview.pages(recordId), [preview, recordId]);
-  const [view, setView] = useState<'page' | 'sheet'>(pages.length ? p.initialView ?? 'page' : 'sheet');
+  const [asIs, setView] = useState<'page' | 'sheet'>(pages.length ? p.initialView ?? 'page' : 'sheet');
   const [fields, setFields] = useState(true);
   const [chosen, setPath] = useState(pages[0]?.path ?? '');
   // A link on the page can lead further than the pages listed, and a page’s own address can change while it is open.
@@ -62,7 +67,7 @@ export function RecordEditor(p: RecordEditorProps) {
   const [reveal, setReveal] = useState(0);
   const [pageFocus, setPageFocus] = useState(0);
   const [notice, setNotice] = useState<{ says: string; href?: string } | null>(null);
-  const [room, setRoom] = useState<Room>('beside');
+  const [room, setRoom] = useState<Room>('beside'), view = pages.length || room === 'beside' ? asIs : 'sheet';
 
   useLayoutEffect(() => {
     const fits = (w: number): Room => (w >= 1000 ? 'beside' : w > 700 ? 'narrow' : 'compact');
@@ -111,13 +116,7 @@ export function RecordEditor(p: RecordEditorProps) {
     setPointing(was => was?.part === id ? was : was?.fieldIds.includes(id) ? { ...was, part: id } : { fieldIds: [id], part: id });
     setReveal(r => r + 1);
   }, []);
-  // The page follows the field someone comes to. Wait for the press to finish so the click lands where it was aimed.
-  const press = useRef<{ down: boolean; next: string | null }>({ down: false, next: null });
-  useEffect(() => {
-    const up = () => setTimeout(() => { const { next } = press.current; press.current = { down: false, next: null }; if (next) enter(next); });
-    addEventListener('pointerup', up); addEventListener('pointercancel', up);
-    return () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
-  }, [enter]);
+  const { onDown, onCurrent } = useComing(enter); // The page follows the field someone comes to.
 
   const toggle = useCallback(() => {
     if (view === 'page') { setFields(f => !f); setEverything(true); } else if (pages.length) { setView('page'); setFields(false); }
@@ -140,7 +139,7 @@ export function RecordEditor(p: RecordEditorProps) {
   /** The field someone was in last. */
   const last = useRef('');
   if (inside !== null) last.current = inside;
-  const status = describeDraft(state), leftOutId = useId();
+  const status = describeDraft(state), leftOutId = useId(), noneId = useId();
   const look = (to: 'page' | 'sheet') => { setView(to); p.onView?.(to); if (to === 'page') setFields(room === 'beside'); };
   const wrong = schema.fields.filter(f => notes[f.id] && notes[f.id]!.tone !== 'help' && !notes[f.id]!.waits).map(f => f.id);
   const servedFrom = p.served?.find(s => s.destination.id === showing);
@@ -150,6 +149,9 @@ export function RecordEditor(p: RecordEditorProps) {
   const away = schema.fields.filter(f => accessOf(state, f.id) === 'none').map(f => f.id);
   const title = away.includes(schema.titleField) ? schema.label : String(state.body[schema.titleField] ?? '') || (schema.titleField ? `Untitled ${schema.label.toLowerCase()}` : schema.label);
   const showSheet = view === 'sheet' || fields;
+  // Without a page the fields are all there is, so hidden ones come back: beside its place, or with less room in all of it, until a page comes.
+  if (!pages.length && !fields) setFields(true);
+  const none = p.noPage ?? null, fill = none?.fields?.[0], may = (none?.fields ?? []).every(id => accessOf(state, id) === 'edit'), fix = may ? none?.fix : 'You can’t change that here. Ask a site administrator.', bare = !pages.length && !!none && room === 'beside';
   const showPage = pages.length > 0 && !(view === 'sheet' && room !== 'beside');
   const group = room === 'compact' && view === 'page' && pointing && !everything ? pointing.fieldIds : null;
   const actualFit = fit ?? (room === 'compact' ? 'fill' : view === 'sheet' || (room === 'narrow' && fields) ? 'phone' : 'desktop');
@@ -191,6 +193,8 @@ export function RecordEditor(p: RecordEditorProps) {
   return (
     <div className="wb-editor" ref={root} data-room={room} data-view={view} data-fields={showSheet ? '' : undefined}>
       <PageHead crumb={p.listing} title={ready ? title : schema.label} state={stateWord(state)} actions={ready && <>
+        {/* First, so that nothing beside it moves when it goes. */}
+        {none && !bare && <Caution id={noneId} about="The page">{none.title}. {none.says} {fix}</Caution>}
         {/* Keeps its place while there is nothing to say. */}
         <button type="button" className="wb-button" data-quiet="" style={wrong.length ? undefined : { visibility: 'hidden' }} onClick={() => { setFields(true); setEverything(true); go(wrong[0]!, true); }}>
           <Words of={['99 to fix', `${wrong.length} to fix`]} show={1} /></button>
@@ -201,6 +205,7 @@ export function RecordEditor(p: RecordEditorProps) {
       {!ready ? state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
         : <div role="alert"><Empty title={status.short} action={status.retry && <button type="button" className="wb-button" onClick={() => session.retry()}>{status.retry}</button>}>{status.detail}</Empty></div> : (
         <div className="wb-work">
+          {bare && <section className="wb-page" aria-label="Page"><Empty title={none.title} action={fill !== undefined ? may && <button type="button" className="wb-button" onClick={() => go(fill)}>Go to {label([fill])}</button> : none.link && <a className="wb-button" href={none.link.href}>{none.link.label}</a>}>{none.says} {fix}</Empty></section>}
           {pages.length > 0 && <section className="wb-page" aria-label="Page" hidden={!showPage}>
             <div className="wb-tools">
               <select aria-label="Page to show" value={path} onChange={e => setPath(e.currentTarget.value)}>{[...pages, ...(further ? [further] : [])].map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>
@@ -222,7 +227,7 @@ export function RecordEditor(p: RecordEditorProps) {
               pointing={pointing && schema.fields.some(f => pointing.fieldIds.includes(f.id) && !NOWHERE.includes(f.type)) ? pointing : null} label={pointing ? label(pointing.fieldIds) : ''} nameFields={label} reveal={reveal} focus={pageFocus}
               draft={draft}
               above={above ? { label: label(above), onAway: () => shut(false), onEscape: () => shut(true), children: <FieldSheet {...sheet} only={null} just={above} onCurrent={id => setPointing(was => was && { ...was, part: id })} /> } : undefined}
-              onType={to => { setNotice(null); type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={refuse} onPoint={to => { setNotice(null); point(to); }} onOther={o => { shut(false); setNotice({ says: `${o.says} is changed on a screen of its own.`, href: o.href }); }} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
+              onType={to => { setNotice(null); type(to); visit(to.part); }} onTyped={id => { if (inside === id && document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field !== id) visit(null); }} onRefuse={refuse} onPoint={to => { setNotice(null); point(to); }} onOther={o => { shut(false); setNotice({ says: `${o.says} is changed on a screen of its own.`, href: o.href }); }} onNothing={locked => { shut(false); setNotice({ says: whyNot(locked) }); }} onKey={k => { if (k === 'p') toggle(); else if (room !== 'beside') setFields(false); }}
               onBrowse={href => {
                 const target = pages.find(l => l.path === href) ?? preview.reach?.(href);
                 if (target) { setPath(href); setNotice(null); } else setNotice({ says: `${href} isn’t part of this preview.` });
@@ -230,14 +235,14 @@ export function RecordEditor(p: RecordEditorProps) {
             {notice && <p className="wb-float" role="status">{notice.says} {notice.href && <a href={notice.href}>Open it</a>} <button type="button" onClick={() => setNotice(null)}>Close</button></p>}
           </section>}
           <section className="wb-fields" aria-label="Fields" hidden={!showSheet}
-            onPointerDownCapture={() => { press.current = { down: true, next: null }; }}>
+            onPointerDownCapture={onDown}>
             {view === 'page' && room !== 'beside' && <header>
               <h2>{group ? label(group) : 'All fields'}</h2>
               {pointing && room === 'compact' && <button type="button" className="wb-plain" onClick={() => setEverything(e => !e)}>{group ? 'All fields' : 'Only this part'}</button>}
               <button type="button" className="wb-button" onClick={leave}>Done</button>
             </header>}
             <div className="wb-scroll">
-              <FieldSheet {...sheet} only={group} elsewhere={above} onCurrent={id => { if (press.current.down) press.current.next = id; else enter(id); }} />
+              <FieldSheet {...sheet} only={group} elsewhere={above} onCurrent={onCurrent} />
             </div>
           </section>
         </div>)}

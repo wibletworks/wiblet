@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { accessOf, addressFor, Caution, Dialog, Empty, FieldToolsContext, Icon, isAddress, itemsOf, Notice, Notices, PageHead, PreviewFrame, room, Row, Rows, Said, Status, switching, tidyAddress, Waiting, Words, type Body, type ControlProps, type DraftSession, type Field, type FieldTools, type MoreItem, type PageTemplate, type PreviewAdapter, type PreviewSource, type RecordSchema, type SessionState } from '../src/index.ts';
 import { MENU, PAGE } from '../src/site.ts';
 import type { Collection, Connection } from './connection.ts';
@@ -166,10 +166,16 @@ export interface SiteFieldsProps extends Site {
   children(more: MoreItem[]): React.ReactNode;
 }
 /** What the fields of a page, a menu and the like need to know of the rest of the site, and the two changes to a page that ask first. */
-export function SiteFields({ entry, schema, session, draft, preview, servedAt, several, children, ...site }: SiteFieldsProps) {
-  const { template, collections, state: { content } } = site, all = useMemo(() => whole(site), [template, collections, content]), [asking, ask] = useState<'template' | 'off' | null>(null);
+export function SiteFields({ preview, children, ...p }: SiteFieldsProps) {
+  const { more, around } = useSiteFields(p);
+  return around(children(more), preview);
+}
+/** The same for a screen that also needs it outside of what it draws. `around` goes round the fields, and draws what is asked. */
+export function useSiteFields({ entry, schema, session, draft, servedAt, several, ...site }: Omit<SiteFieldsProps, 'preview' | 'children'>): { tools: FieldTools; more: MoreItem[]; around(fields: React.ReactNode, preview: PreviewAdapter): React.ReactNode } {
+  const { template, collections, state: { content } } = site, all = useMemo(() => whole(site), [template, collections, content]), [asked, setAsked] = useState<{ entry: string; what: 'template' | 'off' } | null>(null), asking = asked?.entry === entry ? asked.what : null, ask = useCallback((what: 'template' | 'off' | null) => setAsked(what && { entry, what }), [entry]);
+  useEffect(() => () => setAsked(null), [entry]); // A question is about the page it was asked for, and goes with it.
   const pages = pagesOf(collections), main = collections.find(c => c.main), kept = !!content && content.entries[entry]?.collection === pages?.id || schema.fields.some(f => f.id === PAGE.template);
-  const changing = useMemo<Changing>(() => ({ templates: pages?.templates ?? [], ask }), [pages]);
+  const changing = useMemo<Changing>(() => ({ templates: pages?.templates ?? [], ask }), [pages, ask]);
   const tools = useMemo<FieldTools>(() => {
     const entries = content?.entries ?? {}, of = (id: string | undefined) => !id ? [] : Object.keys(entries).filter(e => entries[e]!.collection === id).map(value => ({ value, label: titleOf({ entries, collections }, value) })).sort((a, b) => a.label < b.label ? -1 : 1);
     return {
@@ -182,16 +188,16 @@ export function SiteFields({ entry, schema, session, draft, preview, servedAt, s
         return lost.length ? `${lost.join(' and ')} ${lost.length === 1 ? 'goes to a page that is' : 'go to pages that are'} off the site. The menu can’t be published like this.` : null;
       },
     };
-  }, [all, content, collections, pages, main, entry, JSON.stringify(servedAt)]);
+  }, [all, content, collections, pages, main, entry, ask, JSON.stringify(servedAt)]);
   const inMenus = Object.keys(content?.entries ?? {}).filter(id => itemsOf(content!.entries[id]!.body[MENU.items]).some(i => 'entry' in i && i.entry === entry)).map(id => titleOf({ entries: content!.entries, collections }, id));
   const path = draft.body[PAGE.path], title = String(draft.body[PAGE.title] ?? '') || 'this page', may = kept && accessOf(draft, PAGE.path) === 'edit' && Object.hasOwn(draft.body, PAGE.path);
-  return <ChangingContext value={changing}><FieldToolsContext value={tools}>
-    {children(may ? [{ label: 'Take off the site', stop: true, disabled: !path, onSelect: () => ask('off') }] : [])}
+  return { tools, more: may ? [{ label: 'Take off the site', stop: true, disabled: !path, onSelect: () => ask('off') }] : [], around: (fields, preview) => <ChangingContext value={changing}><FieldToolsContext value={tools}>
+    {fields}
     {asking === 'off' && <Dialog title={`Take ${title} off the site?`} onClose={() => ask(null)}
       detail={`${servedAt.length ? `${goneFrom(servedAt, several)} ` : ''}${inMenus.length ? `${inMenus.join(' and ')} still ${inMenus.length === 1 ? 'goes' : 'go'} to it. Take it out there too before you publish this. ` : ''}Its words stay here, and it comes back when you give it an address.`}>
       <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={() => ask(null)}>Cancel</button><button type="button" className="wb-button" data-stop="" onClick={() => { ask(null); session.hold(PAGE.path, null); session.edit(PAGE.path, null); }}>Take it off the site</button></div></Dialog>}
     {asking === 'template' && <ChangeTemplate templates={pages?.templates ?? []} fields={schemaOf(pages)} entry={entry} title={title} body={draft.body} preview={preview} onClose={() => ask(null)} onUse={to => { ask(null); session.edit(PAGE.template, to); }} />}
-  </FieldToolsContext></ChangingContext>;
+  </FieldToolsContext></ChangingContext> };
 }
 const schemaOf = (c: Collection | undefined) => (c?.fields ?? []) as unknown as Field[];
 

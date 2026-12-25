@@ -3,7 +3,7 @@
 .wb-app{
   --desk:#f5f0e6;--sheet:#fffefb;--wash:#faf6ee;--raise:#ffffff;--ink:#1d1b16;--ink-2:#5b574e;--ink-3:#6f6a5f;--edge:#8b8678;--line:#d9d1c0;--rule:#ece5d7;
   --action:#214c91;--on-action:#fffefb;--ok:#1f7455;--draft:#8a5d00;--stop:#ad2c19;--amber:#c98a0c;--on:var(--ink);--on-ink:var(--sheet);--paper:#ffffff;--veil:#0d0c0a66;--edge-lift:#1d1b1633;--bar:#1d1b16;--bar-ink:#fff6e4;
-  --tint:#1d1b160d;--tint-2:#1d1b161a;--glow:#214c9129;--lift:0 1px 2px #1d1b160f;--shadow:0 12px 32px #1d1b1626,0 2px 6px #1d1b1614;
+  --tint:#1d1b160d;--tint-2:#1d1b161a;--glow:#214c9129;--mark-page:#3b78d8;--lift:0 1px 2px #1d1b160f;--shadow:0 12px 32px #1d1b1626,0 2px 6px #1d1b1614;
   --ui:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--title:Fraunces,ui-serif,"Iowan Old Style","Palatino Linotype",Georgia,serif;--mono:"DM Mono",ui-monospace,monospace;--tall:30px;--round:6px;
   color-scheme:light;display:grid;grid-template:minmax(0,1fr) auto/232px minmax(0,1fr);height:100%;background:var(--desk);color:var(--ink);font:400 13px/20px var(--ui);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 @media (prefers-color-scheme:dark){.wb-app{
@@ -66,7 +66,7 @@ kbd{font:400 11px/16px var(--ui);border-radius:4px;padding:1px 5px;background:va
 .wb-tools select{height:var(--tall);max-width:180px;min-width:0;border:1px solid transparent;border-radius:var(--round);background:var(--sheet);padding:0 4px}.wb-tools select:hover{background:var(--wash);border-color:var(--rule)}
 .wb-preview{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--wash)}.wb-preview[data-fit=desktop-actual]{overflow-x:auto}
 .wb-preview iframe{position:absolute;top:0;border:0;background:var(--paper);transform-origin:0 0}
-.wb-float{position:absolute;left:12px;bottom:12px;z-index:2;max-width:calc(100% - 24px);padding:9px 14px;border-radius:8px;background:var(--bar);color:var(--bar-ink);box-shadow:var(--shadow)}.wb-float button{text-decoration:underline;margin-left:8px}
+.wb-float{position:absolute;left:calc(12px + var(--wb-left,0px));bottom:12px;z-index:2;max-width:calc(100% - 24px);padding:9px 14px;border-radius:8px;background:var(--bar);color:var(--bar-ink);box-shadow:var(--shadow)}.wb-float button{text-decoration:underline;margin-left:8px}
 .wb-fields{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--sheet);border-left:1px solid var(--rule)}
 .wb-fields>header{display:flex;align-items:center;gap:12px;min-height:46px;padding:6px 12px 6px 20px;border-bottom:1px solid var(--rule)}.wb-fields>header h2{flex:1;font-size:14px;font-weight:600}
 .wb-scroll{flex:1;min-height:0;overflow-y:auto;position:relative;padding:12px 8px 24px;container-type:inline-size}

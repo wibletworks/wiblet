@@ -56,7 +56,7 @@ A small sign beside a field means that something needs a look. Point at it, tap 
 
 ## Change something
 
-Choose **Exhibitions**, and then the one you want. Click what you want to change on the page, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
+Choose **Exhibitions**, and then the one you want. What you can change has a dashed line round it on the page, and pointing at it brings up its name. If it is locked for you, its field says so when you click it. Click it, or go to its field. On a phone the page comes first: tap the part to change, or **Show fields**, and choose **Done** to go back.
 
 You can type a title, a description or another text right on the page. Click it, and the caret is where you clicked. The field beside it follows, and the draft saves itself as you type. Press Escape when you’ve finished. In a title, Enter does that too, and in a description it begins a new line or paragraph. Everything you typed is kept. If the label beside it says that it is also on other pages, they change with it. If the page doesn’t print a text exactly as it is stored, the click takes you to its field instead.
 
@@ -65,6 +65,7 @@ Click a date, a picture or something you choose from a list, and its field comes
 - Everything else you can do with a field is behind the three dots at its right end, such as **More for Opens**. It also says what visitors have now.
 - To take back a change, choose **Undo my change** there. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
 - For more room, open **More for this exhibition** at the top. **Hide fields** leaves only the page. **Put the fields first** gives them the room, and **Put the page first** gives it back.
+- Some have no page yet. The place of the page then says why, and what to do, such as **Fill in Opens**. The page comes there once that is saved. On a small screen, a sign beside the title says the same.
 - To follow links on the page, choose **Browse** above it. **Edit** makes a click choose fields again.
 - If you leave before a change is saved, Wiblet waits and then moves on by itself. If it can’t save, choose **Stay here** or **Leave anyway**.
 
@@ -78,14 +79,19 @@ Open an exhibition or a page. In the row above the page, choose the sign with fo
 
 It is your draft, and the page follows it. What you type in the first tab shows here at each letter. What a colleague changes shows about two seconds after it is saved. The page stays where you have scrolled to, so you can keep it on a second screen or beside the editor.
 
-To change something there, choose **Edit** in the bubble. The page stays as it is, and now you can press on what you want to change:
+To change something there, choose **Edit** in the bubble. The page stays as it is, and its fields come up over its right side. What you can change on the page has a dashed line round it. Change it on the page or in its field, whichever is easier. The other follows.
 
 - A title or another text: type right on the page.
 - A date, a picture or a choice: a small panel opens beside it.
-- Something that is on more pages, such as the phone number or the title of an exhibition in a list: the panel says what it belongs to, because it changes wherever it is shown. After that you can type on the page there too.
-- A menu: a line offers to open the menu, which has a screen of its own.
+- Something that is on more pages, such as the phone number or the title of an exhibition in a list: its own fields come up, and say that a change shows wherever it is shown. After that you can type on the page there too. **Back to** the page is above them.
+- A menu: its items come up among the fields.
+- **Also on this page**, under the fields, has everything else you can change there.
 
-It saves by itself, and the bubble says when it has. While you edit, links don’t lead anywhere. **Done** ends it, and they work again. **All fields** opens the page in the editor, for its address, its template and what isn’t on the page. If there is no **Edit**, there is nothing on that page that you may change.
+To see what is under the fields, scroll the page sideways, or choose **Hide fields**. They stay hidden until you choose **Show fields**. The key P does both. On a phone they are hidden at first and come from the bottom.
+
+If you click words that have no line round them, a line says why they can’t be changed here. Most often they are in the site’s code, and a developer changes them.
+
+It saves by itself, and the bubble says when it has. While you edit, links don’t lead anywhere. **Done** ends it, and they work again. To send the page for approval, or to do anything else with it, choose the three dots above the fields and then **Open it in the editor**. If there is no **Edit**, there is nothing on that page that you may change.
 
 - To go back, close the tab. The editor is still open in the first one.
 - For a clean look at the page, press Escape. The bubble goes, and Escape brings it back. On a phone it stays.
@@ -265,7 +271,7 @@ A venue or an artist can be kept once and used in many exhibitions. Its name is 
 2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
 3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
 
-A venue has no page of its own. Above its fields it says where it is used, as far as you can see, and **Publishing** says how it gets to visitors. The list of venues has the same under **Used in**. **No name yet** in a list of choices is one whose name is empty.
+A venue has no page of its own. Above its fields it says where it is used, as far as you can see, and **Publishing** says how it gets to visitors. The list of venues has the same under **Used in**. If no page of the site shows venues, an owner is told so beside the fields, with what to add. **No name yet** in a list of choices is one whose name is empty.
 
 ## Add a collection or a field
 
