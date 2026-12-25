@@ -57,7 +57,7 @@ test('documents are added beside pictures in one go, and each says what became o
   await press(owner, 'Close'); await shown(owner, '2 of 2 shown'); await filter(owner, 'Pictures').getByText('4', { exact: true }).waitFor(); await filter(owner, 'Documents').getByText('2', { exact: true }).waitFor(); assert.equal(await focused(owner), 'Add media');
   // Dropped on the pictures it finds its own place too.
   await filter(owner, 'Pictures').click(); await owner.locator('.wb-library .wb-shots a').first().waitFor(); await owner.locator('.wb-library .wb-shots-in').evaluate((box: any, data: number[]) => { const page: any = globalThis, d = new page.DataTransfer(); d.items.add(new File([new Uint8Array(data)], 'Programme.pdf')); box.dispatchEvent(new page.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })); }, [...pdf('Programme')]);
-  await status(owner, '1 of 1 added.'); await owner.getByRole('link', { name: 'Look at it Programme' }).click(); await owner.getByRole('heading', { name: 'Programme', level: 2 }).waitFor(); await owner.waitForFunction("document.activeElement === document.querySelector('.wb-one h2')"); assert.equal(await focused(owner), 'Programme'); await shown(owner, '3 of 3 shown');
+  await status(owner, '1 of 1 added.'); await owner.getByRole('link', { name: 'Look at it Programme' }).click(); await owner.getByRole('heading', { name: 'Programme', level: 2 }).waitFor(); await owner.locator('.wb-one h2:focus').waitFor(); assert.equal(await focused(owner), 'Programme'); await shown(owner, '3 of 3 shown');
 });
 
 test('one is named beside the others, found, and opened as it is', async () => {
