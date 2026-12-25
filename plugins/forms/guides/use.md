@@ -28,3 +28,7 @@ Open the [practice question](../checks/question.html) locally. Read the explanat
 If a visitor tries again from the same retry page, look for one entry. If they started again from scratch, check both entries. If the busy list fills up, a visitor may see an uncertain result. Check for a saved entry before asking them to start again.
 
 Two decisions still need an owner. After reopening a handled enquiry, which date should count if it is handled again? Across a leap year, should expiry follow the calendar anniversary or a fixed number of days? For a message handled on 2 March 2027, those give 2 March or 1 March 2028 respectively. Do not schedule automatic deletion from these examples.
+
+## Optional alerts are planned
+
+When the inbox becomes available, check **Enquiries** yourself. A future owner setting could select one email provider and an office recipient separately for each stage. Approve each stage explicitly and keep tests local. The alert would contain no visitor answers. If sending is uncertain, ask the operator to check what happened before trying again. Never ask the visitor to resubmit just because an alert is missing.

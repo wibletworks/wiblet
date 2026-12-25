@@ -10,7 +10,7 @@ From the folder containing plugin.json, with Python 3 and no dependencies, run
 python3 checks/check.py -v
 ```
 
-Expect ten passing tests. The [checker](../checks/check.py) reads the declaration, guide links, sample source and [synthetic rows](../checks/enquiries.json). It tests these particular examples as text, including refusals for a file, missing privacy declaration, wrong target and incompatible field. It neither compiles TypeScript nor enforces permissions. On failure compare the named example with the manifest and restore a clean copy of the same version. No services or persistent state need resetting.
+Expect eleven passing tests. The [checker](../checks/check.py) reads the declaration, guide links, sample source and [synthetic rows](../checks/enquiries.json). It tests these particular examples as text, including refusals for a file, missing privacy declaration, wrong target and incompatible field. It neither compiles TypeScript nor enforces permissions. On failure compare the named example with the manifest and restore a clean copy of the same version. No services or persistent state need resetting.
 
 ## Put a question on a page
 
@@ -44,3 +44,9 @@ The [workflow cases](../checks/workflows.json) give expected results for a futur
 | Retention | Compare anniversaries from receipt and handling. The open date never substitutes for receipt. Leave both disputed cases without an expiry decision. |
 
 The private build design described in internal/publishing/build.md at a67311db68458e1c2305524b3c38838267aa78b5 accepts the examples’ field kinds and visitor action name. The two ordered field lists differ. One fixed input for forms.send cannot describe both in one build. The public helpers still need a required flag convention and an agreed encoding for the presentation digest covering labels and privacy. Until then test the lists separately as design inputs. Never silently pad them, invent a second operation or claim a matching digest.
+
+## Optional notification example
+
+[Notice data](../checks/notice.json) pairs two separate examples from docs/plugins/resend-api.md at 219de791197fa82902e8595b465a38b3632224de. Only **input** is the five-property email.transactional major 1 request. **Consumer** describes an optional dependency for notify alone. The surrounding object is just a test fixture. No provider capability or event binding is settled in contract 1, so neither object is in plugin.json. The offline test pins the exact shapes. Adding even a visitor’s reply address must fail that comparison.
+
+A future host must authenticate Forms, check eligibility and explicit stage approval, and resolve office through the owner’s binding. Store a permitted intent atomically with its accepted event. Deduplicate by site, stage, event, purpose and recipient identity. Never trigger from page code, drafts, agents or receipt reloads. Keep the same job and immutable payload on permitted retries. Hold unknown results for manual reconciliation, stop on revocation or changed binding and never switch providers automatically. Provider acceptance gives no delivery guarantee. Missing notification setup must leave submission available. Durable jobs, grants, dispatch and recovery are untested.

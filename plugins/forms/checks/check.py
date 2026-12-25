@@ -30,7 +30,7 @@ class Package(unittest.TestCase):
         self.assertEqual(set(p), set("id publisher version contract name says needs "
                                      "tables operations rights site guides".split()))
         self.assertEqual((p["id"], p["publisher"], p["contract"], p["version"], p["needs"]),
-                         ("forms", "wiblet-works", 1, "1.0.2", []))
+                         ("forms", "wiblet-works", 1, "1.0.3", []))
         self.assertEqual(p["site"], "site/")
         self.assertEqual(p["guides"], ["guides/use.md", "guides/build.md"])
         for guide in p["guides"]:
@@ -128,6 +128,13 @@ class Workflows(unittest.TestCase):
     def setUp(self):
         self.cases = read("checks/workflows.json")
         self.plugin = read("plugin.json")
+
+    def test_optional_notice(self):
+        shared = {"uses": "email.transactional", "major": 1, "purpose": "submission.notice"}
+        self.assertEqual(read("checks/notice.json"), {
+            "consumer": dict(shared, plugin=self.plugin["id"], requiredFor="notify"),
+            "input": dict(shared, recipient="office", template="submission.notice.v1"),
+        })
 
     def test_preview(self):
         source = (ROOT / "site/question.ts.example").read_text(encoding="utf8")
