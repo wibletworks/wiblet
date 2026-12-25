@@ -19,28 +19,30 @@ export type Tone = 'ok' | 'draft' | 'busy' | 'stop' | 'none';
 export const Status = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className="wb-word"><i className="wb-dot" data-tone={tone} aria-hidden="true" />{children}</span>;
 
 /** Holds something small above the page beside `anchor`, where it moves nothing, until Escape, a press elsewhere or leaving the window. */
-function useAbove(open: boolean, anchor: RefObject<HTMLElement | null>, box: RefObject<HTMLElement | null>, side: 'start' | 'end', shut: (byKey: boolean) => void) {
-  const last = useRef(shut);
+export function useAbove(open: boolean, anchor: RefObject<HTMLElement | null>, box: RefObject<HTMLElement | null>, side: 'start' | 'end' | 'beside', shut: (byKey: boolean) => void) {
+  const last = useRef(shut), again = useRef<(() => void) | null>(null);
   useEffect(() => { last.current = shut; });
   useLayoutEffect(() => {
     if (!open) return;
     const el = box.current!, from = anchor.current!;
     el.showPopover();
     const place = () => {
-      const a = from.getBoundingClientRect(), p = el.getBoundingClientRect(), left = side === 'end' ? a.right - p.width : a.left - 8;
+      const a = from.getBoundingClientRect(), p = el.getBoundingClientRect(), left = side === 'beside' ? a.right + 6 : side === 'end' ? a.right - p.width : a.left - 8;
       el.style.left = `${Math.max(8, Math.min(left, innerWidth - p.width - 8))}px`;
       const under = a.bottom + 4, over = a.top - p.height - 4;
       // A menu goes under what opened it. A tip goes over it, so that it doesn’t cover the field it is about.
-      el.style.top = `${Math.max(8, side === 'end' ? (under + p.height <= innerHeight ? under : over) : over >= 8 ? over : under)}px`;
+      el.style.top = `${Math.max(8, side === 'beside' ? Math.min(a.top + (a.height - p.height) / 2, innerHeight - p.height - 8) : side === 'end' ? (under + p.height <= innerHeight ? under : over) : over >= 8 ? over : under)}px`;
     };
     // A press on the page being edited doesn’t reach this window, but it takes the window’s focus.
     const away = () => last.current(false), outside = (e: PointerEvent) => { if (!el.contains(e.target as Node) && !from.contains(e.target as Node)) away(); };
     // It can be inside a dialog or an editor, and Escape is for this alone.
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); last.current(true); } };
-    place();
+    again.current = place;
     addEventListener('scroll', place, true); addEventListener('resize', place); addEventListener('pointerdown', outside); addEventListener('blur', away); addEventListener('keydown', key, true);
-    return () => { if (el.isConnected) el.hidePopover(); removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('pointerdown', outside); removeEventListener('blur', away); removeEventListener('keydown', key, true); };
+    return () => { again.current = null; if (el.isConnected) el.hidePopover(); removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('pointerdown', outside); removeEventListener('blur', away); removeEventListener('keydown', key, true); };
   }, [open]);
+  // What it is beside can have moved with anything that was drawn, and its own words can be fewer.
+  useLayoutEffect(() => again.current?.());
 }
 
 /**
