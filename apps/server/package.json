@@ -1,6 +1,7 @@
 {
   "name": "@wiblet-internal/server",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "dependencies": {
     "better-auth": "1.7.31",

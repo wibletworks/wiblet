@@ -3,7 +3,7 @@
 Accepted product direction, 22–23/12/2026. This record supersedes conflicting v0.3 proposals and the initial G0 assessment. It does not certify a working implementation or close G0.
 
 1. **Core.** Build Wiblet’s own core with maintained libraries, not on top of a host CMS. Own schemas, permissions and release snapshots. The Payload experiment is comparison evidence, not a dependency. Reuse proven text editing, storage and other components where they fit.
-2. **Licensing intent.** Anyone offering a modified core as a hosted service should share their core modifications under open-source terms. Independently authored plugins must be able to remain proprietary. A permissive licence alone would not deliver this. Target AGPL-3.0-only with a reviewed extension permission and Apache-2.0 for independent public libraries. Competing hosts are permitted in the design. [Legal review and artefact checks](../architecture/33-licensing.md) remain outstanding. No licence applied.
+2. **Licensing intent.** Anyone offering a modified core as a hosted service should share their core modifications under open-source terms. Independently authored plugins must be able to remain proprietary. A permissive licence alone would not deliver this. Target AGPL-3.0-only with a reviewed extension permission and Apache-2.0 for independent public libraries. Competing hosts are permitted in the design. [Legal review and artefact checks](../architecture/33-licensing.md) remain outstanding. The first part was [applied later](#licence--25122026).
 3. **Publishing.** Make policy configurable. A solo owner can edit, approve and publish their own work. A team can require an independent approver. Both paths bind approval to the exact candidate, target, base and policy. Test both. Never let a plugin bypass policy or an agent grant itself authority.
 4. **Stages.** Shared drafts and separate release destinations are the default. Also support optional independent editable stage histories. Start G1 with the default. Define promotion, conflicts, hotfix reconciliation and divergent schema handling before enabling independent editing. Editing production content still creates a draft, not a public change.
 5. **Plugins.** Administrators may grant an extension permission to replace whole admin screens and core workflows. The core must still enforce access, audit, validation, release integrity and recovery. Test that disabling a replacement restores a usable built-in route.
@@ -79,6 +79,16 @@ What follows:
 - **The testing ground stays, and Development can really run everything,** the draft preview included, with Production’s keys or with others. That is a person’s choice for each stage.
 
 How all of this works is proposed: [the Bridge](../architecture/07a-bridge-runtime.md), [secrets](../architecture/07b-secrets.md), [the compiler](../architecture/07c-compiler.md) and [the plugin system](../architecture/02a-plugin-system.md). [What G3 builds](../architecture/07d-what-g3-builds.md) is the first shape, and lists what only the owner can answer.
+
+## Licence · 25/12/2026
+
+**Decided.** The code is under plain **AGPL-3.0-only**. The owner chose to apply it now, before the extension permission is written and before the legal review that [the licensing chapter](../architecture/33-licensing.md) asked for first.
+
+- **Why now:** the repository is public and calls Wiblet open source, and without a licence nobody had permission to use, change or share it.
+- **Not included:** the extension permission for closed plugins, and Apache-2.0 for independent public libraries. Both stay the target. Neither is granted by this.
+- **Separate:** the name, logos and artwork. [Who owns what](../../NOTICE.md).
+- **What it costs:** whoever received a version under this licence keeps it for that version. Until the permission exists, a closed plugin has nothing to rely on. Adding the permission later needs the agreement of everyone who holds rights in the code by then.
+- **Revisit** when the legal review is done, before the first outside contribution is merged, and before the plugin kit is offered to anyone.
 
 ## Review follow-up · proposed checks
 

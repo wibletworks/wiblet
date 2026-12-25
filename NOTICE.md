@@ -1,0 +1,13 @@
+# Who owns what
+
+**The code.** Copyright © 2026 Jayden Nawotka.
+
+Wiblet is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3 only, as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but **without any warranty**; without even the implied warranty of merchantability or fitness for a particular purpose. See the [licence](LICENSE) for the details. Its identifier is `AGPL-3.0-only`.
+
+This covers everything in this repository, the guides and the example sites included, except the brand and other people’s work, named below. The admin’s icons and the examples’ pictures and letters are part of it.
+
+**The brand.** The Wiblet name, the logos, the crew and the other brand artwork belong to The Wiblet Works. The software licence gives no right to use them, and no public licence is given for any of them. Ask before you reuse or redistribute them. The licence’s own terms still let you say truthfully where the code came from.
+
+**Other people’s work.** The packages in [`pnpm-lock.yaml`](pnpm-lock.yaml) and the base images in the [Dockerfile](Dockerfile) belong to their makers and keep their own licences. No copy of anyone else’s code was found in this repository. [What was checked](docs/architecture/33-licensing.md#what-the-first-check-found--25122026) and what wasn’t is written down.
+
+**Pictures and letters in this repository.** Those in [`projects/`](projects) were drawn as code for the example sites. None was found that comes from anywhere else.

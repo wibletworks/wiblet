@@ -1,6 +1,7 @@
 {
   "name": "@wiblet-internal/admin",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": { "example": "node --import tsx example/serve.ts", "test": "node --import tsx --test \"test/**/*.test.ts\" \"test/**/*.test.tsx\"", "test:browser": "node --import tsx --test --test-concurrency=1 browser/*.check.ts" },
   "dependencies": { "react": "19.3.1", "react-dom": "19.3.1" },
