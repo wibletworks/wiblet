@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -97,4 +98,27 @@ test('keep each stage image and its database in separate checked scratch tags', 
   }
   assert.throws(() => rehearsalImages({ ...services, extra: { image: 'wiblet-local-dev:other' } }, project, 'after'), /unexpected image/);
   assert.deepEqual(dockerEnvironment({ WIBLET_IMAGE_PREFIX: 'other', WIBLET_PRODUCTION_VERSION: 'other' }), {});
+});
+
+// The child sets only its own umask; the test does not modify the host's or
+// the parent test process's settings. The synthetic repo contains no real data.
+test('extract tracked code modes under a private child umask', () => {
+  const repo = join(dir, 'archive-repo'), scratch = join(dir, 'archive-scratch');
+  mkdirSync(repo); mkdirSync(scratch, { mode: 0o700 });
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore' });
+  git('init');
+  writeFileSync(join(repo, 'package.json'), '{"name":"synthetic"}');
+  writeFileSync(join(repo, 'build.sh'), '#!/bin/sh\nexit 0\n');
+  chmodSync(join(repo, 'package.json'), 0o644); chmodSync(join(repo, 'build.sh'), 0o755);
+  git('add', 'package.json', 'build.sh');
+  git('-c', 'user.name=Example', '-c', 'user.email=example@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Synthetic fixture');
+  const destination = join(scratch, 'export'), archive = join(scratch, 'tracked.tar');
+  const script = `import { exportTrackedTree } from ${JSON.stringify(new URL('./guards.mjs', import.meta.url).href)};
+    exportTrackedTree(process.argv[1], 'HEAD', process.argv[2], process.argv[3]);`;
+  execFileSync('sh', ['-c', 'umask 077; exec "$@"', 'archive-test', process.execPath, '--input-type=module', '-e', script, repo, archive, destination]);
+  assert.equal(statSync(scratch).mode & 0o777, 0o700);
+  assert.equal(statSync(destination).mode & 0o777, 0o700);
+  assert.equal(statSync(join(destination, 'package.json')).mode & 0o777, 0o644);
+  assert.equal(statSync(join(destination, 'build.sh')).mode & 0o777, 0o755);
+  assert.equal(readFileSync(join(destination, 'package.json'), 'utf8'), '{"name":"synthetic"}');
 });

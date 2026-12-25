@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { assertFreshProject, assertLocalBuilder, dockerEndpoint, dockerEnvironment, rehearsalImages, validateConfiguration } from './guards.mjs';
+import { assertFreshProject, assertLocalBuilder, dockerEndpoint, dockerEnvironment, exportTrackedTree, rehearsalImages, validateConfiguration } from './guards.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -49,8 +49,7 @@ const dockerArgs = (...args) => ['--host', endpoint, ...args];
 const docker = (...args) => run('docker', dockerArgs(...args));
 const ownedProjects = new Set();
 function exportTree(ref, destination) {
-  mkdirSync(destination); const tar = join(work, `${ref}.tar`);
-  execFileSync('git', ['-C', repo, 'archive', '-o', tar, ref]); run('tar', ['-xf', tar, '-C', destination]);
+  exportTrackedTree(repo, ref, join(work, `${ref}.tar`), destination);
 }
 function configuration(dir, version, project = name) {
   const base = ['compose', '--env-file', '/dev/null', '-p', project, '-f', join(dir, 'compose.yaml')];

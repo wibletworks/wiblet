@@ -1,7 +1,16 @@
 // These guard against accidentally using another local installation, not malicious source code.
 import assert from 'node:assert/strict';
-import { realpathSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+
+// Keep tracked files readable and executables executable even when the operator's
+// umask is deliberately restrictive. The export stays inside private scratch.
+export function exportTrackedTree(repo, revision, archive, destination) {
+  mkdirSync(destination, { mode: 0o700 });
+  execFileSync('git', ['-C', repo, '-c', 'tar.umask=0022', 'archive', '-o', archive, revision]);
+  execFileSync('tar', ['-xpf', archive, '-C', destination]);
+}
 
 export function dockerEndpoint(env, inspect, canonical = realpathSync, isSocket = path => statSync(path).isSocket()) {
   assert.ok(!(env.DOCKER_HOST && env.DOCKER_CONTEXT), 'choose one Docker host or context, not both');
