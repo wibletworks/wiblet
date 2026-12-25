@@ -21,12 +21,12 @@ Production: doesn’t run.
 | | Does | Has |
 | --- | --- | --- |
 | **Live,** one for each stage. [`src/main.ts`](src/main.ts) and [`live.ts`](src/live.ts) | Answers the admin that it is paired with, and takes what the stage’s pages pass on | Its stage’s private folder, and a login that opens only its stage’s database |
-| **Keeper,** one for all. [`src/keep.ts`](src/keep.ts) and [`keeper.ts`](src/keeper.ts) | Makes a database and a login for each stage, and brings them up to date at each start | The database server’s own password, and every stage’s private folder, because it puts the login there. Nobody can ask it for anything |
+| **Keeper,** one per stage with Node, still shared in Docker. [`src/keep.ts`](src/keep.ts) and [`keeper.ts`](src/keeper.ts) | Makes a database and a login for each stage, and brings them up to date at each start | The database server’s own password, and every stage’s private folder, because it puts the login there. Nobody can ask it for anything |
 | The admin’s part. [`bridge.ts`](../server/src/bridge.ts) | Pairs, and says every ten seconds what is open | Its own folder for each stage |
 
 **The pages need none of them.** [`apps/site`](../site/README.md) serves them from its folder, and goes on when all of this has stopped. Only a form that someone sends waits for Live, for five seconds.
 
-With Docker each is a container. With Node, `wiblet site` starts one program beside itself ([`bridge-local.ts`](../server/src/bridge-local.ts)) that runs the others and the database, which needs Docker as before. Without Docker the pages are served all the same, and it says what is missing. The last `wiblet site` that stops stops the database too.
+With Docker each is a container. With Node, `wiblet site` starts one program beside itself ([`bridge-local.ts`](../server/src/bridge-local.ts)) that runs the others and the database, which needs Docker as before. Without Docker the pages are served all the same, and it says what is missing. Each stage has its own `bridge/keeper/<stage>/state.json`, project, password and port. Its last site stops only that database. The admin discovers sockets without touching any Live folder.
 
 ## The files
 

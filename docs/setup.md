@@ -53,7 +53,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 
 ```sh
 if docker info > /dev/null; then
-  grep -rhoE --include=state.json 'wiblet-local-[0-9a-f]+(-bridge)?' .wiblet-local/installation | sort -u | while read -r name; do
+  grep -rhoE --include=state.json 'wiblet-local-[0-9a-f]+(-bridge(-(dev|test|production))?)?' .wiblet-local/installation | sort -u | while read -r name; do
     docker rm --force "$name-db-1"; docker volume rm "${name}_data"; docker network rm "${name}_local"
   done
   rm -r .wiblet-local/installation
@@ -366,6 +366,10 @@ A first start that was cut short carries on at the next `up`. A half-written `in
 - **Put both back together.** With an earlier database alone, documents added since are gone from Media, and their files are deleted a week after Wiblet first starts that way. Until then, putting the right database back brings them back too.
 
 ## If a Bridge is lost
+
+**Node.** Start independent page processes with `pnpm wiblet site dev`, `pnpm wiblet site test` and `pnpm wiblet site production` in separate terminals. Each starts its own Keeper, Live and PostgreSQL project. Stopping the last site for a stage stops only its server. `site all` is a developer shortcut with one shared page process. Node shares your account and filesystem.
+
+Keep the whole installation and its containers and volumes together. A shared `bridge/keeper/state.json` is from the old layout. Stop before upgrading, take an offline backup and keep using the matching old version. There is no automatic migration. A missing stage container or mismatched files need the matching backup. Never remove a marker to restart pairing.
 
 Beside each site runs a [live side](../apps/bridge/README.md), for forms and other things that visitors do. **Nothing is open to visitors yet, so nothing of theirs can be lost.** The pages don’t need it. `wiblet bridge` says how it is on each stage:
 
