@@ -3,11 +3,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants, promises as fs, type ReadStream } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import type { Player } from './players.ts';
 
 // What one destination serves, as files. `pointer.json` alone decides that. Nothing here knows about drafts,
 // people’s rights or a database, so whatever reads it keeps working when management has stopped.
 
-export interface Page { path: string; label: string; file: string }
+/** `players` are those that may come into a frame on this page once a visitor asks. Most pages have none. */
+export interface Page { path: string; label: string; file: string; players?: Player[] }
 /** With a `size` it is a large file, such as a document: never read whole into memory, and sent in parts. `name` is what a download of it is called, without its ending. */
 export interface Media { path: string; type: string; file: string; size?: number; name?: string }
 export type Large = Media & { size: number };
