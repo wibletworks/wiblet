@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { STAGES, type Stage } from '../../apps/bridge/src/folder.ts';
 import { freePort } from '../../apps/server/src/checkout.ts';
 
+import { assertFreshProject, assertLocalBuilder, dockerEndpoint, validateConfiguration, helperBind, release } from './guards.mjs';
+
+const revision = '7336a3dce9d1fde83b50199ed14e9e3a780605a5';
 export const base = '8aad1619aa5182eb310aa409b444f69fb1d23bf5';
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 export const suffix = (stage: Stage) => stage === 'test' ? '' : '-' + stage;
@@ -23,15 +26,17 @@ export async function until(label: string, check: () => boolean | Promise<boolea
 }
 
 export async function lab() {
+  assert.ok(!process.env.DOCKER_HOST, 'Use a local Docker context without a host override');
   const context = execFileSync('docker', ['context', 'show'], { encoding: 'utf8' }).trim();
-  const endpoint = execFileSync('docker', ['context', 'inspect', context, '--format', '{{.Endpoints.docker.Host}}'], { encoding: 'utf8' }).trim();
-  assert.ok(endpoint.startsWith('unix://') && !process.env.DOCKER_HOST, 'A local Docker context with no host override is required');
-  const folder = mkdtempSync(join(tmpdir(), 'wb-move-')), id = `wb-move-${randomUUID()}`;
+  const endpoint = dockerEndpoint(process.env, () => execFileSync('docker',
+    ['context', 'inspect', context, '--format', '{{.Endpoints.docker.Host}}'], { encoding: 'utf8' }).trim());
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'wb-move-'))), id = 'wb-move-' + randomUUID().replaceAll('-', '');
+  const source = join(folder, 'old'), destination = join(folder, 'new');
   const ports = { dev: await freePort(), test: await freePort(), production: await freePort() };
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(await freePort()), DEV_PORT: String(ports.dev),
-    SITE_PORT: String(ports.test), PRODUCTION_PORT: String(ports.production), WIBLET_IMAGE_PREFIX: id };
-  const raw = (args: string[], input?: Buffer) => execFileSync('docker', ['--context', context, ...args], {
-    env, cwd: root, input, timeout: 120_000, maxBuffer: 16 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
+    SITE_PORT: String(ports.test), PRODUCTION_PORT: String(ports.production), WIBLET_IMAGE_PREFIX: id + '-new' };
+  const raw = (args: string[], input?: Buffer) => execFileSync('docker', ['--host', endpoint, ...args], {
+    env, cwd: folder, input, timeout: 120_000, maxBuffer: 16 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
   });
   const docker = (...args: string[]) => raw(args).toString().trim();
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, maxBuffer: 128 * 1024 * 1024 });
@@ -40,18 +45,57 @@ export async function lab() {
     volumes: ["./apps/bridge/test/trial.ts:/app/apps/bridge/test/trial.ts:ro"]
     command: [node, apps/bridge/test/trial.ts, ${s}, /var/lib/wiblet-bridge/live/${s}, /var/lib/wiblet-links/${s}/live.sock, /var/lib/wiblet-visits/${s}/visits.sock]
 `).join(''));
-  const images = new Set<string>();
+  const imageId = (tag: string) => docker('image', 'inspect', '--format', '{{.Id}}', tag);
   function project(kind: 'old' | 'new') {
-    const name = `${id}-${kind}`, file = join(kind === 'old' ? folder : root, 'compose.yaml');
-    const flags = ['compose', '-p', name, '--env-file', '/dev/null', '-f', file, '-f', overlay, '--profile', 'stages'];
-    const compose = (...args: string[]) => docker(...flags, ...args);
-    const pipe = (args: string[], input?: Buffer) => raw([...flags, ...args], input);
-    const model = JSON.parse(compose('config', '--format', 'json'));
-    assert.equal(model.name, name);
-    for (const service of Object.values<any>(model.services)) {
-      assert.ok(service.image.startsWith(id + '-'));
-      images.add(service.image);
-    }
+    const name = id + '-' + kind, dir = kind === 'old' ? source : destination;
+    const common = ['compose', '-p', name, '--env-file', '/dev/null', '--profile', 'stages'];
+    const render = (...files: string[]) => JSON.parse(docker(...common, ...files.flatMap(f => ['-f', f]), 'config', '--format', 'json'));
+    const model = render(join(dir, 'compose.yaml'), overlay);
+    const images = [name + '-app', name + '-database'];
+    if (kind === 'new') for (const s of STAGES) images.push(name + '-' + s + ':v1', name + '-' + s + '-db:v1');
+    const validate = (config: any) => validateConfiguration(config, { project: name, dir, images, ports: { ...ports, admin: env.PORT } });
+    validate(model);
+    const frozen = join(folder, kind + '.json'), json = JSON.stringify(model);
+    writeFileSync(frozen, json, { flag: 'wx', mode: 0o400 });
+    const effective = render(frozen);
+    validate(effective);
+    assert.deepEqual(effective, model, 'Rendered model changed on reload');
+    const flags = [...common, '-f', frozen];
+    const built = new Map<string, string>();
+    assertFreshProject(name, images, docker);
+    let reserved = false;
+    const build = () => {
+      assert.ok(!reserved);
+      assertFreshProject(name, images, docker);
+      reserved = true;
+      for (const target of ['wiblet', 'database']) {
+        const tags = images.filter(tag => (tag.endsWith('-database') || tag.endsWith('-db:v1')) === (target === 'database'));
+        docker('build', '--builder', 'default', '--target', target, ...tags.flatMap(tag => ['-t', tag]), dir);
+        for (const tag of tags) built.set(tag, imageId(tag));
+      }
+    };
+    const verifyImages = () => {
+      assert.equal(built.size, images.length);
+      for (const [tag, expected] of built) assert.equal(imageId(tag), expected, 'Changed rehearsal image ' + tag);
+    };
+    const pipe = (args: string[], input?: Buffer) => {
+      assert.ok(reserved && readFileSync(frozen, 'utf8') === json, 'Unreserved or modified rehearsal model');
+      if (args[0] === 'up') verifyImages();
+      return raw([...flags, ...args], input);
+    };
+    const compose = (...args: string[]) => pipe(args).toString().trim();
+    const stop = (discard = false) => {
+      if (!reserved) return;
+      release(model, docker, discard);
+      if (discard) assertFreshProject(name, [], docker);
+    };
+    const cleanup = () => {
+      stop(true);
+      for (const [tag, expected] of built) {
+        assert.equal(imageId(tag), expected, 'Refusing to remove a changed tag');
+        docker('image', 'rm', tag);
+      }
+    };
     const sql = (service: string, db: string, statement: string) => compose('exec', '-T', service, 'psql', '-XqAt', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-d', db, '-c', statement);
     const running = () => compose('ps', '--services', '--status', 'running').split('\n').filter(Boolean).sort();
     const inventory = () => {
@@ -62,7 +106,7 @@ export async function lab() {
         const labels = container.Config.Labels, service = labels['com.docker.compose.service'], spec = model.services[service];
         assert.equal(labels['com.docker.compose.project'], name);
         assert.equal(container.Config.Image, spec.image);
-        assert.equal(container.Image, docker('image', 'inspect', '--format', '{{.Id}}', spec.image));
+        assert.equal(container.Image, built.get(spec.image));
         const volumes = container.Mounts.map((m: any) => {
           const declared = spec.volumes.find((v: any) => v.target === m.Destination);
           assert.ok(declared && declared.type === m.Type && !declared.read_only === m.RW);
@@ -75,18 +119,22 @@ export async function lab() {
         });
         return { service, image: container.Image, tag: spec.image, volumes };
       });
-      console.log(JSON.stringify({ context, project: name, model: hash(JSON.stringify(model)), commit: kind === 'old' ? base : git('rev-parse', 'HEAD').toString().trim(), services }));
+      console.log(JSON.stringify({ context, project: name, model: hash(JSON.stringify(model)), commit: kind === 'old' ? base : revision, services }));
       return (key: string) => { const volume = mounts.get(key); assert.ok(volume, `Missing mount ${key}`); return volume; };
     };
-    return { name, model, compose, pipe, sql, running, inventory };
+    return { name, model, compose, pipe, sql, running, inventory, build, stop, cleanup };
   }
-  execFileSync('tar', ['-xf', '-', '-C', folder], { input: git('archive', base) });
-  const oldFile = join(folder, 'compose.yaml');
+  for (const [dir, commit] of [[source, base], [destination, revision]] as const) {
+    mkdirSync(dir);
+    execFileSync('tar', ['-xf', '-', '-C', dir], { input: git('archive', commit) });
+  }
+  const oldFile = join(source, 'compose.yaml');
   writeFileSync(oldFile, readFileSync(oldFile, 'utf8').replaceAll('wiblet-local-', id + '-old-'));
-  const old = project('old');
-  const fixture = join(root, 'tools/bridge-migration/fixture.mjs');
+  const old = project('old'), target = project('new');
+  const fixture = helperBind(destination, 'fixture.mjs'), restoreBind = helperBind(destination, 'restore.mjs');
+  assertLocalBuilder(docker('buildx', 'inspect', 'default'), endpoint);
   const signed = (p: typeof old, action: 'seed' | 'close' | 'status' | 'restored', extra: string[] = []) => {
-    const lines = p.compose('run', '--rm', '-T', '--no-deps', '-v', `${fixture}:/app/fixture.mjs:ro`, ...extra, '--entrypoint', 'node', 'prepare', 'fixture.mjs', action);
+    const lines = p.compose('run', '--rm', '-T', '--no-deps', '-v', fixture, ...extra, '--entrypoint', 'node', 'prepare', 'fixture.mjs', action);
     return lines.split('\n').map(line => JSON.parse(line));
   };
   const origin = (stage: Stage) => `http://127.0.0.1:${ports[stage]}`;
@@ -103,11 +151,15 @@ export async function lab() {
   }
   const cleanup = () => {
     try {
-      for (const p of [project('new'), old]) p.compose('down', '--volumes');
-      for (const image of images) try { docker('image', 'rm', image); } catch { /* No image built for this service. */ }
-    } finally { rmSync(folder, { recursive: true, force: true }); }
+      target.cleanup();
+      old.cleanup();
+      rmSync(folder, { recursive: true });
+    } catch (error) {
+      console.error('Cleanup incomplete. Keep this private scratch directory for inspection:', folder);
+      throw error;
+    }
   };
-  return { folder, old, target: () => project('new'), signed, submit, page, raw, docker, cleanup };
+  return { folder, old, target: () => target, restoreBind, signed, submit, page, raw, docker, cleanup };
 }
 export type Lab = Awaited<ReturnType<typeof lab>>;
 export type Project = Lab['old'];

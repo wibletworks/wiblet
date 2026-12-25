@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { STAGES } from '../../apps/bridge/src/folder.ts';
-import { hash, root, suffix, until, type Lab, type Project } from './lab.mts';
+import { hash, suffix, until, type Lab, type Project } from './lab.mts';
 import { archive, database, login, snapshot, type Frozen } from './preflight.mts';
 
 const services = (kind: string) => STAGES.map(s => kind + suffix(s));
@@ -37,7 +36,8 @@ async function rollback(lab: Lab, source: Frozen) {
   await until('original servers', () => old.sql('bridge-db', 'postgres', 'SELECT system_identifier FROM pg_control_system()') === source.cluster &&
     old.sql('db', 'postgres', 'SELECT stage,number,kept FROM bridges.policies ORDER BY stage') === source.counts);
   await replay(lab, source, old);
-  old.compose('down');
+  old.inventory();
+  old.stop();
   checkFiles(lab, source);
   console.log('Rollback passed. The old cluster, authoring policy counters, releases, signed pairings and retry receipts agree.');
 }
@@ -55,7 +55,7 @@ async function restore(lab: Lab, source: Frozen, fault: boolean) {
   for (const item of source.stages) {
     const { stage, expected, files, dump, delivery } = item, service = 'bridge-db' + suffix(stage), user = login(stage);
     const prepare = 'prepare-' + stage;
-    const helper = (step: string) => target.compose('run', '--rm', '-T', '--no-deps', '-v', join(root, 'tools/bridge-migration/restore.mjs') + ':/app/restore.mjs:ro',
+    const helper = (step: string) => target.compose('run', '--rm', '-T', '--no-deps', '-v', lab.restoreBind,
       '--entrypoint', 'node', prepare, 'restore.mjs', step, stage);
     const master = helper('new');
     assert.match(master, /^[a-f0-9]{64}$/);
@@ -110,12 +110,12 @@ export async function rehearse(lab: Lab, source: Frozen) {
   assert.throws(() => a!.dump.verified(b!.dump.verified()), /Backup mismatch/);
   assert.throws(() => b!.files.verified(Buffer.alloc(0)), /Backup mismatch/);
   source.adminFiles.verified();
-  target.compose('build', 'prepare', ...services('site'), ...services('bridge-db'));
+  target.build();
   await assert.rejects(restore(lab, source, true), /Injected grant mismatch/);
   assert.deepEqual(target.running(), ['bridge-db-dev', 'keeper-dev']);
-  target.compose('down', '--volumes'); // Discard only this randomly generated failed target.
+  target.stop(true); // Discard only this randomly generated failed target.
   await rollback(lab, source);
   await restore(lab, source, false);
-  target.compose('down');
+  target.stop();
   await rollback(lab, source);
 }

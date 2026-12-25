@@ -47,9 +47,12 @@ export function archive(lab: Lab, image: string, volume: string, ...paths: strin
 
 export async function preflight(lab: Lab) {
   const { old, folder, signed, submit, page } = lab;
-  old.compose('build', 'wiblet', 'db');
+  old.build();
   old.compose('up', '-d', '--pull', 'never', '--no-build');
   await until('old three-stage pairing', () => old.compose('exec', '-T', 'wiblet', 'wiblet', 'bridge').split('runs,').length === 4);
+  // Pairing can finish before the author's first policy round has been acknowledged.
+  await until('three initial authoring policies', () => old.sql('db', 'postgres',
+    'SELECT count(*) FROM bridges.policies WHERE kept = number AND kept > 0') === '3');
   const volume = old.inventory();
   const image = old.model.services.prepare.image;
   const master = lab.docker('run', '--rm', '--network', 'none', '--read-only', '-v', volume('bridge-keeper') + ':/keeper:ro',
@@ -104,7 +107,7 @@ export async function preflight(lab: Lab) {
     return { stage, expected, files, delivery, dump, live, release, previousLogin: check };
   });
   assert.deepEqual(old.running(), ['bridge-db']);
-  old.compose('down'); // Keep the old volumes. Never run two sets of writers.
+  old.stop(); // Keep the old volumes. Never run two sets of writers.
   console.log('Frozen shared source. Three logical backups, identities, grants, sequences, release files and receipts checked.');
   return { adminFiles, counts, master, peers, cluster, stages, volume, image };
 }
