@@ -28,7 +28,7 @@ For whoever picks up Wiblet next, a person or an agent, with no memory of what c
 
 ## The big update
 
-**On `main` already:** fields written in a page’s code (73), the Collections and fields page (75), full screen fields (70), agents for the whole site (79), a finder for silent mistakes (82), the Bridge’s live side (78), the server’s wall around a site’s code (84), Put away (85), a store for large files (86), the AGPL-3.0 licence (81), a link to Wiblet’s source in the admin (89).
+**On `main` already:** fields written in a page’s code (73), the Collections and fields page (75), full screen fields (70), agents for the whole site (79), a finder for silent mistakes (82), the Bridge’s live side (78), the server’s wall around a site’s code (84), Put away (85), a store for large files (86), the AGPL-3.0 licence (81), a link to Wiblet’s source in the admin (89), the references and the guide for coding agents (92).
 
 **Still open.** Head commits move, so read them from Git.
 
@@ -36,27 +36,27 @@ For whoever picks up Wiblet next, a person or an agent, with no memory of what c
 | --- | --- | --- | --- |
 | 88 `build/pages-for-any-collection` | Any collection can have pages of its own | First | [Fields and collections](fields-and-collections.md) |
 | 93 `build/make-what-code-asks-for` | One button makes the collections and fields the code asks for | After 88, stacked on it | [Fields and collections](fields-and-collections.md) |
-| 92 `docs/reference-and-agents` | Reference pages, the guide for coding agents, clearer refusals for connected agents | When green | [The guides](docs.md) |
-| 95 `docs/handover` | This handover, the setup guide corrected, and a guide to changing a site in use | After 92 | [The guides](docs.md) |
+| 95 `docs/handover` | This handover, the setup guide corrected, and a guide to changing a site in use | When green | [The guides](docs.md) |
 | 96 `build/big-releases` | A whole import goes out in one copy, and a refused copy says which limit it met | After 88, stacked on it. Its mended points want a second look | [Put away and releases](put-away-and-releases.md) |
-| 80 `build/svg-in-media` | SVG pictures | When its last review passes | Media, whose note is still to come |
+| 80 `build/svg-in-media` | SVG pictures | Not yet. Its last review found four kinds of small file that can make a browser very slow, which are being mended. Then one more look | [Media](media.md) |
 | 91 `build/bridge-visits` | What a visitor sends is taken exactly once | When its browser check passes, which failed at `4514b9c` | G3, whose note is still to come |
 | 83 `build/react-pages` | Pages in React, a starter, React collections. Reviewed | After 88, whose commits it has | [Site building](site-building.md) |
 | 94 `build/check-gaps` | Eight faults in the project check. Not reviewed yet | After 83, whose commits it has | [Site building](site-building.md) |
 | 87 `build/page-frame` | A wall around a site’s own code in the browser | When reviewed, green and joined: it conflicts with `main` | G3, whose note is still to come |
-| No pull request yet: `build/documents`, `build/page-documents` | Documents in Media and on pages, and films. Unfinished | After 88 | Media, whose note is still to come |
+| 97 `build/documents` | Documents in Media, and large files in releases. Finished | After 80, whose commits it has, and 91. Then a fresh review | [Media](media.md) |
+| 98 `build/page-documents` | A document or a film on a page. Unfinished, and tests fail | After 97 and 88 | [Media](media.md) |
 
 **Then, in this order:**
 
 1. The Bridge set up in the background, secrets, and the rest of G3 up to forms: G3, whose note is still to come.
-2. Documents with deleting, then YouTube and Vimeo links: Media, whose note is still to come.
+2. Documents, films and what follows them: [Media](media.md).
 3. The guides held against what was built, and tried again by new agents: [The guides](docs.md).
 4. **Try the whole update** from an older installation that has content, people and releases: back up, update, convert a page, edit, publish through the three stages, undo. Connect a real AI model as an agent, which nobody has done yet. Fix what that shows.
 5. **Tell the owner once,** with a fresh prompt for their Mac. See [the last message](#the-last-message).
 
 The rest of G3 follows: installing plugins with limits, a kit for plugin authors, bookings with website accounts. Then G4, a rehearsal with a first site, and G5, cutover. Neither has been started.
 
-**Leave these branches alone:** every `walk/…` is a throwaway trial. `docs/site-reference` and `fix/agent-words` are older copies of 92, and `docs/setup-guide` of 95. The `build/g1…` and `build/g2-…` branches, and any other with a merged pull request, are in `main` already, some with other commit IDs. `build/starter` is the same as `build/react-pages`. `build/put-away-with-wall` and `build/pages-with-site-code-wall` were joins made for testing.
+**Leave these branches alone:** every `walk/…` is a throwaway trial. `docs/site-reference` and `fix/agent-words` are older copies of 92 (merged), and `docs/setup-guide` of 95. The `build/g1…` and `build/g2-…` branches, and any other with a merged pull request, are in `main` already, some with other commit IDs. `build/starter` is the same as `build/react-pages`. `build/put-away-with-wall` and `build/pages-with-site-code-wall` were joins made for testing.
 
 ## What the owner has decided
 

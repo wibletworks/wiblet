@@ -17,13 +17,13 @@ Written 25 December 2026. **Tested** means that a check ran. **Believed** means 
 | Put away | 85, main at `37134090` | Merged. All 8 checks passed on `abe552a9`, joined with 84 |
 | Big releases | 96, `build/big-releases`, head `ffa992a4`, on 88's branch `build/pages-for-any-collection` at `096d4ea4` | Draft. One review, six points mended, not looked at again |
 
-**Tested for 96:** `release-site`, `release-http` and `room` tests, 528 unit tests of the admin, types, documentation check. The browser checks passed on the version before the review (`pages`, `release`, `releases`, `stages`, `connected`). On the mended one they were started and the result was not in when this was written.
+**Tested for 96:** `release-site`, `release-http` and `room` tests, 528 unit tests of the admin, types, documentation check. The browser checks `pages`, `release`, `releases` and `stages` pass on the mended version too (tested on a trial branch, before it was moved onto 88's newest head).
 
 Old branches that can go once somebody has looked: `build/put-away`, `build/put-away-with-wall`, `build/structure-screens`. `walk/structure-screens` is for trials only and must never be merged.
 
 ## Next steps for 96
 
-1. Look at its checks on GitHub. The likeliest to need a correction are the ones changed last: in `stages.check.ts` "a lost reply is looked up…", in `releases.check.ts` "something else going live while a reply is missing…", in `pages.check.ts` "a copy that is over a limit…".
+1. Look at its checks on GitHub.
 2. Have somebody who didn't write it look at what was mended after the review: `mayBeLarge` and `parts` in `releases/http.ts`, `SLOW` in `serve.ts`, `notMade` in `release-status.ts`, and `unmade` in the three screens.
 3. When 88 is in, move the branch: `git rebase --onto origin/main <88's old head> build/big-releases`, set the pull request's base to `main`, run everything, merge with a merge commit.
 
