@@ -184,7 +184,7 @@ Price lists, forms and programmes. Wiblet takes PDF, Word, Excel and PowerPoint 
 
 - It stays exactly as it is, with everything written in it, such as the author’s name and hidden notes. Look through it first. A PDF is best for visitors, because every phone and computer opens it.
 - Wiblet looks inside, so a program that is called a PDF isn’t taken. It can’t tell whether a real document is safe, or whether someone who can’t see it can use it. Older Word, Excel and PowerPoint files, and any with a password or macros, aren’t taken. It can’t tell that a PDF has a password, so open yours once to see that it asks for none. Save them as a PDF, or as .docx, .xlsx or .pptx.
-- **Name** is what it is called here and what the file is called when someone saves it. Choose a document to change it.
+- **Name** is what it is called here and what the file is called when someone saves it. Choose a document to change it. When you choose **Look at it** after adding one, the keyboard goes to its heading once its details arrive. Closing the details takes you back to the document in the list.
 
 ### Remove a document
 

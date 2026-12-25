@@ -13,4 +13,6 @@ Read the [accepted direction](direction.md) first. The [initial G0 experiments](
 | 007 | Can an unfamiliar editor explain what is live? | Observe a task without coaching. Record what the editor thinks is saved, reviewed and visible. |
 | 008 | Can a lost Bridge be recovered, and who may write while it is cut off? | Run the [outage and recovery checks](../architecture/07-bridge.md) with synthetic data on a disposable Bridge and management server with separate volumes. Record the loss window, restore time, any duplicate send and what the owner is told. Compare continuous archiving with periodic copies. The owner has [decided](direction.md#bridge-loss-and-operating-contract--25122026) that the management server is an extra backup destination; the rest is open. |
 
+| 009 | Where do the platform, the public Plugin SDK and independent plugins belong? | [Agreed direction and acceptance before extraction](009-plugin-repositories.md). No repository or runtime has been created by this decision. |
+
 Write one `NNN-short-title.md` per decision when there is evidence. Include status, context, alternatives, a reproducible test, observed results, trade-offs, decision and revisit trigger. Link the record here. Until then, don’t treat a suggested stack as a commitment.

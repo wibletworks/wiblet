@@ -735,7 +735,7 @@ It first runs a browser that quietly keeps what it is told to remove, and requir
 
 ### Two people, one description
 
-[`browser/text.check.ts`](browser/text.check.ts) is a file of its own, with three more journeys. It shares the copy in `.wiblet-local/journey/`, so the files must not run at the same time: `node --test --test-concurrency=1 apps/server/browser/*.check.ts`. Two people sign in at their own Workbench and edit one exhibition. What the page does is in the [admin guide](../admin/README.md#writing-a-description-together).
+[`browser/text.check.ts`](browser/text.check.ts) is a file of its own, with three more journeys. It shares the copy in `.wiblet-local/journey/`, so the files must not run at the same time: `node --test --test-concurrency=1 apps/server/browser/*.check.ts`. Two people sign in at their own Workbench and edit one exhibition. What the page does is in the [admin guide](../admin/README.md#writing-a-description-together). The date undo journey selects all with Playwright’s `ControlOrMeta+a` before typing, and checks the replacement before pressing Enter. On Linux this is Ctrl+A; on a Mac Ctrl+A moves the caret to the start, which can leave the old date after the new one instead. The journey must exercise native keyboard behaviour and assert every resulting stored edit, rather than substituting a value at the server.
 
 | What happens | What is stored | What they see |
 | --- | --- | --- |
@@ -780,6 +780,8 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 `pnpm test:container` follows the Docker path from nothing, in Chromium at phone width. Build the images first. It never pulls, checks that nothing reaches the internet, starts three stages and looks at each as a stranger and as the owner, cuts a first start short, and takes away or swaps each volume. It also updates the site to a newer version of its project while an entry is open. At that width an entry opens on its page, so it brings the fields up first. It uses two Compose projects of its own, `wiblet-rehearsal` and `wiblet-rehearsal-spare`, and removes them.
 
 `browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. The owner puts a field away, publishes one page without it, and brings it back with what was in it. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
+
+`browser/documents.check.ts` checks that opening a document after uploading it gives keyboard focus to its named heading. The browser check waits for the focused element itself without relaxing the installed Workbench’s script policy.
 
 `browser/pictures.check.ts` adds pictures from files on an imported site: a wide one that has to be made smaller, a photograph on its side with a place in its details, an SVG with a script in it and a program with a picture’s name, with one answer lost on its way. It corrects the words, chooses the picture in two exhibitions by keyboard, replaces it in one of them, and has a colleague add one from inside an exhibition at phone width. Last it adds a drawing with a picture inside it, and opens a hostile one as the public site would send it. It uses the tests’ own copy too.
 

@@ -202,7 +202,11 @@ test('someone who may no longer save reaches nobody with what they type, and wit
 test('undoing a date someone else has changed since keeps theirs, even if the page hasn’t heard', { timeout: 150_000 }, async () => {
   const { a, b, joId, kitId, edits, whileLocked, end } = await together('Bore', 'Pencil on card.');
   const opens = (p: typeof a) => p.page.getByRole('textbox', { name: 'Opens', exact: true }), stored = async () => (await edits()).at(-1)!;
-  const set = async (p: typeof a, typed: string) => { await opens(p).focus(); await p.page.keyboard.press('Control+a'); await p.page.keyboard.type(typed); await p.page.keyboard.press('Enter'); };
+  const set = async (p: typeof a, typed: string) => {
+    await opens(p).focus(); await p.page.keyboard.press('ControlOrMeta+a'); await p.page.keyboard.type(typed);
+    assert.equal(await opens(p).inputValue(), typed, 'the keyboard replaced the date before committing');
+    await p.page.keyboard.press('Enter');
+  };
   /** By keyboard: along from the field to its menu, which says what Undo would do and has the keyboard on it. */
   const reachUndo = async (p: typeof a, about: string) => {
     await p.reach('More for Opens'); await p.page.keyboard.press('Enter');
