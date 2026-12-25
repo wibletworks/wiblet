@@ -4,7 +4,7 @@ import type { Body, Json } from '../src/contracts.ts';
 import { formatDate, isDate } from '../src/dates.ts';
 import type { Collection, CollectionField, LastChange, SiteContent } from './connection.ts';
 import { titleOf } from './site-preview.ts';
-import type { Trouble } from './trouble.ts';
+import { outOf, type Trouble } from './trouble.ts';
 import { lower } from './words.ts';
 import { onDay } from './when.ts';
 
@@ -62,10 +62,10 @@ function said(f: CollectionField, v: Json | undefined, content: Pick<SiteContent
 export const pictureField = (c: Collection): string | undefined => c.fields.find(f => f.type === 'image')?.id;
 export const pictureIn = (body: Body | undefined, field: string | undefined): string | undefined => { const v = field === undefined ? undefined : Object(body?.[field]).asset; return typeof v === 'string' && v ? v : undefined; };
 
-/** Which entries lead to each of these, through any field that this person can read. With `only`, those of some collections. */
-export function usedIn(content: Pick<SiteContent, 'entries'>, collections: Collection[], id: string, only: (collection: string) => boolean = () => true): Map<string, string[]> {
-  const found = new Map<string, string[]>(), leads = new Map(collections.map(c => [c.id, c.fields.filter(f => f.target === id).map(f => f.id)]));
-  for (const [from, { collection, body }] of Object.entries(content.entries)) if (only(collection)) for (const to of new Set((leads.get(collection) ?? []).map(f => body[f]))) if (typeof to === 'string') found.set(to, [...found.get(to) ?? [], from]);
+/** Which entries lead to each of these, through any field that this person can read. With `only`, those of some collections, through what goes out of them. */
+export function usedIn(content: Pick<SiteContent, 'entries'>, collections: Collection[], id: string, only?: (collection: string) => boolean): Map<string, string[]> {
+  const found = new Map<string, string[]>(), leads = new Map(collections.map(c => [c.id, (only ? outOf(c) : c.fields).filter(f => f.target === id).map(f => f.id)]));
+  for (const [from, { collection, body }] of Object.entries(content.entries)) if (!only || only(collection)) for (const to of new Set((leads.get(collection) ?? []).map(f => body[f]))) if (typeof to === 'string') found.set(to, [...found.get(to) ?? [], from]);
   return found;
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { BringScreen, DraftLine, DraftSession, Empty, PAGE, PageHead, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, StageList, type Body, type Change, type Chosen, type DraftGateway, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
+import { BringScreen, DraftLine, DraftSession, Empty, PAGE, PageHead, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, StageList, type Body, type Change, type Chosen, type DraftGateway, type DrawnCollection, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
+import { onlyNamed } from '../src/compose.ts';
 import { besideOf, bringAt, homeOf, inOrder, openAt, prepares, RELEASES, releasesOf, reviewAt, type ReleaseRoute } from './places.ts';
 import type { Line, Place, Releases } from './release-connection.ts';
 
@@ -113,6 +114,8 @@ export interface ReleaseAreaProps {
   /** They chose where their changes go. */
   onPlace(id: string): void;
   schema: RecordSchema;
+  /** What the site’s code draws of collections made here. */
+  draws?: DrawnCollection[] | undefined;
   /** The record’s own page. */
   own(recordId: string): PageLink;
   /** Where one entry is edited. Left out, that is an exhibition’s address. An entry of another collection has its own. */
@@ -158,7 +161,7 @@ export function ReleaseArea(p: ReleaseAreaProps) {
     case 'bring': {
       const { from, to } = p.route, [a, b] = [from, to].map(id => p.places.find(x => x.id === id));
       if (!a || !b || a === b || !prepares(b)) return p.frame(<><PageHead crumb={{ label: 'Releases', href: RELEASES }} title="Bring" /><Empty title={b && a !== b && !prepares(b) ? `You can’t prepare a release for ${b.label}` : 'You don’t take part there'} action={<a className="wb-button" href={RELEASES}>All releases</a>}>Ask a site administrator if you need to.</Empty></>, <span>Releases</span>);
-      return p.frame(<BringScreen key={`${from}>${to}`} from={a} to={b} schema={p.schema} gateway={p.releases} back={{ label: 'Releases', href: RELEASES }} recovery={p.line.keep('bring')} onFrozen={toCopy} />, <span>From <b>{a.label}</b> to <b>{b.label}</b></span>);
+      return p.frame(<BringScreen key={`${from}>${to}`} from={a} to={b} schema={p.schema} gateway={p.releases} draws={p.draws} back={{ label: 'Releases', href: RELEASES }} recovery={p.line.keep('bring')} onFrozen={toCopy} />, <span>From <b>{a.label}</b> to <b>{b.label}</b></span>);
     }
     case 'history': {
       const { of } = p.route, several = p.places.length > 1, place = of === undefined ? several ? undefined : p.place : p.places.find(x => x.id === of);
@@ -178,14 +181,14 @@ function Where({ places, place, pressed, onPlace }: { places: Place[]; place: Pl
 }
 
 /** All of someone’s changes, wherever they are. No draft is open here, so an entry with unsent work in this tab is left to its own screen. */
-function Everything({ straight, releases, line, place, where, schema, address, title, frame }: ReleaseAreaProps & { straight: Straight; where: React.ReactNode }) {
+function Everything({ straight, releases, line, place, where, schema, draws, address, title, frame }: ReleaseAreaProps & { straight: Straight; where: React.ReactNode }) {
   const recovery = useMemo(() => line.keep('review'), [line]), memory = useMemo(() => memoryOf(line, place.id, null, undefined), [line, place.id]);
   const { gateway, changed } = useWatch(releases, null, place.id), [kept] = useState(() => line.keptIn().map(id => { const name = title?.(id); return name === undefined ? { recordId: id, name: 'something you can’t open now' } : { recordId: id, name, href: addressOf(address, id) }; }));
-  return frame(<ReviewChanges key={place.id} where={where} recordId={null} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} memory={memory} unsettled={{}} kept={kept} draftRevision={changed}
+  return frame(<ReviewChanges key={place.id} where={where} recordId={null} destinationId={place.id} schema={schema} gateway={gateway} draws={draws} recovery={recovery} memory={memory} unsettled={{}} kept={kept} draftRevision={changed}
     onFrozen={(id, publish) => { straight.current = publish ? id : null; toCopy(id); }} />, <span>Changes for <b>{place.label}</b></span>);
 }
 
-function Reviewing({ again, straight, recordId, fieldId, releases, line, place, where, schema, address, open, frame }: ReleaseAreaProps & { again: Again; straight: Straight; where: React.ReactNode; recordId: string; fieldId: string | undefined }) {
+function Reviewing({ again, straight, recordId, fieldId, releases, line, place, where, schema, draws, address, open, frame }: ReleaseAreaProps & { again: Again; straight: Straight; where: React.ReactNode; recordId: string; fieldId: string | undefined }) {
   const session = useMemo(() => new DraftSession({ draftId: recordId, ...open(recordId), merges: schema.fields.filter(f => f.type === 'long-text').map(f => f.id) }), [recordId]);
   const state = useSyncExternalStore(session.subscribe, session.get);
   const served = useServed(releases, recordId, true);
@@ -204,7 +207,7 @@ function Reviewing({ again, straight, recordId, fieldId, releases, line, place, 
   }, [session]);
   const unsettled = { [recordId]: Object.fromEntries(state.unsaved.map(f => [f, state.conflicts[f] ? 'conflict' as const : 'unsaved' as const])) };
   return frame(state.phase === 'loading' ? <p className="wb-loading" role="status">Opening the draft…</p>
-    : <ReviewChanges key={place.id} where={where} recordId={recordId} destinationId={place.id} schema={schema} gateway={gateway} recovery={recovery} memory={memory} initial={from.changes} initialDesign={from.design} unsettled={unsettled} draftRevision={state.revision + changed}
+    : <ReviewChanges key={place.id} where={where} recordId={recordId} destinationId={place.id} schema={schema} gateway={gateway} draws={draws} recovery={recovery} memory={memory} initial={from.changes} initialDesign={from.design} unsettled={unsettled} draftRevision={state.revision + changed}
       back={{ label: 'Back to the draft', href: addressOf(address, recordId) }} onFrozen={(id, publish) => { straight.current = publish ? id : null; toCopy(id); }} />, <DraftLine state={state} served={served} beside={place.id} />);
 }
 
@@ -230,7 +233,7 @@ function Releasing({ again, straight, candidateId, releases, line, places, place
     },
     showing: async () => [],
   }), [releases, own]);
-  const c = state.candidate, from = c?.included.find(i => !i.kind)?.recordId; // One with pages, if there is any.
+  const c = state.candidate, from = c?.included.find(i => !onlyNamed(i))?.recordId; // One with pages, if there is any.
   const { place: its, to } = homeOf(places, c?.destination, place), source = c?.brings && 'from' in c.brings ? c.brings.from : undefined, able = prepares(its), strange = c && !its ? c.destination.id : null;
   // Someone may have been let in there since this page asked, as when a colleague sends them the address of a copy.
   useEffect(() => { if (strange) asks.get(releases)?.(); }, [releases, strange]);

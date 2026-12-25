@@ -23,7 +23,7 @@ Someone who may prepare on [several stages](../../docs/architecture/08a-stages.m
 - **A copy goes by its own place.** If this page doesn’t know that place yet, it asks once more where this person takes part, and offers nothing for another place meanwhile.
 - **The lists go by the same place as that number.** Pages, menus and entries say **Not on Test site yet** in place of **Not published yet**, and **On Test site** in place of **Published**. `stage` turns that on, and without it they are as they always were. The name comes with the comparison itself, so while another place is being compared, no list says one place’s states under another’s name. An entry counts as not there if what it goes by is empty there (`onStage` in [`connected/release-area.tsx`](connected/release-area.tsx)). One that doesn’t differ is left without a word in a list of entries, because the server doesn’t say whether anything on that stage links to it.
 - **Each state has room for the longest,** “Not on Development yet”, also on a phone, where it takes two lines and the column at the end makes way. Pages and Menus wait with their rows until it is known whether there are several stages.
-- **A page that moves or goes** has a warning for each stage that has it at another address ([`connected/served-at.ts`](connected/served-at.ts)).
+- **A page that moves or goes** has a warning for each stage that has it at another address ([`connected/served-at.ts`](connected/served-at.ts)). For an entry that [the site’s code draws](../../docs/architecture/01d-pages-for-any-collection.md), it is beside the field that makes its address.
 - **The keyboard stays on the choice,** because nothing else about the screen is new. `screenOf` says what counts as another screen.
 - **The button names the place,** as in **Send 3 changes for approval on Production**, for whoever can’t see the choice above it.
 
@@ -57,7 +57,7 @@ Someone who may prepare on [several stages](../../docs/architecture/08a-stages.m
 
 - **Each choice asks the server again,** with all choices so far, because it can change what is lost and what a page lacks. One question is out at a time, and nothing can be made until the answer is about what is on screen.
 - **A choice stands while both values are what the person saw.** If a stage moves meanwhile, it is said, compared again, and only what isn’t so any more has to be chosen again. A whole entry has no values here, so a choice about one ends when either stage serves something else. A choice whose line another choice of theirs took away goes with it, without a word.
-- **The tick is for exactly those pages and fields.** One more is another question, and so is a page that goes instead of moving.
+- **The tick is for exactly those pages and fields.** One more is another question, and so is a page that goes instead of moving. With `draws`, what the site’s code draws, `movesAway` in [`src/moves.ts`](src/moves.ts) works out the new address of an entry whose address is made from its name or another field. Without it, such a page is said to go.
 - **The site’s own pages, menus and settings** are lines like any other, named by the server. A menu is said by its words. An item that says the same on both sides and goes elsewhere also says where (`sideBySide` in [`src/values.ts`](src/values.ts)).
 - **What each stage serves is read every few seconds,** and the two are compared again only when that has moved or on coming back. Without an answer, or while this person can’t see all of both, that is asked every 15 seconds. A right that ends takes all of it from the screen, with the server’s reason for refusing a copy, which can name an entry.
 - **A lost reply is looked up and never sent again,** also after a reload, as for [any other copy](#a-copy-and-what-has-been-served).
@@ -76,7 +76,7 @@ An entry is one `TickRow`. Its arrow, **Show changes**, opens a `Both` table: ea
 
 ## When a page would go
 
-If visitors have a page that the ticked changes take away, the server refuses with `changed` and names it in `removes`. The screen then asks **Take this page off Test site?** in a dialog, because it is a question and not a mistake. Nobody has made a copy yet. **Publish without it**, or **Send without it**, sends the same choice again with exactly those paths, and **Cancel** leaves everything as it was. [What stops a copy](../../internal/publishing/README.md#pages-menus-and-settings) has the rule. It is the same for one entry, for all of someone’s changes, and for the one press that publishes. `browser/releases.check.ts` shows both answers, and `test/release-connection.test.ts` what is sent.
+If visitors have a page that the ticked changes take away, the server refuses with `changed` and names it in `removes`. The screen then asks **Take this page off Test site?** in a dialog, because it is a question and not a mistake. A page that only gets another address is said to move, with where to: `ReviewChanges` takes `draws` for that too. Nobody has made a copy yet. **Publish without it**, or **Send without it**, sends the same choice again with exactly those paths, and **Cancel** leaves everything as it was. [What stops a copy](../../internal/publishing/README.md#pages-menus-and-settings) has the rule. It is the same for one entry, for all of someone’s changes, and for the one press that publishes. `browser/releases.check.ts` shows both answers, and `test/release-connection.test.ts` what is sent.
 
 ## One person, one press
 
@@ -103,7 +103,7 @@ An owner can add a field while someone has these screens open. `fields` in a com
 
 ## Something exhibitions link to
 
-An artist an owner’s own collection has goes out as a name, and has a line of its own in every list. `kind` on that line is what the site calls such an entry, so the screen says **Artist: Iris Calloway** without knowing what an artist is. A line without `kind` is an entry with pages, and goes by its title.
+An artist an owner’s own collection has goes out as a name, and has a line of its own in every list. `kind` on that line is what the site calls such an entry, so the screen says **Artist: Iris Calloway** without knowing what an artist is. A line without `kind` is an entry with pages, and goes by its title. Where the page design draws an owner’s collection by itself, `drawn` is there too, with the ID of the field that has the name. Such an entry goes out field by field, like one with pages, and only that field is asked for where something links to it.
 
 A link to one that isn’t out yet asks for its name before anything is sent, and a button in a notice includes it. The server refuses it as well. **Back to the draft** and **Start again** go to the first entry in a copy that has pages. If there is none, **Back** goes to the releases. A Workbench whose artists have an address of their own gives it to `ReleaseArea` as `address`.
 

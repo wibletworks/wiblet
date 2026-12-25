@@ -1,4 +1,4 @@
-import { keyOf, type ComposeInput, type Pick as Choice } from './compose.ts';
+import { isName, keyOf, onlyNamed, type ComposeInput, type Pick as Choice } from './compose.ts';
 import { same } from './json.ts';
 import type { Json } from './contracts.ts';
 import type { Comparison, Difference } from './release-contracts.ts';
@@ -22,7 +22,7 @@ export function include(given: Given, picks: Picks, rows: Difference[]): Picks {
 
 /** Names of entries that these picks link to and that aren’t out yet. Without its name such a link can’t go. */
 export const missingNames = ({ comparison }: Given, picks: Picks): Difference[] =>
-  comparison.differences.filter(n => n.kind && n.live === null && !picks[keyOf(n)] && comparison.differences.some(d => picks[keyOf(d)]?.value === n.recordId));
+  comparison.differences.filter(n => isName(n) && n.live === null && !picks[keyOf(n)] && comparison.differences.some(d => picks[keyOf(d)]?.value === n.recordId));
 
 const bare = (v: Json | undefined) => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
 /** Pages, menus and settings that aren’t out at all, while something of them isn’t ticked. A page design that is made for them draws an empty menu, a page without its opening words, or no such page. One row for each. */
@@ -39,7 +39,7 @@ export const missingParts = (given: Given, picks: Picks): Difference[] => {
  * Nothing a colleague had a part in, either way: they may not be finished, and this person may not have looked.
  */
 export function ownWork(given: Given, recordId: string | null, away: string[] = []): Picks {
-  const mine = include(given, {}, given.comparison.differences.filter(d => d.mine && (recordId === null ? !away.includes(d.recordId) && !(d.kind && d.live === null) : d.recordId === recordId)));
+  const mine = include(given, {}, given.comparison.differences.filter(d => d.mine && (recordId === null ? !away.includes(d.recordId) && !(onlyNamed(d) && d.live === null) : d.recordId === recordId)));
   return include(given, mine, missingNames(given, mine).filter(d => d.mine && !away.includes(d.recordId)));
 }
 
@@ -69,6 +69,6 @@ export function recall(given: Given, was: Pick<Chosen, 'picks' | 'outs'>, fresh:
     else untick.push(d);
   }
   // What a new name was there for may be gone. Alone it can’t go out.
-  for (const d of given.comparison.differences) if (d.kind && d.live === null && !Object.values(picks).some(p => p.value === d.recordId)) delete picks[keyOf(d)];
+  for (const d of given.comparison.differences) if (onlyNamed(d) && d.live === null && !Object.values(picks).some(p => p.value === d.recordId)) delete picks[keyOf(d)];
   return { picks, untick };
 }

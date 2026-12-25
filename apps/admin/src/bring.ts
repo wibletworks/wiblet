@@ -1,6 +1,7 @@
-import type { Json } from './contracts.ts';
+import type { DrawnCollection, Json } from './contracts.ts';
 import { AGAIN } from './in-turn.ts';
 import { same } from './json.ts';
+import { movesAway } from './moves.ts';
 import type { Between, BringChoice, BringLine, Take } from './release-contracts.ts';
 import { PAGE } from './site.ts';
 import { changesOf } from './stage-status.ts';
@@ -47,16 +48,16 @@ export const asAsked = ({ lines, design }: Choosing): { choices: BringChoice[]; 
 export const unchosen = (b: Between, c: Choosing): number => b.choose.filter(l => !takeOf(b, c, l)).length + Number(!!b.design && !designOf(b, c));
 /** Each field that would stop showing, once. */
 export const dropped = (b: Between): string[] => [...new Set(b.drops.map(d => d.fieldId))];
-/** Where a page goes that answers at this address now, if the copy only moves it. */
-export function movesTo(b: Between, c: Choosing, path: string): string | null {
+/** Where a page goes that answers at this address now, if the copy only moves it. `draws` is what the site’s code draws, because the address of such an entry is made from what is in it. */
+export function movesTo(b: Between, c: Choosing, path: string, draws?: DrawnCollection[]): string | null {
   const l = linesOf(b).find(l => l.fieldId === PAGE.path && l.target === path && takeOf(b, c, l) === 'source');
-  return l && typeof l.source === 'string' && l.source || null;
+  return l && typeof l.source === 'string' && l.source || movesAway(draws, path, linesOf(b).flatMap(l => l.fieldId === null ? [] : [{ recordId: l.recordId, drawn: l.drawn, fieldId: l.fieldId, was: l.target, next: takeOf(b, c, l) === 'source' ? l.source : l.target }]));
 }
 /** What a person agrees to lose. If any of it changes, that is another question. Empty for nothing. */
-export const loses = (b: Between, c: Choosing): string => b.drops.length || b.removes.length ? JSON.stringify([dropped(b).sort(), b.removes.map(r => `${r.path} ${movesTo(b, c, r.path) ?? ''}`).sort()]) : '';
+export const loses = (b: Between, c: Choosing, draws?: DrawnCollection[]): string => b.drops.length || b.removes.length ? JSON.stringify([dropped(b).sort(), b.removes.map(r => `${r.path} ${movesTo(b, c, r.path, draws) ?? ''}`).sort()]) : '';
 /** The words beside the tick for it. */
-export function agreement(b: Between, c: Choosing, label: (fieldId: string) => string): string {
-  const fields = dropped(b).map(label), pages = b.removes.length, moved = b.removes.filter(r => movesTo(b, c, r.path)).length, few = fields.length > 3 ? `${fields.slice(0, 2).join(', ')} and ${fields.length - 2} more` : new Intl.ListFormat('en-GB').format(fields);
+export function agreement(b: Between, c: Choosing, label: (fieldId: string) => string, draws?: DrawnCollection[]): string {
+  const fields = dropped(b).map(label), pages = b.removes.length, moved = b.removes.filter(r => movesTo(b, c, r.path, draws)).length, few = fields.length > 3 ? `${fields.slice(0, 2).join(', ')} and ${fields.length - 2} more` : new Intl.ListFormat('en-GB').format(fields);
   const show = fields.length > 0 && `let ${few} stop showing`, go = pages > 0 && (moved ? `let ${pages > 1 ? `${pages} ${moved === pages ? 'old ' : ''}addresses` : 'the old address'} stop working on ${b.to.label}` : `take ${pages === 1 ? 'this page' : `these ${pages} pages`} off ${b.to.label}`);
   const words = show && go ? `${show}, and ${go}` : show ? `${show} on ${b.to.label}` : go || '';
   return words && words[0]!.toUpperCase() + words.slice(1);

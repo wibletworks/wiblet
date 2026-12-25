@@ -29,7 +29,7 @@ Nothing on the list or beside it moves when a field is opened, on a computer. On
 - **A kind is chosen by what it is for.** Four choices with a line each, in place of a list of names. A link then asks what it links to.
 - **What can’t be undone is said before it is done,** beside the choice it is about: what a field holds and who gets it can’t be changed later. What can be changed later is said too.
 - **Access is a sentence about people:** everyone who can see an exhibition, everyone who can create exhibitions, or only owners.
-- **Whether visitors see something comes from the page design itself.** [`on-site.ts`](../../apps/admin/README.md#whether-an-entry-has-a-page) draws the pages and looks. Nobody writes it down, so it can’t go out of date. While it can’t be told, nothing is claimed. Only the name of an artist can go to the site at all, so of its other fields that is known at once.
+- **Whether visitors see something comes from the page design itself.** [`on-site.ts`](../../apps/admin/README.md#whether-an-entry-has-a-page) draws the pages and looks. Nobody writes it down, so it can’t go out of date. While it can’t be told, nothing is claimed. Of an artist, only the name and what the site’s code asks for can go to the site at all, so of its fields that is known at once.
 - **The order is the owner’s for the fields they added.** The project’s fields come first, in the project’s order, and the field that names an entry comes before the rest. The order is the same in the form, for everyone.
 
 ## Putting something away
@@ -46,6 +46,7 @@ Decided by the owner on 25/12/2026, and built. It is what people mean by removin
 | A copy that waits for approval | Goes out as it was reviewed. What it still shows is offered in **Changes** afterwards |
 | An earlier release that is brought back | Comes back whole, with it. **Changes** offers to take it off again |
 | Bringing one stage to another | Carries what the first stage has, as reviewed there |
+| A collection that [has pages](01d-pages-for-any-collection.md) | Each of its pages is one line under **Changes**, and goes whole. Who links to one shows its name until that is taken off too |
 | A collection that others link to | The fields that link to it go along, and the window names them. They come back with it |
 | Agents | They can’t read or write it any more. One let in to a single exhibition, and one let in to the whole site, are the same in this |
 | A file of content | New entries for it are refused, with the reason. Entries that came before are recognised, as always |
@@ -68,4 +69,4 @@ Each of these changes what is kept, so each is the owner’s decision and none i
 | **Who can use a collection, or gets a field, can’t change** | Opening it to more people is adding rights to every entry there is. Closing it has to end access people already have, also while they have unsaved words, and approvals already given by someone who then can’t see it have to be looked at again. Medium | No content. People can lose sight of words they were writing |
 | **A picture field can’t be added here** | Projects bring such fields already, so values, entries and releases know them. It needs the server to accept one from an owner, a place in the form, and the same checks as a project’s picture gets. Medium | Nothing |
 
-**Pages for any collection** were decided on 25/12/2026 and are built separately. Until then only the site’s own collection has them, and **New collection** says so. **Template** has its place on every collection already, and what it says comes from the pages the template makes.
+**[Pages for any collection](01d-pages-for-any-collection.md)** came on 25/12/2026. The site’s code gives them, so **New collection** says that a developer can. **What visitors see**, **Template** and **Address** say it once they are there, and each field says whether the code asks for it.

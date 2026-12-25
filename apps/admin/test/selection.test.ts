@@ -34,6 +34,15 @@ test('a link to an entry that isn’t out yet names what is missing, until it is
   assert.deepEqual(missingNames({ comparison: about([link, { ...name, live: 'Iris C.' }]), unsettled: {} }, { 'tides.artist': { value: 'e-1' } }), [], 'one that is out keeps the name it has');
 });
 
+test('an entry that the design draws goes out like one with pages, and only its name is asked for where something links to it', () => {
+  const its = (fieldId: string, draft: string, more: Partial<Difference> = {}): Difference => ({ ...name, fieldId, draft, drawn: 'name', ...more }), full = its('name', 'Iris Calloway'), about_ = its('about', 'Cuts lamps.'), given = { comparison: about([link, about_, full]), unsettled: {} };
+  assert.deepEqual(missingNames(given, { 'tides.artist': { value: 'e-1' } }), [full], 'not what else is new in it');
+  assert.deepEqual(missingNames({ ...given, comparison: about([link, about_, { ...full, live: 'Iris C.' }]) }, { 'tides.artist': { value: 'e-1' } }), [], 'a new field of one that is out stops nothing');
+  assert.deepEqual(Object.keys(ownWork(given, null)).sort(), ['e-1.about', 'e-1.name', 'tides.artist']); assert.deepEqual(Object.keys(ownWork({ ...given, comparison: about([about_, full]) }, null)).sort(), ['e-1.about', 'e-1.name'], 'it needs no link to it');
+  assert.deepEqual(Object.keys(ownWork(given, 'tides')).sort(), ['e-1.name', 'tides.artist']);
+  const was = { picks: { 'e-1.name': { value: 'Iris Calloway', saw: 'Iris Calloway' } }, outs: [] }; assert.deepEqual(Object.keys(recall({ ...given, comparison: about([full]) }, was, {}).picks), ['e-1.name']); assert.deepEqual(recall({ ...given, comparison: about([name]) }, was, {}).picks, {}, 'and one that is only a name does');
+});
+
 test('a page design that is made for new pages and menus isn’t sent without them unasked', () => {
   const at = (recordId: string, fieldId: string, draft: Json, more: object = {}) => ({ ...of(fieldId, ''), recordId, recordTitle: recordId, draft, ...more });
   const rows = [of('title', 'Tides'), at('home', 'page_path', '/'), at('home', 'lead', 'Three rooms.'), at('menu_main', 'menu_items', [{ label: 'Visit', entry: 'home' }], { live: [] }), at('site_details', 'phone', '01632 960 077'), at('about', 'page_path', '/about', { live: '/us' }), at('idea', 'page_path', null), at('idea', 'lead', 'Later.')];

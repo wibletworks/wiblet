@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PreviewAdapter, PreviewSource, RecordSchema } from '../contracts.ts';
 import { withFields, withNames } from '../choice-lists.ts';
+import { onlyNamed } from '../compose.ts';
 import type { BringLine, Candidate, Change, Finding, Report, StageGateway } from '../release-contracts.ts';
 import type { ReleaseSession } from '../release-session.ts';
 import { byWeight, describeCheck, describeRelease, entryName, foundOn, pageAt, pageWords, togetherWords, valueName } from '../release-status.ts';
@@ -103,7 +104,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
         {c.note && <Card title="Note"><SettingRow title={c.preparedBy} detail={c.note} /></Card>}
         <Card title="What goes out" detail={what(c) || undefined}>
           {c.included.length > 0 && <div className="wb-ticked"><div className="wb-opened"><Both label="What goes out" head={[place, 'This copy']} rows={c.included.map(i => { const f = schema.fields.find(x => x.id === i.fieldId), [before, after] = !f ? ['Something else', 'Rewritten'] : c.brings ? sideBySide(f, i.before, i.after, c.names?.[f.id]) : [showValue(f, i.before), showValue(f, i.after)]; return { name: valueName(i, label(i.fieldId)),
-            was: before, now: <><strong>{after}</strong>{i.differsFromDraft && <p>The draft had a different value and keeps it.</p>}</> }; })} /></div></div>}
+            was: before, now: <><strong>{i.stays ? 'Taken off. The name still shows where something links to it.' : after}</strong>{i.differsFromDraft && <p>The draft had a different value and keeps it.</p>}</> }; })} /></div></div>}
           {redesigned(c) && <SettingRow title="Page design" detail="New. It can change every page." />}
           {!c.included.length && !redesigned(c) && <SettingRow title="No field changes" />}
         </Card>
@@ -192,7 +193,7 @@ function Brought({ brings, place, schema, names }: { brings: NonNullable<Candida
 
 function Compare({ candidate: c, preview, label }: { label(id: string): string; candidate: NonNullable<ReturnType<ReleaseSession['get']>['candidate']>; preview: PreviewAdapter }) {
   /** The first that has a page of its own. */
-  const record = c.included.find(i => !i.kind)?.recordId ?? '';
+  const record = c.included.find(i => !onlyNamed(i))?.recordId ?? '';
   const [path, setPath] = useState(() => {
     // Start on the record’s own page when it changes, not on whichever page sorts first.
     const own = record ? preview.pages(record) : [];
