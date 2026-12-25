@@ -43,6 +43,16 @@ Both sides keep to this: the developer package when it checks, and Wiblet when i
 
 What people write in Wiblet stays there, and never goes back into the repository. When the developer pushes more, someone brings it in with [an update](setup.md#update-a-site). It says what would change, and does it on their yes. What a field starts with in the code no longer counts by then, because those words belong to its editors.
 
+## Which Wiblet it was made with
+
+**The project says it once,** as the version of `wiblet` in its `package.json`. That is what its preview and check run with. Wiblet reads the same line. If the first two numbers differ, `check`, `import` and `update` say so in one sentence:
+
+> This project was made with Wiblet 0.3, and this is 0.2, which is older. If something in it isn’t known here, bring Wiblet up to date first.
+
+It never stops anything by itself. What an older Wiblet doesn’t know is refused with its line, as ever, and the sentence comes with it. An exact version or a range both work. Without a `package.json`, or with `latest`, nothing is said.
+
+Wiblet’s own version is in the [`package.json`](../package.json) at the top of this repository. Raise the second number when a project can use something that the version before doesn’t know, and the one in `starter/blank/package.json` with it.
+
 ## Licence
 
 `starter/blank` is under [the MIT licence](../starter/blank/LICENSE), and nothing in it is copied from Wiblet. The `wiblet` package is Wiblet’s own code, under the AGPL-3.0-only. It is in `node_modules`, which nobody commits. [What that leaves open](architecture/33-licensing.md#the-empty-site-project).
