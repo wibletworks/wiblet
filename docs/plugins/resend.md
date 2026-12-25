@@ -4,6 +4,12 @@
 
 An enquiry receipt means Wiblet kept the entry. Email is optional. The proposed notice says “A new enquiry is ready to read in Wiblet.” It goes to one office mailbox chosen by the owner. It contains no visitor name, reply address, answers, attachments or link. Anyone with access to that mailbox could learn when someone wrote. Reading the enquiry itself still requires separate permission.
 
+## What happens to an earlier enquiry
+
+The [combined offline exercise](email-admission.md) saved four invented enquiries and requested just one alert. The first two had alerts off. The third had an unavailable service. Reconnecting later left those three alone, even after restarting the check’s database. Only the fourth, new enquiry requested a notice. Opening its receipt again requested nothing more.
+
+The current Forms package still works independently of email. The check uses a temporary version with optional alerts to demonstrate the future path. There is no live setting to change.
+
 ## Prepare for a future connection
 
 1. Decide who should receive the notice and who may read entries. Keep the mailbox under your control. A visitor cannot choose where a notice goes. Describe the notification and the data shared with the provider in your privacy information.
