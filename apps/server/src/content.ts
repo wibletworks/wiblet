@@ -160,6 +160,7 @@ function readContent(at: string, now: Now): Read {
         else { body[id] = { ...found, title: title.trim() }; if (!title.trim()) note('Films with no "title", which visitors get in their place', named); }
         continue;
       }
+      if (f.type === 'choice' && kinds.get(kind.links[id]!)?.empty) { no('leads to entries that this site hasn’t got.', 'leave it out.'); continue; }
       if (typeof v !== 'string') { no('isn’t text.', f.type === 'choice' ? 'write the "from" or the name of what it links to, in quotes.' : 'put it in quotes.'); continue; }
       if (unstorable(v)) { no('has a character that can’t be stored.', 'remove it. Exports with a broken character often have it at the end of a shortened text.'); continue; }
       if (f.type === 'date') {
@@ -174,7 +175,6 @@ function readContent(at: string, now: Now): Read {
         else if (own.get(v) === to) body[id] = { from: v };
         else if (now.entries.some(x => x.collection === to && x.id === v && x.may)) body[id] = v;
         else if (same?.size === 1) { const [key] = same; body[id] = key!.startsWith('new ') ? { from: key!.slice(4) } : key!; }
-        else if (other?.empty) no(`names ${said}, and this site has no such entries.`, 'leave it out.');
         else no(same ? `names ${said}, and ${same.size} ${lower(other!.plural)} are called that.` : `names ${said}, which is no ${lower(other!.label)} here or in this file.`, `use the "from" of an entry in the collection ${to}${same ? '' : ', and add that entry to this file if it isn’t there'}.`);
         if (typeof body[id] === 'string' && !usable.has(body[id])) { delete body[id]; no(`names ${said}, which is here, and which ${now.author} may not use.`, 'give that back first, or leave it out.'); }
       } else {

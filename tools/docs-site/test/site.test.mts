@@ -189,7 +189,7 @@ test('any built offline preview has its own labelled search address and page not
 test('site authors can find current choices and public offline previews from the guides', () => {
   const index = built();
   assert.ok(index.some(section => section.url === '/#offline-plugin-previews'), 'public guides have a start-page entry');
-  assert.ok(pages('React starter', { near: 'build' }).some(url => url.split('#', 1)[0] === '/build/'));
+  assert.ok(pages('React starter', { near: 'build' }).some(url => url.split('#', 1)[0] === '/build/starter/'));
   assert.ok(pages('site without React', { near: 'build' }).some(url => url.startsWith('/build/plain/')));
   assert.ok(pages('put a document or a film on a page', { near: 'use' }).some(url => url.startsWith('/use/#put-a-document-or-a-film-on-a-page')));
   for (const [query, route] of [['plugin operations', '/build/plugins/operations/'], ['plugin admin pages', '/build/plugins/admin-pages/'], ['project enquiry dashboard', '/build/forms/dashboard/'], ['declare a form', '/build/forms/declaration/']]) {
