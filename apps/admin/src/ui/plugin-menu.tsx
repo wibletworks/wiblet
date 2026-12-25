@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { addressOf, asksMenu, asksPage, hasMenu, nearest, onStage, readNavigation, readPage, trailOf, viewOf, withoutNumbers, type Asks, type Navigation, type Offer, type Place, type Route, type Stage } from '../plugin-navigation.ts';
+import { addressOf, asksMenu, asksPage, hasMenu, nearest, onStage, placeWithout, readNavigation, readPage, trailOf, viewOf, withoutNumbers, type Asks, type Navigation, type Offer, type Place, type Route, type Stage } from '../plugin-navigation.ts';
 import { Icon } from './icons.tsx';
 import { Caution, Empty, Waiting } from './parts.tsx';
 
@@ -32,25 +32,24 @@ interface MenuProps {
 /**
  * What the server says someone has here. It is undefined while it is asked, and null when there is nothing for them or no answer. An answer belongs to the stage, or to the
  * page, that was asked for: one that comes late is for nobody. This is never handed in from outside, because then something from before could be.
+ *
+ * No answer isn’t the same as a no. What was there stays then, and only the numbers go, because they would be a guess. It never keeps out an answer that is still to come.
  */
 function useAnswers({ at, ask, again = 0 }: Pick<MenuProps, 'at' | 'ask' | 'again'>) {
-  const [got, setGot] = useState<{ stage: Stage; nav: Navigation | null } | null>(null), [one, setOne] = useState<{ of: string; place: Place | null } | null>(null), [tries, setTries] = useState(0), send = useRef(ask);
+  const [got, setGot] = useState<{ stage: Stage; nav: Navigation | null } | null>(null), [one, setOne] = useState<{ of: string; place: Place | null; failed?: boolean } | null>(null), [tries, setTries] = useState(0), send = useRef(ask);
   useLayoutEffect(() => { send.current = ask; });
-  const { plugin, stage, page, thing } = at, nav = got?.stage === stage ? got.nav : undefined, /** Only a page that the menu hasn’t got for anything. One that it has for other things isn’t there for this one. */ of = nav && page && !nav.groups.some(g => g.items.some(i => i.page === page)) ? `${stage} ${page} ${thing}` : null;
-  // Asked again for each page that is opened. The newest answer for this stage counts, and none after it that was asked for before.
-  const newest = useRef({ asked: 0, had: 0, stage: stage as Stage | null });
-  useLayoutEffect(() => { newest.current.stage = stage; return () => { newest.current.stage = null; }; }, [stage]);
-  useEffect(() => {
-    const now = newest.current, n = ++now.asked, is = (nav: (was: Navigation | null) => Navigation | null) => { if (now.stage !== stage || n < now.had) return; now.had = n; setGot(was => ({ stage, nav: nav(was?.stage === stage ? was.nav : null) })); };
-    // No answer isn’t the same as a no: the names stay then, and the numbers go.
-    send.current(asksMenu(stage)).then(x => is(() => readNavigation(x, { plugin, stage })), () => is(was => was && withoutNumbers(was)));
-  }, [plugin, stage, page, thing, again, tries]);
-  useEffect(() => {
-    if (!of || !page) return; let late = false; const is = (place: Place | null) => { if (!late) setOne({ of, place }); };
-    send.current(asksPage(stage, page, thing)).then(x => is(readPage(x, { plugin, stage, page, thing })), () => is(null));
-    return () => { late = true; };
-  }, [plugin, of, again, tries]);
-  return { nav, sub: one && one.of === of ? one.place : null, asking: !!of && one?.of !== of, retry: () => { setGot(null); setOne(null); setTries(t => t + 1); } };
+  /** Only a page that the menu hasn’t got for anything. One that it has for other things isn’t there for this one. */
+  const { plugin, stage, page, thing } = at, nav = got?.stage === stage ? got.nav : undefined, of = nav && page && !nav.groups.some(g => g.items.some(i => i.page === page)) ? `${stage} ${page} ${thing}` : null;
+  // Asked again for each page that is opened. The newest answer counts, and none after it that was asked for before.
+  const menu = useRef({ asked: 0, had: 0, of: stage as string | null }), sub = useRef({ asked: 0, had: 0, of });
+  useLayoutEffect(() => { menu.current.of = stage; sub.current.of = of; return () => { menu.current.of = sub.current.of = null; }; }, [stage, of]);
+  const answers = (its: typeof menu.current, of: string, asks: Asks, had: (x: unknown) => void, failed: () => void) => { const n = ++its.asked; send.current(asks).then(x => { if (its.of === of && n > its.had) { its.had = n; had(x); } }, () => { if (its.of === of && n > its.had) failed(); }); };
+  useEffect(() => answers(menu.current, stage, asksMenu(stage), x => { const nav = readNavigation(x, { plugin, stage }); setGot({ stage, nav }); if (!nav) setOne(null); },
+    () => setGot(was => ({ stage, nav: was?.stage === stage && was.nav ? withoutNumbers(was.nav) : null }))), [plugin, stage, page, thing, again, tries]);
+  useEffect(() => { if (of && page) answers(sub.current, of, asksPage(stage, page, thing), x => setOne({ of, place: readPage(x, { plugin, stage, page, thing }) }),
+    () => setOne(was => ({ of, failed: true, place: was?.of === of && was.place ? placeWithout(was.place) : null }))); }, [plugin, of, again, tries]);
+  const its = one && one.of === of ? one : null;
+  return { nav, sub: its?.place ?? null, asking: !!of && !its, failed: !!its?.failed && !its.place, retry: () => { setGot(null); setOne(null); setTries(t => t + 1); } };
 }
 
 /**
@@ -65,7 +64,7 @@ function useAnswers({ at, ask, again = 0 }: Pick<MenuProps, 'at' | 'ask' | 'agai
  */
 export const WithMenu = ({ who, ...rest }: MenuProps & { who: string }) => <Menu key={`${rest.at.plugin} ${who}`} {...rest} />;
 function Menu({ at, name, ask, again, onGo, notices, start = false, children }: MenuProps) {
-  const { nav, sub, asking, retry } = useAnswers({ at, ask, ...(again === undefined ? {} : { again }) });
+  const { nav, sub, asking, failed, retry } = useAnswers({ at, ask, ...(again === undefined ? {} : { again }) });
   const [open, setOpen] = useState(start), [text, setText] = useState(''), button = useRef<HTMLButtonElement>(null), side = useRef<HTMLElement>(null), past = useRef<HTMLDivElement>(null);
   useEffect(() => { if (open) (side.current?.querySelector<HTMLElement>('[aria-current]') ?? side.current?.querySelector<HTMLElement>('div a'))?.focus(); }, [open]);
   // Words that were looked for in one answer say nothing in another: they go with the stage, and when there is no menu any more.
@@ -74,8 +73,10 @@ function Menu({ at, name, ask, again, onGo, notices, start = false, children }: 
   const last = useRef<{ stages: Stage[]; menu: boolean } | null>(null), held = useRef<Stage | null>(null);
   useEffect(() => { if (nav !== undefined) { last.current = nav && { stages: nav.stages, menu: hasMenu(nav) }; if (!lost && !waits && held.current === at.stage) held.current = null; } });
   /** The address someone went to by choosing a stage, until it is known what they have there. */
-  const [chose, setChose] = useState<string | null>(null), view = nav ? viewOf(nav, at, sub) : null, waits = !!nav && !view && asking, lost = nav && !view && !waits && chose === addressOf(at) ? nearest(nav, at, sub) : null;
+  const [chose, setChose] = useState<string | null>(null), view = nav ? viewOf(nav, at, sub) : null, waits = !!nav && !view && asking, lost = nav && !view && !waits && !failed && chose === addressOf(at) ? nearest(nav, at, sub) : null;
   useEffect(() => { if (nav === undefined || waits || chose !== addressOf(at)) return; setChose(null); if (lost) onGo(lost, true); }, [nav, lost, chose, waits]);
+  // Whoever turned back before the answer came didn’t choose it any more.
+  const before = useRef(addressOf(at)); useEffect(() => { const now = addressOf(at); if (before.current !== now && before.current === chose) setChose(null); before.current = now; });
   const go = (stage: Stage) => { const to = onStage(at, stage); held.current = stage; setChose(to); onGo(to); }, called = nav?.name ?? name;
   /** The menu and what is beside it. It is one piece of the page whatever is in it, so the keyboard stays on the stage that someone just chose. */
   const trail = nav && view ? trailOf(nav, view.at, view.place) : null;
@@ -92,7 +93,7 @@ function Menu({ at, name, ask, again, onGo, notices, start = false, children }: 
     return last.current ? last.current.menu ? beside(called, last.current.stages, null, null, <><PluginHead title="" />{reading}</>) : aside(last.current.stages, null, <><PluginHead title="" />{reading}</>) : <><div className="wb-bar"><h1 className="wb-vh">{called}</h1></div>{reading}</>;
   }
   const all = nav.groups.flatMap(g => g.items), long = all.length > LONG, chosen = (p: Place) => p === view?.place || p === trail?.place;
-  const screen = view ? children(view.at, view.place) : waits ? <><PluginHead title="" />{reading}</> : <NothingHere name={called} stage={at.stage} href={addressOf({ plugin: at.plugin, stage: at.stage })} />;
+  const screen = view ? children(view.at, view.place) : waits ? <><PluginHead title="" />{reading}</> : <NothingHere name={called} stage={at.stage} {...(failed ? { onAgain: retry } : { href: addressOf({ plugin: at.plugin, stage: at.stage }) })} />;
   const settings = nav.settings ? { href: addressOf({ plugin: at.plugin, settings: true, stage: at.stage }), current: at.settings && !at.page } : null;
   const here = settings?.current ? 'Settings' : all.find(chosen)?.label ?? called;
   if (!hasMenu(nav)) return aside(nav.stages, settings && !settings.current ? settings.href : null, screen);

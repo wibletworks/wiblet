@@ -53,6 +53,11 @@ test('a menu is whole or it isn’t there', () => {
   assert.equal(read(group(...Array.from({ length: 128 }, (_, n) => item('one', `f${n}`, `Form ${n}`))))!.groups[0]!.items[127]!.label, 'Form 127', 'as many as there may be, counted as people do');
 });
 
+test('what can’t even be read is nothing, and stops nobody', () => {
+  let deep: unknown = 'x'; for (let n = 0; n < 50_000; n++) deep = [deep];
+  assert.equal(read(answer({ title: deep })), null); const round: any = answer(); round.title = round; assert.equal(read(round), null);
+});
+
 test('a label is any words in any script, and nothing that can’t be seen for what it is', () => {
   const named = (label: string) => read(answer({ title: label, things: { one: label.slice(0, 24), many: label.slice(0, 24) }, groups: [{ label: label.slice(0, 24), items: [item('all', undefined, label, { tabs: ['new'], tabDetails: [{ ...DETAILS[0], label: label.slice(0, 24) }], actions: [op('export', { label })] })] }] }));
   for (const label of ['Booking: June', 'فرم تماس', 'می\u200cخواهم بیایم', '👩\u200d🎨 Studio', '<b>Contact</b>', 'https://forms.example', '//forms.example', 'javascript:alert(1)', 'क्\u200dष', '7', '…', 'Contact ']) {
