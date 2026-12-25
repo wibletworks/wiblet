@@ -3,12 +3,15 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { door, ENTER, readStage } from '../../../internal/publishing/access.ts';
 import { named, partOf, pour as pourInto } from '../../../internal/files/send.ts';
-import { readDelivery, type Large } from '../../../internal/publishing/delivery.ts';
+import { isPlayer, PLAYERS } from '../../../internal/publishing/players.ts';
+import { readDelivery, type Large, type Page } from '../../../internal/publishing/delivery.ts';
 
 // What visitors get from one stage on this computer. It only reads the delivery folder: no database, no management, no drafts.
 
 const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
 export const PAGE = { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
+/** The same, and a frame for the players that this one page has a film from. A page can name one of those two and no other address. */
+export const pageFor = ({ players = [] }: Partial<Page>) => { const hosts = players.filter(isPlayer).map(p => PLAYERS[p].host); return hosts.length ? { ...PAGE, 'content-security-policy': `${PAGE['content-security-policy']}; frame-src ${hosts.join(' ')}` } : PAGE; };
 // An SVG opened by itself runs nothing and asks for nothing. It shows the pictures written into it, as it does on a page.
 export const MEDIA = { ...BASE, 'content-security-policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox" };
 // A program that shows a PDF in the browser needs more than that policy allows, and it is never a page of this site.
@@ -72,7 +75,7 @@ export async function serveSite(folder: string, port: number, how: Listening = {
     // Its name is its contents, so anyone may keep it for good, unless not everyone may see it.
     if (picture?.size !== undefined) return pourLarge(site, picture as Large, headers, { ...HIDDEN, ...(shut ? NEVER : KEEP) }, send, pour);
     if (picture) return send(200, { ...MEDIA, ...HIDDEN, 'content-type': picture.type, ...(shut ? NEVER : KEEP) }, await site.file(picture.file));
-    const from = { ...PAGE, ...listed, 'x-wiblet-release': live.releaseId };
+    const from = { ...pageFor(found ?? {}), ...listed, 'x-wiblet-release': live.releaseId };
     if (!found || shut || !stage) return send(found ? 200 : 404, { ...from, ...(shut ? NEVER : { 'cache-control': 'no-store' }) }, await site.file(found ? found.file : missing));
     // A browser may keep it, and has to ask each time. The mark names the stage as well, so what one gave is never taken for another’s.
     const mark = `"${stage.id}-${found.file}"`, body = await site.file(found.file), kept = { ...from, 'cache-control': 'no-cache', etag: mark };
