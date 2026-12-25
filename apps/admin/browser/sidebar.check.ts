@@ -107,6 +107,7 @@ test('signing out and the source are one press further', async () => {
   await page.keyboard.press('Tab'); assert.equal(await page.evaluate("document.activeElement.textContent"), 'Sign out', 'next for the keyboard');
   await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0); await page.waitForFunction("document.activeElement.getAttribute('aria-label') === 'Sign out and source code'"); await page.locator('.wb-tip').waitFor();
   await page.keyboard.press('Enter'); await leave.waitFor(); for (let i = 0; i < 4; i++) await page.keyboard.press('Tab'); assert.equal(await leave.count(), 0, 'going on closes it'); assert.equal(await page.evaluate("document.activeElement.className"), 'wb-fold');
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Enter'); await leave.waitFor(); await page.keyboard.press('Shift+Tab'); assert.equal(await leave.count(), 0, 'and so does going back'); await page.locator('.wb-tip').getByText('Jo Example').waitFor();
   await more.click(); await more.hover({ position: { x: 4, y: 4 } }); await page.waitForTimeout(100); assert.equal(await page.locator('.wb-tip').count(), 0, 'nothing lies over it');
   await turn('Expand').hover(); await page.waitForTimeout(100); assert.equal(await page.locator('.wb-tip').count(), 0, 'nor what is beside the three dots');
   await leave.click(); await page.getByRole('status').getByText('Signed out').waitFor();

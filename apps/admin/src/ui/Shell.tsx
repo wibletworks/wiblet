@@ -44,7 +44,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   useEffect(() => { document.title = `${site.name} · Wiblet`; return () => { document.title = 'Wiblet'; }; }, [site.name]);
   /** It changes when this person asks, and never by itself: not for a pointer, a screen or a narrower window. */
   const [collapsed, setCollapsed] = useState(() => sidebar.collapsed(person.id)), [tipped, setTipped] = useState<HTMLElement | null>(null), out = useId();
-  const self = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const turn = () => { setTipped(null); setCollapsed(!collapsed); sidebar.keep(person.id, !collapsed); };
   // What it is about can go, such as when the settings have a list of their own.
   useEffect(() => { if (tipped && !tipped.isConnected) setTipped(null); });
@@ -75,9 +75,9 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
         <div className="wb-site"><strong>{site.name}</strong><span>{site.address}</span></div>
         <nav aria-label="Admin">{sections.filter(s => s.items.length).map((s, n) => <div key={s.label ?? n}>{s.label && <h2><span>{s.label}</span></h2>}{list(s.items)}</div>)}
           {foot.length > 0 && <div className="wb-last">{list(foot)}</div>}</nav>
-        <div ref={self} className="wb-self"><div className="wb-person">{who}</div>
+        <div className="wb-self" onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) box.current?.hidePopover(); }}><div className="wb-person">{who}</div>
           {collapsed && <><button type="button" className="wb-square" popoverTarget={out} aria-label={behind} data-tip="behind"><Icon name="more" /></button>
-            <div ref={box} id={out} popover="auto" className="wb-person wb-account" onBeforeToggle={e => { if (e.newState === 'open') setTipped(null); }} onBlur={e => { if (e.relatedTarget && !self.current?.contains(e.relatedTarget)) e.currentTarget.hidePopover(); }}>{who}</div></>}</div>
+            <div ref={box} id={out} popover="auto" className="wb-person wb-account" onBeforeToggle={e => { if (e.newState === 'open') setTipped(null); }}>{who}</div></>}</div>
         <button type="button" className="wb-fold" data-tip="does" onClick={turn}><Icon name="sidebar" /><span className="wb-place"><span>{does}</span></span></button>
         {collapsed && tipped && tip && <SideTip key={tipped.dataset.tip} at={tipped} {...tip} onShut={() => setTipped(null)} />}
       </aside>
