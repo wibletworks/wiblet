@@ -6,7 +6,7 @@ Wiblet is free software: you can redistribute it and/or modify it under the term
 
 This covers everything in this repository, the guides and the example sites included, except the brand and other people’s work, named below. The examples’ pictures and letters are part of it, and so are the admin’s icons in [`icons.tsx`](apps/admin/src/ui/icons.tsx).
 
-**The brand.** The Wiblet name, the logos, the crew and the other brand artwork belong to The Wiblet Works. The software licence gives no right to use them, and no public licence is given for any of them. Ask before you reuse or redistribute them. The ones that the admin shows are in [a folder of their own](apps/admin/src/brand/NOTICE.md). The licence’s own terms still let you say truthfully where the code came from.
+**The brand.** The Wiblet name, the logos, the crew and the other brand artwork belong to The Wiblet Works. The software licence gives no right to use them, and no public licence is given for any of them. Ask before you reuse or redistribute them. The ones that the admin and the guides’ site show are in [a folder of their own](apps/admin/src/brand/NOTICE.md). The licence’s own terms still let you say truthfully where the code came from.
 
 **Other people’s work.** The packages in [`pnpm-lock.yaml`](pnpm-lock.yaml) and the base images in the [Dockerfile](Dockerfile) belong to their makers and keep their own licences. No copy of anyone else’s code was found in this repository. [What was checked](docs/architecture/33-licensing.md#what-the-first-check-found--25122026) and what wasn’t is written down.
 

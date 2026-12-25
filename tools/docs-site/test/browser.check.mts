@@ -42,6 +42,14 @@ for (const [name, viewport] of [['a computer', WIDE], ['a phone', PHONE]] as con
   await close();
 });
 
+for (const colorScheme of ['light', 'dark'] as const) test(`the logo and the tab’s icon come with the site in the ${colorScheme} scheme`, async () => {
+  const { page, wrong, close } = await visit('/use/', { colorScheme }), logo = page.locator('.navbar__logo img:visible');
+  await page.getByRole('link', { name: 'Wiblet', exact: true }).first().waitFor();
+  assert.deepEqual(await logo.evaluateAll((all: any[]) => all.map(e => [e.currentSrc.split('/').pop(), e.naturalWidth > 0, e.offsetHeight])), [[colorScheme === 'dark' ? 'lockup-product-night.svg' : 'lockup-product.svg', true, 32]]);
+  for (const href of await page.locator('link[rel*=icon]').evaluateAll((all: any[]) => all.map(e => e.href))) { const said = await page.request.get(href); assert.equal(said.status(), 200, href); assert.match(said.headers()['content-type'], /^image\//, href); }
+  await picture(page, `logo-${colorScheme}`); assert.deepEqual(wrong, []); await close();
+});
+
 for (const colorScheme of ['light', 'dark'] as const) test(`text can be read in the ${colorScheme} scheme`, async () => {
   const { page, close } = await visit('/', { colorScheme });
   for (const path of ['/', '/use/', '/build/', '/build/server/', '/maintain/architecture/01-core/']) {

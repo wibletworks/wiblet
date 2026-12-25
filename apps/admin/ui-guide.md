@@ -149,9 +149,11 @@ An empty screen has one, above its heading, through `spot` on `Empty`. A first s
 | `hosting` | Where it runs | A lantern |
 
 - **Which one:** a subject’s own drawing if it has one, so `pages` for a site with no pages and `history` for no releases. Everything else has `nothing`. Nothing found is always `search`, whatever was looked for.
-- **None beside trouble:** not when something can’t be read, access has ended, or something is about to be deleted. Those are plain words.
+- **None beside trouble or permission:** not when something can’t be read, isn’t shared with this person, access has ended, or something is about to be deleted. Those are plain words.
 - **None while loading,** in a dialog, in a row, or beside a list that has something in it. One a screen.
 - The brand’s workers aren’t in the admin at all.
+- [`browser/empty.check.ts`](browser/empty.check.ts) opens seven empty screens on a computer and a phone, in Day and in Ink: the words, the right drawing, one button at most, and nothing that moves when the drawing comes late. Add yours there.
+- **Four are still words alone:** a collection with nothing in it (`nothing`), a site with no menus (`nothing`), one with no pages (`pages`) and an address with no page (`search`). Their lines in `entry-list.tsx`, `menus.tsx` and `pages.tsx` are being changed elsewhere, so they get theirs after that.
 
 ## Colours, words and sizes
 
