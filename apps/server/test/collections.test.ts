@@ -197,6 +197,36 @@ test('a rename changes no entry, link or ID', async () => {
   assert.deepEqual(await options(id, 'tides', 'jo', field), [{ value: iris, label: 'Iris' }]);
 });
 
+test('an owner puts the fields that were added in order, and corrects the help of one, and nothing else changes', async () => {
+  const id = await site('ordered'), add = async (collection: string, base: number, label: string, help?: string) => (await change(id, 'own', label, { make: 'field', collection, base, label, type: 'text', shared: true, ...(help ? { help } : {}) })).field as string;
+  await change(id, 'own', 'artist', ARTIST);
+  const lender = await add('exhibition', 1, 'Lender', 'Who lent it.'), notes = await add('exhibition', 2, 'Notes'), hang = await add('exhibition', 3, 'Hang'), born = await add('artist', 1, 'Born in'), site_ = await add('artist', 2, 'Website');
+  await save(id, 'tides', 'jo', 'words', { [lender]: 'The harbour office' });
+  const stored = () => rows("SELECT e.*::text FROM edits e JOIN site_drafts m USING (draft) WHERE m.site = 'ordered' ORDER BY 1"), grants = () => rows("SELECT g::text FROM draft_grants g WHERE site = 'ordered' ORDER BY 1"), before = [await stored(), await grants()];
+  const fields = async (who = 'jo') => Object.fromEntries((await schema(id, who)).collections.map((c: any) => [c.id, c.fields.map((f: any) => f.id)]));
+  const order = { make: 'order', collection: 'exhibition', base: 4, fields: [hang, lender, notes] };
+  assert.deepEqual(await change(id, 'own', 'order', order), { status: 'saved', collection: 'exhibition', revision: 5 });
+  assert.deepEqual(await change(id, 'own', 'order', order), { status: 'saved', collection: 'exhibition', revision: 5 }, 'the same request again');
+  assert.deepEqual(await change(id, 'own', 'as it is', { ...order, base: 5 }), { status: 'saved', collection: 'exhibition', revision: 5 }, 'the order there is already makes no revision');
+  assert.equal((await change(id, 'own', 'order 2', { make: 'order', collection: 'artist', base: 3, fields: [site_, born] })).status, 'saved');
+  const [[name]] = await rows("SELECT name_field FROM collections WHERE site = 'ordered' AND id = 'artist'") as [[string]];
+  assert.deepEqual(await fields(), { exhibition: [...FIELDS, hang, lender, notes], artist: [name, site_, born] }, 'what came with the project stays first, and so does a name');
+  // Anything but all of those once, and nobody but an owner.
+  for (const wrong of [[hang, lender], [hang, lender, notes, notes], [hang, lender, notes, 'title'], [hang, lender, 'nothing'], [], [1, 2, 3]])
+    assert.deepEqual(Object.keys((await change(id, 'own', 'wrong', { ...order, base: 5, fields: wrong })).issues ?? {}), ['fields'], JSON.stringify(wrong));
+  for (const wrong of ['hang', null, { 0: hang }]) assert.deepEqual(await change(id, 'own', 'wrong', { ...order, base: 5, fields: wrong }), { status: 'invalid' });
+  assert.deepEqual(await change(id, 'own', 'late', order), { status: 'stale' }); assert.deepEqual(await change(id, 'jo', 'mine', { ...order, base: 5 }), { status: 'denied' });
+
+  // Help goes with a field's name. Left out, it stays, and an empty one takes it away.
+  const says = async () => (await schema(id, 'jo')).collections[0].fields.find((f: any) => f.id === lender), label = (base: number, more: object) => change(id, 'own', `help ${base}`, { make: 'label', collection: 'exhibition', base, field: lender, label: 'Lender', ...more });
+  await label(5, { label: 'Lent by' }); assert.deepEqual(await says(), { id: lender, label: 'Lent by', type: 'text', help: 'Who lent it.' });
+  await label(6, { help: 'For the loan form.' }); assert.equal((await says()).help, 'For the loan form.');
+  await label(7, { help: ' ' }); assert.equal('help' in await says(), false);
+  assert.deepEqual(await label(8, { help: 'x'.repeat(301) }), { status: 'invalid', issues: { help: 'Use one line of 300 characters or fewer.' } }); assert.deepEqual(await label(8, { help: 7 }), { status: 'invalid' });
+  assert.deepEqual(await change(id, 'own', 'kind', { make: 'label', collection: 'artist', base: 4, label: 'Artist', plural: 'Artists', help: 'x' }), { status: 'invalid' }, 'a collection has none');
+  assert.deepEqual([await stored(), await grants()], before);
+});
+
 test('a date says which other it follows only to someone who can see that one', async () => {
   const id = 'dates', day = (field: string, more = {}) => ({ id: field, label: field, type: 'date', ...more }), project = { ...PROJECT, fields: [...PROJECT.fields.filter(f => f.id !== 'opens'), day('opens'), day('ends', { notBefore: 'opens' })] };
   await record(id, project); await admin.query("INSERT INTO site_owners VALUES ('dates', 'own')");

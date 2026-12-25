@@ -79,7 +79,7 @@ The last two are written by the database as an edit is stored, so no way of savi
 
 ## Changing the structure
 
-One database function, `change_structure`, makes a collection, adds a field or renames something. Everything else calls it.
+One database function, `change_structure`, makes a collection, adds a field, renames something or puts fields in order. Everything else calls it.
 
 1. Refuse an agent, and anyone who doesn’t own the site. Hold that ownership until the end. Editing entries, or every field of one, doesn’t include this right.
 2. Take the site’s turn for structure changes. Two at once, or one request sent twice, go one after the other. Making an entry shares that turn, so it sees the structure from before or after, never half.

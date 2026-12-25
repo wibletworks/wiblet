@@ -104,7 +104,7 @@ A draft on a site with no collection stays exactly as it was. Storage tests use 
 
 ### Changing the structure
 
-`change_structure` makes a collection, adds a field or changes a label, for an owner of the site. After the import, only it and [a newer version of the project](#a-newer-version-of-the-project) write these tables.
+`change_structure` makes a collection, adds a field, changes a label or puts fields in order, for an owner of the site. After the import, only it and [a newer version of the project](#a-newer-version-of-the-project) write these tables.
 
 ```sql
 SELECT change_structure('north', 'ana', 'op-1', '{"make": "collection", "label": "Artist", "plural": "Artists",
@@ -114,6 +114,10 @@ SELECT change_structure('north', 'ana', 'op-2', '{"make": "field", "collection":
   "label": "Artist", "type": "choice", "target": "artist", "shared": true}');
 -- {"status": "saved", "collection": "exhibition", "revision": 2, "field": "artist-k3f9a"}
 SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection": "artist", "base": 1, "label": "Maker", "plural": "Makers"}');
+SELECT change_structure('north', 'ana', 'op-4', '{"make": "label", "collection": "exhibition", "base": 2, "field": "artist-k3f9a", "label": "Made by", "help": "Whoever signed it."}');
+SELECT change_structure('north', 'ana', 'op-5', '{"make": "field", "collection": "exhibition", "base": 3, "label": "Lender", "type": "text", "shared": true}');
+-- {"status": "saved", "collection": "exhibition", "revision": 4, "field": "lender"}
+SELECT change_structure('north', 'ana', 'op-6', '{"make": "order", "collection": "exhibition", "base": 4, "fields": ["lender", "artist-k3f9a"]}');
 ```
 
 | Answer | Means |
@@ -126,6 +130,8 @@ SELECT change_structure('north', 'ana', 'op-3', '{"make": "label", "collection":
 
 - **An ID is made from the first label and never changes.** If a collection, a field or a kind of link on the site has it, a few random letters follow. That goes for the project's own collection too. Labels can change as often as someone likes, and no entry or link is touched. What came with the project can only be renamed there.
 - **A field's type and target can't change,** and nothing can be removed. A field an owner adds can be `text`, `long-text`, `date` or `choice`. A choice links to a collection. Adding image fields isn't built.
+- **`help`** goes with a field's label. Left out, it stays as it is. An empty one takes it away.
+- **`order` names every field that was added here,** once. The project's fields stay before them, in the project's order, and so does the field that names an entry. That is where [a newer version of the project](#a-newer-version-of-the-project) puts them too, so an update never undoes someone's order. Anything else in the list is `invalid`. The order there is already makes no new revision.
 - **`ready`** gives a field exactly the ID that the site's page design is waiting for. The design's list is part of what the project brought.
 - **A new field starts closed.** Owners get it in every entry whose name they have. With `shared`, so does everyone else who has that name: the same right, with the same end. Agents never do.
 - **A refusal is on record** in `refused_saves`, without what was asked.
