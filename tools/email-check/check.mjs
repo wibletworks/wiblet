@@ -21,6 +21,7 @@ function snapshot(root) {
 
 const forms = snapshot('plugins/forms'), provider = snapshot('plugins/resend');
 const original = validatePlugins([forms, provider]);
+assert.equal(original[0].digest, 'b645af4528831ff68903b284ac6e801e0ada878fcc3553b6323503a7746877bd');
 const { input } = JSON.parse(forms.get('checks/notice.json'));
 assert.deepEqual(input, notice);
 const cases = JSON.parse(forms.get('checks/availability.json'));

@@ -6,13 +6,13 @@ This offline exercise joins the generic provider registry, two validated package
 
 ## Try the combined check
 
-From a trusted checkout with Node 24 on PATH, Python 3 and Git supporting `--no-lazy-fetch`, run
+From a trusted checkout with Node 24 on PATH and Python 3, run
 
 ```sh
 python3 tools/email-check/run.py
 ```
 
-The [runner](../../tools/email-check/run.py) reads exact local Git objects for the generic validator at `1db2afb`, registry at `95bbf0e` and Forms at `f9c17ef`. It copies this checkout’s Resend folder and [test driver](../../tools/email-check/check.mjs) into a temporary directory. The expected Resend 0.2.1 package digest is listed in the provider guide. A missing commit or different digest stops the exercise. Use a local clone containing those commits and the reviewed bytes. Never substitute an unreviewed digest. No package manager, running service or actual account is needed. Temporary files disappear when the runner exits normally.
+The [runner](../../tools/email-check/run.py) copies this checkout’s validator, registry, Forms and Resend packages and [test driver](../../tools/email-check/check.mjs) into a temporary directory. It checks both package digests before importing the provider rehearsal. Use a clean checkout with no generated files in either package. A changed digest requires review. No Git history, package manager, running service or actual account is needed. Temporary files disappear when the runner exits normally.
 
 All six tests passed with Node 24.22.1 and Git 2.54.0. The seven ordered Forms cases leave four synthetic receipts, two off decisions, one unavailable decision and just one queued payload. A missing office and a malformed address are exercised separately. Repairing the mailbox leaves the old event unavailable and permits a fresh one. The other tests cover missing or ambiguous selection, revocation, a changed package, mismatched stages, a forged destination, absent history, rollback and duplicate attempts after a lost answer.
 
