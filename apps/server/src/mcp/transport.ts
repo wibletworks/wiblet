@@ -70,8 +70,9 @@ function described(said: unknown): SchemaResult | undefined {
     if (![f?.id, f?.label, f?.type].every(text) || (f.help !== undefined && !text(f.help))) return undefined;
     if ([f.choices, f.of].some(list => list !== undefined && !(Array.isArray(list) && list.every(c => text(c?.value) && text(c.label))))) return undefined;
     if (f.notBefore !== undefined && !text(f.notBefore)) return undefined;
+    if (f.choices?.some(c => [c.about, c.alt].some(more => more !== undefined && !text(more)))) return undefined;
     const some = (list: { value: string; label: string }[]) => list.map(({ value, label }) => ({ value, label }));
-    kept.push({ id: f.id, label: f.label, type: f.type, ...(f.help === undefined ? {} : { help: f.help }), ...(f.notBefore === undefined ? {} : { notBefore: f.notBefore }), ...(f.of ? { of: some(f.of) } : {}), ...(f.choices ? { choices: some(f.choices) } : {}) });
+    kept.push({ id: f.id, label: f.label, type: f.type, ...(f.help === undefined ? {} : { help: f.help }), ...(f.notBefore === undefined ? {} : { notBefore: f.notBefore }), ...(f.of ? { of: some(f.of) } : {}), ...(f.choices ? { choices: f.choices.map(({ value, label, about, alt }) => ({ value, label, ...(about === undefined ? {} : { about }), ...(alt === undefined ? {} : { alt }) })) } : {}) });
   }
   return { status, collection: { id, label }, fields: kept };
 }

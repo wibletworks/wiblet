@@ -432,11 +432,11 @@ Every one is a `POST` with the token and a JSON body. Nothing in a body says who
 | Address, below `/api/agent/` | Body | `200` with |
 | --- | --- | --- |
 | `site` | `{}` | `{status: "ok", agent, until, whole, mayChange, collections}`: each collection in its reach with its fields, `mayAdd`, and `entries`, which is `all` or `some` |
-| `entries` | `{collection?, words?, after?}` | `{status: "ok", entries: [{draftId, collection, title, revision}], more, after}`, 50 at a time by title. A `collection` has to be one that `site` lists for this agent. Any other is `denied`, the same whether it is out of its reach, kept to the owners, put away, only there because a site always has one, or not there, so an empty list always means that nothing fits which this agent may read there. Where `site` says `some`, there can be more. `words` keeps only those that have every word in their title or text. While there are `more`, send the same with the `after` that came with these. It is a place in the order, so changing or renaming entries on the way loses none. One renamed to later in the order comes again |
+| `entries` | `{collection?, words?, after?}` | `{status: "ok", entries: [{draftId, collection, title, revision}], more, after}`, 50 at a time by title. A `collection` has to be one that `site` lists for this agent. Any other is `denied`, the same whether it is out of its reach, kept to the owners, put away, only there because a site always has one, or not there, so an empty list always means that nothing fits which this agent may read there. `partial: true` says that it was let in to only some of what it looked through: of a collection where `site` says `some`, or of everything without `whole`. There can then be more. That there is something only owners see is never said. `words` keeps only those that have every word in their title or text. While there are `more`, send the same with the `after` that came with these. It is a place in the order, so changing or renaming entries on the way loses none. One renamed to later in the order comes again |
 | `entry` | `{draftId}` | `{status: "ok", draftId, collection, title, revision, fields, mayChange, names}`: the draft as it is now. `names` says what each picture and entry in it is called |
-| `schema` | `{draftId}` | [What that draft may hold](#reading), with the choices for each link, and for a menu the pages it can go to |
-| `draft/save` | `{draftId, operationId, baseRevision, fields}` | `{status: "saved", revision}`. Some fields with their new values, of any type, all stored or none |
-| `entries/create` | `{collection, operationId, title, fields?}` | `{status: "created", draftId, revision}`. The same request again gives the same entry |
+| `schema` | `{draftId}` | [What that draft may hold](#reading), with the choices for each link, and for a menu the pages it can go to. A document has `about`, its kind and size. So has a picture that shares its name with another: its size in pixels and when it was added, with the suggested description as `alt`, where those are known. An agent can’t look at pictures |
+| `draft/save` | `{draftId, operationId, baseRevision, fields}` | `{status: "saved", revision, look?}`. Some fields with their new values, of any type, all stored or none. [`look`](#what-was-saved-and-cant-go-out-yet) has some of what keeps the draft from being published |
+| `entries/create` | `{collection, operationId, title, fields?}` | `{status: "created", draftId, revision, look?}`. The same request again gives the same entry |
 | `draft/set-field` | [Five parts](#set-a-field) | The same as `draft/save`, for one field with a plain value |
 
 ```sh
@@ -448,6 +448,18 @@ curl -s http://127.0.0.1:4320/api/agent/entries -H "$(printf 'Authorization: Bea
 - **A page's address that is taken gives away that some page has it,** also one out of reach, because two pages can't share one.
 - **There is no address to approve, publish, change the site's structure, add a picture or let anyone in,** and the database refuses an agent each of those as well.
 - **What an entry holds is what people wrote.** Nothing in it is ever acted on here. An agent has to treat it as content too, and the adapter says so with every answer that has some.
+
+### What was saved and can’t go out yet
+
+A draft can be unfinished, so a save isn’t refused for that. `look` names it, by the ID of the field:
+
+```json
+{ "status": "saved", "revision": 5, "look": { "closes": "This date is before the one that its `notBefore` names." } }
+```
+
+It is there for a date that isn’t one or is before the one it has to follow, a picture without a choice or a description, a document without a choice, a film without a title, and a menu item without a name or somewhere to go. It is about the draft as it is now, whoever wrote it, in what this agent may read. Without `look`, none was found. It isn’t a promise: an empty title, a page without a template, or a menu item to a page that isn’t on the site can still be in the way, and **Changes** tells a person. A field that no page shows holds nothing back, and is named all the same. `draft/set-field` gives no `look`.
+
+From `draft/save` and `entries/create`, a wrong choice is refused in words for a program: send an ID from `choices`, never a name. They are the same whether there is such a thing or not. From `draft/save`, `stale` with a revision that the draft never had says that, and not that someone changed it. `draft/set-field` answers as it always did.
 
 ### Reading
 

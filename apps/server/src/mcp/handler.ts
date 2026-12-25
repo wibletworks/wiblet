@@ -1,4 +1,4 @@
-import { described, INSTRUCTIONS, SITE_TOOLS, told, use, type Ask } from './site-tools.ts';
+import { CONTENT, described, INSTRUCTIONS, SITE_TOOLS, told, use, type Ask } from './site-tools.ts';
 
 // The five arguments and the answers are those of `setField` in the server guide at 53b17fa. This is a separate
 // copy, because an adapter reaches the server only by its address. Change both together.
@@ -13,7 +13,7 @@ export type SetFieldResult =
 /** Trusted. It decides nothing from its argument but what to set: who is calling is its own affair. */
 export type SetField = (request: SetFieldRequest) => Promise<SetFieldResult>;
 /** One field of a draft, as the site calls it. A field that links to something says what it may hold. */
-export interface SchemaField { id: string; label: string; type: string; help?: string; choices?: { value: string; label: string }[]; /** What an option field may hold. */ of?: { value: string; label: string }[]; /** The date it can’t be before. */ notBefore?: string }
+export interface SchemaField { id: string; label: string; type: string; help?: string; choices?: { value: string; label: string; /** What a document is, or a picture with the name of another. */ about?: string; alt?: string }[]; /** What an option field may hold. */ of?: { value: string; label: string }[]; /** The date it can’t be before. */ notBefore?: string }
 export type SchemaResult =
   | { status: 'ok'; collection: { id: string; label: string }; fields: SchemaField[] }
   | { status: 'denied' } | { status: 'invalid' } | { status: 'invalid-proof' }
@@ -39,7 +39,7 @@ const TOOL = {
 };
 const READ = {
   name: 'core_schema_read_v1',
-  description: 'Read what one shared draft holds: its collection, the fields you may set, and for a field that takes one of a few things, the values you may choose: `choices` for a picture, an entry or a page, and `of` for an option. It changes nothing. core_entry_read_v1 gives the draft’s own values and revision. A choice may be gone by the time you use it.',
+  description: 'Read what one shared draft holds: its collection, the fields you may set, and for a field that takes one of a few things, the values you may choose: `choices` for a picture, an entry or a page, and `of` for an option. Pictures with the same name have `about` and `alt` to tell them apart, where Wiblet knows those. If you still can’t, ask the person. It changes nothing. core_entry_read_v1 gives the draft’s own values and revision. A choice may be gone by the time you use it.',
   inputSchema: { type: 'object', additionalProperties: false, required: ['draftId'], properties: { draftId: { type: 'string', description: 'The draft’s ID.' } } },
   annotations: { readOnlyHint: true },
 };
@@ -85,7 +85,7 @@ async function call(setField: SetField | undefined, args: unknown) {
   switch (said?.status) {
     case 'saved': return tell(`The draft was saved as revision ${said.revision}. Nothing is published.`);
     case 'denied': return tell(`Refused. Stop, and tell the person. ${EARLIER}`);
-    case 'stale': return tell('Not saved. The draft has changed since that revision. Read it again with core_entry_read_v1, or ask the person for the current one if you can’t, and decide again. Never resend with a newer number by yourself.');
+    case 'stale': return tell('Not saved. The draft has changed since that revision, or never had it. Read it again with core_entry_read_v1, or ask the person for the current one if you can’t, and decide again. Never resend with a newer number by yourself.');
     case 'mismatch': return tell('Not saved. This operationId was already used for something else.');
     case 'invalid': return tell(`Not saved. Correct the value or arguments.${Object.entries(said.issues ?? {}).map(([field, issue]) => ` ${field}: ${issue}`).join('')}`);
     case 'missing': return tell('Not saved. No draft can have that draft ID. Correct it.');
@@ -104,7 +104,7 @@ async function look(readSchema: ReadSchema | undefined, args: unknown) {
   try { said = await readSchema({ draftId }); } catch { said = { status: 'unavailable' }; }
   switch (said?.status) {
     // The names are what people wrote. A program that reads only text gets the same as one that reads structure.
-    case 'ok': return told(said, JSON.stringify({ collection: said.collection, fields: said.fields }));
+    case 'ok': return told({ status: 'ok', note: CONTENT, collection: said.collection, fields: said.fields }, `${CONTENT}\n${JSON.stringify({ collection: said.collection, fields: said.fields })}`);
     case 'denied': return told(said, 'Refused. There is no such draft, or it is out of your reach. Look for it with core_entries_find_v1. If that is refused too, stop and tell the person.');
     case 'invalid': return told(said, 'No draft can have that draft ID. Correct it.');
     case 'invalid-proof': return told(said, 'The credential was not accepted. Stop, and ask the person to have an owner issue a new token. Never ask to see it.');

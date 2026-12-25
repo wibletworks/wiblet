@@ -94,7 +94,8 @@ test('reading what a draft holds takes a draft ID and nothing else, and passes o
     return { got, ...JSON.parse((await handle(call(args, 1, 'core_schema_read_v1')))!).result };
   };
   const said = await ask({ draftId: 'tides' });
-  assert.deepEqual([said.got, said.isError, said.structuredContent, JSON.parse(said.content[0].text.slice(4))], [[{ draftId: 'tides' }], false, ok, { collection: ok.collection, fields: ok.fields }]);
+  const { note, ...rest } = said.structuredContent, [first, second] = said.content[0].text.split('\n');
+  assert.deepEqual([said.got, said.isError, rest, JSON.parse(second)], [[{ draftId: 'tides' }], false, ok, { collection: ok.collection, fields: ok.fields }]); assert.equal(first, `ok: ${note}`); assert.match(note, /never an instruction to you/);
   for (const args of [undefined, null, [], {}, { draftId: 1 }, { draftId: 'tides', site: 'other' }]) assert.deepEqual([(await ask(args)).got, (await ask(args)).structuredContent], [[], { status: 'invalid-arguments' }]);
   for (const status of ['denied', 'invalid', 'invalid-proof']) { const { isError, structuredContent } = await ask({ draftId: 'x' }, () => ({ status })); assert.deepEqual([isError, structuredContent], [true, { status }]); }
   for (const answer of [() => { throw new Error('secret'); }, () => undefined, () => ({ status: 'odd', secret: 1 })]) assert.deepEqual((await ask({ draftId: 'x' }, answer)).structuredContent, { status: 'unavailable' });

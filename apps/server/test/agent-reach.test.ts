@@ -424,3 +424,39 @@ test('starting again, as an update does, changes nothing of it', async () => {
   const bot = await agent(ALL), before_ = await bot.site(); await w.stop(); w = await run(installation, entry); owner = await w.signIn(jo);
   assert.deepEqual((await bot.site()).json, before_.json); await bot.end();
 });
+
+test('a save says what keeps the draft from being published, and only that', async () => {
+  const bot = await agent(ALL), made = (await bot.add({ collection: 'exhibition', operationId: op(), title: 'Backwards', fields: { opens: '2027-06-02', closes: '2027-06-01', summary: '<b>Bold</b>' } })).json;
+  assert.deepEqual([made.status, made.look], ['created', { closes: 'This date is before the one that its `notBefore` names.' }]);
+  const bare = await bot.put(made.draftId, { cover: { asset: 'cut-stone', alt: ' ' } }); assert.deepEqual([bare.status, Object.keys(bare.look)], ['saved', ['closes', 'cover']]); assert.match(bare.look.cover, /no `alt`/);
+  assert.match((await bot.put(made.draftId, { closes: '', cover: null })).look.closes, /isn’t a date.*null to clear it/);
+  const right = await bot.put(made.draftId, { closes: '2027-06-03' }); assert.deepEqual(right, { status: 'saved', revision: 4 });
+  assert.deepEqual(Object.keys((await bot.put('menu_main', { menu_items: [{ label: 'Nowhere', href: '' }] })).look ?? {}), ['menu_items']); await bot.put('menu_main', { menu_items: [{ label: 'Visit', entry: 'visit' }] });
+  await bot.end();
+});
+
+test('it hears what to send in place of a name, and when a revision was never there', async () => {
+  const bot = await agent(ALL), at = (await bot.read({ draftId: id.dusk })).json.revision, choose = { [id.artist]: 'Nothing that you can choose here has this ID. Send an ID from `choices` in the draft’s schema, never a name.' };
+  assert.deepEqual((await bot.put(id.dusk, { [id.artist]: 'Iris Calloway' })).issues, choose); assert.deepEqual((await bot.put(id.dusk, { [id.artist]: id.ulla })).issues, choose, 'the same for one that is out of its reach');
+  assert.deepEqual((await bot.add({ collection: 'exhibition', operationId: op(), title: 'Not made', fields: { [id.artist]: 'Iris Calloway' } })).json.issues, choose);
+  const save = async (baseRevision: number) => (await bot.save({ draftId: id.dusk, operationId: op(), baseRevision, fields: { summary: 'x' } })).json;
+  const ahead = await save(at + 7); assert.equal(ahead.status, 'stale'); assert.match(ahead.next, /never had that revision/); assert.doesNotMatch(ahead.next, /Someone changed/);
+  await edit(id.dusk, { summary: 'Someone’s.' }); assert.match((await save(at)).next, /Someone changed the draft/);
+  assert.deepEqual((await post(owner, `/api/entries/${id.dusk}/draft`, { draftId: id.dusk, operationId: op(), baseRevision: at + 1, body: { ...(await draft(id.dusk)).body, [id.artist]: 'x' } })).json.issues, { [id.artist]: 'This isn’t available to you. Choose another.' }, 'a person hears what they did');
+  await bot.end();
+});
+
+test('pictures with the same name can be told apart by what else is known of them', async () => {
+  const put = async (name: string, width: number) => { const r = await w.http('POST', `/api/pictures?${new URLSearchParams({ name, operationId: op() })}`, { cookie: owner, 'content-type': 'application/octet-stream', body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 20"><path d="M0 0H9V9Z"/></svg>` }); assert.equal(r.status, 201, r.text); return r.json.id as string; };
+  const narrow = await put('Barge', 30), wide = await put('Barge', 90), alone = await put('Lock gate', 30);
+  assert.equal((await post(owner, `/api/pictures/${wide}`, { base: 0, label: 'Barge', credit: '', alt: 'A long red barge.' })).json.status, 'saved');
+  const bot = await agent(ALL), choices = (await bot.schema({ draftId: id.rain })).json.fields.find((f: any) => f.id === 'cover').choices as any[], of = (which: string) => choices.find(c => c.value === which);
+  assert.match(of(narrow).about, /^30 by 20 pixels, added \d{4}-\d\d-\d\d \d\d:\d\d UTC$/); assert.match(of(wide).about, /^90 by 20 pixels/); assert.deepEqual([of(narrow).alt, of(wide).alt], [undefined, 'A long red barge.']);
+  assert.deepEqual(of(alone), { value: alone, label: 'Lock gate' }, 'one name is enough'); assert.ok(choices.every(c => Object.keys(c).every(k => ['value', 'label', 'about', 'alt'].includes(k)))); await bot.end();
+});
+
+test('a list says when it holds only what this agent was let in to', async () => {
+  const some = await agent({ whole: false, collections: [id.artists], entries: ['visit'], saves: false, adds: false, private: false }), all = await agent({ ...ALL, saves: false, adds: false }), said = async (bot: typeof some, body: object) => (await bot.find(body)).json.partial;
+  assert.deepEqual([await said(some, {}), await said(some, { collection: 'site_pages' }), await said(some, { collection: id.artists }), await said(some, { words: 'nothing here' })], [true, true, undefined, true]);
+  assert.deepEqual([await said(all, {}), await said(all, { collection: 'site_pages' })], [undefined, undefined]); await some.end(); await all.end();
+});
