@@ -75,6 +75,7 @@ Keep all G1A checks. Correct the live date on the page and listing, excluding an
 - **Bring in a newer version of a site’s project without losing what is in it.** The operator first sees what it would do. Values that no longer have a field are kept, and a change that would alter what a value means is refused with the reason. If it fails, the site goes on with the version it had.
 - **Bring in existing content in bulk,** with its pictures, as drafts that say who brought them. A trial run lists every problem with its place in the file. Repeating it makes nothing twice.
 - **Edit on the page itself.** Click a title in the preview and type there, not only in the field at the side. Then long text, dates, choices and pictures. [The design and its order of work](architecture/24a-editing-on-the-page.md). It changes the draft through the same checks as the field, and visitors’ pages get nothing extra. It isn’t a page builder.
+- **See the draft as a visitor.** The whole window is the site, its links work, and it follows the draft as it changes. [The design and its order of work](architecture/24b-full-screen-preview.md). It isn’t the fixed copy that an approval is about, and nobody without an account can open it.
 
 **Shown when** the first two work on a Docker installation that already has content, two people and a release, and when stopped half-way.
 
