@@ -355,3 +355,15 @@ test('a link can’t be added to what was put away while the window waited', asy
   const before = asked().length; await dialog.getByLabel('Name of the field').press('Enter'); await page.waitForTimeout(200); assert.equal(asked().length, before); await dialog.getByLabel('What it links to').selectOption('publication'); await press('Add the field'); await said('Made by is now a field of exhibitions.');
   await close();
 });
+
+test('a site whose project says nothing of entries hears of them once there is one', async () => {
+  const own = Object.keys(site.content.entries).filter(id => site.content.entries[id]!.collection === 'exhibition'), [one] = own.map(id => site.content.entries[id]!);
+  site.none = true; for (const id of own) { delete site.content.entries[id]; delete site.published[id]; }
+  const { page, close, row, press, dialog } = await open(), menu = async (of: Page) => { await of.goto(`${site.url}#/home`); const left = of.getByRole('navigation', { name: 'Admin' }); await left.getByRole('link', { name: 'Artists', exact: true }).waitFor(); return left.getByRole('link', { name: 'Exhibitions', exact: true }).count(); };
+  await row('Artists').waitFor(); await page.waitForTimeout(300); assert.equal(await row('Exhibitions').count(), 0);
+  await shot(page, 'structure-none');
+  assert.equal(await menu(page), 0); await page.goto(`${site.url}#/structure/artist`); await press('Add a field'); await dialog.getByRole('radio', { name: 'A link' }).check();
+  assert.deepEqual(await dialog.getByLabel('What it links to').locator('option').allInnerTexts(), ['Artists', 'Publications']); await close();
+  site.content.entries[own[0]!] = one!;
+  const now = await open(); await now.row('Exhibitions').waitFor(); assert.equal(await menu(now.page), 1); await now.close();
+});

@@ -36,7 +36,7 @@ Wiblet suggests spellings only inside the project. A missing picture folder insi
 
 ### `schema`
 
-A site has one collection of its own, whose fields are written here. Without `schema` it is called Entries and has a title. Nobody sees it in the admin while it is empty, and it takes the new name when a later version of the project has a `schema`. Keep `title` as its `titleField` then. An owner can add others in the admin, and [the page code can give those pages too](../editable-pages.md#7-pages-for-a-collection-made-in-the-admin).
+A site has one collection of its own, whose fields are written here. Without `schema` it is called Site entries. Nobody sees it in the admin while it is empty, but an agent and the Agents screen do. If a later version of the project has a `schema` after all, the site’s collection takes that name and those fields. Its `titleField` then has to be `entry_title`, with whatever label you like. An owner can add others in the admin, and [the page code can give those pages too](../editable-pages.md#7-pages-for-a-collection-made-in-the-admin).
 
 | Key | Needed | What to write |
 | --- | --- | --- |

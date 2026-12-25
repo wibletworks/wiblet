@@ -2,7 +2,7 @@
 
 For whoever starts a site, and for whoever changes how Wiblet takes one. The developer clones an empty project, works on it with nothing of Wiblet beside it, and pushes it. Wiblet brings it in from there.
 
-**Not public yet.** The empty project is [`starter/blank`](../starter/blank) in this repository. Neither its own repository nor the `wiblet` package that it installs is published. [How to try both](../tools/site-package/README.md) needs a copy of this repository.
+**Not public yet.** The empty project is [`starter/blank`](../starter/blank) in this repository. Neither its own repository nor the `wiblet` package that it installs is published, so `npm install` finds nothing yet. [How to try both](../tools/site-package/README.md) needs a copy of this repository.
 
 ## For a developer
 
@@ -49,10 +49,10 @@ What people write in Wiblet stays there, and never goes back into the repository
 
 > This project was made with Wiblet 0.3, and this is 0.2, which is older. If something in it isn’t known here, bring Wiblet up to date first.
 
-It never stops anything by itself. What an older Wiblet doesn’t know is refused with its line, as ever, and the sentence comes with it. An exact version or a range both work. Without a `package.json`, or with `latest`, nothing is said.
+It never stops anything by itself. What an older Wiblet doesn’t know is refused with its line, as ever, and the sentence comes with it. An exact version, a range or the address of a release’s file all work. Without a `package.json`, or with `latest`, nothing is said.
 
 Wiblet’s own version is in the [`package.json`](../package.json) at the top of this repository. Raise the second number when a project can use something that the version before doesn’t know, and the one in `starter/blank/package.json` with it.
 
 ## Licence
 
-`starter/blank` is under [the MIT licence](../starter/blank/LICENSE), and nothing in it is copied from Wiblet. The `wiblet` package is Wiblet’s own code, under the AGPL-3.0-only. It is in `node_modules`, which nobody commits. [What that leaves open](architecture/33-licensing.md#the-empty-site-project).
+`starter/blank` is under [the MIT licence](../starter/blank/LICENSE), and what is in it was written for it. The `wiblet` package is Wiblet’s own code, under the AGPL-3.0-only. It is in `node_modules`, which nobody commits. [What that leaves open](architecture/33-licensing.md#the-empty-site-project).
