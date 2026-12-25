@@ -20,7 +20,7 @@ npm run check   # what is wrong, with its line and how to mend it
 
 ### Its name and ID
 
-The empty project has the name `My site` and no ID. **The first `npm run dev` or `npm run check` writes both into `wiblet.json`,** from the folder’s name: `lighthouse-studio` becomes “Lighthouse studio”. To choose the name, run `npm run name -- "Lighthouse & Sons"` before.
+The empty project has the name `My site` and no ID. **The first `npm run dev` or `npm run check` writes both into `wiblet.json`,** from the folder’s name: `lighthouse-studio` becomes “Lighthouse studio”. The ID also becomes the `name` in `package.json`, so commit both files. To choose the name, run `npm run name -- "Lighthouse & Sons"` before.
 
 - Both can still be changed by hand until the site is in a Wiblet. From then on **the ID is for good.** It is how an update knows that this is the same site.
 - With no letters from a to z in the name, the folder’s name counts. If that says nothing either, such as `my-site`, the ID is `site-` and six characters by chance, so that two sites never share one.
@@ -36,7 +36,7 @@ Both sides keep to this: the developer package when it checks, and Wiblet when i
 | `wiblet.json` | `format`, `id`, `name` and `template`, and [the other keys](reference/project-files.md#wibletjson) if the site has use for them. Any key that isn’t there is refused |
 | The files | Whatever the template imports, pictures and fonts. Real files: a link to another file, a submodule and Git LFS aren’t followed |
 | Nothing built | Wiblet compiles the pages itself. It installs nothing and runs no script, so `node_modules`, `dist` and lock files count for nothing |
-| Left alone | `README.md`, `AGENTS.md`, `package.json`, `tsconfig.json` and anything else that no page uses |
+| Not part of the site | `README.md`, `AGENTS.md`, `tsconfig.json` and anything else that no page uses. Of `package.json` Wiblet reads [one version](#which-wiblet-it-was-made-with) and nothing more |
 | Only `react` and `wiblet` | from outside the folder. Both come with Wiblet. A template can use no other package |
 
 ## After the import

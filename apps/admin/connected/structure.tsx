@@ -35,7 +35,7 @@ export interface StructureProps {
 export function StructureScreen(p: StructureProps) {
   const { structure, link, onRead } = p;
   // The site’s own pages, menus and settings have screens of their own, and their fields come from its design.
-  const collections = structure.collections.filter(c => !c.part), [, id, fieldId] = /^#\/structure\/([\w-]+)(?:\/([\w-]+))?$/.exec(p.at) ?? [], c = collections.find(c => c.id === id), away = structure.away ?? [], gone = away.find(c => c.id === id);
+  const collections = structure.collections.filter(c => !c.part), [, id, fieldId] = /^#\/structure\/([\w-]+)(?:\/([\w-]+))?$/.exec(p.at) ?? [], c = collections.find(c => c.id === id && !c.unused), away = structure.away ?? [], gone = away.find(c => c.id === id);
   /** Null when the template stopped. Then nothing can be said of any page. */
   const all = useWhole(p.site?.code, structure.collections, p.site?.content), isAway = useAway(p.site?.code);
   const places = useLater(all, collections.map(c => c.id), (all, id) => onSite(all, structure.collections, id, isAway), isAway);

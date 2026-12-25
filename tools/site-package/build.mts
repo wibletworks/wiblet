@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyListed } from './copy-out.mts';
 
 // Makes wiblet-<version>.tgz, which `npm install` takes. It publishes nothing. README.md
 
@@ -14,6 +15,8 @@ export const { version } = json(join(root, 'package.json')) as { version: string
 
 /** All that may be left in it from elsewhere. Anything else, such as the database, came along by mistake. */
 const NEEDS = ['esbuild-wasm', 'react', 'react-dom', 'saxes', 'typescript'];
+/** What goes along from apps/server/src/react. */
+const REACT = ['LICENSE', 'collection.d.ts', 'contract.ts', 'entries.ts', 'fields.ts', 'files.d.ts', 'jsx-runtime.ts', 'name.ts', 'now.ts', 'react.ts', 'wiblet.ts', 'words.ts'];
 /** What is copied into it from elsewhere. */
 const INSIDE = ['@types/react', 'csstype'];
 /** Where a file finds another by its place, which is another one in the package. Each has to be there, once. */
@@ -55,7 +58,7 @@ export async function pack(to: string): Promise<string> {
     if (strange.length) throw new Error(`The package would need ${strange.join(', ')}, and a site’s developer has no use for that.`);
 
     // What a page is compiled with, and what an editor reads the types from: the same files.
-    cpSync(join(server, 'src/react'), join(lib, 'react'), { recursive: true, filter: at => !/\/(?:bundle\.ts|README\.md)$/.test(at) });
+    copyListed(join(server, 'src/react'), join(lib, 'react'), REACT);
     const settings = json(join(server, 'site.json')), moved = (path: string) => path.replace(/^\.\/src\/react\//, './lib/react/');
     settings.compilerOptions.paths = Object.fromEntries(Object.entries(settings.compilerOptions.paths as { [name: string]: string[] }).map(([name, at]) => [name, at.map(moved)]));
     settings.files = settings.files.map(moved);
