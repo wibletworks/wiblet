@@ -83,13 +83,15 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label)) || 'Something you can’t see now';
   const unknown = (r: Agent['reach']) => r?.collections.filter(id => ![...kinds ?? [], ...away].some(c => c.id === id)) ?? [];
   // One was let in to a collection that was made since these were read.
+  /** Nobody is let in to one that nobody hears of, but a key from before it was one still has its name. */
+  const offered = useMemo(() => kinds?.filter(c => !c.unused) ?? kinds, [kinds]);
   const news = kinds ? [...new Set(seen?.agents.flatMap(a => unknown(a.reach)))].join() : '';
   useEffect(() => { if (news) void readKinds(); }, [news, readKinds]);
   useEffect(() => { if (kinds === null) void readKinds(); }, [looks]);
   /** Where one with a reach may go. A part whose name couldn’t be read is counted, so that it never looks like less. */
   const where = (r: NonNullable<Agent['reach']>) => {
     const more = unknown(r).length;
-    return r.whole ? 'The whole site' : few([...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : []), ...r.collections.map(id => kinds?.find(c => c.id === id)?.plural).filter(p => p !== undefined), ...away.filter(c => r.collections.includes(c.id)).map(c => `${c.plural} (put away)`), ...r.entries.map(e => `“${e.title || 'Untitled'}”`)], 12) || 'Nothing you can see';
+    return r.whole ? 'The whole site' : few([...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : []), ...r.collections.map(id => kinds?.find(c => c.id === id)).filter(c => c !== undefined).map(c => c.unused ? `${c.plural} (not on the site now)` : c.plural), ...away.filter(c => r.collections.includes(c.id)).map(c => `${c.plural} (put away)`), ...r.entries.map(e => `“${e.title || 'Untitled'}”`)], 12) || 'Nothing you can see';
   };
   const about = (a: Agent) => a.reach ? { where: where(a.reach), can: `Can ${doing(a.reach)}${a.reach.private ? ', also in what only owners see' : ''}` }
     : { where: a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see', can: `Can change ${a.lent.length ? 'only that' : 'single fields'}${a.choices.length ? `. May choose ${listed(a.choices)}` : ''}` };
@@ -107,7 +109,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   {sure && <Dialog title={`End ${sure.client}?`} detail="Its token stops working and can’t be used again. What it changed stays, as drafts." onClose={() => setSure(null)}><div className="wb-actions">
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
   {longer && <MoreTime agent={longer} access={access} onClose={() => { setLonger(null); void again(); }} onDone={until => { setLonger(null); setSaid(null); setDone(`${longer.client} now ends ${when(until)}. It keeps its token.`); void again(); }} />}
-  {asking && !token && <LetIn {...{ access, link }} kinds={kinds} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
+  {asking && !token && <LetIn {...{ access, link }} kinds={offered} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
   {token && <TokenOnce token={token} contained={contained} onDone={() => setToken(null)} />}</>;
 }
 

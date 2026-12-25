@@ -1,6 +1,6 @@
 # 21a · Wiblet CLI: building and operating a site
 
-G0 product and interface proposal · not an installed executable. Companion to [operations](13-operations.md), [SDK](15-sdk-library.md) and [source ownership](21-source.md). Names are proposed; no framework, package manager, hosting provider or service is required by this decision.
+G0 product and interface proposal · not an installed executable. Since 25/12/2026 there is [a small package for a site’s developer](../../tools/site-package/README.md), with `preview`, `check` and `name` and nothing else of this. Companion to [operations](13-operations.md), [SDK](15-sdk-library.md) and [source ownership](21-source.md). Names are proposed; no framework, package manager, hosting provider or service is required by this decision.
 
 ## Product promise
 

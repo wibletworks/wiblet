@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // What a file of a site is when it is imported: a style sheet is its words, and a font or a picture is an address.
 declare module '*.css' { const words: string; export default words }
 declare module '*.svg' { const address: string; export default address }

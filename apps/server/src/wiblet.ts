@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { STAGES as BRIDGED, type Stage } from '../../bridge/src/folder.ts';
 import { goOnFrom, standing, type Bridges, type Standing } from './bridge.ts';
 import { bridgesHere, liveBeside } from './bridge-local.ts';
+import { checked } from './checked.ts';
 import { COLLEAGUE, colleagueLogin, compose, freePort, PORTS, projectName, startDatabase } from './checkout.ts';
 import { addColleague } from './colleague.ts';
 import { adminPool, draftsPool, forServing, identityPool } from './database.ts';
@@ -13,9 +14,7 @@ import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, r
 import { checkMedia, limitsFrom, openMedia } from './media.ts';
 import { prepare, prepareSeeds } from './prepare.ts';
 import { preview } from './preview.ts';
-import { editable } from './parts.ts';
-import { build, sound, told, worthALook } from './project.ts';
-import { keepTypes, wrongTypes } from './types.ts';
+import { build } from './project.ts';
 import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setRunner, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
 import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
 import { serve } from './serve.ts';
@@ -25,6 +24,7 @@ import { a, lower } from '../../admin/connected/words.ts';
 import type { RecordSchema } from '../../admin/src/contracts.ts';
 import { addContent, describeContent, differs } from './content.ts';
 import { planned, updateSite } from './update.ts';
+import { madeFor } from './version.ts';
 import { serveCopies } from '../../site/src/copies.ts';
 import { serveSite } from '../../site/src/serve.ts';
 
@@ -97,6 +97,8 @@ const kitIn = async (dir: string, state: Installation) => {
   const accounts = identityPool(state.database);
   try { return await addPerson(accounts, state.secret, { name: 'Kit Example', ...colleagueLogin(dir) }); } finally { await accounts.end(); }
 };
+/** Another Wiblet than the project was made with is worth a word, and stops nothing. */
+const aside = (at: string) => { const other = madeFor(at); if (other) console.log(`${other}\n`); };
 const listed = (all: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(all);
 const warn = ({ open, elsewhere }: Ajar) => (open.length ? `\n${listed(open)} still ${open.length === 1 ? 'shows its' : 'show their'} pages to anyone, because ${open.length === 1 ? 'it was' : 'they were'} started before this. Restart ${open.length === 1 ? 'it' : 'them'}. Nothing can be published there until then.` : '')
   + (elsewhere.length ? `\nWhat answers at the address of ${listed(elsewhere)} was started for another one. Start ${elsewhere.length === 1 ? 'it' : 'them'} again with the same ports. Nothing can be published there until then.` : '');
@@ -142,11 +144,13 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     const { state } = await ready(), { project: p, already } = await importSite(state.database, at!);
     const kinds = [...new Set(p.targets.map(t => t.kind))].filter(k => k !== 'asset'), lists = kinds.map(kind => `${kind} (${p.targets.filter(t => t.kind === kind).length})`), { one, several } = called(p.schema);
     console.log(already ? `${p.name} is here already, from these same files. Nothing was changed.`
-      : `${p.name} is imported: ${counted(p.schema.fields.length, 'field')}, ${counted(p.targets.filter(t => t.kind === 'asset').length, 'picture')}${lists.length ? ` and what its fields can choose from: ${lists.join(', ')}` : ''}.`
-        + `${p.schema.parts?.collections ? `\nIts pages also show ${p.schema.parts.collections.map(c => `${c.plural} (${c.id})`).join(' and ')}, once the owner has made ${p.schema.parts.collections.length > 1 ? 'those collections' : 'that collection'} under Collections and fields. The ID in brackets is made from what one is called there.` : ''}\nIt has no ${several} yet, because fixtures aren’t imported. The owner can create the first ${one} at http://127.0.0.1:${PORT}/workbench/.`);
+      : `${p.name} is imported${p.schema.none && !p.targets.length ? '' : `: ${p.schema.none ? '' : `${counted(p.schema.fields.length, 'field')}, `}${counted(p.targets.filter(t => t.kind === 'asset').length, 'picture')}${lists.length ? ` and what its fields can choose from: ${lists.join(', ')}` : ''}`}.`
+        + `${p.schema.parts?.collections ? `\nIts pages also show ${p.schema.parts.collections.map(c => `${c.plural} (${c.id})`).join(' and ')}, once the owner has made ${p.schema.parts.collections.length > 1 ? 'those collections' : 'that collection'} under Collections and fields. The ID in brackets is made from what one is called there.` : ''}\n${p.schema.none ? `Its pages are there to edit, at http://127.0.0.1:${PORT}/workbench/.` : `It has no ${several} yet, because fixtures aren’t imported. The owner can create the first ${one} at http://127.0.0.1:${PORT}/workbench/.`}`);
+    aside(at!);
   } },
   update: { needs: [1, 2], how: 'update <project folder> [the code it gave you]', async run(at, agreed) {
     const { dir, state } = await ready(), said = await updateSite(state.database, at!, { agreed, builds: folders(dir).builds }), { name } = said.project;
+    aside(at!);
     if (!('plan' in said)) return console.log(said.status === 'already' ? `${name} is here already, from these same files. Nothing was changed.`
       : `${name} is updated, and everything people made here is kept. A page that is open in a browser has it within a few seconds.`);
     if (said.status === 'moved') console.log('That code isn’t for what this would do now. The project or the site has changed since, or it was mistyped. Nothing was changed.\n');
@@ -274,10 +278,8 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   check: { needs: [1, 2], how: 'check <project folder> [--trusted-local-types]', async run(at, option) {
     if (option !== undefined && option !== '--trusted-local-types') throw new Stop('Use one of:\n  wiblet check <project folder>\n  wiblet check <trusted local project folder> --trusted-local-types');
     if (option && CONTAINED) throw new Stop('Full TypeScript checking is only for a trusted local project, not an installation or a container.');
-    const p = await sound(at!), odd = await worthALook(p); keepTypes(p);
     if (option) console.error('Trusted local TypeScript check: TypeScript may read files outside this project and quote them in messages.');
-    const types = option ? wrongTypes(p, 'trusted-local') : undefined;
-    console.log(`${p.name} is sound. ${p.pages.length} pages drawn for an editor and for visitors:\n${p.pages.map(g => `  ${g}`).join('\n')}\n${p.schema.ready ? `Drawn again on a site with ${p.schema.ready.map(r => r.label).join(' and ')}, which the design is ready for.\n` : ''}${editable(p)}${odd.length ? `Worth a look. ${odd.length === 1 ? 'This stops' : 'These stop'} no import or update, and ${odd.length === 1 ? 'is probably a mistake' : 'are probably mistakes'}:\n${odd.map(told).join('\n')}\n${odd.some(o => o.line && !/\.json$/.test(o.file)) ? 'If one is as it should be, begin a comment on the line above it with “on purpose”, and check leaves it out.\n' : ''}` : ''}${types?.length ? `TypeScript finds this. It stops no import or update either:\n${types.join('\n')}\n` : ''}Not checked: ${types ? '' : 'types, '}how it looks, accessibility.`);
+    console.log(await checked(at!, option ? 'trusted-local' : undefined));
   } },
   build: { needs: [1, 2], how: 'build <project folder> [new folder]', async run(at, to = join(at!, 'dist')) {
     const made = await build(at!, to).catch(error => {

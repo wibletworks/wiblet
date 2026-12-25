@@ -129,6 +129,8 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
       return [...(part === 'pages' ? [{ id: PAGE.title, called: 'the title of a page', entry, type: 'text' as const, value: body[PAGE.title] as Json }] : []), ...of.map((f): Written => ({ id: f.id, called: f.label, entry, type: f.type, value: body[f.id] as Json }))];
     }),
   ];
+  /** Without one, the project says nothing of its entries: what stands there is Wiblet’s, as project.ts has it. */
+  const empty = (JSON.parse(manifest.replace(/^\ufeff/, '')) as { schema?: unknown }).schema === undefined;
   const own = held.filter(w => w.entry === null), full1 = Object.fromEntries(own.map(w => [w.id, w.value])), firstTwo = [first, Object.keys(p.fixtures)[1] ?? 'another-one'] as const;
   /** Two entries with something in every field. What only one of them brings is its own page. */
   const two: Records = Object.fromEntries(firstTwo.map(id => [id, full1])), one: Records = { [firstTwo[1]]: full1 };
@@ -168,7 +170,7 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   const keyOf = (w: Written) => w.type === 'menu' ? w.entry! : `${w.entry === null ? 'record' : partOf(w.entry)} ${w.id}`;
   for (const w of held) {
     const page = w.entry !== null && partOf(w.entry) === 'pages';
-    if (w.value === null || w.value === '' || told.has(keyOf(w))) continue;
+    if (w.value === null || w.value === '' || told.has(keyOf(w)) ) continue;
     const mine = (pages: { path: string; entry?: string | undefined }[]) => pages.filter(g => !page || g.entry === w.entry).map(g => g.path);
 
     // Whether anything is different without it. `check` asks that of a page’s own fields, and of those the design is ready for.
@@ -180,6 +182,10 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
       // With what the project came with, with everything there is, and with nothing beside it.
       const shows = differs(p.fixtures, p.kept, asIs) || differs(two, starts, everything) || w.entry === null && differs(Object.fromEntries(firstTwo.map(id => [id, { ...nothing, [w.id]: w.value }])), starts);
       // One that decides something for certain words only is read by its name, and nobody can say here which words.
+      if (empty && w.entry === null) {
+        if (shows) never.push({ file: main, says: 'A list of entries is on a page, and wiblet.json says nothing of what an entry is, so it stays empty.', fix: react ? "say which collection it is of: useEntries(collection('event'))." : 'write what one is called and its fields under "schema" in wiblet.json.' });
+        told.add(keyOf(w)); continue;
+      }
       if (!shows && !(w.entry === null && named(w.id)) && !readAt(w, [...mine(everything.pages), NOWHERE]).named) {
         never.push({ ...declared(idOf(w)), says: `No page shows ${called(w)}. Whatever people write in it, visitors never see it.`, fix: `draw it in the template, or take it out${w.entry === null ? ` of "fields" if ${a(p.schema.label)} doesn’t need it` : ' if the site doesn’t need it'}.` });
         told.add(keyOf(w)); continue;

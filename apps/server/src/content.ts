@@ -24,7 +24,9 @@ const MOST = 150_000;
 interface Picture { id: string; label: string; type: string; file: string; size: number }
 /** `body` is empty for one that is here already: nobody needs it. */
 interface Row { from: string; collection: string; title: string; body: Body; sum: string }
-interface Collection { id: string; main: boolean; label: string; plural: string; titleField: string; fields: Field[]; links: { [fieldId: string]: string }; mayAdd: boolean; /** An owner put all of it away. */ away: boolean; /** Fields that an owner put away. */ gone: Field[] }
+interface Collection { id: string; main: boolean; label: string; plural: string; titleField: string; fields: Field[]; links: { [fieldId: string]: string }; mayAdd: boolean; /** It is only there because a site always has one. */ empty: boolean; /** An owner put all of it away. */ away: boolean; /** Fields that an owner put away. */ gone: Field[] }
+/** What to do on a site that has no collection yet. */
+const NOWHERE = 'have an owner make a collection first, or bring one back that is put away, under Settings, Collections and fields.';
 /** What the installation has, as far as new entries touch it. IDs come from files, so they are looked up in maps. */
 interface Now {
   id: string; name: string; owner: string; author: string; collections: Collection[];
@@ -72,7 +74,7 @@ function places(text: string): { start: number; keys: Map<string, number> }[] {
 async function look(client: PoolClient): Promise<Now> {
   const { rows: [r] } = await client.query(`SELECT s.id, s.name, i.owner, u.name AS author,
       (SELECT json_agg(json_build_object('id', c.id, 'main', c.owner = 'project', 'label', n.definition -> 'label', 'plural', n.definition -> 'plural', 'titleField', c.name_field, 'fields', n.definition -> 'fields', 'away', n.definition ? 'putAway', 'gone', coalesce(n.definition -> 'away', '[]'),
-        'mayAdd', may_add(s.id, i.owner, c.id), 'links', (SELECT coalesce(json_object_agg(f.id, f.target), '{}') FROM collection_fields f WHERE f.site = s.id AND f.collection = c.id AND f.target IS NOT NULL)) ORDER BY c.owner, c.id)
+        'mayAdd', may_add(s.id, i.owner, c.id), 'empty', stands_in(s.id, c.id), 'links', (SELECT coalesce(json_object_agg(f.id, f.target), '{}') FROM collection_fields f WHERE f.site = s.id AND f.collection = c.id AND f.target IS NOT NULL)) ORDER BY c.owner, c.id)
         FROM collections c CROSS JOIN LATERAL newest(s.id, c.id) n WHERE c.site = s.id AND NOT EXISTS (SELECT FROM site_parts p WHERE p.site = c.site AND p.collection = c.id)) AS collections, -- a file brings no pages, menus or settings
       (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'may', may_link(s.id, t.kind, t.id, i.owner)) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
       (SELECT coalesce(json_agg(json_build_object('id', e.name, 'collection', e.collection, 'title', entry_name(s.id, e.name), 'may', may_link(s.id, e.collection, e.name, i.owner)) ORDER BY e.name), '[]') FROM entry_collections e WHERE e.site = s.id) AS entries,
@@ -104,6 +106,7 @@ function readContent(at: string, now: Now): Read {
   const kinds = new Map(now.collections.map(c => [c.id, c])), order = new Map<Problem, number>(), later: (() => void)[] = [], barred = new Set<string>();
   let guesses = 0;
   const words = (e: unknown, key: string) => plain(e) && typeof e[key] === 'string' ? e[key] as string : '';
+  const open = now.collections.filter(c => !c.away && !c.empty);
   const kindIn = (e: unknown) => plain(e) && e.collection !== undefined ? kinds.get(e.collection as string) : main;
   /** Whatever was written there, for a message. */
   const written = (v: unknown) => short(typeof v === 'string' ? v : JSON.stringify(v) ?? '', 60);
@@ -133,13 +136,14 @@ function readContent(at: string, now: Now): Read {
     if (seen.has(from)) return bad(`It has the same "from" as entry ${seen.get(from)}.`, 'give each its own.');
     seen.set(from, i + 1);
     const kind = kindIn(e), raw = e.fields as { [fieldId: string]: unknown };
-    if (!kind) return bad(`There is no collection “${written(e.collection)}” here.`, `use one of ${now.collections.filter(c => !c.away).map(c => c.id).join(', ')}. Without "collection" it is ${main.id}.`, 'collection');
+    if (!kind) return bad(`There is no collection “${written(e.collection)}” here.`, open.length ? `use one of ${open.map(c => c.id).join(', ')}.${main.empty ? '' : ` Without "collection" it is ${main.id}.`}` : NOWHERE, 'collection');
     const before = now.brought.get(from), sum = sha256(JSON.stringify([kind.id, Object.entries(raw).filter(([, v]) => v !== null && v !== '').sort(([a], [b]) => a < b ? -1 : 1)]));
     if (before) {
       if (before.collection !== kind.id) return bad(`It is here already, among the ${lower(kinds.get(before.collection)!.plural)}.`, 'put its collection back, or give it another "from".', 'collection');
       return void rows.push({ from, collection: kind.id, title: words(raw, kind.titleField) || from, body: {}, sum });
     }
     if (kind.away) return bad(`${kind.plural} were put away here.`, 'have an owner bring them back under Collections and fields first, or take these entries out of the file.', 'collection');
+    if (kind.empty) return bad('The site’s project says nothing of entries, so it has no collection of its own.', open.length ? `name one that an owner made, as "collection": ${open.map(c => c.id).join(', ')}.` : NOWHERE, 'collection');
     if (!kind.mayAdd && !barred.has(kind.id)) { barred.add(kind.id); bad(`${now.author}, who owns this installation, may not make ${lower(kind.plural)} now.`, 'give that back first. Each entry is made in that person’s name.'); }
     const body: Body = {};
     for (const [id, v] of Object.entries(raw)) {
@@ -156,6 +160,7 @@ function readContent(at: string, now: Now): Read {
         else { body[id] = { ...found, title: title.trim() }; if (!title.trim()) note('Films with no "title", which visitors get in their place', named); }
         continue;
       }
+      if (f.type === 'choice' && kinds.get(kind.links[id]!)?.empty) { no('leads to entries that this site hasn’t got.', 'leave it out.'); continue; }
       if (typeof v !== 'string') { no('isn’t text.', f.type === 'choice' ? 'write the "from" or the name of what it links to, in quotes.' : 'put it in quotes.'); continue; }
       if (unstorable(v)) { no('has a character that can’t be stored.', 'remove it. Exports with a broken character often have it at the end of a shortened text.'); continue; }
       if (f.type === 'date') {
@@ -324,9 +329,10 @@ export async function describeContent(s: DatabaseSettings): Promise<string> {
     const client = await admin.connect();
     try {
       const now = await look(client);
-      return [`"site": "${now.id}"`, ...now.collections.filter(c => !c.away).map(c => `${c.plural}: ${c.main ? 'leave "collection" out' : `"collection": "${c.id}"`}\n${c.fields.map(f => {
+      const open = now.collections.filter(c => !c.away && !c.empty);
+      return [`"site": "${now.id}"`, ...(open.length ? [] : [`There is no collection to put anything in: ${NOWHERE}`]), ...open.map(c => `${c.plural}: ${c.main ? 'leave "collection" out' : `"collection": "${c.id}"`}\n${c.fields.map(f => {
         const to = c.links[f.id], of = now.collections.find(x => x.id === to), list = to === undefined || of ? undefined : now.targets.get(to) ?? new Map();
-        return `  ${f.id}: ${f.label}, ${f.type === 'choice' ? list ? list.size ? `one of ${few([...list.keys()], 20)}` : 'nothing yet, because its list is empty' : `the "from" or the name of one of the ${lower(of?.plural ?? 'entries')}` : f.type === 'image' ? '{ "file", "alt" }' : f.type === 'video' ? 'a film on YouTube or Vimeo, as { "address", "title" }' : f.type === 'document' ? 'a document, which is added in Media and not here' : f.type === 'date' ? 'a date such as "2027-03-06"' : TYPES[f.type]}${f.id === c.titleField ? '. Every entry needs it' : ''}`;
+        return `  ${f.id}: ${f.label}, ${f.type === 'choice' ? list ? list.size ? `one of ${few([...list.keys()], 20)}` : 'nothing yet, because its list is empty' : of?.empty ? 'nothing yet, because the site has no such entries' : `the "from" or the name of one of the ${lower(of?.plural ?? 'entries')}` : f.type === 'image' ? '{ "file", "alt" }' : f.type === 'video' ? 'a film on YouTube or Vimeo, as { "address", "title" }' : f.type === 'document' ? 'a document, which is added in Media and not here' : f.type === 'date' ? 'a date such as "2027-03-06"' : TYPES[f.type]}${f.id === c.titleField ? '. Every entry needs it' : ''}`;
       }).join('\n')}`)].map(x => x.split('\n').map(l => `${/^ */.exec(l)![0]}${short(l.trim(), 1000)}`).join('\n')).join('\n\n');
     } finally { client.release(true); }
   } finally { await admin.end(); }

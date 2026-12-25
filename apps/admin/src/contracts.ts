@@ -113,6 +113,8 @@ export interface RecordSchema {
   fields: Field[];
   ready?: ReadyField[];
   parts?: SiteParts;
+  /** The project says nothing of entries. A site always has this collection, so it stays out of sight while it is empty. */
+  none?: true;
 }
 
 /** One design a page can have, and which of the pages’ fields it shows. */

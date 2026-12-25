@@ -30,7 +30,15 @@ const PLACED: Guide[] = [
   { file: 'docs/plugins/resend.md', reader: 'use', slug: '/use/resend/', label: 'Resend notices (offline preview)', preview: true },
   { file: 'docs/plugins/offline-store.md', reader: 'use', slug: '/use/plugins/offline-store/', label: 'Inspect and keep a plugin off (offline preview)', preview: true },
 
-  { file: 'docs/react-pages.md', reader: 'build', slug: '/build/', label: 'Build a site' },
+  { file: 'starter/blank/docs/README.md', reader: 'build', slug: '/build/', label: 'Build a site' },
+  { file: 'starter/blank/docs/1-start.md', reader: 'build', slug: '/build/start/' },
+  { file: 'starter/blank/docs/2-pages.md', reader: 'build', slug: '/build/write-pages/' },
+  { file: 'starter/blank/docs/3-fields.md', reader: 'build', slug: '/build/fields/' },
+  { file: 'starter/blank/docs/4-collections.md', reader: 'build', slug: '/build/collections/' },
+  { file: 'starter/blank/docs/5-errors.md', reader: 'build', slug: '/build/errors/' },
+  { file: 'starter/blank/docs/6-into-wiblet.md', reader: 'build', slug: '/build/into-wiblet/' },
+  { file: 'docs/react-pages.md', reader: 'build', slug: '/build/starter/', label: 'From the fuller example' },
+  { file: 'docs/site-project.md', reader: 'build', slug: '/build/project/', label: 'An empty project' },
   { file: 'projects/gallery/README.md', reader: 'build', slug: '/build/plain/', label: 'A site without React' },
   { file: 'docs/editable-pages.md', reader: 'build', slug: '/build/pages/', label: 'Its editable pages' },
   { file: 'docs/change-a-site.md', reader: 'build', slug: '/build/change/', label: 'Change a site in use' },
@@ -67,7 +75,7 @@ const PLACED: Guide[] = [
 ];
 
 // Any other folder in projects/ is a site of someone's own.
-const FOLDERS = ['*.md', '{docs,apps,internal,packages,tools}/**/*.md', 'projects/{gallery,quarry-steps}/**/*.md'];
+const FOLDERS = ['*.md', '{docs,apps,internal,packages,tools}/**/*.md', 'projects/{gallery,quarry-steps}/**/*.md', 'starter/blank/docs/*.md'];
 // Only these two built-in package guides. The installed-plugin tree is not part of the documentation site.
 const BUILT_IN = ['plugins/forms/guides/use.md', 'plugins/forms/guides/build.md'];
 const builtIn = (root: string, file: string): boolean => {
