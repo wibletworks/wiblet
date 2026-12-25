@@ -26,8 +26,9 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const images = process.env.WIBLET_IMAGE_PREFIX || 'wiblet-local';
 const BRIDGE = ['bridge-database', 'bridge-keeper', ...['dev', 'test', 'production'].flatMap(s => [`seed-${s}`, `records-${s}`, `keeper-${s}`, `bridge-${s}`, `link-${s}`, `visits-${s}`])];
 interface Said { code: number; text: string }
+/** Of a command that failed only the end is kept: it becomes a message in a public log. */
 const run = (command: string, args: string[], env: object = {}) => new Promise<Said>(ok => {
-  execFile(command, args, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: out + err }));
+  execFile(command, args, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: error ? (out + err).slice(-4000) : out + err }));
 });
 const docker = (...args: string[]) => run('docker', args);
 async function project(name: string, env: object = {}) {
@@ -44,7 +45,7 @@ async function project(name: string, env: object = {}) {
     inside: (...args: string[]) => compose('exec', '-T', 'wiblet', ...args),
     async healthy() {
       for (let i = 0; i < 120; i++) { if (/"Health":"healthy"/.test((await compose('ps', '--format', 'json', 'wiblet')).text)) return; await delay(500); }
-      assert.fail(`never healthy: ${(await compose('logs')).text}`);
+      assert.fail(`never healthy: ${(await compose('logs', '--tail', '20')).text}`);
     },
     // Compose leaves volumes it didn't make, and one check below puts some in place.
     gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`, `${name}_published-dev`, `${name}_published-production`, `${name}_draw`, ...BRIDGE.map(v => `${name}_${v}`)); },
@@ -79,7 +80,8 @@ test('one command starts it offline, and only this computer can reach it', { tim
   const secrets = [state.secret, state.database.adminPassword, state.database.identityPassword, state.database.draftsPassword];
   const kept = async (service: string, file: string) => (await main.good('exec', '-T', service, 'cat', file)).trim();
   secrets.push(await kept('keeper', '/var/lib/wiblet-bridge/keeper/password'), JSON.parse(await kept('live', '/var/lib/wiblet-bridge/live/test/database.json')).password, JSON.parse(await kept('live', '/var/lib/wiblet-bridge/live/test/bridge.json')).key.private);
-  const shown = (await docker('inspect', ...['prepare', 'db', 'wiblet', 'site', 'live', 'keeper', 'bridge-db', 'draw'].map(s => `${main.name}-${s}-1`))).text + await main.good('logs');
+  const { code, text } = await docker('inspect', ...['prepare', 'db', 'wiblet', 'site', 'live', 'keeper', 'bridge-db', 'draw'].map(s => `${main.name}-${s}-1`)); assert.equal(code, 0, text);
+  const shown = text + await main.good('logs');
   for (const s of secrets) assert.ok(s.length >= 32 && !shown.includes(s), 'a secret is shown');
   assert.doesNotMatch(shown, /docker\.sock/);
   assert.equal((await main.inside('stat', '-c', '%a %U', '/var/lib/wiblet', '/var/lib/wiblet/state.json')).text, '700 node\n600 node\n');
@@ -195,7 +197,8 @@ test('an agent connects from this computer with the settings on the screen, and 
   const { draft } = JSON.parse(await page.evaluate(`fetch('/api/exhibitions/${draftId}/draft').then(r => r.text())`));
   assert.deepEqual(await tool('core_entry_save_v1', { draftId, operationId: 'first', baseRevision: (await tool('core_entry_read_v1', { draftId })).revision, fields: { summary: 'Set by an agent.' } }), { status: 'saved', revision: draft.revision + 1, operationId: 'first' });
 
-  const seen = (await docker('inspect', `${main.name}-wiblet-1`)).text + await main.good('logs') + await main.good('top') + (await run('ps', ['-eo', 'args'])).text;
+  const { code, text } = await docker('inspect', `${main.name}-wiblet-1`); assert.equal(code, 0, text);
+  const seen = text + await main.good('logs') + await main.good('top') + (await run('ps', ['-eo', 'args'])).text;
   assert.ok(seen.includes('stdio.ts') && !seen.includes(token), 'the token is only in the input');
   const gone = once(child, 'exit');
   await main.good('stop', 'wiblet'); await gone; assert.match(err, /container isn’t running, or has stopped/);

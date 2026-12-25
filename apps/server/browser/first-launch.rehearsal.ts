@@ -17,7 +17,8 @@ import { madeKey, pressed, repository, sshServer, type Pressed } from '../test/g
 const root = fileURLToPath(new URL('../../../', import.meta.url)), work = mkdtempSync(join(tmpdir(), 'wiblet-first-docker-')), name = `wiblet-first-${process.pid}`, HOST = 'git.ninefold.test'; chmodSync(work, 0o755);
 mkdirSync(join(work, 'projects')); cpSync(join(root, 'projects/gallery'), join(work, 'projects/gallery'), { recursive: true });
 const [PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT] = await Promise.all([freePort(), freePort(), freePort(), freePort()]).then(all => all.map(String));
-const run = (command: string, args: string[]) => new Promise<{ code: number; text: string }>(ok => { execFile(command, args, { cwd: work, env: { ...process.env, PWD: work, PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT, COMPOSE_PROFILES: '', WIBLET_GIT_NEARBY: HOST }, timeout: 120_000, maxBuffer: 2 ** 28 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: out + err })); });
+/** Of a command that failed only the end is kept: it becomes a message, and all of it can be a whole database. */
+const run = (command: string, args: string[]) => new Promise<{ code: number; text: string }>(ok => { execFile(command, args, { cwd: work, env: { ...process.env, PWD: work, PORT, SITE_PORT, DEV_PORT, PRODUCTION_PORT, COMPOSE_PROFILES: '', WIBLET_GIT_NEARBY: HOST }, timeout: 120_000, maxBuffer: 2 ** 28 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: error ? (out + err).slice(-2000) : out + err })); });
 writeFileSync(join(work, 'more.yaml'), `services:\n  fetch: { extra_hosts: ["${HOST}:host-gateway"] }\n`); cpSync(join(root, 'compose.yaml'), join(work, 'compose.yaml'));
 const compose = (...args: string[]) => run('docker', ['compose', '-p', name, '-f', 'compose.yaml', '-f', 'more.yaml', ...args]), good = async (...args: string[]) => { const r = await compose(...args); assert.equal(r.code, 0, r.text); return r.text; }, wiblet = (...args: string[]) => compose('exec', '-T', 'wiblet', 'wiblet', ...args);
 const box = (service: string) => `${name}-${service}-1`, docker = async (...args: string[]) => { const r = await run('docker', args); assert.equal(r.code, 0, r.text); return r.text; };
@@ -28,7 +29,7 @@ after(async () => { await compose('--profile', '*', 'down', '--volumes'); ssh.st
 const origin = `http://127.0.0.1:${PORT}`, ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic words for ada' }; let cookie = '';
 const http = async (path: string, body?: object) => { const r = await fetch(origin + path, { method: body ? 'POST' : 'GET', headers: { origin, cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, headers: r.headers, text: await r.text() }; };
 let latest: State | null = null; const answers: string[] = [], ask = async (given?: Ask | Pressed): Promise<State> => { let s: State | null = null, what: Ask | undefined = given && pressed(given, latest); do { if (answers.length) await delay(what ? 0 : 200); const r = await http('/api/source', what); what = undefined; assert.equal(r.status, 200, r.text); answers.push(r.text); s = JSON.parse(r.text) as State; } while (s.busy); return latest = s; };
-const healthy = async () => { for (let i = 0; i < 160; i++) { if (/healthy/.test(await docker('inspect', box('wiblet'), '--format', '{{.State.Health.Status}}'))) return; await delay(500); } assert.fail((await compose('logs')).text); };
+const healthy = async () => { for (let i = 0; i < 160; i++) { if (/^healthy/.test(await docker('inspect', box('wiblet'), '--format', '{{.State.Health.Status}}'))) return; await delay(500); } assert.fail((await compose('logs', '--tail', '20')).text); };
 const address = `ssh://${ssh.user}@${HOST}:${ssh.port}${repo.bare}`;
 
 const claimed = async () => { cookie = ''; latest = null; const up = await compose('up', '-d', '--pull', 'never'); assert.equal(up.code, 0, up.text); await healthy();
@@ -62,7 +63,10 @@ test('with a key made here it comes in, and each thing that can stop says so and
 test('no key or passphrase is anywhere, and each container has only what it needs', { timeout: 120_000 }, async () => {
   const lines = [own, wrong].flatMap(k => k.private.split('\n').slice(2, -2)), never = [...lines, PASS]; assert.ok(never.length > 4);
   const shown = [answers.join(), await good('logs'), await good('exec', '-T', 'db', 'pg_dumpall', '-U', 'postgres'), await docker('inspect', ...['wiblet', 'fetch', 'keys', 'make'].map(box))];
+  // The databases are stopped meanwhile, and what asks them: a file of theirs can go between being found and being read.
+  await good('stop', 'wiblet', 'live', 'keeper', 'db', 'bridge-db');
   for (const v of (await docker('volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${name}`)).trim().split('\n')) shown.push(await docker('run', '--rm', '-v', `${v}:/v:ro`, '--network', 'none', '--user', '0', '--entrypoint', 'sh', `${process.env.WIBLET_IMAGE_PREFIX || 'wiblet-local'}-app`, '-c', 'cat $(find /v -type f) /dev/null'));
+  await good('up', '-d', '--pull', 'never'); await healthy();
   assert.ok(shown.some(s => s.includes('sealed'))); for (const s of shown) for (const x of never) assert.ok(!s.includes(x), 'a private half or a passphrase');
   const is = async (service: string) => { const [c] = JSON.parse(await docker('inspect', box(service))); return { net: c.HostConfig.NetworkMode, add: (c.HostConfig.CapAdd ?? []).map((x: string) => x.replace('CAP_', '')).sort(), shut: c.HostConfig.ReadonlyRootfs, writes: c.Mounts.filter((m: any) => m.RW).map((m: any) => m.Destination).sort(), ports: Object.keys(c.HostConfig.PortBindings ?? {}) }; };
   assert.deepEqual(await is('fetch'), { net: `${name}_outside`, add: [], shut: true, writes: ['/var/lib/wiblet-ask/fetch'], ports: [] });
