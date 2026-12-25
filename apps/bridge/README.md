@@ -102,6 +102,8 @@ node --test apps/server/test/bridge.test.ts      # the real programs and two Pos
 node --test apps/server/test/bridge-visits.test.ts # a visitor’s form, with everything stopped and killed on the way
 node --test apps/server/test/bridge-local.test.ts # beside `wiblet site`
 pnpm test:container                              # in Docker, after docker compose build
+docker compose --profile stages build             # include both additional stages
+tools/test-stage-transition.sh                    # old shared installation, refusal and return
 ```
 
 | Case | What happens |
@@ -126,6 +128,10 @@ pnpm test:container                              # in Docker, after docker compo
 | The database stopped, or only to be read (E) | Nothing is confirmed. The pages go on |
 | Live hangs, or something else answers in its place | Pages are there as fast as before. A form says that it can’t confirm |
 | Test and Production with the same form and key (F) | Two, each in its own database |
+
+**Shared layout rehearsal.** With Node 24, Docker Compose, Git history including `8aad161` and the three current stage images, run the last command above. It builds the old code in a temporary folder and creates its own randomly named installation. It pairs three stages, inserts a synthetic receipt into each database and places a test file in each delivery volume. It stops the writers, checks that each new bootstrap refuses, starts the old database and compares the pairing and login files, delivery files, database identities, receipts and policy numbers. It then removes its own fixture. This passed locally. The records are SQL fixtures and the delivery files are synthetic markers. No approved release was migrated.
+
+A conversion still needs an offline logical dump per database, an isolated restore with fresh server credentials, checks of grants and sequences and a replay of an existing visitor request. Copying the entire PostgreSQL data directory into each stage would give each one everyone’s records and the old server login. Keep the source offline and intact until [cutover checks](../../docs/architecture/07a-bridge-runtime.md#the-database) pass.
 
 Before splitting the servers, on one Linux computer with nothing to do, a Live used 36 MB, and Keeper and the database 95 MB together.
 
