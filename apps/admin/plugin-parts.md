@@ -35,48 +35,46 @@ What you get without asking:
 
 - **Settings**, last in the menu, for whoever may change them, and a page of settings for each thing.
 - **The stage**, at the head of the menu, where a person may use more than one. Production comes first. Who has only another one sees its name there.
-- **A way back** before the title of a page that is `under` another, and of the settings of one thing.
-- **A field to find one** when there are more than 12 entries. None is ever left out.
+- **A way back** before the title of a page that is `under` another, and of the settings of one thing. Where the menu has no room beside the page, its button has that name instead.
+- **A field to find one** over the things, when there are more than 12 entries. None is ever left out.
 - **No menu at all** when there is one page, or one thing and a page of all that has the same operation, tabs and actions. The stage and the settings are then in the head of the page.
 - **An address for every view,** so that a link, a reload, Back and Forward give the same.
 - **The same on a phone** and in a narrow window, where the menu opens over the page.
 
 **Names are yours to choose.** A tab can have a word, and with it one of five tones (`ok`, `draft`, `busy`, `stop`, `none`), and an action a word, as in `{ "id": "ask", "label": "To confirm", "tone": "busy" }`. Without one the ID is shown, made readable. The plugin is called by its name in `plugin.json`, up to 40 characters, and by its ID when that name can’t be used.
 
-**Whatever a person can do on these pages has to be an operation of the server, so that nothing is built twice.** What stands in the head of a page is held to that already: it comes from the server with its ID, right and version, or it isn’t there. The other pieces take whatever they are given, so whoever draws a screen holds to it. [What agents may do with it](../../docs/architecture/02b-plugin-navigation.md#people-and-agents) is written down for each act. **Agents have no access to plugins yet.** An owner will have to choose it by itself, and no key that exists gains it.
+**Whatever a person can do on these pages has to be an operation of the server, so that nothing is built twice.** What `Offers` draws in the head of a page is held to that already: it comes from the server with its ID, right and version, or it isn’t there. The other pieces take whatever they are given, so whoever draws a screen holds to it. [What agents may do with it](../../docs/architecture/02b-plugin-navigation.md#people-and-agents) is written down for each act. **Agents have no access to plugins yet.** An owner will have to choose it by itself, and no key that exists gains it.
 
 ## For whoever draws a screen in the admin
 
-[`src/plugin-navigation.ts`](src/plugin-navigation.ts) is the one place that reads the server’s answer and makes addresses. [`src/ui/plugin-menu.tsx`](src/ui/plugin-menu.tsx) draws the menu and the row across the top. Neither asks a server or keeps anything. [How the admin looks](ui-guide.md) holds here too.
+[`src/ui/plugin-menu.tsx`](src/ui/plugin-menu.tsx) draws the menu and the row across the top. It asks for the menu itself, through a function that you give it, so that nothing from another stage, or from before someone’s access changed, can be handed to it by mistake. [`src/plugin-navigation.ts`](src/plugin-navigation.ts) is the one place that reads the server’s answer and makes addresses. [How the admin looks](ui-guide.md) holds here too.
 
 ```tsx
 import '../../connected/plugins.css';
-import { readNavigation, routeOf } from '../plugin-navigation.ts';
+import { routeOf, type Asks } from '../plugin-navigation.ts';
 import { Offers, PluginHead, WithMenu } from './plugin-menu.tsx';
 
 const at = routeOf(location.hash);
 if (!at) return null; // Not the address of a plugin.
-// `answer` is undefined until there is one. What isn’t as agreed becomes null, as when there is nothing for this person.
-const nav = answer === undefined ? undefined : readNavigation(answer, { plugin: at.plugin, stage: at.stage });
-const go = (href, instead) => { if (instead) location.replace(href); else location.hash = href; };
+const go = (href: string, instead?: boolean) => { if (instead) location.replace(href); else location.hash = href; };
 
-<WithMenu who={`${person.id} ${session.grant}`} nav={nav} at={at} name="Bookings" onGo={go} onAgain={ask}>
+<WithMenu who={`${person.id} ${session.grant}`} at={at} name="Bookings" onGo={go} again={moved}
+  ask={(what: Asks) => send(at.plugin, what)} notices={said}>
   {(at, place) => <><PluginHead title={at.settings ? 'Settings' : place!.label} actions={place && !at.settings && <Offers of={place.actions} onDo={run} />} />…</>}
 </WithMenu>
 ```
 
 | Piece | For |
 | --- | --- |
-| `readNavigation` | Turns the answer into a menu, or into nothing. **It is whole or it isn’t there:** one wrong entry refuses all of it, because a menu with a page missing would say that there is none. It holds every field to version 1: nothing more in it and nothing less, only this plugin’s own operations, labels within their length, and at most 128 KiB |
-| `readPage` | The same for one page that no menu has, because it is under another: the server’s answer to `open`. Give it to `WithMenu` as `sub`, and `'reading'` while it is asked |
+| `WithMenu` | The menu beside the screen it is given. It asks when it opens, for another stage, for each page that is opened, and when `again` goes up, such as after something was moved. `ask` gives back what the server answered, or fails when it didn’t. While it is asked, the place of the menu stays, without names or numbers of another stage. **`who` is whatever changes with the person, the session or what they were granted:** all that was typed, read and drawn goes with it. `notices` says what was just done, and goes with the page. Who chooses another stage and hasn’t got the same view there comes to the nearest one, in the place of that address |
+| `readNavigation`, `readPage` | Turn an answer into a menu, or into one page that no menu has, or into nothing. **It is whole or it isn’t there:** one wrong entry refuses all of it, because a menu with a page missing would say that there is none. They hold every field to version 1: nothing more in it and nothing less, only this plugin’s own operations, labels within their length, and at most 128 KiB. `WithMenu` calls them. Nothing else needs to |
 | `routeOf`, `addressOf`, `onStage` | An address, read and made. The first tab, Production and nothing open are left out, so each view has one address. Say which tab is the first: `addressOf(at, place.tabs[0]?.id)`. An address with a stage that doesn’t exist is no address. It never becomes Production |
 | `viewOf`, `firstOf` | Where an address leads for this person, and where one begins. A menu of another plugin or stage than the address leads nowhere |
-| `WithMenu` | The menu beside the screen it is given. While the server is asked (`nav` is undefined) the place of the menu stays, without names or numbers. A menu that isn’t the one of the address counts as none yet. **`who` is whatever changes with the person, the session or what they were granted:** what was typed, read and remembered goes with it, and a menu from before counts as none until there is another. Who chooses another stage and hasn’t got the same view there comes to the nearest one, in the place of that address |
 | `PluginHead` | The row across the top, in place of `PageHead`, with the way back before the title. Where there is no menu it has the stage and the settings, and where the menu has no room it has the button that opens it |
 | `Offers` | A button for each operation the server offers for all that a page shows. One that can’t be used keeps its place, and a sign beside it says **Not available yet** or **Not available just now**, and never what went wrong. One that this person may never use isn’t in the answer |
 | `NothingHere` | What is gone, was never there, isn’t this person’s, or didn’t come. It doesn’t say which, and has one thing to do: go to the start on the same stage, or ask once more |
 
-- **When a right ends, or can’t be told, give `null`.** Names, numbers, links and what was typed to find one then go at once. When only the numbers couldn’t be read again, leave them out and keep the names.
+- **When a right has ended, or the server says that it is unavailable,** names, numbers, links, the page and what was typed to find one go at once. When it gives no answer at all, the names stay and the numbers go, so let `ask` fail then, and don’t answer for it.
 - **A number is for what waits for someone.** Nothing stands beside what has none, and 999+ above that. A thing that is closed has a word there instead.
 - **A label is any words, in any script,** and is only ever drawn as text: a colon, an address or `<b>` in it is what someone wrote. It needs something that can be seen, and it can’t have signs that turn the words beside it around. Joined letters and pictures stay as they are. These pieces keep a name that runs from right to left apart from the number beside it.
 - **Things come in the order of their names,** as people read numbers: 2 before 10. Other pages keep the order of the plugin.
@@ -88,7 +86,7 @@ const go = (href, instead) => { if (instead) location.replace(href); else locati
 | To show | Use | How it behaves |
 | --- | --- | --- |
 | What a plugin keeps, such as submissions or bookings | `Records` in `Under` | A line each, the newest first. **It never changes its shape.** One that was dealt with stays where it is until the list is opened again |
-| One of them | `Pane`, with `Answers`, `Facts`, `Happened` and `Note` in it | It lies over the right side of the list, and over all of it on a phone. The next one is a press away and takes its place, so Back closes it. Escape closes it, and the keyboard goes back to its line. What someone sent comes first, in the order in which it was asked |
+| One of them | `Pane`, with `Answers`, `Facts`, `Happened` and `Note` in it | It lies over the right side of the list, and over all of it on a phone. The next one is a press away. Its arrows put the one before or after in its place, so Back closes it. Pressing another line of the list is a step of its own. Escape closes it, and the keyboard goes back to its line. What someone sent comes first, in the order in which it was asked |
 | What can be done with several | `Picked` | Over the foot of the list. **At most 25 at a time:** with more it says so and offers nothing, because the server would refuse all of them |
 | More than one answer holds | `ShowMore` | It adds to the end. It keeps working while new ones come in, which are not put above what someone is reading |
 | Nothing | `NoList` | The same words for every plugin: nothing yet, nothing under this tab, nothing found, no answer, or not allowed |

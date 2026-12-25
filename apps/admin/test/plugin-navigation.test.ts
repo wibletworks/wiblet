@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addressOf, firstOf, hasMenu, nearest, onStage, placeOf, readNavigation, readPage, routeOf, trailOf, viewOf, type Route } from '../src/plugin-navigation.ts';
+import { addressOf, asksMenu, asksPage, firstOf, hasMenu, nearest, onStage, placeOf, readNavigation, readPage, routeOf, trailOf, viewOf, withoutNumbers, type Route } from '../src/plugin-navigation.ts';
 
 const op = (id: string, more: object = {}) => ({ id: `forms.${id}`, right: 'read', version: 1, available: true, ...more });
 const DETAILS = [{ id: 'new', label: 'New entries', tone: 'busy', count: 3 }, { id: 'open', label: 'open', tone: 'none', count: 0 }, { id: 'aside', label: 'aside', tone: 'none' }];
@@ -88,6 +88,9 @@ test('a page that isn’t in the menu is read by itself, and only under a page t
   assert.equal(viewOf(nav, routeOf('#/plugins/forms/day/contact')!, sub), null, 'another address'); assert.equal(viewOf(nav, at, readPage(day({ under: undefined }), asks)), null);
   for (const [why, x] of Object.entries({ 'under nothing that is there': { ...head, item: item('day', 'hall', 'Tuesday') } })) assert.equal(viewOf(nav, at, readPage(x, asks)), null, why);
   for (const [why, x] of Object.entries({ 'another page': day({ page: 'week' }), 'another thing': day({ thing: 'contact', under: { page: 'one', thing: 'contact' } }), 'another stage': { ...day(), stage: { at: 'test', of: ['test'] } }, 'the whole menu': answer(), 'both': { ...day(), groups, settings }, 'more in it': day({ html: '' }), 'unavailable': { v: 1, status: 'unavailable' }, 'nothing yet': undefined })) assert.equal(readPage(x, asks), null, why);
+  assert.equal(viewOf(nav, at, readPage(day({ label: 'Hire the long hall' }), asks))!.place!.label, 'Day', 'called as its own thing, it would be there twice'); assert.equal(nearest(nav, { ...at, tab: 'spam' }, sub), '#/plugins/forms/day/hall');
+  assert.deepEqual([JSON.stringify(asksPage('test', 'day', null)), JSON.stringify(asksMenu('dev'))], ['{"v":1,"action":"open","stage":"test","page":"day","thing":null}', '{"v":1,"action":"menu","stage":"dev"}']);
+  assert.doesNotMatch(JSON.stringify(withoutNumbers(nav)), /count/); assert.match(JSON.stringify(withoutNumbers(nav)), /Closed/);
   const hall = placeOf(nav, { page: 'one', thing: 'hall' }); assert.equal(trailOf(nav, routeOf('#/plugins/forms/one/hall/settings')!, hall)!.href, '#/plugins/forms/one/hall'); assert.equal(trailOf(nav, routeOf('#/plugins/forms/one/hall')!, hall), null);
 });
 
