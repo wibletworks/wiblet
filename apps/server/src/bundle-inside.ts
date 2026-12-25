@@ -5,11 +5,13 @@ import type { Message, OnLoadArgs, Plugin } from 'esbuild';
 import type { Asked, Bundled } from './bundle.ts';
 import { LARGEST_FILE } from './embedded.ts';
 import { BROUGHT, LARGEST_CODE, ordinary, ownFiles, placed, readOwn } from './own-files.ts';
+import { forReact, reactOptions } from './react/bundle.ts';
+import { inReact, OWN } from './react/name.ts';
 import { framed, unframed } from './room/frame.ts';
 import { join, relative } from 'node:path';
 
 const say = (said: Bundled | { errors: Message[] }): never => { for (const part of framed({ said, bytes: [] })) for (let at = 0; at < part.length;) at += writeSync(1, part, at); process.exit(0); };
-const { dir, at, entry } = unframed(readFileSync(0))!.said as Asked & { dir: string };
+const { dir, at, entry, collection } = unframed(readFileSync(0))!.said as Asked & { dir: string };
 
 (globalThis as { self?: object }).self = globalThis; // It was made for a browser.
 const here = createRequire(import.meta.url), { initialize, build } = await import('esbuild-wasm/esm/browser.js') as typeof import('esbuild-wasm');
@@ -41,10 +43,11 @@ const own = (plugins: Plugin[]): Plugin => ({ name: 'own', async setup(b) {
   for (const plugin of plugins) await plugin.setup(watched);
 } });
 try {
+  const react = inReact(entry);
   const { outputFiles, warnings } = await build({
     // Settings of an editor don’t count, as they could only be read for some files and not for what they build on.
-    tsconfigRaw: {}, absWorkingDir: dir, entryPoints: ['site'], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8',
-    sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [own([ownFiles(dir, at)])],
+    ...(react ? reactOptions : {}), tsconfigRaw: {}, absWorkingDir: dir, entryPoints: ['site'], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8',
+    sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [own([...(react ? [forReact(dir, collection)] : []), ownFiles(dir, at)])],
   });
   const looked = warnings.filter(w => LOOKED.test(w.text)); if (looked.length) throw { errors: looked };
   const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text, map = JSON.parse(file('.js.map')) as { sources: (string | null)[] };
@@ -60,7 +63,7 @@ try {
     } catch { return ''; }
   });
   // A file can bring a map of its own, which can name any other. Only what was read here has lines to show.
-  say({ code: file('.js'), map, sources: Object.fromEntries(map.sources.filter((name): name is string => name !== null && read.has(name) && !/\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(name)).map(name => [name, readOwn(dir, join(dir, name)).toString('utf8')])) });
+  say({ code: file('.js'), map, sources: Object.fromEntries(map.sources.filter((name): name is string => name !== null && !name.startsWith(`${OWN}:`) && read.has(name) && !/\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(name)).map(name => [name, readOwn(dir, join(dir, name)).toString('utf8')])) });
 } catch (error) {
   const { errors } = error as { errors?: Message[] };
   if (!errors?.length) throw error;

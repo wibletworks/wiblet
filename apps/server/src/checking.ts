@@ -7,6 +7,7 @@ import { MENU, PAGE, wholeSite, type KeptPage, type Site, type SitePage } from '
 import { asFiles, embedded, type OwnFile } from './embedded.ts';
 import { withoutFilms } from '../../../internal/publishing/players.ts';
 import { emptied, partFields, SAMPLE_NAME, sampleChoice, sampleEntries, sampleOf, tried } from './parts.ts';
+import { inReact, OWN } from './react/name.ts';
 import { marked, sharing, withFilm } from './releases/drawing.ts';
 import { isWords, plain, SAMPLE_DOCUMENT, type Records } from './shapes.ts';
 
@@ -62,7 +63,8 @@ export function* origins({ at, trace }: Pick<Drawable, 'at' | 'trace'>, stack: s
   // What the room calls the code.
   for (const [, line, column] of stack.matchAll(/\bsite:\d+:(\d+):(\d+)/g)) {
     const from = map.findOrigin(Number(line), Number(column));
-    if (!('fileName' in from) || !Object.hasOwn(trace.sources, from.fileName)) continue;
+    // Wiblet’s own files are in a project that is written in React. A message is about the project’s.
+    if (!('fileName' in from) || from.fileName.startsWith(`${OWN}:`) || !Object.hasOwn(trace.sources, from.fileName)) continue;
     yield { file: join(at, from.fileName), line: from.lineNumber, column: from.columnNumber, source: trace.sources[from.fileName]?.split('\n')[from.lineNumber - 1] };
   }
 }
@@ -76,8 +78,9 @@ export function thrown({ at, entry, trace }: Pick<Drawable, 'at' | 'entry' | 'tr
   return from ? { ...from, says, fix: 'correct this line. A field can be missing, null or empty while someone is still writing.' } : { file: join(at, entry), says, fix: 'look for what throws this in the template.' };
 }
 
-/** The ID that an import gives the site’s own collection, as drafts.fresh_id makes it. */
-const ownId = (s: { label?: unknown }) => String(s.label).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
+/** Fields that a component asks for, and that no page drawn so far did anything with. For after all of them are drawn. */
+export const unusedIn = (p: Loaded): Problem[] => ((Object(p.template.parts) as { unused?: { says: string; fix: string; stack?: string }[] }).unused ?? []).map(({ says, fix, stack }) => ({ file: join(p.at, p.entry), ...origin(p, stack ?? ''), says, fix }));
+
 export function distance(a: string, b: string): number {
   let row = [...Array(b.length + 1).keys()];
   for (let i = 1; i <= a.length; i++) row = row.reduce<number[]>((next, _, j) => [...next, j ? Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + Number(a[i - 1] !== b[j - 1])) : i], []);
@@ -183,7 +186,7 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
   const one = (path: string, records: Records, site: Whole, purpose: 'preview' | 'public', when: string) => {
     const made = attempt(`${path} could not be drawn for ${purpose === 'preview' ? 'an editor' : 'visitors'}${when}`, () => draw(p, site, path, records, purpose));
     if (!made) return;
-    if (!plain(made) || typeof made.html !== 'string' || !Array.isArray(made.occurrences) || !/^<!doctype html>/i.test(made.html) || !/<\/head>/.test(made.html) || !/<body[\s>]/.test(made.html)) { wrong(path, 'isn’t a whole page.', 'return { html, occurrences } from render(), with html from <!doctype html> to </html>.'); return; }
+    if (!plain(made) || typeof made.html !== 'string' || !Array.isArray(made.occurrences) || !/^<!doctype html>/i.test(made.html) || !/<\/head>/.test(made.html) || !/<body[\s>]/.test(made.html)) { wrong(path, 'isn’t a whole page.', inReact(p.entry) ? 'have the layout draw <html>, with a <head> and a <body> in it.' : 'return { html, occurrences } from render(), with html from <!doctype html> to </html>.'); return; }
     if (/<(script|iframe|object|embed|base)[\s>]/i.test(withoutFilms(made.html))) wrong(path, 'has a script, a frame or a <base>.', 'remove it. The preview drops these, so an editor would see another page than visitors. A film from YouTube or Vimeo goes in a field of the type video.');
     if (purpose === 'public' && marked(made.html)) wrong(path, 'has editing marks in what visitors get.', 'add data-wb- marks only when purpose is "preview".');
     return made;
@@ -230,10 +233,10 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
       if (strange !== undefined) wrong(path, `has a part of ${String(strange)}, which isn’t an entry here.`, 'give the ID of a record, or of the page, menu, details or design as it came to the template: page.id, menu_ and the menu’s ID, site_details or site_design. Or leave "entry" out.');
       if (ids.some(id => visitors.html.includes(id))) wrong(path, 'tells visitors the ID of an editable part.', 'use occurrence IDs only when purpose is "preview".');
       for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) {
-        const c = known.has(to!) || said.has(to!) || to === samplePaper.src || p.targets.some(t => t.kind === '_file' && t.src === to) ? null : entryIn(to!);
+        const c = known.has(to!) || said.has(to!) || to === samplePaper.src || p.targets.some(t => t.kind === '_file' && t.src === to) ? null : entryIn(to!), react = inReact(p.entry);
         if (c === null || c && linked.has(c.id)) continue;
         if (c) linked.add(c.id);
-        wrong(path, `links to ${to}, which isn’t a page.`, c ? `write it with \${address} in each(…). The address of one of ${c.plural} is made from what people write.` : `correct the link, or add the page to pages()${p.template.parts === undefined ? '' : ', or to declare() if people edit it'}.`);
+        wrong(path, `links to ${to}, which isn’t a page.`, c ? `write it with ${react ? 'the path of an entry from useEntries(…)' : '\${address} in each(…)'}. The address of one of ${c.plural} is made from what people write.` : react ? 'correct the link, or add the page to the pages of site({ … }).' : `correct the link, or add the page to pages()${p.template.parts === undefined ? '' : ', or to declare() if people edit it'}.`);
       }
       // The same page for both, but for the marks. Records with gaps are left out: an editor may be told what is missing.
       const [mine, theirs] = (['preview', 'public'] as const).map(purpose => one(path, whole, filled, purpose, on));

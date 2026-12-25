@@ -2,11 +2,12 @@ import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Message } from 'esbuild';
+import type { forReact } from './react/bundle.ts';
 import { NoAnswer, READS } from './room/ask.ts';
 import { framed, unframed, whole } from './room/frame.ts';
 
 /** What of a project is needed to bundle it. */
-export interface Asked { at: string; entry: string }
+export interface Asked { at: string; entry: string; collection: Parameters<typeof forReact>[1] }
 export interface Bundled { code: string; map: object; /** The project’s own files that are in it, but for pictures and fonts. */ sources: { [file: string]: string } }
 
 const SECONDS = 60, LARGEST = 200_000_000;

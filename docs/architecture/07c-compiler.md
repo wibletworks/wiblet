@@ -1,6 +1,6 @@
 # 07c · From a site’s code to a release
 
-Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Partly there:** Wiblet already bundles a site’s template, keeps it under its digest and draws releases with it ([publishing](../../internal/publishing/README.md)), and a site’s code runs behind [a wall](#the-two-walls) on the server. Live code, tables and the rest of the walls aren’t built.
+Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Partly there:** Wiblet already bundles a site’s template, keeps it under its digest and draws releases with it ([publishing](../../internal/publishing/README.md)). [Pages can be written in React](01e-pages-in-react.md), and a site’s code runs behind [a wall](#the-two-walls) on the server. Live code, tables and the rest of the walls aren’t built.
 
 **Decided by the owner, 25/12/2026:** a developer builds a site as usual and knows nothing of the Bridge. Building or publishing compiles it to run there ([in their words](../decisions/direction.md#the-bridge-runs-the-published-site--25122026)). The rest here is proposed.
 
@@ -42,7 +42,7 @@ Nowhere do they write an address, a stage, a host or the word Bridge.
 
 **What it isn’t: a Next.js or Astro project that runs unchanged.** Both bring a server of their own, and neither can draw a page in the editor at every letter with drafts in it, which is what editing on the page rests on. An Astro or Next.js site can be moved over component by component where it uses React. [06](06-rendering.md) wanted Astro looked at first. This recommends against it as the base, for that reason, and leaves room for an adapter. The owner [said yes to that](../decisions/direction.md#four-choices-for-g3--25122026) on 25/12/2026.
 
-An existing site’s project needs no change, and one page at a time can move to components.
+An existing site’s project needs no change. **It moves to components as a whole,** and keeps every word when the IDs are the same: what people edit is found in one place, so half a site can’t be in React.
 
 ### What isn’t like other React projects
 

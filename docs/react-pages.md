@@ -1,0 +1,129 @@
+# Write a site in React
+
+For a developer who knows React. You write components in TypeScript, and mark the words that people change in Wiblet. Wiblet draws them to plain HTML. The [plain way](editable-pages.md) goes on working, and gives the same site.
+
+```tsx
+<h1>{text('lead', 'Three rooms round a yard.')}</h1>
+```
+
+That line names a field, says what it starts with, prints it and lets people press it on the page. There is no second place to list it in.
+
+## 1. Name the file
+
+In `wiblet.json`, `"template"` is a file that ends in `.tsx`:
+
+```json
+"template": "template/site.tsx"
+```
+
+There is nothing to install. `react` and `wiblet` come with Wiblet, and everything else that you import is a file of your project, with or without its ending. Your editor may underline `react` and `wiblet`, as it doesn’t find their types yet. `check` does.
+
+## 2. Write a page
+
+```tsx
+import { longText, page, picture, text, title } from 'wiblet';
+
+function Visit() {
+  const hours = text('hours', 'Friday to Sunday, eleven until dusk', { label: 'Opening hours' });
+  return <article>
+    <h1>{title}</h1>
+    {hours.filled && <p className="hours">Open {hours}</p>}
+    {picture('photo', { asset: 'cut-stone', alt: 'Three pale steps cut into a grey rock face.' })}
+    <p>{longText('words', 'There are ninety steps and one lift.')}</p>
+  </article>;
+}
+export const visit = page('visit', '/visit', 'Visit', Visit);
+```
+
+`page` takes an ID, the address, the title and the component.
+
+- **Ask for a field at the top of a component, like a hook.** Then use it in any condition, loop or component below. `{open && <Panel />}` with a field inside `Panel` is refused, with its line: Wiblet wouldn’t find it while `Panel` isn’t drawn.
+- **`hours.filled`** is for what goes round a field. Visitors get nothing round an empty one, and an editor always does, to fill it in.
+- **`hours.value`** is what is in it, to decide something with. It is `null` when it is empty. The field itself is never empty and equals no word: write `hours.filled &&`, not `hours &&`, and `tone.value === 'bold'`.
+- **What it starts with is written once,** when this comes to your site. After that the words belong to whoever edits them.
+- **An ID is used once on a site.** Two pages can have the same field, but no page, `details`, `design` or menu can have the ID of another’s, or of a field of an entry in `wiblet.json`.
+- **IDs are for good,** and the label comes from the ID unless you give one. [The other rules for IDs and words](editable-pages.md#2-write-the-page) are the same.
+
+| Kind | |
+| --- | --- |
+| `text`, `longText`, `date` | Words. `date` is 2027-03-06, and `day.as(d => inWords(d))` prints it as you like |
+| `picture` | An `<img>` with its description and crop. `asset` is an ID under `"pictures"` in `wiblet.json`. For one of your own: `photo.as(p => <img {...p} className="wide" loading="lazy" />)` |
+| `option('tone', { calm: 'Calm', bold: 'Bold' }, 'calm')` | One of a few. `tone.value === 'bold'`. It is never empty when you say which one it starts with |
+| `colour`, `choice` | A colour, and one of a list under `"records"` |
+
+## 3. Write what is round every page
+
+```tsx
+import type { ReactNode } from 'react';
+import { design, details, entryPages, menu, site, usePage } from 'wiblet';
+
+function Layout({ children }: { children?: ReactNode }) {
+  const name = details.text('name', 'Quarry Steps');
+  return <html lang="en">
+    <head>
+      <meta charSet="utf-8" /><meta name="viewport" content="width=device-width" />
+      <title>{usePage().title} | {name}</title>
+      <style>{`:root{--accent:${design.colour('accent', '#7a3b1d')}} h1{color:var(--accent)}`}</style>
+    </head>
+    <body>
+      <header><a href="/">{name}</a><nav>{menu('main', 'Main menu', [home, visit])}</nav></header>
+      <main>{children}</main>
+      <footer>{details.text('phone', '01632 960 118')}</footer>
+    </body>
+  </html>;
+}
+export const { parts, pages, render } = site({
+  layout: Layout,
+  pages: [home, visit, entryPages('/exhibitions', Exhibition)],
+  notFound: NotFound,
+});
+```
+
+- **`details`** are kept once for the whole site, and **`design`** is for its styles. Neither is listed anywhere. Wiblet finds them where you use them.
+- **`menu`** prints a link for each item. For your own, use `as`: `{nav.as(links => links.map(l => <li key={l.href}><a href={l.href}>{l.label}</a></li>))}`, with `l.here` on the page that is open. Then people can still press it.
+- **`pages`** is the list of pages, as a router has. `template('words', 'Words', Words)` is a design that people can choose for new pages, and `words.page('about', '/about', 'About', { lead: '…' })` a page that has it from the start.
+- **Write the pages above `site(…)`.** It draws them right away.
+- **The name of any page is `usePage().title`,** also for an entry and for “Page not found”. `{title}` is the field, on the pages that people edit.
+
+### Styles and fonts
+
+Import a style sheet as words, and print it in the layout:
+
+```tsx
+import style from './site.css';
+import letters from '../brand/letters.woff2';
+
+<style>{`@font-face{font-family:Quarry;src:url("${letters}")}`}{style}</style>
+```
+
+Class names stay as you write them. There are no CSS modules, and a sheet can’t bring another file: import the font or picture in your code, as above. The same goes for `<img src="/logo.png">`, as there is no `public` folder: `import logo from './logo.svg'`, then `<img src={logo} alt="…" />`. **Only `design` belongs in a style.** What a setting starts with can be anything, such as `design.text('font', '"Gill Sans", serif')`. What people put in its place can only be a colour, a number or plain words, so nothing breaks the sheet.
+
+## 4. Entries, such as exhibitions
+
+```tsx
+import { useEntries, type Entry } from 'wiblet';
+
+const List = () => <ul>{useEntries().map(e => <li key={e.id}><a href={e.path}>{e.title}</a></li>)}</ul>;
+
+function Exhibition({ entry }: { entry: Entry }) {
+  const summary = entry.longText('summary');
+  return <article><h1>{entry.title}</h1>{entry.picture('cover')}{summary.filled && <p>{summary}</p>}</article>;
+}
+```
+
+Their fields are in `"schema"` in `wiblet.json`, as in the [plain way](../projects/gallery/README.md). Ask for each by its kind and ID.
+
+## 5. Check it
+
+```sh
+pnpm wiblet check <your project>
+pnpm wiblet preview <your project>
+```
+
+`check` names the file, the line and what to write instead. Under **Worth a look** it lists what stops nothing and is probably a mistake, such as words that people can’t press because they are printed with `` `…` `` or `String(…)`. It tells you of things that React says nothing about, such as an `onClick`: **pages can’t have scripts for visitors yet,** so there is no `useState`, no `'use client'` and no package from npm. [All of them, and why](architecture/01e-pages-in-react.md#what-someone-who-knows-react-would-trip-over).
+
+It doesn’t check types, how a page looks or whether it is accessible.
+
+## Move a site that is in use
+
+Write it in React with the same IDs for pages, menus and fields, and run `pnpm wiblet update <your project>`. The update says what it would change before it does. Every word, draft and release stays, and visitors see the new pages once someone publishes them.

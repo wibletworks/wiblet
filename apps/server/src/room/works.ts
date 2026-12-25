@@ -5,8 +5,7 @@ import { worthALook } from '../worth.ts';
 // What can be asked of a site’s own code. Each gets the modules that came along and what is given, both as copies.
 
 export type Site = { default?: unknown; [name: string]: unknown };
-/** `codes` are the same modules, to read. */
-type Work = (sites: Site[], given: any, codes: string[]) => { value: unknown; bytes?: Buffer[] } | Promise<{ value: unknown; bytes?: Buffer[] }>;
+type Work = (sites: Site[], given: any) => { value: unknown; bytes?: Buffer[] } | Promise<{ value: unknown; bytes?: Buffer[] }>;
 const design = (site: Site | undefined) => ({ id: '', design: site!.default as SiteDesign });
 
 /** `Drawn`, with its pages, the “not found” page after them and its files apart. `sizes` says for each page whether there is one. */
@@ -20,7 +19,7 @@ export const works: { [work: string]: Work } = {
   },
   check: ([site], { p, real }: { p: Drawable; real: boolean }) => ({ value: check({ ...p, template: site as unknown as Template }, real) }),
   public: ([site], { p }: { p: Drawable }) => ({ value: publicPages({ ...p, template: site as unknown as Template }) }),
-  worth: ([site], { p, manifest }: { p: Drawable; manifest: string }, [code]) => ({ value: worthALook({ ...p, template: site as unknown as Template }, { code: code!, manifest }) }),
+  worth: ([site], { p, manifest }: { p: Drawable; manifest: string }) => ({ value: worthALook({ ...p, template: site as unknown as Template }, { manifest }) }),
   seen: ([site], given: Parameters<typeof seen>[1]) => ({ value: seen(site as unknown as Template, given) }),
 
   // ---- Of a page design, which is a template built for publishing ----
