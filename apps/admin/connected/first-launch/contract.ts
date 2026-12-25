@@ -85,6 +85,8 @@ export interface State {
   faults?: Fault[];
   /** Beside `faults`: what a repository has and a site can’t use, because that is often why a file is missing. */
   left?: Found['left'];
+  /** Beside `faults` too: made for a newer Wiblet is often why something in it isn’t known here. */
+  version?: string;
   keys: Key[];
   servers: Server[];
   trouble?: Trouble;

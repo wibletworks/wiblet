@@ -82,3 +82,18 @@ export function Part({ source, onBack, onSkip }: Here) {
     {several && <div className="wb-field"><label htmlFor={`${id}-folder`}>Folder</label><select id={`${id}-folder`} value={folder} onChange={e => { setFolder(e.target.value); source.mend(); }}>{folders.map(f => <option key={f} value={f}>{f || 'The top of the repository'}</option>)}</select></div>}
   </Step>;
 }
+
+/** A repository without a site in it. What it looks like instead, and the three things that can be meant. */
+export function NotASite({ source, onBack, onSkip }: Here) {
+  const r = source.state!.repository!, { trouble, busy } = source, id = useId(), branches = r.branches ?? [], [branch, setBranch] = useState(r.branch ?? branches[0] ?? '');
+  // What was found stays while it looks again.
+  const [found] = useState(trouble), says = trouble ?? found;
+  return <Step crumb={GIT} title={says?.says.replace(/\.$/, '') ?? 'This isn’t a Wiblet site'} lead={<><strong>{shortOf(r.address)}</strong>{r.branch && <>, on the branch {r.branch}</>}. {says?.fix}</>} trouble={null}
+    back={onBack} skip={onSkip} main={{ of: ['Look again', 'Looking…'], works: busy }} onGo={() => void source.ask(branch ? { do: 'fetch', branch } : { do: 'look' })}>
+    <dl className="wb-meant">
+      <div><dt>Is your site in it?</dt><dd>Commit its folder, with the wiblet.json in it, and look again.{branches.length > 1 && <> Or it is on another branch: <select aria-label="Branch" value={branch} onChange={e => setBranch(e.target.value)}>{branches.map(b => <option key={b}>{b}</option>)}</select></>}</dd></div>
+      <div><dt>Is it another repository?</dt><dd>Go back and give its address. A key that you added stays.</dd></div>
+      <div><dt>Moving from something else?</dt><dd>Start a new site. Its pages are written for Wiblet, and your words and pictures go in here.</dd></div>
+    </dl>
+  </Step>;
+}

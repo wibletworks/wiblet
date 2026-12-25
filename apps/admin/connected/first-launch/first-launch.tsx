@@ -3,7 +3,7 @@ import { HOME } from '../home.tsx';
 import type { Person } from '../connection.ts';
 import type { SourceLink, State } from './contract.ts';
 import { Desk, Step } from './frame.tsx';
-import { Address, KeyStep, Part, ServerStep } from './git.tsx';
+import { Address, KeyStep, NotASite, Part, ServerStep } from './git.tsx';
 import { Check, Choose, Folder, Getting, Here, New, Where } from './screens.tsx';
 import { PasswordAgain, useSource } from './use-source.tsx';
 import { formIn, onlyOne, placeOf, START, type Place } from './where.ts';
@@ -34,7 +34,7 @@ export function FirstLaunch({ link, person, onOpen, onSignOut }: { link: SourceL
   const has = { source, onBack }, git = { ...has, ...(state.way === 'git' || !state.way ? { onSkip } : {}) };
   return <Desk person={person} onSignOut={onSignOut}>
     {at === 'choose' ? <Choose source={source} /> : at === 'new' ? <New {...has} /> : at === 'where' ? <Where {...has} /> : at === 'folder' ? <Folder {...has} />
-      : at === 'address' ? <Address {...git} /> : at === 'server' ? <ServerStep {...git} /> : at === 'key' ? <KeyStep {...git} /> : at === 'part' ? <Part {...git} />
+      : at === 'address' ? <Address {...git} /> : at === 'server' ? <ServerStep {...git} /> : at === 'key' ? <KeyStep {...git} /> : at === 'part' ? <Part {...git} /> : at === 'none' ? <NotASite {...git} />
         : at === 'getting' ? <Getting {...git} /> : at === 'check' ? <Check {...git} /> : <Here {...has} />}
     <PasswordAgain source={source} />
   </Desk>;

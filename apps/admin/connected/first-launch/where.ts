@@ -1,7 +1,7 @@
 import type { Fault, Found, Repository, State, Trouble } from './contract.ts';
 
 /** Which screen of the first launch fits what the server says. Nothing here remembers a step, so a reload lands on the same one. */
-export type Place = 'choose' | 'new' | 'where' | 'folder' | 'address' | 'server' | 'key' | 'part' | 'getting' | 'check' | 'here' | 'in';
+export type Place = 'choose' | 'new' | 'where' | 'folder' | 'address' | 'server' | 'key' | 'part' | 'none' | 'getting' | 'check' | 'here' | 'in';
 /** A form that nothing was sent from yet. The address of the page names it, so that a reload and the browser’s own Back work there too. */
 export type Form = 'new' | 'git' | 'folder';
 export const START = '#/start';
@@ -29,6 +29,8 @@ function gitPlace({ repository: r, trouble, busy }: State): Place {
   if (r.fingerprints?.length || trouble?.code === 'unknown-server' || trouble?.code === 'other-server') return 'server';
   // Over https there is no key to add. The address is what has to change.
   if (trouble && ABOUT_KEY.includes(trouble.code)) return r.ssh ? 'key' : 'address';
+  // Nothing in it that could come in. That is no fault of theirs to mend here, so it isn’t a list of errors.
+  if (trouble?.code === 'no-site') return 'none';
   if (r.branches) return choiceIn(r) || trouble ? 'part' : 'getting';
   return r.ssh && !(busy && !r.key) ? 'key' : 'address';
 }

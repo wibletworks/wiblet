@@ -31,6 +31,10 @@ export const MOMENTS = {
   'key-here': { ...git, keys: [ADDED], trouble: trouble('needs-key', 'It is private, or isn’t there.') },
   part: { ...git, keys: [used], repository: { ...read, branches: ['main', 'winter-programme', 'redesign'], branch: 'main' } },
   'which-site': { ...git, keys: [used], repository: { ...read, folders: ['sites/yard', 'sites/shop'], folder: 'sites/yard' }, trouble: undefined },
+  'not-a-site': { ...git, keys: [used], repository: { ...read, branches: ['main', 'redesign'] }, trouble: trouble('no-site', 'This isn’t a Wiblet site.', 'It looks like a Next.js project, which Wiblet can’t run.') },
+  empty: { ...git, keys: [used], repository: { ...read, branches: undefined, branch: undefined }, trouble: trouble('no-site', 'There is nothing in this repository yet.', 'Push your site to it first.') },
+  'in-a-folder': { ...git, keys: [used], repository: { ...read, folder: 'sites/yard', folders: ['sites/yard'] }, found },
+  'check-newer': { ...git, keys: [used], repository: read, version: 'This project was made with Wiblet 0.4, and this is 0.1, which is older. If something in it isn’t known here, bring Wiblet up to date first.', faults: [{ file: 'wiblet.json', line: 9, source: '  "seasons": [', says: 'The manifest can’t have “seasons”.', fix: 'Remove it, or use the Wiblet that this site was made with.' }] },
   getting: { ...git, keys: [used], repository: read, busy: 'fetching' },
   check: { ...git, keys: [used], repository: read, faults: [
     { file: 'template/pages/visit.tsx', line: 14, column: 9, source: '  <Text field="opening-hours" />', says: 'This page asks for a field that the site doesn’t have.', fix: 'Add opening-hours to the fields of Visit, or correct its name here.' },

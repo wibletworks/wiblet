@@ -69,10 +69,10 @@ const Left = ({ of }: { of: Found['left'] }) => <ul className="wb-left">{of.map(
 
 /** What is wrong in the site, with the place and what mends it. It is mended where the site is made, so this only looks again. */
 export function Check({ source, onBack, onSkip }: Here) {
-  const { faults = [], left = [], way } = source.state!, { trouble, busy } = source;
+  const { faults = [], left = [], way, version } = source.state!, { trouble, busy } = source;
   return <Step title={faults.length === 1 ? 'One thing to put right first' : `${faults.length} things to put right first`} trouble={trouble}
     lead={way === 'git' ? 'Nothing was brought in. Put this right in the repository, then check again.' : 'Nothing was brought in. Put this right in its folder, then check again.'} back={onBack} skip={onSkip} main={{ of: ['Check again', 'Checking…'], works: busy }} onGo={() => void source.ask({ do: 'look' })}>
-    <Faults of={faults} />{left.length > 0 && <section><h2>Left out of it</h2><p className="wb-small">These are in the repository, and Wiblet can’t use them.</p><Left of={left} /></section>}
+    {version && <p>{version}</p>}<Faults of={faults} />{left.length > 0 && <section><h2>Left out of it</h2><p className="wb-small">These are in the repository, and Wiblet can’t use them.</p><Left of={left} /></section>}
   </Step>;
 }
 
@@ -83,6 +83,7 @@ export function Here({ source, onBack }: Here) {
     main={{ of: ['Bring it in', asked === 'look' ? 'Looking…' : 'Bringing it in…'], works: busy }} onGo={() => void source.ask({ do: 'bring-in', mark: f.mark })}>
     <div className="wb-found"><dl className="wb-facts">
       {s.way === 'git' && s.repository && <div><dt>From</dt><dd>{shortOf(s.repository.address)}{s.repository.branch && `, ${s.repository.branch}`}</dd></div>}
+      {s.way === 'git' && s.repository?.folder && <div><dt>Folder</dt><dd><code>{s.repository.folder}</code></dd></div>}
       {s.way === 'new' && s.folder && <div><dt>Folder</dt><dd><code>{s.folder.path}</code></dd></div>}
       {f.commit && <div><dt>Commit</dt><dd><code>{f.commit.id.slice(0, 7)}</code>, {when(f.commit.at)}</dd></div>}
       <div><dt>{many === 1 ? 'One page' : `${many} pages`}</dt><dd><ul>{some.map(p => <li key={p}><code>{p}</code></li>)}{many > some.length && <li>and {many - some.length} more</li>}</ul></dd></div>
