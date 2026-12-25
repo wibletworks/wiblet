@@ -25,6 +25,6 @@ test('the commands call a site’s entries what the site calls them', { timeout:
 
   const said = [await wiblet('import', site), await wiblet('publishing'), await wiblet('add-colleague')];
   assert.match(said[0]!, /^Ninefold Yard is imported: 7 fields, 3 pictures and what its fields can choose from: artists \(3\)\.\nIt has no operas yet, because fixtures aren’t imported\. The owner can create the first opera at /);
-  assert.match(said[1]!, /, with no operas until an opera is published\./); assert.match(said[2]!, /can create operas\./);
+  assert.match(said[1]!, /What people edit, such as operas, is only there once it is published/); assert.match(said[2]!, /can create operas\./);
   assert.doesNotMatch(said.join(), /exhibition/i);
 });

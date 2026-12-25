@@ -223,7 +223,8 @@ wiblet publishing team   # the owner prepares, and Kit approves and publishes
 
 Go back to the browser. **Changes** and **Releases** are on the left now, and [the user guide](user-guide.md#send-a-change-for-approval) says how a change goes out. With Docker the test site is at <http://127.0.0.1:4322/> already. With Node, run `pnpm wiblet site` in another terminal.
 
-- **It starts with the site’s own pages and no exhibitions.** Only what someone approves goes out. An exhibition needs a title.
+- **It starts without anything that people edit.** That is every exhibition and, on many sites, pages such as Visit, the menus and the site’s details. They answer “not found”, or are missing from a page, until someone publishes them. **Changes** lists them all, so the first copy can have everything that is ready.
+- **A page that shows a list is drawn again** each time something in it is published. Nothing is drawn when a visitor comes, so a page can’t follow the clock.
 - **It keeps answering when Wiblet stops.** Try `docker compose stop wiblet db`, open a page, then `docker compose start db wiblet`. It reads a folder of finished pages, and has no password, draft or database.
 - **`team` is for trying two people on one computer.** Kit is the invented person from above, with the same sign-in. Nobody then approves work they had a part in. Kit can read every exhibition there is now, with the fields and the artists that aren’t kept to the owners, so run it again after adding one. Running it with the other word switches, and ends approvals that haven’t gone out.
 - **The site’s template draws the public pages in [a program of its own](../internal/publishing/README.md#where-it-runs),** which has no passwords and can open no file of yours. With Docker it has no network either. One that never ends is stopped after a few seconds, and the screen says so. If it stops with an error, the copy isn’t made, and the screen says on which page.

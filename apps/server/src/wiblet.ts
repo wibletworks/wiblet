@@ -168,9 +168,9 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   publishing: { needs: [0, 1], how: 'publishing [solo or team]', async run(mode = 'solo') {
     if (mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
     const { dir, state } = await ready(), url = `http://127.0.0.1:${SITE_PORT}`;
-    const { a: any, several } = called(await openPublishing(state.database, folders(dir), url, mode, () => kitIn(dir, state)));
+    const { several } = called(await openPublishing(state.database, folders(dir), url, mode, () => kitIn(dir, state)));
     console.log(`${mode === 'solo' ? 'The owner can now prepare, approve and publish to the test site alone.' : `The owner prepares, and Kit Example, an invented second person, approves and publishes. ${signIn(dir)}`}\n`
-      + (CONTAINED ? `It is at ${url}/, with no ${several} until ${any} is published.` : `Run ${TOOL} site in another terminal to see it at ${url}/. It has no ${several} until ${any} is published.`));
+      + (CONTAINED ? `It is at ${url}/.` : `Run ${TOOL} site in another terminal to see it at ${url}/.`) + ` What people edit, such as ${several}, is only there once it is published, so it can look empty until then.`);
   } },
   stages: { needs: [0, 1], how: 'stages [solo or team]', async run(mode) {
     if (mode !== undefined && mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
