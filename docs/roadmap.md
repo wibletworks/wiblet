@@ -29,7 +29,7 @@ Proposed limit: two working days for the assessment and a review before any exte
 | Identity | Agree the §7 matrix, delegation and separation-of-duties cases. Identify operations requiring separate human approval. |
 | Rendering | Demonstrate one coded template rendering the same candidate privately and publicly without a source rebuild for a text change. |
 
-**G0 additions for P9–P12.** Compare candidate licences for open-source distribution, modification, plugin compatibility and future commercial hosting. Reject a mandatory hosted dependency. Walk through an admin-created collection, a plugin field and a theme override, then trace how a second host rebuilds them without private platform APIs. Record licence choice for separate approval before publication.
+**G0 additions for P9–P12.** Compare candidate licences for open-source distribution, modification, plugin compatibility and future commercial hosting. Reject a mandatory hosted dependency. Walk through an admin-created collection, a plugin field and a theme override, then trace how a second host rebuilds them without private platform APIs. Record licence choice for separate approval before publication. [Recorded on 25/12/2026](decisions/direction.md#licence--25122026).
 
 Observe an unfamiliar editor using a small clickable prototype. Ask what is saved and what visitors see. Capture first-site evidence for editing a project, maintaining a catalogue item and recovering an enquiry. Record any unknown answers instead of assuming the current site is faulty. Set a G1 timebox, cost ceiling and stop conditions before proceeding. Stop if a required decision lacks evidence, the boundary needs a private fork, or an existing solution meets the brief more economically and the custom work lacks justification.
 
@@ -85,7 +85,7 @@ An owner, without a developer, also edits a page the project brought, adds one f
 
 **G2 is authorised for local implementation, 25/12/2026.** The owner asked for it to follow G1’s building without waiting. This changes the order, not the criteria. G1 is built and **not accepted**: [its sessions with people](g1a-handoff.md) are still owed, and G2 can’t be accepted before it. [The design](architecture/08a-stages.md) has the budgets and says how each case is shown. G2 is built, and [the evidence](evidence/g2/README.md) names what is missing.
 
-- **Limits:** every stage runs on one computer with synthetic data. “Production” is a stage that behaves like one. No deployment, hosting, spending or licence choice.
+- **Limits:** every stage runs on one computer with synthetic data. “Production” is a stage that behaves like one. No deployment, hosting or spending. The licence was the owner’s [separate decision](decisions/direction.md#licence--25122026).
 - **Stop** as the table below says, and report it here.
 
 **G3 is authorised for local implementation, 25/12/2026.** The owner asked for the Bridge first, with its own database, secrets, a compiler and the plugin system, then forms on it, and for the kit for plugin authors after that. [The plan](architecture/07d-what-g3-builds.md) has the order and the budgets, says how each case is shown, and lists what only the owner can answer. The same limits hold as for G2: one computer, synthetic data, and nothing sent anywhere. G3 can’t be accepted before G1 and G2.

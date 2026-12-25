@@ -1,10 +1,19 @@
 # 33 · Licensing and commercial boundaries
 
-G0 direction only. Not legal advice, a licence grant or release clearance.
+**The code is under [AGPL-3.0-only](../../LICENSE) since 25/12/2026.** [Who owns what](../../NOTICE.md) has the notice and [the decision](../decisions/direction.md#licence--25122026) has the reasons. This chapter is the direction around it. It isn’t legal advice, a licence grant or release clearance.
+
+## Still open
+
+1. **The extension permission.** Not written and not granted. Its wording waits for the legal review. Until then, promise nobody that a closed plugin is allowed.
+2. **Apache-2.0 libraries.** No public library exists yet. When one does, it gets its own licence file, and no AGPL code is copied into it.
+3. **Legal review.** The [sign-off below](#release-policy-to-adopt-before-shipping) was meant to come before public licensing. The owner applied plain AGPL first. The review is still owed on everything it lists.
+4. **Example sites.** People are told to copy [one](../../projects/gallery/README.md) to start their own, and a copy is under the AGPL as well. Whether the examples should have a freer licence is the owner’s decision.
+5. **Outside contributions.** How a contributor agrees to a permission that is added later has to be settled before the first one is merged.
+6. **A source link.** Nothing in Wiblet offers its source to the people who use it. [What section 13 needs](#the-source-link).
 
 ## Confirmed direction · 23/12/2026
 
-The recommendations below are approved as design direction, not final legal terms. No licence applied. Acceptance checks are unrun.
+The recommendations below are approved as design direction, not final legal terms. On 25/12/2026 the owner applied the licence in item 1 without its extension permission. Acceptance checks are unrun.
 
 1. Target AGPL-3.0-only for the core with a specialist-reviewed extension permission. Verify a modified host offers remote users the exact corresponding source.
 2. Target Apache-2.0 for independent public libraries. Build and consume them without core implementation.
@@ -12,6 +21,14 @@ The recommendations below are approved as design direction, not final legal term
 4. Permit competing commercial hosting. Check that no vendor account, fee or non-compete blocks an independent host.
 5. Keep the self-hosted platform complete; sell services and independent products. Rehearse offline installation, publishing and recovery without a subscription.
 6. Automate licence inventories, change review and distribution gates. Block a seeded incompatible or unidentified component; keep the Sharp native redistribution hold until resolved.
+
+## The source link
+
+Section 13 of the licence says that whoever **changes** Wiblet must make the changed version prominently offer its exact source, free of charge, to everyone who uses it remotely over a network. Running Wiblet unchanged doesn’t call for that. Nothing here makes it easy yet: someone who changes Wiblet and hosts it has to add the offer themselves.
+
+**Proposed, not built.** One setting for the installation holds the address of its source, and starts as this repository at the version that runs. The sign-in page and the account menu show **Source code** with that address. A host who changes Wiblet changes the setting. It should come before anyone is invited to host Wiblet.
+
+**Open for the legal review:** whether a visitor to a published site also uses Wiblet remotely. Today that site is files from a small server of Wiblet’s. Once [the Bridge](07-bridge.md) answers forms and live data for visitors, the case is stronger. A link on the published site changes what its owner designed, so it isn’t proposed here.
 
 ## Why this boundary
 
