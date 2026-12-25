@@ -141,7 +141,7 @@ test('what is kept to the owners takes a word of its own', async () => {
   for (const secret of ['Lender', 'Ulla', id.ulla, id.contacts, 'Fee', `"${id.fee}"`, 'Nine hundred']) assert.ok(!said.includes(secret), secret);
   // In its quotes, since a random ID can hold those letters. The one let in to them does get it, just so.
   assert.ok((await trusted.read({ draftId: id.rain })).text.includes(`"${id.fee}"`)); assert.ok((await trusted.schema({ draftId: id.rain })).text.includes(`"${id.fee}"`));
-  assert.deepEqual(await bot.titles({ words: 'hundred' }), []); assert.deepEqual(await bot.titles({ words: 'Ulla' }), []); assert.deepEqual(await bot.titles({ collection: id.contacts }), []);
+  assert.deepEqual(await bot.titles({ words: 'hundred' }), []); assert.deepEqual(await bot.titles({ words: 'Ulla' }), []); assert.deepEqual((await bot.find({ collection: id.contacts })).json, (await bot.find({ collection: 'nowhere' })).json);
   assert.equal((await bot.read({ draftId: id.ulla })).json.status, 'denied');
   const base = (await bot.read({ draftId: id.rain })).json.revision;
   assert.equal((await bot.save({ draftId: id.rain, operationId: op(), baseRevision: base, fields: { [id.fee]: 'Nothing' } })).json.status, 'denied');
@@ -164,7 +164,7 @@ test('one let in to some of it finds nothing else: not by its ID, a search or a 
   const bot = await agent({ whole: false, collections: ['exhibition'], entries: ['about'], saves: true, adds: true, private: false }), here = (await bot.site()).json;
   assert.deepEqual([here.whole, here.collections.map((c: any) => [c.id, c.entries, c.mayAdd])], [false, [['exhibition', 'all', true], ['site_pages', 'some', false]]]);
   assert.deepEqual((await bot.titles()).sort(), ['About the quarry', 'Dusk choir', 'Made afterwards', 'Moss', 'Rain, in steps']);
-  assert.deepEqual(await bot.titles({ words: 'Iris' }), []); assert.deepEqual(await bot.titles({ collection: id.artists }), []); assert.deepEqual(await bot.titles({ words: 'lower gate' }), []);
+  assert.deepEqual(await bot.titles({ words: 'Iris' }), []); assert.deepEqual(await bot.titles({ words: 'lower gate' }), []);
   const nowhere = await bot.read({ draftId: 'nowhere' });
   for (const name of [id.iris, 'visit', 'menu_main', 'site_design', id.ulla]) {
     const r = await bot.read({ draftId: name }); assert.deepEqual([r.status, r.text], [nowhere.status, nowhere.text], 'hidden and absent are one answer');
@@ -189,6 +189,24 @@ test('one let in to some of it finds nothing else: not by its ID, a search or a 
   await reader.end();
 });
 
+test('an empty collection has an empty list, and one out of reach is refused like one that isn’t there', async () => {
+  // Each is closed for another reason: not let in, kept to the owners, put away, and nothing there at all.
+  const added = async (label: string, more = {}) => (await change({ make: 'collection', label, plural: `${label}s`, nameLabel: 'Name', seenBy: 'everyone', keptBy: 'creators', ...more })).collection as string;
+  const bare = await added('Lantern'), closed = await added('Ledger'), away = await added('Pulley'); await make(away, 'Behind the door');
+  assert.equal((await change({ make: 'away', collection: away, base: 1, links: [] })).status, 'saved');
+  const some = await agent({ whole: false, collections: ['exhibition', bare], entries: ['about'], saves: false, adds: false, private: false }), all = await agent(ALL);
+  for (const [bot, shut] of [[some, [closed, away, id.artists, id.contacts, 'site_menus']], [all, [away, id.contacts]]] as const) {
+    const reached = (await bot.site()).json.collections.map((c: any) => c.id) as string[];
+    for (const collection of reached) assert.equal((await bot.find({ collection })).json.status, 'ok', collection);
+    assert.deepEqual((await bot.find({ collection: bare })).json, { status: 'ok', entries: [], more: false }); assert.deepEqual((await bot.find({ collection: 'exhibition', words: 'nothing here' })).json, { status: 'ok', entries: [], more: false });
+    const nowhere = await bot.find({ collection: 'nowhere' }); assert.equal(nowhere.json.status, 'denied'); assert.match(nowhere.json.next, /or it isn’t there/);
+    for (const collection of shut) for (const more of [{}, { words: 'a' }, { after: Buffer.from('["",""]').toString('base64url') }]) {
+      const r = await bot.find({ collection, ...more }); assert.ok(!reached.includes(collection)); assert.deepEqual([r.status, r.text], [nowhere.status, nowhere.text], collection);
+    }
+  }
+  assert.deepEqual(await some.titles({ collection: 'site_pages' }), ['About the quarry'], 'let in to one entry there'); assert.ok((await some.titles()).length > 1, 'without a collection as before');
+  await some.end(); await all.end();
+});
 test('every refusal says what to do next, stores nothing and is on record without what was sent', async () => {
   const bot = await agent({ ...ALL, adds: false }), before_ = await count('edits'), base = (await bot.read({ draftId: id.dusk })).json.revision, good = { draftId: id.dusk, operationId: 'a', baseRevision: base, fields: { title: 'Private words' } };
   const say = async (body: unknown) => (await bot.save(body)).json as { status: string; next: string; issues?: object };

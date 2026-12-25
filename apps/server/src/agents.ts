@@ -126,7 +126,8 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
     async find(sent: unknown): Promise<Told<{ status: 'ok'; entries: object[]; more: boolean; after?: string }>> {
       const { collection = '', words = '', after, ...more } = Object(sent) as { [name: string]: unknown };
       const from = after === undefined || after === '' ? '' : markIn(after), ok = isPlain(sent) && !Object.keys(more).length && [collection, words].every(v => v === '' || usable(v)) && from !== null;
-      const said = await ask<{ entries: object[]; more: boolean; mark: string[] | null }>(ok, "SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $2) THEN agent_entries($1, $2, $3, $4, nullif($5, '')::jsonb) END", [site, agent, collection, words, from].map(String));
+      // One it asks for by name has to be one that readSite tells it of. Any other is refused, and it can't hear whether there is one: an empty list would say so.
+      const said = await ask<{ entries: object[]; more: boolean; mark: string[] | null }>(ok, "SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $2) AND ($3 = '' OR EXISTS (SELECT FROM jsonb_array_elements(agent_site($1, $2) -> 'collections') c WHERE c.value ->> 'id' = $3)) THEN agent_entries($1, $2, $3, $4, nullif($5, '')::jsonb) END", [site, agent, collection, words, from].map(String));
       return said.status === 'ok' ? { status: 'ok', entries: said.entries, more: said.more, ...(said.more ? { after: Buffer.from(JSON.stringify(said.mark)).toString('base64url') } : {}) } : said;
     },
     /** What one draft holds now, with the revision to save against. */

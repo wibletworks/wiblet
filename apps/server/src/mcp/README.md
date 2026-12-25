@@ -104,6 +104,7 @@ Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-fo
 | `core_schema_read_v1` | Says [what one draft may hold](#reading-what-a-draft-holds), with the choices for each link | `draftId` | `schema` |
 | `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draftId`, `operationId`, `baseRevision`, `field`, `value` | `draft/set-field` |
 
+- **An empty list means that nothing fits.** `core_entries_find_v1` refuses a `collection` that the agent can't reach, in the same words as one that isn't there. So the agent never takes a closed door for an empty room, and learns nothing about what is behind it.
 - **A refusal says what to do next,** in the server's own words.
 - **What entries hold is marked as content.** Each answer with something from the site begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. `core_schema_read_v1`, which has names and labels, doesn't, and nor does a refusal, which can have the IDs of fields. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
 
