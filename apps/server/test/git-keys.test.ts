@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fetched, type Fetched } from '../src/git/fetch.ts';
 import { answerKeys, freshKey, type Asking, type For, type Kept } from '../src/git/keys.ts';
-import { answerAt, askProgram } from '../src/git/wire.ts';
+import { askOf } from '../src/git/programs.ts';
+import { answerAt } from '../src/git/wire.ts';
 import { fingerprint, madeKey, repository, sshServer } from './git-kit.ts';
 
 const mine: For = { installation: 'made-up', server: 'git.example.org' };
@@ -55,10 +56,10 @@ test('fetch gets a private repository with a lent key, each a program of its own
   const w = world(t), r = repository({ 'wiblet.json': '{}' }); t.after(r.done); let half = ''; const server = await sshServer(r.dir, () => [half].filter(Boolean)); t.after(server.stop);
   const whose = { installation: 'made-up', server: `localhost:${server.port}` }, env = { WIBLET_SECRETS: w.places.secrets, WIBLET_AGENTS: w.places.agents, WIBLET_GIT_NEARBY: 'localhost' };
   const once = async () => {
-    const made = await askProgram('keys', { what: 'make', for: whose }, [], { env }), kept = made.answer!.said as Kept; made.close(); half = kept.public; server.letIn();
-    const lent = await askProgram('keys', { what: 'lend', for: whose, ...kept }, [], { env }), { agent } = lent.answer!.said as { agent: string }; assert.ok(agent);
-    const got = await askProgram('fetch', { what: 'take', branch: 'main', agreed: [server.fingerprint], key: { public: kept.public, agent }, at: { ssh: true, user: server.user, host: 'localhost', port: server.port, path: r.bare } }, [], { seconds: 60, env });
-    got.close(); assert.deepEqual((got.answer!.said as Extract<Fetched, { names: string[] }>).names, ['wiblet.json'], JSON.stringify(got.answer?.said)); assert.equal(got.answer!.bytes[0]!.toString(), '{}');
+    const made = (await askOf('keys', { what: 'make', for: whose }, { env }))!, kept = made.said as Kept; made.close(); half = kept.public; server.letIn();
+    const lent = (await askOf('keys', { what: 'lend', for: whose, ...kept }, { env }))!, { agent } = lent.said as { agent: string }; assert.ok(agent);
+    const got = (await askOf('fetch', { what: 'take', branch: 'main', agreed: [server.fingerprint], key: { public: kept.public, agent }, at: { ssh: true, user: server.user, host: 'localhost', port: server.port, path: r.bare } }, { env }))!;
+    got.close(); assert.deepEqual((got.said as Extract<Fetched, { names: string[] }>).names, ['wiblet.json'], JSON.stringify(got.said)); assert.equal(got.bytes[0]!.toString(), '{}');
     assert.deepEqual(readdirSync(w.places.agents), [agent]); lent.close(); for (let n = 0; n < 60 && readdirSync(w.places.agents).length; n++) await new Promise(ok => setTimeout(ok, 50)); assert.deepEqual(readdirSync(w.places.agents), [], 'given back');
   };
   await once();
@@ -66,5 +67,5 @@ test('fetch gets a private repository with a lent key, each a program of its own
   Object.assign(process.env, { WIBLET_KEYS: at.keys, WIBLET_FETCH: at.fetch }); t.after(async () => { delete process.env.WIBLET_KEYS; delete process.env.WIBLET_FETCH; await Promise.all([keys.stop(), fetch.stop()]); });
   await once();
   // One at a time, and the next is told so.
-  const slow = askProgram('fetch', { what: 'look', at: { ssh: true, user: 'git', host: 'localhost', port: 1, path: 'x' } }), first = await slow, second = await askProgram('fetch', { what: 'look' }); assert.deepEqual(second.answer!.said, { problem: 'busy' }); first.close(); second.close();
+  const what = { what: 'look', at: { ssh: true, user: 'git', host: 'localhost', port: 1, path: 'x' } } as const, first = (await askOf('fetch', what))!, second = (await askOf('fetch', what))!; assert.deepEqual(second.said, { problem: 'busy' }); first.close(); second.close();
 });

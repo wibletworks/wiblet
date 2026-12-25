@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Card, Dialog, Empty, More, Notice, Notices, PageHead, Said, SettingRow, Status, Waiting, Words } from '../../src/index.ts';
 import { onDay, when } from '../when.ts';
 import type { Key, SourceLink } from './contract.ts';
@@ -16,11 +16,13 @@ export function SourceScreen({ link, tool = 'wiblet' }: { link: SourceLink; /** 
   const r = s?.repository, f = s?.found, git = s?.way === 'git' && !!r, can = git || s?.way === 'folder' || s?.way === 'new', [looked, setLooked] = useState(false);
   useEffect(() => { document.getElementById('wb-main')?.focus(); }, []);
   const look = async () => { setDone(''); setLooked(false); if (await source.ask({ do: 'look' })) setLooked(true); };
-  const bring = async () => { setDone(''); const now = await source.ask({ do: 'bring-in', mark: f!.mark }); if (now && !now.trouble && !now.busy) { setLooked(false); setDone('The changes are in. Visitors see them once you publish.'); } };
+  const bring = () => { setDone(''); void source.ask({ do: 'bring-in', mark: f!.mark }); };
   /** A server that nobody here has agreed to, as after it was forgotten. */
   const prints = f || s?.faults ? undefined : r?.fingerprints?.length ? r.fingerprints : undefined;
   const agree = async () => { setDone(''); const now = await source.ask({ do: 'trust', server: r!.server, fingerprints: prints!.map(p => p.sha256) }); if (now && !now.trouble) await look(); };
-  const shut = () => { setOpen(null); source.mend(); }, looking = busy && (asked === 'look' || s?.busy === 'fetching' || s?.busy === 'checking' || s?.busy === 'reading'), bringing = busy && (asked === 'bring-in' || s?.busy === 'bringing-in');
+  const shut = () => { setOpen(null); source.mend(); }, looking = busy && (asked === 'look' || s?.busy === 'fetching' || s?.busy === 'checking' || s?.busy === 'reading'), bringing = busy && (asked === 'bring-in' || s?.busy === 'bringing-in'), was = useRef(false);
+  // It can take longer than the answer, and ask for the password in between.
+  useEffect(() => { if (bringing) { was.current = true; return; } if (!was.current || busy || source.held) return; was.current = false; if (!trouble && !f?.plan && !s?.faults) { setLooked(false); setDone('The changes are in. Visitors see them once you publish.'); } }, [bringing, busy, source.held, trouble, f, s]);
   return <>
     <PageHead title="Source" actions={can && <button type="button" className="wb-button" data-main={f?.plan || prints ? undefined : ''} aria-disabled={busy} onClick={() => { if (!busy) void look(); }}><Words of={['Look for changes', 'Looking…']} show={looking ? 1 : 0} /></button>} />
     <div className="wb-body"><div className="wb-column">
@@ -31,7 +33,7 @@ export function SourceScreen({ link, tool = 'wiblet' }: { link: SourceLink; /** 
               <SettingRow title="Branch">{r.branch ?? 'Not chosen'}</SettingRow>{!!r.folder && <SettingRow title="Folder in it"><code>{r.folder}</code></SettingRow>}</>
               : <SettingRow title={s.way === 'example' ? 'The example' : 'A folder on this computer'} detail={s.folder ? <code>{s.folder.path}</code> : s.way === 'example' ? 'It is part of Wiblet, so there is nothing to look for.' : 'It came in with a command, from a folder that Wiblet can’t look in by itself.'} />}
             {!can && s.way !== 'example' && <SettingRow title="To look for changes here" detail={<>Connect the repository that it is in. In a terminal in Wiblet’s folder, run <code>{tool} connect</code> and its address.</>} />}
-            {s.before !== undefined && <SettingRow title="Nothing was read from there yet" detail={<>Before, this site came from {s.before ? <code>{s.before}</code> : 'somewhere else'}.</>}><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) void source.ask({ do: 'back' }); }}>Go back to that</button></SettingRow>}
+            {s.before !== undefined && <SettingRow title="Nothing came in from there yet" detail={<>Before, this site came from {s.before ? <code>{s.before}</code> : 'somewhere else'}.</>}><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) void source.ask({ do: 'back' }); }}>Go back to that</button></SettingRow>}
           </Card>
           {can && <Card title="Changes there" detail="Looking changes nothing. What you bring in goes into the drafts, and visitors see it once you publish.">
             <div className="wb-changes" role="group" aria-label="What changed there" tabIndex={0}>
@@ -41,7 +43,7 @@ export function SourceScreen({ link, tool = 'wiblet' }: { link: SourceLink; /** 
                 : f?.plan && <><pre><code>{f.plan}</code></pre>{f.left.length > 0 && <p className="wb-small">Left out: {f.left.map(l => `${l.name} (${leftSays(l)})`).join(', ')}.</p>}</>}
             </div>
             <div className="wb-changes-foot"><Said>{!open && trouble && trouble.code !== 'unknown-server' && <><strong>{trouble.says}</strong>{trouble.fix && ` ${trouble.fix}`}</>}</Said>
-              <button type="button" className="wb-button" data-main={f?.plan || prints ? '' : undefined} aria-disabled={busy || !f?.plan && !prints} onClick={() => { if (busy) return; if (prints) void agree(); else if (f?.plan) void bring(); }}><Words of={['Bring them in', 'Bringing them in…', 'Yes, it’s the same']} show={prints ? 2 : bringing ? 1 : 0} /></button></div>
+              <button type="button" className="wb-button" data-main={f?.plan || prints ? '' : undefined} aria-disabled={busy || !f?.plan && !prints} onClick={() => { if (busy) return; if (prints) void agree(); else if (f?.plan) bring(); }}><Words of={['Bring them in', 'Bringing them in…', 'Yes, it’s the same']} show={prints ? 2 : bringing ? 1 : 0} /></button></div>
           </Card>}
           {(git || s.keys.length > 0) && <Card title="Keys" detail="What Wiblet opens a private repository with. The private halves are sealed, and nobody can see them.">
             {s.keys.map(k => <SettingRow key={k.id} title={k.name} caution={k.lost && 'Its secret is gone, as after a backup was put back, so it opens nothing. Add it again.'} tone="stop"

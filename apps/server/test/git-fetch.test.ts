@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, type TestContext } from 'node:test';
 import { readAddress, serverOf, shown, urlOf, type Address } from '../src/git/address.ts';
-import { fetched, isNewEnough, kindOf, LIMITS, pinned, type Fetched, type Question } from '../src/git/fetch.ts';
+import { fetched, isNewEnough, kindOf, LIMITS, pinned, problemOf, type Fetched, type Question } from '../src/git/fetch.ts';
 import { isName } from '../src/git/objects.ts';
 import { isBeside, isPublic, reach } from '../src/git/reach.ts';
+import { askOf, BOUNDS } from '../src/git/programs.ts';
 import { deployKeysAt, keysOf, overSsh } from '../src/git/servers.ts';
+import { answerAt } from '../src/git/wire.ts';
 import { git, madeKey, put, repository, sshServer, webServer } from './git-kit.ts';
 
 /** Of this file alone, so that nothing else’s is counted. */
@@ -109,6 +112,9 @@ test('one site in a folder is found, several are asked about, and too much is re
   const s = await webServer(r.dir); t.after(s.stop); const at: Address = { ssh: false, user: '', host: 'localhost', port: s.port, path: 'yard.git' }, more = { allowed: new Set(['localhost']), ca: s.ca }, take = (folder?: string) => ask({ what: 'take', at, branch: 'main', ...(folder === undefined ? {} : { folder }) }, more);
   const one = await take(); assert.equal(one.folder, 'sites/yard'); assert.deepEqual(one.names, ['a.ts', 'wiblet.json']);
   put(r.work, { 'sites/other/wiblet.json': '{}' }); r.push(); assert.deepEqual((await take()).folders, ['sites/other', 'sites/yard']); assert.deepEqual((await take('sites/other')).names, ['wiblet.json']); assert.equal((await take('sites')).problem, 'no-folder'); assert.equal((await take('../x')).problem, 'address');
+  // However far in, the nearest first. One that is named needn’t be among those that are listed.
+  const deep = 'a/b/c/d/e/f/g'; put(r.work, { [`${deep}/wiblet.json`]: '{}', ...Object.fromEntries(Array.from({ length: LIMITS.folders }, (_, n) => [`more/${n}/wiblet.json`, '{}'])) }); r.push();
+  const many = (await take()).folders!; assert.equal(many.length, LIMITS.folders); assert.ok(!many.includes(deep)); assert.equal((await take(deep)).folder, deep);
   put(r.work, { 'wiblet.json': '{}' }); r.push(); assert.equal((await take()).folder, '', 'the top comes first');
   put(r.work, Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`many/${i}.txt`, 'x']))); r.push(); assert.equal((await take()).problem, 'too-large');
   const none = repository({ 'README.md': 'x' }); t.after(none.done); const other = await webServer(none.dir); t.after(other.stop); assert.equal((await ask({ what: 'take', at: { ...at, port: other.port }, branch: 'main' }, { ...more, ca: other.ca })).problem, 'no-site');
@@ -137,3 +143,17 @@ test('where nobody can see how much memory Git takes, nothing is fetched', async
 });
 
 test('servers that Wiblet knows are known by what they publish, and nobody can say otherwise', () => { for (const s of ['github.com', 'gitlab.com', 'bitbucket.org', 'codeberg.org']) assert.equal(keysOf(s)!.length, 3); for (const s of ['github.com:443', 'constructor', 'git.example.org']) assert.equal(keysOf(s), undefined); });
+
+test('an ordinary site of several megabytes arrives whole, from a program and from a container’s socket', async t => {
+  const pictures = Object.fromEntries(Array.from({ length: 4 }, (_, n) => [`pictures/${n}.jpg`, randomBytes(3_000_000)])), r = repository({ 'wiblet.json': '{}', ...pictures }); t.after(r.done); const web = await webServer(r.dir); t.after(web.stop);
+  const at: Address = { ssh: false, user: '', host: 'localhost', port: web.port, path: 'yard.git' }, env = { WIBLET_GIT_NEARBY: 'localhost', WIBLET_GIT_CA: web.ca };
+  const whole = async () => { const got = (await askOf('fetch', { what: 'take', at, branch: 'main' }, { env }))!; got.close(); const { names } = got.said as Said; assert.ok(names, JSON.stringify(got.said)); for (const [name, bytes] of Object.entries(pictures)) assert.ok(got.bytes[names.indexOf(name)]!.equals(bytes), name); };
+  await whole();
+  const socket = join(r.dir, 'fetch.sock'), { stop } = await answerAt(socket, a => fetched(a, { allowed: new Set(['localhost']), ca: web.ca }), 100_000, 1); process.env.WIBLET_FETCH = socket; try { await whole(); } finally { delete process.env.WIBLET_FETCH; await stop(); }
+  // Whoever asks waits longer, and takes more, than the program allows itself. Names are 500 characters at the most.
+  assert.ok(BOUNDS.fetch.seconds > LIMITS.seconds); assert.ok(BOUNDS.fetch.most >= LIMITS.bytes + LIMITS.files * 500 * 4 + 1_000_000);
+});
+
+test('a file for the certificate that can’t be read is said to be that', () => {
+  assert.equal(problemOf('fatal: unable to access \'https://git.example/a.git/\': Problem with the SSL CA cert (path? access rights?)', false), 'certificate'); assert.equal(problemOf('fatal: error setting certificate verify locations: CAfile: /x', false), 'certificate');
+});

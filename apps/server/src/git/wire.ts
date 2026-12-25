@@ -71,8 +71,8 @@ export async function answerOnce(answer: Answer, most: number): Promise<void> {
 }
 
 export class NobodyThere extends Error {}
-/** Asks one of them. Null if it took too long or nothing sensible came. `close` ends whatever it still holds, such as a key that was lent. */
-export async function askProgram(program: Program, said: unknown, bytes: Buffer[] = [], { seconds = 30, most = 1_000_000, env = {} as { [name: string]: string }, signal = undefined as AbortSignal | undefined } = {}): Promise<{ answer: Message | null; close(): void }> {
+/** The line to one of them. Null if it took too long or nothing sensible came. How long and how large is different for each, so programs.ts says it, and asks. */
+export async function askProgram(program: Program, said: unknown, bytes: Buffer[], { seconds, most, env, signal }: { seconds: number; most: number; env: { [name: string]: string }; signal?: AbortSignal | undefined }): Promise<{ answer: Message | null; close(): void }> {
   const socket = process.env[`WIBLET_${program.toUpperCase()}`];
   let to: Writable, from: Readable, close: () => void;
   if (socket) {

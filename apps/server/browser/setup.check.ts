@@ -159,6 +159,8 @@ test('it is all there after a restart', async () => {
   await page.reload();
   await page.frameLocator('iframe').getByText('Bowls, and what they carried.').waitFor();
   assert.match(await wiblet('import', 'projects/gallery'), /is here already/);
+  // It knows where the site came from, also after an update from somewhere else in projects/.
+  assert.match(await wiblet('pull'), /is here already, as it is/); await wiblet('update', 'projects/gallery'); assert.match(await wiblet('pull'), /is here already, as it is/);
   assert.deepEqual(problems, []);
 });
 

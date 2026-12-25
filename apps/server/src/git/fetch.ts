@@ -14,7 +14,7 @@ import type { Message } from '../room/frame.ts';
 // The one program of Wiblet that asks something of the internet. It gets an address and answers with a list of files, or with why not. It never has a key: it
 // is lent an agent that signs. It never makes a checkout, so nothing in a repository gets to run or to write. docs/architecture/22a-first-launch.md
 
-export const LIMITS = { seconds: 120, quiet: 20, connect: 15, disk: 256_000_000, memory: 600_000_000, entries: 20_000, files: 2_000, bytes: 40_000_000, each: 5_000_000, branches: 500, answer: 45_000_000 };
+export const LIMITS = { seconds: 120, quiet: 20, connect: 15, disk: 256_000_000, memory: 600_000_000, entries: 20_000, files: 2_000, bytes: 40_000_000, each: 5_000_000, branches: 500, folders: 100, answer: 50_000_000 };
 export type Problem = 'address' | 'unreachable' | 'inside' | 'moved' | 'certificate' | 'unknown-server' | 'other-server' | 'locked' | 'refused-key' | 'no-access' | 'no-branch' | 'no-folder' | 'no-site' | 'empty' | 'too-large' | 'too-long' | 'busy' | 'old-git' | 'failed';
 export interface Question {
   /** `look` reads which branches there are. `take` brings the files of one of them. */
@@ -24,7 +24,7 @@ export interface Question {
   /** The key’s public half, and the name of the socket where its agent is. */
   key?: { public: string; agent: string };
 }
-export type Fetched = { problem: Problem; shown?: Shown[]; /** With `no-site`: what it looks like instead, as `kindOf` names it. */ which?: string } | { branches: string[] } | { folders: string[] } | { commit: { id: string; at: string }; folder: string; names: string[]; left: Left[] };
+export type Fetched = { problem: Problem; shown?: Shown[]; /** With `no-site`: what it looks like instead, as `kindOf` names it. */ which?: string } | { branches: string[] } | { /** Those with a `wiblet.json`, up to `LIMITS.folders`. Nothing in them was looked at. */ folders: string[] } | { commit: { id: string; at: string }; folder: string; names: string[]; left: Left[] };
 
 /** What else a repository can be, by a file that such a project always has. Only names are looked at. The first that fits counts, so what builds on another comes before it. */
 const KINDS: [string, RegExp][] = [['Next.js', /^next\.config\.\w+$/], ['Nuxt', /^nuxt\.config\.\w+$/], ['Astro', /^astro\.config\.\w+$/], ['SvelteKit', /^svelte\.config\.\w+$/], ['Gatsby', /^gatsby-config\.\w+$/], ['Remix', /^remix\.config\.\w+$/], ['Angular', /^angular\.json$/], ['Eleventy', /^(?:\.eleventy|eleventy\.config)\.\w+$/],
@@ -36,7 +36,7 @@ export const kindOf = (names: string[]): string | undefined => KINDS.find(([, is
 class Stop extends Error { said: Fetched; constructor(problem: Problem, more: { shown?: Shown[]; which?: string } = {}) { super(problem); this.said = { problem, ...more }; } }
 const BRANCH = /^(?!.*(?:\.\.|\/\/|@\{|\.lock(?:\/|$)|\/\.|\.\/|\.$|\/$))[a-z0-9_][a-z0-9_./#+@=-]{0,199}$/i;
 export const isBranch = (name: unknown): name is string => typeof name === 'string' && BRANCH.test(name);
-export const isFolder = (name: unknown): name is string => typeof name === 'string' && name.length <= 500 && (name === '' || name.split('/').every(p => p !== '' && !p.startsWith('.') && !/[\p{C}\\:]/u.test(p)));
+export const isFolder = (name: unknown): name is string => typeof name === 'string' && name.length <= 500 && (name === '' || name.split('/').every(p => p !== '' && !p.startsWith('.') && !/[\p{C}\p{Zl}\p{Zp}\\:]/u.test(p)));
 
 /** What a program printed, up to `most`. The whole group ends with it: Git starts others. */
 function program(command: string, args: string[], env: NodeJS.ProcessEnv, over: AbortSignal, most: number, seconds?: number): Promise<{ code: number | null; out: Buffer; said: string }> {
@@ -67,7 +67,8 @@ function heavier(tell: (problem: Problem) => void): () => void {
 /** Which of our own words fit. What a server or Git says is only looked through here and never passed on. */
 export function problemOf(said: string, keyed: boolean): Problem {
   const has = (re: RegExp) => re.test(said);
-  return has(/couldn't find remote ref|Remote branch .* not found/i) ? 'no-branch'
+  return has(/SSL CA cert|certificate verify locations/i) ? 'certificate' // First, because it also speaks of access rights.
+    : has(/couldn't find remote ref|Remote branch .* not found/i) ? 'no-branch'
     : has(/Host key verification failed|REMOTE HOST IDENTIFICATION/i) ? 'other-server'
       : has(/Permission denied \(|Too many authentication failures|sign_and_send_pubkey|agent refused/i) ? keyed ? 'refused-key' : 'locked'
         : has(/returned error: 30[1-8]|unable to update url base from redirection/i) ? 'moved'
@@ -124,7 +125,7 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
     env.GIT_SSH_COMMAND = ['ssh', '-F', '/dev/null', '-T', ...Object.entries(options).flatMap(([name, value]) => ['-o', `'${name}=${String(value).replaceAll('%', '%%')}'`])].join(' '); env.GIT_SSH_VARIANT = 'ssh';
   }
   const settings: { [name: string]: string } = { 'protocol.version': '2', 'credential.helper': '', 'core.hooksPath': '/dev/null', 'core.fsmonitor': 'false', 'gc.auto': '0', 'maintenance.auto': 'false', 'fetch.recurseSubmodules': 'false', 'submodule.recurse': 'false', 'fetch.uriProtocols': '', 'transfer.bundleURI': 'false', 'fetch.fsckObjects': 'false', 'core.bigFileThreshold': '1m', 'pack.threads': '1', 'index.threads': '1',
-    'http.followRedirects': 'false', 
+    'http.followRedirects': 'false',
     // A server can tell Git to get a part from another address, and no setting turns that off. So everything goes by way of nowhere, but for the one server that was looked at.
     'http.proxy': 'http://255.255.255.255:1', [`http.https://${host}:${port}/.proxy`]: '', 'http.lowSpeedLimit': '100', 'http.lowSpeedTime': String(LIMITS.quiet), 'http.sslVerify': 'true', ...(ca ? { 'http.sslCAInfo': ca } : {}) };
   const git = (args: string[], most = 1_000_000) => program('git', [...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`]), ...pinned(host, port, ip).flatMap(pin => ['-c', `http.curloptResolve=${pin}`]), ...args], env, over, most);
@@ -155,11 +156,11 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
   await asked(url => ['-C', objects, 'fetch', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', '--', url, `+refs/heads/${branch}:${mine}`]);
   const own = ask(objects, env, over), commit = await own(['cat-file', 'commit', mine], 1_000_000), id = (await own(['rev-parse', '--verify', `${mine}^{commit}`], 200)).toString('latin1').trim();
   const all: Listed[] = await listOf(objects, env, over, id, LIMITS.entries).catch(error => { over.throwIfAborted(); throw error instanceof RangeError ? new Stop('too-large') : error; });
-  // Where the site is. One at the top counts before any that may be further in.
-  const sites = all.filter(f => f.file && /(?:^|\/)wiblet\.json$/.test(f.name) && f.name.split('/').length <= 6).map(f => f.name.slice(0, -'wiblet.json'.length).replace(/\/$/, '')).filter(isFolder).filter(f => !/(?:^|\/)node_modules(?:\/|$)/.test(f)).sort();
+  // Where the site is, however far in. One at the top counts before any other, and a folder that was named needn’t be among those that are listed.
+  const sites = all.filter(f => f.file && /(?:^|\/)wiblet\.json$/.test(f.name)).map(f => f.name.slice(0, -'wiblet.json'.length).replace(/\/$/, '')).filter(isFolder).filter(f => !/(?:^|\/)node_modules(?:\/|$)/.test(f)).sort((a, b) => a.split('/').length - b.split('/').length || (a < b ? -1 : 1));
   if (folder !== undefined && !sites.includes(folder)) throw new Stop('no-folder');
   const one = folder ?? (sites.includes('') || sites.length === 1 ? sites[0] : undefined);
-  if (one === undefined) { if (!sites.length) { const which = kindOf(all.map(f => f.name)); throw new Stop('no-site', which ? { which } : {}); } return { said: { folders: sites.slice(0, 100) }, bytes: [] }; }
+  if (one === undefined) { if (!sites.length) { const which = kindOf(all.map(f => f.name)); throw new Stop('no-site', which ? { which } : {}); } return { said: { folders: sites.slice(0, LIMITS.folders) }, bytes: [] }; }
   const { names, bytes, left } = await own.files(all.filter(f => one === '' || f.name.startsWith(`${one}/`)).map(f => ({ ...f, name: one === '' ? f.name : f.name.slice(one.length + 1) })), LIMITS).catch(error => { over.throwIfAborted(); throw error instanceof RangeError ? new Stop('too-large') : error; });
   return { said: { commit: { id, at: commitOf(commit) }, folder: one, names, left }, bytes };
 }

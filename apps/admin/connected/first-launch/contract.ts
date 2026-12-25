@@ -43,7 +43,7 @@ export interface Repository {
   key?: string;
   /** Set once it could be read. The first is the one that the server names. */
   branches?: string[]; branch?: string;
-  /** Folders with a site in them, once they were looked for. '' is the top. */
+  /** Folders with a `wiblet.json`, once they were looked for, 100 at the most. '' is the top. Whether there is a site in one that fits this Wiblet is only known once it was checked. */
   folders?: string[]; folder?: string;
   /** Nobody has said yes to its server yet. */
   unmet?: true;
@@ -84,7 +84,7 @@ export interface State {
   /** For `new` and `folder`: the folder, as it is on this computer, and whether it is still there. */
   folder?: { path: string; made: boolean };
   repository?: Repository;
-  /** With a site here: where it came from until someone named `repository`, which hasn’t been read yet. */
+  /** With a site here: where it came from until someone named another repository, branch or folder. It is kept until something came in from there, or what is there turned out to be the same. */
   before?: string;
   /** Null when it was looked for and has faults, which `faults` lists. */
   found?: Found;

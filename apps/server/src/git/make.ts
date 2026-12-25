@@ -10,6 +10,7 @@ import { run as answerAs, type Asked } from './wire.ts';
 // The one program that writes on the person’s own computer: a new folder in `projects/`, from the empty site project that comes with Wiblet. It has no network,
 // no secret and no database, and never touches a folder that is there. docs/architecture/22a-first-launch.md
 
+export type MakeAsked = { what: 'can' } | { what: 'new'; name: string };
 export type MakeSaid = { can: boolean } | { folder: string; id: string } | { problem: 'taken' | 'name' | 'cannot-write' | 'failed' | 'busy'; folder?: string };
 export interface Places { /** What is copied. */ from: string; projects: string }
 const HERE = fileURLToPath(new URL('../../../../', import.meta.url));
