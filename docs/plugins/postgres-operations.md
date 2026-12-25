@@ -166,6 +166,37 @@ The separate HTTP driver at `2403f933` can hand a checked attempt to this interf
 
 **Still closed.** The rollback login cannot access shared metadata, receipts, registry or outbox. The scripted client models those operations. The stage owner must independently approve and inspect the narrowly scoped metadata access on that same connection before any database claim. Do not hand the login broad table rights or move part of the write to an administrator connection. The launcher remains unchanged.
 
+### Independent review of a scoped commit
+
+**Keep intake closed.** The separate PostgreSQL run at `2403f9337adde44abb0a2e84f1ce050956e612c7` passed with simulated management and the disposable operation host. Six HTTP posts using three keys produced three internal receipts, one page containing only the three messages and one mock start. The three decisions were off, unavailable and queued. The lost mock reply stayed Unknown. HTTP still returned 503 without exposing a receipt. The signed rollback run and this committed simulation do not establish a committed signed submission.
+
+The adapter under review is `cc7e7dcf44eef5585721752b89c10e415410f250`, tree `94b490249fc7cda395ee92d50fb3f087eef1f77d`. Review the two adapter commits against `8e2eff469568d8b989a889ebddadaef8969982a5`. Inspect the [scope](../../apps/bridge/src/plugin-operation-scope.ts), [transaction](../../apps/bridge/src/plugin-operations.ts), [visitor driver](../../apps/bridge/src/visits.ts) and [scripted cases](../../apps/bridge/test/plugin-operation-scope.check.ts) together. The service-free checks above exercise the old lease module with a scripted client that accepts metadata statements. They cannot establish database privileges.
+
+#### Handoff to the stage host
+
+The scoped login at `74311898` explicitly excludes extra schema access and unexpected object grants. The adapter still issues direct metadata statements, including locks and a high-water update even for a list. The new stage boundary needs a reviewed implementation of those fixed operations and matching adapter calls. A role grant alone cannot supply per-attempt isolation. Keep the existing checks for role membership, object definitions, expiry, pairing, publication and physical layout. Do not relax the catalog checks to accept whatever happens to be installed.
+
+| Host operation | Limit on the same transaction client |
+| --- | --- |
+| Bind authority | Verify the signed site, Test database UUID, pairing epoch, exact package and manifest, candidate, generation, layout, policy, operation and grant. Keep a separate host approval for the exact parsed attempt. The visitor grant fingerprint includes the form digest but omits the attempt key and answers. |
+| Resolve or reserve a receipt | Restrict lookup to the approved form and key. Return only the receipt, time and comparison material to the trusted driver. Preserve the original Bridge secret privately. An identical retry can return before `policyIn`, so the outer fence and review must cover retries. Bind a new reservation to its seal, operation, rush flag and current writer. |
+| Apply one add | Require the current transaction's winning receipt. Bound counts and similarity lookup to the package and table. Return only the generated number internally. Tie one storage attempt, mapping and journal entry to that receipt and authority. Refuse an unapproved derived column. Never grant general cleanup or mutation rights. |
+| Record the notice | Use the same client for selection, decision, waiting payload and ticket. Recheck the current provider and notice generations and epoch. Keep the dispatch schema private and resolve the ticket table on a trusted search path. Permit no worker claim, status change, reroute or backfill through the intake login. |
+| Read as an administrator | Issue a separate read lease for a current authenticated principal, explicit references, internal numbers, versions and columns. Only the bound page may be read. Deny unrelated mappings, raw attempts, journal, payloads and provider configuration. Keep clock advancement under host control. |
+
+For the integration driver, replace the original `intake` and `call` paths with the restricted methods above. Keep the reviewed activation and policy evidence independent of the browser request. A later submission with identical answers can acquire a derived `like` column. Resolve that field under the current transaction before approving the physical insert or refuse the operation. Never drop it just to match a narrower lease.
+
+The visitor host owns one `BEGIN` and one confirmed `COMMIT`. The admin adapter owns its transaction. On each path the lease checks, scoped row hop and metadata operations must share the physical connection and transaction ID. Restore the login role after every hop. Never accept SQL text or identifiers from a request, grant unrestricted base-table access, switch to the fixture administrator or finish a partial write on a second connection.
+
+#### Evidence needed from the next disposable run
+
+Use the [guard](#disposable-postgresql-guard) only after assignment of the exclusive slot. The existing `http-commit.check.ts` at `2403f933` uses the original intake path. It cannot certify the scoped adapter. Record the exact new stage revision and test entry point before starting. Inspect the restricted calls and catalog assertions first.
+
+1. Confirm the login is denied direct access to unrelated attempts, answers, grants and outbox data. Refuse a different key, digest, source address, stage, epoch, generation or expired credential. Exercise revocation during the transaction and after it commits. Check the five authority locks from a separate observer without performing writes for the requesting login.
+2. Interrupt after ticket reservation and before commit. Require no surviving row across all eight tables. Sequence gaps can remain. Then commit once, lose the reply and repeat the identical signed attempt. Require one live receipt, one storage attempt, mapping, enquiry, journal, decision, waiting job and ticket. Match the writer before any worker transition. A changed submission cannot replace the original.
+3. Repeat with notifications off and unavailable. Neither outcome may produce later work. Repeat the same answers under a different approved key to cover the similarity link. For a permitted page require the expected reference, version and message only. Refuse an unapproved column, stale mapping or version and revoked reader.
+4. Allow only the in-memory mock after commit. An uncertain start stays Unknown across retries. Record the HTTP status and whether the browser actually received a receipt separately from internal counts. Report only counts, test identifiers and cleanup evidence. Keep keys, addresses, answers, seals and credentials out of output. Leave activation and external delivery disabled.
+
 ## Supply trusted inputs
 
 Call `postgresOperations(destination, key, packages, forms)` in the host. Start from the [storage inputs](operations.md#wire-the-fixture). Use the physical database UUID, stage `dev`, `test` or `production`, and the prepared layout digest in `layout`. This adapter expects the database name `wiblet_<stage>`. Use a separate stable stage comparison key. Never provide a provider credential. A new key, database, package or form set needs a reviewed migration before reuse. The fixture has no migration path.
