@@ -1,5 +1,5 @@
 // Display beside Send before accepting entries.
-const privacy = 'We use your email to reply to your question. We keep it for one year after handling it or two years if unhandled.'
+const privacy = 'We use your email and question to reply to you. We keep both for one year after handling it or two years if unhandled.'
 
 const question = form('question', {
   to: 'forms.send',

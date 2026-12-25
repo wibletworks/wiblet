@@ -29,7 +29,7 @@ class Package(unittest.TestCase):
         self.assertEqual(set(p), set("id publisher version contract name says needs "
                                      "tables operations rights site guides".split()))
         self.assertEqual((p["id"], p["publisher"], p["contract"], p["version"], p["needs"]),
-                         ("forms", "wiblet-works", 1, "1.0.0", []))
+                         ("forms", "wiblet-works", 1, "1.0.1", []))
         self.assertEqual(p["site"], "site/")
         self.assertEqual(p["guides"], ["guides/use.md", "guides/build.md"])
         for guide in p["guides"]:
@@ -78,6 +78,8 @@ class Package(unittest.TestCase):
         self.assertIsNotNone(match)
         privacy, name, fields = match.groups()
         self.assertTrue(privacy.strip())
+        if name == "question":
+            self.assertIn("your email and question", privacy)
         labels = {}
         for line in fields.splitlines():
             field = re.fullmatch(r"    (\w+): (\w+)\('([^']+)'\),", line)
