@@ -40,3 +40,8 @@ test('who may read a draft is found out without going through the others either'
   const read = await each("SELECT count(*) AS n FROM site_drafts WHERE site = 'ninefold-yard' AND cardinality(granted_fields(site, name, 'jo', 'read')) = 7");
   assert.ok(read < 2.2 * MANY, `${read} rows for each`);
 });
+
+test('when each last changed is found out in the newest edits alone', async () => {
+  const read = await each("SELECT count(*) AS n FROM json_object_keys(last_changes('ninefold-yard', (SELECT id FROM collections WHERE site = 'ninefold-yard' AND owner = 'project'), 'jo'))");
+  assert.ok(read < 3 * MANY, `${read} rows for each`);
+});
