@@ -477,7 +477,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 [Change a page of the site](../../docs/user-guide.md#change-a-page-of-the-site) has the steps, and [the messages](../../docs/user-messages.md#pages) are in the list.
 
-`test/pages-screen.test.tsx` holds what each row says. `browser/pages.check.ts` does all of this in Chromium at 1280 and 390 pixels, on [Quarry Steps](../../projects/quarry-steps/README.md) and [Ninefold Yard](../../projects/gallery/README.md) as if they had just been imported. It also checks that nothing moves when a dialog or a field has something to say. Its server is a stand-in, [`browser/example-server.ts`](browser/example-server.ts), so it shows nothing about what the real one allows.
+`test/pages-screen.test.tsx` holds what each row says. `browser/pages.check.ts` does all of this in Chromium at 1280 and 390 pixels, on [Quarry Steps](../../projects/quarry-steps/README.md) and [Ninefold Yard](../../projects/gallery/README.md) as if they had just been imported. It also checks that nothing moves when a dialog or a field has something to say. Its server is a stand-in, [`browser/example-server.ts`](browser/example-server.ts), so it shows nothing about what the real one allows. A colleague’s change there reaches the page and the fields in two answers, in any order, so a check waits for the one that it uses next.
 
 ### Full screen preview
 
