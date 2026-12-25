@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // What a site’s template gets of its pages, menus and settings, for the admin and for a release alike. It is compiled into the
 // page design a release keeps, so it may use nothing but what it is given.
 import type { Body, Field, Json, PageLink, PageTemplate } from './contracts.ts';

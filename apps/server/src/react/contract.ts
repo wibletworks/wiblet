@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /** What Wiblet gives a template, and what it expects back. The same as a project’s own contract.ts. */
 export type Body = { [fieldId: string]: unknown };
 export type Records = { [id: string]: Body };

@@ -55,4 +55,4 @@ Wiblet’s own version is in the [`package.json`](../package.json) at the top of
 
 ## Licence
 
-`starter/blank` is under [the MIT licence](../starter/blank/LICENSE), and what is in it was written for it. The `wiblet` package is Wiblet’s own code, under the AGPL-3.0-only. It is in `node_modules`, which nobody commits. [What that leaves open](architecture/33-licensing.md#the-empty-site-project).
+`starter/blank` is under [the MIT licence](../starter/blank/LICENSE), and what is in it was written for it. The `wiblet` package is Wiblet’s own code, under the AGPL-3.0-only. It is in `node_modules`, which nobody commits. What it builds into your site is under the MIT licence too, so [your site’s code is yours](architecture/33-licensing.md#what-a-sites-developer-gets).
