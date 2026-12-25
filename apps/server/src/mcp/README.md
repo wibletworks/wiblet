@@ -73,8 +73,8 @@ Your client may show the program's standard error, or keep it in a log. It has o
 | You see | It means |
 | --- | --- |
 | The client says that the server failed or closed | With Docker, the token file isn't private or isn't there, or Wiblet's container isn't running |
-| The tools are listed, but every call answers `authority-unavailable` | With Node, a setting is missing or wrong. With Docker, the file doesn't hold one token on one line, or the image is older than your copy of the repository: run `docker compose build`, then `docker compose up -d`, with [your `PORT`](../../../../docs/setup.md#start-it-with-docker) if you chose one |
-| Every call answers `invalid-proof` | The token has ended, or isn't this Wiblet's. Issue another |
+| The tools are listed, but every call answers `authority-unavailable` | With Node, a setting is missing or wrong. With Docker, the first line of the file is empty or has a space in it, or the image is older than your copy of the repository: run `docker compose build`, then `docker compose up -d`, with [your `PORT`](../../../../docs/setup.md#start-it-with-docker) if you chose one |
+| Every call answers `invalid-proof` | The token has ended, isn't this Wiblet's, or wasn't copied whole. Issue another |
 
 - **The token goes to `http://127.0.0.1:<port>` and nowhere else,** which with Docker is inside the container. No redirect is followed, no cookie is sent and proxy settings are ignored. It is never in an argument, a URL, a log or an answer to the agent.
 - **An agent that can read your files can read the token file too.** It gets no more than the token allows, but it could then call the server without this program.
@@ -105,7 +105,7 @@ Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-fo
 | `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draft/set-field` |
 
 - **A refusal says what to do next,** in the server's own words.
-- **What entries hold is marked as content.** Each reading answer begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
+- **What entries hold is marked as content.** Each answer with something from the site begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. Only `core_schema_read_v1`, which has names and labels, doesn't. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
 
 Each answer has a sentence for the agent in `content`, and the whole answer in `structuredContent`, with the `operationId` of a change:
 
@@ -119,7 +119,7 @@ Each answer has a sentence for the agent in `content`, and the whole answer in `
 | `unavailable` | The same, when nothing was to be changed. Asking again is safe |
 | `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
 
-All but the first two rows have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
+All but the first two rows have `isError: true`. For a call that changes something, `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
 
 ## Setting one field
 
@@ -147,7 +147,9 @@ It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one messa
   { "id": "artist-k3f9a", "label": "Artist", "type": "choice", "choices": [ { "value": "0b1f6a52-…", "label": "Iris Calloway" } ] } ] }
 ```
 
-It has the fields the agent may read, as the site's owner sees them in the admin, and what it may choose for each. Nothing says that something was left out. Set `artist-k3f9a` to one of the `value`s.
+It has the fields the agent may read, as the site's owner sees them in the admin, and what it may choose for each. Nothing says that something was left out. Set `artist-k3f9a` to one of the `value`s. A picture, a link to an entry and a menu have `choices`. An option has the same under `of`. A date that can't be before another names it in `notBefore`.
+
+**This is where the pictures are.** To put one in a new entry, make the entry with its title alone, read this for it, and save the rest.
 
 A draft it may not read is `denied`, whether or not it exists. `invalid-proof` is as above. `unavailable` means there was no usable answer, and asking again is safe. The server's address is `POST /api/agent/schema`.
 

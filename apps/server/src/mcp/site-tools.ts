@@ -7,10 +7,10 @@ export type Ask = (path: string, body: object) => Promise<{ status: number | und
 
 const DRAFT = { kind: 'text', about: 'The draft’s ID, from core_entries_find_v1.' } as const;
 const OPERATION = { kind: 'text', about: 'Your own ID for this one change, in letters, digits, dots, colons, dashes or underscores. It stays on record, so never put words from the content in it.' } as const;
-const FIELDS = 'Field IDs with their whole new values. Text, dates as 2027-03-06, colours as #1d2526 and choices by their ID are strings. A picture is {"asset": "its ID", "alt": "a description for people who can’t see it"}. A menu is a list of {"label", "entry"} or {"label", "href"}. null clears a field.';
+const FIELDS = 'Field IDs with their whole new values. Text, dates as 2027-03-06, colours as #1d2526 and choices by their ID are strings. Text is plain: no HTML and no Markdown. A picture is {"asset": "its ID", "alt": "a description for people who can’t see it"}, and keeps its "crop" only if you send that too. A menu is a list of {"label", "entry"} or {"label", "href"}. null clears a field.';
 export const SITE_TOOLS: Tool[] = [
   { name: 'core_site_read_v1', path: '/api/agent/site', takes: {},
-    description: 'Start here. Read what you may reach on this site, until when, and what you may do there: each collection of entries, the site’s own pages, menus, details and design, their fields, and whether you may add to them. It changes nothing.' },
+    description: 'Start here. Read what you may reach on this site, until when, and what you may do there: each collection of entries, the site’s own pages, menus, details and design, their fields, and whether you may add to them. A collection with a `part` is one of the site’s own: `pages`, `menus`, `details`, such as a phone number, or `design`. For pages, `templates` says which fields each template shows. It changes nothing.' },
   { name: 'core_entries_find_v1', path: '/api/agent/entries', takes: {
     collection: { kind: 'text', about: 'Only this collection, by its ID.', optional: true }, words: { kind: 'text', about: 'Only entries that have each of these words in their title or text.', optional: true }, after: { kind: 'text', about: 'For the next 50: the `after` that came with these.', optional: true } },
     description: 'List the entries you may read, by title, 50 at a time, or search their text. It gives each one’s draft ID, collection and revision. It changes nothing.' },
@@ -21,7 +21,7 @@ export const SITE_TOOLS: Tool[] = [
     description: 'Change some fields of one draft, all of them or none. Read the draft first. It never publishes: a person reviews and approves. Choose a new operationId for each intended change. If the outcome is unknown, repeat exactly the same call.' },
   { name: 'core_entry_create_v1', path: '/api/agent/entries/create', writes: true, takes: {
     collection: { kind: 'text', about: 'The collection’s ID, from core_site_read_v1, where mayAdd is true.' }, operationId: OPERATION, title: { kind: 'text', about: 'What it is called, on one line.' }, fields: { kind: 'fields', about: `What else it starts with. ${FIELDS}`, optional: true } },
-    description: 'Make a new entry or page as a draft. Look first whether there is one already, because nothing can be removed here. Visitors see nothing of it until a person approves and publishes it. If the outcome is unknown, repeat exactly the same call: it makes only one.' },
+    description: 'Make a new entry or page as a draft. Look first whether there is one already, because nothing can be removed here. To choose a picture or another entry in it, make it with its title alone, read core_schema_read_v1 for the choices, and save the rest. A page also needs an address in page_path, such as /find-us, and one of the `templates` in page_template, before it can be on the site. Visitors see nothing of it until a person approves and publishes it. If the outcome is unknown, repeat exactly the same call: it makes only one.' },
 ];
 
 const SHAPES = { text: { type: 'string' }, revision: { type: 'integer', minimum: 0 }, fields: { type: 'object' } } as const;

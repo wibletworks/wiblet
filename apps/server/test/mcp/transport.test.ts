@@ -121,12 +121,12 @@ test('without both settings, or with a wrong one, the program refuses and sends 
 
 test('it asks what a draft holds in the same way, and passes on only what belongs in the answer', { timeout: 10_000 }, async () => {
   const read = httpReadSchema({ port, token: TOKEN, timeout: 300 }), ask = () => read({ draftId: 'tides', site: 'forged' } as { draftId: string });
-  const ok = { status: 'ok', collection: { id: 'exhibition', label: 'Exhibition' }, fields: [{ id: 'title', label: 'Title', type: 'text', help: 'One line.' }, { id: 'artist', label: 'Artist', type: 'choice', choices: [{ value: 'a', label: 'Iris' }] }] };
+  const ok = { status: 'ok', collection: { id: 'exhibition', label: 'Exhibition' }, fields: [{ id: 'title', label: 'Title', type: 'text', help: 'One line.' }, { id: 'artist', label: 'Artist', type: 'choice', choices: [{ value: 'a', label: 'Iris' }] }, { id: 'closes', label: 'Closes', type: 'date', notBefore: 'opens' }, { id: 'letters', label: 'Letters', type: 'option', of: [{ value: 'book', label: 'Book letters' }] }] };
   got.length = 0; respond = json({ ...ok, extra: 1, collection: { ...ok.collection, revision: 9 }, fields: ok.fields.map(f => ({ ...f, shared: false })) });
   assert.deepEqual(await ask(), ok);
   assert.deepEqual([got[0]!.method, got[0]!.url, got[0]!.headers.authorization, JSON.parse(got[0]!.body)], ['POST', '/api/agent/schema', `Bearer ${TOKEN}`, { draftId: 'tides' }]);
   for (const [said, status, answer] of [[{ status: 'denied' }, 200, 'denied'], [{ status: 'invalid' }, 200, 'invalid'], [{}, 401, 'invalid-proof'], [ok, 503, 'unavailable'], [{ ...ok, fields: 'x' }, 200, 'unavailable'], [{ ...ok, collection: {} }, 200, 'unavailable'],
-    [{ ...ok, fields: [{ id: 'title' }] }, 200, 'unavailable'], [{ ...ok, fields: [{ ...ok.fields[1], choices: [7] }] }, 200, 'unavailable'], [{ ...ok, collection: { id: 'x', label: TOKEN } }, 200, 'unavailable']] as const) {
+    [{ ...ok, fields: [{ id: 'title' }] }, 200, 'unavailable'], [{ ...ok, fields: [{ ...ok.fields[1], choices: [7] }] }, 200, 'unavailable'], [{ ...ok, fields: [{ ...ok.fields[3], of: ['book'] }] }, 200, 'unavailable'], [{ ...ok, fields: [{ ...ok.fields[2], notBefore: 7 }] }, 200, 'unavailable'], [{ ...ok, collection: { id: 'x', label: TOKEN } }, 200, 'unavailable']] as const) {
     respond = json(said, status); assert.deepEqual(await ask(), { status: answer }, JSON.stringify(said));
   }
 });
