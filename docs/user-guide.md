@@ -344,7 +344,7 @@ Choose the person. You can’t change your own access, or that of whoever claime
 
 For owners of a site. Choose **Settings**, then **General**. People, agents, and collections and fields have places of their own in the same list.
 
-- **This installation** says which site is in Wiblet, how much of each kind it has, and its plugins.
+- **This installation** says which site is in Wiblet, how much of each kind it has, its plugins, and [where its source code is](setup.md#if-you-change-wiblet).
 - **Publishing** says where the site goes, and who may approve a change. Turning publishing on needs a command, and the screen shows which. With [three stages](setup.md#three-stages), each has its address and its own rule here. The link to a private one lets you in.
 - **Sign someone out everywhere** has the command that ends someone’s sessions.
 - **Who signed in and out** lists the newest first.

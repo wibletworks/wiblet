@@ -73,7 +73,7 @@ test('an empty installation is claimed with a code from this computer, and is st
   await type(page, 'Code', code); await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   await page.locator('.wb-person').getByText(ada.email).waitFor();
-  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed']);
+  assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed', 'Source', 'Source code']);
   await shot(page, 'setup-empty');
   // Everyone else now gets sign-in, and no second code exists.
   const other = await visit(390, 844);
@@ -103,7 +103,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByText('There are no exhibitions yet.').waitFor();
   await nav(page, 'Settings').click(); await nav(page, 'General').click();
   await page.getByRole('region', { name: 'This installation' }).getByText('Ninefold Yard', { exact: true }).waitFor();
-  assert.deepEqual((await inventory()).slice(2), ['Exhibitions', 'None yet', 'Plugins', 'None installed']);
+  assert.deepEqual((await inventory()).slice(2), ['Exhibitions', 'None yet', 'Plugins', 'None installed', 'Source', 'Source code']);
   await shot(page, 'setup-imported');
 });
 
