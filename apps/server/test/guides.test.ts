@@ -89,6 +89,12 @@ test('the reference for a site’s files has every key and every type that a pro
 test('the limits in the guide are the ones in the code', () => {
   const rows = new Map(guide('docs/reference/limits.md').split('\n').flatMap(line => { const [, what, limit] = /^\| (.+?) \| (.+) \|$/.exec(line) ?? []; return what ? [[what.replaceAll('*', ''), limit!] as const] : []; }));
   const IN = { server: 'apps/server/src/', storage: 'internal/persistence/' };
+  // A string in a freeze request uses the copy bound, not the former 100,000-character limit.
+  assert.match(guide(`${IN.server}releases/http.ts`), /text\(v, LARGEST_COPY\)/);
+  assert.match(rows.get('Changes in one copy') ?? '', /A text can be as long as one that is saved/);
+  const importing = guide('docs/import.md');
+  assert.match(importing, /A text can go out as long as it can be saved, within the copy limits/);
+  assert.doesNotMatch(importing, /100,000 characters/);
   // Where each number is, and the row that has to say it.
   const LIMITS: [string, RegExp, string, (n: number) => string][] = [
     [`${IN.server}project.ts`, /LARGEST = ([\d_]+)/, 'A picture in a project, in a file of content or imported by the code', n => `${n.toLocaleString('en')} bytes`],

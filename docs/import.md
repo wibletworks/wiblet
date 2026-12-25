@@ -122,7 +122,7 @@ Under **Worth a look first** it names what is allowed but probably wrong: HTML i
 - **The code stands for what it showed.** If the files or the site have changed since, it does nothing and shows you again.
 - **The owner of the installation is the author** of each first version. The history of the entry says so.
 - **The owner can open the new entries.** Everyone who was given [a job](user-guide.md#people) has them too, with their pictures, as their job says. For anyone else it is the same as for one the owner made by hand.
-- **Each imported entry can hold 150 kB.** When you publish many entries together, the [publishing limits](reference/limits.md#publishing) count the changed fields and the size of the whole request. If a copy is too large, select fewer entries for each copy.
+- **Each imported entry can hold 150 kB.** A text can go out as long as it can be saved, within the copy limits. When you publish many entries together, the [publishing limits](reference/limits.md#publishing) count the changed fields and the size of the whole request. If a copy is too large, select fewer entries for each copy.
 - **Thousands take a while.** Here 1,000 entries with 200 pictures took 12 seconds, and 3,000 with 1,500 pictures took a minute. It says nothing until it is done.
 - **People can go on working.** While it runs, a change to the structure or an update of the site is refused or waits. Try that again when it is done.
 
