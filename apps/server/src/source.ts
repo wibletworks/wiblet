@@ -28,12 +28,14 @@ const OURS = /^(?:https:\/\/(?:[^/@]*@)?github\.com\/|(?:ssh:\/\/)?git@github\.c
 export function commitAt(folder: string): string | null {
   // A hook or another tool can point Git elsewhere with these.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-  const git = (...args: string[]) => execFileSync('git', ['--no-optional-locks', '-C', folder, ...args], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], env }).trim();
+  const git = (...args: string[]) => execFileSync('git', ['--no-optional-locks', '--no-replace-objects', '-C', folder, ...args], { encoding: 'utf8', timeout: 5000, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'], env }).trim();
   try {
-    if (realpathSync(git('rev-parse', '--show-toplevel')) !== realpathSync(folder) || git('status', '--porcelain')) return null;
+    if (realpathSync(git('rev-parse', '--show-toplevel')) !== realpathSync(folder)) return null;
+    // Git’s settings can leave a change out of its status: a file it was told not to look at, which has a small letter or an S here, and a new one that only this checkout ignores.
+    if (git('status', '--porcelain', '--untracked-files=no') || git('ls-files', '--others', '--exclude-per-directory=.gitignore') || /^[a-zS]/m.test(git('ls-files', '-v'))) return null;
     const commit = git('rev-parse', 'HEAD'), having = git('for-each-ref', '--contains', commit, '--format=%(refname)', 'refs/remotes/').split('\n');
-    const ours = git('config', '--get-regexp', '^remote\\..*\\.url$').split('\n').map(line => /^remote\.(.*)\.url (.*)$/.exec(line)).filter(m => m && OURS.test(m[2]!)).map(m => `refs/remotes/${m![1]}/`);
-    return /^[0-9a-f]{40,64}$/.test(commit) && having.some(ref => ours.some(remote => ref.startsWith(remote))) ? commit : null;
+    const ours = git('remote').split('\n').filter(name => name && OURS.test(git('remote', 'get-url', name)));
+    return /^[0-9a-f]{40,64}$/.test(commit) && having.some(ref => ours.some(name => ref.startsWith(`refs/remotes/${name}/`))) ? commit : null;
   } catch { return null; }
 }
 /** Asked once, as Wiblet starts, because that is the code that then runs. */

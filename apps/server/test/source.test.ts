@@ -57,6 +57,31 @@ test('a version is known only for an unchanged checkout of a commit that this re
   assert.equal(commitAt(ahead), null, 'a commit that is only here');
 });
 
+test('what Git was told not to mention still counts as changed', () => {
+  for (const flag of ['--skip-worktree', '--assume-unchanged']) {
+    const at = checkout(`hidden${flag}`, UPSTREAM); git(at, 'update-index', flag, 'wiblet.ts'); writeFileSync(join(at, 'wiblet.ts'), 'two\n');
+    assert.equal(commitAt(at), null, flag);
+  }
+  const quiet = checkout('quiet', UPSTREAM); git(quiet, 'config', 'status.showUntrackedFiles', 'no'); writeFileSync(join(quiet, 'more.ts'), 'more\n');
+  assert.equal(commitAt(quiet), null, 'a new file, with those left out of the status');
+  const excluded = checkout('excluded', UPSTREAM); writeFileSync(join(excluded, '.git/info/exclude'), 'more.ts\n'); writeFileSync(join(excluded, 'more.ts'), 'more\n');
+  assert.equal(commitAt(excluded), null, 'a new file that only this checkout ignores');
+  const replaced = checkout('replaced', UPSTREAM), first = git(replaced, 'rev-parse', 'HEAD');
+  writeFileSync(join(replaced, 'wiblet.ts'), 'two\n'); git(replaced, 'commit', '-qam', 'Two'); const second = git(replaced, 'rev-parse', 'HEAD');
+  git(replaced, 'reset', '-q', '--hard', first); git(replaced, 'replace', first, second); git(replaced, 'reset', '-q', '--hard', first);
+  assert.equal(commitAt(replaced), null, 'other content under the same name');
+  // What the repository itself says to ignore is no part of Wiblet, such as someone’s own site.
+  const own = checkout('own', UPSTREAM); writeFileSync(join(own, '.gitignore'), 'mine/\n'); git(own, 'add', '-A'); git(own, 'commit', '-qm', 'Ignore'); git(own, 'update-ref', 'refs/remotes/origin/main', 'HEAD'); mkdirSync(join(own, 'mine')); writeFileSync(join(own, 'mine/site.ts'), 'mine\n');
+  assert.equal(commitAt(own), git(own, 'rev-parse', 'HEAD'));
+});
+
+test('a remote counts by the address that it is fetched from', () => {
+  const two = checkout('two', 'https://github.com/someone/wiblet'); git(two, 'remote', 'set-url', '--add', 'origin', UPSTREAM);
+  assert.equal(commitAt(two), null, 'the second address is only pushed to');
+  const elsewhere = checkout('elsewhere', UPSTREAM); git(elsewhere, 'config', 'url.https://code.example.test/.insteadOf', 'https://github.com/');
+  assert.equal(commitAt(elsewhere), null, 'Git is told to fetch it somewhere else');
+});
+
 test('a copy without Git is not taken for the repository around it', () => {
   const around = checkout('around', UPSTREAM), inside = join(around, 'copy');
   mkdirSync(inside);
