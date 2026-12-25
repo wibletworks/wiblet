@@ -7,6 +7,7 @@ import { Address, KeyStep, Part, ServerStep } from '../connected/first-launch/gi
 import { Check, Choose, Folder, Getting, Here, New, Ready, Where } from '../connected/first-launch/screens.tsx';
 import type { Asking } from '../connected/first-launch/use-source.tsx';
 import { folderFor, formIn, onlyOne, placeOf, shortOf, shut, STEPS, type Place } from '../connected/first-launch/where.ts';
+import { SourceScreen } from '../connected/first-launch/source-screen.tsx';
 import { Welcome } from '../connected/first-launch/welcome.tsx';
 
 const at = (moment: string) => MOMENTS[moment]!, SCREENS = { choose: Choose, new: New, where: Where, folder: Folder, address: Address, server: ServerStep, key: KeyStep, part: Part, getting: Getting, check: Check, here: Here };
@@ -94,4 +95,8 @@ test('the made-up link goes from nothing to a site as a server would', async () 
   const link = new MadeUp(at('choose')), asks = [{ do: 'connect', address: 'git@github.com:ninefold/yard.git' }, { do: 'make-key', name: 'ninefold/yard' }, { do: 'use-key', id: 'k1' }, { do: 'fetch', branch: 'main', folder: '' }, { do: 'bring-in', mark: 'm1' }] as const, seen: Place[] = [];
   for (const ask of asks) seen.push(placeOf(await link.ask(ask)));
   assert.deepEqual(seen, ['key', 'key', 'getting', 'here', 'ready']);
+});
+
+test('Source says nothing about a site before the server has', () => {
+  const html = words(renderToStaticMarkup(<SourceScreen link={new MadeUp(at('source'))} />)); assert.match(html, /Source.*Reading where this site comes from…/); assert.doesNotMatch(html, /Look for changes|None yet|Bring/);
 });

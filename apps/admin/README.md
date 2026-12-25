@@ -644,6 +644,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 | `frame.tsx` | `Desk` and `Step`: a sheet that keeps its size, with the way back and on at its foot |
 | `welcome.tsx` | `Welcome`, in place of `Claim`: the code first, then who they are |
 | `first-launch.tsx`, `screens.tsx`, `git.tsx`, `keys.tsx` | `FirstLaunch` and its steps |
+| `source-screen.tsx` | `SourceScreen`, for Settings: [below](#where-the-site-comes-from) |
 
 - **The screen comes from the state.** Only a form that nothing was sent from yet is in the address, `#/start/new`, `#/start/git` or `#/start/folder`. So a reload, a second window and a terminal all lead to the same step. Don’t add a step that only the browser remembers.
 - **Back always leads to the choice,** and takes nothing away. There is one filled button, always at the same place.
@@ -654,6 +655,14 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **`Welcome` looks at the code only at the end,** because the server takes all four answers together. A wrong code leads back to its own field, and the rest stays typed.
 
 `test/first-launch.test.tsx` draws every moment in [`browser/first-launch-link.ts`](browser/first-launch-link.ts), a made-up link with invented people, sites and keys.
+
+### Where the site comes from
+
+`SourceScreen` in [`connected/first-launch/source-screen.tsx`](connected/first-launch/source-screen.tsx) is for an owner, under Settings, once a site is in. **It isn’t in the list of settings yet.**
+
+- **Look for changes** reads the newest version and shows what would change, in the words of `wiblet update`. Looking changes nothing. **Bring them in** sends back the mark of what was shown, so nothing else can come in. It goes into the drafts, and visitors see it once someone publishes.
+- **Keys** has each key’s server, fingerprint, when it was made or added, and when it was last used. More shows its public half, uses it or removes it. The one that the site comes in with can’t be removed. A key whose secret is gone says so beside its name. Adding and making one is for the server of the repository.
+- **Servers you agreed to** can be forgotten, and are asked about again the next time.
 
 ### Check it against the real server
 
