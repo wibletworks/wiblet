@@ -82,7 +82,7 @@ test('an address on another stage that leads nowhere stays on that stage', async
 
 test('who chooses another stage gets the first page there when this one isn’t on it, and Back passes the one that isn’t', async () => {
   const { page, reply, title, hash, close } = await open('#/plugins/rooms/one/t2'), stage = page.getByRole('combobox', { name: 'Stage' }); await title('Print studio');
-  await stage.selectOption('dev'); assert.equal(hash(), '#/plugins/rooms/one/t2?stage=dev'); await reply('fail'); await page.getByRole('button', { name: 'Try again' }).click(); await reply(); await title('Kiln'); assert.equal(hash(), '#/plugins/rooms?stage=dev'); assert.equal(await page.getByRole('heading', { name: 'There is nothing here for you' }).count(), 0); 
+  await stage.selectOption('dev'); assert.equal(hash(), '#/plugins/rooms/one/t2?stage=dev'); await reply('fail'); await page.getByRole('button', { name: 'Try again' }).click(); await reply(); await title('Kiln'); assert.equal(hash(), '#/plugins/rooms?stage=dev'); assert.equal(await page.getByRole('heading', { name: 'There is nothing here for you' }).count(), 0);
   await page.goBack(); await reply(); await title('Print studio'); assert.equal(hash(), '#/plugins/rooms/one/t2');
   await stage.focus(); await stage.selectOption('dev'); await reply(); await title('Kiln'); assert.equal(await stage.evaluate((e: Element) => e === document.activeElement), true, 'the choice has the keyboard, though there is no menu here'); await page.goBack(); await reply(); await title('Print studio');
   // Whoever turned back before there was an answer didn’t choose it any more, so the same address is only an address then.
@@ -114,6 +114,9 @@ test('no answer keeps the names and lets the numbers go, and a no takes all, wit
   // A no that is late still counts after a newer failure. Both were asked for the same menu.
   const late = await open(); await late.title('All bookings'); await late.page.evaluate(async () => { const w = window as any; w.waiting.length = 0; for (let n = 0; n < 2; n++) { w.again(); while (w.waiting.length <= n) await new Promise(r => setTimeout(r, 5)); } const [old, now] = w.waiting; now.no(); await new Promise(r => setTimeout(r, 30)); old.ok({ v: 1, status: 'unavailable' }); });
   await late.page.getByRole('heading', { name: 'There is nothing here for you' }).waitFor(); await late.close();
+  // A no and a good answer right after it: the page that no menu has is asked for once more, and doesn’t wait for ever.
+  const both = await open('#/plugins/rooms/day/t2'); await both.page.evaluate(() => (window as any).reply(undefined, 'open')); await both.title('Day'); await both.page.evaluate(async () => { const w = window as any; w.waiting.length = 0; for (let n = 0; n < 2; n++) { w.again(); while (w.waiting.filter((o: any) => o.what.action === 'menu').length <= n) await new Promise(r => setTimeout(r, 5)); } const [old, now] = w.waiting.filter((o: any) => o.what.action === 'menu'); w.waiting.length = 0; old.ok({ v: 1, status: 'unavailable' }); now.ok(w.answer()); });
+  await both.page.evaluate(() => (window as any).reply(undefined, 'open')); await both.title('Day'); await both.close();
   const never = await open('', {}, false); await never.reply('fail'); await never.page.getByRole('button', { name: 'Try again' }).click(); await never.reply(); await never.title('All bookings'); await never.close();
 });
 
