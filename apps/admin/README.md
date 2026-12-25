@@ -405,7 +405,7 @@ For the example, the draft needs the six field IDs in [`example/fixture.ts`](exa
 | Where | What | `under` |
 | --- | --- | --- |
 | First | **Home**, for a site with a template. For someone who may prepare a release, also **Changes**, with how many entries differ from what visitors have | |
-| **Content** | **Pages** for a server that gives [the whole site](#the-whole-site-around-one-draft), each collection by its plural, and **Pictures** for whoever has a field that holds one | `content` |
+| **Content** | **Pages** for a server that gives [the whole site](#the-whole-site-around-one-draft), each collection by its plural, and **Media** for whoever has a field that holds one | `content` |
 | **Site** | **Menus**, **Site details** and **Design**, where the site has them, and **Releases** for anyone who may take part in publishing | `site` |
 | At the foot | **Settings**, and the person’s own name, which opens **Your account** | |
 | The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, People, Agents, and Collections and fields | `settings` |
@@ -543,9 +543,11 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 `browser/agents.check.ts` covers this with a stand-in server, on a page of its own: by keyboard, at 390 pixels wide, with lost and refused answers, and that the token is nowhere in the page, storage or address once it is hidden. It shows nothing about what the real server allows. [`apps/server/browser/agents.check.ts`](../server/README.md#test-it) uses the real one, and the real MCP program.
 
-### Pictures
+### Media
 
-[`connected/pictures.tsx`](connected/pictures.tsx) is a screen for everyone who has a field that holds a picture. [Pictures](../../docs/user-guide.md#pictures) has the steps, and [the server’s guide](../server/README.md#pictures) the rules. It is in the `screens` list of `workbench.tsx`, with `deep` set, because each picture has an address: `#/pictures/<id>`. The ways to see fewer have one too: `#/pictures/~no-description` and `#/pictures/~not-used`, and a picture’s ID can follow either.
+[`connected/pictures.tsx`](connected/pictures.tsx) is a screen for everyone who has a field that holds a picture. [Media](../../docs/user-guide.md#media) has the steps, and [the server’s guide](../server/README.md#pictures) the rules. It is in the `screens` list of `workbench.tsx`, with `deep` set, because each picture has an address: `#/media/<id>`. The ways to see fewer have one too: `#/media/~no-description` and `#/media/~not-used`, and a picture’s ID can follow either.
+
+**It was called Pictures,** at `#/pictures`. The owner wanted Media. `renamed` puts an old address right before the Workbench acts on it, so a kept link still works. Only the address and what people read have the new name. Where one picture is meant, such as a field or **Choose or add a picture**, the word stays. So do the stored data, `/api/pictures`, `pictures` in a project’s file, and the names in the code, because it holds nothing but pictures so far.
 
 | File | Does |
 | --- | --- |

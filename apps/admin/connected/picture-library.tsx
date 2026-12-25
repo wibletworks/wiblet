@@ -6,7 +6,9 @@ import type { Part } from './picture-words.ts';
 import { prepare } from './shrink.ts';
 import { Uploads, type Upload } from './uploads.ts';
 
-export const PICTURES = '#/pictures';
+export const MEDIA = '#/media';
+/** What was called Pictures has another address now. A kept link, and a tab that was open, still get there. */
+export const renamed = (hash: string) => hash.replace(/^#\/pictures(?=\/|$)/, MEDIA);
 /** What someone wrote about a picture and that isn’t saved, with what it was written over. That goes along, or saving it later would undo what a colleague did meanwhile. */
 export interface Typed { words: Words; base: Words & { revision: number }; /** What a colleague wrote too, for this person to decide. */ clash: Part[] }
 /** `typed` waits here while they look at something else. */
@@ -81,7 +83,7 @@ export const useDrop = (take: (files: File[]) => void) => {
   return { 'data-over': over ? '' : undefined, onDragOver: (e: React.DragEvent) => { if (isFiles(e)) { e.preventDefault(); setOver(true); } }, onDragLeave: () => setOver(false),
     onDrop: (e: React.DragEvent) => { if (isFiles(e)) { e.preventDefault(); setOver(false); take([...e.dataTransfer.files]); } } };
 };
-const HOW = 'A large one is made smaller. The camera’s own details, such as where it was taken, are left out.';
+const HOW = 'Pictures, such as PNG, JPEG or WebP. A large one is made smaller. The camera’s own details, such as where it was taken, are left out.';
 
 /** Chooses files, or takes them when they are dropped, and says how each is getting on. Closing it stops nothing. */
 export function AddPictures({ uploads, onClose }: { uploads: Uploads; onClose(): void }) {
@@ -89,12 +91,12 @@ export function AddPictures({ uploads, onClose }: { uploads: Uploads; onClose():
   const { open, now, added } = under(list);
   // Those that are done go once this has been closed, so the next visit begins with an empty list. One without an answer stays.
   const shut = () => { if (!open) uploads.clear(); onClose(); };
-  return <Dialog title="Add pictures" detail={HOW} onClose={shut}>
-    <div className="wb-drop" {...drop}><input ref={input} type="file" accept="image/*" multiple hidden aria-label="Pictures to add" onChange={e => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; uploads.add(files); }} />
+  return <Dialog title="Add media" detail={HOW} onClose={shut}>
+    <div className="wb-drop" {...drop}><input ref={input} type="file" accept="image/*" multiple hidden aria-label="Files to add" onChange={e => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; uploads.add(files); }} />
       {list.length ? <ul className="wb-uploads" aria-label="What is being added">{list.map(u => <li key={u.key}><b>{u.name}</b> <Status tone={STATES[u.state][0]}>{STATES[u.state][1]}</Status>
         {u.state === 'refused' && <span role="alert">{u.problem}</span>}
         {u.state === 'unclear' && <span role="alert">The server didn’t give a clear answer, so this may or may not have been added. Trying again can’t add it twice. <button type="button" className="wb-button" onClick={() => uploads.again(u.key)}>Try again</button></span>}
-        {u.state === 'added' && <a href={`${PICTURES}/${u.id}`} onClick={shut}>Describe it<span className="wb-vh"> {u.name}</span></a>}</li>)}</ul> : <p>Drop files here, or choose them.</p>}</div>
+        {u.state === 'added' && <a href={`${MEDIA}/${u.id}`} onClick={shut}>Describe it<span className="wb-vh"> {u.name}</span></a>}</li>)}</ul> : <p>Drop files here, or choose them.</p>}</div>
     <p role="status" className="wb-said">{!list.length ? '' : open ? `Adding ${now} of ${list.length}. Keep this tab open. You can close this and go on.` : `${added} of ${list.length} added.${added < list.length ? ' The rest say why.' : ''}`}</p>
     <div className="wb-actions"><button type="button" className="wb-button" onClick={shut}>Close</button><button type="button" className="wb-button" data-main="" autoFocus onClick={() => input.current!.click()}>Choose files</button></div>
   </Dialog>;

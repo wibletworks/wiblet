@@ -157,7 +157,7 @@ Worked out when the entry is made, then kept as its own grants, as [01a](01a-col
 | --- | --- |
 | 1 | Pages: see every page, edit the kept ones, make one, switch its template. The contract and storage for all four parts |
 | 2 | Menus, site details, design settings, and the project’s own fonts and fixed pictures |
-| 3 | Pictures: browse, add, see where each is used, and replace |
+| 3 | Media, first called Pictures: browse, add, see where each is used, and replace |
 | 4 | Home, people and their access, your own account, and the installation’s settings |
 
 **Not in this:** menus inside menus, redirects, pages inside pages, a page’s own overrides of the design, search descriptions, removing a page for good, and more than one collection with pages.

@@ -2,7 +2,7 @@
 
 G0 proposal · [Core](01-core.md) · [Components](05-components.md) · [Publishing](08-publishing.md) · [Collaboration](10-collaboration.md)
 
-**Built so far:** [adding pictures, their words, and replacing one](../user-guide.md#pictures). It is smaller than this page in three ways. The browser makes a copy of at most 1 MB and **nothing keeps the original**. There are no revisions: a better version is another picture. Pictures are kept in PostgreSQL, not in files.
+**Built so far:** [adding pictures, their words, and replacing one](../user-guide.md#media). It is smaller than this page in three ways. The browser makes a copy of at most 1 MB and **nothing keeps the original**. There are no revisions: a better version is another picture. Pictures are kept in PostgreSQL, not in files.
 
 **One original, independent uses.** Upload an exhibition photograph once. A designer frames the room for Home, an editor crops a portrait card around the artist, and a social preview keeps the sign visible. Changing the card must not change the banner, social image or a release already in review.
 

@@ -12,7 +12,7 @@ The places you can go are on the left. On a phone they are under **Menu**. You s
 
 - **Home** is where you begin. It shows what can be published beside what visitors see now, then what **Needs you**, and **Where you left off** on this computer. With [several stages](#several-stages), it is about the one your changes go to.
 - **Changes** lists what visitors don’t have yet. The number beside it is how many exhibitions that is, as far as you can see.
-- **Content** has **Pages**, each kind of thing you write, such as **Exhibitions**, and **Pictures**.
+- **Content** has **Pages**, each kind of thing you write, such as **Exhibitions**, and **Media**.
 - **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.
 - **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
 
@@ -117,13 +117,13 @@ Beside **Template**, choose **Change**. Pick one to see the page both ways, with
 
 **Design** has what the site’s design lets you choose, such as a colour. One change is on every page that uses it.
 
-## Pictures
+## Media
 
-Choose **Pictures** to see every picture you can use on this site. You can add some if you may create exhibitions, or own the site.
+Choose **Media** to see every picture you can use on this site. It takes pictures only: video, sound and documents can’t be added yet. You can add some if you may create exhibitions, or own the site.
 
 ### Add some
 
-1. Choose **Add pictures**, then **Choose files** and pick one or more. Or drop them on the box, or anywhere on the pictures.
+1. Choose **Add media**, then **Choose files** and pick one or more. Or drop them on the box, or anywhere on the pictures.
 2. Wait until it says how many were added. You can close the box and look at other screens meanwhile. Keep the tab open until then.
 3. Choose **Describe it** beside each. Fill in **Name**, **Credit** and **Suggested description**. Each is saved when you leave its field, and **Saved** shows at the top. Everyone who uses the site’s pictures has it now.
 

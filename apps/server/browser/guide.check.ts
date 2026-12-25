@@ -172,7 +172,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await button(jo, 'Browse').click(); await button(jo, 'Edit').click();
   await jo.context().setOffline(true);
   await box(jo, 'Description').fill('Prints made with sea water and light.'); await says(jo, 'No answer from the server'); await look(jo);
-  await nav(jo, 'Pictures').click(); await button(jo, 'Leave anyway').waitFor(); await look(jo); await button(jo, 'Stay here').click();
+  await nav(jo, 'Media').click(); await button(jo, 'Leave anyway').waitFor(); await look(jo); await button(jo, 'Stay here').click();
   await jo.context().setOffline(false); // If the connection drops: nothing is pressed, and it saves by itself.
   await stored(jo, { timeout: 65_000 });
   await page.getByText('Prints made with sea water and light.', { exact: true }).waitFor();
@@ -263,14 +263,14 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await entry(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
   await entry(jo, 'Upper loft', 'Venues'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);
 
-  // Pictures
+  // Media
   const picture = (name: string) => jo.locator('.wb-shots a', { hasText: name });
-  await nav(jo, 'Pictures').click(); await button(jo, 'Add pictures').click(); await look(jo); await jo.getByLabel('Pictures to add').setInputFiles({ name: 'Harbour.png', mimeType: 'image/png', buffer: png(60, 40) });
+  await nav(jo, 'Media').click(); await button(jo, 'Add media').click(); await look(jo); await jo.getByLabel('Files to add').setInputFiles({ name: 'Harbour.png', mimeType: 'image/png', buffer: png(60, 40) });
   await jo.getByRole('link', { name: 'Describe it Harbour' }).waitFor(); await shot(jo, 'guide-pictures'); await jo.getByRole('link', { name: 'Describe it Harbour' }).click(); await headline(jo, 'Harbour');
-  await jo.getByRole('navigation', { name: 'Which pictures' }).getByRole('link', { name: /^No description/ }).click(); await picture('Harbour').click(); await look(jo);
+  await jo.getByRole('navigation', { name: 'Which media' }).getByRole('link', { name: /^No description/ }).click(); await picture('Harbour').click(); await look(jo);
   await box(jo, 'Name').fill('Low water'); await box(jo, 'Suggested description').fill('Boats at low water.'); await jo.keyboard.press('Tab'); await jo.locator('.wb-bar').getByRole('status').getByText('Saved', { exact: true }).waitFor(); await headline(jo, 'Low water'); await look(jo);
   for (const title of ['Salt paper', 'Banks and beds']) { await entry(jo, title); await saved(jo, async () => { await look(jo); await button(jo, 'Choose or add a picture').click(); await jo.getByRole('dialog').getByRole('button', { name: 'Low water' }).click(); }); }
-  await nav(jo, 'Pictures').click(); await picture('Low water').click(); await button(jo, 'Put another in its place').waitFor(); await look(jo); await button(jo, 'Put another in its place').click(); await button(jo, 'Add a new picture').waitFor(); await look(jo);
+  await nav(jo, 'Media').click(); await picture('Low water').click(); await button(jo, 'Put another in its place').waitFor(); await look(jo); await button(jo, 'Put another in its place').click(); await button(jo, 'Add a new picture').waitFor(); await look(jo);
   await jo.getByRole('dialog').getByRole('button', { name: 'tide-lines.svg' }).click(); await button(jo, 'Replace in 2 places').waitFor(); await look(jo); await button(jo, 'Replace in 2 places').click();
   await jo.getByRole('status').filter({ hasText: 'Replaced in 2 of 2.' }).waitFor(); await shot(jo, 'guide-replaced'); await button(jo, 'Close').click();
 
