@@ -1,7 +1,7 @@
 import type { Reader } from '../guides.ts';
 
 /** `said` holds what is bold in it, which in these guides is what a screen says. */
-export type Section = { url: string; reader: Reader; title: string; heading: string; text: string; said: string[] };
+export type Section = { url: string; reader: Reader; title: string; heading: string; text: string; said: string[]; preview?: true };
 export type Found = Section & { score: number };
 
 // Keeps the length, so a place in the folded text is the same place in the original.

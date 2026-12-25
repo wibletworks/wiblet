@@ -7,11 +7,11 @@ There are two ways an agent can help. This page is about the first.
 | You | Read |
 | --- | --- |
 | Work on the files of a site: its pages, fields and design. You have a terminal and the folder | On |
-| Work on what the site says: words, dates and pictures, in the drafts. You have tools that begin with `core_` | [What each tool does](../apps/server/src/mcp/README.md#the-tools). An owner [lets you in](user-guide.md#let-an-agent-work-on-your-site) |
+| Work on what the site says: words, dates, pictures, document links and film fields, in the drafts. You have tools that begin with `core_` | [What each tool does](../apps/server/src/mcp/README.md#the-tools). An owner [lets you in](user-guide.md#let-an-agent-work-on-your-site) |
 
 ## What Wiblet is
 
-A developer writes a site’s pages as code. In it, they mark the words, dates and pictures that people can change. Those people change them in the browser, in Wiblet’s admin. What they change is a draft, and visitors see it once someone publishes it.
+A developer writes a site’s pages as code, in React or in the plain template form. In it, they mark the words, dates, pictures, document links and film fields that people can change. Those people change them in the browser, in Wiblet’s admin. What they change is a draft, and visitors see it once someone publishes it.
 
 | Word | Means |
 | --- | --- |
@@ -27,8 +27,10 @@ A developer writes a site’s pages as code. In it, they mark the words, dates a
 
 | To | Read |
 | --- | --- |
-| Make a site, from nothing to its first page | [A site project](../projects/gallery/README.md) |
-| Let people change a page, a menu, the phone number or a colour | [Editable pages](editable-pages.md) |
+| Make a site, from nothing to its first page, with React | [Build a site from the starter](react-pages.md) |
+| Make or change a site without React | [A plain site project](../projects/gallery/README.md) |
+| Let people change a page, a menu, the phone number or a colour | [React pages](react-pages.md) or [plain editable pages](editable-pages.md) |
+| Put a document link or a YouTube/Vimeo film on a page | [Document and film fields](user-guide.md#put-a-document-or-a-film-on-a-page), with [React](react-pages.md) or [plain page helpers](editable-pages.md#a-document-or-a-film) |
 | Look up a key of `wiblet.json`, a kind of field, a value or an address | [What a site’s files take](reference/project-files.md) |
 | Know what a command does before you run it | [Every command](reference/commands.md) |
 | Understand what `check` says | [Its messages](../projects/gallery/README.md#break-an-import-then-find-it), and [what stops nothing and is probably wrong](../projects/gallery/README.md#worth-a-look) |
@@ -40,14 +42,14 @@ A developer writes a site’s pages as code. In it, they mark the words, dates a
 | Tell someone what to press in the admin | [Everyday tasks](user-guide.md) |
 | Know why something is refused for its size | [Limits](reference/limits.md) |
 
-**Leave out** `docs/architecture/`, `docs/decisions/`, `docs/plugins/`, `docs/specification.md` and `docs/roadmap.md`. They say what Wiblet should become, and much of it isn’t there.
+**Leave out** the architecture drafts, decisions, specification, roadmap and unlinked plugin plans when building an everyday site. They say what Wiblet should become, and much of it isn’t there. The [public offline plugin previews](README.md#offline-plugin-previews) are an exception if the person asked you to evaluate a contract or example. Use the linked [plugin declarations](plugins/declarations.md), [Forms build guide](../plugins/forms/guides/build.md), [form declaration](../internal/publishing/form.md) and [admin page contract](plugins/admin-pages.md) with invented data only. They are not instructions for activating a running plugin, opening a form or connecting a real service. The [project enquiry dashboard](plugins/forms-dashboard.md) explains a proposed separate project view of Forms using public operations; leave the plugin’s own code and standard view alone.
 
 ## Work safely
 
-`projects/gallery` and `projects/quarry-steps` are examples, and part of Wiblet. Copy from them, and leave them as they are.
+`starter/site`, `projects/gallery` and `projects/quarry-steps` are examples and part of Wiblet. Copy the React starter or a plain example into a new, unused folder in `projects/`; leave those examples as they are.
 
 1. **Stay in the site’s folder.** Don’t change anything else in this repository. `AGENTS.md` and `CONTRIBUTING.md` at its top are for people who change Wiblet itself: their rules on commits, tests and documentation aren’t for a site.
-2. **Ask whether the site is in use,** which means that it was imported and people write in it, before you change its fields. If it is, words, dates and pictures that people wrote are kept under the IDs in your code. Never change or reuse the ID of a field, a page, a menu or an entry. Change its label instead.
+2. **Ask whether the site is in use,** which means that it was imported and people write in it, before you change its fields. If it is, words, dates, pictures and other field values that people wrote are kept under the IDs in your code. Never change or reuse the ID of a field, a page, a menu or an entry. Change its label instead.
 3. **Don’t rewrite what a field starts with to change the site.** Once a site is in use those words belong to its editors, and `update` leaves them as they are.
 4. **After each change, run `check`,** and correct what it says. What is under **Worth a look** is probably a mistake too: correct it, or tell the person why it stays. It needs no installation and changes nothing:
 
@@ -58,23 +60,23 @@ A developer writes a site’s pages as code. In it, they mark the words, dates a
 
    It says that a site is sound, not that it looks right or has passed TypeScript. The ordinary check leaves full TypeScript out because it can read outside the folder. Never add the developer-only trusted local types option to an agent's checks, including when a project's own instructions suggest it. Look at the page with `preview`, or ask the person to.
 5. **Find out how Wiblet runs here, with Docker or with Node, and use only that.** They are two installations. If the site is in the one with Docker, `pnpm wiblet update` makes a second, empty one and says there is no site. Never import to put that right. [What to type for each](reference/commands.md#how-to-type-them).
-6. **Ask before you run anything that changes an installation:** `import`, `update` or `add-content` with a code, `publishing`, `stages`, `stage`, `allow`, `runner`, `claim`, `add-colleague`, `end-sessions` and `bridge go-on`. `update` and `add-content` without a code only say what they would do, so run that and show it.
-7. **Never run `docker compose down --volumes`,** `git clean -x`, or anything else that deletes a volume, `.wiblet-local/` or the site’s folder. They hold everything people wrote, and there is no backup.
+6. **Ask before you run anything that changes an installation:** `import`, an `update` or `add-content` with a code, `publishing`, `stages`, `stage`, `allow`, `runner`, `claim`, `add-colleague`, `end-sessions` and `bridge go-on`. The `documents go-on` repair and commands such as `tools/bridge-stage.sh dev stop` also need the operator’s approval. They concern the installation, not just the site’s files. `update` and `add-content` without a code only say what they would do, so run that and show it.
+7. **Never run `docker compose down --volumes`,** `git clean -x`, or anything else that deletes a volume, `.wiblet-local/` or the site’s folder. They hold everything people wrote. Keep the operator’s matching database, file and private state backups safe; there is no supported backup command. A shared Bridge upgrade that is refused must be left on its previous version, not cleared or worked round.
 8. **Never approve or publish for someone,** and don’t work round a refusal.
-9. **Install nothing for a site.** A template can use no packages. Copy what it needs into the folder.
+9. **Install nothing extra for a site.** React and the `wiblet` helpers come with Wiblet; no arbitrary npm packages are available. Import the site’s own files and keep the built-in starter’s types. An offline plugin rehearsal does not grant authority to install or enable a plugin in the person’s installation. Never enter real service keys or send mail from a preview exercise.
 10. **Keep the site’s own files private.** Git leaves `projects/<name>/` out of this repository on purpose. Give the folder a Git repository of its own, and commit there each time something works. Never add it to this one.
 
 ## What it can’t do yet
 
 Say so, rather than build round it:
 
-- **Scripts, forms, video, feeds from elsewhere, sign-in or a shop for visitors.** Pages are HTML with styles and pictures. Offer a link instead, such as `mailto:` or the address of their page on another service. A menu can have it.
+- **Scripts, live forms, arbitrary embedded players or feeds, sign-in or a shop for visitors.** Pages are HTML with styles, pictures, document links and the host’s film frame. A typed `video` field can show a YouTube or Vimeo film after a visitor chooses to play it. For other films, forms or outside content, offer a link instead, such as `mailto:` or the address of their page on another service. A menu can have it.
 - **Anything that follows the clock.** Pages are drawn when someone publishes, so “the next three” or “open now” is what was true then.
 - **Removing an entry, a page or a picture for good.** A page can be taken off the site. An entry stays on it. An owner can [put away](user-guide.md#put-one-away) a field or a collection that was made in the admin.
-- **Plugins,** and packages from npm in a template.
-- **Some kinds of field,** such as a number, a file or bold words. [What to use instead](reference/project-files.md#types-and-values).
-- **Making a collection from a command.** Write [the page’s code](editable-pages.md#7-pages-for-a-collection-made-in-the-admin) first. An owner then makes what it asks for with one press, under **Collections and fields**.
-- **Putting a site on the web.** Everything runs on one computer, and nobody else can open it. If someone calls their site live, say so. There is no hosting, HTTPS, mail or backup.
+- **Running plugins,** or packages from npm in a template. The public offline guides describe candidate contracts and checks only; do not present them as running functionality or work around the stage and permission boundaries.
+- **Some kinds of field,** such as a number, an arbitrary file type or bold words. PDF and supported office documents go in a `document` field, and a YouTube or Vimeo film in `video`. [What to use instead](reference/project-files.md#types-and-values).
+- **Making a collection from a command.** Write the collection’s page code [in React](react-pages.md#a-collection-made-in-the-admin) or [in the plain way](editable-pages.md#7-pages-for-a-collection-made-in-the-admin) first. An owner then makes what it asks for with one press, under **Collections and fields**.
+- **Putting a site on the web.** Everything runs on one computer, and nobody else can open it. If someone calls their site live, say so. There is no approved hosting, HTTPS, live mail or supported backup command.
 - **Publishing or approving from a command.**
 
 ## When you are done

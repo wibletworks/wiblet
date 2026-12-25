@@ -10,13 +10,13 @@ const attribute = (node: Element, name: string) => node.attrs.find(attr => attr.
 const has = (node: Element, name: string) => attribute(node, 'class')?.split(/\s+/).includes(name) ?? false;
 
 /** One entry for each heading, with the words under it, read from the finished page so that its address is right. */
-export function sections(html: string, url: string, reader: Reader): Section[] {
+export function sections(html: string, url: string, reader: Reader, preview = false): Section[] {
   const body = find(parse(html), node => has(node, 'theme-doc-markdown'));
   if (!body) throw new Error(`${url} has no guide to search.`);
   const found: Section[] = [{ url, reader, title: '', heading: '', text: '', said: [] }];
   read(body);
   const title = found[0]!.title;
-  return found.map(section => ({ ...section, title, text: section.text.replace(/\s+/g, ' ').trim() })).filter(section => section.heading || section.text || section === found[0]);
+  return found.map(section => ({ ...section, title, ...(preview ? { preview: true as const } : {}), text: section.text.replace(/\s+/g, ' ').trim() })).filter(section => section.heading || section.text || section === found[0]);
 
   function read(node: Tree.Node) {
     if (node.nodeName === '#text') { found.at(-1)!.text += (node as Tree.TextNode).value; return; }
@@ -49,7 +49,7 @@ export default function searchIndex() {
   return {
     name: 'wiblet-search-index',
     async postBuild({ outDir }: { outDir: string }) {
-      const pages = await Promise.all(guides().map(async guide => sections(await readFile(join(outDir, guide.slug, 'index.html'), 'utf8'), guide.slug, guide.reader)));
+      const pages = await Promise.all(guides().map(async guide => sections(await readFile(join(outDir, guide.slug, 'index.html'), 'utf8'), guide.slug, guide.reader, guide.preview)));
       await writeFile(join(outDir, 'search.json'), JSON.stringify(pages.flat()));
     },
   };

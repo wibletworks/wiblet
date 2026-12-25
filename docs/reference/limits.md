@@ -11,9 +11,17 @@ The bundler checks the size before reading each file, including the template nam
 | A picture in a project, in a file of content or imported by the code | 1 MB, which is 1,000,000 bytes |
 | A font imported by the code | 1 MB |
 | Any other file imported by the code, such as code, a style sheet, JSON or text | 5 MB |
-| A picture that someone adds under **Media** | PNG, JPEG or WebP. The browser makes it at most 2400 pixels long and 1 MB first, so the original can be larger |
+| A PNG, JPEG or WebP picture imported directly by template code | At most 50,000,000 pixels as well as the file size limit above, even if its file is small. This pixel check on direct imports is not the check for a picture named in the manifest or for a GIF |
+| A photograph that someone adds under **Media** | PNG, JPEG or WebP. The browser makes it at most 2,400 pixels on its long side and 1 MB first, so the original can be larger. The original isn’t kept |
+| An SVG drawing that someone adds under **Media** | An ordinary UTF-8 SVG, at most 4,000,000 bytes sent and 1,000,000 bytes of the drawing kept. Complex drawings, scripts, unsafe links and outside files are refused. Embedded raster pictures have a combined budget of 50,000,000 pixels, including repeated uses; [what is kept](../user-guide.md#add-some) |
+| A document that someone adds under **Media** | PDF, DOCX, XLSX, PPTX, ODT, ODS or ODP. By default 20,000,000 bytes (20 MB) each. The operator can set `DOCUMENT_MB` to a whole number from 1 to 200 MB. Older or password-locked Office files and macros are refused. Wiblet cannot tell whether a PDF has a password or whether a real document is safe |
+| All retained documents together | By default 2,000,000,000 bytes (2 GB) per installation, each distinct file once. The operator can set `DOCUMENTS_MB` to a whole number from 1 to 1,000,000 MB. Removed documents still count for a day and while any release keeps them, even a copy that waits for approval |
+| Free space for documents | The file store keeps 1,000,000,000 bytes (1 GB) free by default, including for the database. Reaching a file or total limit isn’t the only way an upload can be refused |
+| A document’s name | 200 characters on one line |
 | Its name and its credit | 200 characters each |
 | Its suggested description | 500 characters |
+
+[Look after documents on the computer](../setup.md#documents) for the settings and recovery steps.
 
 ## Words and entries
 

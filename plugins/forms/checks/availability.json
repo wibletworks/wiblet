@@ -1,0 +1,9 @@
+[
+  {"event":"A","stage":"test","approvedFor":null,"ready":false,"status":"Alerts off","stored":true,"intent":false},
+  {"event":"B","stage":"test","approvedFor":"development","ready":true,"status":"Alerts off","stored":true,"intent":false},
+  {"event":"C","stage":"test","approvedFor":"test","ready":false,"status":"Alerts unavailable","stored":true,"intent":false},
+  {"event":"A","stage":"test","approvedFor":"test","ready":true,"status":"Alerts off","stored":true,"intent":false},
+  {"event":"C","stage":"test","approvedFor":"test","ready":true,"status":"Alerts unavailable","stored":true,"intent":false},
+  {"event":"D","stage":"test","approvedFor":"test","ready":true,"status":"Alert requested","stored":true,"intent":true},
+  {"event":"D","stage":"test","approvedFor":"test","ready":true,"status":"Alert requested","stored":true,"intent":false}
+]
