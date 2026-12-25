@@ -1,0 +1,13 @@
+/* The draft in the whole window. The site has all of it, and the bar lies over its foot for a moment. */
+.wb-app.wb-full{display:block}.wb-app.wb-full main{height:100%;position:relative}
+/* Above the bar, which can be there at the same time. */
+.wb-full .wb-float{bottom:68px}
+/* One line at a time. What concerns the whole preview goes over what concerns the page. */
+.wb-full .wb-preview:has(~div .wb-float)>.wb-float{display:none}
+.wb-draft{position:absolute;right:12px;bottom:12px;z-index:3;max-width:calc(100% - 24px)}
+.wb-draft>div{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:10px;background:var(--raise);box-shadow:var(--shadow);color:var(--ink-2)}
+/* Gone, but for the keyboard. A touch screen has no key to bring it back, so there it stays, small. */
+.wb-recall:not(:focus-visible){position:absolute;right:0;bottom:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.wb-app .wb-recall{padding:0 14px;min-height:var(--tall);border-radius:99px;background:var(--bar);color:var(--bar-ink);font-weight:500}
+@media (hover:none){.wb-recall:not(:focus-visible){position:static;width:auto;height:auto;clip-path:none;opacity:.75}.wb-app .wb-recall,.wb-draft .wb-button{min-height:44px}.wb-draft .wb-square{width:44px;height:44px}}
+@media (forced-colors:active){.wb-draft>div,.wb-recall{border:1px solid}}

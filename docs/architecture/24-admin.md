@@ -24,7 +24,7 @@ The frame may report selection, geometry and [what someone types](24a-editing-on
 
 Share draft state by site, workspace, record and locale across peek, full sheet and preview. Preserve unsaved values, selection, scroll anchor and return route across view changes. Keep local, saving and acknowledged revisions distinct. Show preview lag. Reconcile a lost acknowledgement by operation ID. Revalidate access on return, suppress protected data on revocation and follow [conflict rules](10-collaboration.md).
 
-Fit the chosen viewport to available space, not a hard-coded scale. Keep actual size and reflow separate. When side-by-side panes become unusable, switch to a temporary panel or a single pane with Fields, Preview, Comments and History. Check 390 px, zoom to 200%, touch, keyboard and focus restoration. A disabled replacement must leave a usable built-in route.
+Fit the chosen viewport to available space, not a hard-coded scale. Keep actual size and reflow separate. When side-by-side panes become unusable, switch to a temporary panel or a single pane with Fields, Preview, Comments and History. Check 390 px, zoom to 200%, touch, keyboard and focus restoration. A disabled replacement must leave a usable built-in route. [The full screen preview](24b-full-screen-preview.md) gives the whole window to the draft, as a visitor would have it.
 
 ## Correct a published date
 

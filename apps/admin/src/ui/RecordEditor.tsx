@@ -23,6 +23,8 @@ export interface RecordEditorProps {
   choices?: ChoiceLists | undefined;
   /** Undefined while being read, null when it can’t be. */
   served: Served[] | null | undefined;
+  /** Where the page on screen is shown in a whole window, as a visitor would have it. Left out where that can’t be. */
+  full?: ((path: string) => string) | undefined;
   /** The list it is in. Left out for something there is only one of. */
   listing?: { label: string; href: string } | undefined;
   /** All of the entry’s fields, where `schema` has only some of them, such as those that a page’s design shows. */
@@ -274,6 +276,7 @@ export function RecordEditor(p: RecordEditorProps) {
                 <button type="button" aria-pressed={actualFit === 'desktop' || actualFit === 'desktop-actual'} aria-label="Desktop" onClick={() => setFit('desktop')}><Icon name="desktop" /></button>
                 <button type="button" aria-pressed={actualFit === 'phone'} aria-label="Phone" onClick={() => setFit('phone')}><Icon name="phone" /></button>
               </div>
+              {p.full && <a className="wb-square" href={p.full(path)} target="_blank" rel="noopener" aria-label="Full screen preview, in a new tab" title="Full screen preview"><Icon name="full" /></a>}
               {room !== 'beside' && view === 'page' && <button type="button" className="wb-button" aria-expanded={fields} onClick={toggle}>{fields ? 'Hide fields' : 'Show fields'}</button>}
             </div>
             <PreviewFrame key={sight.frame} adapter={preview} recordId={recordId} path={path} source={source} mode={mode} fit={actualFit}

@@ -10,11 +10,11 @@ type Records = { [id: string]: Body };
 /** What an imported template exports. One made before a site could have pages of its own ignores `site` and `page`. */
 export interface Template {
   pages(records: Records, site: Site): PageLink[];
-  render(request: { path: string; records: Records; purpose: 'preview'; look: Look; site: Site; page: KeptPage | null }): RenderedPage;
+  render(request: { path: string; records: Records; purpose: 'preview' | 'public'; look: Look; site: Site; page: KeptPage | null }): RenderedPage;
 }
 
 /** Where a page that is off the site is drawn, so that it can still be worked on. Nobody else can have this address. */
-const NOWHERE = '/not-on-the-site-yet_';
+export const NOWHERE = '/not-on-the-site-yet_';
 /** So many pages are drawn at most to find where something shows. The site’s own come before those of its entries. */
 const MOST = 40;
 
@@ -27,8 +27,10 @@ export function everything(template: Template, collections: Collection[], conten
   return { ...wholeSite(template, collections.find(c => c.part === 'pages')?.templates ?? [], records, parts), records, entries, template, collections };
 }
 /** The entry whose own page is at this address, but for `except`. */
-const recordOf = (all: Everything, path: string, except?: string) => path.split('/').find(part => part !== except && Object.hasOwn(all.records, part));
-const draw = (all: Everything, path: string, look: Look) => all.template.render({ path, records: all.records, purpose: 'preview', look, ...all.at(path) });
+export const recordOf = (all: Everything, path: string, except?: string) => path.split('/').find(part => part !== except && Object.hasOwn(all.records, part));
+const draw = (all: Everything, path: string, look: Look, purpose: 'preview' | 'public' = 'preview') => all.template.render({ path, records: all.records, purpose, look, ...all.at(path) });
+/** With a page that is drawn, but still off the site: no menu leads there. */
+const unlisted = (all: Everything): Everything => ({ ...all, at(path) { const given = all.at(path); for (const m of Object.keys(given.site.menus)) given.site.menus[m] = given.site.menus[m]!.filter(l => l.href !== NOWHERE); return given; } });
 
 /** What to call an entry: its name, or what kind of thing it is. */
 export const titleOf = (all: Pick<Everything, 'entries' | 'collections'>, id: string): string => {
@@ -71,7 +73,7 @@ const plainly: Look = (fieldId, value) => ({ label: `${fieldId} ${value}`, src: 
 const another = (f: Field | undefined, value: Json | undefined): Json => f?.type === 'colour' ? (value === '#010203' ? '#030201' : '#010203')
   : f?.type === 'option' ? f.of.find(o => o.value !== value)?.value ?? null : f?.type === 'menu' ? [] : null;
 
-const blank = (words: string): RenderedPage => ({ occurrences: [], html: `<!doctype html><html lang="en"><head><title>${words}</title><style>body{display:grid;place-items:center;min-height:90vh;margin:0;padding:0 24px;font:16px/24px system-ui,sans-serif;text-align:center}</style></head><body><p>${words}</p></body></html>` });
+export const blank = (words: string): RenderedPage => ({ occurrences: [], html: `<!doctype html><html lang="en"><head><title>${words}</title><style>body{display:grid;place-items:center;min-height:90vh;margin:0;padding:0 24px;font:16px/24px system-ui,sans-serif;text-align:center}</style></head><body><p>${words}</p></body></html>` });
 
 export interface SitePreviewOptions {
   template: Template; collections: Collection[]; content: SiteContent; pictures: Pictures;
@@ -88,11 +90,7 @@ export function sitePreview({ template, collections, content, pictures, entry, l
   const part = collections.find(c => c.id === entry.collection)?.part, kept = part === 'pages', stored = content.entries[entry.id]?.body ?? {};
   /** A page that is off the site gets an address of its own here, and only here. */
   const placed = (body: Body): Body => kept && !body[PAGE.path] ? { ...body, [PAGE.path]: NOWHERE } : body;
-  const with_ = (body: Body): Everything => {
-    const all = everything(template, collections, content, { ...entry, body: placed(body) });
-    // Drawn, but still off the site: no menu leads there.
-    return { ...all, at(path) { const given = all.at(path); for (const m of Object.keys(given.site.menus)) given.site.menus[m] = given.site.menus[m]!.filter(l => l.href !== NOWHERE); return given; } };
-  };
+  const with_ = (body: Body): Everything => unlisted(everything(template, collections, content, { ...entry, body: placed(body) }));
   const now = with_(stored);
   const homeOf = (all: Everything) => kept ? String(all.entries[entry.id]!.body[PAGE.path]) : addressIn(all.pages, entry.id);
   /** Its own page keeps the address it was listed under, whatever is typed meanwhile, until the site is read again. */
@@ -149,6 +147,30 @@ export async function look({ template, collections, content, pictures }: Pick<Si
   if (!wanted.size) return page;
   await pictures.want(wanted);
   return draws();
+}
+
+/** What a release has for that when the template has no whole page for it. */
+export const MISSING = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Page not found</title></head><body><h1>Page not found</h1></body></html>';
+/** Everything on the site for someone who looks at it as a visitor. `off` is a page to draw although it is off the site, at an address of its own. */
+export function visited({ template, collections, content }: Pick<SitePreviewOptions, 'template' | 'collections' | 'content'>, off?: string): Everything {
+  const page = off === undefined ? undefined : content.entries[off];
+  return unlisted(everything(template, collections, content, page && off !== undefined ? { ...page, id: off, body: { ...page.body, [PAGE.path]: NOWHERE } } : undefined));
+}
+/**
+ * A page as visitors would have it if the whole draft were published now: without marks, and without words for what is missing.
+ * Where there is none, it is what the site gives for that. A template that stops at something unfinished is asked for the editor’s drawing.
+ */
+export async function asVisitor(all: Everything, { names }: SiteContent, pictures: Pictures, path: string): Promise<RenderedPage> {
+  const taken = new Set(all.pages.map(p => p.path)), wanted = new Set<string>(), used = {}, see = lookIn(all, names, pictures, {}, wanted, used);
+  let nowhere = '/not-found';
+  while (taken.has(nowhere)) nowhere += '-'; // As a release finds it.
+  const html = (): string => {
+    if (taken.has(path)) try { return draw(all, path, see, 'public').html; } catch { return draw(all, path, see).html; }
+    try { const { html } = draw(all, nowhere, see, 'public'); return /^<!doctype html>/i.test(html) ? html : MISSING; } catch { return MISSING; }
+  };
+  let page = html();
+  if (wanted.size) { await pictures.want(wanted); page = html(); }
+  return { html: page, pictures: used, occurrences: [] };
 }
 
 /** A page in the list of pages. */

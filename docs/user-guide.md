@@ -58,6 +58,18 @@ Click a date, a picture or something you choose from a list, and its field comes
 
 In the row above the page, change **Desktop** to **Phone**, the two small screens at the right. This shows your draft as a phone would, and changes nothing. On a small screen the page already looks like that.
 
+## See it as a visitor
+
+Open an exhibition or a page. In the row above the page, choose the sign with four corners, **Full screen preview**. To begin at the front page, choose **Pages** and then **Full screen preview**. The site opens in a tab of its own and has all of it. Its links and the browser’s Back button work. For a few seconds a small bar lies over its foot.
+
+It is your draft, and the page follows it. What you type in the first tab shows here at each letter. What a colleague changes shows about two seconds after it is saved. The page stays where you have scrolled to, so you can keep it on a second screen or beside the editor.
+
+- To go back, close the tab. The editor is still open in the first one. Or choose **Edit this page** in the bar, which opens the editor in this tab. If the bar has gone, press Escape to bring it back. On a phone, tap **Draft** in the corner.
+- To hide the browser’s own bars too, use its full screen: F11 on Windows and Linux, Control-Command-F on a Mac. Some browsers on a Mac keep their address bar until you turn it off in their View menu.
+- You can send its address to a colleague. They have to sign in, and see what they may read.
+
+Nothing you do here changes the draft or the site. It shows everything in the draft, also what nobody has approved. To see exactly what would go out, look at [the copy that waits for approval](#approve-and-publish) instead.
+
 ## Frame the cover
 
 Choose the cover on the page. Under **Framing here**, move **Zoom** first, then **Horizontal** and **Vertical** until the page shows the part you want. **Reset framing** goes back to the page’s own.
@@ -66,7 +78,7 @@ This changes the picture in this exhibition only. Others that use the same pictu
 
 ## Change a page of the site
 
-**Pages** on the left has every page: the site’s own first, then one for each exhibition. **In the site’s code** means that a developer changes its words. You can open it to look. If you see no **New page** button, you can’t add pages here.
+**Pages** on the left has every page: the site’s own first, then one for each exhibition. **In the site’s code** means that a developer changes its words. You can open it to look. If you see no **New page** button, you can’t add pages here. **Full screen preview** opens [the whole site as a visitor would have it](#see-it-as-a-visitor).
 
 Choose a page to change its words and pictures, as you would an exhibition’s. What many pages share is kept once, under **Site** on the left: **Menus**, **Site details**, such as the phone number, and **Design**. Choose a menu or a detail on a page to see where it is changed, then **Open it**.
 

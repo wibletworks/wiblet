@@ -12,7 +12,11 @@ export type ToFrame =
       /** Which of those may have several lines. */
       long: string[];
       /** The same page with stand-in words in every empty text and lines of them in every long one, to see how it prints those. Left out while the last one still holds. Never shown. */
-      trial?: string | null }
+      trial?: string | null;
+      /** Where someone comes to on it, where that isn’t the top. */
+      land?: Land }
+  /** Someone goes to a part of the page that is there. */
+  | { type: 'land'; land: Land }
   /** What may be typed changed, and the page didn’t. */
   | { type: 'texts'; texts: { [fieldId: string]: string } }
   /** Someone else’s words may be in what is being typed, so undo can’t take whole texts back any more. */
@@ -23,6 +27,8 @@ export type ToFrame =
   | { type: 'stop'; n: number; drop: boolean }
   | { type: 'mode'; mode: 'edit' | 'browse' }
   | { type: 'select'; occurrences: string[]; part: string | null; label: string; reveal: boolean; focus: boolean; /** Something lies beside what was chosen here, so say where that is whenever it moves. */ follow: boolean };
+/** One step on someone’s way through the site. `at` is the name of a part of the page, and '' its top. With `back` they were at this step before, and come to the place they left. */
+export interface Land { step: string; at: string | null; back: boolean }
 /** Where something is in the frame’s own window: left, top, width and height. */
 export type Box = [number, number, number, number];
 export type FromFrame = { session: string; generation: number } & (
@@ -93,6 +99,9 @@ function bridge(session: string, standIn: string, standInLines: string) {
     now: Moment; past: Moment[]; future: Moment[]; last: { kind: string; at: number }; shared: boolean; /** Keeps the height of an empty one. */ floor: string } | null = null;
   interface Moment { text: string; from: number; to: number }
   let begins = 0;
+  /** Where someone was at each step when they left it, and the step they are at. */
+  const seen = new Map<string, [number, number]>();
+  let step = '';
   /** Where the keyboard should be once it is here. */
   let wanted: { at: number; go(): void } | null = null;
   /** Where this frame keeps each picture, by what stands for it in a page. */
@@ -439,23 +448,81 @@ function bridge(session: string, standIn: string, standInLines: string) {
     return true;
   };
 
+  /** Gives an element the attributes of its twin on the new page. Ours stay. */
+  const wear = (e: Element, like: Element) => {
+    // Whether a visitor has opened it is theirs, and not the page’s.
+    const ours = (name: string) => ['data-wb-mode', 'data-wb-on', 'data-wb-type'].includes(name) || name === 'open' && e.localName === 'details';
+    for (const { name } of [...e.attributes]) if (!ours(name) && !like.hasAttribute(name)) e.removeAttribute(name);
+    // As nodes: a page may have names that setAttribute refuses.
+    for (const a of [...like.attributes]) if (!ours(a.name) && e.getAttribute(a.name) !== a.value) e.setAttributeNode(a.cloneNode() as Attr);
+  };
+  /** Makes the inside of one element that of another, and leaves alone all that is the same already. */
+  const settle = (now: Node, next: Node) => {
+    const old = [...now.childNodes], all = [...next.childNodes];
+    let from = 0, to = old.length, i = 0, end = all.length;
+    while (from < to && i < end && old[from]!.isEqualNode(all[i]!)) { from++; i++; }
+    while (to > from && end > i && old[to - 1]!.isEqualNode(all[end - 1]!)) { to--; end--; }
+    /** Makes old ones up to `last` into new ones up to `stop`, one kind into the same kind, and puts in or takes out the rest. */
+    const turn = (last: number, stop: number) => {
+      for (; i < stop; i++) {
+        const n = all[i]!; let at = from;
+        while (at < last && old[at]!.nodeName !== n.nodeName) at++;
+        if (at === last) { now.insertBefore(n, old[from] ?? null); continue; }
+        while (from < at) old[from++]!.remove();
+        const o = old[from++]!;
+        if (o instanceof Element) { wear(o, n as Element); settle(o, n); } else if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;
+      }
+      while (from < last) old[from++]!.remove();
+    };
+    for (const [o, n] of alike(old.slice(from, to), all.slice(i, end)).map(([o, n]) => [o + from, n + i] as const)) { turn(o, n); from++; i++; }
+    turn(to, end);
+  };
+  /** Which of these are the same but for what a visitor opened, in order, as many as there can be. So something put in before them doesn’t turn each into the next. */
+  const alike = (old: Node[], all: Node[]): [number, number][] => {
+    if (!old.length || !all.length || old.length * all.length > 250_000) return [];
+    const words = (n: Node) => n instanceof Element ? n.outerHTML.replace(/(<details(?: [^ =>]+="[^"]*")*?) open=""/g, '$1') : `${n.nodeType} ${n.nodeValue}`, a = old.map(words), b = all.map(words);
+    const most = a.map(() => new Uint32Array(b.length + 1)); most.push(new Uint32Array(b.length + 1));
+    for (let i = a.length; i--;) for (let j = b.length; j--;) most[i]![j] = a[i] === b[j] ? most[i + 1]![j + 1]! + 1 : Math.max(most[i + 1]![j]!, most[i]![j + 1]!);
+    const pairs: [number, number][] = [];
+    for (let i = 0, j = 0; i < a.length && j < b.length;) if (a[i] === b[j]) pairs.push([i++, j++]); else if (most[i + 1]![j]! >= most[i]![j + 1]!) i++; else j++;
+    return pairs;
+  };
+  /** `how` is `auto` on the page that is there, where the site may let it glide. A page that has only just come is at its place at once. */
+  const land = ({ at, back, step: now }: Land, left: [number, number], how: ScrollBehavior) => {
+    seen.set(step, left); step = now;
+    const was = back ? seen.get(step) : undefined;
+    if (was) return scrollTo({ left: was[0], top: was[1], behavior: 'instant' });
+    const to = at ? document.getElementById(at) ?? document.getElementsByName(at)[0] : null;
+    if (!to) { if (!at || at === 'top') scrollTo({ left: 0, top: 0, behavior: how }); return; }
+    to.scrollIntoView({ behavior: how });
+    // Tab goes on from there, as after any link to a part of a page.
+    if (to.matches('[tabindex]')) to.focus({ preventScroll: true }); else getSelection()?.collapse(to, 0);
+  };
+
   const redraw = () => {
     if (!latest) return;
     if (pressed && !(writing && pressed instanceof Node && writing.e.contains(pressed))) { due = true; return; } // Replacing what is being pressed would lose the click.
     due = false;
     const m = latest, next = listed(m.html), samePage = page === m.page;
     const styles = () => {
-      document.querySelectorAll('head [data-wb-site]').forEach(n => n.remove());
-      next.querySelectorAll('head style').forEach(n => { n.setAttribute('data-wb-site', ''); document.head.append(n); });
-      document.title = next.title; document.documentElement.lang = next.documentElement.lang;
+      const old = [...document.querySelectorAll('head [data-wb-site]')], now = [...next.querySelectorAll('head style,head meta[name=color-scheme]')];
+      now.forEach(n => n.setAttribute('data-wb-site', ''));
+      // The same rules put in again would begin every movement on the page anew.
+      if (old.length !== now.length || old.some((n, i) => !n.isEqualNode(now[i]!))) { old.forEach(n => n.remove()); document.head.append(...now); }
+      document.title = next.title;
+      wear(document.documentElement, next.documentElement); wear(document.body, next.body);
     };
     const [x, y] = [scrollX, scrollY];
     if (writing) { if (!around(next)) return; styles(); paint(); return scrollTo(x, y); }
     const held = document.activeElement?.closest<HTMLElement>('[data-wb-occurrence]')?.dataset.wbOccurrence, part = (document.activeElement as HTMLElement | null)?.dataset.wbPart;
     styles();
+    // Whoever only looks at it may have opened, selected or scrolled something, so what can stay does. An editor’s areas are begun anew.
+    const to = m.land; delete m.land; // Once, however often this is drawn.
+    if (samePage && mode === 'browse') { tag.remove(); settle(document.body, next.body); paint(); return to && land(to, [x, y], 'auto'); }
     document.body.replaceChildren(...next.body.childNodes);
     page = m.page;
-    paint(); scrollTo(samePage ? x : 0, samePage ? y : 0);
+    paint(); scrollTo({ left: samePage ? x : 0, top: samePage ? y : 0, behavior: 'instant' });
+    if (to) land(to, [x, y], 'instant');
     if (held) place(all().find(n => n.dataset.wbOccurrence === held), part)?.focus({ preventScroll: true });
   };
 
@@ -473,6 +540,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
       redraw();
       send({ type: 'drawn', occurrences: all().map(n => n.dataset.wbOccurrence) });
     } else if (m.type === 'texts') { texts = m.texts; paint(); }
+    else if (m.type === 'land') land(m.land, [scrollX, scrollY], 'auto');
     else if (m.type === 'text') {
       const w = writing;
       // Typing ended meanwhile, and the page may not have this in it yet.
@@ -508,7 +576,7 @@ function bridge(session: string, standIn: string, standInLines: string) {
     if (link || mode === 'edit') e.preventDefault();
     if (inside(e)) return;
     if (mode === 'edit') pick(e.target, e.detail ? { x: e.clientX, y: e.clientY } : null);
-    else if (link) send({ type: 'navigate', href: link.getAttribute('href') ?? '' });
+    else if (link?.hasAttribute('href')) send({ type: 'navigate', href: link.getAttribute('href')! }); // One without it leads nowhere.
   }, true);
   addEventListener('auxclick', e => e.preventDefault(), true);
   addEventListener('submit', e => e.preventDefault(), true);

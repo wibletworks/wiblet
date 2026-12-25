@@ -254,7 +254,7 @@ docker compose up -d
 
 ### A whole copy, before it is published
 
-The review in Wiblet shows the pages that change. This shows all of the copy as visitors would get it, in a window of its own. With Node, `pnpm wiblet site all` shows copies too, and `pnpm wiblet site copies` shows nothing else. With Docker there is no such program yet.
+The review in Wiblet shows the pages that change. This shows all of the copy as visitors would get it, in a window of its own. A copy never changes. To watch the draft while someone works on it, use [the full screen preview](user-guide.md#see-it-as-a-visitor), which needs none of this. With Node, `pnpm wiblet site all` shows copies too, and `pnpm wiblet site copies` shows nothing else. With Docker there is no such program yet.
 
 Open the copy in Wiblet and choose **Open this copy**. A link does the same in a browser that is signed in: `http://127.0.0.1:4320/open/copy/` and the copy’s ID, such as `c-7`.
 

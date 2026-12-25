@@ -15,6 +15,8 @@ import { Home, HOME } from './home.tsx';
 import { forgetRecent, opened } from './home.ts';
 import { codeIn } from './people-access.ts';
 import { prepares as mayPrepare, inOrder, releaseRoute, screenOf, usual } from './places.ts';
+import { draftAt, draftOf } from './draft-address.ts';
+import { tellOthers } from './elsewhere.ts';
 import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, useServed, type Answered } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
@@ -177,6 +179,8 @@ const ONE_LINE = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', wh
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */
 const LIST = '#/exhibitions', IN = '#/in/', STRUCTURE = '#/structure', CHANGES = '#/changes';
 export const ACCOUNT = '#/account';
+/** Where an entry is edited, for a screen that knows only its collection. */
+export const editAt = (collection: Pick<Collection, 'id' | 'main'> | undefined, id: string) => !collection || collection.main ? `${LIST}/${id}` : `${IN}${collection.id}/${id}`;
 const inside = /^#\/in\/([\w-]{1,100})(?:\/([\w-]{1,100}))?$/;
 const addressOf = (id: string) => id.startsWith('#') ? id : id ? `${LIST}/${id}` : LIST;
 const nothing = { subscribe: () => () => {}, get: () => null };
@@ -260,8 +264,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   // A collection that went out of sight while something typed in it isn’t saved keeps them there, until it is or they go elsewhere.
   const wanted = unsaved && hash === shown?.id ? hash : !hash && screens.some(s => s.href === HOME) ? HOME : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
-  const open = useRef<{ session: DraftSession; choices: ChoiceLists } | null>(null);
-  const shut = () => { open.current?.session.close(); open.current?.choices.close(); open.current = null; };
+  const open = useRef<{ session: DraftSession; choices: ChoiceLists; /** Stops telling this person’s other tabs what is typed here. */ quiet?(): void } | null>(null);
+  const shut = () => { open.current?.quiet?.(); open.current?.session.close(); open.current?.choices.close(); open.current = null; };
   /** Where they are. A collection that went out of sight while open keeps its last name here, so what they typed is still on screen. Before anything is open, it is the site’s own list, if its name is known. */
   const kept = useRef<ReturnType<typeof placeOf>>(null), now = !shown ? main && { kind: main, entry: '' } : placeOf(shown.id) ?? (shown.session ? kept.current : null);
   kept.current = now;
@@ -274,6 +278,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
       opened(person.id, to.entry);
       const { entry, kind: { schema: { fields } } } = to, { gateway, recovery, choices } = link.open(entries === null ? null : entry, entry);
       open.current = { session: new DraftSession({ draftId: entry, gateway, recovery, merges: longTexts(fields) }), choices: new ChoiceLists({ fields: pointing(fields), gateway: choices }) };
+      if (project.template) open.current.quiet = tellOthers(person.id, entry, open.current.session);
     }
     setShown({ id, session: open.current?.session ?? null, choices: open.current?.choices ?? null });
     void open.current?.session.open(); void open.current?.choices.read();
@@ -378,7 +383,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     {shown?.session && kind ? <>
       {!paged && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       {whole && content === undefined && !site.state.failed ? <><PageHead title={titled(kind, record, titleOf(record) ?? '')} /><p className="wb-loading" role="status">Reading the site…</p></>
-        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} served={served} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
+        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} served={served} full={whole && content ? path => kind.part === 'pages' && path === preview.pages(record)[0]?.path ? draftOf(record) : draftAt(path) : undefined} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
         ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}><span>Review<span className="wb-wide"> {place?.alone ? 'and publish' : 'changes'}</span></span></a> } : {})} /></PictureLibrary>)}</>
       : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} stage={stage} entries={entries === undefined ? undefined : rows(kind)}

@@ -194,6 +194,14 @@ The site renders its own pages. The admin supplies a `PreviewAdapter` (in [`src/
 
 [`src/preview-bridge.ts`](src/preview-bridge.ts) draws that HTML in a sandboxed frame with an opaque origin. Its policy allows inline styles and `data:` or `blob:` images and fonts, one script of ours, and no remote files. The site’s scripts, embedded frames, forms and redirects don’t run, and links are stopped before the browser follows them. A site that needs its own scripts or remote assets to draw its page won’t preview faithfully yet; the separate preview origin in the [admin contract](../../docs/architecture/24-admin.md) is still to be built.
 
+**What is written on `<html>` and `<body>` counts too:** a class, a `style` or a language there, and the page’s `color-scheme`. They are taken over with each drawing, and go when the next one lacks them. Styles that are the same stay where they are, so what moves on the page doesn’t begin again. `browser/looking.check.ts` shows it, on [a page of its own](browser/looking-page.tsx).
+
+**A page that is only looked at keeps what someone did in it.** With `mode="browse"`, a change on the same page is worked into what is there, and what is the same isn’t touched. So an opened part, a text that was typed or selected, the scroll position and a movement stay. Two lists are matched by what is in them, so something put in at the top doesn’t turn each part into the next one. While someone edits, the page is put in whole, because its areas are listed anew each time.
+
+**`land` brings someone to a place on the page,** as a link or Back does. `at` is the name of a part of the page, or `''` for its top. `step` names the place in the browser’s history, and with `back` they come to where they were when they left that step. So three parts of one page are three places. A new `n` is a new visit, on the page that is there or together with the next one. A change after that moves nobody. `browser/looking.check.ts` holds this too.
+
+`failing` replaces the words for a page that can’t be drawn, where there are no fields to go on with.
+
 The frame can only say which listed areas it marks and what was chosen. The admin accepts a message only from that window, for that session and the current render, and then checks the occurrence against its own list. Each guard has its own proof in `browser/editor.check.ts`: a real message is copied, right session and render included, and sent from the admin’s window and from a second sandboxed frame. Both are refused. For the session, a real choice is sent again from the preview’s own window with nothing else changed, because a message from any other window is refused before its session is looked at. The same message from the preview works, and stops working for an older render, another session or an area that isn’t listed. Page content goes to the frame over a private channel, not window messages. If something did take the frame elsewhere, the channel ends with the old document, the new one receives nothing, and the admin replaces the frame.
 
 ### The whole site around one draft
@@ -208,7 +216,20 @@ An installation draws every page from [`GET /api/site`](#what-the-server-provide
 - **A picture’s bytes go to the frame once.** The HTML has a short name in their place, which `Pictures.standIn` gives, and `RenderedPage.pictures` says what each one stands for. The frame keeps them as `blob:` images, so a page with 300 pictures is drawn again at every key without sending them again.
 - **The site is read again** every few seconds, by its mark. What is on screen stays until something newer has come, and also when a read fails.
 
+**`asVisitor` draws a page as visitors would have it** if the whole draft were published now. It asks the template with `purpose: 'public'`, so there are no marks and no words such as “No title yet”. An address without a page gives the site’s own page for that, asked for as a release asks. A template that stops at something unfinished is asked for the editor’s drawing instead. `visited` is the site it draws from, and with an entry’s ID that page is there although it is off the site.
+
 `test/site-preview.test.ts` shows each of these on a small invented template.
+
+### What is typed in another tab
+
+The editor of a site with a template tells the same person’s other tabs what is on its screen, at each change and before it is saved. [`connected/elsewhere.ts`](connected/elsewhere.ts) does both sides, over a `BroadcastChannel` whose name has the person’s ID in it. It stays inside the browser: the server hears nothing, nothing is stored, and neither a site at another address nor the preview’s frame can listen.
+
+- **`tellOthers`** says it from the moment an entry opens until it closes, or until its access ends. It answers when a tab asks.
+- **`Elsewhere`** is for a tab that shows it. `over` lays the unsaved values over what the server gave that tab. **A field the server didn’t give there is ignored,** so a tab that still holds something this person may no longer read can’t show it.
+- **A tab that is gone takes its unsaved words along.** It says so when it closes. One that has said nothing since it was last asked is gone too, so call `ask` every few seconds.
+- **`ahead`** says that a tab has saved something newer than what was read here, so the site can be read at once.
+
+`test/elsewhere.test.ts` holds this, also with messages that make no sense.
 
 ## Typing on the page
 
@@ -399,6 +420,18 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 [Change a page of the site](../../docs/user-guide.md#change-a-page-of-the-site) has the steps, and [the messages](../../docs/user-messages.md#pages) are in the list.
 
 `test/pages-screen.test.tsx` holds what each row says. `browser/pages.check.ts` does all of this in Chromium at 1280 and 390 pixels, on [Quarry Steps](../../projects/quarry-steps/README.md) and [Ninefold Yard](../../projects/gallery/README.md) as if they had just been imported. It also checks that nothing moves when a dialog or a field has something to say. Its server is a stand-in, [`browser/example-server.ts`](browser/example-server.ts), so it shows nothing about what the real one allows.
+
+### Full screen preview
+
+[`connected/full-screen.tsx`](connected/full-screen.tsx) is the draft of the whole site in the whole window, at `#/draft/` and a page’s path. [The design](../../docs/architecture/24b-full-screen-preview.md) says what it is for, how it differs from **Open this copy**, and why. It takes the place of the sidebar and everything else, behind the same sign-in and on the same connection.
+
+- **The way in** is a link that opens a tab of its own: `full` on `RecordEditor`, which gets the page on screen, and a button on **Pages**. A page that is kept here is opened by its ID, at `#/draft-of/<entry>`, so it can also be seen while it is off the site. As soon as it has an address, that takes its place. Any other page is opened by its address. [`connected/draft-address.ts`](connected/draft-address.ts) has the addresses, and says where a link on a page may lead.
+- **It reads the site** as the editor does, every two seconds, and lays [what is typed in another tab](#what-is-typed-in-another-tab) over that. [`asVisitor`](#the-whole-site-around-one-draft) draws the page.
+- **A page is followed** when its address changes. The address in the bar changes without a step in the history. `placeOf` decides this.
+- **A page that stops being drawn** stays as it was, and a line over it says so. If what this person may read gets less, the frame is begun anew instead, so the old drawing can’t stay. `hides` decides that. A page that isn’t in the frame yet when the template stops says so in its place.
+- **The bar at the foot** goes after eight seconds, unless the pointer or the keyboard is in it. Escape shows and hides it. It lies over the page and moves nothing.
+
+`test/full-screen.test.ts` holds the addresses, the links and what is followed. [`apps/server/browser/full-screen.check.ts`](../server/README.md#test-it) does it all on the real server, in two tabs. It compares each page with the published test site, in every word and in the place of each part. [The steps](../../docs/user-guide.md#see-it-as-a-visitor) and [the messages](../../docs/user-messages.md#full-screen-preview) are in the guides.
 
 ### Your account
 

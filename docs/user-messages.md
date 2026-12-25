@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Pictures](#pictures) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Your account](#your-account)
 
 ## Editing
 
@@ -82,6 +82,23 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Not saved. Write a colour as #…** | That isn’t a colour | Use the colour button, or write six letters or digits, such as `#1d2526` |
 | **Can’t read the pages**, **the menus**, **the site** or **this page** | The server didn’t answer. What you see may be out of date | **Try again** |
 | **Can’t list the pages** or **show this page** | The site’s design stopped with an error | Tell whoever works on it. What you wrote is safe |
+
+## Full screen preview
+
+The lines about a change or about the server go by themselves once that is over.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **Reading the site…** | The draft is on its way | Wait |
+| **Draft**, on a wide screen with **It follows each change** | You are looking at the draft, not at the published site | Nothing. It goes after a few seconds, or when you close it. Escape brings it back, and on a phone **Draft** in the corner does |
+| **Page not found**, or the site’s own words for that | The draft has no page at this address. It may be off the site | Choose a link on the page, or **Edit this page** to go to the list of pages or to that page |
+| **The newest change can’t be drawn, so this is the page from before it** | The site’s design stopped with an error at something in the draft | Undo or finish the last change. If that doesn’t help, tell whoever works on the design |
+| **This page can’t be drawn** | The same, for a page that wasn’t on screen when the design stopped | The same |
+| **Can’t reach Wiblet, so this may be out of date** | The server didn’t answer. It is asked again every two seconds | Nothing. The page stays as it was |
+| **That link goes nowhere a preview can go** | It isn’t a web, mail or telephone address, or it leads to a file such as a picture | Try it on the published site. **Close** takes the line away |
+| **Choose a template to see this page** | The page has none | Choose **Edit this page**, then **Change** beside **Template** |
+| **Can’t read the site** | The server didn’t answer | **Try again** |
+| **This server can’t show the draft full screen** | It is an older version of Wiblet than this page | Reload the page, or choose **Go to the admin** |
 
 ## The list, and signing in
 

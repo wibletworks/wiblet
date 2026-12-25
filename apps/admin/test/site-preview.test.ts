@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Body, PreviewAdapter } from '../src/contracts.ts';
 import type { Collection, Picture, SiteContent } from '../connected/connection.ts';
 import { Pictures, SiteStore } from '../connected/site-content.ts';
-import { everything, listed, look, sitePreview, titleOf, type Template } from '../connected/site-preview.ts';
+import { asVisitor, everything, listed, look, MISSING, NOWHERE, sitePreview, titleOf, visited, type Template } from '../connected/site-preview.ts';
 
 const text = (id: string, more: object = {}) => ({ id, label: id.replace(/^\w+_/, ''), type: 'text' as const, ...more });
 const collections: Collection[] = [
@@ -99,6 +100,23 @@ test('a page waits a moment for its pictures, and says so when one takes longer'
 test('a page that is only looked at has nothing to choose', async () => {
   const { html, occurrences } = await look({ template, collections, content, pictures: new Pictures(async () => dune) }, '/works');
   assert.match(html, /Tides.*Banks/); assert.deepEqual(occurrences, []);
+});
+
+test('a visitor’s page is asked for as a release asks for it, with everything that is in the draft', async () => {
+  const asked: string[] = [], pictures = new Pictures(async () => dune), all = (over = content, off?: string, render = template.render) => visited({ template: { ...template, render: r => { asked.push(`${r.purpose} ${r.path}`); return render(r); } }, collections, content: over }, off);
+  const { html, occurrences, pictures: bytes } = await asVisitor(all(), content, pictures, '/works/tides');
+  assert.match(html, /Tides by Iris Calloway \[A dune data:image\/x-wiblet,0-end\]/); assert.deepEqual(occurrences, []); assert.deepEqual(Object.values(bytes!), [dune.src]);
+  assert.deepEqual([...new Set(asked)], ['public /works/tides']);
+  // One that isn’t there gives what the site has for that, at an address that no page of its own has.
+  asked.length = 0; assert.match((await asVisitor(all(), content, pictures, '/nowhere')).html, /Page not found/); assert.deepEqual(asked, ['public /not-found'], 'this template has no whole page for it');
+  assert.ok(readFileSync(new URL('../../server/src/releases/template.ts', import.meta.url), 'utf8').includes(MISSING), 'then it is what a release has');
+  assert.match((await asVisitor(all(content, undefined, () => ({ html: '<!DOCTYPE html><p>Lost?</p>', occurrences: [] })), content, pictures, '/nowhere')).html, /Lost\?/);
+  // Off the site, it is drawn for whoever asks for that very page, and nothing leads to it.
+  const menu = { ...content, entries: { ...content.entries, menu_main: entry('menu', { menu_items: [{ label: 'Shop', entry: 'shop' }] }) } };
+  assert.match((await asVisitor(all(menu, 'shop'), menu, pictures, NOWHERE)).html, /^#aa0000  \| Shop:.* Soon/); assert.match((await asVisitor(all(menu), menu, pictures, NOWHERE)).html, /Page not found/);
+  // A template that isn’t ready for something unfinished still shows what it shows an editor, and one that stops altogether says so to whoever asked.
+  const stops = (all_: boolean) => all(content, undefined, r => { if (all_ || r.purpose === 'public') throw new Error('no date'); return template.render(r); });
+  assert.match((await asVisitor(stops(false), content, pictures, '/visit')).html, /Come in/); await assert.rejects(asVisitor(stops(true), content, pictures, '/visit'));
 });
 
 test('pages are listed by address and under each other, and what is off the site by itself', () => {
