@@ -84,7 +84,8 @@ The browser never gets the declaration, only what this person sees on this stage
 - A page or a thing that someone may not read isn't in the answer. A count holds only records they may read, and the one beside “All” is a count of its own from the same moment, not a sum the browser makes. If counts aren't allowed or can’t be had there is no number, which isn't the same as 0. Nothing in the answer says that something was left out.
 - Numbers are read again when a page is opened and after something was moved, and the old ones stay until then. If there is no answer, the names stay and the numbers go. **If the right has ended or can’t be told, the names, numbers and links go too.**
 - Each action comes with whether it can be used now, its operation, the right it takes and its version, so the browser never works that out.
-- **Open: all names in one answer, or 25 at a time with a cursor.** Drawn as one answer. There are at most 128, so it is small, the menu can be searched where it is, and no name is missing or there twice because the list changed between two reads. Submissions have no such limit and stay at 25 with a cursor.
+- **All names come in one answer,** at most 128 on a stage, so the menu can be searched where it is and no name is missing or there twice because the list changed between two reads. If there are more, or a check fails, the whole menu is refused and never cut short. Submissions have no such limit and come 25 at a time with a cursor.
+- The request is `{"v":1,"action":"menu","stage":"test"}`. **An agent with the right key asks the same way** and gets what its rights allow. What a screen offers is always an operation, so nothing can be done in the admin that an agent couldn’t be allowed to do.
 - Every page is checked again when it is opened. A menu entry is never a right.
 
 ## Refused, with the place and the reason
@@ -100,5 +101,4 @@ The menu is a list of links in the order it is read, after the sidebar and befor
 4. Eight pages. A page for each thing counts once.
 5. `aside` is a filter with a name that is kept.
 6. No frame for a plugin’s own screen in version 1.
-
-Still open: the cursor for names, above.
+7. All permitted names in one answer, without a cursor.
