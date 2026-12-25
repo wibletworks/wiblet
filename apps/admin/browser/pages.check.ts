@@ -81,6 +81,18 @@ test('Home says so when everything is out, and what couldn’t be read', async (
   const lost = await open('#/home'); await lost.page.getByText('Can’t read the site.').waitFor(); quarry.says = {}; await lost.page.getByRole('button', { name: 'Try again' }).click(); await lost.page.getByText('Test site has everything.').waitFor(); await lost.close();
 });
 
+test('a copy that is over a limit says which one, and what to do, and keeps what was ticked', async () => {
+  quarry.published.about!.page_title = 'About us'; quarry.says = { 'POST /api/release/freeze': 413, 'POST /api/release/operation': [{ status: 'not-applied' }, 200] };
+  const { page, close } = await open('#/changes'), send = page.getByRole('button', { name: /^(Publish|Send) 1 change/ }), notice = page.locator('.wb-notice');
+  await page.getByRole('checkbox', { name: /^Everything in/ }).first().check(); await send.click();
+  await notice.getByText('The copy wasn’t made. One copy can have 10,000 changes at most, and 5 MB. Tick fewer changes, and the rest after that.').waitFor(); await shot(page, 'over-limit');
+  quarry.says['POST /api/release/freeze'] = [{ error: 'slow' }, 503]; await send.click();
+  await notice.getByText('The copy wasn’t made, because it took too long. Try again. If it stays like this: tick fewer changes, and the rest after that.').waitFor();
+  quarry.says['POST /api/release/freeze'] = [{ error: 'unavailable' }, 503]; await send.click(); await notice.getByText('The copy wasn’t made. You can try again.').waitFor();
+  assert.equal(await send.count(), 1, 'the tick is still there'); assert.equal(quarry.posts.filter(p => p.path === '/api/release/freeze').length, 3);
+  await close();
+});
+
 test('a site whose pages are all in its code shows them, and says who changes their words', async () => {
   const { page, row, close } = await open('#/pages', WIDE, gallery);
   await row('Visit').waitFor();

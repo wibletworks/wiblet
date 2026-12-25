@@ -4,16 +4,26 @@ type People = ReturnType<typeof releases>;
 type Input = { [key: string]: unknown };
 
 const plain = (v: unknown): v is Input => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** The most in one copy. A whole import goes out in one, so these only stop what none could be made of in time. */
+export const LARGEST_COPY = 5_000_000;
+const MANY = 10_000, PARTS = 200_000;
+
 /** PostgreSQL holds neither NUL nor half a surrogate pair. */
 const text = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length <= max && !/[\0\p{Surrogate}]/u.test(v);
 const id = (v: unknown): v is string => text(v) && v !== '';
 const count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
 const only = (v: Input, ...keys: string[]) => Object.keys(v).every(k => keys.includes(k));
 /** A field’s value, small and shallow, with nothing in it that can’t be stored. */
-const value = (v: unknown, depth = 0): boolean => v === null || typeof v === 'boolean' || Number.isFinite(v) || text(v, 100_000)
+const value = (v: unknown, depth = 0): boolean => v === null || typeof v === 'boolean' || Number.isFinite(v) || text(v, LARGEST_COPY)
   || depth < 10 && (Array.isArray(v) ? v.every(x => value(x, depth + 1)) : plain(v) && Object.entries(v).every(([k, x]) => text(k) && value(x, depth + 1)));
+/** How many things are in there, counted no further than needed. Each takes far more memory than its two characters say. */
+function parts(v: unknown): number {
+  let n = 0;
+  for (const left = [v]; left.length && n <= PARTS;) { const x = left.pop(); n++; if (typeof x === 'object' && x !== null) for (const y of Object.values(x)) left.push(y); }
+  return n;
+}
 const change = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'value', 'replaces', 'away') && id(v.recordId) && id(v.fieldId) && value(v.value) && (v.replaces === undefined || id(v.replaces)) && (v.away === undefined || v.away === true);
-const list = (v: unknown, each: (x: unknown) => boolean) => Array.isArray(v) && v.length <= 1000 && v.every(each);
+const list = (v: unknown, each: (x: unknown) => boolean) => Array.isArray(v) && v.length <= MANY && v.every(each);
 const side = (v: unknown) => v === 'source' || v === 'target';
 const choice = (v: unknown) => plain(v) && only(v, 'recordId', 'fieldId', 'take') && id(v.recordId) && (v.fieldId === null || id(v.fieldId)) && side(v.take);
 const intent = (v: Input, ...more: string[]) => only(v, 'operationId', 'candidateId', 'digest', 'destinationId', 'expectedGeneration', 'policyVersion', ...more) && [v.operationId, v.candidateId, v.digest, v.destinationId, v.policyVersion].every(id) && count(v.expectedGeneration);
@@ -43,10 +53,13 @@ const ADDRESSES: { [name: string]: [(v: Input) => boolean, (people: People, v: a
 };
 
 export const RELEASES = '/api/release/';
-/** Null: there is no such address. `invalid`: the request could never work. Otherwise the answer, as the admin expects it. */
-export async function askReleases(people: People, path: string, input: unknown): Promise<{ answer: unknown } | 'invalid' | null> {
+/** The one address that takes more than a save does, from someone who may prepare a copy somewhere. */
+export const mayBeLarge = async (people: People, path: string) => path === `${RELEASES}freeze` && (await people.destinations()).some(d => d.may.includes('prepare'));
+/** Null: there is no such address. `invalid`: the request could never work. `too-large`: it could with fewer things in it. Otherwise the answer, as the admin expects it. */
+export async function askReleases(people: People, path: string, input: unknown): Promise<{ answer: unknown } | 'invalid' | 'too-large' | null> {
   const name = path.slice(RELEASES.length), found = path.startsWith(RELEASES) && Object.hasOwn(ADDRESSES, name) ? ADDRESSES[name] : undefined;
   if (!found) return null;
   const [fits, ask] = found;
+  if (plain(input) && (Object.values(input).some(v => Array.isArray(v) && v.length > MANY) || parts(input) > PARTS)) return 'too-large';
   return plain(input) && fits(input) ? { answer: await ask(people, input) } : 'invalid';
 }
