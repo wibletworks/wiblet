@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { assertFreshProject, assertLocalBuilder, dockerEndpoint, dockerEnvironment, validateConfiguration } from './guards.mjs';
+import { assertFreshProject, assertLocalBuilder, dockerEndpoint, dockerEnvironment, rehearsalImages, validateConfiguration } from './guards.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'wiblet-guard-test-')); mkdirSync(join(dir, 'projects'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -81,4 +81,20 @@ test('reject pre-existing resources by project prefix or Compose label, and pre-
   assert.throws(() => assertFreshProject(project, [image], listing('volume', ['unscoped'], true)), /pre-existing rehearsal resource/);
   assert.throws(() => assertFreshProject(project, [image], listing('image', [image])), /pre-existing rehearsal image/);
   assertFreshProject(project, [image], listing('volume', ['wiblet_private']));
+});
+
+test('keep each stage image and its database in separate checked scratch tags', () => {
+  const services = { app: { image: 'wiblet-local-app' }, db: { image: 'wiblet-local-database' } };
+  for (const stage of ['dev', 'test', 'production']) {
+    services[stage] = { image: `wiblet-local-${stage}:v1` };
+    services[stage + '-db'] = { image: `wiblet-local-${stage}-db:v1` };
+  }
+  const { tags, overrides, targets } = rehearsalImages(services, project, 'after');
+  assert.equal(new Set(Object.values(tags)).size, 8);
+  for (const [key, { image }] of Object.entries(overrides)) {
+    assert.ok(image.startsWith(project + '-') && image.endsWith(':after'));
+    assert.ok(targets[key.endsWith('db') ? 'database' : 'wiblet'].has(image));
+  }
+  assert.throws(() => rehearsalImages({ ...services, extra: { image: 'wiblet-local-dev:other' } }, project, 'after'), /unexpected image/);
+  assert.deepEqual(dockerEnvironment({ WIBLET_IMAGE_PREFIX: 'other', WIBLET_PRODUCTION_VERSION: 'other' }), {});
 });

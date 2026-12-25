@@ -15,6 +15,7 @@ export function dockerEndpoint(env, inspect, canonical = realpathSync, isSocket 
 // No environment override may silently switch the daemon, builder or Compose file after validation.
 export function dockerEnvironment(env) {
   const clean = { ...env };
+  for (const key of ['WIBLET_IMAGE_PREFIX', 'WIBLET_DEV_VERSION', 'WIBLET_TEST_VERSION', 'WIBLET_PRODUCTION_VERSION']) delete clean[key];
   for (const key of ['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH', 'DOCKER_BUILDKIT', 'BUILDKIT_HOST', 'BUILDX_BUILDER']) delete clean[key];
   for (const key of Object.keys(clean)) if (/^(BUILDX_|BUILDKIT_)/.test(key) || (/^COMPOSE_/.test(key) && key !== 'COMPOSE_PROFILES')) delete clean[key];
   return clean;
@@ -85,4 +86,20 @@ export function assertFreshProject(project, tags, docker) {
   }
   const existingImages = lines('image', 'ls', '--format', '{{.Repository}}:{{.Tag}}');
   assert.ok(!tags.some(tag => existingImages.includes(tag)), 'pre-existing rehearsal image tag');
+}
+
+/** Only the tracked default image names can acquire scratch tags. Keep each stage distinct. */
+export function rehearsalImages(services, name, version) {
+  assert.ok(projectName(name) && ['before', 'after'].includes(version));
+  const tags = {}, overrides = {}, targets = { wiblet: new Set(), database: new Set() };
+  for (const [service, { image }] of Object.entries(services)) {
+    const match = /^wiblet-local-(app|database|(dev|test|production)(-db)?:v1)$/.exec(image);
+    assert.ok(match, `unexpected image for ${service}`);
+    const key = match[1].split(':')[0], tag = `${name}-${key}:${version}`;
+    tags[key] = tag;
+    overrides[service] = { image: tag };
+    targets[key === 'database' || match[3] ? 'database' : 'wiblet'].add(tag);
+  }
+  assert.ok(tags.app && tags.database, 'expected both application and database images');
+  return { tags, overrides, targets };
 }

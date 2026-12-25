@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { assertFreshProject, assertLocalBuilder, dockerEndpoint, dockerEnvironment, validateConfiguration } from './guards.mjs';
+import { assertFreshProject, assertLocalBuilder, dockerEndpoint, dockerEnvironment, rehearsalImages, validateConfiguration } from './guards.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const from = process.env.WIBLET_PLAYWRIGHT;
@@ -53,13 +53,9 @@ function exportTree(ref, destination) {
   execFileSync('git', ['-C', repo, 'archive', '-o', tar, ref]); run('tar', ['-xf', tar, '-C', destination]);
 }
 function configuration(dir, version, project = name) {
-  const tags = { app: `${name}-app:${version}`, database: `${name}-database:${version}` };
   const base = ['compose', '--env-file', '/dev/null', '-p', project, '-f', join(dir, 'compose.yaml')];
   const config = JSON.parse(docker(...base, '--profile', '*', 'config', '--format', 'json'));
-  const services = Object.fromEntries(Object.entries(config.services).map(([service, spec]) => {
-    assert.ok(['wiblet-local-app', 'wiblet-local-database'].includes(spec.image), `unexpected image for ${service}`);
-    return [service, { image: spec.image.endsWith('-database') ? tags.database : tags.app }];
-  }));
+  const { tags, overrides: services, targets } = rehearsalImages(config.services, name, version);
   const override = join(work, `${project}-${version}.json`);
   writeFileSync(override, JSON.stringify({ services }), { mode: 0o600 });
   const args = [...base, '-f', override];
@@ -74,7 +70,7 @@ function configuration(dir, version, project = name) {
   validate(effective);
   assert.deepEqual(effective, rendered, 'the private Compose model must survive re-reading without changes');
   const compose = (...tail) => docker(...pinned, ...tail);
-  return { dir, tags, project, compose, rendered, wiblet: (...tail) => compose('exec', '-T', 'wiblet', 'wiblet', ...tail),
+  return { dir, tags, targets, project, compose, rendered, wiblet: (...tail) => compose('exec', '-T', 'wiblet', 'wiblet', ...tail),
     async healthy() {
       for (let i = 0; i < 120; i++) {
         if (/"Health":"healthy"/.test(compose('ps', '--format', 'json', 'wiblet'))) return;
@@ -86,10 +82,10 @@ function configuration(dir, version, project = name) {
   };
 }
 function build(config) {
-  for (const [target, tag] of [['wiblet', config.tags.app], ['database', config.tags.database]]) {
+  for (const [target, tags] of Object.entries(config.targets)) {
     // Never build or retag the image that the documented installation uses.
-    const proc = spawnSync('docker', dockerArgs('build', '--builder', 'default', '--target', target, '-t', tag, config.dir), { cwd: config.dir, env, stdio: 'inherit', timeout: 900_000 });
-    assert.equal(proc.status, 0, `build failed: ${tag}`);
+    const proc = spawnSync('docker', dockerArgs('build', '--builder', 'default', '--target', target, ...[...tags].flatMap(tag => ['-t', tag]), config.dir), { cwd: config.dir, env, stdio: 'inherit', timeout: 900_000 });
+    assert.equal(proc.status, 0, `build failed: ${target}`);
   }
 }
 function saveVolumes(config) {
