@@ -48,8 +48,6 @@ export const PICTURED = 40_000_000;
 const MOST = 100;
 /** A project can leave out "schema" and "fixtures", and then it has no entries. A site always has a collection of its own, so this stands there, with one entry to try it with. Its IDs are none that anyone would choose for something else. */
 const NONE = { schema: { label: 'Site entry', plural: 'Site entries', titleField: 'entry_title', fields: [{ id: 'entry_title', label: 'Title', type: 'text', display: 'title' }] }, fixtures: { 'an-entry-of-none': { entry_title: 'An entry' } } };
-/** Whether this is that one. Nobody can make an entry of it, so nothing should be said of any. */
-export const standIn = ({ titleField }: { titleField: string }) => titleField === NONE.schema.titleField;
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 
 /** A JSON file, with the line each named thing is on. */

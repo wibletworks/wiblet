@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { newPeer, peerFile } from '../../bridge/src/folder.ts';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -74,6 +75,8 @@ test('an installation says so until the project has entries of its own, and then
   page("{text('lead', 'Lit at six.')}", ", entryPages('/lamps', ({ entry }) => <h1>{entry.title} {entry.date('lit')}</h1>)");
   assert.match(JSON.stringify((await update()).says), /Site entries are now called Lamps/);
   assert.deepEqual([(await main()).plural, (await main()).fields.length, 'unused' in await main()], ['Lamps', 2, false]);
+  // It keeps the field that the empty one went by, and is spoken of by its own name all the same.
+  page("{text('lead', 'Lit at seven.')}<i>Lamps</i>", ", entryPages('/lamps', ({ entry }) => <h1>{entry.title} {entry.date('lit')}</h1>)"); assert.match(JSON.stringify((await update()).says), /Every lamp, its history/);
   assert.deepEqual(await lists(), [place, 'site_pages']); assert.deepEqual(JSON.parse(await found(place)), { status: 'ok', entries: [], more: false }, 'it is there now, and empty'); assert.equal((await post(`/api/collections/${place}/entries`, { title: 'Two', operationId: 'two-1', values: {} })).status, 201);
   // Taking them out again loses nothing: the field leaves the form, as in any project.
   put(); page("{text('lead', 'Lit at six.')}"); await update(); assert.equal((await main()).unused, undefined, 'there is one, so it has to be seen'); assert.equal(JSON.parse(await found(place)).entries.length, 1); assert.deepEqual(await lists(), [place, 'site_pages']);
@@ -119,4 +122,7 @@ test('what Wiblet says of such a site is about its pages, and a stage that was n
   const wiblet = (...args: string[]) => execFileSync(process.execPath, [fileURLToPath(new URL('../src/wiblet.ts', import.meta.url)), ...args], { env: { ...process.env, WIBLET_PRIVATE: join(work, 'private') }, encoding: 'utf8' });
   assert.match(wiblet('publishing'), /What people edit, such as pages, is only there once it is published/);
   assert.match(wiblet('bridge'), /^Development: isn’t set up here, so nothing of it has to run\.\nTest site: doesn’t run\.\nProduction: isn’t set up here, so nothing of it has to run\.\n$/);
+  assert.match(wiblet('bridge', 'go-on', 'dev'), /^Development isn’t waiting for that\. It isn’t set up here\. Nothing was changed\./);
+  mkdirSync(join(work, 'private/bridge/dev'), { recursive: true }); peerFile.keep(join(work, 'private/bridge/dev'), newPeer('dev')); assert.match(wiblet('bridge'), /^Development: doesn’t run\./, 'one that was there before is missed');
+  assert.match(wiblet('add-colleague'), /^Kit Example, an invented second person, can sign in\. This site has no entries of its own, so an owner says under Settings, People, what they may do\./);
 });

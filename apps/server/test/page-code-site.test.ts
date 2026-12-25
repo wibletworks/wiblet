@@ -92,6 +92,9 @@ test('words of a page that become a field start as they were, there and nowhere 
   // The same field on another page brings that page’s words along, though the site has the field already.
   const both = coded({ home: was => was.replace('</h1>', "</h1><p>${text('hint', 'Lamps are by the gate.')}</p>"), plain: was => was.replace('</h1>', "</h1><p>${text('hint', 'Two lamps and a door.')}</p>") });
   const said = await bring(both); assert.match(said, /Pages made with Words show Hint too\. Hint starts with the project’s words in About\./); assert.doesNotMatch(said, /with something else/); assert.equal((await read('about')).body.hint, 'Two lamps and a door.');
+  // A page that someone gave another design doesn’t show it, so nothing is said of that page.
+  await save('home', { page_template: 'plain' }); const bell = await update(coded({ home: was => was.replace('</h1>', "</h1><p>${text('bell', 'Ring twice.')}</p>") })); assert.ok('plan' in bell);
+  assert.match(planned(bell.plan), /New: Bell, one line of text\. No page here shows it yet\./); await save('home', { page_template: 'front' });
   // Emptied by someone, it stays empty, whatever the code goes on to say.
   await save('home', { hint: null }); const other = coded({ home: was => was.replace('</h1>', "</h1><p>${text('hint', 'Lamps are by the door.')}</p>"), plain: was => was.replace('</h1>', "</h1><p>${text('hint', 'Two lamps and a door.')}</p>") });
   assert.match(await bring(other), /The project now starts Tonight with something else\. The page here keeps what it has\./); assert.equal((await read('home')).body.hint, null);

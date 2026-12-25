@@ -48,12 +48,13 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
   const target = (field: string) => p.links.find(l => l.field === field)?.kind ?? null;
   const titled = (e: { body: Body }) => nameIn(e.body, PAGE.title) || 'one without a title';
   const pages = Object.entries(now.kept).filter(([id]) => partOf(id) === 'pages').map(([id, body]) => ({ id, body })).sort((a, b) => titled(a) < titled(b) ? -1 : 1), count = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
-  /** The pages that get words of the project’s for this field, by name. */
-  const more = begins(now, p), begun = (id: string) => Object.keys(more).filter(page => Object.hasOwn(more[page]!, id)).map(page => titled({ body: now.kept[page]! })).sort();
+  /** The pages here that get words of the project’s for this field, by name. */
+  const more = begins(now, p), begun = (id: string) => pages.filter(e => Object.hasOwn(more[e.id] ?? {}, id)).map(titled);
   /** What a new field holds in each page whose template shows it: those that are here, and those that this version brings. */
   const words = (id: string) => {
-    const shows = (body: Body) => !!parts?.pages?.templates.some(t => t.id === body[PAGE.template] && t.fields.includes(id)), come = Object.entries(fresh).filter(([page, body]) => partOf(page) === 'pages' && shows(body));
-    const full = [...begun(id), ...come.filter(([, body]) => filled(body[id])).map(([, body]) => titled({ body }))].sort(), empty = [...pages.filter(e => shows(e.body) && !more[e.id]?.[id]), ...come.filter(([, body]) => !filled(body[id])).map(([, body]) => ({ body }))].map(titled).sort();
+    const all = [...pages.map(e => [e.body, more[e.id]?.[id]] as const), ...Object.entries(fresh).filter(([page]) => partOf(page) === 'pages').map(([, body]) => [body, body[id]] as const)]
+      .filter(([body]) => parts?.pages?.templates.some(t => t.id === body[PAGE.template] && t.fields.includes(id)));
+    const [full, empty] = [true, false].map(with_ => all.filter(([, words]) => filled(words) === with_).map(([body]) => titled({ body })).sort()) as [string[], string[]];
     return full.length ? `It starts with the project’s words in ${few(full)}${empty.length ? `, and empty in ${few(empty)}` : ''}.` : empty.length ? `It starts empty in ${few(empty)}.` : 'No page here shows it yet.';
   };
   for (const part of ['pages', 'menus', 'details', 'design'] as const) {

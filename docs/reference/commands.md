@@ -94,7 +94,7 @@ Runs `check`, then brings the site in, all or none: its name, fields, lists, pic
 
 Brings a changed version of the same project in. **Without a code it changes nothing on the site:** it says what it would do, and ends with the same command and a code. That does exactly what was shown, or nothing if anything has changed since. What people wrote stays. Visitors see a new design once someone publishes it. [Update a site](../setup.md#update-a-site).
 
-It also keeps the folder as the place where **Settings → Source** looks for changes. With the files that the site has already, it does that at once, without a code. That needs a folder directly in `projects/`: with one from elsewhere, there is no **Look for changes**. A repository that you connected stays the place.
+It also keeps the folder as the place where **Settings → Source** looks for changes. With the files that the site has already, it does that at once, without a code. That needs a folder directly in `projects/`, and not the gallery. After an update from a folder elsewhere there is no **Look for changes**, also if there was before. A repository that you connected stays the place.
 
 ### `wiblet fields`
 
