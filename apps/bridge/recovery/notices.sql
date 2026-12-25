@@ -22,7 +22,7 @@ CREATE TRIGGER advance BEFORE UPDATE OR DELETE ON notice_trial.policy
 
 -- No dependency on visitor answers or the lifetime of an enquiry.
 CREATE TABLE notice_trial.decisions (
-  receipt uuid PRIMARY KEY,
+  receipt uuid PRIMARY KEY REFERENCES live.attempts(receipt) ON DELETE RESTRICT,
   status text NOT NULL CHECK (status IN ('off','unavailable','queued')),
   job text UNIQUE REFERENCES job_trial.jobs(key),
   decision jsonb NOT NULL,

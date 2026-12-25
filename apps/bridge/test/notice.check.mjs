@@ -179,6 +179,9 @@ test('Forms commits its original notification decision with each accepted Postgr
     await assert.rejects(db.query("UPDATE notice_trial.decisions SET status='unavailable' WHERE status='off'"), /Immutable/);
     await assert.rejects(db.query('DELETE FROM notice_trial.decisions'), /Immutable/);
     await db.query('DELETE FROM example_entries');
+    // Keep the original deduplication key even after removing the enquiry answers.
+    await assert.rejects(db.query('DELETE FROM live.attempts WHERE receipt=$1', [receipts.get('A')]),
+      error => error.code === '23503');
     const reopened = await setup(true);
     assert.equal((await reopened.take(attempt('A'))).receipt, receipts.get('A'));
     assert.equal(await count(), 3);
