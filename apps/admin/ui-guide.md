@@ -101,6 +101,7 @@ In [`src/ui/parts.tsx`](src/ui/parts.tsx), and exported by `src/index.ts`. They 
 | `Icon` | A small sign beside a word. On its own, its button needs a label. [Which one](#icons-and-drawings) |
 | `Spot` | A drawing above the heading of a first step. An empty screen has it through `Empty`. [Which one](#drawings) |
 | `Lockup`, `Mark` | Wiblet’s own logo. `Door` and `Shell` have them already, and no screen has a second one |
+| `Press` | The press and three of its workers. Only where someone makes a new installation theirs, whole and with nothing set across it. Below 544px the Runner stands there, because the press needs 480px |
 
 ## Icons and drawings
 
@@ -152,6 +153,7 @@ An empty screen has one, above its heading, through `spot` on `Empty`. **Where i
 - **None beside trouble or permission:** not when something can’t be read, isn’t shared with this person, access has ended, or something is about to be deleted. Those are plain words.
 - **None while loading,** in a dialog, in a row, or beside a list that has something in it. One a screen.
 - **A worker is busy with the job, and that is all.** It says nothing, waves at nobody, celebrates nothing and doesn’t move. Use the files as they are, one to a screen. `people` has none, because access isn’t a place for one. Never in a customer’s site or its preview.
+- **One stands beside a list:** the Lamplighter on [Home](README.md#home), with the first steps for a site that has just come in, because that is the end of setting it up. It is there until someone hides it or publishing is on.
 - **It leaves when trouble comes beside it:** `away` on `Empty` keeps the room and shows nobody, while a notice says that something can’t be read, or while a panel beside it can delete.
 - [`browser/empty.check.ts`](browser/empty.check.ts) opens seven empty screens on a computer and a phone, in Day and in Ink: the words, the right worker or object, one button at most, and nothing that moves when the drawing comes late. Add yours there. Changes and Releases have the Runner, a search the Editor, and Media the Archivist.
 - **Four are still words alone:** a collection with nothing in it (`nothing`), a site with no menus (`nothing`), one with no pages (`pages`) and an address with no page (`search`). Their lines in `entry-list.tsx`, `menus.tsx` and `pages.tsx` are being changed elsewhere, so they get theirs after that.

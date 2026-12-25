@@ -54,6 +54,7 @@ const ELSEWHERE: { [words: string]: string } = {
   ...Object.fromEntries(['What to do', 'Last change', 'Needs a look', 'To publish', 'Not shown to you', 'Search']
     .map(words => [words, 'apps/admin/browser/entries.check.ts'])),
   'Needs you': 'apps/admin/browser/pages.check.ts',
+  'Hide this': 'apps/admin/browser/first-launch.check.ts',
   'Where you left off': 'apps/admin/browser/pages.check.ts',
   'In the site’s code': 'apps/admin/browser/pages.check.ts',
   ...Object.fromEntries(['Look at it', 'Remove from Media', 'Remove document', 'This can’t be undone.'].map(words => [words, 'apps/server/browser/documents.check.ts'])),

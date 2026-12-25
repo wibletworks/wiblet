@@ -9,10 +9,10 @@ import { BRAND_ICONS } from '../src/brand/icons.ts';
 const at = (path: string) => new URL(`../${path}`, import.meta.url), read = (path: string) => readFileSync(at(path), 'utf8');
 
 test('the brand’s drawings are as its package has them', () => {
-  const files = ['crew', 'marks', 'site', 'spots'].flatMap(dir => readdirSync(at(`src/brand/${dir}/`)).sort().map(f => `${dir}/${f}`)), sum = createHash('sha256').update(JSON.stringify(BRAND_ICONS));
+  const files = ['crew', 'marks', 'scenes', 'site', 'spots'].flatMap(dir => readdirSync(at(`src/brand/${dir}/`)).sort().map(f => `${dir}/${f}`)), sum = createHash('sha256').update(JSON.stringify(BRAND_ICONS));
   for (const f of files) sum.update(f).update(readFileSync(at(`src/brand/${f}`)));
   // Changed by tools/take-brand.mjs alone, with a new version of the package. `src/brand/NOTICE.md` says which version this is.
-  assert.equal(sum.digest('hex'), 'fa993cac4b96f59eb3572bfc5f5f0adc247d81afcde29f5359cfb5001cced269');
+  assert.equal(sum.digest('hex'), '66284a6ae81a9af63c26beb3234be3364f51ea5d205eedea88a89ee57d71a371');
   for (const f of files.filter(f => f.endsWith('.svg'))) assert.doesNotMatch(read(`src/brand/${f}`), /<script|<metadata|<style|href=|url\(|\son\w+=/i, f);
 });
 
