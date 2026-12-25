@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { Page } from './open.ts';
+import { stand as project } from './example-server.ts';
 import { stand } from './first-launch-stand.ts';
 
 const [to, only = ''] = process.argv.slice(2);
@@ -19,17 +20,19 @@ const SHOTS: { name: string; at: string; looks?: string[]; act?: (page: Page) =>
   { name: '4-key', at: 'key', looks: ALL }, { name: '4b-key-make', at: 'key', looks: ['desktop-light', 'phone-light'], act: page => page.getByRole('radio', { name: 'Make a new key' }).check() }, { name: '4c-key-made', at: 'key-made', looks: ['desktop-light', 'desktop-dark', 'phone-light'] },
   { name: '4d-key-refused', at: 'key-refused' }, { name: '4e-key-here', at: 'key-here' }, { name: '5-new', at: 'new', act: type('Name', 'Ninefold Yard') }, { name: '5b-new-folder', at: 'where' }, { name: '5c-new-command', at: 'command' },
   { name: '6-server', at: 'server' }, { name: '6b-other-server', at: 'other-server' }, { name: '7-branch', at: 'part' }, { name: '7b-getting', at: 'getting' }, { name: '8-check', at: 'check' }, { name: '9-here', at: 'here', looks: ['desktop-light', 'desktop-dark', 'phone-light'] }, { name: '9b-here-more', at: 'here-more' },
-  { name: '10-ready', at: 'ready', looks: ['desktop-light', 'phone-light'] },
+  { name: '10-home', at: 'home', looks: ALL },
   { name: '11-source', at: 'source', looks: ['desktop-light', 'phone-light'], act: async page => { await page.getByRole('button', { name: 'Look for changes' }).click(); await page.getByText('Something changed').waitFor(); } },
 ];
 mkdirSync(to, { recursive: true });
+// Home, with a project of this repository that has just come in under the invented site’s name. An import has no exhibitions yet.
+const home = await project('quarry-steps'); Object.assign(home, { name: 'Ninefold Yard', owns: true, fresh: true }); for (const [id, e] of Object.entries(home.content.entries)) if (e.collection === 'exhibition') delete home.content.entries[id];
 const site = await stand(), browser = await chromium.launch();
 try {
   for (const look of ALL) for (const s of SHOTS) {
     if (!(s.looks ?? PLAIN).includes(look) || !`${s.name}-${look}`.includes(only)) continue;
     const context = await browser.newContext({ ...LOOKS[look as keyof typeof LOOKS], locale: 'en-GB', timezoneId: 'Europe/London' }), page: Page = await context.newPage(); page.setDefaultTimeout(5000);
     page.on('pageerror', (e: Error) => console.error(s.name, e.message));
-    await page.goto(site.at(s.at), { waitUntil: 'networkidle' }); await page.locator('h1').waitFor(); await s.act?.(page); await page.waitForTimeout(250);
+    await page.goto(s.at === 'home' ? home.url : site.at(s.at), { waitUntil: 'networkidle' }); await page.locator('h1').waitFor(); if (s.at === 'home') await page.getByRole('list', { name: /^Needs you/ }).waitFor(); await s.act?.(page); await page.waitForTimeout(250);
     await page.screenshot({ path: join(to, `${s.name}-${look}.png`), animations: 'disabled' }); await context.close();
   }
-} finally { await browser.close(); site.stop(); }
+} finally { await browser.close(); site.stop(); home.stop(); }

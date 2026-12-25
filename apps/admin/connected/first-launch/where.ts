@@ -1,7 +1,7 @@
 import type { Fault, Found, Repository, State, Trouble } from './contract.ts';
 
 /** Which screen of the first launch fits what the server says. Nothing here remembers a step, so a reload lands on the same one. */
-export type Place = 'choose' | 'new' | 'where' | 'folder' | 'address' | 'server' | 'key' | 'part' | 'getting' | 'check' | 'here' | 'ready';
+export type Place = 'choose' | 'new' | 'where' | 'folder' | 'address' | 'server' | 'key' | 'part' | 'getting' | 'check' | 'here' | 'in';
 /** A form that nothing was sent from yet. The address of the page names it, so that a reload and the browser’s own Back work there too. */
 export type Form = 'new' | 'git' | 'folder';
 export const START = '#/start';
@@ -13,7 +13,7 @@ const ABOUT_KEY: Trouble['code'][] = ['needs-key', 'refused-key', 'no-access', '
 export function placeOf(given: State, form?: Form): Place {
   // Asking for a password is over the step that it is for.
   const { trouble, ...rest } = given, s: State = trouble && !['ask-password', 'password'].includes(trouble.code) ? given : rest;
-  if (s.site) return 'ready';
+  if (s.site) return 'in'; // Then it is over, and they are led to Home.
   if (s.found) return 'here';
   if (s.faults?.length) return 'check';
   if (s.busy === 'fetching' || s.busy === 'checking') return 'getting';

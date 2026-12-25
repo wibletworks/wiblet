@@ -635,7 +635,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 ### The first launch
 
-[`connected/first-launch/`](connected/first-launch/) is what an owner sees until there is a site: **where it comes from, what it needs, what it looks like, and then it is in.** It asks the server through `SourceLink` in [`contract.ts`](connected/first-launch/contract.ts) alone. **Nothing opens it yet:** the server’s side and the line in `installed.tsx` come after it.
+[`connected/first-launch/`](connected/first-launch/) is what an owner sees until there is a site: **where it comes from, what it needs, what it looks like, and then it is in.** Home says the rest. It asks the server through `SourceLink` in [`contract.ts`](connected/first-launch/contract.ts) alone. **Nothing opens it yet:** the server’s side and the line in `installed.tsx` come after it.
 
 | File | What |
 | --- | --- |
@@ -648,10 +648,11 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 | `source-screen.tsx` | `SourceScreen`, for Settings: [below](#where-the-site-comes-from) |
 
 - **The screen comes from the state.** Only a form that nothing was sent from yet is in the address, `#/start/new`, `#/start/git` or `#/start/folder`. So a reload, a second window and a terminal all lead to the same step. Don’t add a step that only the browser remembers.
+- **It ends on Home.** Once the server says that there is a site, `FirstLaunch` puts `#/home` in the address and calls `onOpen` by itself. The last step stays on screen, still at work, until the admin takes its place.
 - **Back always leads to the choice,** and takes nothing away. There is one filled button, always at the same place. Where a step has several uses for it, as at a key, `show` in `main` says which words are on it, and it is as wide as the longest from the start.
 - **The foot lines up with what is above it.** The filled button ends where that ends, and the words of Back, or a note, begin where it begins.
 - **The room for trouble is kept,** under the field it is about, or above the foot where it is about the whole step. The words are the server’s.
-- **Workers:** the Compositor at a new site, the Runner at an address and while it is fetched, the Lamplighter at the end. Nobody at a key, a server to agree to, a password, or anything wrong.
+- **Workers:** the Compositor at a new site, the Runner at an address and while it is fetched. The Lamplighter stands [on Home](#home) after it. Nobody at a key, a server to agree to, a password, or anything wrong.
 - **A key that they have comes first** and is chosen from the start, as the owner asked, unless one is here already. The card beside it says that a new one is for this repository alone, and is the safer choice.
 - **A key is in the form’s memory only** until it is sent, and is cleared once it was taken. It never goes into the address or the browser’s storage.
 - **The first page is a stranger’s.** It is drawn in a frame with an empty `sandbox`, and `shut` puts a policy before anything in it, so that it runs nothing and asks nobody. Its pictures and fonts have to be in it, as `data:`.

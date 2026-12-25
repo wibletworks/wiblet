@@ -39,7 +39,7 @@ export const MOMENTS = {
   'here-more': { ...git, keys: [used], repository: read, found: { ...found, version: 'It was made for Wiblet 0.9, and this is 0.10. Nothing in it needs changing for that.', worth: [{ file: 'template/pages/visit.tsx', line: 31, says: 'A picture has no description.', fix: 'Say what it shows, for people who can’t see it.' }], left: [{ name: 'films/yard.mp4', why: 'large' }] } },
   example: { ...none, way: 'example', found: { ...found, name: 'Alder Street Rooms', commit: undefined } },
   source: { ...none, site: { name: 'Ninefold Yard' }, way: 'git', repository: read, keys: [used, { ...ADDED, id: 'k3', name: 'Old laptop', lost: true }], servers: [{ server: 'git.ninefold.example', fingerprints: [{ kind: 'ED25519', sha256: PRINT }], since: '2026-12-02T10:00:00Z', by: 'Jo Example' }] },
-  ready: { ...none, site: { name: 'Ninefold Yard' }, repository: read, keys: [used] },
+  in: { ...none, site: { name: 'Ninefold Yard' }, repository: read, keys: [used] },
 } as unknown as { [moment: string]: State };
 /** The address that a form nothing was sent from yet has. */
 export const FORMS: { [moment: string]: string } = { new: '#/start/new', address: '#/start/git' };

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ADDED, MadeUp, MOMENTS } from '../browser/first-launch-link.ts';
 import type { State } from '../connected/first-launch/contract.ts';
 import { Address, KeyStep, Part, ServerStep } from '../connected/first-launch/git.tsx';
-import { Check, Choose, Folder, Getting, Here, New, Ready, Where } from '../connected/first-launch/screens.tsx';
+import { Check, Choose, Folder, Getting, Here, New, Where } from '../connected/first-launch/screens.tsx';
 import type { Asking } from '../connected/first-launch/use-source.tsx';
 import { folderFor, formIn, onlyOne, placeOf, shortOf, shut, STEPS, type Place } from '../connected/first-launch/where.ts';
 import { SourceScreen } from '../connected/first-launch/source-screen.tsx';
@@ -14,14 +14,14 @@ const at = (moment: string) => MOMENTS[moment]!, SCREENS = { choose: Choose, new
 const drawn = (moment: string, more: Partial<State> = {}) => {
   const state = { ...at(moment), ...more }, form = moment === 'new' ? 'new' : moment === 'address' ? 'git' : undefined, place = placeOf(state, form);
   const source: Asking = { state, lost: false, asked: null, busy: !!state.busy, trouble: state.trouble, ask: async () => null, read: async () => {}, mend() {}, held: null, drop() {} };
-  if (place === 'ready') return renderToStaticMarkup(<Ready state={state} onOpen={() => {}} />);
+  assert.ok(place !== 'in');
   const Screen = SCREENS[place]; return renderToStaticMarkup(<Screen source={source} onBack={() => {}} />);
 };
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-const ALL = Object.keys(MOMENTS).filter(m => m !== 'source');
+const ALL = Object.keys(MOMENTS).filter(m => !['source', 'in'].includes(m));
 
 test('what the server says is enough to know the screen, so a reload lands on the same one', () => {
-  const is: { [moment: string]: Place } = { choose: 'choose', where: 'where', command: 'where', 'new-taken': 'new', 'address-wrong': 'address', server: 'server', 'other-server': 'server', key: 'key', 'key-made': 'key', 'key-refused': 'key', 'key-here': 'key', part: 'part', 'which-site': 'part', getting: 'getting', check: 'check', here: 'here', example: 'here', ready: 'ready' };
+  const is: { [moment: string]: Place } = { choose: 'choose', where: 'where', command: 'where', 'new-taken': 'new', 'address-wrong': 'address', server: 'server', 'other-server': 'server', key: 'key', 'key-made': 'key', 'key-refused': 'key', 'key-here': 'key', part: 'part', 'which-site': 'part', getting: 'getting', check: 'check', here: 'here', example: 'here', in: 'in' };
   for (const [moment, place] of Object.entries(is)) assert.equal(placeOf(at(moment)), place, moment);
   assert.equal(placeOf(at('choose'), formIn('#/start/git')), 'address'); assert.equal(placeOf(at('choose'), formIn('#/start/new')), 'new'); assert.equal(formIn('#/pages'), undefined);
   assert.equal(placeOf(at('key'), 'new'), 'key', 'what was sent counts before the address of the page');
@@ -39,7 +39,7 @@ test('every step has one heading, one filled button at most, and a way back', ()
   for (const moment of ALL) {
     const html = drawn(moment);
     assert.equal(html.match(/<h1/g)?.length, 1, moment); assert.equal(html.match(/data-main/g)?.length ?? 0, moment.startsWith('choose') ? 0 : 1, moment);
-    assert.equal(/>Back</.test(html), !moment.startsWith('choose') && moment !== 'ready', moment);
+    assert.equal(/>Back</.test(html), !moment.startsWith('choose'), moment);
     // An installation of today speaks of itself in the words of its guides, and of a key by what it does.
     assert.doesNotMatch(words(html).replace(/ssh-ed25519|ED25519/g, ''), /bridge|ed25519|ssh key|oops|sorry/i, moment);
     // Every control that is described points at something that is there.
@@ -49,7 +49,7 @@ test('every step has one heading, one filled button at most, and a way back', ()
 
 test('a worker is where it is calm, and nowhere near a key, a server or something wrong', () => {
   const who = (moment: string) => { const html = drawn(moment), name = /crew\/(\w+)-day/.exec(html)?.[1]; return name && !/data-off/.test(/<img[^>]*wb-worker[^>]*>/.exec(html)![0]) ? name : undefined; };
-  assert.deepEqual(Object.fromEntries(ALL.map(m => [m, who(m)]).filter(([, w]) => w)), { new: 'compositor', where: 'compositor', command: 'compositor', address: 'runner', part: 'runner', 'which-site': 'runner', getting: 'runner', ready: 'lamplighter' });
+  assert.deepEqual(Object.fromEntries(ALL.map(m => [m, who(m)]).filter(([, w]) => w)), { new: 'compositor', where: 'compositor', command: 'compositor', address: 'runner', part: 'runner', 'which-site': 'runner', getting: 'runner' });
 });
 
 test('trouble is said where it is, with what to do, and the field that it is about points at it', () => {
@@ -95,7 +95,7 @@ test('the welcome asks for the code first, names the installation, and shows the
 test('the made-up link goes from nothing to a site as a server would', async () => {
   const link = new MadeUp(at('choose')), asks = [{ do: 'connect', address: 'git@github.com:ninefold/yard.git' }, { do: 'make-key', name: 'ninefold/yard' }, { do: 'use-key', id: 'k1' }, { do: 'fetch', branch: 'main', folder: '' }, { do: 'bring-in', mark: 'm1' }] as const, seen: Place[] = [];
   for (const ask of asks) seen.push(placeOf(await link.ask(ask)));
-  assert.deepEqual(seen, ['key', 'key', 'getting', 'here', 'ready']);
+  assert.deepEqual(seen, ['key', 'key', 'getting', 'here', 'in']);
 });
 
 test('Source says nothing about a site before the server has', () => {

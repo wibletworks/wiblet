@@ -34,9 +34,8 @@ test('a private repository: a wrong step at a time, a key made for it, and the s
   assert.deepEqual(await moved(page, async () => { await button('Copy public half').click(); await page.getByText('Public half copied.').waitFor({ state: 'attached' }); }), []); assert.match(await page.evaluate('navigator.clipboard.readText()'), /^ssh-ed25519 /);
   await button('Try it').click(); await heading('This is Ninefold Yard'); assert.deepEqual(await frame(), at);
   assert.deepEqual(await asked(), ['connect', 'make-key', 'use-key', 'fetch'], 'one branch, so nothing was asked about it');
-  assert.equal(await page.locator('.wb-first-page iframe').getAttribute('sandbox'), ''); await button('Bring it in').click(); await heading('Ninefold Yard is in'); assert.deepEqual(await frame(), at);
-  assert.deepEqual(await page.getByRole('list').getByRole('link').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['#/pages', '#/people', '#/installation', '#/agents']);
-  await button('Open Wiblet').click(); await page.waitForFunction("document.title === 'open'"); assert.deepEqual(errors, []); await close();
+  assert.equal(await page.locator('.wb-first-page iframe').getAttribute('sandbox'), ''); await button('Bring it in').click(); await page.waitForFunction("document.title === 'open'"); assert.equal(await page.evaluate('location.hash'), '#/home', 'Home says the rest');
+  await heading('This is Ninefold Yard'); assert.deepEqual(await frame(), at, 'the last step stays until the admin is there'); assert.deepEqual(errors, []); await close();
 });
 
 test('a key of their own is pasted or taken from its file, and nothing of it stays in the page or the browser', async () => {
@@ -44,7 +43,7 @@ test('a key of their own is pasted or taken from its file, and nothing of it sta
   assert.deepEqual(await page.locator('.wb-pick').evaluateAll((all: any[]) => { const [a, b] = all.map(e => e.getBoundingClientRect()); return [a.width === b.width, a.height === b.height, a.top === b.top]; }), [true, true, true], 'both ways are the same size');
   // The first of them is chosen, a pasted key can be read, and its box ends where the fields beside it do.
   assert.equal(await page.getByRole('radio', { name: 'Add a key you have' }).isChecked(), true); const ends = await page.locator('.wb-keyfields :is(textarea, input:not([type=file]))').evaluateAll((all: any[]) => all.map(e => e.getBoundingClientRect()).map(r => [Math.round(r.height), Math.round(r.bottom)])); assert.ok(ends[0][0] >= 110); assert.equal(ends[0][1], ends[2][1]);
-  await page.getByLabel('Choose its file').setInputFiles({ name: 'id_yard', mimeType: 'text/plain', buffer: Buffer.from('synthetic key, not a real one') }); assert.equal(await page.getByLabel('Private key', { exact: true }).inputValue(), 'synthetic key, not a real one'); await page.getByText('From id_yard').waitFor();
+  await page.getByLabel('Choose its file').setInputFiles({ name: 'id_yard', mimeType: 'text/plain', buffer: Buffer.from('synthetic key, not a real one') }); await page.getByText('From id_yard').waitFor(); assert.equal(await page.getByLabel('Private key', { exact: true }).inputValue(), 'synthetic key, not a real one');
   await type('Passphrase', 'synthetic passphrase'); await button('Add it and try').click(); await heading('This is Ninefold Yard');
   assert.doesNotMatch(await page.evaluate('document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + location.href'), /synthetic (key|passphrase)/); await close();
 });
@@ -65,7 +64,7 @@ for (const [look, how] of Object.entries({ computer: WIDE, phone: PHONE })) test
     assert.deepEqual(await moved(page, async () => { await button(press).click(); await page.locator('.wb-say strong').waitFor(); }), [], at); assert.equal(await page.locator('.wb-worker:not([data-off])').count(), 0);
     assert.deepEqual(await moved(page, async () => { await page.getByLabel(label, { exact: true }).press('End'); await page.keyboard.type('x'); await page.locator('.wb-say strong').waitFor({ state: 'detached' }); }), [], 'putting it right takes the words away and moves nothing'); await close();
   }
-  for (const at of ['welcome', 'choose', 'command', 'server', 'other-server', 'key', 'key-made', 'key-here', 'which-site', 'getting', 'check', 'here-more', 'ready', 'source']) {
+  for (const at of ['welcome', 'choose', 'command', 'server', 'other-server', 'key', 'key-made', 'key-here', 'which-site', 'getting', 'check', 'here-more', 'source']) {
     const { page, errors, close } = await open(at, how); assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), at); assert.deepEqual(errors, [], at);
     // What a sheet holds is reached by scrolling down, never sideways.
     assert.deepEqual(await page.locator('main, .wb-step-in').evaluateAll((all: any[]) => all.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className)), [], at); await close();

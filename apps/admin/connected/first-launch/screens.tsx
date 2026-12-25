@@ -94,14 +94,3 @@ export function Here({ source, onBack }: Here) {
 }
 /** A picture of it: a stranger’s page, so it runs nothing, fetches nothing, and can’t be pressed or tabbed into. */
 const FirstPage = ({ name, html }: { name: string; html: string }) => <div className="wb-first-page" role="img" aria-label={`The first page of ${name}, as visitors would see it`}><iframe title={`The first page of ${name}`} sandbox="" srcDoc={shut(html)} inert tabIndex={-1} loading="eager" /></div>;
-
-const NEXT = [
-  { title: 'Edit a page', says: 'Nobody sees it until you publish.', href: '#/pages' },
-  { title: 'Invite someone', says: 'Say what they may do, and send them a link.', href: '#/people' },
-  { title: 'Turn on publishing', says: 'One command on this computer. General has it.', href: '#/installation' },
-  { title: 'Let an agent in', says: 'It can read and prepare. People approve.', href: '#/agents' },
-];
-/** The end of it. From here on this screen never comes back. */
-export const Ready = ({ state, onOpen }: { state: State; onOpen(): void }) => <Step title={`${state.site!.name} is in`} lead="It is in Wiblet now, and not on the internet. Here is what people do next." worker="lamplighter" trouble={null} main={{ of: ['Open Wiblet'] }} onGo={onOpen}>
-  <ul className="wb-ways" role="list">{NEXT.map(n => <li key={n.href}><a href={n.href} onClick={() => onOpen()}><span><b>{n.title}</b><small>{n.says}</small></span><Icon name="next" /></a></li>)}</ul>
-</Step>;
