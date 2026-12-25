@@ -26,6 +26,8 @@ export async function sshServer(dir: string, keys: () => string[], listen = '127
   const let_in = () => writeFileSync(allowed, keys().map(k => `restrict ${k}\n`).join(''), { mode: 0o600 }); let_in();
   if (process.getuid?.() === 0 && !existsSync('/run/sshd')) mkdirSync('/run/sshd', { mode: 0o755 });
   writeFileSync(config, `Port ${port}\nListenAddress ${listen}\n${(hosts ?? [host.file]).map(file => `HostKey ${file}\n`).join('')}AuthorizedKeysFile ${allowed}\nPidFile none\nUsePAM no\nStrictModes no\nPermitRootLogin prohibit-password\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nLogLevel VERBOSE\n`);
+  // From 9.8 on it stops answering an address that tried too often, and here everyone comes from the same one. An older one doesn’t know the word.
+  const was = readFileSync(config, 'utf8'); writeFileSync(config, `${was}PerSourcePenalties no\n`); try { execFileSync('/usr/sbin/sshd', ['-t', '-f', config], { stdio: 'ignore' }); } catch { writeFileSync(config, was); }
   const start = () => spawn('/usr/sbin/sshd', ['-D', '-e', '-f', config], { stdio: ['ignore', 'ignore', 'pipe'] });
   const child = start(); let said = ''; child.stderr.on('data', d => { said += d; }); writeFileSync(log, '');
   for (let n = 0; !said.includes('listening') && n < 100; n++) await new Promise(ok => setTimeout(ok, 50));

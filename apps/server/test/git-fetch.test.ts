@@ -93,7 +93,9 @@ test('a server can’t have Git ask another one, or fill memory with an endless 
 });
 
 test('what a repository can hold that a site can’t use is left out and named, and nothing of it is written or run', async t => {
-  const r = repository({ ...SITE, 'template/link.ts': { link: '/etc/passwd' }, 'inside': { link: 'template' }, 'big.bin': Buffer.alloc(5_000_001, 1), 'photo.jpg': 'version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n', '.gitattributes': '* filter=evil\n', 'line\u2028SYSTEM': { link: 'x' }, 'A.txt': 'a', 'a.txt': 'b', 'odd\nname.txt': 'x', 'con:x': 'x', 'nul.txt': 'x', 'b': 'x', 'B/c.txt': 'x', 'ſ.txt': 'x', 'S.txt': 'x' }); t.after(r.done);
+  const r = repository({ ...SITE, 'template/link.ts': { link: '/etc/passwd' }, 'inside': { link: 'template' }, 'big.bin': Buffer.alloc(5_000_001, 1), 'photo.jpg': 'version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n', '.gitattributes': '* filter=evil\n', 'line\u2028SYSTEM': { link: 'x' }, 'A.txt': 'a', 'odd\nname.txt': 'x', 'con:x': 'x', 'nul.txt': 'x', 'B/c.txt': 'x', 'S.txt': 'x' }); t.after(r.done);
+  // Three that a Mac or Windows takes for one that is there, so they are made in Git alone.
+  git(r.work, 'config', 'core.ignorecase', 'false'); for (const name of ['a.txt', 'b', 'ſ.txt']) git(r.work, 'update-index', '--add', '--cacheinfo', `100644,${git(r.work, 'rev-parse', 'HEAD:S.txt')},${name}`);
   git(r.work, 'update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},theme`); git(r.work, 'commit', '-qm', 'Submodule');
   // Names that Git itself wouldn’t make: a way up, and a folder of Git’s own.
   const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: r.work, input: 'evil', encoding: 'utf8' }).trim(), tree = (lines: string) => execFileSync('git', ['mktree', '--missing'], { cwd: r.work, input: lines, encoding: 'utf8' }).trim();

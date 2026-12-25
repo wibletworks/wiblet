@@ -45,6 +45,13 @@ test('a key of someone’s own is taken with its passphrase, in each form that O
   assert.match(freshKey().private, /^-----BEGIN OPENSSH PRIVATE KEY-----\n/);
 });
 
+test('an agent that isn’t listening yet is waited for, and that isn’t said to be a wrong key', async t => {
+  const w = world(t), own = madeKey(w.dir, 'own'), bin = join(w.dir, 'bin'), path = process.env.PATH!, real = execFileSync('sh', ['-c', 'command -v ssh-agent'], { encoding: 'utf8' }).trim(); mkdirSync(bin); t.after(() => { process.env.PATH = path; });
+  const late = (seconds: number) => writeFileSync(join(bin, 'ssh-agent'), `#!/bin/sh\nfor at; do :; done\n: > "$at"\nsleep ${seconds}\nrm "$at"\nexec ${real} "$@"\n`, { mode: 0o755 }); process.env.PATH = `${bin}:${path}`;
+  late(0.3); const kept = await w.ask({ what: 'add', for: mine }, [own.private, '']); assert.equal(kept.problem, undefined); assert.equal(kept.public, own.public);
+  late(5); assert.equal((await w.ask({ what: 'add', for: mine }, [own.private, ''])).problem, 'failed', 'and not for ever');
+});
+
 test('a key that is slow to open leaves nothing behind when nobody waits for it any more', async t => {
   const w = world(t), slow = join(w.dir, 'slow'); execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-a', '900', '-N', 'made up', '-f', slow]);
   const agents = () => execFileSync('ps', ['-A', '-o', 'args='], { encoding: 'utf8' }).split('\n').filter(l => l.includes('wiblet-key-') || l.includes(w.dir)), before = agents().length;
