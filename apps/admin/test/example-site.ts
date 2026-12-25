@@ -36,5 +36,5 @@ export function exampleSite(name: string): ExampleSite {
   const pictures = Object.fromEntries((site.pictures ?? []).map(p => [p.id, { id: p.id, label: p.label, src: `data:image/svg+xml;base64,${readFileSync(at(p.file)).toString('base64')}` }]));
   const called = Object.fromEntries(Object.values(pictures).map(p => [p.id, p.label])), images = collections.flatMap(c => c.fields).filter(f => f.type === 'image').map(f => [f.id, called]);
   const names = Object.fromEntries([...images, ...Object.entries(lists).map(([f, of]) => [f, Object.fromEntries(of.map(o => [o.value, o.label]))])]);
-  return { id: site.id, name: site.name, template: at(site.template), collections, content: { mark: '1', entries, names }, pictures, lists };
+  return { id: site.id, name: site.name, template: at(site.template), collections, content: { mark: '1', entries, names, mayChange: Object.keys(entries) }, pictures, lists };
 }

@@ -54,7 +54,8 @@ const site = async (cookie: string, mark = '') => { const r = await on.http('GET
 test('one answer has everything a person may read, and nothing else', async () => {
   const walk = await on.http('POST', '/api/collections/walk/entries', { cookie: owner, body: { title: 'Dusk', operationId: randomUUID(), values: { cover: { asset: 'lamp', alt: '' } } } });
   assert.equal(walk.status, 201, walk.text);
-  const { mark, entries, names, ...more } = await site(owner);
+  const { mark, entries, names, mayChange, ...more } = await site(owner);
+  assert.deepEqual(mayChange, Object.keys(entries).sort(), 'an owner may change all of it');
   assert.deepEqual([more, names], [{}, { cover: { lamp: 'Lamp' }, poster: { lamp: 'Lamp' } }]);
   assert.deepEqual(Object.keys(entries).sort(), [walk.json.id, 'about', 'home', 'menu_foot', 'menu_main', 'site_design', 'site_details'].sort());
   for (const [id, e] of Object.entries<any>(entries)) { const { revision, body } = await read(owner, id); assert.deepEqual(e, { collection: e.collection, revision, body }); }
@@ -67,9 +68,11 @@ test('one answer has everything a person may read, and nothing else', async () =
 
   await addColleague(state.database, state.secret, 'lantern-walk', kit);
   const theirs = await on.signIn(kit), first = await site(theirs);
-  assert.deepEqual(first.entries, entries);
+  assert.deepEqual(first.entries, entries); assert.deepEqual(first.mayChange, mayChange.filter((id: string) => !['site_design', 'site_details'].includes(id)), 'only an owner changes what is on every page');
   const { rows: [{ actor }] } = await on.admin.query("SELECT id AS actor FROM identity.\"user\" WHERE email = 'kit@example.test'");
   const change = async (sql: string, ...more: string[]) => { const was = (await site(theirs)).mark; await on.admin.query(sql, [actor, ...more]); const now = await site(theirs, was); assert.ok(now.entries, sql); return now; };
+  // One who may only read an entry still has it, and isn’t offered to change it. That is news too.
+  const reads = await change("DELETE FROM drafts.draft_grants WHERE actor = $1 AND name = 'home' AND action = 'save'"); assert.deepEqual([reads.mayChange, 'home' in reads.entries], [first.mayChange.filter((id: string) => id !== 'home'), true]);
   assert.deepEqual((await change("UPDATE drafts.draft_grants SET expires_at = clock_timestamp() - interval '1 second' WHERE actor = $1 AND name = 'about' AND field = 'words'")).entries.about.body, { page_title: 'About', page_path: '/about', page_template: 'plain', lead: null, poster: null });
   assert.equal((await change("DELETE FROM drafts.draft_grants WHERE actor = $1 AND name = $2", walk.json.id)).entries[walk.json.id], undefined);
   // The menu goes to About. Without its name, the menu’s items are out of sight too, and so is every trace of them.

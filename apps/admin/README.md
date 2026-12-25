@@ -313,7 +313,7 @@ To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-
 | `POST /api/draft` with a `SaveRequest` | 200 with a `SaveResult`, including `denied` |
 | `GET /api/schema` | 200 with [the collections and fields](../server/README.md#collections-and-their-entries) this person has a use for. 404 means there is only the one the entry brings. `POST` makes one change, for an owner |
 | `GET` and `POST /api/collections/<id>/entries` | As for `/api/exhibitions`, for a collection an owner made |
-| `GET /api/site` | 200 with `{ mark, entries, names }`: everything this person may read, [to draw every page from](../../docs/architecture/01b-site-parts.md#drawing-the-whole-site). With `?mark=<mark>`, a server may answer `{ mark }` alone when nothing has changed. 404 means it has no such answer |
+| `GET /api/site` | 200 with `{ mark, entries, names, mayChange }`: everything this person may read, and the IDs of the entries they may change something in, [to draw every page from](../../docs/architecture/01b-site-parts.md#drawing-the-whole-site). With `?mark=<mark>`, a server may answer `{ mark }` alone when nothing has changed. 404 means it has no such answer |
 | `GET /api/pictures/<id>` | 200 with `{ id, label, src }`, where `src` is a `data:image/` address. It is asked for once. 404 means that this person may not see it, or that there is none |
 | `GET /api/entries/<id>/uses` | 200 with `{ status: "ok", uses }`, what links to that entry |
 | `GET /api/exhibitions` | 200 with `{ entries: [{ id, title }] }`, only those this person may open. 404 on the first read means this server has just the one draft above. Once any read has had a list, even one overtaken by a later read, it counts as a failed read |

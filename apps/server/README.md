@@ -110,11 +110,13 @@ A collection someone can't see is an empty list, like one that doesn't exist. Cr
 ```json
 { "mark": "3451b5f8…",
   "entries": { "about": { "collection": "site_pages", "revision": 4, "body": { "page_title": "About", "page_path": "/about", "…": null } } },
-  "names": { "cover": { "lamp": "Lamp" } } }
+  "names": { "cover": { "lamp": "Lamp" } },
+  "mayChange": ["about"] }
 ```
 
 - **`entries`** has the newest draft of every entry this person can open, of every collection. A field they can’t see is left out, as in a draft of its own, and so is one that the project no longer has.
 - **`names`** has what a value is called, by field, for the pictures and the project’s own lists that these bodies use, with a picture’s [corrected name](#pictures). An entry’s name is in its own body.
+- **`mayChange`** has the entries in which this person may save at least one field, so that a screen can offer it. It decides nothing: a draft says which of its fields are locked, and each save is checked.
 - **`mark`** changes when anything else in the answer would. Send it back as `?mark=`, and the answer is only `{ "mark" }` if nothing did. That takes about 15 ms with 1,000 entries, and the whole answer half a second on the computer this was measured on, on 24/12/2026.
 - **It is for a signed-in person.** An agent’s token gets `401` here, because it was lent one draft.
 

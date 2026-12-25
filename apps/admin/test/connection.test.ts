@@ -459,13 +459,14 @@ test('a file goes as it is, any status comes back, and nothing is sent or shown 
 });
 
 test('the whole site is the server’s answer, or nothing new, and anything odd is no answer', async () => {
-  const site = { mark: 'm', entries: { visit: { collection: 'page', revision: 2, body: { page_title: 'Visit' } } }, names: { cover: { dune: 'A dune' } } };
+  const site = { mark: 'm', entries: { visit: { collection: 'page', revision: 2, body: { page_title: 'Visit' } } }, names: { cover: { dune: 'A dune' } }, mayChange: ['visit'] };
   const ask = (a: unknown, mark?: string) => linked({ [`GET /api/site${mark ? `?mark=${mark}` : ''}`]: () => a }).whole.site(mark);
   assert.deepEqual(await ask({ ...site, more: 1 }), site);
+  assert.deepEqual(await ask({ ...site, mayChange: undefined }), { ...site, mayChange: [] }, 'a server that doesn’t say offers nothing');
   assert.equal(await ask({ mark: 'm' }, 'm'), 'same');
   assert.deepEqual(await ask({ ...site, mark: 'n' }, 'm'), { ...site, mark: 'n' });
   assert.equal(await ask(404), null);
-  for (const odd of [503, {}, { mark: 'm' }, { ...site, entries: { '../x': site.entries.visit } }, { ...site, entries: { visit: { body: {} } } }, { ...site, names: { cover: { dune: 1 } } }]) await assert.rejects(ask(odd));
+  for (const odd of [503, {}, { mark: 'm' }, { ...site, entries: { '../x': site.entries.visit } }, { ...site, entries: { visit: { body: {} } } }, { ...site, names: { cover: { dune: 1 } } }, { ...site, mayChange: true }]) await assert.rejects(ask(odd));
 });
 
 test('a picture is asked for once, and its bytes are in the answer', async () => {
