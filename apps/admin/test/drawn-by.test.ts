@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addressesOf, templateOf } from '../connected/drawn-by.ts';
 import { onSite } from '../connected/on-site.ts';
-import { everything, type Everything, type Template } from '../connected/site-preview.ts';
+import { everything, type Template } from '../connected/site-code/template.ts';
+import type { Everything } from '../connected/site-preview.ts';
 import { exampleSite } from './example-site.ts';
 import { quarry } from './example-template.ts';
 

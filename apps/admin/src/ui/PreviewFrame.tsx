@@ -172,7 +172,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
     if (!ready) return;
     const generation = ++asked.current;
     const key = `${p.recordId} ${p.path} ${wanted}`;
-    const ask = { recordId: p.recordId, path: p.path }, now = texts(), long = p.draft ? longOf(p.draft.schema).filter(f => Object.hasOwn(now, f)) : [];
+    const ask = { recordId: p.recordId, path: p.path, still: () => generation === asked.current }, now = texts(), long = p.draft ? longOf(p.draft.schema).filter(f => Object.hasOwn(now, f)) : [];
     // An empty text prints nothing, or words such as “No title yet”, and a long one may put its lines in paragraphs. Drawn once more with words of ours in both, the page shows where and how it prints them. That stays so while the same texts are empty.
     const unknown = Object.keys(now).filter(f => long.includes(f) || !now[f]!.trim()), about = `${key} ${unknown}`;
     const trial = tried.current === about ? undefined : source.kind === 'draft' && unknown.length ? p.adapter.render({ ...ask, source: { kind: 'draft', body: { ...source.body, ...Object.fromEntries(unknown.map(f => [f, long.includes(f) ? STAND_IN_LINES : STAND_IN])) } } }).then(t => t.html, () => null) : null;
@@ -188,7 +188,7 @@ export function PreviewFrame(p: PreviewFrameProps) {
       if (land) landed.current = land.n;
       send({ type: 'render', generation, ...to, page: key, html: r.html, pictures, texts: now, long, ...(way === undefined ? {} : { trial: way }), ...toFrame(r.occurrences, f => latest.current.nameFields([f])) });
       setFailed(false); setDrawn({ generation, key });
-    }, () => { if (generation === asked.current) setFailed(true); });
+    }, (e: { stuck?: boolean } | undefined) => { if (generation === asked.current || e?.stuck && generation > shown.current.generation) setFailed(true); });
   }, [ready, send, texts, p.adapter, p.recordId, p.path, source, wanted]);
 
   useEffect(() => { if (ready && p.foot !== undefined) send({ type: 'foot', height: p.foot }); }, [ready, send, p.foot]);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { forgetRecent, needsOf, opened, recentOf } from '../connected/home.ts';
-import { everything, type Template } from '../connected/site-preview.ts';
+import { everything, type Template } from '../connected/site-code/template.ts';
 import { quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 

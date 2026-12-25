@@ -308,7 +308,8 @@ function bridge(session: string, standIn: string, standInLines: string) {
       still.setAttribute('style', `${f.getAttribute('style') ?? ''};box-sizing:border-box;display:grid;place-content:center;gap:6px;padding:16px;background:#16161a;color:#fff;font:16px/1.4 system-ui,sans-serif;text-align:center`);
       still.append(...inside.childNodes); f.replaceWith(still);
     });
-    next.querySelectorAll('script,iframe,object,embed,base,meta[http-equiv]').forEach(n => n.remove());
+    // A <link> loads nothing here, but some ask for a server’s name, and that name could be words of the page.
+    next.querySelectorAll('script,iframe,object,embed,base,link,meta[http-equiv]').forEach(n => n.remove());
     // Only what the admin listed can be chosen. Anything else is part of the page: another record, or a mark the template got wrong.
     next.querySelectorAll('[data-wb-occurrence]').forEach(n => { if (!Object.hasOwn(names, n.getAttribute('data-wb-occurrence')!)) { n.removeAttribute('data-wb-occurrence'); n.setAttribute('data-wb-locked', ''); } });
     next.querySelectorAll('[data-wb-part]').forEach(n => { if (!Object.hasOwn(names[n.closest('[data-wb-occurrence]')?.getAttribute('data-wb-occurrence') ?? ''] ?? {}, n.getAttribute('data-wb-part')!)) n.removeAttribute('data-wb-part'); });
@@ -712,6 +713,6 @@ const marks = `#wb-tag,#wb-hint{position:absolute;box-sizing:border-box;max-widt
 export function frameDocument(session: string): string {
   if (!/^[\w-]+$/.test(session)) throw new TypeError('Unexpected session format');
   const policy = `default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; script-src 'nonce-${session}'; form-action 'none'; base-uri 'none'`;
-  return `<!doctype html><html lang="en" data-wb-mode="edit"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">`
+  return `<!doctype html><html lang="en" data-wb-mode="edit"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta http-equiv="x-dns-prefetch-control" content="off">`
     + `<style>${marks}</style></head><body><script nonce="${session}">var __name=f=>f;(${bridge.toString()})(${JSON.stringify(session)},${JSON.stringify(STAND_IN)},${JSON.stringify(STAND_IN_LINES)})</script></body></html>`;
 }

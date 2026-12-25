@@ -4,12 +4,13 @@ import { columnsOf, found, lately, pictureField, pictureIn, sorted, usedIn, WORD
 import type { Collection, Connection, Entry, LastChange } from './connection.ts';
 import { draftAt } from './draft-address.ts';
 import { templateOf } from './drawn-by.ts';
-import { onSite, pagesByEntry, showsField, type NoPage, type OnSite } from './on-site.ts';
-import { standing, whole, type Site } from './pages.tsx';
+import { onSite, pagesByEntry, showsField, untold, type NoPage, type OnSite } from './on-site.ts';
+import { standing, type Site } from './pages.tsx';
 import { libraryOf, Thumb } from './picture-library.tsx';
 import type { Changes } from './release-area.tsx';
 import type { SiteState } from './site-content.ts';
-import { titleOf, type Everything } from './site-preview.ts';
+import { settled, titleOf, type Everything } from './site-preview.ts';
+import { useAway, useKept, useWhole } from './use-site-code.ts';
 import { goesOut, inWords, outOf, troubles } from './trouble.ts';
 import { when } from './when.ts';
 import { a, lower } from './words.ts';
@@ -99,10 +100,11 @@ export function EntryList({ kind, mayAdd, entries, around, href, show: asked, se
   };
 
   const { collection: c, collections = [], state } = around ?? {}, content = state?.content, owns = c?.owner !== undefined || !!around?.settings;
-  const all = useMemo(() => around && content ? whole(around) : undefined, [around?.template, collections, content]);
+  const all = useWhole(around?.code, collections, content), away = useAway(around?.code);
   const last = useLast(link, c?.id, content?.mark);
-  const site = useMemo(() => c && content && all !== undefined ? onSite(all, collections, c.id) : undefined, [all, collections, c?.id, !!content]);
-  const wrong = useMemo(() => c && content ? troubles(all, content, collections, c.id) : new Map<string, never[]>(), [all, content, collections, c?.id]);
+  const site = useKept(useMemo(() => c && content && all !== undefined ? settled(all, () => onSite(all, collections, c.id, away))?.said : undefined, [all, collections, c?.id, !!content, away]), c?.id);
+  /** Undefined until all of it is known. */
+  const wrong = useKept(useMemo(() => c && content && all !== undefined ? settled(all, () => troubles(all, content, collections, c.id))?.said : undefined, [all, content, collections, c?.id]), c?.id);
   const used = useMemo(() => c && !c.main && content ? usedIn(content, collections, c.id) : undefined, [content, collections, c?.id]);
   /** What it goes out with. */
   const out = useMemo(() => c && !c.main && content ? usedIn(content, collections, c.id, x => goesOut(collections, x)) : undefined, [content, collections, c?.id]);
@@ -110,7 +112,7 @@ export function EntryList({ kind, mayAdd, entries, around, href, show: asked, se
   const image = c && pictureField(c);
   const lines = useMemo(() => entries?.map((e): Line => {
     const body = content?.entries[e.id]?.body;
-    return { id: e.id, title: e.title, ...(e.mark ? { mark: e.mark } : {}), cells: columns.map(x => body ? x.of(e.id, body) : ''), by: columns.map(x => body ? x.by ? x.by(e.id, body) : x.of(e.id, body) : ''), state: changes?.get(e.id) ?? (changes && nameless(c, body) && (c?.main || c?.drawn || out?.has(e.id)) ? 'new' : undefined), last: last?.[e.id], trouble: wrong.get(e.id) ?? [] };
+    return { id: e.id, title: e.title, ...(e.mark ? { mark: e.mark } : {}), cells: columns.map(x => body ? x.of(e.id, body) : ''), by: columns.map(x => body ? x.by ? x.by(e.id, body) : x.of(e.id, body) : ''), state: changes?.get(e.id) ?? (changes && nameless(c, body) && (c?.main || c?.drawn || out?.has(e.id)) ? 'new' : undefined), last: last?.[e.id], trouble: wrong?.get(e.id) ?? [] };
   }), [entries, content, columns, changes, last, wrong, out]);
 
   const keep = useMemo(() => link.keep('order'), [link]), [order, setOrder] = useState((): Order => { const [by = '', way] = (keep.load(kind.id ?? '') ?? '').split(' '); return { by: by || '~title', down: way === 'down' }; });
@@ -134,7 +136,7 @@ export function EntryList({ kind, mayAdd, entries, around, href, show: asked, se
   return <><PageHead title={kind.plural} actions={!none && add} />
     {around && <About {...around} all={all} site={site} lines={lines} changes={changes} stage={stage} />}
     {around && !none && <div className="wb-sift">
-      <Filters label={`Which ${many}`} items={SHOWS.filter(s => s.show !== 'changed' || changes !== undefined || show === 'changed').map(s => ({ label: s.label, href: s.show ? `${href}/~${s.show}` : href, current: s.show === show, ...(lines && (!s.show || content && (s.show !== 'changed' || changes)) ? { count: found(lines, '', s.show).length } : {}) }))} />
+      <Filters label={`Which ${many}`} digits={lines && String(lines.length).length} items={SHOWS.filter(s => s.show !== 'changed' || changes !== undefined || show === 'changed').map(s => ({ label: s.label, href: s.show ? `${href}/~${s.show}` : href, current: s.show === show, ...(lines && (!s.show || (s.show === 'changed' ? content && changes : wrong)) ? { count: found(lines, '', s.show).length } : {}) }))} />
       <span className="wb-find"><select className="wb-by" aria-label="Order" value={`${by.by} ${by.down ? 'down' : 'up'}`} onChange={e => { const [k, way] = e.currentTarget.value.split(' '); arrange({ by: k!, down: way === 'down' }); }}>
         {[{ key: '~title', label: name, ways: WORDS }, ...columns, { key: '~last', label: 'Last change', first: 'down' as const, ways: ['oldest first', 'newest first'] as const }].flatMap(x => { const [up, down] = x.ways.map((way, n) => <option key={`${x.key} ${n}`} value={`${x.key} ${n ? 'down' : 'up'}`}>{x.label}, {way}</option>); return 'first' in x && x.first ? [down, up] : [up, down]; })}</select>
         <input type="search" className="wb-search wb-look-for" aria-label={`Search ${many}`} placeholder="Search" autoComplete="off" value={text} onChange={e => look(e.currentTarget.value)} /></span></div>}
@@ -154,7 +156,7 @@ export function EntryList({ kind, mayAdd, entries, around, href, show: asked, se
           {around && <td role="cell" data-col="last" title={l.last && when(l.last.at)}>{lately(l.last)}</td>}</tr>)}</tbody></table>
         : waits ? <Waiting label="Reading the list…" rows={Math.min(lines!.length, 8)} />
         : some ? none ? <Empty title={`There are no ${many} yet.`} action={add}>{mayAdd !== false ? 'What you add starts as a draft. Visitors see it once a release includes it.' : `You can’t add ${a(kind.label)}. Ask a site administrator if you need to.`}</Empty>
-          : show === 'attention' && reading || show === 'changed' && comparing && !changes ? <Waiting label="Looking through them…" rows={4} />
+          : show === 'attention' && (reading || content && !wrong) || show === 'changed' && comparing && !changes ? <Waiting label="Looking through them…" rows={4} />
           : show === 'attention' && !content || show === 'changed' && !changes ? <Empty title={show === 'changed' ? 'Can’t tell now what visitors have.' : `Can’t look through the ${many} now.`} action={<a className="wb-button" href={href}>See all {many}</a>}>{show === 'changed' ? 'The server hasn’t said, or you take no part in publishing.' : 'The server hasn’t said. It is asked again by itself.'}</Empty>
           : text.trim() ? <Empty title={`No ${many} have “${text.trim()}”${show && ' here'}.`} action={clear}>{show ? 'Look through all of them, or search for something else.' : content || !around ? 'It looks through each name and the fields beside it. Try fewer words.' : 'Only their names could be searched, because the rest can’t be read now.'}</Empty>
             : <Empty title={show === 'changed' ? `Nothing here differs from ${stage ?? 'what visitors have'}.` : `None of the ${many} needs a look.`} action={<a className="wb-button" href={href}>See all {many}</a>}>{show === 'changed' ? 'What you change next is listed here until it is published.' : 'Missing descriptions, empty names and dates the wrong way round are listed here.'}</Empty>
@@ -197,7 +199,7 @@ function About({ collection: c, collections, all, settings, site, lines, changes
   const fresh = lines?.filter(l => l.state === 'new').length ?? 0, changed = lines?.filter(l => l.state === 'changed').length ?? 0;
   const state = !lines?.length || !changes ? '' : c.main || c.drawn ? fresh || changed ? [fresh && (stage ? `${fresh} not on ${stage}` : `${fresh} not published`), changed && `${changed} changed`].filter(Boolean).join(', ') : stage ? `all on ${stage}` : 'all published' : '';
   /** Fields that no visitor sees, for whoever can do something about it. */
-  const hidden = useMemo(() => all && settings && site && site.own !== 'unknown' ? c.fields.filter(f => f.id !== c.nameField && (c.drawn ? !outOf(c).includes(f) : c.main ? site.own !== 'none' && showsField(all, f.id) === false : !site.problem)).map(f => f.label) : [], [all, settings, site, c]);
+  const hidden = useKept(useMemo(() => all && settings && site && site.own !== 'unknown' ? settled(all, () => c.fields.filter(f => f.id !== c.nameField && (c.drawn ? !outOf(c).includes(f) : c.main ? site.own !== 'none' && showsField(all, f.id) === false : !site.problem)).map(f => f.label))?.said : [], [all, settings, site, c]), c.id) ?? [];
   const template = templateOf(c, site, !!settings);
   return <section className="wb-about" aria-label={`About ${many}`}>
     <dl>
@@ -215,17 +217,17 @@ function About({ collection: c, collections, all, settings, site, lines, changes
 export function WhatToDo({ problem, c, collections, settings, onClose }: { problem: NoPage; c: Collection; collections: Collection[]; settings?: Around['settings'] | undefined; onClose(): void }) {
   /** Where an owner puts it right: a field that leads here is added to the site’s own collection. */
   const at = problem.why === 'unlinked' ? collections.find(x => x.main) ?? c : c;
-  return <Dialog title={problem.why === 'stopped' ? 'The site’s template stopped' : `No page shows ${lower(c.plural)}`} onClose={onClose}>
+  return <Dialog title={problem.why === 'stopped' ? 'The site’s template stopped' : untold(problem) ? 'The site’s pages can’t be shown now' : `No page shows ${lower(c.plural)}`} onClose={onClose}>
     <div className="wb-todo"><p>{problem.says}</p><p><b>{problem.by === 'developer' ? 'For whoever looks after the site’s code' : 'What to do'}</b><br />{problem.fix}</p>
       <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={onClose}>Close</button>{settings && problem.by === 'owner' && <a className="wb-button" data-main="" href={settings(at.id)}>Open settings of {lower(at.plural)}</a>}</div></div></Dialog>;
 }
 
 /** For an entry without a page, in place of the button that publishes one: how it does get out, or why it can’t. */
 export function Publishing({ collection: c, settings, id, ...site }: Around & { id: string }) {
-  const [open, setOpen] = useState(false), one = lower(c.label), { content } = site.state, all = useMemo(() => open && content ? whole(site) : undefined, [open, site.template, site.collections, content]);
-  const known = open && all !== undefined ? onSite(all, site.collections, c.id) : undefined, used = open && content ? usedIn(content, site.collections, c.id, x => goesOut(site.collections, x)).get(id) ?? [] : [];
+  const [open, setOpen] = useState(false), one = lower(c.label), { content } = site.state, all = useWhole(site.code, site.collections, open ? content : undefined), away = useAway(site.code);
+  const known = useKept(open && all !== undefined ? settled(all, () => onSite(all, site.collections, c.id, away))?.said : undefined, `${open}`), used = open && content ? usedIn(content, site.collections, c.id, x => goesOut(site.collections, x)).get(id) ?? [] : [];
   return <><button type="button" className="wb-button" onClick={() => setOpen(true)}><Icon name="details" />Publishing</button>
-    {open && (known?.problem ? <WhatToDo problem={known.problem} c={c} collections={site.collections} settings={settings} onClose={() => setOpen(false)} />
+    {open && (known || !content) && (known?.problem ? <WhatToDo problem={known.problem} c={c} collections={site.collections} settings={settings} onClose={() => setOpen(false)} />
       : <Dialog title={`How ${a(c.label)} is published`} onClose={() => setOpen(false)}><div className="wb-todo"><p>{known?.where || `${c.plural} have no pages of their own.`}</p>
         <p>{!content ? 'The site couldn’t be read, so nobody can tell now what uses it. Close this and try again.' : used.length ? `This ${one} is used in ${usedWords(used, content, site.collections)}. Its name goes out with what it is used in. Changes has it once it differs from what is published.` : `Nothing you can see that goes out uses this ${one}${settings ? ', so there is nothing to publish' : ''}. Choose it in ${a(site.collections.find(x => x.main)?.label ?? 'Entry')}, and it goes out together with that.`}</p>
         <div className="wb-actions"><button type="button" className="wb-button" autoFocus onClick={() => setOpen(false)}>Close</button>{used.length > 0 && <a className="wb-button" data-main="" href="#/changes">See the changes</a>}</div></div></Dialog>)}</>;

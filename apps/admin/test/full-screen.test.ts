@@ -3,7 +3,9 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import type { Body } from '../src/index.ts';
 import { draftAt, draftOf, draftRoute, leads } from '../connected/draft-address.ts';
-import { anyPage, shownOn, visited, type Template } from '../connected/site-preview.ts';
+import { shownOn, visited, type Template } from '../connected/site-code/template.ts';
+import { anyPage } from '../connected/site-preview.ts';
+import { directly } from './directly.ts';
 import { Pictures } from '../connected/site-content.ts';
 import type { OpenDraft } from '../connected/open-drafts.ts';
 import type { SessionState } from '../src/index.ts';
@@ -32,7 +34,7 @@ test('a link leads to a page, a part of one or out of the site, as in a browser,
 });
 
 const { collections, content } = exampleSite('quarry-steps'), template = quarry as unknown as Template;
-const site = (page: Body = {}) => visited({ template, collections, content: { ...content, entries: { ...content.entries, visit: { ...content.entries.visit!, body: { ...content.entries.visit!.body, ...page } } } } });
+const site = (page: Body = {}) => visited(template, { ...content, collections, entries: { ...content.entries, visit: { ...content.entries.visit!, body: { ...content.entries.visit!.body, ...page } } } });
 test('a page is followed when its address changes, and is the one that visitors would get when it is gone', () => {
   const at = { path: '/visit', at: null }, was = placeOf(site(), at, null); assert.deepEqual(was, { path: '/visit', key: 'visit', entry: 'visit' });
   assert.deepEqual(placeOf(site({ page_path: '/find-us' }), at, was), { path: '/find-us', key: 'visit', entry: 'visit' });
@@ -58,8 +60,8 @@ test('the page is begun anew when anything that could be read can’t be any mor
 
 test('while editing, a page has the areas of every entry that this person may change, and of no other', async () => {
   const [show] = Object.keys(content.entries), areas = async (entry: string, mayChange: string[]) => {
-    const page = anyPage({ template, collections, content: { ...content, mayChange }, pictures: new Pictures(async () => null), lists: {}, entry: { id: entry, collection: content.entries[entry]?.collection ?? '' }, address: id => `#${id}`, served: () => Promise.reject(new Error('no')) });
-    const { occurrences } = await page.render({ recordId: 'any', path: '/', source: { kind: 'draft', body: content.entries[entry]?.body ?? {} } }); return occurrences;
+    const page = (await anyPage({ code: directly(template), collections, content: { ...content, mayChange }, pictures: new Pictures(async () => null), lists: {}, entry: { id: entry, collection: content.entries[entry]?.collection ?? '' }, address: id => `#${id}`, served: () => Promise.reject(new Error('no')) }, '/', content.entries[entry]?.body ?? {}))!;
+    return page.occurrences;
   };
   const all = await areas('home', Object.keys(content.entries)); assert.equal(all.find(o => o.id === 'lead:home')!.other, undefined); assert.equal(all.find(o => o.id === `card-title:${show}`)!.other!.entry, show); assert.ok(all.some(o => o.other?.entry === 'site_details'));
   assert.deepEqual([...new Set((await areas('home', [show!])).map(o => o.other?.entry))], [show], 'not even the page’s own, if that is locked');
@@ -68,7 +70,7 @@ test('while editing, a page has the areas of every entry that this person may ch
 test('what a page shows says whether there is anything to change on it', () => {
   const on = (path: string) => shownOn(site(), path); assert.deepEqual(on('/visit').sort(), ['menu_main', 'site_details', 'visit']); assert.deepEqual(on('/nowhere').sort(), ['menu_main', 'site_details']);
   assert.ok(on('/').includes(Object.keys(content.entries)[0]!));
-  assert.deepEqual(shownOn(visited({ template: { ...template, render: () => { throw new Error('stopped'); } }, collections, content }), '/'), []);
+  assert.deepEqual(shownOn(visited({ ...template, render: () => { throw new Error('stopped'); } }, { ...content, collections }), '/'), []);
 });
 test('one word speaks for all the drafts that are open, and the worst comes first', () => {
   const open = (...phases: Partial<SessionState>[]) => stateOf(phases.map(p => ({ session: { get: () => ({ conflicts: {}, typed: {}, unsure: {}, unsaved: [], ...p }) } }) as unknown as OpenDraft)), [WRONG, SAVING, , SAVED, DRAFT] = [0, 1, 2, 3, 4];
