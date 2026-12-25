@@ -71,6 +71,9 @@ for (const size of SIZES) test(`at ${size.width}px, a collection that no page sh
   assert.deepEqual(await moved(page, async () => { await about.getByRole('button', { name: 'What to do' }).click(); await page.getByRole('dialog').getByText(/Add a field to Exhibitions that links to Portfolios/).waitFor(); }), []); await shot(page, 'no-page-what', size);
   assert.equal(await page.getByRole('dialog').getByRole('link', { name: 'Open its settings' }).getAttribute('href'), '#/structure/portfolio'); await page.keyboard.press('Escape');
   assert.equal(await page.evaluate('document.activeElement.textContent'), 'What to do', 'the keyboard is where it was');
+  // Its entry says why there is nothing to publish, where the button for it would be.
+  await row('Works on paper').getByRole('link').click(); await page.getByRole('heading', { name: 'Works on paper', level: 1 }).waitFor(); await page.getByRole('button', { name: 'Publishing' }).click(); await page.getByRole('dialog', { name: 'No page shows portfolios' }).waitFor(); await shot(page, 'no-page-entry', size); await page.keyboard.press('Escape');
+  await go('#/in/venue'); await row('Long hall').getByText('Paper weather').waitFor(); if (size === WIDE) await page.getByRole('columnheader', { name: 'Used in' }).waitFor(); await shot(page, 'venues', size); await go('#/in/venue/hall'); await page.getByRole('heading', { name: 'Long hall', level: 1 }).waitFor(); await page.getByRole('button', { name: 'Publishing' }).click(); await page.getByRole('dialog').getByText(/This venue is used in Paper weather\./).waitFor(); await page.keyboard.press('Escape');
   await close();
 });
 

@@ -437,6 +437,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **A long list** draws its first 200 rows, and the rest when someone asks. Searching and ordering go through all of them. Pictures are read as they come near the screen.
 - **On a phone** each entry is three lines under each other, and a menu named **Order** stands in for the heads of the columns.
 - **On a server that gives only names,** it is a list of names.
+- **An entry without a page** has **Publishing** where the others have **Review changes**. It says what the entry goes out with, or why it can’t.
 
 `test/collection-list.test.tsx` holds the words, the order and who is told what. `browser/entries.check.ts` has it in Chromium at 1280 and 390 pixels, on [Ninefold Yard](../../projects/gallery/README.md) with two invented collections: that nothing moves, each state of the list, someone who can only read, and 1,000 entries.
 

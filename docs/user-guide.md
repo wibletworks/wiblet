@@ -256,7 +256,7 @@ A venue or an artist can be kept once and used in many exhibitions. Its name is 
 2. Open an exhibition and choose the venue in the field that links to it, such as **Venue**.
 3. To correct the name, open the venue and change it. Every draft that uses it shows the new name within a few seconds. Visitors keep the old name until [a release includes it](#send-a-change-for-approval).
 
-A venue has no page of its own. Above its fields it says where it is used, as far as you can see. The list of venues has the same under **Used in**. **No name yet** in a list of choices is one whose name is empty.
+A venue has no page of its own. Above its fields it says where it is used, as far as you can see, and **Publishing** says how it gets to visitors. The list of venues has the same under **Used in**. **No name yet** in a list of choices is one whose name is empty.
 
 ## Add a collection or a field
 
