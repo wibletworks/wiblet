@@ -113,7 +113,7 @@ Each answer has a sentence for the agent in `content`, and the whole answer in `
 | `status` | Meaning |
 | --- | --- |
 | `ok` | What was asked for, from a tool that only reads |
-| `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published. |
+| `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published. With `look`, [something in it](../../README.md#what-was-saved-and-cant-go-out-yet) has to be put right first |
 | `denied` and `invalid` (both sometimes with `issues`, a reason for each field that was wrong), `stale`, `mismatch`, `missing`, `limit`, `fields-only` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
 | `invalid-proof` | The server answered `401`: the token is wrong or has ended |
 | `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |

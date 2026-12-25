@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
-import { draftGateway, type Host, type SaveResult, type SetFieldRequest, type SetFieldsRequest } from '../../../internal/persistence/gateway.ts';
+import { draftGateway, type Host, type Json, type SaveResult, type SetFieldRequest, type SetFieldsRequest } from '../../../internal/persistence/gateway.ts';
 import { draftsHost } from './database.ts';
 import { entriesOf } from './entries.ts';
+import { isDate } from '../../admin/src/dates.ts';
 
 const hashed = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -80,7 +81,9 @@ export class NotAnAgent extends Error {}
 export const MOST = 100;
 /** A refusal, with what to do next in plain words. The words are the same for every way in, and tell nothing of what is out of reach. */
 type Told<T> = T | { status: 'denied' | 'invalid' | 'fields-only'; next: string };
-type Saved = SaveResult & { next?: string; mayChange?: string[]; issues?: { [part: string]: string } };
+type Saved = SaveResult & { next?: string; mayChange?: string[]; issues?: { [part: string]: string }; look?: Look };
+/** What keeps a draft from being published as it is now, by field. It was saved all the same. */
+type Look = { [fieldId: string]: string };
 const OUTSIDE = 'This is outside what you were let in for, or it isn’t there. Read the site to see what you may reach. If you need more, stop and tell the person who let you in: an owner can let you in again, for more.';
 const FIELDS = 'You were let in for some fields of one draft, and no more. Read its schema and set its fields one at a time, with the draft’s ID and revision from the person who let you in. To read or do more, an owner has to let you in again.';
 const READING = 'You were let in to read, not to change anything. Stop, and tell the person who let you in what you would change.';
@@ -117,6 +120,13 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
     if (!ok) return { status: 'invalid', next: SHAPE };
     const found = await host.transact(value => value(statement, values));
     return found ? { status: 'ok', ...JSON.parse(found) } : await kind() === 'fields' ? { status: 'fields-only', next: FIELDS } : { status: 'denied', next: OUTSIDE };
+  }
+  /** What someone has to put right in this draft before it can be published, in what this agent can read. It never makes a save that went well sound like one that didn’t. */
+  async function look(draftId: string): Promise<{ look?: Look }> {
+    const found = await host.transact(value => value(`SELECT jsonb_build_object('body', agent_entry($1, $2, $3) -> 'fields', 'fields', (SELECT n.definition -> 'fields' FROM entry_collections e CROSS JOIN LATERAL newest($1, e.collection) n WHERE e.site = $1 AND e.name = $2))`, [site, draftId, agent])).catch(() => undefined);
+    const { body, fields } = JSON.parse(found ?? '{}') as { body?: { [fieldId: string]: Json } | null; fields?: { id: string; type: string; notBefore?: string }[] | null };
+    const odd = body && fields ? fields.flatMap(f => { const says = Object.hasOwn(body, f.id) ? unready(f, body) : null; return says ? [[f.id, says]] : []; }) : [];
+    return odd.length ? { look: Object.fromEntries(odd) } : {};
   }
   return {
     read, choices,
@@ -158,10 +168,11 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
         const odd = seen.status === 'ok' ? Object.keys(Object(given.fields)).filter(f => !seen.mayChange.includes(f)) : [];
         if (seen.status === 'ok' && odd.length) return { ...said, issues: Object.fromEntries(odd.map(f => [f, STRANGE])), mayChange: seen.mayChange, next: 'Not saved. Correct what `issues` names. `mayChange` lists the fields that you can set in this draft.' };
       }
+      if (said.status === 'saved') return { ...said, ...await look(String(given.draftId)) };
       return { ...said, ...advice(said, may!) };
     },
     /** Makes an entry of a collection as a draft, with its title and perhaps more. The same request again gives the same one. */
-    async create(sent: unknown): Promise<Told<{ status: 'created'; draftId: string; revision: number } | { status: 'mismatch' | 'limit' | 'invalid'; issues?: { [part: string]: string }; next: string }>> {
+    async create(sent: unknown): Promise<Told<{ status: 'created'; draftId: string; revision: number; look?: Look } | { status: 'mismatch' | 'limit' | 'invalid'; issues?: { [part: string]: string }; next: string }>> {
       const { collection, operationId, title, fields = {}, ...more } = Object(sent) as { [name: string]: unknown }, may = await kind();
       const no = async <S extends string>(status: S, next: string, issues?: { [part: string]: string }) => { await refused(null, operationId, status); return { status, ...(issues ? { issues } : {}), next }; };
       if (!isPlain(sent) || Object.keys(more).length || !usable(collection)) return no('invalid', SHAPE);
@@ -174,7 +185,7 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
         kept = false;
         return run((statement, values) => { if (statement.startsWith('SELECT save_draft')) kept = true; return value(statement, values); });
       }) }, agent, site).create(title, operationId, collection as string, fields, issues => { wrong = issues; }).catch(error => { if (error instanceof Full) return 'denied' as const; throw error; });
-      if (typeof made !== 'string') return { status: 'created', draftId: made.id, revision: 1 };
+      if (typeof made !== 'string') return { status: 'created', draftId: made.id, revision: 1, ...await look(made.id) };
       if (full) return no('limit', `Not made. You have added ${MOST} entries in the last 24 hours, which is the most. Stop, and tell the person who let you in.`);
       switch (made) {
         case 'mismatch': if (!kept) await refused(null, operationId, made); return { status: made, next: 'Not made. You used this operationId before, for something else. Choose a new one for a new entry.' };
@@ -198,6 +209,18 @@ function advice({ status }: SaveResult, may: string): { next?: string } {
     case 'invalid': return { next: 'Not saved. Correct what `issues` names. If it names nothing, look at the parts of the request. ' + PICTURE + ' The draft’s schema says what each field may hold, with the pictures and entries there are to choose from.' };
     case 'missing': return { next: 'Not saved. No draft can have that ID.' };
   }
+}
+const blank = (v: unknown) => typeof v !== 'string' || !v.trim();
+/** Why a value can’t be published as it is, or null. In Wiblet’s own words: people choose the names of fields. The release asks the same again, in releases/gateway.ts. */
+function unready(f: { id: string; type: string; notBefore?: string }, body: { [fieldId: string]: Json }): string | null {
+  const v = body[f.id];
+  const { asset, alt, title } = Object(v) as { [part: string]: Json };
+  if (v === null || v === undefined) return null;
+  if (f.type === 'date') { const first = f.notBefore === undefined ? undefined : body[f.notBefore]; return isDate(v) && isDate(first) && v < first ? 'This date is before the one that its `notBefore` names.' : null; }
+  if (f.type === 'image') return blank(asset) ? 'No picture is chosen.' : blank(alt) ? 'The picture has no `alt`, which describes it for people who can’t see it.' : null;
+  if (f.type === 'video') return blank(title) ? 'The film has no `title`, for people who can’t see it.' : null;
+  if (f.type === 'menu') return Array.isArray(v) && v.every(i => { const { label, entry, href } = Object(i) as { [part: string]: Json }; return !blank(label) && (!blank(entry) || !blank(href)); }) ? null : 'Every item needs a `label`, and an `entry` or an `href`.';
+  return null;
 }
 const isPlain = (sent: unknown): sent is object => typeof sent === 'object' && sent !== null && !Array.isArray(sent);
 /** Where a list goes on: the mark that `find` gave with the page before, or null for anything else. It holds nothing but that place in the order. */
