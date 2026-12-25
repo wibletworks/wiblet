@@ -39,7 +39,7 @@ test('one line names a field, says what it starts with, prints it and lets peopl
   assert.deepEqual(p.schema.parts, { pages: { fields: [{ id: 'lead', label: 'Lead', type: 'text' }], templates: [{ id: 'home', label: 'Tonight', fields: ['lead'] }], start: [{ id: 'home', path: '/', title: 'Tonight', template: 'home', values: { lead: 'Bring a coat.' } }] } });
   assert.deepEqual(p.kept.home, { [PAGE.title]: 'Tonight', [PAGE.path]: '/', [PAGE.template]: 'home', lead: 'Bring a coat.' });
   assert.equal(main(draw(p)), '<h1>Bring a coat.</h1>', 'what a page of plain HTML would have');
-  assert.equal(main(draw(p, '/', 'public', { lead: 'Two <b>coats</b> & "gloves"' })), '<h1>Two &#60;b&#62;coats&#60;/b&#62; &#38; &#34;gloves&#34;</h1>');
+  assert.equal(main(draw(p, '/', 'public', { lead: 'Two <b>coats</b> & "gloves"' })), '<h1>Two &lt;b&gt;coats&lt;/b&gt; &amp; &quot;gloves&quot;</h1>');
   const seen = draw(p, '/', 'preview'); assert.equal(main(seen), '<h1 data-wb-occurrence="lead:home">Bring a coat.</h1>'); assert.deepEqual(seen.occurrences, [{ id: 'lead:home', fieldIds: ['lead'] }]);
   assert.equal(main(draw(p, '/', 'preview', { lead: null })), '<h1 data-wb-occurrence="lead:home">No lead yet</h1>'); assert.equal(main(draw(p, '/', 'public', { lead: null })), '<h1></h1>');
 });
@@ -73,30 +73,62 @@ test('a field is printed for the place it stands in', async t => {
   const p = await sound(site(t, `export const kept = declare(page('home', '/', 'Tonight', html\`<p class="a \${option('tone', { warm: 'Warm', cold: 'Cold' }, 'warm')}">Come at \${text('time', 'six')}, or \${text('time')}</p><br>\${text('last', 'late')}
 <a href="\${text('way', '/walks/dusk')}" title='\${text('hint', "It's here")}'>\${text('go', 'Go')}</a><p>\${longText('more', 'One\\nTwo')}</p><p>\${longText('raw', 'One\\nTwo').as(v => v)}</p><p>\${date('day', '2027-03-06').as(d => html\`<b>\${d.slice(0, 4)}</b>\`)}</p>
 <div style="color:\${colour('ink', '#102030')}">\${picture('poster', { asset: 'lamp', alt: 'A "lamp"', crop: { x: 10, y: 20, zoom: 150 } })}</div>\${picture('poster')}<title>\${title}</title><!-- a > b --><em>\${['a', 1, false, null, html\`<i>\${'<'}</i>\`]}</em>\`));`));
-  const LAMP = '<img src="data:image/svg+xml,lamp" alt="A &#34;lamp&#34;" style="object-position:10% 20%;transform-origin:10% 20%;transform:scale(1.5)">';
+  const LAMP = '<img src="data:image/svg+xml,lamp" alt="A &quot;lamp&quot;" style="object-position:10% 20%;transform-origin:10% 20%;transform:scale(1.5)">';
   assert.equal(main(draw(p)), `<p class="a warm">Come at <span>six</span>, or <span>six</span></p><br><span>late</span>
 <a href="/walks/dusk" title='It&#39;s here'>Go</a><p>One<br>Two</p><p>One\nTwo</p><p><b>2027</b></p>
-<div style="color:#102030"><img src="data:image/svg+xml,lamp" alt="A &#34;lamp&#34;" style="object-position:10% 20%;transform-origin:10% 20%;transform:scale(1.5)"></div>${LAMP}<title>Tonight</title><!-- a > b --><em>a1<i>&#60;</i></em>`);
+<div style="color:#102030"><img src="data:image/svg+xml,lamp" alt="A &quot;lamp&quot;" style="object-position:10% 20%;transform-origin:10% 20%;transform:scale(1.5)"></div>${LAMP}<title>Tonight</title><!-- a > b --><em>a1<i>&lt;</i></em>`);
   const { html, occurrences } = draw(p, '/', 'preview'); assert.deepEqual(occurrences.map(o => o.id), ['time:home', 'time-2:home', 'last:home', 'go:home', 'more:home', 'raw:home', 'day:home', 'poster:home', 'poster-2:home']);
   assert.match(html, /<a href="\/walks\/dusk" title='It&#39;s here' data-wb-occurrence="go:home">Go<\/a>/); assert.match(html, /Come at <span data-wb-occurrence="time:home">six<\/span>/); assert.match(html, /<div style="color:#102030" data-wb-occurrence="poster:home"><img src.*<img data-wb-occurrence="poster-2:home" src/);
   assert.equal(html.replace(/ data-wb-occurrence="[^"]*"/g, ''), draw(p).html);
   // What people type can’t become a script, an attribute or another rule.
   for (const way of ['javascript:alert(1)', ' java\nscript:alert(1)', 'vbscript:x', 'data:text/html,x']) assert.match(draw(p, '/', 'public', { way }).html, /<a href="" /, way);
   for (const way of ['mailto:a@example.test', 'https://example.test/?a=1', 'visit us']) assert.ok(draw(p, '/', 'public', { way }).html.includes(`<a href="${way}" `), way);
-  assert.match(draw(p, '/', 'public', { ink: 'red;}body{display:none' }).html, /<div style="color:">/); assert.match(draw(p, '/', 'public', { tone: '" onclick="x' }).html, /class="a &#34; onclick=&#34;x"/);
+  assert.match(draw(p, '/', 'public', { ink: 'red;}body{display:none' }).html, /<div style="color:">/); assert.match(draw(p, '/', 'public', { tone: '" onclick="x' }).html, /class="a &quot; onclick=&quot;x"/);
+});
+
+test('an address in several pieces is looked at whole, and so is a style', async t => {
+  const p = await sound(site(t, `const one = text('one', '/walks'), two = text('two', '/dusk');
+export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1><a class="x" href="\${one}\${two}" id="\${text('id', 'go')}">a</a><a href='x\${one}'>b</a><a/href="\${[one, two]}">c</a><p style="background:\${one}\${two}(x)">d</p>\`));`));
+  const seen = (one: unknown, two: unknown) => main(draw(p, '/', 'public', { one, two })).slice(16);
+  assert.equal(seen('/walks', '/dusk'), `<a class="x" href="/walks/dusk" id="go">a</a><a href='x/walks'>b</a><a/href="/walks/dusk">c</a><p style="background:(x)">d</p>`);
+  for (const [one, two] of [['java', 'script:x()'], [null, 'javascript:x()'], ['data', ':text/html,x']]) assert.match(seen(one, two), /^<a class="x" href="" id="go">a<\/a>.*<a\/href="">c<\/a>/);
+  assert.match(seen('ur', 'l'), /style="background:url\(x\)"/, 'the brackets are the code’s own'); assert.match(seen('ur', 'l(e)'), /style="background:ur\(x\)"/);
+});
+
+test('a page brings its own words for the head, and a picture its own attributes', async t => {
+  const at = site(t, `export const kept = declare(page('home', '/', 'Tonight', html\`\${picture('poster', { asset: 'lamp', alt: '' }, { attributes: 'class="wide" width="600"' })}\`, { head: html\`<meta name="description" content="\${text('description', 'Walks & "lamps"')}">\` }));`);
+  writeFileSync(join(at, 'site.ts'), SITE.replace("<title>x</title>'", "<title>x</title>' + (request.page ? show(request.page, 'head') : '')").replace("</title><style>'", "</title>' + (request.page ? show(request.page, 'head') : '') + '<style>'"));
+  const p = await sound(at); assert.deepEqual(p.schema.parts!.pages!.templates[0]!.fields, ['poster', 'description']);
+  assert.match(draw(p).html, /<title>x<\/title><meta name="description" content="Walks &amp; &quot;lamps&quot;"><style>/); assert.match(draw(p).html, /<main><img src="data:image\/svg\+xml,lamp" alt="" class="wide" width="600"><\/main>/);
 });
 
 test('without the menu, the details and the design a page is still a page', async t => {
   const p = await sound(site(t, `const top = html\`\${menu('main', 'Main menu', [{ label: 'Walks', href: '/walks/dusk' }]).unlessEmpty(m => html\`<nav>\${m}</nav>\`)}<p>\${details.text('phone', '01 234')}</p>\`, look = css\`a{color:\${design.colour('accent', '#7a3b1d')};background:\${design.colour('paper')}}\`;
 export const kept = Object.assign(declare(${HOME.slice(HOME.indexOf('page('), -2)}, top, look), { top, look });`));
   const link = { main: [{ label: 'Walks & talks', href: '/walks/dusk', here: true }] };
-  assert.match(draw(p, '/', 'preview', {}, { menus: link }).html, /<nav data-wb-occurrence="menu:menu_main"><a href="\/walks\/dusk" aria-current="page">Walks &#38; talks<\/a><\/nav><p data-wb-occurrence="phone:site_details">01 234<\/p>/);
+  assert.match(draw(p, '/', 'preview', {}, { menus: link }).html, /<nav data-wb-occurrence="menu:menu_main"><a href="\/walks\/dusk" aria-current="page">Walks &amp; talks<\/a><\/nav><p data-wb-occurrence="phone:site_details">01 234<\/p>/);
   for (const purpose of ['preview', 'public'] as const) assert.match(draw(p, '/', purpose, {}, { menus: {}, details: {}, design: {} }).html, /a\{color:#7a3b1d;background:inherit\}<\/style><\/head><body><p><\/p><main>/);
   assert.match(draw(p, '/', 'public', {}, { menus: link, design: { accent: 'red;}' } }).html, /color:#7a3b1d/);
 });
 
 for (const [what, code, says, line, fix] of [
   ['a field made while a page is drawn', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n\${() => html\`<p>\${text('late', 'x')}</p>\`}\`));`, /^late is a field that Wiblet doesn’t know of, because it is made while a page is drawn/, 3, /use when\(…\)/],
+  ['one round which there is something, made in the same way', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n\${() => text('late', 'x').unlessEmpty(w => html\`<p>\${w}</p>\`)}\`));`, /^late is a field that Wiblet doesn’t know of/, 3, /when\(…\)/],
+  ['one that only decides something, made in the same way', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n\${() => when(option('late', { a: 'A', b: 'B' }).is('a'), 'yes', 'no')}\`));`, /^late is a field that Wiblet doesn’t know of/, 3, /when\(…\)/],
+  ['a menu made in the same way', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n\${() => menu('late', 'Late', [{ label: 'x', href: '/' }]).unlessEmpty(m => m)}\`));`, /^late is a menu that Wiblet doesn’t know of/, 3, /when\(…\)/],
+  ['a field between the attributes', `export const kept = declare(page('home', '/', 'Tonight', html\`<p \${text('late', 'x')}>a</p>\`));`, /^late stands between the attributes of a tag, at <p \$\{…\}\.$/, 2, /with quotes/],
+  ['a field that would be the name of an attribute', `export const kept = declare(page('home', '/', 'Tonight', html\`<p data-\${text('late', 'x')}="a">a</p>\`));`, /^late stands between the attributes/, 2, /with quotes/],
+  ['an attribute that is only partly there without quotes', `export const kept = declare(page('home', '/', 'Tonight', html\`<a href=/x/\${text('late', 'x')}>a</a>\`));`, /^href has no quotes/, 2, /href="/],
+  ['words between the attributes', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1><p \${'hidden'}>a</p>\`));`, /^“hidden” stands between the attributes/, 2, /raw\(…\)/],
+  ['HTML in an attribute, though it isn’t drawn now', `export const kept = declare(page('home', '/', 'Tonight', html\`<p title="\${when(() => false, html\`<b>x</b>\`)}">a</p>\`));`, /^html`…` stands in an attribute or a title, at <p title="\$\{…\}\.$/, 2, /only words/],
+  ['a date in place of words', `export const kept = declare(page('home', '/', 'Tonight', html\`<p>\${new Date(0) as any}</p>\`));`, /^Date isn’t something a page can hold/, 2, /a field or words/],
+  ['a field in ordinary words', `const lead = text('lead', 'x');\nexport const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${raw(\`<b>\${lead}</b>\`)}</h1>\`));`, /^lead stands in ordinary `…`, which only takes words\.$/, 2, /write html/],
+  ['styles that would be lost', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1><style>\${'p{color:red}'}</style>\`));`, /^“p\{color:red\}” has more in it than a value of a style/, 2, /raw\(…\)/],
+  ['HTML’s own spelling of a letter', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${text('lead', 'Repairs &amp; more')}</h1>\`));`, /^lead starts with &amp;, and visitors would read those letters\.$/, 2, /the character itself/],
+  ['bold words in a field', `const a = template('a', 'A', html\`<h1>\${text('lead')}</h1>\`);\nexport const kept = declare(a.page('home', '/', 'Tonight', { lead: 'Very <strong>late</strong>' }));`, /^lead starts with <strong>/, 3, /plain words/],
+  ['a menu before its page', `const m = menu('main', 'Main', [undefined as any]);\nexport const kept = declare(m);`, /^The menu main leads to a page that isn’t written yet, in place 1\.$/, 2, /above the menu/],
+  ['the wrong day on the second of two pages', `const a = page('home', '/', 'Tonight', html\`\${date('day', '2027-01-01')}\`);\nconst b = page('about', '/about', 'About', html\`\n\${date('day', 'tomorrow')}\`);\nexport const kept = declare(a, b);`, /^The day of the page about isn’t a date\.$/, 4, /2027-03-06/],
+  ['a title of its own that Wiblet keeps already', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('page_title', 'x')}\`));`, /^page_title is a field of Wiblet’s own\.$/, 2, /another ID/],
   ['a field of two kinds', `const a = page('home', '/', 'Tonight', html\`<h1>\${text('lead', 'x')}</h1>\`);\nconst b = page('about', '/about', 'About', html\`<h1>\${longText('lead', 'y')}</h1>\`);\nexport const kept = declare(a, b);`, /^lead is a field of two kinds\. The other is at .*pages\.ts:2\.$/, 3, /another ID/],
   ['a field with two labels', `const a = html\`\${text('lead', 'x', { label: 'One' })}\`, b = html\`\${text('lead', 'y', { label: 'Two' })}\`;\nexport const kept = declare(page('home', '/', 'Tonight', a), page('about', '/about', 'About', b));`, /^lead has two different labels: One, and Two\./, 2, /write it in one place/],
   ['a field that starts as two things on one page', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('lead', 'x')}\n\${text('lead', 'y')}\`));`, /^lead starts as two different things on one page\. The other is at .*:2\.$/, 3, /once/],
@@ -110,11 +142,11 @@ for (const [what, code, says, line, fix] of [
   ['an ID that isn’t one', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('Opening words', 'x')}\`));`, /^Every field needs an "id" and a "label"\.$/, 2, /lower-case letter/],
   ['an ID of Wiblet’s own', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('page_path', 'x')}\`));`, /^page_path is a field of Wiblet’s own\.$/, 2, /another ID/],
   ['the ID of a record’s field', `export const kept = declare(page('home', '/', 'Tonight', html\`\${text('starts', 'x')}\`));`, /^Two fields have the ID starts\.$/, 2, /its own/],
-  ['a picture that isn’t listed', `export const kept = declare(page('home', '/', 'Tonight', html\`\n\${picture('poster', { asset: 'moon' })}\`));`, /^The page home names moon, which isn’t among this project’s pictures\.$/, 2, /use one of lamp/],
+  ['a picture that isn’t listed', `export const kept = declare(page('home', '/', 'Tonight', html\`\n\${picture('poster', { asset: 'moon' })}\`));`, /^The page home names moon, which isn’t among this project’s pictures\.$/, 3, /use one of lamp/],
   ['words for a field that a page hasn’t', `const plain = template('plain', 'Words', html\`\${text('lead')}\`);\nexport const kept = declare(plain.page('home', '/', 'Tonight', { led: 'x' }));`, /^The page home has a value for led, which it doesn’t show\.$/, 3, /use one of lead/],
   ['a field that is printed as nothing', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${title}</h1>\n\${text('lead', 'x').as(() => '')}\`));`, /^The template home has lead, and its page is the same without it\.$/, 3, /print what is in it/],
-  ['an attribute without quotes', `export const kept = declare(page('home', '/', 'Tonight', html\`<p class=\${text('lead', 'x')}>a</p>\`));`, /^class has no quotes round what stands in it\.$/, 2, /write class="\$\{…\}"/],
-  ['an attribute that is a script', `export const kept = declare(page('home', '/', 'Tonight', html\`<p onclick="\${text('lead', 'x')}">a</p>\`));`, /^Something stands in onclick, which is a script\.$/, 2, /take it out/],
+  ['an attribute without quotes', `export const kept = declare(page('home', '/', 'Tonight', html\`<p class=\${text('lead', 'x')}>a</p>\`));`, /^class has no quotes round what stands in it: .*<p class=\$\{…\}\.$/, 2, /write class="\$\{…\}"/],
+  ['an attribute that is a script', `export const kept = declare(page('home', '/', 'Tonight', html\`<p onclick="\${text('lead', 'x')}">a</p>\`));`, /^Something stands in onclick, which is a script: /, 2, /take it out/],
   ['a field in a comment', `export const kept = declare(page('home', '/', 'Tonight', html\`<!-- \${text('lead', 'x')} -->\`));`, /^Something stands in a comment/, 2, /take it out/],
   ['words that change by themselves', `export const kept = declare(page('home', '/', 'Tonight', html\`<h1>\${text('lead', String(Math.random()))}</h1>\`));`, /^What people can edit isn’t the same each time the template is loaded\.$/, undefined, /can’t depend on the time/],
   ['a mistake of the code’s own', `const nobody: any = null;\nexport const kept = declare(nobody.page);`, /^The template stopped while loading: Cannot read properties of null/, 3, /correct this line/],
@@ -123,10 +155,16 @@ for (const [what, code, says, line, fix] of [
   assert.match(p.says, says); assert.match(p.fix, fix); assert.deepEqual([p.file, p.line], [join(at, line ? 'pages.ts' : 'site.ts'), line], p.says);
 });
 
+test('a template that forgets to export its parts is told so', async t => {
+  const at = site(t, HOME); writeFileSync(join(at, 'site.ts'), SITE.replace('export const parts = kept.parts;', '').replace("request.page ? show(request.page)", "request.path === '/walks/dusk' ? show('x')"));
+  const [p] = await wrong(at); assert.match(p!.says, /^Wiblet doesn’t know what people edit here/); assert.match(p!.fix, /export const \{ parts \}/); assert.equal(p!.line, 2);
+});
+
 test('each part is in one place, and a project can move them one by one', async t => {
   const phone = { fields: [{ id: 'phone', label: 'Phone', type: 'text' }], start: { phone: '01 234' } }, menus = [{ id: 'main', label: 'Main', start: [{ label: 'Tonight', entry: 'home' }] }];
   const p = await sound(site(t, HOME, { parts: { details: phone, menus } })); assert.deepEqual(Object.keys(p.schema.parts!), ['pages', 'menus', 'details']); assert.equal(p.kept.home!.lead, 'Bring a coat.');
   const at = site(t, HOME, { parts: { pages: { templates: [] } } }), [both] = await wrong(at); assert.match(both!.says, /^"pages" is in wiblet\.json and in the template’s code\.$/); assert.match(both!.fix, /everything people wrote stays/);
+  for (const parts of [null, {}, []]) assert.match((await wrong(site(t, HOME, { parts })))[0]!.says, /^"parts" has nothing in it here\.$/);
   // What is wrong in the file is still told with the file’s line.
   const [odd] = await wrong(site(t, HOME, { parts: { details: { ...phone, start: { fax: '1' } } } })); assert.match(`${odd!.file}:${odd!.line} ${odd!.says}`, /wiblet\.json:\d+ The details has a value for fax/);
 });

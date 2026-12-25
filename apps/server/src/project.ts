@@ -7,7 +7,7 @@ import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src
 import { MENU, PAGE, wholeSite, type KeptPage, type Site, type SitePage } from '../../admin/src/site.ts';
 import { asFiles, embedded, ENDINGS, fontType, LARGEST_FILE, type OwnFile } from './embedded.ts';
 import { Stop } from './installation.ts';
-import { emptied, partFields, readParts, RESERVED, sampleOf, startsOf, tried } from './parts.ts';
+import { emptied, partFields, readParts, RESERVED, sampleOf, startsOf, tried, type Reader } from './parts.ts';
 import { marked, sharing } from './releases/design.ts';
 import { inspect } from './pictures.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
@@ -88,12 +88,10 @@ export async function load(at: string): Promise<Project> {
   const { value: m, text: json, wrong: inManifest, problems } = readJson(dir, at, 'wiblet.json');
   /** Set once the template is there: what it exports as its parts, and where each of their IDs is written. */
   let code: InCode | undefined;
-  const wrong: typeof inManifest = (says, fix, about) => {
-    const inJson = about !== undefined && json.includes(JSON.stringify(about));
-    // A value has no line of its own in the code. What it was given to has, and the message names that.
-    const found = code && (about === undefined ? undefined : code.written(about)) || (code && !inJson ? says.split(/[^\w-]+/).flatMap(word => code!.written(word) ?? [])[0] : undefined);
+  const wrong: Reader['wrong'] = (says, fix, about, near = []) => {
+    const found = code && [...near, ...(about === undefined ? [] : [about])].flatMap(id => code!.written(id) ?? [])[0];
     if (found) problems.push({ ...found, says, fix });
-    else if (code && !inJson) problems.push({ file: join(at, entry!), says, fix });
+    else if (code && !(about !== undefined && json.includes(JSON.stringify(about)))) problems.push({ file: join(at, entry!), says, fix });
     else inManifest(says, fix, about);
   };
   const stop = () => { if (problems.length) throw new Broken(problems); };
@@ -201,6 +199,7 @@ export async function load(at: string): Promise<Project> {
     if (m.parts === undefined) for (const f of [...fields, ...ready]) if (RESERVED.includes(f.id)) wrong(`${f.id} is a field of Wiblet’s own.`, 'give yours another ID.', f.id);
     code = inCode({ at, entry: entry!, map: made.map }, made.template.parts);
     const here = plain(m.parts) ? m.parts : {};
+    if (m.parts !== undefined && !Object.keys(here).length) inManifest('"parts" has nothing in it here.', 'remove it. What people edit is in the template’s code.', 'parts');
     for (const part of Object.keys(code.parts)) if (Object.hasOwn(here, part)) wrong(`"${part}" is in wiblet.json and in the template’s code.`, `take it out of "parts" in wiblet.json. With the same IDs in the code, everything people wrote stays where it is.`);
     given = { ...here, ...code.parts };
   }
@@ -403,7 +402,7 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
     if (real) for (const s of parts?.pages?.start ?? []) known.add(s.path);
     // Someone can move a page that is kept here. Two that the template lists are its own doing, whoever asks.
     if (real && twice !== undefined && site.pages.some(g => g.path === twice && g.entry !== undefined)) problems.push({ file, says: sharing(site.pages, twice), fix: 'have someone move one of them, under Pages. It is nothing in the project’s code.' });
-    else if (twice !== undefined) problems.push({ file, says: `Two pages have the same address${on}${parts ? `, ${twice}` : ''}.`, fix: `give each record and page its own path in pages()${parts ? ', apart from those under "parts"' : ''}.` });
+    else if (twice !== undefined) problems.push({ file, says: `Two pages have the same address${on}${parts ? `, ${twice}` : ''}.`, fix: site.pages.some(g => g.path === twice && g.entry !== undefined) ? 'take that page out of pages(). Wiblet lists the pages that people edit itself.' : 'give each record and page its own path in pages().' });
     for (const path of pages) {
       const seen = one(path, records, site, 'preview', on), visitors = one(path, records, site, 'public', on);
       out.set(path, sha256(visitors?.html ?? '')); // Whole pages would fill the memory of a small computer: a font is in each.
@@ -417,7 +416,7 @@ export function check(p: Project, real = false): { problems: Problem[]; pages: s
       const strange = seen.occurrences.map(o => o.entry).find(e => e !== undefined && !Object.hasOwn(records, String(e)) && !Object.hasOwn(starts, String(e)));
       if (strange !== undefined) wrong(path, `has a part of ${String(strange)}, which isn’t an entry here.`, 'give the ID of a record, or of the page, menu, details or design as it came to the template: page.id, menu_ and the menu’s ID, site_details or site_design. Or leave "entry" out.');
       if (ids.some(id => visitors.html.includes(id))) wrong(path, 'tells visitors the ID of an editable part.', 'use occurrence IDs only when purpose is "preview".');
-      for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) if (!known.has(to!) && !said.has(to!)) wrong(path, `links to ${to}, which isn’t a page.`, 'correct the link, or add the page to pages().');
+      for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) if (!known.has(to!) && !said.has(to!)) wrong(path, `links to ${to}, which isn’t a page.`, `correct the link, or add the page to pages()${p.template.parts === undefined ? '' : ', or to declare() if people edit it'}.`);
       // The same page for both, but for the marks. Records with gaps are left out: an editor may be told what is missing.
       const whole = Object.fromEntries(Object.entries(records).filter(([, body]) => Object.values(body).every(v => v !== null && v !== '')));
       const filled = siteOf(whole, tried(parts, p.kept, sample, true)), [mine, theirs] = (['preview', 'public'] as const).map(purpose => one(path, whole, filled, purpose, on));

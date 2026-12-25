@@ -89,8 +89,11 @@ test('words of a page that become a field start as they were, there and nowhere 
   const now = await drafts(); assert.deepEqual(now.map(d => [d.name, d.revision, d.body.hint ?? null]), had.map(d => d.name === 'home' ? ['home', d.revision + 1, 'Lamps are by the gate.'] : [d.name, d.revision, null])); const [was, is] = [had, now].map(all => all.find(d => d.name === 'home'));
   assert.deepEqual(is, { name: 'home', revision: was.revision + 1, body: { ...was.body, hint: 'Lamps are by the gate.' } });
   assert.equal(await front(), seen, 'visitors have it once it is published');
+  // The same field on another page brings that page’s words along, though the site has the field already.
+  const both = coded({ home: was => was.replace('</h1>', "</h1><p>${text('hint', 'Lamps are by the gate.')}</p>"), plain: was => was.replace('</h1>', "</h1><p>${text('hint', 'Two lamps and a door.')}</p>") });
+  const said = await bring(both); assert.match(said, /Pages made with Words show Hint too\. Hint starts with the project’s words in About\./); assert.doesNotMatch(said, /with something else/); assert.equal((await read('about')).body.hint, 'Two lamps and a door.');
   // Emptied by someone, it stays empty, whatever the code goes on to say.
-  await save('home', { hint: null }); const other = coded({ home: was => was.replace('</h1>', "</h1><p>${text('hint', 'Lamps are by the door.')}</p>") });
+  await save('home', { hint: null }); const other = coded({ home: was => was.replace('</h1>', "</h1><p>${text('hint', 'Lamps are by the door.')}</p>"), plain: was => was.replace('</h1>', "</h1><p>${text('hint', 'Two lamps and a door.')}</p>") });
   assert.match(await bring(other), /The project now starts Tonight with something else\. The page here keeps what it has\./); assert.equal((await read('home')).body.hint, null);
 });
 
@@ -103,7 +106,7 @@ test('a field that leaves the code keeps its words, and has them when it comes b
 
 test('what would change the meaning of someone’s words is refused at the line in the code', async () => {
   const [kind] = await refused(coded({ home: was => was.replace("text('lead', 'Bring a coat.', { label: 'Opening line' })", "picture('lead')"), plain: was => was.replace("text('lead')", "picture('lead')") }));
-  assert.match(kind!.says, /^Lead \(lead\) was one line of text, and would become a picture\./); assert.deepEqual([kind!.file, kind!.line], ['pages.ts', 4]); assert.match(kind!.source!, /picture\('lead'\)/);
+  assert.match(kind!.says, /^Lead \(lead\) was one line of text, and would become a picture\./); assert.deepEqual([kind!.file, kind!.line], ['pages.ts', 3]); assert.match(kind!.source!, /picture\('lead'\)/);
   const at = coded(), file = join(at, 'pages.ts'); writeFileSync(file, readFileSync(file, 'utf8').replace("declare(about, home,", 'declare(home,').replace('[home, about,', '[home,'));
   const [gone] = await refused(at); assert.match(gone!.says, /^The template Words \(plain\) is gone, and 1 page uses it: About\.$/);
 });

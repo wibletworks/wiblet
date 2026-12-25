@@ -36,7 +36,7 @@ A page is **a value made when the template loads,** not a function that prints. 
 - **A condition keeps both sides.** `when(test, then, otherwise)` holds both, so the fields in each are known, whichever is drawn.
 - **A field written inside a function can’t be found, so it is refused,** with its line, the first time it is drawn. `check` draws every page with entries, without any, filled in and empty. A condition of the project’s own that never held there can still hide one until it does.
 - **The same project always gives the same fields.** Wiblet loads the template twice and compares. Words that come from the time or from chance are refused.
-- **Nothing runs that didn’t before.** Loading a template always ran its code, in the operator’s terminal, [with that account’s rights](../../apps/server/README.md#reading-a-site-project). No page is drawn to find the fields.
+- **No page is drawn to find them.** Loading a template always ran its code, in the operator’s terminal, [with that account’s rights](../../apps/server/README.md#reading-a-site-project). It is loaded now before the rest of the manifest is judged, because the parts can be in it.
 
 ## Clear answers
 
@@ -48,7 +48,7 @@ A page is **a value made when the template loads,** not a function that prints. 
 | A detail or a setting that starts as two things | Refused. The whole site has it once |
 | One ID in a page and in the details | Refused, as every ID is used once on a site |
 | What it starts with changes later | Nothing changes on the site, and the update says that it stays |
-| A new field on a page that is on the site already | It starts with its words there, as one more edit. Those words were on that page until now, in its code. Pages that the project doesn’t start have it empty |
+| A field that a page on the site shows for the first time | It starts with its words there, as one more edit, whether the field is new or another page had it. Those words were on that page until now, in its code. It doesn’t if anything was ever in it there. Pages that the project doesn’t start have it empty |
 | A field leaves the code, or gets another ID | It leaves the form. What is in it stays, and comes back with the ID |
 | A field changes its kind | Refused, with its line |
 | A page isn’t given to `declare` | It isn’t on the site. If it is there already, the update refuses, because its template would be gone |
@@ -66,9 +66,21 @@ A page is **a value made when the template loads,** not a function that prints. 
 | `pictures` and `records` | Files and lists that people choose from anywhere, not words of one page |
 | `fixtures` | Invented content for trying the pages. It is never imported |
 
+## What someone types stays words
+
+The helper reads the HTML round each field when the template loads, so it knows whether a field stands between tags, in an attribute, in a title or in a style.
+
+- Letters that mean something to HTML are written so that they don’t.
+- **An address is looked at whole,** however many pieces it is made of, and left out if it would run something.
+- **A style takes a colour, a number or plain words,** and never a bracket, a quote or a semicolon.
+- **A field can’t be the name of a tag or an attribute, or stand without quotes.** That is refused, and so is one in a script or a comment.
+
+This guards against a mistake in a template. What the project’s own code writes with `raw` is its own affair, as it always was.
+
 ## Limits
 
-- **The page’s text is plain,** as every field is.
+- **No lists of rows, and no bold words or links in a text.** Both need a new kind of value, in the database, the editor and the review.
+
 - **The helper isn’t updated by itself.** A project has the copy it was given. A newer one is taken by copying it again.
 - **An editor’s types** come from the project’s own copies. `check` tests what they do, not the types.
 
