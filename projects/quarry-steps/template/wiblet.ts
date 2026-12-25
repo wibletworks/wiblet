@@ -157,10 +157,9 @@ export function declare(...things: (Page | Template | Content)[]): Site {
     if (f.part !== 'pages' && f.start !== undefined && had.start !== undefined && JSON.stringify(f.start) !== JSON.stringify(had.start)) stop(`${f.id} starts as two different things, and the whole site has it once.`, 'write what it starts with in one place, or use one of them in both.', f.at, had.at);
   };
   /** Every field in there, whether it would be drawn now or not. `into` is the design it belongs to. */
-  const walk = (c: unknown, into: Template | undefined, sometimes = false, place?: Place, of?: Html): void => {
-    if (place && of && inStyle(place)) forStyle(c, of);
+  const walk = (c: unknown, into: Template | undefined, sometimes = false): void => {
     if (Array.isArray(c)) for (const x of c) walk(x, into, sometimes);
-    else if (c instanceof Html) c.holes.forEach((x, n) => walk(x, into, sometimes, c.places[n], c));
+    else if (c instanceof Html) { if (c.broken) stop(c.broken.says, c.broken.fix, c.at); c.holes.forEach((x, n) => { const no = unfit(x, c.places[n]!, before(c.strings[n]!), c.at); if (no) stop(no.says, no.fix, no.at); walk(x, into, sometimes); }); }
     else if (c instanceof When) { if (c.test instanceof Is) walk(c.test.field, into, sometimes); walk(c.then, into, true); walk(c.otherwise, into, true); }
     else if (c instanceof Filled) { walk(c.field, into, sometimes); walk(c.inside, into, sometimes); }
     else if (c instanceof Menu) {
@@ -229,7 +228,12 @@ interface Drawing { now: Now; /** The html`…` that is being printed, for a mes
 
 export class Html extends Piece {
   readonly strings: readonly string[]; readonly holes: Content[]; readonly places: Place[]; readonly style: boolean;
-  constructor(strings: readonly string[], holes: Content[], style: boolean, at: Error) { super(at); this.strings = strings; this.holes = holes; this.style = style; this.places = placed(strings, style, at); holes.forEach((hole, n) => fits(hole, this.places[n]!, before(strings[n]!), at)); }
+  /** Why it can’t be read. When the template loads that stops it, and one that a function makes while a page is drawn is left out. */
+  readonly broken: Unfit | undefined;
+  constructor(strings: readonly string[], holes: Content[], style: boolean, at: Error) { super(at); this.strings = strings; this.holes = holes; this.style = style; let broken: Unfit | undefined, places: Place[] = [];
+    try { places = placed(strings, style, at); } catch (error) { const { message, fix } = error as Error & { fix?: string }; if (!fix) throw error; broken = { says: message, fix, at }; }
+    this.places = places; this.broken = broken;
+  }
 }
 /** The end of what stands before a hole, for a message. */
 const ending = (s: string) => s.replace(/\s+/g, ' ').trimStart().slice(-40), before = (s: string) => `${ending(s)}${'${…}'}`;
@@ -238,20 +242,25 @@ export function html(strings: TemplateStringsArray, ...holes: Content[]): Html {
 /** The same for styles, which have no marks and take only plain values: css`:root{--accent:${design.colour('accent', '#7a3b1d')}}`. */
 export function css(strings: TemplateStringsArray, ...holes: Content[]): Html { return new Html(strings, holes, true, here(css)); }
 
-/** Refuses what can’t stand there, also in the part of a when() that isn’t drawn now. */
-function fits(c: unknown, place: Place, near: string, at: Error): void {
-  if (Array.isArray(c)) for (const x of c) fits(x, place, near, at);
-  else if (c instanceof When) { fits(c.then, place, near, at); fits(c.otherwise, place, near, at); }
-  else if (c instanceof Filled) { fits(c.field, place, near, at); fits(c.inside, place, near, at); }
-  else if (typeof c === 'string' && c && place.is === 'tag') stop(`“${c.slice(0, 40)}” stands between the attributes of a tag, at ${near}.`, 'write raw(…) round it, if you wrote it yourself.', at);
-  else if (c instanceof Menu && c.draw === links_ && place.is !== 'text') stop(`The menu ${c.id} stands in an attribute, a title or a style, at ${near}.`, 'its links are HTML. Put it between tags, or say with as(links => …) which words to print.', at);
-  else if (c instanceof Html && c.style !== (place.is === 'style')) stop(c.style ? `css\`…\` stands outside a style, at ${near}.` : `html\`…\` stands in ${place.is === 'style' ? 'a style' : place.is === 'text' ? 'styles' : 'an attribute or a title'}, at ${near}.`, c.style ? 'put it between <style> and </style>.' : place.is === 'style' ? 'use css`…` there.' : 'only words can stand there. Write several one after the other, or in a list: [title, \' | \', name].', at);
-  else if (c instanceof Html && place.is !== 'text' && place.is !== 'style') stop(`html\`…\` stands in an attribute or a title, at ${near}.`, 'only words can stand there. Write several one after the other, or in a list: [title, \' | \', name].', at);
-  else if ((c instanceof Field || c instanceof Menu) && place.is === 'tag') stop(`${c.id} stands between the attributes of a tag, at ${near}.`, 'put it in one, with quotes: class="${…}". For an attribute that is there only sometimes, use when(…, raw(\' hidden\')).', at);
+interface Unfit { says: string; fix: string; at: Error }
+/** What can’t stand in a place, also in the part of a when() that isn’t drawn now. When the template loads that stops it. A page that is drawn goes on without. */
+function unfit(c: unknown, place: Place, near: string, at: Error): Unfit | undefined {
+  const no = (says: string, fix: string, where = at): Unfit => ({ says, fix, at: where }), first = (...all: unknown[]) => { for (const x of all) { const found = unfit(x, place, near, at); if (found) return found; } return undefined; };
+  if (Array.isArray(c)) return first(...c);
+  if (c instanceof When) return first(c.then, c.otherwise);
+  if (c instanceof Filled) return first(c.field, c.inside);
+  if (typeof c === 'string') return !c ? undefined : place.is === 'tag' ? no(`“${c.trim().slice(0, 40)}” stands between the attributes of a tag, at ${near}.`, 'write raw(…) round it, if you wrote it yourself.') : inStyle(place) && !styled(c) ? no(`“${c.trim().slice(0, 40)}” has more in it than a value of a style, at ${near}.`, 'write raw(…) round styles of your own.') : undefined;
+  if (c instanceof Menu) return c.draw === links_ && place.is !== 'text' ? no(`The menu ${c.id} stands in a tag, a title or a style, at ${near}.`, 'its links are HTML. Put it between tags, or say with as(links => …) which words to print.') : undefined;
+  if (c instanceof Field) return place.is === 'tag' ? no(`${c.id} stands between the attributes of a tag, at ${near}.`, 'put it in one, with quotes: class="${…}". For an attribute that is there only sometimes, use when(…, raw(\' hidden\')).')
+    : inStyle(place) && !c.draw && c.kind.type !== 'image' && typeof c.start === 'string' && c.start && !styled(c.start) ? no(`${c.id} starts with “${c.start.slice(0, 40)}”, which has more in it than a value of a style.`, 'a style takes letters, numbers and # % . , + - from a field. Make it an option, and print what each means with as(value => raw(…)).', c.at) : undefined;
+  if (c instanceof Html && c.broken) return c.broken;
+  if (!(c instanceof Html) || c.style && place.is === 'style' || !c.style && place.is === 'text') return undefined;
+  if (c.style) return no(`css\`…\` stands outside a style, at ${near}.`, 'put it between <style> and </style>.');
+  return place.is === 'style' ? no(`html\`…\` stands in a style, at ${near}.`, 'use css`…` there.') : no(`html\`…\` stands in an attribute or a title, at ${near}.`, 'only words can stand there. Write several one after the other, or in a list: [title, \' | \', name].');
 }
 
 const inStyle = (place: Place) => place.is === 'style' || place.is === 'value' && place.style;
-/** What a hole brings to the name of an attribute, such as data-${raw('x')}="…". It may be any. */
+/** What a hole brings to the name of an attribute, such as data-${raw('x')}="…". */
 const UNKNOWN = '\0';
 const VOID = /^(area|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
 /** Reads the HTML round the holes once, when the template loads. */
@@ -260,23 +269,24 @@ function placed(strings: readonly string[], style: boolean, at: Error): Place[] 
   const places: Place[] = [];
   let inside: 'text' | 'tag' | 'value' | 'words' | 'comment' = 'text', name = '', closing = false, naming = false, quote = '', until = '', attribute = '', from = 0, last: { tail?: number } | undefined, opened = false;
   strings.forEach((s, n) => {
+    let edge = false; // Whether it ends in the name of a tag.
     for (let i = 0; i < s.length;) {
       if (inside === 'text') {
-        const tag = /<(?:!--|(\/?)([a-z!][^\s/>]*))/iy, next = s.indexOf('<', i);
+        const tag = /<(?:!--|(\/?)([a-z!][^\s/>]*)|\/[^a-z]|\?)/iy, next = s.indexOf('<', i);
         if (s.slice(i, next < 0 ? undefined : next).trim()) opened = false;
         if (next < 0) break;
         tag.lastIndex = next; opened = false;
         const found = tag.exec(s);
-        i = found ? tag.lastIndex : next + 1;
-        if (found) { inside = found[2] === undefined || found[2].startsWith('!') ? 'comment' : 'tag'; until = found[2] === undefined ? '-->' : '>'; closing = found[1] === '/'; name = found[2]?.toLowerCase() ?? ''; attribute = ''; }
+        i = !found ? next + 1 : found[2] || found[0] === '<!--' ? tag.lastIndex : next + 2; edge = i === s.length;
+        if (found) { inside = found[2] === undefined || found[2].startsWith('!') ? 'comment' : 'tag'; until = found[0] === '<!--' ? '-->' : '>'; closing = found[1] === '/'; name = found[2]?.toLowerCase() ?? ''; attribute = ''; }
       } else if (inside === 'comment') { const end = s.indexOf(until, i); if (end < 0) break; i = end + until.length; inside = 'text'; }
-      else if (inside === 'words') { const end = new RegExp(`</${name}`, 'i').exec(s.slice(i)); if (!end) break; i += end.index + end[0].length; inside = 'tag'; closing = true; }
+      else if (inside === 'words') { const end = new RegExp(`</${name}(?=[\\s/>])`, 'i').exec(s.slice(i)); if (!end) break; i += end.index + end[0].length; inside = 'tag'; closing = true; }
       else if (inside === 'value') { const end = s.indexOf(quote, i); if (end < 0) break; if (last) last.tail = end; last = undefined; i = end + 1; inside = 'tag'; attribute = ''; }
       else { // In a tag.
         const c = s[i++]!;
         if (naming && /[\s/>]/.test(c)) { naming = false; attribute = ''; } // A hole right after the name of a tag can be more of that name, as in <h${raw('2')}>.
         if (c === '>') { inside = !closing && /^(style|title|textarea|script)$/.test(name) ? 'words' : 'text'; opened = !closing && !VOID.test(name) && !attribute.endsWith('/'); }
-        else if (naming && /[="']/.test(c) || c === '=' && /^\/*$/.test(attribute)) stop(`An attribute of <${name}> has no name: ${ending(s.slice(0, i))}.`, 'write the attribute as name="…".', at);
+        else if (naming && /[="']/.test(c) || c === '=' && (/^\/*$/.test(attribute) || attribute.includes(UNKNOWN) && !/^\/*(data|aria)-/i.test(attribute))) stop(`An attribute of <${name}> has no name that can be read before the page is drawn: ${ending(s.slice(0, i))}.`, 'write name="…". Only the end of a data- or aria- name can come from raw(…).', at);
         else if ((c === '"' || c === "'") && /^[^=]+=$/.test(attribute)) { inside = 'value'; quote = c; from = i; }
         else if (/\s/.test(c)) { if (/=./.test(attribute) || attribute.endsWith(UNKNOWN) || /\S/.test(s.slice(i).charAt(0)) && !/^\s*=/.test(s.slice(i)) && !attribute.endsWith('=')) attribute = ''; }
         else if (naming) continue;
@@ -292,9 +302,9 @@ function placed(strings: readonly string[], style: boolean, at: Error): Place[] 
     else if (inside === 'words') { if (name === 'script') stop(`Something stands in a script, and pages can’t have any: ${near}.`, 'take the script out.', at); places.push({ is: name === 'style' ? 'style' : 'words' }); }
     else if (inside === 'value') {
       if (attr.startsWith('on') || attr === 'srcdoc') stop(`Something stands in ${attr}, which is ${attr === 'srcdoc' ? 'a page' : 'a script'}: ${near}.`, 'take it out. Pages can’t have scripts or frames.', at);
-      const place: Place = { is: 'value', style: attr === 'style', link: attr.includes(UNKNOWN) || /^(href|src|action|formaction|xlink:href|poster|srcset|data|ping|background)$/.test(attr), ...(last ? {} : { lead: s.length - from }) };
+      const place: Place = { is: 'value', style: attr === 'style', link: /^(set|animate)/.test(name) && /^(to|from|by|values)$/.test(attr) || /^(href|src|action|formaction|xlink:href|poster|srcset|data|ping|background)$/.test(attr), ...(last ? {} : { lead: s.length - from }) };
       places.push(place); last = place;
-    } else { if (attribute.includes('=')) stop(`${attr.replaceAll(UNKNOWN, '…')} has no quotes round what stands in it: ${near}.`, `write ${attr.replaceAll(UNKNOWN, '…')}="\${…}".`, at); places.push({ is: 'tag' }); naming = /<[a-z][^\s/>"']*$/i.test(s) || naming; attribute += UNKNOWN; }
+    } else { if (attribute.includes('=')) stop(`${attr.replaceAll(UNKNOWN, '…')} has no quotes round what stands in it: ${near}.`, `write ${attr.replaceAll(UNKNOWN, '…')}="\${…}".`, at); places.push({ is: 'tag' }); naming ||= edge; attribute += UNKNOWN; }
   });
   return places;
 }
@@ -328,7 +338,8 @@ function print(c: Content, d: Drawing, place: Place): string {
     return has && (preview || !isEmpty(value)) ? print(c.inside, d, place) : '';
   }
   if (c instanceof Html) {
-    fits(c, place, 'a function', d.at); // One that a function gave wasn’t there to look at before.
+    const no = unfit(c, place, 'a function', d.at); // One that a function gave wasn’t there to look at before.
+    if (no) return leave(d, no);
     const { at } = d; d.at = c.at;
     let out = c.strings[0]!, from = 0;
     c.holes.forEach((hole, n) => {
@@ -349,26 +360,16 @@ function print(c: Content, d: Drawing, place: Place): string {
       if (words === undefined || picture && !words) return '';
       return picture && words.startsWith('<img ') ? `<img${mark}${words.slice(4)}` : `<span${mark}>${words}</span>`;
     }
-    fits(c, place, 'a function', d.at);
-    return field(c, d, place).words ?? '';
+    const no = unfit(c, place, 'a function', d.at);
+    return no ? leave(d, no) : field(c, d, place).words ?? '';
   }
   if (typeof c === 'object') return stop(`${Object.prototype.toString.call(c).slice(8, -1)} isn’t something a page can hold.`, 'give it html`…`, a field or words.', d.at);
   const words = String(c);
-  // It can be what someone typed, which never stops a page. `wiblet check` tells the project of its own.
-  if (place.is === 'tag') return words && leave(d, between(words));
-  return !inStyle(place) || styled(words) ? text_(words) : words && leave(d, tooMuch(words));
+  const no = unfit(words, place, 'a function', d.at);
+  return no ? leave(d, no) : text_(words);
 }
-const tooMuch = (words: string) => ({ says: `“${words.trim().slice(0, 40)}” has more in it than a value of a style.`, fix: 'write raw(…) round styles of your own.' });
-const between = (words: string) => ({ says: `“${words.trim().slice(0, 40)}” stands between the attributes of a tag.`, fix: 'write raw(…) round it, if you wrote it yourself.' });
-function leave(d: Drawing, what: { says: string; fix: string }): string { d.dropped = true; if (d.leftOut.length < 20) d.leftOut.push({ ...what, stack: d.at.stack }); return ''; }
-/** The project’s own words in a style, looked at when the template loads, also in what isn’t drawn now. */
-function forStyle(c: unknown, of: Html): void {
-  if (Array.isArray(c)) for (const x of c) forStyle(x, of);
-  else if (c instanceof When) { forStyle(c.then, of); forStyle(c.otherwise, of); }
-  else if (c instanceof Filled) { forStyle(c.field, of); forStyle(c.inside, of); }
-  else if (typeof c === 'string' && c && !styled(c)) { const { says, fix } = tooMuch(c); stop(says, fix, of.at); }
-  else if (c instanceof Field && !c.draw && c.kind.type !== 'image' && typeof c.start === 'string' && c.start && !styled(c.start)) stop(`${c.id} starts with “${c.start.slice(0, 40)}”, which has more in it than a value of a style.`, 'a style takes letters, numbers and # % . , + - from a field. Make it an option, and print what each means with as(value => raw(…)).', c.at);
-}
+/** It can be what someone typed, or come of it, and that never stops a page. `wiblet check` tells the project of its own. */
+function leave(d: Drawing, { says, fix, at }: Unfit): string { d.dropped = true; if (d.leftOut.length < 20) d.leftOut.push({ says, fix, stack: at.stack }); return ''; }
 /** One that is all its element holds is marked on that element, so the page needs nothing more. */
 function marked(out: string, hole: Content, d: Drawing): string {
   if (!(hole instanceof Field || hole instanceof Menu)) return out + print(hole, d, { is: 'text' });

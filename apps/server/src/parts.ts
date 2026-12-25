@@ -113,7 +113,7 @@ export function editable({ schema: { parts } }: { schema: { parts?: SiteParts } 
 
 /** Every field of the parts, Wiblet’s own first. */
 export const partFields = (parts: SiteParts | undefined): Field[] => [...parts?.pages?.fields ?? [], ...parts?.details?.fields ?? [], ...parts?.design?.fields ?? []];
-const full = (fields: Field[], values: Values): Values => Object.fromEntries(fields.map(f => [f.id, values[f.id] ?? null]));
+const full = (fields: Field[], values: Values): Values => Object.fromEntries(fields.map(f => [f.id, Object.hasOwn(values, f.id) ? values[f.id] ?? null : null]));
 /** What an import writes for each part, by entry, as drafts.part_starts does. */
 export const startsOf = (parts: SiteParts | undefined): Records => ({
   ...Object.fromEntries((parts?.pages?.start ?? []).map(p => [p.id, { [PAGE.title]: p.title, [PAGE.path]: p.path, [PAGE.template]: p.template, ...full(parts!.pages!.fields, p.values) }])),
