@@ -216,6 +216,8 @@ An installation draws every page from [`GET /api/site`](#what-the-server-provide
 - **A picture’s bytes go to the frame once.** The HTML has a short name in their place, which `Pictures.standIn` gives, and `RenderedPage.pictures` says what each one stands for. The frame keeps them as `blob:` images, so a page with 300 pictures is drawn again at every key without sending them again.
 - **The site is read again** every few seconds, by its mark. What is on screen stays until something newer has come, and also when a read fails.
 
+**`asVisitor` draws a page as visitors would have it** if the whole draft were published now. It asks the template with `purpose: 'public'`, so there are no marks and no words such as “No title yet”. An address without a page gives the site’s own page for that, asked for as a release asks. A template that stops at something unfinished is asked for the editor’s drawing instead. `visited` is the site it draws from, and with an entry’s ID that page is there although it is off the site.
+
 `test/site-preview.test.ts` shows each of these on a small invented template.
 
 ## Typing on the page
