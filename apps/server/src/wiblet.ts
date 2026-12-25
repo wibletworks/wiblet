@@ -14,7 +14,7 @@ import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, r
 import { checkMedia, limitsFrom, openMedia } from './media.ts';
 import { prepare, prepareSeeds } from './prepare.ts';
 import { preview } from './preview.ts';
-import { build } from './project.ts';
+import { build, standIn } from './project.ts';
 import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setRunner, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
 import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
 import { originCommands } from './origin/commands.ts';
@@ -187,7 +187,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
   publishing: { needs: [0, 1], how: 'publishing [solo or team]', async run(mode = 'solo') {
     if (mode !== 'solo' && mode !== 'team') throw new Stop('Say solo or team. With solo the owner also approves and publishes. With team an invented second person does. Nothing was changed.');
     const { dir, state } = await ready(), url = `http://127.0.0.1:${SITE_PORT}`;
-    const { several } = called(await openPublishing(state.database, folders(dir), url, mode, () => kitIn(dir, state)));
+    const schema = await openPublishing(state.database, folders(dir), url, mode, () => kitIn(dir, state)), several = standIn(schema) ? 'pages' : called(schema).several;
     console.log(`${mode === 'solo' ? 'The owner can now prepare, approve and publish to the test site alone.' : `The owner prepares, and Kit Example, an invented second person, approves and publishes. ${signIn(dir)}`}\n`
       + (CONTAINED ? `It is at ${url}/.` : `Run ${TOOL} site in another terminal to see it at ${url}/.`) + ` What people edit, such as ${several}, is only there once it is published, so it can look empty until then.`);
   } },
@@ -233,8 +233,12 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
         const was = await goOnFrom(pool, bridges, id as Stage);
         return console.log(was.is === 'older' ? `${STAGES[id as Stage].label}: what this Wiblet says counts again. If a key was on its way there, Keys in Wiblet says that it has to be entered again.` : `${STAGES[id as Stage].label} isn’t waiting for that. It ${STANDS[was.is]}. Nothing was changed.`);
       }
+      const admin = adminPool(state.database); let here: string[];
+      try { here = (await admin.query('SELECT DISTINCT id FROM releases.destinations')).rows.map(r => r.id); } finally { await admin.end(); }
       for (const stage of BRIDGED) {
         const { now } = await standing(pool, bridges, stage);
+        // Someone who never set up a stage would read that it doesn’t run as a fault.
+        if (now.is === 'absent' && !here.includes(stage)) { console.log(`${STAGES[stage].label}: isn’t set up here, so nothing of it has to run.`); continue; }
         console.log(`${STAGES[stage].label}: ${STANDS[now.is]}${now.why && now.is !== 'absent' ? ` (${now.why})` : ''}.${now.is === 'older' ? `\n  Look under People at who may do what, because an older copy can let someone in again. Then run ${TOOL} bridge go-on ${stage}.` : ''}`);
       }
     } finally { await pool.end(); }

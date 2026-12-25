@@ -161,7 +161,7 @@ Signs that person out of every browser at once. They can sign in again. What the
 
 ### `wiblet bridge`
 
-Shows whether each stage’s Bridge is running. Use `wiblet bridge go-on <stage>` only when [the recovery instructions](../setup.md#if-a-bridge-is-lost) call for it.
+Shows whether each stage’s Bridge is running. For a stage that you never set up it says so, and nothing is wrong. Use `wiblet bridge go-on <stage>` only when [the recovery instructions](../setup.md#if-a-bridge-is-lost) call for it.
 
 Checking the stages can finish pairing a Bridge and consume its one-time token. There is no command to verify a service key fingerprint. If you are unsure where a key will go, [stop before entering it](../setup.md#keys-for-services).
 

@@ -38,7 +38,7 @@ Three agents who had never seen Wiblet, with only the guides, before the React s
 
 In both trials the sites and people were invented, and a command stood in for the person at the browser, who claimed, made the collections and published.
 
-**What they met in Wiblet itself, not mended:** `wiblet publishing` says “such as site entries” on a site that has none. `update` says that a new field is empty “in the other pages” when no other page has it, and under **Not touched** it doesn’t say that the words on pages stay.
+**What they met in Wiblet itself, mended since:** `wiblet publishing` said “such as site entries” on a site that has none. `update` said that a new field is empty “in the other pages” when no other page has it, and under **Not touched** it didn’t say that the words on pages stay.
 
 
 ## Next steps

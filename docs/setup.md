@@ -578,6 +578,7 @@ Beside each site runs a [live side](../apps/bridge/README.md), for forms and oth
 | It says | Do |
 | --- | --- |
 | `runs` | Nothing |
+| `isn’t set up here` | Nothing. You haven’t set up that [stage](#three-stages) |
 | `doesn’t run` | With Docker, `docker compose up -d`. For Development and Production it needs [the line in `.env`](#three-stages). With Node it runs beside `pnpm wiblet site`, for the stages that are served |
 | `is being set up`, or `can’t be used just now` | It says why. If its database doesn’t answer, wait a moment. A damaged file has to come from a copy. If it stays, look at `docker compose ps` and `docker compose logs keeper bridge-db` |
 | `has lost its database`, `isn’t the one that was paired with this Wiblet`, or `isn’t paired with this Wiblet` | One of its volumes, or `wiblet_private`, is missing, empty or from another day. For Test they are `wiblet_records-test`, `wiblet_keeper-test`, `wiblet_seed-test` and `wiblet_bridge-test`. Substitute `dev` or `production` for other stages. Check `docker compose logs prepare prepare-test` too. A refusal can stop a whole-project start. Use the scoped commands for healthy stages. Put back the ones that belong together with `wiblet_private`. **There is no other way yet.** It comes before the first form |

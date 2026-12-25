@@ -8,7 +8,7 @@ import { adminPool, type DatabaseSettings } from './database.ts';
 import { NotAsShown } from './import.ts';
 import { Stop } from './installation.ts';
 import { LOST } from './checking.ts';
-import { Broken, check, seen, sound, type Problem, type Project } from './project.ts';
+import { Broken, check, seen, sound, standIn, type Problem, type Project } from './project.ts';
 import { mediaLink } from './releases/drawing.ts';
 import { templateDesign } from './releases/design.ts';
 import { keptAfter, planEntries, planParts, type HeldPart } from './update-parts.ts';
@@ -339,7 +339,7 @@ export async function updateSite(s: DatabaseSettings, at: string, { agreed, buil
 const refusal = (problems: Problem[]) => new Broken(problems.map(q => ({ ...q, says: clean(q.says), fix: clean(q.fix) })), 'Nothing was changed. The site goes on with the version it has.');
 
 function shown(now: Now, { refused, says }: Plan, pages: string[]): Plan {
-  const last = [`Every ${lower(now.label)}, its history, everyone’s access and what an owner made here ${now.entries.length ? 'stay as they are' : 'are left alone'}.`,
+  const last = [`${standIn(now) ? 'What people wrote' : `Every ${lower(now.label)}`}, its history, everyone’s access and what an owner made here ${now.entries.length || standIn(now) ? 'stay as they are' : 'are left alone'}.`,
     ...(now.publishes ? [`Visitors see no change until someone publishes one.${now.waiting ? ` ${now.waiting === 1 ? 'A copy that waits' : `${now.waiting} copies that wait`} to be published ${now.waiting === 1 ? 'keeps' : 'keep'} the design ${now.waiting === 1 ? 'it was' : 'they were'} made with.` : ''}`] : [])];
   return { refused, says: [...says, { about: 'Pages', lines: pages }, { about: 'Not touched', lines: last }] };
 }

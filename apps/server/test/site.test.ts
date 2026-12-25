@@ -114,7 +114,7 @@ test('a newer version says what it does to the pages, the menus and the settings
   assert.deepEqual(await all(), before, 'looking changes nothing');
   assert.equal(text.slice(0, text.indexOf('\nPages\n')), `Pages people edit
   Opening line is now called First words.
-  New: Aside, one line of text. It is empty in every page there is.
+  New: Aside, one line of text. It starts empty in About us.
   The template Words is now called Plain.
   Pages made with Plain show Aside too.
   Pages made with Plain no longer show First words. What is in it stays.

@@ -50,7 +50,12 @@ export function planParts(now: Now, p: Project, no: (reason: string, fix: string
   const pages = Object.entries(now.kept).filter(([id]) => partOf(id) === 'pages').map(([id, body]) => ({ id, body })).sort((a, b) => titled(a) < titled(b) ? -1 : 1), count = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
   /** The pages that get words of the project’s for this field, by name. */
   const more = begins(now, p), begun = (id: string) => Object.keys(more).filter(page => Object.hasOwn(more[page]!, id)).map(page => titled({ body: now.kept[page]! })).sort();
-  const words = (id: string) => { const own = begun(id), rest = pages.length - own.length; return own.length ? `It starts with the project’s words in ${few(own)}${rest ? `, and empty in ${rest === 1 ? 'the other page' : 'the other pages'}` : ''}.` : 'It is empty in every page there is.'; };
+  /** What a new field holds in each page whose template shows it: those that are here, and those that this version brings. */
+  const words = (id: string) => {
+    const shows = (body: Body) => !!parts?.pages?.templates.some(t => t.id === body[PAGE.template] && t.fields.includes(id)), come = Object.entries(fresh).filter(([page, body]) => partOf(page) === 'pages' && shows(body));
+    const full = [...begun(id), ...come.filter(([, body]) => filled(body[id])).map(([, body]) => titled({ body }))].sort(), empty = [...pages.filter(e => shows(e.body) && !more[e.id]?.[id]), ...come.filter(([, body]) => !filled(body[id])).map(([, body]) => ({ body }))].map(titled).sort();
+    return full.length ? `It starts with the project’s words in ${few(full)}${empty.length ? `, and empty in ${few(empty)}` : ''}.` : empty.length ? `It starts empty in ${few(empty)}.` : 'No page here shows it yet.';
+  };
   for (const part of ['pages', 'menus', 'details', 'design'] as const) {
     const has = now.parts[part], next = parts?.[part], { heading, labels } = NAMES[part], lines: string[] = [];
     if (!next) {

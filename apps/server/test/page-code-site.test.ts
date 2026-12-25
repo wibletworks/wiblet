@@ -85,7 +85,7 @@ test('moving the fields into the page code keeps every word, and what visitors h
 test('words of a page that become a field start as they were, there and nowhere else', async () => {
   await save('about', { words: null });
   const next = coded({ home: was => was.replace('</h1>', "</h1><p>${text('hint', 'Lamps are by the gate.')}</p>") }), had = await drafts(), seen = await front(), text = await bring(next);
-  assert.match(text, /New: Hint, one line of text\. It starts with the project’s words in Tonight, and empty in the other page\./);
+  assert.match(text, /New: Hint, one line of text\. It starts with the project’s words in Tonight\./, 'no other page shows it');
   const now = await drafts(); assert.deepEqual(now.map(d => [d.name, d.revision, d.body.hint ?? null]), had.map(d => d.name === 'home' ? ['home', d.revision + 1, 'Lamps are by the gate.'] : [d.name, d.revision, null])); const [was, is] = [had, now].map(all => all.find(d => d.name === 'home'));
   assert.deepEqual(is, { name: 'home', revision: was.revision + 1, body: { ...was.body, hint: 'Lamps are by the gate.' } });
   assert.equal(await front(), seen, 'visitors have it once it is published');

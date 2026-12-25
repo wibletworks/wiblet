@@ -1,12 +1,14 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { addContent, CONTENT, describeContent } from '../src/content.ts';
 import { importSite } from '../src/import.ts';
-import { newClaimCode, type Installation } from '../src/installation.ts';
+import { keepInstallation, newClaimCode, type Installation } from '../src/installation.ts';
 import { load, sound, worthALook } from '../src/project.ts';
 import { updateSite } from '../src/update.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
@@ -101,4 +103,20 @@ test('where an owner’s collection leads to entries that the site hasn’t got,
     writeFileSync(join(folder, CONTENT), JSON.stringify({ format: 1, site: 'lamp', entries: ['l/1', 7].map((says, n) => ({ from: `w/${n}`, collection: walks, fields: { [first]: 'By the harbour', [field]: says } })) }));
     await assert.rejects(addContent(other.database, folder), (error: Error) => { assert.equal(error.message.match(/leads to entries that this site hasn’t got\.[^]*?leave it out/g)?.length, 2, error.message); return true; });
   } finally { await there.stop(); }
+});
+
+test('what Wiblet says of such a site is about its pages, and a stage that was never set up isn’t a fault', async () => {
+  const other = await bare(), there = await run(other, entry), ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' };
+  try { assert.equal((await there.http('POST', '/api/claim', { body: { code: await newClaimCode(other.database), ...ada } })).status, 201); } finally { await there.stop(); }
+  put(); page("{text('lead', 'Lit at six.')}"); await importSite(other.database, at);
+  const look = async () => { const said = await updateSite(other.database, at, { builds }); assert.ok('plan' in said, said.status); return new Map(said.plan.says.map(s => [s.about, s.lines.join('\n')])); };
+  page("{text('lead', 'Lit at six.')}{text('hint', 'Mind the step.')}", ", page('visit', '/visit', 'Visit', () => <p>{text('hint', 'Ring twice.')}{text('late', '')}</p>)");
+  const said = await look();
+  assert.match(said.get('Pages people edit')!, /New: Hint, one line of text\. It starts with the project’s words in Home and Visit\./, 'a page that comes along counts too');
+  assert.match(said.get('Pages people edit')!, /New: Late, one line of text\. It starts empty in Visit\./);
+  assert.match(said.get('Not touched')!, /^What people wrote, its history, everyone’s access and what an owner made here stay as they are\./); assert.doesNotMatch([...said.values()].join('\n'), /site entr/i);
+  mkdirSync(join(work, 'private')); keepInstallation(join(work, 'private'), other);
+  const wiblet = (...args: string[]) => execFileSync(process.execPath, [fileURLToPath(new URL('../src/wiblet.ts', import.meta.url)), ...args], { env: { ...process.env, WIBLET_PRIVATE: join(work, 'private') }, encoding: 'utf8' });
+  assert.match(wiblet('publishing'), /What people edit, such as pages, is only there once it is published/);
+  assert.match(wiblet('bridge'), /^Development: isn’t set up here, so nothing of it has to run\.\nTest site: doesn’t run\.\nProduction: isn’t set up here, so nothing of it has to run\.\n$/);
 });
