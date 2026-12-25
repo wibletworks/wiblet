@@ -9,6 +9,7 @@ import { withoutFilms } from '../../../internal/publishing/players.ts';
 import { emptied, partFields, SAMPLE_NAME, sampleChoice, sampleEntries, sampleOf, tried } from './parts.ts';
 import { inReact, OWN } from './react/name.ts';
 import { marked, sharing, withFilm } from './releases/drawing.ts';
+import { NOT_FOUND } from './releases/template.ts';
 import { isWords, plain, SAMPLE_DOCUMENT, type Records } from './shapes.ts';
 
 // Everything that loads a project’s template or draws with it. It runs in the room (room/inside.ts), so it can read no file: what it needs of
@@ -328,11 +329,18 @@ export const LOST = '';
 export function seen(template: Template, { parts, records, kept, links, targets, held }: Pick<Drawable, 'kept' | 'links' | 'targets' | 'held'> & { parts: SiteParts | null | undefined; records: Records }): Seen[] {
   const look = withFilm((field, value) => target(links, targets, field, value) ?? value);
   const whole = wholeOf(template, parts, records, kept, held);
+  const render = (path: string) => whole.template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) }).html;
   const one = (path: string): Seen => {
-    const { html } = whole.template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) });
+    const html = render(path);
     return { path, digest: sha256(html), to: [...new Set([...html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)].map(m => Buffer.from(m[1]!).toString()))] };
   };
-  // A release goes on with a plain one when that stops.
-  const lost = (): Seen => { let at = '/not-found'; while (whole.pages.some(g => g.path === at)) at += '-'; try { return { ...one(at), path: LOST, to: [] }; } catch { return { path: LOST, digest: '', to: [] }; } };
+  // Compare what a release serves, even when two different fragments both give the same fallback.
+  const lost = (): Seen => {
+    let at = '/not-found';
+    while (whole.pages.some(g => g.path === at)) at += '-';
+    let page = NOT_FOUND;
+    try { const html = render(at); if (/^<!doctype html>/i.test(html)) page = html; } catch { /* Keep the plain page. */ }
+    return { path: LOST, digest: sha256(page), to: [] };
+  };
   return [...whole.pages.map(({ path }) => one(path)), lost()];
 }
