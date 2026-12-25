@@ -56,7 +56,7 @@ export function bindOperation(input: BoundOperation, binding: string, layout: st
     }
   }
 
-  async function verify(db: PoolClient, expected?: string) {
+  async function sampleWriter(db: PoolClient, expected?: string) {
     const result = await db.query(`SELECT pg_current_xact_id()::text AS writer FROM pg_catalog.pg_roles WHERE rolname=session_user
       AND current_user=session_user AND rolname=$1 AND current_database()='wiblet_test'
       AND rolcanlogin AND rolconnlimit=1 AND rolvaliduntil>clock_timestamp()
@@ -64,8 +64,12 @@ export function bindOperation(input: BoundOperation, binding: string, layout: st
     const writer = result.rows[0]?.writer;
     check(result.rowCount === 1 && typeof writer === 'string' && /^[1-9][0-9]{0,19}$/.test(writer) &&
       (expected === undefined || expected === writer));
-    await fence(db);
     return writer;
+  }
+  async function verify(db: PoolClient, expected?: string) {
+    const before = await sampleWriter(db, expected);
+    await fence(db);
+    return sampleWriter(db, before);
   }
   async function execute(db: PoolClient, plan: PhysicalPlan, links?: Map<string, { ref: string }>) {
     check(plan.kind === approved.kind);

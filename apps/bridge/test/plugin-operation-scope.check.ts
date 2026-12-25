@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Pool, PoolClient } from 'pg';
 import { sha256 } from '../../../internal/publishing/delivery.ts';
 import { postgresOperations } from '../src/plugin-operations.ts';
-import type { BoundOperation } from '../src/plugin-operation-scope.ts';
+import { bindOperation, type BoundOperation } from '../src/plugin-operation-scope.ts';
 import { transactions } from './plugin-admission-script.ts';
 import { combinedPins, pinnedBlob, snapshot } from './plugin-dispatch-pins.ts';
 import { wire } from './plugin-operations-kit.ts';
@@ -178,4 +178,24 @@ test('a different transaction after the scoped insert invalidates the entire att
   await assert.rejects(f.scoped.take(f.host, visitor, async () => visitor, attempt, wrap), /Scoped plugin/);
   assert.equal(f.tx.all('live.attempts').length, 0);
   assert.equal(f.tx.all('plugin_ops.records').length, 0);
+});
+
+test('verify rejects a changed transaction or lost login inside the fence itself', async () => {
+  for (const expected of ['457', undefined]) {
+    for (const change of ['writer', 'login']) {
+      const original = bind({ kind: 'add', attempt });
+      const f = script(original);
+      let fenced = false;
+      const lease = bindOperation({ ...original, async fence(db) {
+        await original.fence(db);
+        fenced = true;
+        if (change === 'writer') f.control.writer = '458';
+        else f.control.login = false;
+      } }, adapter.binding, layout);
+      await assert.rejects(f.host.inTurn(db => lease.verify(db, '456')), /Scoped plugin/);
+      assert.equal(fenced, false);
+      await assert.rejects(f.host.inTurn(db => lease.verify(db, expected)), /Scoped plugin/);
+      assert.equal(fenced, true);
+    }
+  }
 });
