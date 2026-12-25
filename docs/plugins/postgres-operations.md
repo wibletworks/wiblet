@@ -26,7 +26,9 @@ node --test apps/bridge/test/plugin-operations-docker.test.ts
 node --input-type=module -e "import {localDocker, preflight} from './apps/bridge/test/plugin-operations-docker.ts'; preflight(localDocker())"
 ```
 
-**The PostgreSQL check has been type checked only.** After independent guard review with a free database test slot, run
+**Independent PostgreSQL 17.11 result at `176e747b75f774004d049199b93fb4f963eec395` · 1 of 1 passed.** Concurrent identical submissions produced one row and one receipt. Changed bytes were refused. Two changes at the same version had one winner. Authorised note editing, filtered export, deletion and replay after deletion passed. Four successful attempts remained. Revocation and a changed generation each blocked access.
+
+Only the driver double simulated a lost commit reply. The PostgreSQL run did not cover restart, a public Bridge receipt, notification, recovery or activation. After independent guard review with a free database test slot, run
 
 ```sh
 node --test apps/bridge/test/plugin-operations.check.ts
