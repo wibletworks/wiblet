@@ -171,7 +171,7 @@ Middles of a few tries on 25/12/2026, without HTTP unless it says so, on 4 × In
 
 ### What an owner put away
 
-A field or a collection that an owner [put away](../persistence/README.md#putting-something-away) counts as empty in every draft, whatever the draft still holds. So a comparison lists each entry that is served with it, with `away` on the difference, `draft` null, and whoever put it away in `mine` or `others`. That person counts as having worked on it where the rule asks for someone else’s approval.
+A field or a collection that an owner [put away](../persistence/README.md#putting-something-away) counts as empty in every draft, whatever the draft still holds. So a comparison lists each entry that is served with it, with `away` on the difference, `draft` null, and whoever put it away in `mine` or `others`. That person counts as having worked on it where the rule asks for someone else’s approval. An entry that has a page of its own, or that the site’s code lists, has one such line when its whole collection was put away: that of its name. Taking that off takes the entry off with everything in it, and the copy lists each field that goes.
 
 - **Only what a page shows is listed.** A value that neither the design served now nor the newest one has a place for has nothing to be taken off.
 - **It can only be taken off.** `freeze` refuses any other value for it, also in a copy that is made again. A change can say `away: true`. It is then refused if the field was brought back meanwhile, because the person agreed to something else.
@@ -246,6 +246,7 @@ An owner can make a collection, such as Artist, and link exhibitions to it. An a
 | An earlier release comes back | Brings its own names. `included` lists each one that differs, even if nothing else does |
 
 - **A copy holds exactly the entries its records link to,** in `linked`, each with its name. It is left out when there are none, so content from before keeps its digest. An artist who is no longer linked to goes, and needs their name again to come back.
+- **[A collection that the site’s code draws](../../docs/architecture/01d-pages-for-any-collection.md) is in `entries` instead,** by its ID: `name`, the field that names an entry, and the entries, each with its name and the fields that the design asks for. They are there whether anything links to them or not. A field that only owners get, and a collection that only they can see, never are. Content without any has no such key, and keeps its digest.
 - **Names have an author like other values.** Nobody approves one they wrote, and someone who can’t read the artist can’t open, approve or publish a copy that adds, changes or links to them. A name that is live already and isn’t part of the change stops nobody: every visitor has it.
 - **An artist that came with the project** is pinned in `links` as before. A design asks `look` for either and can’t tell which it got.
 - **An entry that is linked to and has pages too,** as when exhibitions link to each other, goes by the title the same copy has for it.
