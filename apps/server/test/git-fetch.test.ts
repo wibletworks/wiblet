@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, type TestContext } from 'node:test';
 import { readAddress, serverOf, shown, urlOf, type Address } from '../src/git/address.ts';
-import { fetched, isNewEnough, kindOf, pinned, type Fetched, type Question } from '../src/git/fetch.ts';
+import { fetched, isNewEnough, kindOf, LIMITS, pinned, type Fetched, type Question } from '../src/git/fetch.ts';
 import { isName } from '../src/git/objects.ts';
 import { isBeside, isPublic, reach } from '../src/git/reach.ts';
 import { deployKeysAt, keysOf, overSsh } from '../src/git/servers.ts';
@@ -125,6 +125,8 @@ test('a server that says nothing, and someone who leaves, end it', async t => {
   const silent = createServer(() => {}); await new Promise<void>(ok => silent.listen(0, '127.0.0.1', ok)); t.after(() => { silent.close(); });
   const over = new AbortController(), at: Address = { ssh: false, user: '', host: 'localhost', port: (silent.address() as { port: number }).port, path: 'a.git' }, from = Date.now();
   setTimeout(() => over.abort(), 500); const { said } = await fetched({ said: { what: 'look', at }, over: over.signal }, { allowed: new Set(['localhost']) }); assert.ok(said); assert.ok(Date.now() - from < 3000);
+  // Git itself would wait for as long as the whole fetch may take.
+  const { connect } = LIMITS; LIMITS.connect = 1; t.after(() => { LIMITS.connect = connect; }); const since = Date.now(); assert.equal((await ask({ what: 'look', at }, { allowed: new Set(['localhost']) })).problem, 'unreachable'); assert.ok(Date.now() - since < 4000);
   assert.ok(!readdirSync(room).length);
 });
 
