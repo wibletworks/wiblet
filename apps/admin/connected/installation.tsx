@@ -20,7 +20,7 @@ export function InstallationScreen({ here, old, link, onRead }: { here: Installa
         <SettingRow title="Plugins">{plugins.length ? plugins.map(p => `${p.name} ${p.version}`).join(', ') : 'None installed'}</SettingRow>
         <SettingRow title="Source" detail={SOURCE[source.is]}><SourceLink /></SettingRow>
       </Card>
-      {!site && <Card title="Bring in a site" detail="Sites are imported from a folder on the computer Wiblet runs on. There is an invented one to try."><Command words={`${here.tool} import projects/gallery`}>In a terminal in Wiblet’s folder, run this. The site’s own code then runs in this admin, so only import a project you trust.</Command></Card>}
+      {!site && <Card title="Bring in a site" detail="Sites are imported from a folder on the computer Wiblet runs on. There is an invented one to try."><Command words={`${here.tool} import projects/gallery`}>Only import a project you trust. Its code runs in a separate process on the server and in a worker inside a separate frame in your browser. Run this command in a terminal in Wiblet’s folder.</Command></Card>}
       {site && <Publishing link={link} tool={here.tool} onKnown={() => setKnown(true)} onSaid={setDone} />}
       {(!site || known) && <>
         <Card title="Sign someone out everywhere" detail={site ? 'This only ends their sessions, and they can sign in again. To take their access away as well, use People.' : 'This only ends their sessions, and they can sign in again.'}>
