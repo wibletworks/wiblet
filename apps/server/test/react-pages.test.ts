@@ -134,6 +134,18 @@ test('the worker consumes a slash-heavy comment once and reports a real followin
   });
 });
 
+test('inherited names are not React packages in the worker', async t => {
+  for (const name of ['constructor', 'toString', '__proto__']) {
+    const at = site(t, [], `import '${name}';`);
+    await assert.rejects(() => bundled(realpathSync(at), { at, entry: 'site.tsx', collection: { titleField: 'title', fields: [] } }, 10), error => {
+      const [one] = (error as { errors: { text: string; detail: string }[] }).errors;
+      assert.equal(one?.text, `${name} isn’t a file of this project.`);
+      assert.match(one!.detail, /only use its own files/);
+      return true;
+    });
+  }
+});
+
 test('packages say what to do instead', async t => {
   for (const [name, fix] of [['next/link', /<a href/], ['react-dom/server', /Wiblet draws the pages/], ['clsx', /only use its own files/]] as const) {
     const at = site(t, [], `\nimport x from '${name}'; export const y = x;`), p = await only(at); assert.match(p.fix, fix); assert.match(p.says, new RegExp(name.split('/')[0]!));

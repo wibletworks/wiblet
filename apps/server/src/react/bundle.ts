@@ -104,7 +104,7 @@ export const forReact = (dir: string, collection: Collection): Plugin => ({
       : { contents: readFileSync(files.get(path)!, 'utf8'), loader: path.endsWith('.ts') ? 'ts' : 'js' });
     b.onResolve({ filter: /^[^.]/, namespace: 'file' }, ({ path, kind }) => {
       if (kind === 'entry-point') return undefined;
-      if (OURS[path]) return ours(OURS[path]);
+      if (Object.hasOwn(OURS, path)) return ours(OURS[path]!);
       if (/^react-dom(\/|$)/.test(path)) return { errors: [{ text: `${path} isn’t needed in a site.`, detail: 'export what site({ … }) gives. Wiblet draws the pages.' }] };
       if (/^next(\/|$)/.test(path)) return { errors: [{ text: `${path} is a part of Next.js, and this isn’t a Next.js project.`, detail: path === 'next/link' ? 'write <a href="…">.' : path === 'next/image' ? 'print a field of picture(…), or write <img> with the address that an import gives.' : 'take it out.' }] };
       return undefined;
