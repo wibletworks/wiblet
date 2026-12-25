@@ -77,7 +77,7 @@ function Looks() {
     account={<button type="button" className="wb-button">Sign out</button>} status={<span>{area === 'settings' ? 'Settings' : fresh ? several(fresh, 'new submission', 'new submissions') : 'Nothing new'}</span>}
     sections={area === 'settings' ? settings(a) : [...PLACES, { label: 'From visitors', items: [{ label: 'Forms', href: '#/forms', icon: 'extension', count: fresh || undefined, current: true }] }, SITE]}>
     {inside}{area !== 'settings' && (look === 'off' ? <Notices><Notice actions={<button type="button" className="wb-button">Turn it on</button>}><strong>Forms is off.</strong> Visitors can’t send anything. What they sent before is still here.</Notice></Notices>
-      : look === 'some' ? <Notices><Notice actions={<><button type="button" className="wb-button">Show it</button><button type="button" className="wb-button">Undo</button></>}><strong>2 are handled, 1 isn’t.</strong> Kit changed the one from Wren Castellan just before, so it stayed as it was.</Notice></Notices>
+      : look === 'some' ? <Notices><Notice actions={<button type="button" className="wb-button">Undo</button>}><strong>2 are handled, 1 isn’t.</strong> Kit changed the one from Wren Castellan just before, so it stayed as it was.</Notice></Notices>
       : look === 'stale' ? <Notices><Notice actions={<button type="button" className="wb-button">Try again</button>}><strong>Can’t read what is new.</strong> What you see is from 14:20.</Notice></Notices> : <Notices done={done} onClose={() => setDone('')} />)}</Shell>;
 }
 
@@ -150,7 +150,7 @@ type Kept = typeof EVERY.keep;
 const OWN: { [form: string]: Group[] } = { hall: ['told', 'keep'], f3: ['read'], f7: ['line', 'read', 'keep'], f12: ['told'] };
 const SAYS: { [t: string]: string } = { '30 days': '30 days', '6 months': 'six months', '1 year': 'a year', '2 years': 'two years' };
 /** Wiblet writes how long it is kept behind the line, from what is set, so the two can’t say different things. */
-const After = ({ keep }: { keep: Kept }) => <>Wiblet adds: “It is deleted {SAYS[keep.handled]} after we have dealt with it, and after {SAYS[keep.open]} at the latest.”</>;
+const After = ({ keep }: { keep: Kept }) => <>Wiblet adds: “It is deleted {SAYS[keep.handled]} after we have dealt with it, or after {SAYS[keep.open]} if we never do.”</>;
 const Line = ({ keep, saved, detail }: { keep: Kept; saved(): void; detail: string }) => { const [line, setLine] = useState(look === 'noline' ? '' : EVERY.line);
   return <LongSetting title="Line about privacy" detail={detail} caution={!line.trim() && 'Write a line about privacy. A page with a form can’t be published without one.'} after={<After keep={keep} />} value={line} onChange={setLine} onLeave={saved} />; };
 const Readers = ({ saved, follows }: { saved(): void; follows?: boolean }) => <>
