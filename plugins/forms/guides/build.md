@@ -10,7 +10,7 @@ From the folder containing plugin.json, with Python 3 and no dependencies, run
 python3 checks/check.py -v
 ```
 
-Expect eleven passing tests. The [checker](../checks/check.py) reads the declaration, guide links, sample source and [synthetic rows](../checks/enquiries.json). It tests these particular examples as text, including refusals for a file, missing privacy declaration, wrong target and incompatible field. It neither compiles TypeScript nor enforces permissions. On failure compare the named example with the manifest and restore a clean copy of the same version. No services or persistent state need resetting.
+Expect twelve passing tests. The [checker](../checks/check.py) reads the declaration, guide links, sample source and [synthetic rows](../checks/enquiries.json). It tests these particular examples as text, including refusals for a file, missing privacy declaration, wrong target and incompatible field. It neither compiles TypeScript nor enforces permissions. On failure compare the named example with the manifest and restore a clean copy of the same version. No services or persistent state need resetting.
 
 ## Put a question on a page
 
@@ -47,6 +47,8 @@ The private build design described in internal/publishing/build.md at a67311db68
 
 ## Optional notification example
 
-[Notice data](../checks/notice.json) pairs two separate examples from docs/plugins/resend-api.md at 219de791197fa82902e8595b465a38b3632224de. Only **input** is the five-property email.transactional major 1 request. **Consumer** describes an optional dependency for notify alone. The surrounding object is just a test fixture. No provider capability or event binding is settled in contract 1, so neither object is in plugin.json. The offline test pins the exact shapes. Adding even a visitor’s reply address must fail that comparison.
+[Notice data](../checks/notice.json) declares the optional consumer from architecture 14, Shared services, and an example request. Only **input** is the five-property `email.transactional` major 1 request. **Consumer** asks for `submission.notice` for notify alone. The surrounding object is just a test fixture. The shared registry still needs to define how to register the consumer and bind the accepted event. Keep plugin.json free of provider dependencies. The offline test pins the exact shapes. Adding even a visitor’s reply address must fail that comparison.
+
+[Availability cases](../checks/availability.json) use one synthetic site. Read rows in order. Each event identifies one accepted enquiry. The same letter again is a replay. Status records the original decision for that enquiry. Intent means a **new** notification request on that step. A has no approval, B has approval elsewhere and C has an unavailable service. All stay stored without jobs. Enabling alerts cannot backfill A or C. Only the new event D requests an alert once. These are offline expectations, with no resolver or queue running.
 
 A future host must authenticate Forms, check eligibility and explicit stage approval, and resolve office through the owner’s binding. Store a permitted intent atomically with its accepted event. Deduplicate by site, stage, event, purpose and recipient identity. Never trigger from page code, drafts, agents or receipt reloads. Keep the same job and immutable payload on permitted retries. Hold unknown results for manual reconciliation, stop on revocation or changed binding and never switch providers automatically. Provider acceptance gives no delivery guarantee. Missing notification setup must leave submission available. Durable jobs, grants, dispatch and recovery are untested.
