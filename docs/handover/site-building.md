@@ -18,15 +18,15 @@ Make it easy for a developer, or their coding agent, to build a Wiblet site. The
 | --- | --- | --- | --- |
 | Keep a private site's folder out of Git | #71 | | Merged |
 | The silent mistake finder, **Worth a look** | #82 | | Merged |
-| React pages, starter, typed fields, preview views, clearer messages, collections in React | #83, draft, base `main` | `build/react-pages`, `d54b2be8`, 6 commits on #88's head `096d4ea4` | Reviewed five times, findings mended. Tested: all 834 server tests on the same commits, joined with #88 just before its last join with main. GitHub's checks started on this head |
-| Eight faults in the project check | #94, draft, base `main` | `build/check-gaps`, `c65c1650`, 4 commits on #83 | **Not reviewed.** Its own tests pass without a database. Database tests are running; no full run yet |
+| React pages, starter, typed fields, preview views, clearer messages, collections in React | #83, draft, base `main` | `build/react-pages`, `d54b2be8`, 6 commits on #88's head `096d4ea4` | Reviewed five times, findings mended. Tested: all 834 server tests on the same commits, joined with #88 just before its last join with main. All of GitHub's checks passed on this head |
+| Eight faults in the project check | #94, draft, base `main` | `build/check-gaps`, `417abc0`, 5 commits on #83 | **Not reviewed.** [Its checks](status.md) |
 
 `build/starter` is the same as `build/react-pages` and can be deleted after #83. Nothing is only on a disk.
 
 ## Next steps
 
-1. Merge #88 first. #83 contains its commits.
-2. #83: if #88 was merged as it stands, nothing has to be rebased. Otherwise `git rebase --onto origin/main 096d4ea4` from this branch. When every check is green, mark it ready and merge with a **merge commit**.
+1. #88 is in, as #83 has it.
+2. #83: move it onto `main` (`git rebase --onto origin/main 096d4ea4`). It clashes with #95 in `docs/README.md` and `tools/docs-site/guides.ts`: keep the lines of both. When every check is green, mark it ready and merge with a **merge commit**.
 3. If #93 (make what the code asks for) is in first: joining is clean (tested, no conflicts). Then take out "Nobody can add a picture field in the admin yet, so its place stays empty for now" in `docs/react-pages.md`, because #93 lets them. Try its button with `collection('work')` in React. Believed to work, as `parts.collections` has the same shape as the plain way; not run.
 4. #94: have it reviewed by someone who didn't write it, run `pnpm test:server`, merge after #83.
 5. After #87 (the wall in the browser): run one React site through `apps/server/browser/site-code.check.ts`. Believed to work, because the module needs no document, network or `eval` to draw. #87 and #83 share only two documents, `apps/server/README.md` and `docs/architecture/07c-compiler.md`; keep both sentences.

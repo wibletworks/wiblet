@@ -15,15 +15,15 @@ Also binding: commits with one outcome each, documentation with every change, no
 | Piece | Pull request | Branch and head | State |
 | --- | --- | --- | --- |
 | Fields in page code | #73 | `build/fields-in-page-code` | Merged |
-| Pages for any collection | #88, base `main` | `build/pages-for-any-collection`, `096d4ea4`, 3 commits | Reviewed four times, findings mended. Joined with main at `37134090` (#84 and #85 are in). 6 of 8 checks green, "Admin in Chromium" and "Admin and server" still running |
-| Make what the code asks for | #93, draft, base is #88's branch | `build/make-what-code-asks-for`, `3f74e922`, 1 commit | Reviewed once, findings mended. 5 of 8 checks green. "Admin in Chromium", "Admin and server" and "Journeys on the real server" still running; its new browser checks have never run before |
+| Pages for any collection | #88 | `build/pages-for-any-collection` | Merged, `2d74ae72` |
+| Make what the code asks for | #93, base `main` | `build/make-what-code-asks-for`, `232b500`, 1 commit | Reviewed once, findings mended. Moved onto `main`. [Its checks](status.md) |
 
 Nothing is only on a disk. `build/pages-with-site-code-wall` was a stand-in for others to build on: nothing in it is missing from #88, so it can be deleted once no branch is built on it.
 
 ## Next steps
 
-1. #88: when the two checks are green, mark it ready and merge it with a **merge commit**.
-2. #93: change its base to `main`, wait for its checks, mark it ready, merge with a merge commit.
+1. #88 is in.
+2. #93: when its checks are green, mark it ready and merge it with a merge commit.
 3. If "Admin in Chromium" fails on #93, look at `apps/admin/browser/structure.check.ts` and `structure-world.ts` first.
 4. Tell whoever holds these files that they are free: after #88 `contracts.ts`, `project.ts`, `update.ts` (document and video fields in `build/page-documents`, and #83); after #93 `internal/persistence/structure.sql`.
 5. #83 (React pages, starter) has to join with #88. Collections in React then need the same two things that the HTML way has: naming a collection by ID, and noting which fields a page reads.
