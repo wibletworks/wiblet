@@ -107,7 +107,7 @@ test('a collection says what shows it and where, how many it has, and where its 
 
 test('a count that comes later has its room from the start', () => {
   const many = Array.from({ length: 120 }, (_, n) => ({ id: `e${n}`, title: `Show ${n}`, href: '#' })), filter = (html: string) => /<a [^>]*>Needs a look.*?<\/a>/.exec(html)![0];
-  assert.match(filter(draw(main.id, null, { entries: many })), /Needs a look <span style="min-width:3ch"><\/span>/); assert.doesNotMatch(filter(draw(main.id, null)), /<span/, 'the styles keep the room of two digits');
+  assert.match(filter(draw(main.id, null, { entries: many })), /Needs a look<\/bdi> <span style="min-width:3ch"><\/span>/); assert.doesNotMatch(filter(draw(main.id, null)), /<span/, 'the styles keep the room of two digits');
 });
 
 test('a collection without a page says so, and who can do what about it', () => {
