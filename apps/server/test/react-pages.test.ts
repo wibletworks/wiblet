@@ -1,12 +1,13 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import vm from 'node:vm';
 import { withEntries, type HeldEntries } from '../../admin/src/entry-pages.ts';
 import { PAGE, wholeSite } from '../../admin/src/site.ts';
 import type { Template } from '../src/checking.ts';
+import { bundled } from '../src/bundle.ts';
 import { Broken, load as loaded, pagesAs, publicPages, sound as whole, worthALook, type Problem, type Project } from '../src/project.ts';
 import { withFilm } from '../src/releases/drawing.ts';
 import { playersIn } from '../../../internal/publishing/players.ts';
@@ -116,6 +117,33 @@ test('what a developer who knows React would trip over is told, with its line', 
 test('a file that says where it runs is refused, as pages have no script and no server of their own yet', async t => {
   const at = site(t); writeFileSync(join(at, 'site.tsx'), `// The site.\n\n"use client"\n${readFileSync(join(at, 'site.tsx'), 'utf8')}`);
   const [p, ...rest] = await wrong(at); assert.deepEqual([p!.says, p!.line, rest.length], ['This file says “use client”.', 3, 0]);
+});
+
+test('the worker consumes a slash-heavy comment once and reports a real following directive', async t => {
+  const at = site(t), file = join(at, 'site.tsx'), was = readFileSync(file, 'utf8');
+  const worker = () => bundled(realpathSync(at), { at, entry: 'site.tsx', collection: { titleField: 'title', fields: [] } }, 10);
+  const slashes = '/'.repeat(40);
+  writeFileSync(file, slashes + ' "use client" is a comment\n' + was);
+  assert.match((await worker()).code, /export/);
+  writeFileSync(file, slashes + '\r\n/* a comment */\r\n"use strict";\r\n  "use server"\r\n' + was);
+  await assert.rejects(worker, error => {
+    const [one] = (error as { errors: { text: string; location: { file: string; line: number; column: number; lineText: string } }[] }).errors;
+    assert.equal(one?.text, 'This file says “use server”.');
+    assert.deepEqual([one?.location.file, one?.location.line, one?.location.column, one?.location.lineText], ['site.tsx', 4, 2, '  "use server"']);
+    return true;
+  });
+});
+
+test('inherited names are not React packages in the worker', async t => {
+  for (const name of ['constructor', 'toString', '__proto__']) {
+    const at = site(t, [], `import '${name}';`);
+    await assert.rejects(() => bundled(realpathSync(at), { at, entry: 'site.tsx', collection: { titleField: 'title', fields: [] } }, 10), error => {
+      const [one] = (error as { errors: { text: string; detail: string }[] }).errors;
+      assert.equal(one?.text, `${name} isn’t a file of this project.`);
+      assert.match(one!.detail, /only use its own files/);
+      return true;
+    });
+  }
 });
 
 test('packages say what to do instead', async t => {

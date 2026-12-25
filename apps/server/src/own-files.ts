@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, type Stats, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, type Stats, opendirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Loader, Plugin } from 'esbuild';
 import { distance } from './checking.ts';
@@ -7,8 +7,9 @@ import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 // Which files are a project’s own. Everything that reads one goes by this.
 
 /** Walk from the project out. Even asking whether a missing file exists or
- * suggesting a spelling would follow a link in the middle of its path. */
-export function placed(dir: string, file: string): Stats | 'outside' | undefined {
+ * suggesting a spelling would follow a link in the middle of its path. Only a
+ * missing entry gives undefined. An unreadable path gives null. */
+export function placed(dir: string, file: string): Stats | 'outside' | null | undefined {
   const path = relative(dir, file);
   if (isAbsolute(path) || path === '..' || path.startsWith('..' + sep)) return 'outside';
   let folder = dir;
@@ -17,10 +18,11 @@ export function placed(dir: string, file: string): Stats | 'outside' | undefined
       folder = join(folder, part);
       const entry = lstatSync(folder, { throwIfNoEntry: false });
       if (entry?.isSymbolicLink()) return 'outside';
-      if (!entry?.isDirectory()) return undefined;
+      if (!entry) return undefined;
+      if (!entry.isDirectory()) return null;
     }
     return lstatSync(file, { throwIfNoEntry: false });
-  } catch { return undefined; }
+  } catch { return null; }
 }
 
 export function ordinary(dir: string, file: string): boolean {
@@ -47,12 +49,27 @@ export const NOT_LINKED = 'put the file itself there. A link isn’t followed, b
 export function near(dir: string, file: string): string {
   const folder = dirname(file);
   const entry = placed(dir, folder);
-  if (entry === 'outside') return '';
+  if (entry === 'outside' || entry === null) return '';
   if (!entry) return ` There is no folder ${relative(dir, folder) || '.'}.`;
   // What lies elsewhere is nobody’s business here, whichever way it leads there.
   if (folder !== resolve(dir) && (!entry.isDirectory() || !inside(dir, folder))) return '';
-  const [best] = readdirSync(folder).map(n => ({ n, far: distance(n, basename(file)) })).sort((a, b) => a.far - b.far);
-  return best && best.far <= 3 ? ` The closest file there is ${best.n}.` : '';
+  // A hint is optional. Bound both the listing and the work of comparing names.
+  const wanted = basename(file);
+  if (wanted.length > 128) return '';
+  const listing = opendirSync(folder);
+  let best = '', closest = 4, budget = 250_000;
+  try {
+    for (let i = 0; i < 3000; i++) {
+      const name = listing.readSync()?.name;
+      if (!name) break;
+      if (Math.abs(name.length - wanted.length) > 3) continue;
+      budget -= name.length * wanted.length;
+      if (budget < 0) break;
+      const far = distance(name, wanted);
+      if (far < closest) { best = name; closest = far; }
+    }
+  } finally { listing.closeSync(); }
+  return best ? ` The closest file there is ${best}.` : '';
 }
 
 /** Files a template can import beside code: a font, or a picture that belongs to no record. */
