@@ -415,7 +415,7 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 
 Tokens that prove nothing are only [counted by the minute](../../internal/persistence/README.md#an-owner-lets-an-agent-in), because there is no agent to name. A call with an ended token is recorded against that agent. Refused attempts to issue or end an agent are not recorded.
 
-`test/agent-reach.test.ts` tries all of it over HTTP on an installation with an imported site: each kind of reach, what is kept to the owners, an ID, a search and a link that lead outside, an agent ended while it saves and while it makes something, a sponsor who loses a job, two requests at once at the limit, and words in an entry that read like orders. `test/mcp/server.test.ts` asks the same through the real program.
+`test/agent-reach.test.ts` tries all of it over HTTP on an installation with an imported site: each kind of reach, what is kept to the owners, an ID, a search and a link that lead outside, an agent ended while it saves and while it makes something, a sponsor who loses a job, two requests at once at the limit, and words in an entry that read like orders. `test/mcp/server.test.ts` asks the same through the real program. It looks for a short ID that must not be there in its quotes, since a random ID can hold the same letters, and shows that an agent that may see it gets it written just so.
 
 **Not built or decided:** agents that approve, publish, change the structure or add pictures, lending someone else's access, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
 
