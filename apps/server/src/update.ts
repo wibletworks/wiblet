@@ -7,6 +7,7 @@ import { PAGE } from '../../admin/src/site.ts';
 import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
 import { Broken, check, seen, sound, type Problem, type Project } from './project.ts';
+import { mediaLink } from './releases/drawing.ts';
 import { templateDesign } from './releases/design.ts';
 import { keptAfter, planEntries, planParts, type HeldPart } from './update-parts.ts';
 import { alike, clean, few, filled, lower, nameIn, OWN_KINDS, short, TYPES } from './update-words.ts';
@@ -26,7 +27,7 @@ export interface Now {
   /** What each earlier version of the project said a field is, in the form or only ready for. A release can still be drawn with that design. */
   past: { [fieldId: string]: string[] };
   /** What a field can link to. `sum` is of a picture’s bytes. `added`: someone added it here, so no version of the project has it. */
-  targets: { kind: string; id: string; label: string; sum: string | null; added: boolean }[];
+  targets: { kind: string; id: string; label: string; sum: string | null; added: boolean; document?: { file: string; type: string; size: number } | null }[];
   entries: { id: string; body: Body }[];
   /** The site’s own pages, menus and settings: what the project here says of them, the collection of each, and their entries. */
   given: SiteParts | null; parts: { [part: string]: HeldPart }; kept: { [entry: string]: Body };
@@ -166,21 +167,37 @@ export function planUpdate(now: Now, given: Project): Plan {
   return { refused, says };
 }
 
+/** Only document references in the content this version can draw, scoped to the field as in a release. */
+function documentsFor(now: Now, records: Project['fixtures'], kept: Project['kept'], held: HeldEntries, links: Project['links']) {
+  const fields = new Set(links.filter(l => l.kind === '_file').map(l => l.field));
+  const files = new Map(now.targets.filter(t => t.kind === '_file').map(t => [t.id, t]));
+  const used = new Map<string, Project['targets'][number]>();
+  for (const entries of [records, kept, ...Object.values(held).map(h => h.entries)]) {
+    for (const body of Object.values(entries)) for (const [field, value] of Object.entries(body)) {
+      if (!fields.has(field) || !value || typeof value !== 'object' || !('file' in value) || typeof value.file !== 'string') continue;
+      const t = files.get(value.file);
+      if (t?.document) used.set(`${field} ${t.id}`, { field, kind: t.kind, id: t.id, ...mediaLink({ label: t.label, ...t.document }) });
+    }
+  }
+  return [...used.values()];
+}
 /** The project as this installation would have it: with the fields an owner added, and with its real entries in place of the fixtures. */
 function installed(now: Now, given: Project): Project {
   const p = taken(now, given);
   const theirs = now.fields.filter(f => now.known[f.id]?.owner === 'site'), fields = [...p.schema.fields, ...theirs];
   const { ready: _, ...schema } = p.schema;
+  const kept = keptAfter(now, p), held = p.schema.parts?.collections ? heldIn(now) : {};
+  const links = [...p.links, ...theirs.flatMap(f => now.known[f.id]!.target ? [{ field: f.id, kind: now.known[f.id]!.target! }] : []),
+      ...(p.schema.parts?.collections ?? []).flatMap(c => c.fields.flatMap(f => now.known[f.id]?.collection === c.id && now.known[f.id]!.target ? [{ field: f.id, kind: now.known[f.id]!.target! }] : []))];
+  const fixtures = Object.fromEntries((now.entries.length ? now.entries : Object.entries(p.fixtures).map(([id, body]) => ({ id, body: body as Body }))).map(({ id, body }) => [id, Object.fromEntries(fields.map(f => [f.id, body[f.id] ?? null]))]));
+  const targets = [...now.targets.filter(t => t.kind !== '_file'), ...p.targets];
   return {
-    ...p, schema: { ...schema, fields },
-    links: [...p.links, ...theirs.flatMap(f => now.known[f.id]!.target ? [{ field: f.id, kind: now.known[f.id]!.target! }] : []),
-      ...(p.schema.parts?.collections ?? []).flatMap(c => c.fields.flatMap(f => now.known[f.id]?.collection === c.id && now.known[f.id]!.target ? [{ field: f.id, kind: now.known[f.id]!.target! }] : []))],
+    ...p, schema: { ...schema, fields }, links, fixtures, kept,
+    ...(p.schema.parts?.collections ? { held } : {}),
     // A stand-in for each picture. Only whether it is there matters here.
-    targets: [...new Map([...now.targets.map(t => ({ ...t, had: true })), ...p.targets].map(t => [`${t.kind} ${t.id}`, { kind: t.kind, id: t.id, label: t.label, ...(t.kind === 'asset' ? { src: `data:image/svg+xml,${encodeURIComponent(t.id)}` } : {}) }])).values(),
+    targets: [...documentsFor(now, fixtures, kept, held, links),
+      ...new Map(targets.map(t => [`${t.kind} ${t.id}`, { kind: t.kind, id: t.id, label: t.label, ...(t.kind === 'asset' ? { src: `data:image/svg+xml,${encodeURIComponent(t.id)}` } : {}) }])).values(),
       ...now.others.flatMap(c => c.entries.map(e => ({ kind: c.id, id: e.id, label: e.name }))), ...now.entries.map(e => ({ kind: now.collection, id: e.id, label: nameIn(e.body, now.titleField) || e.id }))],
-    fixtures: Object.fromEntries((now.entries.length ? now.entries : Object.entries(p.fixtures).map(([id, body]) => ({ id, body: body as Body }))).map(({ id, body }) => [id, Object.fromEntries(fields.map(f => [f.id, body[f.id] ?? null]))])),
-    kept: keptAfter(now, p),
-    ...(p.schema.parts?.collections ? { held: heldIn(now) } : {}),
   };
 }
 /** What an owner’s collections hold, but for what was put away and the fields that only owners get: those never go out. */
@@ -191,10 +208,15 @@ async function tryPages(now: Now, p: Project): Promise<{ problems: Problem[]; li
   const tried = now.entries.length || p.schema.parts ? await check(site, true) : { problems: [], shared: [] }, problems = tried.problems.map(q => ({ ...q, says: `With what is on this site: ${short(named(q.says), 600)}` }));
   if (problems.length) return { problems, lines: [] };
   const drawn = async (code: string, given: Parameters<typeof seen>[1]) => new Map((await seen(code, given)).map(page => [page.path, page]));
-  const { links, targets } = site, after = await drawn(p.code, { parts: p.schema.parts, records: now.entries.length ? site.fixtures : {}, kept: site.kept, links, targets, held: heldIn(now) });
+  const { links, targets } = site, after = await drawn(p.code, { parts: p.schema.parts, records: now.entries.length ? site.fixtures : {}, kept: site.kept, links, targets, held: site.held ?? {} });
   let before: typeof after;
   // The one that is here passed its check with fixtures only, so it may stop on something real. Then there is nothing to compare with.
-  try { before = await drawn(now.template, { parts: now.given, records: real, kept: now.kept, links, targets, held: heldIn(now) }); }
+  try {
+    const held = heldIn(now), oldLinks = [...links.filter(l => l.kind !== '_file'),
+      ...Object.keys(now.known).filter(field => now.known[field]!.target === '_file').map(field => ({ field, kind: '_file' }))];
+    const oldTargets = [...targets.filter(t => t.kind !== '_file'), ...documentsFor(now, real, now.kept, held, oldLinks)];
+    before = await drawn(now.template, { parts: now.given, records: real, kept: now.kept, links: oldLinks, targets: oldTargets, held });
+  }
   catch { return { problems, lines: ['The version here now can’t draw every page, so there is nothing to compare with.'] }; }
   const list = (paths: string[]) => few(paths.map(named), 5), lines: string[] = (tried.shared ?? []).map(says => `${short(named(says), 600)} Until then only one of them can go out.`);
   const come = [...after.keys()].filter(x => !before.has(x)), go = [...before.keys()].filter(x => !after.has(x)), stay = [...after.keys()].filter(x => before.has(x)), other = stay.filter(x => after.get(x)!.digest !== before.get(x)!.digest);
@@ -224,7 +246,10 @@ async function read(client: PoolClient): Promise<Now | undefined> {
         CROSS JOIN LATERAL read_draft(m.draft) d WHERE x.site = s.id) AS kept,
       (SELECT coalesce(json_object_agg(h.name, h.fields), '{}') FROM (SELECT e.name, json_agg(DISTINCT f.key) AS fields FROM site_parts x JOIN entry_collections e ON e.site = x.site AND e.collection = x.collection JOIN site_drafts m ON m.site = e.site AND m.name = e.name
         JOIN edits d ON d.draft = m.draft CROSS JOIN LATERAL jsonb_each(d.body) f WHERE x.site = s.id AND x.part = 'pages' AND jsonb_typeof(f.value) <> 'null' GROUP BY e.name) h) AS ever,
-      (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', t.label, 'sum', CASE WHEN NOT ${ADDED} THEN encode(sha256(convert_to(t.src, 'UTF8')), 'hex') END, 'added', ${ADDED}) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
+      (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'id', t.id, 'label', CASE WHEN t.kind = '_file' THEN target_label(t.site, t.kind, t.id) ELSE t.label END,
+        'document', (SELECT json_build_object('type', d.type, 'size', d.bytes, 'file', d.sha256) FROM documents d WHERE d.site = t.site AND d.kind = t.kind AND d.id = t.id
+          AND NOT EXISTS (SELECT FROM document_ends x WHERE x.site = d.site AND x.id = d.id)),
+        'sum', CASE WHEN NOT ${ADDED} THEN encode(sha256(convert_to(t.src, 'UTF8')), 'hex') END, 'added', ${ADDED}) ORDER BY t.kind, t.id), '[]') FROM link_targets t WHERE t.site = s.id) AS targets,
       (SELECT coalesce(json_agg(json_build_object('id', e.name, 'body', d.body) ORDER BY e.name), '[]') FROM entry_collections e JOIN site_drafts m ON m.site = e.site AND m.name = e.name
         CROSS JOIN LATERAL read_draft(m.draft) d WHERE e.site = s.id AND e.collection = c.id) AS entries,
       (SELECT count(*)::int FROM releases.candidates k WHERE k.site = s.id AND NOT EXISTS (SELECT FROM releases.activations a WHERE a.candidate = k.id)

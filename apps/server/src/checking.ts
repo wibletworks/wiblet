@@ -7,7 +7,7 @@ import { MENU, PAGE, wholeSite, type KeptPage, type Site, type SitePage } from '
 import { asFiles, embedded, type OwnFile } from './embedded.ts';
 import { withoutFilms } from '../../../internal/publishing/players.ts';
 import { emptied, partFields, SAMPLE_NAME, sampleChoice, sampleEntries, sampleOf, tried } from './parts.ts';
-import { film, marked, sharing } from './releases/drawing.ts';
+import { marked, sharing, withFilm } from './releases/drawing.ts';
 import { isWords, plain, SAMPLE_DOCUMENT, type Records } from './shapes.ts';
 
 // Everything that loads a project’s template or draws with it. It runs in the room (room/inside.ts), so it can read no file: what it needs of
@@ -40,7 +40,7 @@ export interface Drawable {
   schema: RecordSchema;
   /** Which fields name something kept beside the content, and what kind. */
   links: { field: string; kind: string }[];
-  targets: { kind: string; id: string; label: string; src?: string }[];
+  targets: { field?: string; kind: string; id: string; label: string; src?: string; about?: string }[];
   fixtures: Records;
   /** The site’s own pages, menus and settings, by entry. In a project, what it starts them with. */
   kept: Records;
@@ -85,20 +85,24 @@ export function distance(a: string, b: string): number {
 /** What a record holds in a field its site has only once an owner adds it. A choice holds an ID, as a real one would. */
 const sampled = (r: ReadyField) => r.type === 'choice' ? `sample-${r.id}` : r.sample;
 const PICTURE = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2"><path fill="#999" d="M0 0h3v2H0z"/></svg>').toString('base64')}`;
+/** A sample document has this address only while the project is tried. */
+const samplePaper = { label: 'Sample document', src: `/files/${SAMPLE_DOCUMENT}/document.pdf`, about: 'PDF, 240 kB' };
+function target(links: Drawable['links'], targets: Drawable['targets'], field: string, value: string) {
+  const kind = links.find(l => l.field === field)?.kind, t = targets.find(t => t.kind === kind && t.id === value && (!t.field || t.field === field));
+  if (kind === '_file' && value === SAMPLE_DOCUMENT) return { ...samplePaper };
+  return t && { label: t.label, ...(t.src ? { src: t.src } : {}), ...(t.about ? { about: t.about } : {}) };
+}
 /** `held` is there when real entries are tried, and then `links` and `targets` have what theirs lead to. */
-/** The address that a document has here, and only here. */
-const paper = (id: string) => `/files/${id}/document.pdf`, PAPER = /^\/files\/[\w-]+\/document\.pdf$/;
-const looksAt = ({ schema, links, targets, held }: Drawable): Look => Object.assign((field: string, value: string) => {
+const looksAt = ({ schema, links, targets, held }: Drawable): Look => withFilm((field: string, value: string) => {
   const ready = schema.ready?.find(r => r.id === field && r.type === 'choice');
   if (ready) return value === sampled(ready) ? { label: ready.sample } : `This ${ready.label.toLowerCase()} isn’t available to you`;
   const document = [...schema.fields, ...partFields(schema.parts), ...schema.parts?.collections?.flatMap(c => c.fields) ?? []].find(f => f.id === field && f.type === 'document');
-  if (document) { const label = value === SAMPLE_DOCUMENT ? 'Sample document' : targets.find(t => t.kind === '_file' && t.id === value)?.label; return label === undefined ? 'This document isn’t available to you' : { label, src: paper(value), about: 'PDF, 240 kB' }; }
+  if (document) return value === SAMPLE_DOCUMENT ? { ...samplePaper } : target(links, targets, field, value) ?? 'This document isn’t available to you';
   const linked = held ? undefined : schema.parts?.collections?.flatMap(c => c.fields).find(f => f.id === field);
   if (linked?.type === 'image') return value === `sample-${field}` ? { label: `Sample ${linked.label.toLowerCase()}`, src: PICTURE } : 'This picture isn’t available to you';
   if (linked) return value === sampleChoice(schema.parts, linked) ? { label: linked.sample ?? `Sample ${linked.label.toLowerCase()}` } : `This ${linked.label.toLowerCase()} isn’t available to you`;
-  const kind = links.find(l => l.field === field)?.kind, t = targets.find(t => t.kind === kind && t.id === value);
-  return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : `This ${[...schema.fields, ...partFields(schema.parts)].find(f => f.id === field)?.label.toLowerCase() ?? field} isn’t available to you`;
-}, { film });
+  return target(links, targets, field, value) ?? `This ${[...schema.fields, ...partFields(schema.parts)].find(f => f.id === field)?.label.toLowerCase() ?? field} isn’t available to you`;
+});
 /** What a template gave as its pages, or one that nobody could take for a page, which `check` then names. */
 const listed = (given: { path: string; label: string }[]) => Array.isArray(given) && given.every(g => plain(g) && typeof g.path === 'string') ? given : [{ path: '', label: '' }];
 /** The pages of these records and kept entries, and what a template gets beside the records to draw each. Nothing, for a project without `parts`. */
@@ -225,7 +229,7 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
       if (strange !== undefined) wrong(path, `has a part of ${String(strange)}, which isn’t an entry here.`, 'give the ID of a record, or of the page, menu, details or design as it came to the template: page.id, menu_ and the menu’s ID, site_details or site_design. Or leave "entry" out.');
       if (ids.some(id => visitors.html.includes(id))) wrong(path, 'tells visitors the ID of an editable part.', 'use occurrence IDs only when purpose is "preview".');
       for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) {
-        const c = known.has(to!) || said.has(to!) || PAPER.test(to!) ? null : entryIn(to!);
+        const c = known.has(to!) || said.has(to!) || to === samplePaper.src || p.targets.some(t => t.kind === '_file' && t.src === to) ? null : entryIn(to!);
         if (c === null || c && linked.has(c.id)) continue;
         if (c) linked.add(c.id);
         wrong(path, `links to ${to}, which isn’t a page.`, c ? `write it with \${address} in each(…). The address of one of ${c.plural} is made from what people write.` : `correct the link, or add the page to pages()${p.template.parts === undefined ? '' : ', or to declare() if people edit it'}.`);
@@ -290,7 +294,7 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
 export interface Seen { path: string; digest: string; to: string[] }
 /** Every page of a site, as visitors would get it. `links` and `targets` are what is there to choose from. */
 export function seen(template: Template, { parts, records, kept, links, targets, held }: Pick<Drawable, 'kept' | 'links' | 'targets' | 'held'> & { parts: SiteParts | null | undefined; records: Records }): Seen[] {
-  const look: Look = (field, value) => { const kind = links.find(l => l.field === field)?.kind, t = targets.find(t => t.kind === kind && t.id === value); return t ? { label: t.label, ...(t.src ? { src: t.src } : {}) } : value; };
+  const look = withFilm((field, value) => target(links, targets, field, value) ?? value);
   const whole = wholeOf(template, parts, records, kept, held);
   return whole.pages.map(({ path }) => {
     const { html } = whole.template.render({ path, records: structuredClone(records), purpose: 'public', look, ...whole.at(path) });

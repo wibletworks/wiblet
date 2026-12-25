@@ -44,9 +44,11 @@ export class Unfit extends Error {}
 export interface Loaded { id: string; design: SiteDesign }
 
 export const addressOf = ({ label, file, type, size }: Pinned) => size === undefined ? `/media/${file}.${ENDINGS[type!]}` : `/files/${file}/${addressed(label, type!)}`;
-const aboutOf = ({ type, size }: Pinned) => size === undefined ? {} : { about: aboutFile(type!, size) };
+export const mediaLink = (pin: Pinned) => ({ label: pin.label, src: addressOf(pin), ...(pin.size === undefined ? {} : { about: aboutFile(pin.type!, pin.size) }) });
 /** Nothing for what isn’t a film. */
 export const film = (value: Json): string => isFilm(value) ? filmFrame(value) : '';
+
+export const withFilm = (lookup: Look): Look => Object.assign(lookup, { film });
 
 /** Marks are attributes. The same letters in someone’s words are only words. */
 export function marked(html: string): boolean {
@@ -78,15 +80,15 @@ export const sharing = (pages: { path: string; label: string }[], path: string) 
 export function drawAll({ design }: Loaded, content: Content): Drawn {
   const { records, parts, entries }: Content = structuredClone(content), shows = new Map<string, Drawn['shows'][number]>(), files = new Map<string, OwnFile>(), brought = new Map<string, OwnFile | null>();
   const out: Drawn = { list: [], pages: [], missing: null, shows: [], files: [] };
-  const look: Look = Object.assign((fieldId: string, linked: string) => {
+  const look = withFilm((fieldId: string, linked: string) => {
     // A name from the copy itself, or one pinned beside it. The design can’t tell which.
     const name = nameOf(content, linked), found = content.links[fieldId]?.[linked] ?? (typeof name === 'string' ? { label: name } as Pinned : undefined);
     if (!found) throw new Unfit(`The page design names something in ${fieldId} that isn’t in this copy.`);
     if (!found.file) return { label: found.label };
-    const path = addressOf(found);
+    const link = mediaLink(found), path = link.src;
     shows.set(path, { path, type: found.type!, file: found.file });
-    return { label: found.label, src: path, ...aboutOf(found) };
-  }, { film });
+    return link;
+  });
   // Its words can quote what someone wrote, so they stay here.
   const run = <T>(doing: string, part: () => T): T => { try { return part(); } catch (error) { throw error instanceof Unfit ? error : new Unfit(`The page design stopped while ${doing}. Its developer has to correct that.`); } };
   // Fonts and pictures of the design itself go out as files beside the pages.
@@ -115,10 +117,10 @@ const empty = (v: unknown) => v === undefined || v === null || v === '' || Array
  * because an imported one lists them all. So entries that have it are drawn by both, with the value and without, until three were found that show it now, or fifty were tried. One example of each is given. `had` leaves out what isn’t shown there now at all.
  */
 export function vanishing(before: Loaded, after: Loaded, content: Content, fieldIds: string[], had: (recordId: string, fieldId: string) => boolean = () => true): { fieldId: string; recordId: string }[] {
-  const look: Look = Object.assign((fieldId: string, id: string) => {
+  const look = withFilm((fieldId: string, id: string) => {
     const name = nameOf(content, id), pin = content.links[fieldId]?.[id];
-    return pin ? { label: pin.label, ...(pin.file ? { src: addressOf(pin), ...aboutOf(pin) } : {}) } : { label: String(name ?? '') };
-  }, { film });
+    return pin ? pin.file ? mediaLink(pin) : { label: pin.label } : { label: String(name ?? '') };
+  });
   // Entries that the site’s code asks for are no part of this: the code says itself which of their fields it shows. A few of each stand in for all, because a menu or a setting can show on their pages, and hundreds would be drawn again for every field.
   const few: Content['entries'] = content.entries && Object.fromEntries(Object.entries(content.entries).map(([c, h]) => [c, { ...h, entries: Object.fromEntries(Object.entries(h.entries).slice(0, 3)) }]));
   /** The digest of all its pages for a site with this one entry, because whole ones would fill the memory. Null if it stops. */

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '../../../internal/publishing/delivery.ts';
-import { ask, asServer, bring, coded, field, freeze, goes, make, me, on, owner, publish, save, SITE, site, stages, structure, visit, work } from './entry-pages-kit.ts';
+import { ask, asServer, bring, coded, field, freeze, goes, make, me, on, owner, publish, save, SITE, site, stages, structure, update, visit, work } from './entry-pages-kit.ts';
 import { PDF } from './documents-kit.ts';
 
 // A document and a film on a page, from Media and an address to what a visitor gets. Quarry Steps, with an entry and a page of its own that have both.
@@ -27,7 +27,9 @@ test('an owner adds both fields, and the page’s own come with the code', { tim
 });
 
 test('what isn’t one is never stored, and what is unfinished waits in the draft', async () => {
-  prices = await add('Price list', PDF); later = await add('Old prices', LATER); form = await make('form', { [name]: 'Loan form' });
+  prices = await add('First name', PDF);
+  assert.deepEqual(JSON.parse(await asServer('SELECT name_document($1, $2, $3, 0, $4)', SITE, me, prices, 'Price list')), { status: 'saved', revision: 1 });
+  later = await add('Old prices', LATER); form = await make('form', { [name]: 'Loan form' });
   for (const [f, v] of [['clip', 'https://youtu.be/abc_DEF-123'], ['clip', { ...film, id: 'short' }], ['clip', { ...film, from: 'elsewhere' }], ['clip', { ...film, src: 'x' }], ['clip', { ...film, title: 'a\nb' }], ['sheet', 'x'], ['sheet', { file: prices, href: 'x' }], ['sheet', { file: 'nowhere' }]] as const)
     await assert.rejects(save(form, { [f]: v as any }), JSON.stringify(v));
   await save(form, { sheet: { file: prices, words: 'The form' }, clip: { ...film, title: '' } }); await save('desk', { prices: { file: prices } });
@@ -50,6 +52,27 @@ test('visitors get the link with its size, the file in parts, and a film that as
   const seen = await ask('candidate', { candidateId: c.id }); assert.equal(seen.candidate.names.sheet[prices], 'Price list'); assert.deepEqual(seen.candidate.findings, []);
   await on.http('POST', '/api/release/check', { cookie: owner, body: { candidateId: c.id, generation: 1 } });
   assert.equal((await on.admin.query('SELECT check_state FROM releases.activations ORDER BY generation DESC LIMIT 1')).rows[0].check_state, 'matched', 'the site has it');
+});
+
+test('an update compares the same film frames and document links that visitors get', async () => {
+  const at = coded(CODE, 'each, desk'), template = join(at, 'template');
+  const served = await Promise.all(['/desk', '/forms/loan-form'].map(path => visit(path)));
+  // Use the documented direct call. Change only pages whose entire main section
+  // matches the visitor’s, including the document address, size and film frame.
+  const helper = join(template, 'wiblet.ts'), site = join(template, 'site.ts');
+  writeFileSync(helper, readFileSync(helper, 'utf8').replace('look.film?.(value)', 'look.film(value)'));
+  const comparison = async () => {
+    const result = await update(at);
+    assert.ok('plan' in result, result.status);
+    return result.plan.says.find(s => s.about === 'Pages')!.lines.join(' ');
+  };
+  assert.match(await comparison(), /Every page looks the same as before/);
+  writeFileSync(site, readFileSync(site, 'utf8').replace('  return { html:', () =>
+    `  if (typeof request.look('prices', ${JSON.stringify(later)}) !== 'string') throw Error('Unused document exposed');
+  if (${JSON.stringify(served)}.includes(main.replace(/ data-wb-(occurrence|part)="[^"]*"/g, ''))) main += '<p>New</p>';\n  return { html:`));
+  const pages = await comparison();
+  assert.match(pages, /Different, with the same content:/);
+  assert.ok(pages.includes('/desk') && pages.includes('/forms/loan-form'), pages);
 });
 
 test('one that a draft uses stays, and one that only a release has can go and come back with it', async () => {
