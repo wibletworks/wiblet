@@ -13,7 +13,8 @@ import { readNavigation, routeOf, type Navigation, type Stage } from '../src/plu
 
 /** For plugin-menu.check.ts only: a plugin with several of its thing, invented, and a server that answers when it is told to. `?things=` says how many there are and `?stages=` on how many stages. Development has one thing and no numbers. */
 const asked = new URLSearchParams(location.search), many = Number(asked.get('things') ?? 4), stages = ['dev', 'test', 'production'].slice(-Number(asked.get('stages') ?? 3));
-const NAMES = ['Kiln', 'Long hall', 'Print studio', 'Tasting table with a very long name'];
+/** `?names=` has names of another kind, one after the other. */
+const NAMES = asked.get('names')?.split('|') ?? ['Kiln', 'Long hall', 'Print studio', 'Tasting table with a very long name'];
 const answer = (stage: Stage) => {
   const op = (id: string, more: object = {}) => ({ id: `rooms.${id}`, right: 'read', version: 1, available: true, ...more }), page = (more: object) => ({ read: op('list'), actions: [op('print', { label: 'Print' }), op('export', { label: 'export', right: 'export', available: false, reason: 'not_registered' })], tabs: ['ask', 'coming'], tabDetails: [{ id: 'ask', label: 'To confirm', tone: 'busy' }, { id: 'coming', label: 'coming', tone: 'none' }], ...more });
   const things = Array.from({ length: stage === 'dev' ? 1 : many }, (_, n) => page({ page: 'one', thing: `t${n}`, label: NAMES[n] ?? `Room ${n + 1}`, ...(n === 0 ? { settings: true } : {}), ...(n === 1 ? { word: 'Closed' } : { count: stage === 'production' ? n * 700 : 0 }) }));

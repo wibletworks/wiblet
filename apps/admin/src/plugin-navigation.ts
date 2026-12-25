@@ -30,8 +30,11 @@ const isId = (x: unknown): x is string => typeof x === 'string' && /^[a-z][a-z0-
 const isSegment = (x: unknown): x is string => isId(x) && SEGMENT.test(x) && !KEPT.includes(x);
 /** A page of the plugin itself, or one that the site’s own project adds to it, such as `site.forms.questions`. */
 const isPage = (plugin: string, x: unknown): x is string => isSegment(x) || typeof x === 'string' && x.startsWith(`site.${plugin}.`) && isSegment(x.slice(plugin.length + 6));
-/** Text that is shown as it is: nothing unseen in it, no markup and no address, as the server has it too. */
-const isText = (x: unknown, most: number): x is string => typeof x === 'string' && !!x && x === x.trim() && x.length <= most && !/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029<>]|[a-z][a-z0-9+.-]*:|\/\//iu.test(x);
+/**
+ * A label: any words, in any script, that are only ever drawn as text. Something of it can be seen. What can’t be there turns the words beside it around, or isn’t
+ * text at all. Marks that join letters or pictures stay. The server has the same rule.
+ */
+const isText = (x: unknown, most: number): x is string => typeof x === 'string' && x.length <= most && /[\p{L}\p{N}\p{P}\p{S}]/u.test(x) && !/[\p{Cs}\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u206F]/u.test(x);
 type Fields = { [key: string]: unknown };
 
 /** Stops at the first thing that isn’t as agreed. A menu is whole or it isn’t there: one with a page missing would say that there is none. */
