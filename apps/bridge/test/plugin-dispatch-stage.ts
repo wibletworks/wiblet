@@ -7,7 +7,13 @@ import { intake } from './plugin-admission-kit.ts';
 import { combinedPins } from './plugin-dispatch-pins.ts';
 import { withStage } from './plugin-operations-stage.ts';
 
-export async function checkDispatch(t: TestContext, mode: 'historical' | 'versioned') {
+export type DispatchSource = {
+  pins: Awaited<ReturnType<typeof combinedPins>>;
+  key: string; receipt: string; job: string; generation: number;
+};
+export type InspectDispatch = (turn: <T>(body: (db: PoolClient) => Promise<T>) => Promise<T>,
+  source: DispatchSource) => Promise<void>;
+export async function checkDispatch(t: TestContext, mode: 'historical' | 'versioned', inspect?: InspectDispatch) {
   const pins = await combinedPins(mode);
   const { setup, scope, source, api, selection, choices, mockProvider } = pins;
   const { site, stage, name, epoch } = scope;
@@ -88,6 +94,10 @@ export async function checkDispatch(t: TestContext, mode: 'historical' | 'versio
         [{ digest: setup.digest, package: setup.scope.pin.digest, candidate: setup.scope.candidate }]);
     }
     const winning = await queued(first.receipt);
+    if (inspect) {
+      assert.equal(mode, 'versioned');
+      await inspect(turn, { pins, key, receipt: first.receipt, job: winning, generation });
+    }
     assert.equal((await pool.query('SELECT count(*) FROM ' + ns + '.enquiry')).rows[0].count, '1');
     await assert.rejects(pool.query(`UPDATE job_trial.jobs SET state='claimed',revision=revision+1 WHERE key=$1`,
       [winning]), /Payload only/);

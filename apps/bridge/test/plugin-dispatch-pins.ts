@@ -16,6 +16,7 @@ const git = (...args: string[]) => execFileSync('git', ['--no-replace-objects', 
   env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }, cwd: fileURLToPath(new URL('../../../', import.meta.url)),
 });
 const bytes = (path: string, revision = dispatcher) => git('cat-file', 'blob', revision + ':' + path);
+export { bytes as pinnedBlob };
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
 function snapshot(id: 'forms' | 'resend' | 'forms-1.1.0') {

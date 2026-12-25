@@ -116,6 +116,28 @@ With an allocated slot and the [same guard](#disposable-postgresql-guard), run o
 node --test apps/bridge/test/plugin-dispatch-version.check.ts
 ```
 
+## Seal one queued submission for the owner
+
+**PostgreSQL capture pending.** The [source reader](../../apps/bridge/test/plugin-dispatch-cut.ts) is a separate test extension to the versioned fixture. It uses the owner and receiver code at `02225a1c38f603e220d6a1d38180272688165918`. This revision can compare two exact package histories for off or unavailable notifications. It rejects queued work. Never relabel a queued notice to fit that verifier.
+
+Run the [service-free check](../../apps/bridge/test/plugin-dispatch-seal.check.ts) with Node 24 and all pinned local Git objects. It passed with a synthetic receipt and seven placeholder records. It checks envelope staging, the signed receipt, exact retained ciphertext and the visitor-only plan. The generic planner must reject the combined copy.
+
+```sh
+node --test apps/bridge/test/plugin-dispatch-seal.check.ts
+```
+
+Only with a reserved disposable slot, run the [PostgreSQL capture](../../apps/bridge/test/plugin-dispatch-cut.check.ts) under the [same guard](#disposable-postgresql-guard).
+
+```sh
+node --test apps/bridge/test/plugin-dispatch-cut.check.ts
+```
+
+1. Pause before the first claim. The optional `inspect(turn, source)` hook runs after the winning transaction and retry. The host supplies its own transaction runner, pinned setup, attempt key, receipt, job and current notification generation. No visitor selects a table, supplies SQL or receives the result.
+2. In a new transaction take shared table locks without waiting. Require exactly one row in each of the eight tables. Join the visitor and storage attempts, mapping, journal, enquiry, decision, waiting job and ready ticket. Check that they share the original writer, package, form, candidate, stage and receipt. Recheck current provider selection and rendered bytes. A different generation must fail. Preserve PostgreSQL JSON text directly to retain the original integer and timestamp representations.
+3. Release locks before sealing. Use fresh synthetic pairing and owner keys and separate private temporary folders for the visitor subset and the combined envelope. Verify the visitor plan with dispatch disabled. Compare the retained combined ciphertext and signed manifest to the offer. Remove both folders after the check. The original fixture can then continue its mock dispatch tests. Neither envelope can initiate dispatch.
+
+The combined envelope remains opaque to the supported replay planners. A successful staging acknowledgement proves retention in the exercise only. It does not verify the semantics of the queued work, restore any row or reconcile a retry. This single fixture has no complete catalog or sequence coverage, grants, historical release inventory, durable recovery keys or safe resume path. The independent scoped login at `edb14584` lacks permission to write the shared transaction metadata and outbox. Do not give the login broader privileges or split the transaction. Signed HTTP access, restricted writer integration and a separately reviewed owner verifier for pending effects remain open.
+
 ## Supply trusted inputs
 
 Call `postgresOperations(destination, key, packages, forms)` in the host. Start from the [storage inputs](operations.md#wire-the-fixture). Use the physical database UUID, stage `dev`, `test` or `production`, and the prepared layout digest in `layout`. This adapter expects the database name `wiblet_<stage>`. Use a separate stable stage comparison key. Never provide a provider credential. A new key, database, package or form set needs a reviewed migration before reuse. The fixture has no migration path.
