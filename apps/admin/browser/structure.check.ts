@@ -123,6 +123,12 @@ test('fields go up and down at once, by the menu or beside the details, and end 
   await close();
 });
 
+/** What a colleague does here isn’t known to the page before it sends something. It looks by itself every four seconds, and that can be at any moment. */
+const unread = async (page: Page, theirs: () => void) => {
+  let sent = () => {}; const until = new Promise<void>(ok => { sent = ok; });
+  await page.route('**/api/schema', async (route: any) => { if (route.request().method() === 'POST') sent(); else await until; await route.fallback(); }); theirs();
+  return () => page.unroute('**/api/schema');
+};
 test('an order that may not be saved says so, and one that a colleague overtook isn’t forced on them', async () => {
   const { page, close, press, notice } = await open('/artist'), names = async () => (await rows(page)).map(r => r.split(' | ')[0]);
   await page.getByText('Biography').waitFor();
@@ -133,8 +139,8 @@ test('an order that may not be saved says so, and one that a colleague overtook 
   // A colleague renames something: the order still means what it did, so it is asked for again by itself.
   kind('artist').revision!++; await press('More for Biography'); await press('Move up'); await until(() => kind('artist').fields[2]!.id === 'biography', 'it went through');
   // A colleague adds a field: now it doesn’t.
-  site.change!({ make: 'field', collection: 'artist', base: kind('artist').revision, label: 'Studio', type: 'text', shared: true }, 'theirs');
-  await press('More for Website'); await press('Move up'); await notice('The order wasn’t saved.').getByText('These fields changed meanwhile.').waitFor(); await page.getByText('Studio').waitFor();
+  let known = await unread(page, () => site.change!({ make: 'field', collection: 'artist', base: kind('artist').revision, label: 'Studio', type: 'text', shared: true }, 'theirs'));
+  await press('More for Website'); await press('Move up'); await notice('The order wasn’t saved.').getByText('These fields changed meanwhile.').waitFor(); await known(); await page.getByText('Studio').waitFor();
   assert.deepEqual(await names(), ['Name', 'Born in', 'Biography', 'Website', 'Studio']); await notice('The order wasn’t saved.').getByRole('button', { name: 'Close' }).click(); await notice('The order').waitFor({ state: 'detached' });
   assert.equal(await page.locator('.wb-bar .wb-state').textContent(), '');
   // Also when theirs has been read already, while this person’s own had no clear answer.
@@ -144,10 +150,10 @@ test('an order that may not be saved says so, and one that a colleague overtook 
   await until(async () => (await names()).join() === 'Name,Website,Studio,Biography,Born in', 'theirs shows'); await notice('The order wasn’t saved.').getByRole('button', { name: 'Close' }).click();
   // A colleague puts them in another order, or this person did and came back before that was read: neither is undone by the next move.
   const order = (...fields: string[]) => site.change!({ make: 'order', collection: 'artist', base: kind('artist').revision, fields }, crypto.randomUUID());
-  order('studio', 'website', 'born-in', 'biography'); await press('More for Born in'); await press('Move up'); await notice('The order wasn’t saved.').waitFor(); assert.equal(kind('artist').fields[1]!.id, 'studio');
+  known = await unread(page, () => order('studio', 'website', 'born-in', 'biography')); await press('More for Born in'); await press('Move up'); await notice('The order wasn’t saved.').waitFor(); await known(); assert.equal(kind('artist').fields[1]!.id, 'studio');
   await until(async () => (await names()).join() === 'Name,Studio,Website,Born in,Biography', 'theirs shows'); await notice('The order wasn’t saved.').getByRole('button', { name: 'Close' }).click();
   site.says['GET /api/schema'] = 500; await press('More for Website'); await press('Move up'); await until(() => kind('artist').fields[1]!.id === 'website', 'saved');
-  await page.goto(`${site.url}#/structure`); await page.goto(`${site.url}#/structure/artist`); await page.getByText('Studio').waitFor(); await press('More for Biography'); await press('Move up');
+  await page.goto(`${site.url}#/structure`); await page.getByRole('heading', { name: 'Collections and fields', level: 1 }).waitFor(); await page.goto(`${site.url}#/structure/artist`); await page.getByText('Studio').waitFor(); await press('More for Biography'); await press('Move up');
   await page.waitForTimeout(500); delete site.says['GET /api/schema']; await notice('The order wasn’t saved.').waitFor({ timeout: 9000 }); assert.equal(kind('artist').fields[1]!.id, 'website', 'the first move is kept');
   await close();
 });
