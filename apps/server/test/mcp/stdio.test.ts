@@ -30,7 +30,7 @@ test('MCP stdio lists and invokes the scalar tool with fail-closed authority', a
     { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'core_entry_set_field_v1', arguments: { draftId: 'demo', field: 'title', value: 'Example', baseRevision: 0, operationId: 'op-1', actor: 'forged' } } },
   ]);
   assert.equal(replies[0].result.protocolVersion, '2025-03-26');
-  assert.equal(replies[1].result.tools[0].name, 'core_entry_set_field_v1');
+  assert.ok(replies[1].result.tools.some((t: any) => t.name === 'core_entry_set_field_v1'));
   assert.deepEqual(replies[2].result, { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] });
 });
 

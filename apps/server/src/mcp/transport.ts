@@ -1,6 +1,7 @@
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { ReadSchema, SchemaField, SchemaResult, SetField, SetFieldRequest, SetFieldResult } from './handler.ts';
+import type { Ask } from './site-tools.ts';
 
 const LIMIT = 64_000;
 /** A list of choices can be long. */
@@ -11,7 +12,7 @@ interface To { port: number; token: string; publicPort?: number; timeout?: numbe
 /**
  * Sends each edit once to the Wiblet server on this computer. The address is fixed but for its port. `node:http`
  * follows no redirect, keeps no cookies and, with `agent: false`, ignores proxy settings, which could carry the token away.
- * `timeout` covers the whole call. The server gives up on a save well before the 20 seconds.
+ * `timeout` covers the whole call. The server gives up on a save well before the 20 seconds, unless this agent has a lot waiting.
  */
 export function httpSetField(to: To): SetField {
   return async ({ draftId, operationId, baseRevision, field, value }) => {
@@ -36,6 +37,12 @@ export function httpReadSchema(to: To): ReadSchema {
     return { status: 'unavailable' };
   };
 }
+/** Asks for anything else once, in the same way. What came back goes on as the server said it, unless the token is in it. */
+export const httpAsk = (to: To): Ask => async (path, body) => {
+  const { status, text } = await post(to, path, JSON.stringify(body), SCHEMA_LIMIT);
+  if (text.includes(to.token)) throw new Error('the token came back');
+  return { status, ...(status === 200 ? { said: JSON.parse(text) } : {}) };
+};
 function post({ port, token, publicPort = port, timeout = 20_000 }: To, path: string, body: string, limit: number): Promise<{ status: number | undefined; text: string }> {
   return new Promise((ok, no) => {
     const headers = { host: `127.0.0.1:${publicPort}`, authorization: `Bearer ${token}`, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) };

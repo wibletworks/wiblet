@@ -23,7 +23,7 @@ test('a saved field reports its revision, and the callback gets exactly the five
 
 test('every other answer is an error that says what to do', async () => {
   const cases: [SetFieldResult, RegExp][] = [
-    [{ status: 'denied' }, /may still have been stored/], [{ status: 'stale' }, /Ask the person/], [{ status: 'mismatch' }, /already used/],
+    [{ status: 'denied' }, /may still have been stored/], [{ status: 'stale' }, /ask the person/], [{ status: 'mismatch' }, /already used/],
     [{ status: 'invalid' }, /Correct/], [{ status: 'invalid', issues: { artist: 'This isn’t available to you.' } }, /artist: This isn’t available/],
     [{ status: 'missing' }, /draft ID/], [{ status: 'invalid-proof' }, /new token.*may still have been stored/s], [{ status: 'unknown' }, /exactly the same call.*edit-85/s],
   ];
@@ -83,8 +83,8 @@ test('it agrees a version it speaks, and answers a batch in order', async () => 
   assert.equal((await say(hello('1999-01-01'))).result.protocolVersion, '2025-11-25');
   const batch = await say('[{"jsonrpc":"2.0","id":"a","method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":"b","method":"tools/list"}]');
   assert.deepEqual(batch.map((r: any) => r.id), ['a', 'b']);
-  assert.deepEqual(batch[1].result.tools.map((t: any) => t.name), ['core_entry_set_field_v1', 'core_schema_read_v1']);
-  assert.deepEqual([...batch[1].result.tools[0].inputSchema.required].sort(), Object.keys(edit).sort());
+  assert.deepEqual(batch[1].result.tools.map((t: any) => t.name), ['core_site_read_v1', 'core_entries_find_v1', 'core_entry_read_v1', 'core_entry_save_v1', 'core_entry_create_v1', 'core_schema_read_v1', 'core_entry_set_field_v1']);
+  assert.deepEqual([...batch[1].result.tools.at(-1).inputSchema.required].sort(), Object.keys(edit).sort());
 });
 
 test('reading what a draft holds takes a draft ID and nothing else, and passes on what the server says', async () => {

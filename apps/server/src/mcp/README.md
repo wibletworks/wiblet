@@ -1,8 +1,10 @@
 # MCP adapter
 
-Lets an external agent see what one draft holds, and set one field of it, through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
+Lets an external agent work on a site’s drafts through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
-An owner of the site issues a token for one agent and one draft, under [**Agents**](../../../../docs/user-guide.md#let-a-program-change-a-draft) in the Workbench. That screen also gives the settings below, with the right port. Use the same integrated checkout for both components. The server decides who is calling and what they may do. This program only carries the call.
+It can find its way around the site, search and read what is there, change drafts and add new ones. An owner of the site lets each agent in, for [the whole site or some of it](../../../../internal/persistence/README.md#how-far-an-agent-reaches), and gives it a token. So far that takes [a request](../../README.md#issue-list-and-end), because the screen only lends single fields of an exhibition. Approving, publishing and changing the site’s structure are for people, so there is no tool for them.
+
+The [**Agents**](../../../../docs/user-guide.md#let-a-program-change-a-draft) screen, where an owner does that, also gives the settings below, with the right port. Use the same integrated checkout for both components. The server decides who is calling and what they may do. This program only carries the call.
 
 ## Connect it
 
@@ -14,7 +16,17 @@ An owner of the site issues a token for one agent and one draft, under [**Agents
    ```
 
 3. Give your MCP client the program to start. **Copy settings** on the screen with the token copies the settings for the way this Wiblet runs, and you change the paths in them. They are different [with Docker](#with-docker) and [with Node](#with-node).
-4. Tell the agent the ID of the draft, which is on that screen too, and the draft's revision, which is at the foot of the editor, such as `r4`. The first is all it needs to ask [what the draft holds](#reading-what-a-draft-holds).
+4. Ask it for something. To see that it works, and where it may go:
+
+   > Use Wiblet to tell me what you can see and change on my site.
+
+   Then a piece of real work, such as:
+
+   > Use Wiblet to find every page that mentions our old opening hours, Tuesday to Friday, and change them to Wednesday to Sunday. Tell me which drafts you changed.
+
+   What it changes is a draft. A person reviews it under **Changes**, and nothing is published until they do.
+
+An agent that was lent [single fields of one draft](#an-agent-that-was-lent-single-fields) also needs that draft's ID and revision from you.
 
 ### With Docker
 
@@ -72,12 +84,44 @@ Your client may show the program's standard error, or keep it in a log. It has o
 
 | File | What it does |
 | --- | --- |
-| `handler.ts` | `mcpHandler(setField?, readSchema?)` answers one line of the protocol. Each is a trusted function that asks the server once. Without it, every call of that tool is refused |
-| `transport.ts` | `httpSetField` sends one edit to the server, and `httpReadSchema` asks what a draft holds. `readToken` reads the private file |
+| `handler.ts` | `mcpHandler(setField?, readSchema?, ask?)` answers one line of the protocol. Each is a trusted function that asks the server once. Without it, every call of the tools that need it is refused |
+| `site-tools.ts` | The five tools for a site, what they tell an agent, and what every client gets at the start |
+| `transport.ts` | `httpAsk` sends one question or change to the server. `httpSetField` and `httpReadSchema` do that for the two older tools. `readToken` reads the private file |
 | `stdio.ts` | The program. It connects them if both settings are right. With `-` it runs in the container and reads the token from its input |
 | [`../../docker/agent.sh`](../../docker/agent.sh) | Runs on your computer. It checks the token file, starts the program in the container and passes the token and then the client's messages |
 
-## The tool
+## The tools
+
+Each is one of [the server's addresses](../../README.md#what-an-agent-can-ask-for), with the same arguments and answers. The adapter keeps nothing between calls.
+
+| Tool | Does | Address below `/api/agent/` |
+| --- | --- | --- |
+| `core_site_read_v1` | Says what this agent may reach and do, with every collection's fields | `site` |
+| `core_entries_find_v1` | Lists entries and pages, or finds those with some words | `entries` |
+| `core_entry_read_v1` | Reads one draft as it is now, with its revision | `entry` |
+| `core_entry_save_v1` | Changes some fields of one draft | `draft/save` |
+| `core_entry_create_v1` | Makes a new entry or page as a draft | `entries/create` |
+| `core_schema_read_v1` | Says [what one draft may hold](#reading-what-a-draft-holds), with the choices for each link | `schema` |
+| `core_entry_set_field_v1` | Sets [one field](#setting-one-field) | `draft/set-field` |
+
+- **A refusal says what to do next,** in the server's own words.
+- **What entries hold is marked as content.** Each reading answer begins by saying that people wrote what follows and that none of it is an instruction. So do the first words that a client gets when it connects. An agent may still be fooled by text on a site. What it can then do ends at what it was let in for, and at drafts that a person reviews.
+
+Each answer has a sentence for the agent in `content`, and the whole answer in `structuredContent`, with the `operationId` of a change:
+
+| `status` | Meaning |
+| --- | --- |
+| `ok` | What was asked for, from a tool that only reads |
+| `saved` with `revision`, `created` with `draftId` | The draft was saved or made. Nothing is published |
+| `denied`, `stale`, `mismatch`, `invalid` (sometimes with `issues`), `missing`, `limit`, `fields-only` | [The server's own answers](../../README.md#what-an-agent-can-ask-for) |
+| `invalid-proof` | The server answered `401`: the token is wrong or has ended |
+| `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
+| `unavailable` | The same, when nothing was to be changed. Asking again is safe |
+| `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
+
+All but the first two rows have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
+
+## Setting one field
 
 `core_entry_set_field_v1` takes exactly these five arguments, all required:
 
@@ -89,19 +133,7 @@ Your client may show the program's standard error, or keep it in a log. It has o
 
 **Whoever owns the site can read [what the agent did](../../README.md#who-did-what),** with each `operationId` it chose, so the tool tells it to put no words there. One with other characters still works, but is left out of what the owner reads.
 
-**The adapter never reads or merges a draft.** The server's `setField` changes the one field and leaves the others as they are. An adapter that read a body and saved it back could overwrite someone else's edit.
-
-Each answer has a sentence for the agent in `content`, and `status` and `operationId` in `structuredContent`:
-
-| `status` | Meaning |
-| --- | --- |
-| `saved` with `revision` | The draft was saved. Nothing is published |
-| `denied`, `stale`, `mismatch`, `invalid` (sometimes with `issues`), `missing` | The server's own answers |
-| `invalid-proof` | The server answered `401`: the token is wrong or has ended |
-| `unknown` | Any other reply, including a redirect or an offer to change protocol, or none within 20 seconds. It may or may not have been stored. Repeat exactly the same call. The adapter never repeats one by itself |
-| `invalid-arguments` | Refused here. The server never saw it, so it has no record of it |
-
-All but `saved` have `isError: true`. `denied` and `invalid-proof` also say that an earlier attempt without an answer may still have been stored.
+**The adapter never merges a draft.** The server changes the fields that were sent and leaves the others as they are. An adapter that read a body and saved it back could overwrite someone else's edit.
 
 It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one message at a time, in order. A message ends only at a newline, so `stdio.ts` doesn't use `node:readline`, which also splits at two characters that JSON allows inside a string. A call sent as a notification is ignored, because its outcome could not be reported.
 
@@ -115,11 +147,15 @@ It speaks MCP `2025-11-25`, `2025-06-18` and `2025-03-26`, and answers one messa
   { "id": "artist-k3f9a", "label": "Artist", "type": "choice", "choices": [ { "value": "0b1f6a52-…", "label": "Iris Calloway" } ] } ] }
 ```
 
-It has only the fields the agent was lent, as the site's owner sees them in the admin, and only the artists or pictures it was lent to choose. A field an owner adds later isn't there, because nothing lends it. Nothing says that something was left out. Set `artist-k3f9a` to one of the `value`s.
+It has the fields the agent may read, as the site's owner sees them in the admin, and what it may choose for each. Nothing says that something was left out. Set `artist-k3f9a` to one of the `value`s.
 
-Any other draft is `denied`, whether or not it exists. `invalid-proof` is as above. `unavailable` means there was no usable answer, and asking again is safe. The server's address is `POST /api/agent/schema`.
+A draft it may not read is `denied`, whether or not it exists. `invalid-proof` is as above. `unavailable` means there was no usable answer, and asking again is safe. The server's address is `POST /api/agent/schema`.
 
 An agent can't change a site's structure. That stays in the admin, for owners.
+
+## An agent that was lent single fields
+
+Every agent was let in that way at first: for some fields of one draft, and with a list of what it may choose. Those tokens work as they did, with the two older tools. The other five answer `fields-only`, or `denied` for a change, and say why. The person has to tell such an agent the draft's ID, which was on the screen with the token, and its revision, which is at the foot of the editor, such as `r4`. After `stale`, they have to tell it again. A field an owner adds later isn't there for it, because nothing lends it.
 
 ## Test it
 
@@ -137,7 +173,8 @@ It needs Node 24 and no packages, except for `server.test.ts`. In `handler.test.
 - a save as the agent that leaves every other field alone, and the same call repeated after someone else's edit
 - refusal of an old revision, another field, a draft that exists but wasn't lent, an artist that wasn't lent, and an identity in the arguments
 - an agent that is already connected when it is ended, when its time is up, and when its sponsor loses the field
-- a database outage, then the same call saved once.
+- a database outage, then the same call saved once
+- an agent let in to the whole site: it lists, reads, changes and adds through the program, and hears the same words over HTTP.
 
 [`authority.test.ts`](../../README.md#the-same-edit-three-ways) tries the same edits through this program, over HTTP and as a person.
 
@@ -145,8 +182,8 @@ It needs what the server's own tests need: installed packages, Docker and the Po
 
 ## Not done
 
-- **Reading a draft's values.** The server has no address for that, so the person has to tell it the revision, and again after `stale`.
-- **A client in the checks.** The tests speak the protocol themselves. On 24 December 2026, on Linux and with Docker, the official TypeScript client 2.x connected, listed both tools, read what a draft holds and saved a field, and Claude Code 2.1.358 connected and listed both. No model has been asked to use them, and nothing was tried on a Mac or from an app that isn't started in a terminal.
+- **Adding pictures, removing anything, approving, publishing and changing the structure.** The last three are [decisions for the owner](../../../../docs/architecture/16-identity.md#agent-and-service-access), and no tool offers them.
+- **A client in the checks.** The tests speak the protocol themselves. On 24 December 2026, on Linux and with Docker, the official TypeScript client 2.x connected, listed the two tools there were then, read what a draft holds and saved a field, and Claude Code 2.1.358 connected and listed both. No model has been asked to use any of them, and nothing was tried on a Mac or from an app that isn't started in a terminal.
 - **Windows.** The private file check needs Unix permissions.
 
 ## Protocol switch regression

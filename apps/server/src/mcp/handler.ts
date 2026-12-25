@@ -1,3 +1,5 @@
+import { described, INSTRUCTIONS, SITE_TOOLS, told, use, type Ask } from './site-tools.ts';
+
 // The five arguments and the answers are those of `setField` in the server guide at 53b17fa. This is a separate
 // copy, because an adapter reaches the server only by its address. Change both together.
 export interface SetFieldRequest { draftId: string; operationId: string; baseRevision: number; field: string; value: string | number | boolean | null }
@@ -37,14 +39,15 @@ const TOOL = {
 };
 const READ = {
   name: 'core_schema_read_v1',
-  description: 'Read what one shared draft holds: its collection, the fields you may set, and for a field that links to something, the values you may choose. It changes nothing. It does not give the draft’s own values or revision. A choice may be gone by the time you use it.',
+  description: 'Read what one shared draft holds: its collection, the fields you may set, and for a field that links to something, the values you may choose. It changes nothing. core_entry_read_v1 gives the draft’s own values and revision. A choice may be gone by the time you use it.',
   inputSchema: { type: 'object', additionalProperties: false, required: ['draftId'], properties: { draftId: { type: 'string', description: 'The draft you were lent.' } } },
   annotations: { readOnlyHint: true },
 };
+const UNCONNECTED = { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] };
 const EARLIER = 'If this repeats a call that got no answer, that first attempt may still have been stored.';
 
-/** Answers one line of MCP's stdio transport, or gives undefined when none is due. Without `setField` or `readSchema` it refuses every call of that tool. */
-export function mcpHandler(setField?: SetField, readSchema?: ReadSchema): (line: string) => Promise<string | undefined> {
+/** Answers one line of MCP's stdio transport, or gives undefined when none is due. Without `setField`, `readSchema` or `ask` it refuses every call of the tools that need it. */
+export function mcpHandler(setField?: SetField, readSchema?: ReadSchema, ask?: Ask): (line: string) => Promise<string | undefined> {
   async function answer(message: unknown): Promise<object | undefined> {
     const { jsonrpc, id, method, params } = Object(message) as { [name: string]: any };
     const fail = (code: number, text: string) => ({ jsonrpc: '2.0', id: isRequestId(id) ? id : null, error: { code, message: text } });
@@ -52,10 +55,11 @@ export function mcpHandler(setField?: SetField, readSchema?: ReadSchema): (line:
     if (id === undefined) return undefined; // A notification has no answer, so it can't be allowed to save.
     const reply = (result: object) => ({ jsonrpc: '2.0', id, result });
     switch (method) {
-      case 'initialize': return reply({ protocolVersion: VERSIONS.find(v => v === params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'wiblet', version: '0.1.0' } });
+      case 'initialize': return reply({ protocolVersion: VERSIONS.find(v => v === params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'wiblet', version: '0.1.0' }, instructions: INSTRUCTIONS });
       case 'ping': return reply({});
-      case 'tools/list': return reply({ tools: [TOOL, READ] });
-      case 'tools/call': return params?.name === TOOL.name ? reply(await call(setField, params.arguments))
+      case 'tools/list': return reply({ tools: [...SITE_TOOLS.map(described), READ, TOOL] });
+      case 'tools/call': { const one = SITE_TOOLS.find(t => t.name === params?.name); if (one) return reply(ask ? await use(one, params.arguments, ask) : UNCONNECTED); }
+        return params?.name === TOOL.name ? reply(await call(setField, params.arguments))
         : params?.name === READ.name ? reply(await look(readSchema, params.arguments)) : fail(-32602, 'Unknown tool');
       default: return fail(-32601, 'Method not found');
     }
@@ -71,7 +75,7 @@ export function mcpHandler(setField?: SetField, readSchema?: ReadSchema): (line:
 }
 
 async function call(setField: SetField | undefined, args: unknown) {
-  if (!setField) return { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] };
+  if (!setField) return UNCONNECTED;
   if (!isExact(args)) return told({ status: 'invalid-arguments' }, 'Nothing was sent. Give exactly draftId, operationId, baseRevision, field and a plain value. Who you are and what you may do are never arguments.');
   const { operationId } = args;
   let said: SetFieldResult;
@@ -81,7 +85,7 @@ async function call(setField: SetField | undefined, args: unknown) {
   switch (said?.status) {
     case 'saved': return tell(`The draft was saved as revision ${said.revision}. Nothing is published.`);
     case 'denied': return tell(`Refused. Stop, and tell the person. ${EARLIER}`);
-    case 'stale': return tell('Not saved. The draft has changed since that revision. Ask the person for the current one and decide again. Never resend with a newer number by yourself.');
+    case 'stale': return tell('Not saved. The draft has changed since that revision. Read it again with core_entry_read_v1, or ask the person for the current one if you can’t, and decide again. Never resend with a newer number by yourself.');
     case 'mismatch': return tell('Not saved. This operationId was already used for something else.');
     case 'invalid': return tell(`Not saved. Correct the value or arguments.${Object.entries(said.issues ?? {}).map(([field, issue]) => ` ${field}: ${issue}`).join('')}`);
     case 'missing': return tell('Not saved. No draft can have that draft ID. Correct it.');
@@ -93,7 +97,7 @@ async function call(setField: SetField | undefined, args: unknown) {
 }
 
 async function look(readSchema: ReadSchema | undefined, args: unknown) {
-  if (!readSchema) return { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] };
+  if (!readSchema) return UNCONNECTED;
   const { draftId, ...more } = Object(args) as { [name: string]: unknown };
   if (typeof draftId !== 'string' || Array.isArray(args) || Object.keys(more).length) return told({ status: 'invalid-arguments' }, 'Nothing was asked. Give exactly draftId.');
   let said: SchemaResult;
@@ -108,8 +112,6 @@ async function look(readSchema: ReadSchema | undefined, args: unknown) {
   }
 }
 
-const told = (structuredContent: { status: string; operationId?: string }, text: string) =>
-  ({ isError: !['saved', 'ok'].includes(structuredContent.status), content: [{ type: 'text', text: `${structuredContent.status}: ${text}` }], structuredContent });
 const isRequestId = (id: unknown) => typeof id === 'string' || typeof id === 'number';
 
 function isExact(args: unknown): args is SetFieldRequest {

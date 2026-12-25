@@ -133,13 +133,19 @@ END;
 $fn$;
 
 -- Whether someone may make an entry in this collection now. Null is the project's own. The rows behind a yes stay held
--- until the transaction ends. An agent never may: what it made would have no sponsor behind it.
+-- until the transaction ends. An agent may where it was let in to add, and only while its sponsor may add there too.
 CREATE OR REPLACE FUNCTION drafts.may_add(place text, who text, what text)
 RETURNS boolean LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   about record;
+  behind text := (SELECT d.sponsor FROM drafts.delegations d WHERE d.actor = who);
 BEGIN
-  IF EXISTS (SELECT FROM drafts.delegations d WHERE d.actor = who) THEN RETURN false; END IF;
+  IF behind IS NOT NULL THEN
+    PERFORM drafts.hold_delegation(who); -- so ending it waits for what it is making, and the clock is read after any wait for that
+    IF NOT EXISTS (SELECT FROM drafts.delegations d JOIN drafts.agent_reaches r ON r.actor = d.actor WHERE d.actor = who AND d.site = place AND d.expires_at > clock_timestamp() AND r.adds
+      AND drafts.reaches_collection(place, coalesce(what, (SELECT c.id FROM drafts.collections c WHERE c.site = place AND c.owner = 'project')), who)) THEN RETURN false; END IF;
+    who := behind;
+  END IF;
   SELECT c.owner, c.kept_by INTO about FROM drafts.collections c WHERE c.site = place AND c.id = what;
   IF NOT FOUND AND what IS NOT NULL THEN RETURN false; END IF;
   -- A site has the menus its design has a place for, and its details and design settings once.
@@ -182,13 +188,19 @@ $fn$;
 
 -- Makes an entry and gives its name, or null if this person may not. An entry of the project's collection goes to who
 -- made it, as create_own_draft says, and to everyone an owner gave a job here. Any other goes to whom make_entry says.
+-- What an agent makes goes to its sponsor in its place. The agent has it as it has anything else there: through its reach.
 CREATE OR REPLACE FUNCTION drafts.create_entry(place text, who text, what text)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
 DECLARE
   label text := gen_random_uuid();
+  behind text := (SELECT d.sponsor FROM drafts.delegations d WHERE d.actor = who);
 BEGIN
+  IF behind IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock_shared(drafts.structure_turn(place));
+    IF NOT drafts.may_add(place, who, what) THEN RETURN NULL; END IF;
+  END IF;
   IF what IS NULL OR EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = what AND c.owner = 'project') THEN
-    label := drafts.create_own_draft(place, who);
+    label := drafts.create_own_draft(place, coalesce(behind, who));
     PERFORM drafts.share_entry(place, label) WHERE label IS NOT NULL;
     RETURN label;
   END IF;
@@ -435,6 +447,70 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WHERE e.site = place AND e.name = label AND cardinality(may.fields) > 0;
 $fn$;
 
+-- What an agent with a reach finds here: how far it goes, until when, and the collections in it with their fields, as its sponsor
+-- has them in read_schema. `entries` says whether it was let in to all of a collection's entries or to some. Null for anyone else.
+CREATE OR REPLACE FUNCTION drafts.agent_site(place text, who text)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT jsonb_build_object('agent', d.client, 'until', to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'whole', r.whole, 'mayChange', r.saves, 'collections', coalesce((
+      SELECT jsonb_agg((c.one - '{owner,revision,seenBy,keptBy,ready,menus,mayAdd,fields}'::text[]) || jsonb_build_object('mayAdd', k.every AND r.adds AND (c.one -> 'mayAdd')::boolean, 'entries', CASE WHEN k.every THEN 'all' ELSE 'some' END,
+          'fields', (SELECT coalesce(jsonb_agg(CASE WHEN f.value ? 'target' AND NOT drafts.reaches_link(place, f.value ->> 'target', who) THEN f.value - '{owner,shared,target}'::text[] ELSE f.value - '{owner,shared}'::text[] END ORDER BY f.nth), '[]')
+            FROM jsonb_array_elements(c.one -> 'fields') WITH ORDINALITY f(value, nth) JOIN drafts.collection_fields x ON x.site = place AND x.id = f.value ->> 'id' WHERE x.shared OR r.private)) ORDER BY c.nth)
+      FROM jsonb_array_elements(drafts.read_schema(place, d.sponsor) -> 'collections') WITH ORDINALITY c(one, nth)
+        CROSS JOIN LATERAL (SELECT drafts.reaches_collection(place, c.one ->> 'id', who) AS every OFFSET 0) k
+      WHERE k.every OR EXISTS (SELECT FROM drafts.agent_places p JOIN drafts.entry_collections e ON e.site = p.site AND e.name = p.name WHERE p.actor = who AND e.collection = c.one ->> 'id' AND drafts.reaches_entry(place, p.name, who))), '[]'))
+  FROM drafts.delegations d JOIN drafts.agent_reaches r ON r.actor = d.actor WHERE d.actor = who AND d.site = place AND d.expires_at > clock_timestamp();
+$fn$;
+-- What one draft it can read may hold, as read_entry_schema has it, with the pages that a menu there may go to.
+CREATE OR REPLACE FUNCTION drafts.agent_schema(place text, label text, who text)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT s || jsonb_build_object('fields', (SELECT jsonb_agg(CASE WHEN f.value ->> 'type' = 'menu' THEN f.value || jsonb_build_object('choices', (
+      SELECT coalesce(jsonb_agg(jsonb_build_object('value', e.name, 'label', drafts.entry_name(place, e.name)) ORDER BY drafts.entry_name(place, e.name), e.name), '[]')
+      FROM drafts.entry_collections e JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection LEFT JOIN drafts.site_parts p ON p.site = c.site AND p.collection = c.id
+      WHERE e.site = place AND (c.owner = 'project' OR p.part = 'pages') AND drafts.may_link(place, e.collection, e.name, who))) ELSE f.value END ORDER BY f.nth) FROM jsonb_array_elements(s -> 'fields') WITH ORDINALITY f(value, nth)))
+  FROM drafts.read_entry_schema(place, label, who) s WHERE s IS NOT NULL;
+$fn$;
+-- The entries it can read, by title, 50 at a time: {entries: [{draftId, collection, title, revision}], more, mark}. With `words`, those
+-- that have each of them in the title or in any text it can read there. `mark` is where the last one stands, and `after` is a mark it was
+-- given: a place in the order and not an entry, so a change to that entry meanwhile loses nothing. Nothing tells of any other entry.
+CREATE OR REPLACE FUNCTION drafts.agent_entries(place text, who text, what text, words text, after jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  RETURN (
+    WITH held AS MATERIALIZED (
+      SELECT e.name, e.collection, d.revision, d.body, coalesce(drafts.whole_part(place, e.collection), CASE jsonb_typeof(d.body -> c.name_field) WHEN 'string' THEN d.body ->> c.name_field ELSE '' END) AS title
+      FROM drafts.entry_collections e JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection CROSS JOIN LATERAL drafts.load_draft(place, e.name, who) d
+      WHERE e.site = place AND (what = '' OR e.collection = what)
+    ), found AS (
+      SELECT h.*, left(lower(h.title), 100) AS at_ FROM held h WHERE words = '' OR NOT EXISTS (
+        SELECT FROM regexp_split_to_table(lower(words), '\s+') w WHERE w <> '' AND strpos(lower(h.title), w) = 0
+          AND NOT EXISTS (SELECT FROM jsonb_path_query(h.body, 'strict $.**') t WHERE jsonb_typeof(t) = 'string' AND strpos(lower(t #>> '{}'), w) > 0))
+    ), page AS (SELECT f.*, row_number() OVER (ORDER BY f.at_, f.name) AS n FROM found f WHERE after IS NULL OR (f.at_, f.name) > (after ->> 0, after ->> 1) ORDER BY f.at_, f.name LIMIT 51)
+    SELECT jsonb_build_object('entries', coalesce(jsonb_agg(jsonb_build_object('draftId', p.name, 'collection', p.collection, 'title', p.title, 'revision', p.revision) ORDER BY p.n) FILTER (WHERE p.n <= 50), '[]'), 'more', count(*) > 50, 'mark', jsonb_agg(jsonb_build_array(p.at_, p.name)) FILTER (WHERE p.n = 50) -> 0)
+    FROM page p);
+END;
+$fn$;
+-- One draft as it can read it now: with its collection, its title, which fields it may save, and what each thing it links to is called. Null for any other.
+CREATE OR REPLACE FUNCTION drafts.agent_entry(place text, label text, who text)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT jsonb_build_object('draftId', label, 'collection', e.collection, 'title', coalesce(drafts.whole_part(place, e.collection), CASE jsonb_typeof(d.body -> c.name_field) WHEN 'string' THEN d.body ->> c.name_field ELSE '' END),
+    'revision', d.revision, 'fields', d.body, 'mayChange', to_jsonb(ARRAY(SELECT f FROM unnest(drafts.granted_fields(place, label, who, 'save')) f WHERE d.body ? f ORDER BY f COLLATE "C")),
+    'names', (SELECT coalesce(jsonb_object_agg(x.id, x.called), '{}') FROM (
+      SELECT t.id, coalesce(drafts.target_label(place, l.kind, t.id), drafts.entry_name(place, t.id)) AS called FROM drafts.link_fields l CROSS JOIN LATERAL drafts.linked(l.kind, d.body -> l.field) t(id) WHERE l.site = place AND d.body ? l.field AND t.id IS NOT NULL
+      UNION SELECT t.id, drafts.entry_name(place, t.id) FROM drafts.collection_fields f CROSS JOIN LATERAL drafts.menu_entries(d.body -> f.id) t WHERE f.site = place AND f.type = 'menu' AND d.body ? f.id) x WHERE x.called IS NOT NULL))
+  FROM drafts.load_draft(place, label, who) d JOIN drafts.entry_collections e ON e.site = place AND e.name = label JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection;
+$fn$;
+-- How many entries an agent has made in the last day. A program that goes wrong could fill the site, and nothing here can be removed.
+-- Whoever asks waits until any other it is making is done, so it can't go past the limit by asking twice at once. A request that
+-- made one already counts nothing, because repeating it makes no other.
+CREATE OR REPLACE FUNCTION drafts.agent_made(place text, who text, attempt text)
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array('agent makes', who)::text, 0));
+  IF EXISTS (SELECT FROM drafts.create_requests r WHERE r.site = place AND r.actor = who AND r.operation = attempt) THEN RETURN 0; END IF;
+  RETURN (SELECT count(DISTINCT s.name) FROM drafts.delegated_saves s WHERE s.actor = who AND s.site = place AND s.operation = 'create' AND s.outcome = '1' AND s.at > clock_timestamp() - interval '1 day');
+END;
+$fn$;
+
 -- The entries whose draft links to this one now, in a field this person can read. Null if they can't read its name. It
 -- never says that there are others.
 CREATE OR REPLACE FUNCTION drafts.entry_uses(place text, label text, who text)
@@ -448,5 +524,5 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   FROM drafts.entry_collections e WHERE e.site = place AND e.name = label AND drafts.may_link(place, e.collection, label, who);
 $fn$;
 
-REVOKE ALL ON FUNCTION drafts.fresh_id, drafts.record_project, drafts.update_project, drafts.hold_entries, drafts.open_field, drafts.may_add, drafts.make_entry, drafts.create_entry, drafts.let_create, drafts.end_access, drafts.decide_change, drafts.change_structure, drafts.read_schema FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION drafts.change_structure, drafts.read_schema TO wiblet_drafts;
+REVOKE ALL ON FUNCTION drafts.fresh_id, drafts.record_project, drafts.update_project, drafts.hold_entries, drafts.open_field, drafts.may_add, drafts.make_entry, drafts.create_entry, drafts.let_create, drafts.end_access, drafts.decide_change, drafts.change_structure, drafts.read_schema, drafts.agent_made FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION drafts.change_structure, drafts.read_schema, drafts.agent_made TO wiblet_drafts;

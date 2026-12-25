@@ -46,6 +46,11 @@ export interface ServerSettings {
 }
 
 const LIMIT = 200_000;
+/** The addresses for programs, and what each does. There is none to approve, to publish or to change the site’s structure. */
+const AGENT = {
+  '/api/agent/site': 'readSite', '/api/agent/entries': 'find', '/api/agent/entry': 'readEntry', '/api/agent/schema': 'readSchema',
+  '/api/agent/draft/set-field': 'setField', '/api/agent/draft/save': 'saveFields', '/api/agent/entries/create': 'create',
+} as const;
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title>`
   + `<link rel="stylesheet" href="/workbench/app.css"><link rel="icon" href="data:,"></head><body><div id="root"></div><script type="module" src="/workbench/app.js"></script></body></html>`;
 // The preview is an inline frame with its own inline script and stricter policy. It inherits this one, so
@@ -83,6 +88,7 @@ export async function serve(settings: ServerSettings) {
     });
   });
 
+  const inTurn = turns();
   type Send = (status: number, type: string, body: string | Uint8Array, headers?: Record<string, string>) => void;
   type Reply = (value: unknown, status?: number, headers?: object) => void;
   async function answer(req: IncomingMessage, send: Send, reply: Reply): Promise<void> {
@@ -90,7 +96,8 @@ export async function serve(settings: ServerSettings) {
     if (`http://${req.headers.host}` !== origin) throw new Refused(403, 'wrong-host');
     const from = req.headers['sec-fetch-site'];
     const path = pathOf(req), route = `${req.method} ${path}`;
-    if (route === 'POST /api/agent/draft/set-field' || route === 'POST /api/agent/schema') {
+    const asks = req.method === 'POST' && Object.hasOwn(AGENT, path) ? AGENT[path as keyof typeof AGENT] : null;
+    if (asks) {
       // For programs. A browser names the page that sent a request, and no page may send this one.
       if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
       const site = await siteNow();
@@ -99,8 +106,7 @@ export async function serve(settings: ServerSettings) {
       jsonOnly(req);
       let sent: unknown;
       try { sent = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; } // Nothing usable, which is refused and recorded.
-      const agent = agentDrafts(pool, proof.agent, site);
-      const said = path === '/api/agent/schema' ? await agent.readSchema(sent) : await agent.setField(sent);
+      const said = await inTurn<unknown>(proof.agent, () => req.socket.destroyed, () => agentDrafts(pool, proof.agent, site)[asks](sent));
       if (!proof.live) throw new Refused(401, 'invalid-proof');
       return reply(said);
     }
@@ -217,6 +223,19 @@ export async function serve(settings: ServerSettings) {
       if (typeof made === 'string') throw new Refused({ denied: 403, invalid: 422, repeated: 409 }[made], made);
       return reply(made, 201);
     }
+    if (route === 'GET /api/agents/activity') {
+      const asked = new URL(req.url!, origin).searchParams, by = asked.get('by') ?? '';
+      if (!/^[\w-]{0,100}$/.test(by)) throw new Refused(400, 'by');
+      return reply(await (await signedIn(req)).agents.activity(by, beforeMark(asked)) ?? { status: 'denied' });
+    }
+    const renewing = req.method === 'POST' && /^\/api\/agents\/([\w-]{1,100})\/renew$/.exec(path);
+    if (renewing) {
+      const { agents } = await signedIn(req);
+      jsonOnly(req);
+      const said = await agents.renew(renewing[1]!, parse(await body(req)));
+      if (typeof said === 'string') throw new Refused({ denied: 403, invalid: 422, ended: 409 }[said], said);
+      return reply({ status: 'renewed', ...said });
+    }
     const ending = req.method === 'POST' && /^\/api\/agents\/([\w-]{1,100})\/end$/.exec(path);
     if (ending) {
       const { agents } = await signedIn(req);
@@ -276,9 +295,7 @@ export async function serve(settings: ServerSettings) {
     if (used) { const uses = await (await signedIn(req)).uses(used[1]!); return reply(uses ? { status: 'ok', uses } : { status: 'denied' }); }
     const did = req.method === 'GET' && /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/activity$/.exec(path);
     if (did) {
-      const before = new URL(req.url!, origin).searchParams.get('before');
-      if (before !== null && !/^\d{20}-[0-9a-f]{8}$/.test(before)) throw new Refused(400, 'before');
-      return reply(await (await signedIn(req)).activity(did[1]!, before) ?? { status: 'denied' });
+      return reply(await (await signedIn(req)).activity(did[1]!, beforeMark(new URL(req.url!, origin).searchParams)) ?? { status: 'denied' });
     }
     const id = path === '/api/draft' ? settings.draft : /^\/api\/(?:entries|exhibitions)\/([\w-]{1,100})\/draft$/.exec(path)?.[1];
     if (!id || (req.method !== 'GET' && req.method !== 'POST')) throw new Refused(404, 'not-found');
@@ -342,6 +359,36 @@ const pathOf = (req: IncomingMessage) => req.url!.split('?', 1)[0]!;
 function beforeIn(req: IncomingMessage): string | null {
   const before = new URLSearchParams(req.url!.split('?', 2)[1]).get('before');
   if (before !== null && !/^\d{1,15}$/.test(before)) throw new Refused(400, 'before');
+  return before;
+}
+/**
+ * What programs ask waits here, two at a time in all and one for each agent, so that people keep the rest of the database's few
+ * connections. A program can ask many things at once, and a search of a large site takes a second or more. Agents take turns, so a
+ * busy one holds up nobody but itself. Past 20 waiting it is told to come back. What nobody waits for any more isn't done.
+ */
+function turns() {
+  const lines = new Map<string, (() => void)[]>(), busy = new Set<string>(); // each agent with something waiting, whoever is next first
+  let free = 2;
+  const next = () => {
+    for (const [who, line] of lines) {
+      if (!free) return;
+      if (busy.has(who)) continue;
+      const go = line.shift()!;
+      lines.delete(who); if (line.length) lines.set(who, line); // to the back
+      busy.add(who); free--; go();
+    }
+  };
+  return async <T>(who: string, isGone: () => boolean, run: () => Promise<T>): Promise<T> => {
+    const line = lines.get(who) ?? [];
+    if (line.length >= 20) throw new Refused(503, 'busy');
+    await new Promise<void>(go => { line.push(go); lines.set(who, line); next(); });
+    try { if (isGone()) throw new Refused(503, 'gone'); return await run(); } finally { busy.delete(who); free++; next(); }
+  };
+}
+/** The same for what was done, which goes by a mark. */
+function beforeMark(asked: URLSearchParams): string | null {
+  const before = asked.get('before');
+  if (before !== null && !/^\d{20}-[0-9a-f]{8}$/.test(before)) throw new Refused(400, 'before');
   return before;
 }
 /** Like a save: the client repeats what got no answer, so what can never be done needs a final one. */

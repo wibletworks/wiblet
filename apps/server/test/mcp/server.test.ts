@@ -48,7 +48,7 @@ const outcomes = async (id: string) => (await admin.query('SELECT outcome FROM d
 
 /** Jo issues a token and it is given to the real program in a private file. */
 async function connect(more: object = {}) {
-  const issued = await asJo('POST', '/api/agents', { client: 'Example agent', draftId: DRAFT, fields: ['title'], ...more });
+  const issued = await asJo('POST', '/api/agents', { client: 'Example agent', ...('reach' in more ? {} : { draftId: DRAFT, fields: ['title'] }), ...more });
   assert.equal(issued.status, 201);
   const { id, token } = issued.json, path = join(dir, id); writeFileSync(path, `${token}\n`, { mode: 0o600 });
   const child = spawn(process.execPath, [fileURLToPath(new URL('../../src/mcp/stdio.ts', import.meta.url))], { stdio: 'pipe', env: { PATH: process.env.PATH, WIBLET_AGENT_PORT: String(port), WIBLET_AGENT_TOKEN_FILE: path } });
@@ -67,7 +67,9 @@ async function connect(more: object = {}) {
     return said;
   };
   const read = async (args: object = { draftId: DRAFT }) => (await ask('tools/call', { name: 'core_schema_read_v1', arguments: args })).structuredContent;
-  return { id: id as string, set, read };
+  const use = async (name: string, args: object = {}) => (await ask('tools/call', { name, arguments: args })).structuredContent;
+  const http = (path: string, body: object = {}) => new Promise<any>((ok, no) => { request({ host: '127.0.0.1', port, method: 'POST', path: `/api/agent/${path}`, agent: false, headers: { host: `127.0.0.1:${port}`, authorization: `Bearer ${token}`, 'content-type': 'application/json' } }, res => { let text = ''; res.setEncoding('utf8').on('data', c => { text += c; }).on('end', () => ok(JSON.parse(text))); }).on('error', no).end(JSON.stringify(body)); });
+  return { id: id as string, set, read, use, http };
 }
 
 test('an agent saves the field it was lent, and nothing else changes', { timeout: 30_000 }, async () => {
@@ -145,4 +147,19 @@ test('an agent reads the same structure as the owner’s admin has, for the fiel
   const { revision } = await draft();
   assert.equal((await set('hidden', revision, oona, { field })).status, 'invalid');
   assert.deepEqual(await set('pick', revision, iris, { field }), { status: 'saved', revision: revision + 1 });
+});
+
+test('one let in to the whole site works through the same program, and hears what an agent over HTTP hears', { timeout: 30_000 }, async () => {
+  const { id, use, http } = await connect({ reach: { whole: true, saves: true, adds: true, private: false } });
+  const site = await use('core_site_read_v1'); assert.deepEqual(site, await http('site')); assert.ok(site.collections[0].main);
+  const { entries } = await use('core_entries_find_v1', { collection: 'exhibition' }); assert.deepEqual({ status: 'ok', entries, more: false }, await http('entries', { collection: 'exhibition' })); assert.ok(entries.some((e: any) => e.draftId === DRAFT));
+  const seen = await use('core_entry_read_v1', { draftId: DRAFT }); assert.deepEqual(seen, await http('entry', { draftId: DRAFT })); assert.equal(seen.revision, (await draft()).revision);
+  const saving = { draftId: DRAFT, operationId: 'whole-1', baseRevision: seen.revision, fields: { title: 'Slack water', summary: 'Between tides.' } };
+  assert.deepEqual(await use('core_entry_save_v1', saving), { status: 'saved', revision: seen.revision + 1, operationId: 'whole-1' }); assert.deepEqual(await http('draft/save', saving), { status: 'saved', revision: seen.revision + 1 }, 'one receipt, whichever way it is asked for');
+  assert.deepEqual([(await draft()).body.title, (await draft()).body.summary], ['Slack water', 'Between tides.']);
+  const adding = { collection: 'exhibition', operationId: 'whole-2', title: 'Neap tide' }, made = await use('core_entry_create_v1', adding); assert.equal(made.status, 'created');
+  assert.deepEqual(await http('entries/create', adding), { status: 'created', draftId: made.draftId, revision: 1 }); assert.equal((await asJo('GET', `/api/entries/${made.draftId}/draft`)).json.draft.body.title, 'Neap tide');
+  for (const args of [{ ...saving, operationId: 'whole-3' }, { ...saving, operationId: 'whole-4', baseRevision: seen.revision + 1, fields: { title: 7 } }, { ...saving, operationId: 'whole-5', draftId: 'nowhere' }]) { const { operationId, ...said } = await use('core_entry_save_v1', args); assert.deepEqual(said, await http('draft/save', args), JSON.stringify(args)); }
+  assert.equal((await asJo('POST', `/api/agents/${id}/end`, {})).status, 200);
+  for (const [name, args] of [['core_site_read_v1', {}], ['core_entry_save_v1', saving], ['core_entry_create_v1', adding]] as const) assert.equal((await use(name, args)).status, 'invalid-proof', name);
 });

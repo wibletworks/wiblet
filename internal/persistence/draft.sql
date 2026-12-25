@@ -382,10 +382,20 @@ END;
 $fn$;
 CREATE OR REPLACE TRIGGER start_delegation BEFORE INSERT ON %1$I.delegations
   FOR EACH ROW EXECUTE FUNCTION %1$I.start_delegation();
--- Edits name the agent, so this row is what says who stood behind them. It stays, and only its end can move, nearer.
+-- Each time an owner said that a running agent may go on, and until when. renew_agent writes these.
+CREATE TABLE IF NOT EXISTS %1$I.agent_renewals (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  actor text NOT NULL REFERENCES %1$I.delegations(actor),
+  who text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+-- Edits name the agent, so this row is what says who stood behind them. It stays, and only its end can move: nearer, or
+-- to what an owner just renewed it to while it still ran. One that has ended never starts again.
 CREATE OR REPLACE FUNCTION %1$I.keep_delegation() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
-  IF TG_OP = 'UPDATE' AND NEW.expires_at <= OLD.expires_at
+  IF TG_OP = 'UPDATE' AND (NEW.expires_at <= OLD.expires_at OR OLD.expires_at > clock_timestamp() AND NEW.expires_at <= clock_timestamp() + interval '30 days'
+       AND EXISTS (SELECT FROM %1$I.agent_renewals r WHERE r.actor = NEW.actor AND r.expires_at = NEW.expires_at))
      AND (NEW.actor, NEW.site, NEW.sponsor, NEW.client, NEW.created_at) = (OLD.actor, OLD.site, OLD.sponsor, OLD.client, OLD.created_at) THEN
     RETURN NEW;
   END IF;
@@ -405,6 +415,71 @@ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
   SELECT FROM %1$I.delegations d WHERE d.actor = who FOR SHARE;
 $fn$;
 REVOKE ALL ON FUNCTION %1$I.hold_delegation FROM PUBLIC;
+
+-- How far an agent may go by itself: one row for each that was let in for more than single fields. Without one it has only
+-- its own grants, and nothing below changes that. Neither row ever changes: end the agent and let in another.
+CREATE TABLE IF NOT EXISTS %1$I.agent_reaches (
+  actor text PRIMARY KEY REFERENCES %1$I.delegations(actor),
+  whole boolean NOT NULL,   -- everything on the site, with what is made there later
+  saves boolean NOT NULL,   -- it may change drafts
+  adds boolean NOT NULL,    -- it may make entries
+  private boolean NOT NULL, -- also what is kept to the owners
+  CHECK (saves OR NOT adds)
+);
+-- Where one goes that isn't let in to all of it: a collection, with the entries made there later, or a single entry.
+CREATE TABLE IF NOT EXISTS %1$I.agent_places (
+  actor text NOT NULL REFERENCES %1$I.agent_reaches(actor),
+  site text NOT NULL,
+  collection text,
+  name text,
+  CHECK ((collection IS NULL) <> (name IS NULL)),
+  UNIQUE NULLS NOT DISTINCT (actor, collection, name),
+  FOREIGN KEY (site, collection) REFERENCES %1$I.collections(site, id),
+  FOREIGN KEY (site, name) REFERENCES %1$I.site_drafts(site, name)
+);
+CREATE OR REPLACE FUNCTION %1$I.keep_reach() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'how far an agent may go cannot change'; -- so nothing widens it out of sight
+END;
+$fn$;
+CREATE OR REPLACE TRIGGER keep_reach BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.agent_reaches
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_reach();
+CREATE OR REPLACE TRIGGER keep_reach BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.agent_places
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_reach();
+CREATE OR REPLACE TRIGGER keep_reach BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.agent_renewals
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_reach();
+-- Whether an agent was let in to all of a collection, with what is made there later. A collection kept to the owners takes
+-- the word for that as well. It says nothing of its sponsor or its time: granted_fields and may_add ask those.
+CREATE OR REPLACE FUNCTION %1$I.reaches_collection(place text, what text, agent text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT EXISTS (SELECT FROM %1$I.agent_reaches r WHERE r.actor = agent
+    AND (r.whole OR EXISTS (SELECT FROM %1$I.agent_places p WHERE p.actor = agent AND p.site = place AND p.collection = what))
+    AND (r.private OR NOT EXISTS (SELECT FROM %1$I.collections c WHERE c.site = place AND c.id = what AND c.seen_by = 'owners')));
+$fn$;
+-- The same for one entry, let in by itself or with its collection.
+CREATE OR REPLACE FUNCTION %1$I.reaches_entry(place text, label text, agent text)
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  what text := (SELECT e.collection FROM %1$I.entry_collections e WHERE e.site = place AND e.name = label);
+BEGIN
+  RETURN %1$I.reaches_collection(place, what, agent) OR EXISTS (SELECT FROM %1$I.agent_reaches r JOIN %1$I.agent_places p ON p.actor = r.actor
+    WHERE r.actor = agent AND p.site = place AND p.name = label AND (r.private OR NOT EXISTS (SELECT FROM %1$I.collections c WHERE c.site = place AND c.id = what AND c.seen_by = 'owners')));
+END;
+$fn$;
+-- Whether a field that this agent may work in links to this kind of thing, or is a menu, which can go to any page. Then it may
+-- know such a thing by name, to choose it. It never opens one that way.
+CREATE OR REPLACE FUNCTION %1$I.reaches_link(place text, what text, agent text)
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  reach record;
+BEGIN
+  SELECT r.* INTO reach FROM %1$I.agent_reaches r WHERE r.actor = agent;
+  IF NOT FOUND OR NOT reach.private AND EXISTS (SELECT FROM %1$I.collections c WHERE c.site = place AND c.id = what AND c.seen_by = 'owners') THEN RETURN false; END IF;
+  RETURN reach.whole OR EXISTS (SELECT FROM %1$I.collection_fields f LEFT JOIN %1$I.link_fields l ON l.site = f.site AND l.field = f.id
+    WHERE f.site = place AND (l.kind = what OR f.type = 'menu') AND (f.shared OR reach.private)
+      AND f.collection IN (SELECT coalesce(p.collection, e.collection) FROM %1$I.agent_places p LEFT JOIN %1$I.entry_collections e ON e.site = p.site AND e.name = p.name WHERE p.actor = agent AND p.site = place));
+END;
+$fn$;
 
 -- Every answered save an agent tried, refused ones too. Never what it wrote. The outcome is save_draft's reply.
 CREATE TABLE IF NOT EXISTS %1$I.delegated_saves (
@@ -566,6 +641,10 @@ DECLARE
   behind text := (SELECT d.sponsor FROM %1$I.delegations d WHERE d.actor = who);
 BEGIN
   IF behind IS NOT NULL AND NOT %1$I.may_link(place, what, target, behind) THEN RETURN false; END IF;
+  -- Its sponsor may, so the thing is there. One with a reach has no rows of its own.
+  IF behind IS NOT NULL AND EXISTS (SELECT FROM %1$I.agent_reaches r WHERE r.actor = who) THEN
+    RETURN %1$I.reaches_link(place, what, who) OR %1$I.reaches_entry(place, target, who) AND EXISTS (SELECT FROM %1$I.entry_collections e WHERE e.site = place AND e.name = target AND e.collection = what);
+  END IF;
   RETURN EXISTS (SELECT FROM %1$I.link_grants g WHERE g.site = place AND g.kind = what AND g.id = target AND g.actor = who
       AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()))
     OR EXISTS (SELECT FROM %1$I.entry_collections e JOIN %1$I.collections c ON c.site = e.site AND c.id = e.collection
@@ -595,8 +674,12 @@ CREATE OR REPLACE FUNCTION %1$I.granted_fields(place text, label text, who text,
 RETURNS text[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   lent record;
+  reach text;       -- this actor again, if it is an agent with a reach
+  changes boolean;
+  private_ boolean;
   sponsored text[];
   retired text[];
+  own text[]; -- what this actor has by itself, before what a link in it may hide
   held jsonb; -- its body, read once: every field's links are looked for in it
 BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
@@ -606,6 +689,8 @@ BEGIN
   SELECT d.site, d.sponsor, d.expires_at INTO lent FROM %1$I.delegations d WHERE d.actor = who;
   IF FOUND THEN
     IF lent.site <> place OR lent.expires_at <= clock_timestamp() THEN RETURN '{}'; END IF;
+    SELECT r.actor, r.saves, r.private INTO reach, changes, private_ FROM %1$I.agent_reaches r WHERE r.actor = who;
+    IF reach IS NOT NULL AND NOT (%1$I.reaches_entry(place, label, who) AND (act = 'read' OR act = 'save' AND changes)) THEN RETURN '{}'; END IF;
     sponsored := %1$I.granted_fields(place, label, lent.sponsor, act);
     -- Nobody sees a field that the project no longer has, so a program must not go on writing there. What a person had typed
     -- when it went is still stored.
@@ -614,11 +699,12 @@ BEGIN
   END IF;
   IF act = 'read' THEN held := (SELECT d.body FROM %1$I.site_drafts m CROSS JOIN LATERAL %1$I.read_draft(m.draft) d WHERE m.site = place AND m.name = label); END IF;
   -- The clock now, not when the transaction began: a save may have waited past the expiry.
+  -- An agent with a reach has what its sponsor has there, without the fields kept to the owners unless it was let in to those.
+  own := CASE WHEN reach IS NOT NULL THEN ARRAY(SELECT s FROM unnest(sponsored) s WHERE private_ OR NOT EXISTS (SELECT FROM %1$I.collection_fields f WHERE f.site = place AND f.id = s AND NOT f.shared))
+    ELSE ARRAY(SELECT g.field FROM %1$I.draft_grants g WHERE g.site = place AND g.name = label AND g.actor = who AND g.action = act AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())) END;
   -- A field that links to something this actor may not see is out of sight with it.
-  RETURN ARRAY(SELECT a.field FROM %1$I.draft_grants a
-    WHERE a.site = place AND a.name = label AND a.actor = who AND a.action = act
-      AND (sponsored IS NULL OR a.field = ANY (sponsored) AND a.field <> ALL (retired))
-      AND (a.expires_at IS NULL OR a.expires_at > clock_timestamp())
+  RETURN ARRAY(SELECT a.field FROM unnest(own) a(field)
+    WHERE (sponsored IS NULL OR a.field = ANY (sponsored) AND a.field <> ALL (retired))
       AND NOT (act = 'read' AND EXISTS (
         SELECT FROM %1$I.link_fields l CROSS JOIN LATERAL %1$I.linked(l.kind, held -> l.field) x(id)
         WHERE l.site = place AND l.field = a.field AND x.id IS NOT NULL AND NOT %1$I.may_link(place, l.kind, x.id, who)))
@@ -863,9 +949,9 @@ BEGIN
 END;
 $fn$;
 
--- One field, through save_draft, which decides. A first attempt sends what the actor sees now with this
--- change. A repeat sends what the first attempt was made from, so edits since then don't alter it.
-CREATE OR REPLACE FUNCTION %1$I.save_field(place text, label text, who text, attempt text, base bigint, field text, value jsonb)
+-- Some fields, through save_draft, which decides. A first attempt sends what the actor sees now with these
+-- changes. A repeat sends what the first attempt was made from, so edits since then don't alter it.
+CREATE OR REPLACE FUNCTION %1$I.save_fields(place text, label text, who text, attempt text, base bigint, changes jsonb)
 RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
 DECLARE
   prior record;
@@ -886,9 +972,11 @@ BEGIN
   ELSE
     SELECT d.body INTO sent FROM %1$I.load_draft(place, label, who) d;
   END IF;
-  RETURN %1$I.save_draft(place, label, who, attempt, base, coalesce(sent, '{}') || jsonb_build_object(field, value));
+  RETURN %1$I.save_draft(place, label, who, attempt, base, coalesce(sent, '{}') || changes);
 END;
 $fn$;
+CREATE OR REPLACE FUNCTION %1$I.save_field(place text, label text, who text, attempt text, base bigint, field text, value jsonb)
+RETURNS text LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$ SELECT %1$I.save_fields(place, label, who, attempt, base, jsonb_build_object(field, value)) $fn$;
 
 -- Who owns a site. An owner may let agents in. It gives no access to any field.
 CREATE TABLE IF NOT EXISTS %1$I.site_owners (
@@ -967,6 +1055,56 @@ BEGIN
 END;
 $fn$;
 
+-- Lets in one agent with a reach, sponsored by the owner who asks. `asked` is {whole, collections, entries, saves, adds, private}.
+-- Gives its ID, 'denied' or 'invalid'. What it may do then is worked out at each call, from this and from what that owner may do.
+CREATE OR REPLACE FUNCTION %1$I.let_in(place text, who text, named text, asked jsonb, hours int, proof text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  parts text[];
+  entries text[];
+  agent text;
+BEGIN
+  PERFORM 1 FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who FOR SHARE;
+  IF NOT FOUND OR EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = who) THEN RETURN 'denied'; END IF;
+  IF hours IS NULL OR hours NOT BETWEEN 1 AND 720 OR coalesce(named, '') = '' OR coalesce(proof, '') !~ '^[0-9a-f]{64}$' OR jsonb_typeof(asked) IS DISTINCT FROM 'object'
+     OR EXISTS (SELECT FROM unnest('{whole,saves,adds,private}'::text[]) k WHERE jsonb_typeof(asked -> k) IS DISTINCT FROM 'boolean')
+     OR EXISTS (SELECT FROM unnest('{collections,entries}'::text[]) k WHERE jsonb_typeof(asked -> k) IS DISTINCT FROM 'array') THEN RETURN 'invalid'; END IF;
+  parts := ARRAY(SELECT DISTINCT jsonb_array_elements_text(asked -> 'collections'));
+  entries := ARRAY(SELECT DISTINCT jsonb_array_elements_text(asked -> 'entries'));
+  -- All of it, or some of it, and never neither. Making entries takes a collection to make them in, and being able to change them.
+  IF (asked -> 'whole')::boolean = (cardinality(parts) + cardinality(entries) > 0) OR (asked -> 'adds')::boolean AND NOT ((asked -> 'saves')::boolean AND ((asked -> 'whole')::boolean OR cardinality(parts) > 0)) THEN RETURN 'invalid'; END IF;
+  -- Only what is here and this owner can open. One answer for hidden and absent.
+  IF EXISTS (SELECT FROM unnest(parts) p WHERE NOT EXISTS (SELECT FROM %1$I.collections c WHERE c.site = place AND c.id = p))
+     OR EXISTS (SELECT FROM unnest(entries) e WHERE cardinality(%1$I.granted_fields(place, e, who, 'read')) = 0) THEN RETURN 'denied'; END IF;
+  INSERT INTO %1$I.delegations (site, sponsor, client, expires_at)
+    VALUES (place, who, named, clock_timestamp() + make_interval(hours => hours)) RETURNING actor INTO agent;
+  INSERT INTO %1$I.agent_tokens (actor, hash) VALUES (agent, proof);
+  INSERT INTO %1$I.agent_reaches (actor, whole, saves, adds, private) VALUES (agent, (asked -> 'whole')::boolean, (asked -> 'saves')::boolean, (asked -> 'adds')::boolean, (asked -> 'private')::boolean);
+  INSERT INTO %1$I.agent_places (actor, site, collection, name) SELECT agent, place, p, NULL FROM unnest(parts) p UNION ALL SELECT agent, place, NULL, e FROM unnest(entries) e;
+  INSERT INTO %1$I.delegation_events (actor, who, what) VALUES (agent, who, 'issued');
+  RETURN agent;
+END;
+$fn$;
+-- Lets a running agent go on for this long from now, for an owner of its site. Its token and its reach stay as they are. Gives
+-- 'renewed', 'ended' if it has, 'denied' or 'invalid'. Never more than 30 days ahead, so an owner has looked at each one since.
+CREATE OR REPLACE FUNCTION %1$I.renew_agent(place text, who text, agent text, hours int)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  until timestamptz;
+BEGIN
+  PERFORM 1 FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who FOR SHARE;
+  IF NOT FOUND THEN RETURN 'denied'; END IF;
+  IF hours IS NULL OR hours NOT BETWEEN 1 AND 720 THEN RETURN 'invalid'; END IF;
+  PERFORM 1 FROM %1$I.delegations d WHERE d.actor = agent AND d.site = place FOR UPDATE; -- ending it waits for this, and this for that
+  IF NOT FOUND THEN RETURN 'denied'; END IF;
+  until := clock_timestamp() + make_interval(hours => hours);
+  IF (SELECT d.expires_at FROM %1$I.delegations d WHERE d.actor = agent) <= clock_timestamp() THEN RETURN 'ended'; END IF;
+  INSERT INTO %1$I.agent_renewals (actor, who, expires_at) VALUES (agent, who, until);
+  UPDATE %1$I.delegations d SET expires_at = until WHERE d.actor = agent;
+  RETURN 'renewed';
+END;
+$fn$;
+
 -- Ends an agent for its delegator or an owner of its site. Waits for a save of its own already under way.
 CREATE OR REPLACE FUNCTION %1$I.end_agent(place text, who text, agent text)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
@@ -979,11 +1117,24 @@ BEGIN
 END;
 $fn$;
 
+-- When each agent last came with its token, reading too, to the nearest ten seconds. It says nothing of what for.
+CREATE TABLE IF NOT EXISTS %1$I.agent_uses (
+  actor text PRIMARY KEY REFERENCES %1$I.delegations(actor),
+  last_at timestamptz NOT NULL
+);
 -- Whose token this is, and whether its time is up. Null: nobody's here. It allows nothing by itself.
 CREATE OR REPLACE FUNCTION %1$I.prove_agent(place text, proof text)
-RETURNS text LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT d.actor || CASE WHEN d.expires_at > clock_timestamp() THEN ' live' ELSE ' ended' END
-  FROM %1$I.agent_tokens t JOIN %1$I.delegations d ON d.actor = t.actor WHERE t.hash = proof AND d.site = place;
+RETURNS text LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  found_ record;
+BEGIN
+  SELECT d.actor, d.expires_at > clock_timestamp() AS live INTO found_ FROM %1$I.agent_tokens t JOIN %1$I.delegations d ON d.actor = t.actor WHERE t.hash = proof AND d.site = place;
+  IF found_.actor IS NULL THEN RETURN NULL; END IF;
+  IF found_.live AND NOT EXISTS (SELECT FROM %1$I.agent_uses u WHERE u.actor = found_.actor AND u.last_at > clock_timestamp() - interval '10 seconds') THEN
+    INSERT INTO %1$I.agent_uses AS u VALUES (found_.actor, clock_timestamp()) ON CONFLICT (actor) DO UPDATE SET last_at = greatest(u.last_at, excluded.last_at);
+  END IF;
+  RETURN found_.actor || CASE WHEN found_.live THEN ' live' ELSE ' ended' END;
+END;
 $fn$;
 CREATE OR REPLACE FUNCTION %1$I.count_unproven(place text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
@@ -999,7 +1150,7 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
   FROM %1$I.delegations d WHERE d.site = place AND (d.sponsor = who
     OR EXISTS (SELECT FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who));
 $fn$;
-REVOKE ALL ON FUNCTION %1$I.issue_agent, %1$I.end_agent, %1$I.prove_agent, %1$I.count_unproven, %1$I.list_agents FROM PUBLIC;
+REVOKE ALL ON FUNCTION %1$I.issue_agent, %1$I.let_in, %1$I.renew_agent, %1$I.end_agent, %1$I.prove_agent, %1$I.count_unproven, %1$I.list_agents FROM PUBLIC;
 $sql$, home);
 END;
 $setup$;
