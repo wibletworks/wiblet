@@ -91,8 +91,15 @@ test('several files are added at once: turned upright, made smaller, without the
   const harbours = tile(owner, 'Harbour').locator('img'); await harbours.waitFor(); assert.ok(await drawn(harbours));
   await owner.getByRole('button', { name: 'Harbour needs attention' }).waitFor(); await shot(owner, 'pictures');
   // Dropped anywhere on the pictures, it is the same, and the list of the last time is gone.
+  let go = () => {}; const sent = new Promise<void>(ok => { go = ok; }); await owner.route('**/api/pictures?*', async (route: any) => { await sent; await route.continue(); });
   await owner.locator('.wb-library .wb-shots-in').evaluate((box: any, data: number[]) => { const page: any = globalThis, d = new page.DataTransfer(); d.items.add(new File([new Uint8Array(data)], 'Dropped.png', { type: 'image/png' })); box.dispatchEvent(new page.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })); }, [...png(30, 20)]);
-  await status(owner, '1 of 1 added.'); await press(owner, 'Close'); await shown(owner, '6 of 6 shown'); assert.deepEqual(problems, []);
+  const names = () => owner.locator('.wb-library .wb-shots b').allTextContents(), order = owner.getByLabel('Order', { exact: true }), byName = ['Dropped', 'Harbour', 'Kite over a field', 'Lamp in a window', 'Stacked bowls', 'Wide wall'];
+  // One that arrives after the box was closed moves nothing, so it is at the end. What was just added comes first once they close the box on it. Another order is kept in this tab.
+  await status(owner, 'Adding 1 of 1.'); await press(owner, 'Close'); await until(async () => (await names()).slice(0, 2).join() === 'Harbour,Wide wall');
+  assert.deepEqual(await moved(owner, async () => { go(); await shown(owner, '6 of 6 shown'); }), []); assert.equal((await names())[5], 'Dropped'); await owner.unroute('**/api/pictures?*');
+  await press(owner, 'Add media'); await status(owner, '1 of 1 added.'); await press(owner, 'Close'); await until(async () => (await names()).slice(0, 3).join() === 'Dropped,Harbour,Wide wall');
+  await order.selectOption({ label: 'By name' }); assert.deepEqual(await names(), byName); await shot(owner, 'media-by-name');
+  await owner.reload(); await tiles(owner).first().waitFor(); assert.deepEqual(await names(), byName); await order.selectOption({ label: 'Newest first' }); assert.equal((await names())[0], 'Dropped'); assert.deepEqual(problems, []);
 });
 
 test('its words are corrected beside the others, which stay where they are, and search and the filters find it', async () => {
@@ -194,4 +201,12 @@ test('it is replaced where someone wants it, with each description kept, and a c
   const fresh = await listed('From a phone'); assert.equal(await cover(phone).locator('select').inputValue(), fresh.id); assert.equal(await cover(phone).getByText('isn’t available to you').count(), 0);
   await cover(phone).locator('.wb-thumb img').waitFor(); await saved(phone);
   assert.equal(fresh.by, 'Kit Example'); assert.deepEqual(problems, []);
+});
+
+test('after a while in which the list can’t be read, one that was added is at the end and the others stay', async () => {
+  await nav(owner, 'Exhibitions').click(); await nav(owner, 'Media').click(); const names = () => owner.locator('.wb-library .wb-shots b').allTextContents(), late = owner.getByText('What you see may be out of date.'); await shown(owner, '7 of 7 shown');
+  await owner.route('**/api/pictures', (route: any) => route.abort()); await press(owner, 'Add media'); await owner.getByLabel('Files to add').setInputFiles({ name: 'Late.png', mimeType: 'image/png', buffer: png(20, 20) });
+  await status(owner, '1 of 1 added.'); await late.waitFor(); await press(owner, 'Close'); await owner.unroute('**/api/pictures');
+  assert.deepEqual(await moved(owner, async () => { await owner.evaluate("dispatchEvent(new Event('focus'))"); await shown(owner, '8 of 8 shown'); }), []); assert.equal((await names())[7], 'Late');
+  await owner.getByLabel('Order', { exact: true }).selectOption({ label: 'By name' }); await owner.getByLabel('Order', { exact: true }).selectOption({ label: 'Newest first' }); assert.equal((await names())[0], 'Late'); assert.deepEqual(problems, []);
 });

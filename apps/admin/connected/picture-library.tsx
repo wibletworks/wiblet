@@ -65,10 +65,18 @@ export function Thumb({ id, pictures }: { id: string; pictures: Pictures }) {
 /** Fewer pictures: those without a description, or those that nothing this person can see uses. */
 export type Show = 'no-description' | 'not-used';
 const fits = (p: Picture, show: Show | undefined) => show === 'no-description' ? !p.alt.trim() : show === 'not-used' ? !p.uses.length : true;
-/** Every word has to be somewhere in what is said about the picture. */
+/** Every word has to be somewhere in what is said about the picture */
 export function found(pictures: Picture[], words: string, show?: Show): Picture[] {
   const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase(), wanted = plain(words).split(/\s+/).filter(Boolean);
   return pictures.filter(p => { const said = plain(`${p.label} ${p.credit} ${p.alt}`); return fits(p, show) && wanted.every(w => said.includes(w)); });
+}
+export const ORDERS = { new: 'Newest first', name: 'By name', used: 'Most used first', large: 'Largest first' } as const;
+export type Order = keyof typeof ORDERS;
+export const isOrder = (v: unknown): v is Order => typeof v === 'string' && Object.hasOwn(ORDERS, v);
+/** The server gives them by name, and those that are alike stay so. One that came with the site’s project or from a file has no date or size here, so it comes after those that do. */
+export function arranged(pictures: readonly Picture[], order: Order): Picture[] {
+  const by = { new: (p: Picture) => p.at ? Date.parse(p.at) : 0, name: () => 0, used: (p: Picture) => p.uses.length, large: (p: Picture) => p.bytes ?? 0 }[order];
+  return [...pictures].sort((a, b) => by(b) - by(a));
 }
 export const Search = ({ words, onWords }: { words: string; onWords(words: string): void }) =>
   <input type="search" className="wb-search" aria-label="Search by name, credit or description" placeholder="Search" autoComplete="off" value={words} onChange={e => onWords(e.currentTarget.value)} />;
