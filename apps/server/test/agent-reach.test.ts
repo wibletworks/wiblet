@@ -453,3 +453,9 @@ test('pictures with the same name can be told apart by what else is known of the
   assert.match(of(narrow).about, /^30 by 20 pixels, added \d{4}-\d\d-\d\d \d\d:\d\d UTC$/); assert.match(of(wide).about, /^90 by 20 pixels/); assert.deepEqual([of(narrow).alt, of(wide).alt], [undefined, 'A long red barge.']);
   assert.deepEqual(of(alone), { value: alone, label: 'Lock gate' }, 'one name is enough'); assert.ok(choices.every(c => Object.keys(c).every(k => ['value', 'label', 'about', 'alt'].includes(k)))); await bot.end();
 });
+
+test('a list says when it holds only what this agent was let in to', async () => {
+  const some = await agent({ whole: false, collections: [id.artists], entries: ['visit'], saves: false, adds: false, private: false }), all = await agent({ ...ALL, saves: false, adds: false }), said = async (bot: typeof some, body: object) => (await bot.find(body)).json.partial;
+  assert.deepEqual([await said(some, {}), await said(some, { collection: 'site_pages' }), await said(some, { collection: id.artists }), await said(some, { words: 'nothing here' })], [true, true, undefined, true]);
+  assert.deepEqual([await said(all, {}), await said(all, { collection: 'site_pages' })], [undefined, undefined]); await some.end(); await all.end();
+});

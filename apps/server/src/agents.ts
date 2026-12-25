@@ -145,12 +145,13 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
     /** Where it is: how far it goes, until when, and the collections there with their fields. */
     readSite: (sent: unknown) => ask<object>(isExactly(sent), 'SELECT agent_site($1, $2)', [site, agent]),
     /** The entries in its reach, by title, or those with some words in them. */
-    async find(sent: unknown): Promise<Told<{ status: 'ok'; entries: object[]; more: boolean; after?: string }>> {
+    async find(sent: unknown): Promise<Told<{ status: 'ok'; entries: object[]; more: boolean; after?: string; partial?: true }>> {
       const { collection = '', words = '', after, ...more } = Object(sent) as { [name: string]: unknown };
       const from = after === undefined || after === '' ? '' : markIn(after), ok = isPlain(sent) && !Object.keys(more).length && [collection, words].every(v => v === '' || usable(v)) && from !== null;
       // One it asks for by name has to be one that readSite tells it of. Any other is refused, and it can't hear whether there is one: an empty list would say so.
-      const said = await ask<{ entries: object[]; more: boolean; mark: string[] | null }>(ok, "SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $2) AND ($3 = '' OR EXISTS (SELECT FROM jsonb_array_elements(agent_site($1, $2) -> 'collections') c WHERE c.value ->> 'id' = $3)) THEN agent_entries($1, $2, $3, $4, nullif($5, '')::jsonb) END", [site, agent, collection, words, from].map(String));
-      return said.status === 'ok' ? { status: 'ok', entries: said.entries, more: said.more, ...(said.more ? { after: Buffer.from(JSON.stringify(said.mark)).toString('base64url') } : {}) } : said;
+      // Of a collection, `site` says whether all of it is in reach. Of everything, that this agent wasn’t let in to the whole site.
+      const said = await ask<{ entries: object[]; more: boolean; mark: string[] | null; partial: boolean }>(ok, "WITH here AS MATERIALIZED (SELECT agent_site($1, $2) AS it) SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $2) AND ($3 = '' OR EXISTS (SELECT FROM jsonb_array_elements(it -> 'collections') c WHERE c.value ->> 'id' = $3)) THEN agent_entries($1, $2, $3, $4, nullif($5, '')::jsonb) || jsonb_build_object('partial', CASE $3 WHEN '' THEN it -> 'whole' IS DISTINCT FROM 'true' ELSE EXISTS (SELECT FROM jsonb_array_elements(it -> 'collections') c WHERE c.value ->> 'id' = $3 AND c.value ->> 'entries' = 'some') END) END FROM here", [site, agent, collection, words, from].map(String));
+      return said.status === 'ok' ? { status: 'ok', entries: said.entries, more: said.more, ...(said.more ? { after: Buffer.from(JSON.stringify(said.mark)).toString('base64url') } : {}), ...(said.partial ? { partial: true as const } : {}) } : said;
     },
     /** What one draft holds now, with the revision to save against. */
     readEntry(sent: unknown) {
