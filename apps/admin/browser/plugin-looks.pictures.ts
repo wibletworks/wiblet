@@ -37,7 +37,7 @@ for (const [how, options] of Object.entries(HOW)) {
   for (const [name, look, at, both] of LOOKS) {
     if (how !== 'day' && !both) continue;
     const tab = await context.newPage(); tab.on('pageerror', (e: Error) => { wrong++; console.error(`${name} ${how}: ${e.message}`); });
-    await tab.goto(`${url}?look=${look}${at}`); await tab.locator('h1').first().waitFor(); await tab.waitForTimeout(700);
+    await tab.goto(`${url}?look=${look}${at}`); await tab.locator('h1').first().waitFor({ state: 'attached' }); await tab.waitForTimeout(700);
     const wide = await tab.evaluate("[...document.querySelectorAll('html,main,.wb-body,.wb-pane-in,.wb-card,.wb-dialog')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => `${e.className || e.tagName} ${e.scrollWidth}>${e.clientWidth}`)");
     if (wide.length) { wrong++; console.error(`${name} ${how}: wider than its place: ${wide.join(', ')}`); }
     if (how !== 'small') await tab.screenshot({ path: join(folder, `${name}-${how}.png`) });
