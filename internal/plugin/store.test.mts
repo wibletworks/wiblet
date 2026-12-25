@@ -101,13 +101,52 @@ test('refuse damage on list and retry, even with read-only permissions restored'
   await assert.rejects(installedOff(store), /links/);
 });
 
-test('a declaration outside the reviewed envelope fails after copying and leaves no record', async t => {
-  const { source, store, data, manifest } = await fixture(t);
+test('retain exact consumer and provider bytes off without stripping capabilities or loading code', async t => {
+  const { source, store, data, manifest, saved, pin } = await fixture(t);
+  await installOff(store, source, pin.digest);
   const guide = await fs.readFile(new URL('../../docs/plugins/declarations.md', import.meta.url), 'utf8');
-  const mail = JSON.parse(guide.split('```json\n')[1]!.split('```')[0]!);
-  await fs.writeFile(manifest, JSON.stringify({ ...data, ...mail }));
-  const { digest } = await lookPlugin(source);
-  await assert.rejects(installOff(store, source, digest), /Unsupported/);
+  const [mail, provider] = guide.split('```json\n').slice(1).map(block => JSON.parse(block.split('```')[0]!));
+  const consumer = { ...data, ...mail, version: '1.1.0' };
+  const profile = join(source, 'provider.json');
+  for (const declaration of [consumer, provider]) {
+    if (declaration === provider) {
+      await fs.writeFile(profile, 'synthetic restrictions');
+      await fs.writeFile(join(source, 'adapter.ts'), 'throw Error("must never load")');
+    }
+    const text = JSON.stringify(declaration, null, 2);
+    await fs.writeFile(manifest, text);
+    const reviewed = await lookPlugin(source);
+    const record = await installOff(store, source, reviewed.digest);
+    assert.deepEqual(record, { ...reviewed, state: 'off' });
+    const copy = join(store, 'off-' + reviewed.digest);
+    assert.equal(await fs.readFile(join(copy, 'plugin.json'), 'utf8'), text);
+    if (declaration === provider) {
+      assert.equal(await fs.readFile(join(copy, 'provider.json'), 'utf8'), 'synthetic restrictions');
+      await fs.writeFile(profile, 'different restrictions');
+      await assert.rejects(installOff(store, source, reviewed.digest), /changed since review/);
+      await assert.rejects(installOff(store, source, (await lookPlugin(source)).digest), /Different bytes/);
+    }
+  }
+  assert.equal((await installedOff(store)).length, 3);
+  assert.equal(await fs.readFile(join(saved, 'plugin.json'), 'utf8'), JSON.stringify(data));
+});
+
+test('deny executable fields, extra authority, malformed dependencies and incomplete envelopes', async t => {
+  const { source, store, data, manifest, pin } = await fixture(t);
+  const guide = await fs.readFile(new URL('../../docs/plugins/declarations.md', import.meta.url), 'utf8');
+  const provider = JSON.parse(guide.split('```json\n')[2]!.split('```')[0]!);
+  for (const invalid of [
+    { ...provider, code: 'adapter.ts' }, { ...provider, extra: true },
+    { ...provider, provides: [{ ...provider.provides[0], active: true }] },
+    { ...provider, secrets: { key: { ...provider.secrets.key, value: 'fake' } } },
+    { ...provider, addresses: { send: { ...provider.addresses.send, redirect: true } } },
+    { ...provider, site: 'site/' }, { ...provider, operations: data.operations },
+    { ...provider, guides: ['guides/use.md', 'missing.md'] },
+    { ...data, needs: [{ id: 'other', publisher: 'example', version: '1.0.0' }] },
+  ]) {
+    await fs.writeFile(manifest, JSON.stringify(invalid));
+    await assert.rejects(installOff(store, source, pin.digest), /Invalid plugin declaration/);
+  }
   assert.deepEqual(await fs.readdir(store), []);
 });
 

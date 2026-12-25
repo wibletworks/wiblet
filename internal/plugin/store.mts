@@ -1,6 +1,5 @@
 import { constants as flags, promises as fs } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { inspectPlugin } from '../../apps/server/src/plugin-package.ts';
 import { validatePlugins } from './validate.mts';
 
 type Pin = ReturnType<typeof validatePlugins>[number];
@@ -71,22 +70,26 @@ async function capture(folder: string, stored = false) {
     requireThat(!stored || count, 'Unexpected empty directory in stored package.');
   }
   await walk(folder, '', 0);
+  // One captured map feeds every path, guide, contract, capability and hash
+  // check. Reopening by name with a second parser could check different bytes.
   const [pin] = validatePlugins([files]);
   return { files, pin: pin! };
 }
 
-/** Preview identity and digest only. The reviewed folder inspector also runs
- * on the private copy before installation. No imports or writes here. */
+/** Preview identity and digest with the same reader used on the stored copy. */
 export async function lookPlugin(source: string): Promise<Pin> {
   return (await capture(resolve(source))).pin;
 }
 
-async function verify(folder: string, expected: string) {
-  const { pin } = await capture(folder, true);
+async function verify(folder: string, expected: string, original?: ReadonlyMap<string, Buffer>) {
+  const { pin, files } = await capture(folder, true);
   requireThat(pin.digest === expected, 'Stored package digest mismatch.');
-  const envelope = await inspectPlugin(folder);
-  requireThat(envelope.id === pin.id && envelope.publisher === pin.publisher &&
-    envelope.version === pin.version && envelope.digest === expected, 'Package inspection mismatch.');
+  if (original) {
+    requireThat(files.size === original.size, 'Package file count changed.');
+    for (const [name, bytes] of original) {
+      requireThat(files.get(name)?.equals(bytes), 'Package bytes changed while copying.');
+    }
+  }
   return pin;
 }
 
@@ -159,7 +162,7 @@ export async function installOff(store: string, source: string, reviewedDigest: 
       requireThat(history.length < limit, 'Package store full.');
       const copy = join(work, 'copy');
       await writeCopy(copy, files);
-      await verify(copy, reviewedDigest);
+      await verify(copy, reviewedDigest, files);
       await fs.rename(copy, join(root, 'off-' + reviewedDigest));
       await flush(root);
     }
