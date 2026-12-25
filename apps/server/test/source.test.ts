@@ -75,11 +75,20 @@ test('what Git was told not to mention still counts as changed', () => {
   assert.equal(commitAt(own), git(own, 'rev-parse', 'HEAD'));
 });
 
-test('a remote counts by the address that it is fetched from', () => {
+test('a remote counts only if nothing in it can come from elsewhere', () => {
   const two = checkout('two', 'https://github.com/someone/wiblet'); git(two, 'remote', 'set-url', '--add', 'origin', UPSTREAM);
   assert.equal(commitAt(two), null, 'the second address is only pushed to');
   const elsewhere = checkout('elsewhere', UPSTREAM); git(elsewhere, 'config', 'url.https://code.example.test/.insteadOf', 'https://github.com/');
   assert.equal(commitAt(elsewhere), null, 'Git is told to fetch it somewhere else');
+  // Pushing somewhere else moves the same names on as fetching does.
+  const pushed = checkout('pushed', UPSTREAM); git(pushed, 'remote', 'set-url', '--push', 'origin', 'https://github.com/someone/wiblet');
+  assert.equal(commitAt(pushed), null, 'its work goes to a fork');
+  const instead = checkout('instead', UPSTREAM); git(instead, 'config', 'url.https://code.example.test/.pushInsteadOf', 'https://github.com/');
+  assert.equal(commitAt(instead), null, 'the same, by a rule');
+  const also = checkout('also', UPSTREAM); git(also, 'remote', 'set-url', '--add', 'origin', 'https://github.com/someone/wiblet');
+  assert.equal(commitAt(also), null, 'it goes to both');
+  const branch = checkout('branch', UPSTREAM); git(branch, 'update-ref', 'refs/remotes/origin/theirs', 'HEAD'); git(branch, 'update-ref', '-d', 'refs/remotes/origin/main');
+  assert.equal(commitAt(branch), null, 'only on a branch, which can be left from another remote');
 });
 
 test('a copy without Git is not taken for the repository around it', () => {

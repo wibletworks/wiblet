@@ -53,7 +53,7 @@ It has the same address. Type the commands below as `pnpm wiblet …`. Ctrl+C st
 Everyone who uses Wiblet finds two links where they sign in, and again under **Sign out**: **Source code** and **AGPL-3.0 licence**. If you change Wiblet and let others use it over a network, [its licence](../LICENSE) asks you, in section 13, to offer them all the source of your version, free of charge. Put that source somewhere they can open, and give Wiblet its address:
 
 - **With Docker,** put this line in the file `.env` beside `compose.yaml`, then run `docker compose up -d`. Without the file, make it.
-- **With Node,** put it before the command: `WIBLET_SOURCE=https://… pnpm wiblet start`.
+- **With Node,** put it before the command: `WIBLET_SOURCE='https://…' pnpm wiblet start`.
 
 ```sh
 WIBLET_SOURCE='https://code.example.com/our-wiblet/tree/v7'
@@ -65,8 +65,8 @@ The link then leads there in both places, and says **Given by whoever runs this 
 
 | It says | Because |
 | --- | --- |
-| **Version 8daeb18**, or whatever yours is | You started it with Node, from a checkout with nothing changed or added, of a commit that Wiblet’s repository had when you last fetched. The link leads to exactly that commit. Wiblet looks once, as it starts |
-| **Wiblet’s own. This copy may differ.** | It can’t tell. This is always so in Docker, whose images hold no Git history, and in a checkout with changes. The link leads to the front page of the repository |
+| **Version 8daeb18**, or whatever yours is | You started it with Node, from a checkout with nothing changed or added, of a commit that was on the main branch of Wiblet’s repository when you last fetched. Your own site in `projects/` doesn’t count as a change. The link leads to exactly that commit. Wiblet looks once, as it starts |
+| **Wiblet’s own. This copy may differ.** | It can’t tell. This is always so in Docker, whose images hold no Git history, and in a checkout with changes, or of a branch. The link leads to the front page of the repository |
 
 To name the version in Docker too, make the address `https://github.com/wibletworks/wiblet/tree/` followed by what `git rev-parse HEAD` prints. Do that only for a copy you haven’t changed, and again each time you take a newer one.
 

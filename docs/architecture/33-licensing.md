@@ -32,7 +32,7 @@ Section 13 of the licence says that whoever **changes** Wiblet must make the cha
 
 - **It never claims more than it knows.** Without the setting it leads to this repository: to the exact commit if an unchanged checkout can show which that is, and otherwise to the front page, saying that this copy may differ. A Docker image holds no Git history, so it always says that.
 - **It makes the offer easy. It can’t make it true.** Nothing checks what is at a host’s address, or that they changed it along with the code. A host who changes Wiblet and sets nothing still offers the wrong source, and the page says that it may be.
-- **The commit is the one the server started from.** Going by the last fetch, this repository had it.
+- **The commit is the one the server started from.** Going by the last fetch, it was on this repository’s main branch.
 
 **Not covered, and open for the legal review:**
 
