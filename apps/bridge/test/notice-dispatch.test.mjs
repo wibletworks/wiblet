@@ -395,3 +395,20 @@ test('handoff is one-shot, closes on return and treats an uncertain commit as Un
     assert.equal(f.calls.length, mode === 'refuse' ? 0 : 1);
   }
 });
+
+test('rollback or clock failure inside the locked handoff remains Unknown after time recovers', async t => {
+  for (const reading of [150, 99, undefined]) {
+    const f = fixture(t);
+    await f.admit();
+    const times = [100, 100, 100, 200, reading, 201];
+    f.host.clock = () => {
+      const now = times.shift();
+      if (now === undefined) throw Error('clock unavailable');
+      return now;
+    };
+    assert.equal(await f.run(), 'unknown');
+    f.host.clock = () => 202;
+    assert.equal(await f.run(), 'unknown');
+    assert.equal(f.calls.length, 0);
+  }
+});

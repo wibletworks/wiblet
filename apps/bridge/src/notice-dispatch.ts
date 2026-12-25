@@ -110,6 +110,16 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
   const first = await one('SELECT * FROM notice_dispatch WHERE job=$1 AND source=$2', [job, identity(host.source)]);
   if (!first) return 'absent';
   let row = normalized(first);
+  // Keep a rollback or unavailable clock terminal even if a later sample recovers.
+  let high = row.updated;
+  function sample() {
+    try {
+      const now = host.clock();
+      if (validTime(now) && now >= high) return high = now;
+    } catch { /* Untrusted time cannot authorise a handoff. */ }
+    high = Infinity;
+    return NaN;
+  }
   const expired = (now: number) => !validTime(now) || now < row.updated || now >= row.created + windowMs;
   const lost = (now: number) => expired(now) || now >= row.lease;
   async function move(state: State, now: number, due = 0) {
@@ -123,7 +133,7 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
     return state;
   }
 
-  let now = host.clock();
+  let now = sample();
   if (row.state === 'sending') return lost(now) ? move('unknown', now) : 'pending';
   if (row.state !== 'ready' && row.state !== 'claimed') return row.state;
   if (expired(now)) return move('unknown', now);
@@ -132,7 +142,7 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
   if (await move('claimed', now) !== 'claimed') return 'stale';
 
   function refused() {
-    const at = host.clock();
+    const at = sample();
     return move(lost(at) ? 'unknown' : 'held', at);
   }
   let send, route;
@@ -140,7 +150,7 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
     route = reviewed(host, row, await host.read(row.job));
     if (route) send = await host.resolve(route.ref);
   } catch { return refused(); }
-  now = host.clock();
+  now = sample();
   if (lost(now)) return move('unknown', now);
   if (!route || !send) return move('held', now);
   if (await move('sending', now) !== 'sending') return 'stale';
@@ -148,12 +158,12 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
   // Recheck after the reservation commit and resolution, immediately before the synchronous handoff.
   let current;
   try { current = reviewed(host, row, await host.read(row.job)); } catch { return refused(); }
-  now = host.clock();
+  now = sample();
   if (lost(now)) return move('unknown', now);
   if (!current || current.payload !== route.payload) return move('held', now);
   // Fence a worker paused during the last authority lookup. Preserve the original deadline and attempt.
   if (await move('sending', now) !== 'sending') return 'stale';
-  now = host.clock();
+  now = sample();
   if (lost(now)) return move('unknown', now);
   // The host owns the transaction. No await between verifying locked evidence and starting the fake.
   const start = send;
@@ -168,18 +178,18 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
           ticket.lease !== row.lease || ticket.created !== row.created || ticket.updated !== row.updated ||
           ticket.attempts !== row.attempts) return false;
       const checked = reviewed(host, row, fresh);
-      if (!checked || checked.payload !== current.payload || lost(host.clock())) return false;
+      if (!checked || checked.payload !== current.payload || lost(sample())) return false;
       // Attach rejection handling immediately, even if the host loses its commit reply.
       response = start(checked.payload).then(host.adapter.classify).catch(() => 'unknown' as const);
       return true;
     });
-  } catch { return move('unknown', host.clock()); }
+  } catch { return move('unknown', sample()); }
   finally { open = false; }
   if (!response) return refused();
   let result: Result;
   try { result = await response; }
-  catch { return move('unknown', host.clock()); }
-  now = host.clock();
+  catch { return move('unknown', sample()); }
+  now = sample();
   if (lost(now)) return move('unknown', now);
   if (typeof result === 'string') return move(result, now);
   if (row.attempts >= 3) return move('exhausted', now);
