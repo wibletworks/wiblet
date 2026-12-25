@@ -114,7 +114,7 @@ If you are the developer, working locally with a project and its configuration t
 pnpm wiblet check <your project> --trusted-local-types
 ```
 
-This is deliberately outside the project file guard. TypeScript can follow settings, module paths, references, declaration files and links outside the project, quote what it finds and write build metadata. **Never choose it for an unfamiliar project or as an automatic check for an agent, import, update or server.** It is not available in Docker. What TypeScript finds stops no import or update. How the page looks and whether it is accessible is for you to see.
+This is deliberately outside the project file guard. TypeScript can follow settings, module paths, references, declaration files and links outside the project, quote what it finds and write build metadata. **Never choose it for an unfamiliar project or as an automatic check for an agent, import, update or server.** In [a repository of its own](site-project.md), `npm run check` looks at the types without the option, as whoever ran `npm install` there trusts the project already. It is not available in Docker. What TypeScript finds stops no import or update. How the page looks and whether it is accessible is for you to see.
 
 ## 5. Bring it in, and change it later
 

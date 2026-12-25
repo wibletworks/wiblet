@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, linkSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +75,8 @@ test('it leaves a project alone that it can’t name without a doubt', t => {
   writeFileSync(file, '\ufeff{\r\n  "id": "",\r\n  "name": "My site"\r\n}\r\n'); assert.equal(settle(at, { name: '$& "x" \\ y' })!.id, 'x-y'); assert.equal(readFileSync(file, 'utf8'), '\ufeff{\r\n  "id": "x-y",\r\n  "name": "$& \\"x\\" \\\\ y"\r\n}\r\n');
   // What a link leads to isn’t this project’s.
   const other = join(at, 'other.json'); writeFileSync(other, '{ "id": "", "name": "Tin Roof" }'); rmSync(file); symlinkSync(other, file); assert.equal(settle(at), undefined); assert.equal(readFileSync(other, 'utf8'), '{ "id": "", "name": "Tin Roof" }');
+  rmSync(file); linkSync(other, file); assert.equal(settle(at), undefined); assert.match(readFileSync(other, 'utf8'), /"id": ""/, 'a file with a name elsewhere too is left as it is');
+  rmSync(file); writeFileSync(file, '{ "id": "", "name": "Tin\\u001b[31m Roof" }'); assert.equal(settle(at), undefined); writeFileSync(file, '{ "id": "", "name": "" }'); assert.equal(settle(at)!.id, 'lighthouse');
   assert.equal(settle(join(at, 'nowhere')), undefined);
 });
 
@@ -86,6 +88,10 @@ test('it says once which Wiblet it is for, and another one says so and goes on',
   for (const other of ['https://example.test/wiblet-0.3.0.tgz', 'github:wibletworks/wiblet#v0.3.0']) assert.match(said(other, '0.4.0'), /with Wiblet 0\.3, and this is 0\.4, which is newer/);
   assert.match(said('^0.3.0', '1.0.0'), /made with Wiblet 0\.3, and this is 1\.0, which is newer\. .* to 1\.0\.0 and run npm install/);
   for (const text of ['not JSON', 'null', '[]', '{ "devDependencies": null }']) { writeFileSync(join(at, 'package.json'), text); assert.equal(madeFor(at), ''); }
+  // It is a stranger’s, before anyone looked at it. So a link isn’t followed, wherever it leads.
+  const its = join(at, 'package.json'), other = join(at, '../other.json'); writeFileSync(other, '{ "devDependencies": { "wiblet": "99.0.0" } }');
+  for (const to of [other, '/dev/zero']) { rmSync(its); symlinkSync(to, its); assert.equal(madeFor(at), ''); }
+  rmSync(its); writeFileSync(its, `{ "devDependencies": { "wiblet": "99.0.0" }, "more": "${'x'.repeat(1_000_000)}" }`); assert.equal(madeFor(at), '');
   rmSync(join(at, 'package.json')); assert.equal(madeFor(at), '');
   // Something that this Wiblet doesn’t know is told with it.
   writeFileSync(join(at, 'package.json'), '{ "devDependencies": { "wiblet": "99.0.0" } }'); settle(at);

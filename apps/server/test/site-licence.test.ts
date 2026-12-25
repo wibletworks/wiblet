@@ -36,6 +36,8 @@ export const { parts, pages, render } = site({ layout: ({ children }) => <html l
   const { outputFiles, metafile } = await build({ ...reactOptions, absWorkingDir: at, entryPoints: { site: join(at, 'template/site.tsx') }, bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', metafile: true, logLevel: 'silent', plugins: [styles(at, true), forReact(at, { titleField: 'entry_title', fields: [{ id: 'entry_title', label: 'Title', type: 'text' }] }), ownFiles(at, 'template')] });
   assert.equal(outputFiles[0]!.text.trim(), p.code.replace(/\/\/# source.*$/gm, '').trim(), 'it is the very code of the site');
   const all = Object.keys(metafile.inputs), ours = all.filter(name => /^wiblet:/.test(name) && !/^wiblet:(?:react|react-dom)\//.test(name) && name !== 'wiblet:wiblet:collection').map(name => `apps/server/src/react/${name.slice('wiblet:'.length)}`);
+  // And each as it is in its file, with nothing added on the way.
+  for (const file of ours) assert.equal(metafile.inputs[`wiblet:${file.slice('apps/server/src/react/'.length)}`]!.bytes, Buffer.byteLength(read(file)), file);
   // What a stage keeps of the site and draws its pages with. The bundler says above each part of it where that comes from.
   const plain = await templateDesign(p.id, { ...p.schema, parts: undefined, ready: [] } as unknown as typeof p.schema, p.code, folder), whole = await templateDesign(p.id, { ...p.schema, ready: [{ id: 'later', label: 'Later', type: 'text' }] } as typeof p.schema, p.code, folder);
   const beside = [plain, whole].flatMap(({ code }) => [...code.matchAll(/^\/\/ (\S+)$/gm)].map(m => m[1]!)).filter(name => !/^(?:site:template\.js|imported\.ts)$/.test(name));

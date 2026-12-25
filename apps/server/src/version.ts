@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { lstatSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { readOwn } from './own-files.ts';
 
 /** Wiblet’s own, from the package.json at the top of this repository. The developer package has it written in: tools/site-package. */
 export const VERSION: string = (JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -11,8 +12,8 @@ const numbers = (text: unknown): number[] | undefined => typeof text !== 'string
  * version of `wiblet` in its package.json. It stops nothing: what can’t be read is told by itself. docs/site-project.md
  */
 export function madeFor(at: string, mine = VERSION): string {
-  let said: unknown;
-  try { const { devDependencies, dependencies } = JSON.parse(readFileSync(join(at, 'package.json'), 'utf8')) as { [of: string]: { wiblet?: unknown } | undefined }; said = devDependencies?.wiblet ?? dependencies?.wiblet; } catch { return ''; }
+  const dir = resolve(at), file = join(dir, 'package.json'); let said: unknown;
+  try { if (lstatSync(file).size > 1_000_000) return ''; const { devDependencies, dependencies } = JSON.parse(readOwn(dir, file).toString('utf8')) as { [of: string]: { wiblet?: unknown } | undefined }; said = devDependencies?.wiblet ?? dependencies?.wiblet; } catch { return ''; }
   const theirs = numbers(said), own = numbers(mine);
   if (!theirs || !own || theirs.join() === own.join()) return '';
   const older = own[0]! < theirs[0]! || own[0] === theirs[0] && own[1]! < theirs[1]!, was = `This project was made with Wiblet ${theirs.join('.')}, and this is ${own.join('.')}, which is ${older ? 'older' : 'newer'}.`;

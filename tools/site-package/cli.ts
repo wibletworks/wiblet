@@ -10,8 +10,14 @@ import { madeFor, VERSION } from '../../apps/server/src/version.ts';
 const PORT = 4321;
 const named = ({ id, name }: Settled) => `${name === UNNAMED ? 'This site' : `This site is called ${name}, and`} has the ID ${id}. Both are in wiblet.json, where you can still change them. The ID is for good once the site is in a Wiblet, so commit that file.\n`;
 /** TypeScript can read files outside a project and quote them, so it only looks at one whose developer lets it: ../../apps/server/src/types.ts. Whoever ran
- * `npm install` in this folder has let it run what it likes already, and that is where this program is then. A folder somewhere else is only read. */
-const trusted = (at: string): 'trusted-local' | undefined => { try { return import.meta.filename.startsWith(realpathSync(join(at, 'node_modules/wiblet')) + sep) ? 'trusted-local' : undefined; } catch { return undefined; } };
+ * `npm install` in this folder has let it run what it likes already, and then this program is in there. A folder somewhere else is only read, whatever it says
+ * is installed in it: a stranger’s can bring a link to here, or to a folder round this one. */
+function trusted(at: string): 'trusted-local' | undefined {
+  try {
+    const mine = realpathSync(join(import.meta.dirname, '..'));
+    return realpathSync(join(at, 'node_modules/wiblet')) === mine && mine.startsWith(realpathSync(at) + sep) ? 'trusted-local' : undefined;
+  } catch { return undefined; }
+}
 const first = (at: string) => { const done = settle(at); if (done) console.log(named(done)); };
 
 const commands: { [name: string]: { how: string; does: string; most: number; run(...words: string[]): Promise<void> } } = {
