@@ -88,6 +88,37 @@ BEGIN
 END;
 $fn$;
 
+-- When each entry of a collection last changed in something this person may read, for a list of them. A change to anything
+-- else leaves no trace, not even its time. Who did it is told to an owner of the site, who can read all that was done to one,
+-- and to whoever did it. An edit from before times were kept has none, and an entry that nobody filled in yet has no row.
+CREATE OR REPLACE FUNCTION drafts.last_changes(place text, kind text, who text)
+RETURNS json LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  owns boolean := EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who);
+BEGIN
+  RETURN (
+    WITH may AS MATERIALIZED (
+      SELECT m.name, m.draft, drafts.granted_fields(place, m.name, who, 'read') AS fields
+        FROM drafts.entry_collections e JOIN drafts.site_drafts m ON m.site = e.site AND m.name = e.name
+        WHERE e.site = place AND e.collection = kind AND e.name IN (SELECT g.name FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read')
+    )
+    SELECT coalesce(json_object_agg(m.name, json_strip_nulls(json_build_object('at', to_char(last.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+        'by', CASE WHEN owns OR p.person = who THEN (SELECT u.name FROM identity."user" u WHERE u.id = p.person) END, 'mine', CASE WHEN p.person = who THEN true END,
+        'agent', CASE WHEN owns OR p.person = who THEN last.client END)) ORDER BY m.name), '{}')
+    FROM may m CROSS JOIN LATERAL (
+      SELECT e.actor, t.at, d.sponsor, d.client FROM drafts.edits e
+        LEFT JOIN drafts.edits was ON was.draft = e.draft AND was.revision = e.revision - 1
+        LEFT JOIN drafts.edit_times t ON t.draft = e.draft AND t.revision = e.revision
+        LEFT JOIN drafts.delegations d ON d.actor = e.actor
+        WHERE e.draft = m.draft
+          -- A field that came later is in the next edit with nothing in it, which is no change.
+          AND (SELECT jsonb_object_agg(f.key, f.value) FROM jsonb_each(e.body) f WHERE f.key = ANY (m.fields) AND f.value <> 'null')
+            IS DISTINCT FROM (SELECT jsonb_object_agg(f.key, f.value) FROM jsonb_each(was.body) f WHERE f.key = ANY (m.fields) AND f.value <> 'null')
+        ORDER BY e.revision DESC LIMIT 1
+    ) last CROSS JOIN LATERAL (SELECT coalesce(last.sponsor, last.actor) AS person) p);
+END;
+$fn$;
+
 -- list_agents, which decides who sees which, with who issued each one and what it was lent. An
 -- exhibition, field or choice this person may not see is left out, and nothing marks that it was.
 CREATE OR REPLACE FUNCTION drafts.lent_agents(place text, who text)
@@ -200,6 +231,6 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
   SELECT CASE WHEN EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who) THEN drafts.sign_in_page(before) END;
 $fn$;
 
-REVOKE ALL ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.sign_in_page, drafts.read_sign_ins FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.read_sign_ins TO wiblet_drafts;
+REVOKE ALL ON FUNCTION drafts.read_activity, drafts.last_changes, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.sign_in_page, drafts.read_sign_ins FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION drafts.read_activity, drafts.last_changes, drafts.lent_agents, drafts.claim_issue, drafts.create_once, drafts.read_sign_ins TO wiblet_drafts;
 GRANT INSERT ON drafts.refused_saves TO wiblet_drafts;

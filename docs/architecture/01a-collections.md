@@ -118,6 +118,7 @@ A repeat of a stored save gets its first answer, whatever the rules are now. A w
 | `GET /api/schema` | The collections and fields this person has a use for, with labels, types, targets and a mark that changes when that answer does. Only someone who may change the structure gets revision numbers, because a number that jumps tells of a hidden field |
 | `POST /api/schema` | One change, with its operation ID and the revision it was made from |
 | `GET`, `POST /api/collections/<id>/entries` | The list, and a new one |
+| `GET /api/collections/<id>/changes` | When each last changed in something this person may read, for its list. An owner also hears who did it |
 | `/api/entries/<id>/draft`, `/choices/<field>`, `/activity`, `/uses` | What `/api/exhibitions/<id>/…` does now, for any collection. `uses` is new. A creation request repeated for another collection is a `mismatch`. The old addresses keep answering, so G1A’s and G1B’s checks run as they are |
 | `POST /api/agent/schema` and `core_schema_read_v1` | For one draft the agent was lent: its collection, the fields lent, and the choices for each link |
 

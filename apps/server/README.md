@@ -50,6 +50,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET /api/exhibitions/<id>/choices/<field>` | `200` with `{status: "ok", choices}`, or `{status: "denied"}` if this person can't open that exhibition, or can't see that link field. `404` if the field has no list |
 | `GET` and `POST /api/collections/<collection>/entries` | The same as `/api/exhibitions`, [for any collection](#collections-and-their-entries) |
 | `POST /api/collections/<collection>/entries` with `values` | The same, with [the first values of other fields](#a-new-page) beside the title |
+| `GET /api/collections/<collection>/changes` | [When each of them last changed](#when-each-entry-last-changed), as far as this person can see |
 | `/api/entries/<id>/draft`, `…/choices/<field>`, `…/activity` | The same as under `/api/exhibitions/<id>`, for an entry of any collection |
 | `GET /api/entries/<id>/uses` | `{status: "ok", uses: [{id, collection, field, title}]}`, what links to it, or `{status: "denied"}` |
 | `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
@@ -403,6 +404,15 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 - **A refusal is recorded even if no such exhibition exists.** Refusing then takes the same work, so the time taken shows nothing.
 - **The rows can’t be changed or removed** by the server, and the database refuses it to anyone who doesn’t own the tables. The server’s login adds refusals, so they are only as trustworthy as the server.
 - **An edit from before setup added this** is listed last, without `at`.
+
+### When each entry last changed
+
+`GET /api/collections/<collection>/changes` is for a list. It gives `{changes: {<id>: {at, by, mine, agent}}}`, each part left out when it isn’t known or isn’t this person’s to hear.
+
+- **`at` is the last change to something this person may read.** A change to any other field leaves no trace, not even its time. A field that was added to the collection since is no change.
+- **`by`**, a name, is for an owner of the site, who could read it above for each entry, and for whoever did it, who also gets `mine`. With `agent`, that agent did it for them.
+- **A collection that this person can’t see, or that isn’t there, has none.**
+- **It is asked for by itself,** so that a list with a thousand entries doesn’t wait for it. `last_changes` in `src/activity.sql` goes back from the newest edit of each to one that changed something they may read, and `test/many.test.ts` counts what it reads.
 
 **Not recorded:** a save sent without a session, reads, creating that was refused or repeated, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
 

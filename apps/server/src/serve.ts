@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import type { Pool } from 'pg';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
 import { ownAccount, signingIn } from './account.ts';
-import { activityOf, personDrafts, signInsOf } from './activity.ts';
+import { activityOf, lastChangesOf, personDrafts, signInsOf } from './activity.ts';
 import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
 import { entriesOf } from './entries.ts';
@@ -207,6 +207,8 @@ export async function serve(settings: ServerSettings) {
     const inside = /^\/api\/collections\/([\w-]{1,100})\/entries$/.exec(path)?.[1];
     if (inside && req.method === 'GET') return reply({ entries: await (await signedIn(req)).entries(inside) });
     if (inside && req.method === 'POST') return create(inside);
+    const touched = req.method === 'GET' && /^\/api\/collections\/([\w-]{1,100})\/changes$/.exec(path);
+    if (touched) return reply({ changes: await (await signedIn(req)).lastChanges(touched[1]!) });
     if (route === 'GET /api/agents') return reply(await (await signedIn(req)).agents.list());
     if (route === 'POST /api/agents') {
       const { agents } = await signedIn(req);
@@ -311,7 +313,7 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site), whole: (have: string | null) => readSite(host, session.actor, site, have),
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), lastChanges: lastChangesOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), ...entriesOf(host, session.actor, site), whole: (have: string | null) => readSite(host, session.actor, site, have),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = await publishing(); return p && releases(host, session, site, p); } };
   }
