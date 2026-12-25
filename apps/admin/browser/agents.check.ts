@@ -167,6 +167,14 @@ test('what only owners see takes the word for it, and is never promised without 
   await make(); await token.waitFor(); assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['lenders'], entries: [], saves: true, adds: false, private: true }); await close();
 });
 
+test('a link to what only owners see takes the word for it too', async () => {
+  collections = [{ ...COLLECTIONS[0]!, fields: [field('title', 'Title'), field('lent_by', 'Lent by', { type: 'choice', target: 'lenders' })] }, ...COLLECTIONS.slice(1)];
+  const { form, ask, close } = await open(), sum = form.locator('.wb-sum'), secret = form.getByLabel('Also what only owners see');
+  await ask(); await form.getByLabel('Only some of it').check(); await form.getByLabel('Exhibitions').check(); await form.getByText('Lent by in exhibitions').waitFor();
+  assert.equal(await sum.innerText(), 'It can read and change exhibitions except what only owners see, as drafts. It can’t publish.');
+  await secret.check(); assert.equal(await sum.innerText(), 'It can read and change exhibitions and what only owners see, as drafts. It also sees what lenders are called, to link to them. It can’t publish.'); await close();
+});
+
 test('a menu’s names are those of the pages and of the site’s own entries', async () => {
   collections = [...COLLECTIONS, { id: 'pages', label: 'Page', plural: 'Pages', part: 'pages', templates: [], mayAdd: true, seenBy: 'everyone', fields: [field('page_title', 'Title')] }, { id: 'menus', label: 'Menu', plural: 'Menus', part: 'menus', mayAdd: false, seenBy: 'everyone', fields: [field('items', 'Items', { type: 'menu' })] }];
   const { form, ask, close } = await open(), sum = form.locator('.wb-sum');
@@ -186,8 +194,9 @@ test('changing one’s mind loses nothing that was ticked, and of very many entr
 
 test('an agent never looks as if it reached less than it does', async () => {
   agents = [{ ...one, reach: { ...NONE, collections: ['artists', 'made-later'], entries: [{ id: 'tides', title: 'Tides' }] } }];
-  const { now, close } = await open(); await now.getByText('Artists, “Tides” and 1 part whose name can’t be read now').waitFor(); await now.getByText('Can only read').waitFor(); await close();
-  says = { '/api/schema': 503 }; const next = await open(); await next.now.getByText('“Tides” and 2 parts whose name can’t be read now').waitFor(); await next.close();
+  const { now, close } = await open(); await now.getByText('1 part whose name can’t be read now, Artists and “Tides”').waitFor(); await now.getByText('Can only read').waitFor(); await close();
+  says = { '/api/schema': 503 }; const next = await open(); await next.now.getByText('2 parts whose name can’t be read now and “Tides”').waitFor();
+  says = {}; await next.page.evaluate(() => dispatchEvent(new Event('focus'))); await next.now.getByText('1 part whose name can’t be read now, Artists and “Tides”').waitFor(); await next.close();
 });
 
 test('when what is on the site can’t be read, one can still be let in to all of it', async () => {

@@ -85,10 +85,11 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   // One was let in to a collection that was made since these were read.
   const news = kinds ? [...new Set(seen?.agents.flatMap(a => unknown(a.reach)))].join() : '';
   useEffect(() => { if (news) void readKinds(); }, [news, readKinds]);
+  useEffect(() => { if (kinds === null) void readKinds(); }, [looks]);
   /** Where one with a reach may go. A part whose name couldn’t be read is counted, so that it never looks like less. */
   const where = (r: NonNullable<Agent['reach']>) => {
     const more = unknown(r).length;
-    return r.whole ? 'The whole site' : few([...r.collections.map(id => kinds?.find(c => c.id === id)?.plural).filter(p => p !== undefined), ...r.entries.map(e => `“${e.title || 'Untitled'}”`), ...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : [])], 12) || 'Nothing you can see';
+    return r.whole ? 'The whole site' : few([...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : []), ...r.collections.map(id => kinds?.find(c => c.id === id)?.plural).filter(p => p !== undefined), ...r.entries.map(e => `“${e.title || 'Untitled'}”`)], 12) || 'Nothing you can see';
   };
   const about = (a: Agent) => a.reach ? { where: where(a.reach), can: `Can ${doing(a.reach)}${a.reach.private ? ', also in what only owners see' : ''}` }
     : { where: a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see', can: `Can change ${a.lent.length ? 'only that' : 'single fields'}${a.choices.length ? `. May choose ${listed(a.choices)}` : ''}` };
@@ -175,7 +176,7 @@ function LetIn({ access, link, kinds, readKinds, read, onClose, onIssued }: Pick
   const single = entries.filter(e => reach.entries.includes(e.id)), inReach = (c: Collection) => reach.whole || reach.collections.includes(c.id);
   const addable = (kinds ?? []).filter(c => c.mayAdd && inReach(c)), mayAdd = reach.whole || addable.length > 0, adds = reach.saves && reach.adds && mayAdd;
   /** What is kept to the owners, in what was chosen, by name: collections, and fields that are. */
-  const kept = (kinds ?? []).filter(c => inReach(c) || single.some(e => e.of.id === c.id)).flatMap(c => isPrivate(c) ? [c.plural] : c.fields.filter(f => f.shared === false).map(f => `${f.label} in ${lower(c.plural)}`));
+  const kept = (kinds ?? []).filter(c => inReach(c) || single.some(e => e.of.id === c.id)).flatMap(c => isPrivate(c) ? [c.plural] : c.fields.filter(f => f.shared === false || kinds!.some(k => k.id === f.target && isPrivate(k) && !inReach(k))).map(f => `${f.label} in ${lower(c.plural)}`));
   const asked: Reach = { whole: reach.whole, collections: reach.whole ? [] : chosen.map(c => c.id), entries: reach.whole ? [] : single.map(e => e.id), saves: reach.saves, adds, private: reach.private && kept.length > 0 };
   const some = asked.collections.length + asked.entries.length > 0;
   /** What was ticked and only owners see. Without the word for that, the server gives nothing of it, so it isn’t asked for. */
