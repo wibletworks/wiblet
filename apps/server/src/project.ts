@@ -38,6 +38,8 @@ export interface Project extends Drawable {
 
 export const PICTURES: { [end: string]: string } = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 export const LARGEST = 1_000_000;
+/** A project can leave out "schema" and "fixtures", and then it has no entries. A site always has a collection of its own, so this stands there, with one entry to try it with. No page shows it. */
+const NONE = { schema: { label: 'Entry', plural: 'Entries', titleField: 'title', fields: [{ id: 'title', label: 'Title', type: 'text', display: 'title' }] }, fixtures: { 'an-entry': { title: 'An entry' } } };
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 
 /** A JSON file, with the line each named thing is on. */
@@ -107,7 +109,7 @@ export async function load(at: string): Promise<Project> {
     else return value;
     return null;
   };
-  const entry = own(m.template, 'The template'), fixtureFile = own(m.fixtures, 'The fixtures');
+  const entry = own(m.template, 'The template'), bare = m.schema === undefined && m.fixtures === undefined, fixtureFile = bare ? null : own(m.fixtures, 'The fixtures');
 
   const links: Project['links'] = [], targets: Project['targets'] = [], seen = new Set<string>();
   const known = (kind: string, given: unknown, what: string, more: string[]) => {
@@ -135,7 +137,7 @@ export async function load(at: string): Promise<Project> {
     else known(kind, list, kind, []);
   }
 
-  const s = m.schema, fields: RecordSchema['fields'] = [], ready: ReadyField[] = [], taken = new Set<string>();
+  const s = bare ? NONE.schema : m.schema, fields: RecordSchema['fields'] = [], ready: ReadyField[] = [], taken = new Set<string>();
   /** One field of the schema, or, with `part`, of the pages or settings. Those can also be an option or a colour. */
   const readField = (f: unknown, part = false): Field | undefined => {
     if (!plain(f) || typeof f.id !== 'string' || !/^[a-z][a-zA-Z0-9_-]{0,62}$/.test(f.id) || !isWords(f.label)) { wrong('Every field needs an "id" and a "label".', 'start the ID with a lower-case letter, then use letters, digits, _ and -.', plain(f) && typeof f.id === 'string' ? f.id : 'fields'); return undefined; }
@@ -168,7 +170,7 @@ export async function load(at: string): Promise<Project> {
     wrong(`The field ${id} has no type Wiblet knows.`, part ? 'use text, long-text, date, choice, image, document, video, option or colour.' : 'use text, long-text, date, choice, image, document or video.', id);
     return undefined;
   };
-  if (!plain(s) || !Array.isArray(s.fields) || !s.fields.length || !isWords(s.label)) wrong('The schema needs a "label", a "titleField" and at least one field.', 'see "schema" in projects/gallery/wiblet.json.', 'schema');
+  if (!plain(s) || !Array.isArray(s.fields) || !s.fields.length || !isWords(s.label)) wrong('The schema needs a "label", a "titleField" and at least one field.', 'write { "label": "Workshop", "titleField": "title", "fields": [{ "id": "title", "label": "Title", "type": "text", "display": "title" }] }. A site with no entries leaves out both "schema" and "fixtures".', 'schema');
   else {
     only(s, ['label', 'plural', 'titleField', 'fields', 'ready'], 'The schema');
     if (s.plural !== undefined && !isWords(s.plural)) wrong('"plural" isn’t one line of text.', 'say what several of them are called, such as "Exhibitions", or remove it.', 'plural');
@@ -207,8 +209,8 @@ export async function load(at: string): Promise<Project> {
   stop();
   // Left out when absent, so a project without it keeps the digest it was imported under.
   const { label, plural, titleField } = s as { label: string; plural?: string; titleField: string };
-  const schema: RecordSchema = { label, ...(plural === undefined ? {} : { plural }), titleField, fields, ...(ready.length ? { ready } : {}), ...(parts ? { parts } : {}) };
-  const fixtures = readFixtures(dir, at, fixtureFile!, schema, links, targets);
+  const schema: RecordSchema = { label, ...(plural === undefined ? {} : { plural }), titleField, fields, ...(ready.length ? { ready } : {}), ...(parts ? { parts } : {}), ...(bare ? { none: true as const } : {}) };
+  const fixtures = bare ? NONE.fixtures : readFixtures(dir, at, fixtureFile!, schema, links, targets);
   if (made instanceof Broken) throw made;
   const { code: bundled, trace } = made!, places = code?.places ?? {}, id = m.id as string, name = m.name as string;
   return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], loose: inReact(entry!) ? loose(made!, { at, entry: entry! }, [...schema.fields, ...schema.ready ?? []].map(f => f.id)) : [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
