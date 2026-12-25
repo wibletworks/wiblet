@@ -48,7 +48,8 @@ Over `https://` it takes Git 2.37 or newer, because an older one looks a server�
 
 | `problem` | Means |
 | --- | --- |
-| `address`, `no-branch`, `no-folder`, `no-site` | There is nothing under that name |
+| `address`, `no-branch`, `no-folder` | There is nothing under that name |
+| `empty`, `no-site` | Nothing was pushed to it yet, or it has no `wiblet.json`. `which` then says what it looks like instead, such as `Next.js`, by the names of its files alone |
 | `unreachable`, `certificate`, `moved`, `inside` | The server doesn’t answer, can’t prove who it is, sends you elsewhere, or is inside this network and nobody allowed it |
 | `unknown-server`, `other-server` | Nobody said yes to this server yet, or it shows other keys than the ones that were agreed to. `shown` has their fingerprints |
 | `locked`, `refused-key`, `no-access` | It wants a key, doesn’t take this one, or has no such repository for it |

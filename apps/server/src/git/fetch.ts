@@ -13,7 +13,7 @@ import type { Message } from '../room/frame.ts';
 // is lent an agent that signs. It never makes a checkout, so nothing in a repository gets to run or to write. docs/architecture/22a-first-launch.md
 
 export const LIMITS = { seconds: 120, quiet: 20, connect: 15, disk: 256_000_000, memory: 600_000_000, entries: 20_000, files: 2_000, bytes: 40_000_000, each: 5_000_000, branches: 500, answer: 45_000_000 };
-export type Problem = 'address' | 'unreachable' | 'inside' | 'moved' | 'certificate' | 'unknown-server' | 'other-server' | 'locked' | 'refused-key' | 'no-access' | 'no-branch' | 'no-folder' | 'no-site' | 'too-large' | 'too-long' | 'busy' | 'old-git' | 'failed';
+export type Problem = 'address' | 'unreachable' | 'inside' | 'moved' | 'certificate' | 'unknown-server' | 'other-server' | 'locked' | 'refused-key' | 'no-access' | 'no-branch' | 'no-folder' | 'no-site' | 'empty' | 'too-large' | 'too-long' | 'busy' | 'old-git' | 'failed';
 export interface Question {
   /** `look` reads which branches there are. `take` brings the files of one of them. */
   what: 'look' | 'take'; at: Address; branch?: string; folder?: string;
@@ -22,7 +22,12 @@ export interface Question {
   /** The key’s public half, and the name of the socket where its agent is. */
   key?: { public: string; agent: string };
 }
-export type Fetched = { problem: Problem; shown?: Shown[]; which?: string } | { branches: string[] } | { folders: string[] } | { commit: { id: string; at: string }; folder: string; names: string[]; left: Left[] };
+export type Fetched = { problem: Problem; shown?: Shown[]; /** With `no-site`: what it looks like instead, as `kindOf` names it. */ which?: string } | { branches: string[] } | { folders: string[] } | { commit: { id: string; at: string }; folder: string; names: string[]; left: Left[] };
+
+/** What else a repository can be, by a file that such a project always has. Only names are looked at. The first that fits counts, so what builds on another comes before it. */
+const KINDS: [string, RegExp][] = [['Next.js', /^next\.config\.\w+$/], ['Nuxt', /^nuxt\.config\.\w+$/], ['Astro', /^astro\.config\.\w+$/], ['SvelteKit', /^svelte\.config\.\w+$/], ['Gatsby', /^gatsby-config\.\w+$/], ['Remix', /^remix\.config\.\w+$/], ['Angular', /^angular\.json$/], ['Eleventy', /^(?:\.eleventy|eleventy\.config)\.\w+$/],
+  ['WordPress', /^(?:wp-(?:config|config-sample|login)\.php|wp-content\/.+|theme\.json)$/], ['Laravel', /^artisan$/], ['Django', /^manage\.py$/], ['Jekyll', /^_config\.ya?ml$/], ['Hugo', /^(?:hugo\.(?:toml|ya?ml|json)|archetypes\/.+)$/], ['Vite', /^vite\.config\.\w+$/]];
+export const kindOf = (names: string[]): string | undefined => KINDS.find(([, is]) => names.some(name => is.test(name)))?.[0] ?? (names.includes('index.html') ? 'HTML' : undefined);
 
 class Stop extends Error { said: Fetched; constructor(problem: Problem, more: { shown?: Shown[]; which?: string } = {}) { super(problem); this.said = { problem, ...more }; } }
 const BRANCH = /^(?!.*(?:\.\.|\/\/|@\{|\.lock(?:\/|$)|\/\.|\.\/|\.$|\/$))[a-z0-9_][a-z0-9_./#+@=-]{0,199}$/i;
@@ -130,7 +135,7 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
   if (what === 'look') {
     const { out } = await asked(url => ['ls-remote', '--symref', '--', url, 'HEAD', 'refs/heads/*'], 4_000_000), lines = out.toString('utf8').split('\n');
     const head = lines.flatMap(l => /^ref: refs\/heads\/(\S+)\tHEAD$/.exec(l)?.[1] ?? [])[0], all = lines.flatMap(l => /^[0-9a-f]{40,64}\trefs\/heads\/(\S+)$/.exec(l)?.[1] ?? []).filter(isBranch);
-    if (!all.length) throw new Stop('no-branch');
+    if (!all.length) throw new Stop(out.length ? 'no-branch' : 'empty');
     return { said: { branches: [...new Set([...head && all.includes(head) ? [head] : [], ...all.sort()])].slice(0, LIMITS.branches) }, bytes: [] };
   }
 
@@ -144,7 +149,7 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
   const sites = all.filter(f => f.file && /(?:^|\/)wiblet\.json$/.test(f.name) && f.name.split('/').length <= 6).map(f => f.name.slice(0, -'wiblet.json'.length).replace(/\/$/, '')).filter(isFolder).filter(f => !/(?:^|\/)node_modules(?:\/|$)/.test(f)).sort();
   if (folder !== undefined && !sites.includes(folder)) throw new Stop('no-folder');
   const one = folder ?? (sites.includes('') || sites.length === 1 ? sites[0] : undefined);
-  if (one === undefined) { if (!sites.length) throw new Stop('no-site'); return { said: { folders: sites.slice(0, 100) }, bytes: [] }; }
+  if (one === undefined) { if (!sites.length) { const which = kindOf(all.map(f => f.name)); throw new Stop('no-site', which ? { which } : {}); } return { said: { folders: sites.slice(0, 100) }, bytes: [] }; }
   const { names, bytes, left } = await own.files(all.filter(f => one === '' || f.name.startsWith(`${one}/`)).map(f => ({ ...f, name: one === '' ? f.name : f.name.slice(one.length + 1) })), LIMITS).catch(error => { over.throwIfAborted(); throw error instanceof RangeError ? new Stop('too-large') : error; });
   return { said: { commit: { id, at: commitOf(commit) }, folder: one, names, left }, bytes };
 }

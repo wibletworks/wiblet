@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, type TestContext } from 'node:test';
 import { readAddress, serverOf, shown, urlOf, type Address } from '../src/git/address.ts';
-import { fetched, isNewEnough, pinned, type Fetched, type Question } from '../src/git/fetch.ts';
+import { fetched, isNewEnough, kindOf, pinned, type Fetched, type Question } from '../src/git/fetch.ts';
 import { isName } from '../src/git/objects.ts';
 import { isBeside, isPublic, reach } from '../src/git/reach.ts';
 import { deployKeysAt, keysOf, overSsh } from '../src/git/servers.ts';
@@ -112,6 +112,13 @@ test('one site in a folder is found, several are asked about, and too much is re
   put(r.work, { 'wiblet.json': '{}' }); r.push(); assert.equal((await take()).folder, '', 'the top comes first');
   put(r.work, Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`many/${i}.txt`, 'x']))); r.push(); assert.equal((await take()).problem, 'too-large');
   const none = repository({ 'README.md': 'x' }); t.after(none.done); const other = await webServer(none.dir); t.after(other.stop); assert.equal((await ask({ what: 'take', at: { ...at, port: other.port }, branch: 'main' }, { ...more, ca: other.ca })).problem, 'no-site');
+});
+
+test('a repository that isn’t a site is said to be another thing, and an empty one to be empty', async t => {
+  const at = async (r: ReturnType<typeof repository>) => { const s = await webServer(r.dir); t.after(() => { s.stop(); r.done(); }); return { at: { ssh: false, user: '', host: 'localhost', port: s.port, path: 'yard.git' }, more: { allowed: new Set(['localhost']), ca: s.ca } }; };
+  const next = await at(repository({ 'next.config.mjs': 'x', 'package.json': '{}', 'app/page.tsx': 'x' })); const said = await ask({ what: 'take', branch: 'main', at: next.at }, next.more) as { problem?: string; which?: string }; assert.deepEqual([said.problem, said.which], ['no-site', 'Next.js']);
+  const r = repository({ a: 'x' }); rmSync(r.bare, { recursive: true }); git(r.dir, 'init', '-q', '--bare', r.bare); const none = await at(r); assert.equal((await ask({ what: 'look', at: none.at }, none.more)).problem, 'empty');
+  for (const [names, is] of [[['README.md', 'src/next.config.js'], undefined], [['astro.config.ts', 'vite.config.ts'], 'Astro'], [['wp-content/themes/x/style.css'], 'WordPress'], [['index.html', 'style.css'], 'HTML'], [[], undefined]] as const) assert.equal(kindOf([...names]), is);
 });
 
 test('a server that says nothing, and someone who leaves, end it', async t => {
