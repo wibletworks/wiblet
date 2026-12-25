@@ -135,6 +135,14 @@ test('the longest name there can be is cut in the menu, and moves nothing', asyn
   }
 });
 
+test('a name in another script, or one that looks like code, is the text that someone wrote', async () => {
+  const names = ['فرم تماس', 'می\u200cخواهم بیایم', '👩\u200d🎨 Studio', '<b>Booking: June</b>'];
+  const { page, menu, title, close } = await open(`?names=${encodeURIComponent(names.join('|'))}`), rows = menu.locator('section').nth(1).locator('a');
+  assert.deepEqual((await rows.locator('b').allTextContents()).sort(), [...names].sort()); assert.equal(await menu.locator('b b').count(), 0); await shot(page, 'plugin-menu-names');
+  for (const row of await rows.all()) { const [name, end] = [await row.locator('b').boundingBox(), await row.boundingBox()], number = row.locator('span'); if (await number.count()) assert.ok((await number.boundingBox()).x >= name.x + name.width, 'the number stays at its end'); assert.ok(name.x < end.x + 20); }
+  await rows.filter({ hasText: 'Booking: June' }).click(); await title('<b>Booking: June</b>'); await close();
+});
+
 test('an action that can’t be used keeps its place and says why', async () => {
   const { page, close } = await open(), can = page.getByRole('button', { name: 'Print', exact: true }), not = page.getByRole('button', { name: 'Export. Not available yet' });
   await not.waitFor(); assert.equal(await not.getAttribute('aria-disabled'), 'true'); assert.equal(await not.getAttribute('title'), 'Not available yet');

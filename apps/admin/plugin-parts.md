@@ -60,7 +60,7 @@ const go = (href, instead) => { if (instead) location.replace(href); else locati
 
 | Piece | For |
 | --- | --- |
-| `readNavigation` | Turns the answer into a menu, or into nothing. **It is whole or it isn’t there:** one wrong entry refuses all of it, because a menu with a page missing would say that there is none. It holds every field to version 1: nothing more in it and nothing less, only this plugin’s own operations, plain text within its length, and at most 128 KiB |
+| `readNavigation` | Turns the answer into a menu, or into nothing. **It is whole or it isn’t there:** one wrong entry refuses all of it, because a menu with a page missing would say that there is none. It holds every field to version 1: nothing more in it and nothing less, only this plugin’s own operations, labels within their length, and at most 128 KiB |
 | `routeOf`, `addressOf`, `onStage` | An address, read and made. The first tab, Production and nothing open are left out, so each view has one address. An address with a stage that doesn’t exist is no address. It never becomes Production |
 | `viewOf`, `firstOf` | Where an address leads for this person, and where one begins. A menu of another plugin or stage than the address leads nowhere |
 | `WithMenu` | The menu beside the screen it is given. While the server is asked (`nav` is undefined) the place of the menu stays, without names or numbers. A menu that isn’t the one of the address counts as none yet. **`who` is whatever changes with the person, the session or what they were granted:** what was typed and remembered goes with it. Who chooses another stage and hasn’t got the same view there comes to the nearest one, in the place of that address |
@@ -70,6 +70,7 @@ const go = (href, instead) => { if (instead) location.replace(href); else locati
 
 - **When a right ends, or can’t be told, give `null`.** Names, numbers, links and what was typed to find one then go at once. When only the numbers couldn’t be read again, leave them out and keep the names.
 - **A number is for what waits for someone.** Nothing stands beside what has none, and 999+ above that. A thing that is closed has a word there instead.
+- **A label is any words, in any script,** and is only ever drawn as text: a colon, an address or `<b>` in it is what someone wrote. It needs something that can be seen, and it can’t have signs that turn the words beside it around. Joined letters and pictures stay as they are. These pieces keep a name that runs from right to left apart from the number beside it.
 - **Things come in the order of their names,** as people read numbers: 2 before 10. Other pages keep the order of the plugin.
 
 [`test/plugin-navigation.test.ts`](test/plugin-navigation.test.ts) holds the answer and the addresses to this, and [`browser/plugin-menu.check.ts`](browser/plugin-menu.check.ts) the menu: by keyboard, in a narrow window, on a phone, and with nothing moving.
