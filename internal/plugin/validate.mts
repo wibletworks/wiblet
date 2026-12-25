@@ -36,8 +36,10 @@ function parse(bytes: Uint8Array) {
 
 function identity(data: Record<string, unknown>) {
   const version = data.version;
-  check(typeof version === 'string' && /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(version), 'version');
-  return { id: id(data.id, 'id'), publisher: id(data.publisher, 'publisher'), version };
+  check(typeof version === 'string' && /^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(version), 'version');
+  const key = id(data.id, 'id'), publisher = id(data.publisher, 'publisher');
+  check(key !== 'site' && key.length <= 61 && publisher.length <= 61, 'build pin');
+  return { id: key, publisher, version };
 }
 
 function inspect(files: Files) {
