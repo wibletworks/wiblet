@@ -39,6 +39,6 @@ This is a test of the platform, not a built-in gallery product. No site, industr
 
 ## Licence
 
-Wiblet is under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). You can use, change, sell and host it. If you share it, or let people use a version you changed over a network, offer them its source under the same licence.
+Wiblet is under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). You can use, change, sell and host it. If you share it, or let people use a version you changed over a network, offer them its source under the same licence. [One setting](docs/setup.md#if-you-change-wiblet) puts the link to it in the admin.
 
 The name, logos and artwork aren’t part of that: see [who owns what](NOTICE.md). There is no added permission for closed plugins yet, and no separate licence for public libraries. [What is still open](docs/architecture/33-licensing.md#still-open) says what to expect.

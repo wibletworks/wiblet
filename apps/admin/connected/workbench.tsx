@@ -29,6 +29,7 @@ import { MEDIA, renamed, unfinished } from './picture-library.tsx';
 import { PicturesScreen } from './pictures.tsx';
 import { noPageHere } from './no-page.ts';
 import { everything, sitePreview, type Look, type Template } from './site-preview.ts';
+import { SourceCode } from './source.tsx';
 import { STRUCTURE, StructureScreen } from './structure.tsx';
 import { lower } from './words.ts';
 
@@ -391,10 +392,10 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** What someone may set, beginning with their own account, which everyone has. */
   const foot: NavItem[] = !set && (known || !toSettings) ? [{ label: 'Settings', href: ACCOUNT, icon: 'settings' }, { label: person.name || person.email, name: `${person.name || person.email}, your account`, href: ACCOUNT, icon: 'person' }] : [];
   const frame = (content: React.ReactNode, status: React.ReactNode) => <Shell site={project} person={{ role: person.email }}
-    account={<button type="button" className="wb-button" onClick={() => {
+    account={<><button type="button" className="wb-button" onClick={() => {
       if ((unsaved || link.hasKept() || unfinished(link)) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
       shut(); forgetRecent(person.id); onSignOut();
-    }}>Sign out</button>}
+    }}>Sign out</button><SourceCode /></>}
     status={status} sections={sections} foot={foot}>
     {content}</Shell>;
   if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);

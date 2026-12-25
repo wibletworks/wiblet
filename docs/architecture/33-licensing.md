@@ -11,7 +11,7 @@ Every package in the repository names it in its `package.json`. A new one has to
 3. **Legal review.** The [sign-off below](#release-policy-to-adopt-before-shipping) was meant to come before public licensing. The owner applied plain AGPL first. The review is still owed on everything it lists.
 4. **Example sites.** People are told to copy [one](../../projects/gallery/README.md) to start their own, and a copy is under the AGPL as well. Whether the examples should have a freer licence is the owner’s decision.
 5. **Outside contributions.** How a contributor agrees to a permission that is added later has to be settled before the first one is merged.
-6. **A source link.** Nothing in Wiblet offers its source to the people who use it. [What section 13 needs](#the-source-link).
+6. **Who counts as a user.** The admin offers its source since 25/12/2026. Whether anyone beyond the admin has to be offered it too is [for the legal review](#the-source-link).
 
 ## Confirmed direction · 23/12/2026
 
@@ -26,11 +26,20 @@ The recommendations below are approved as design direction, not final legal term
 
 ## The source link
 
-Section 13 of the licence says that whoever **changes** Wiblet must make the changed version prominently offer its exact source, free of charge, to everyone who uses it remotely over a network. Running Wiblet unchanged doesn’t call for that. Nothing here makes it easy yet: someone who changes Wiblet and hosts it has to add the offer themselves.
+Section 13 of the licence says that whoever **changes** Wiblet must make the changed version prominently offer its exact source, free of charge, to everyone who uses it remotely over a network. Running Wiblet unchanged doesn’t call for that.
 
-**Proposed, not built.** One setting for the installation holds the address of its source, and starts as this repository at the version that runs. The sign-in page and the account menu show **Source code** with that address. A host who changes Wiblet changes the setting. It should come before anyone is invited to host Wiblet.
+**Built, 25/12/2026.** Every screen for someone who isn’t signed in, and the corner under **Sign out** for everyone who is, show **Source code** and **AGPL-3.0 licence**. The sign-in page has it because whoever is there already uses the program over the network. One setting, `WIBLET_SOURCE`, leads the link to a host’s own version. [How to set it](../setup.md#if-you-change-wiblet).
 
-**Open for the legal review:** whether a visitor to a published site also uses Wiblet remotely. Today that site is files from a small server of Wiblet’s. Once [the Bridge](07-bridge.md) answers forms and live data for visitors, the case is stronger. A link on the published site changes what its owner designed, so it isn’t proposed here.
+- **It never claims more than it knows.** Without the setting it leads to this repository: to the exact commit if an unchanged checkout can show which that is, and otherwise to the front page, saying that this copy may differ. A Docker image holds no Git history, so it always says that.
+- **It makes the offer easy. It can’t make it true.** Nothing checks what is at a host’s address, or that they changed it along with the code. A host who changes Wiblet and sets nothing still offers the wrong source, and the page says that it may be.
+- **The commit is the one the server started from.** Going by the last fetch, this repository had it.
+
+**Not covered, and open for the legal review:**
+
+- **A visitor to a published site.** That site is files from a small server of Wiblet’s, and whole copies and private stages come from the same one. Once [the Bridge](07-bridge.md) answers forms and live data for visitors, the case that they use Wiblet remotely is stronger. A link on the published site changes what its owner designed, so it isn’t there. Decide this before a form is open to visitors.
+- **A program that uses Wiblet for someone,** through [MCP](../../apps/server/src/mcp/README.md) or HTTP. Its answers say nothing of the source. Whoever lent it access has the admin, but the person behind the program may be someone else.
+- **A site’s own code.** An imported template runs inside the admin. Whether a host’s offer has to include it is part of the wider question about combined works.
+- **The words themselves.** They name the licence and link to its text. They aren’t the full set of notices that section 0 calls “Appropriate Legal Notices”.
 
 ## Why this boundary
 

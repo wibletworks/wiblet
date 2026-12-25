@@ -238,9 +238,12 @@ test('sign-in and the workbench fit a phone', async () => {
   const { page, context } = await arrive({ viewport: { width: 390, height: 844 }, hasTouch: true });
   await door(page); await shot(page, 'sign-in-phone');
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-  assert.equal(await fits(), true);
+  /** The two links that everyone gets, whole and apart, and large enough for a finger. */
+  const source = async () => { const [a, b] = await Promise.all(['Source code', 'AGPL-3.0 licence'].map(name => page.getByRole('link', { name, exact: true }).boundingBox()));
+    assert.ok(a && b && a.height >= 44 && b.height >= 44 && a.x >= 0 && a.x + a.width < b.x && b.x + b.width <= 390 && b.y + b.height <= 844, JSON.stringify([a, b])); };
+  assert.equal(await fits(), true); await source();
   await enter(page); await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('button', { name: 'Sign out' }).waitFor(); await shot(page, 'menu-phone');
+  await page.getByRole('button', { name: 'Sign out' }).waitFor(); await shot(page, 'menu-phone'); await source();
   assert.equal(await fits(), true);
   await page.getByRole('button', { name: 'Sign out' }).click(); await door(page);
   await context.close();

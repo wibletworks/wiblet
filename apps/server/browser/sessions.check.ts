@@ -20,9 +20,11 @@ const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const file = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 const work = mkdtempSync(join(tmpdir(), 'wiblet-sessions-'));
 const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic words for ada' }, kit = colleagueLogin(work);
+/** With what HTML would read as its own. */
+const SOURCE = 'https://code.example.test/our-wiblet?at=v7&copy=1';
 let state: Installation, on: Running, browser: any;
 before(async () => {
-  state = await bare(); on = await run(state, file('apps/admin/connected/installed.tsx'));
+  state = await bare(); on = await run(state, file('apps/admin/connected/installed.tsx'), { source: { is: 'given', address: SOURCE } });
   assert.equal((await on.http('POST', '/api/claim', { body: { code: await newClaimCode(state.database), ...ada } })).status, 201);
   browser = await chromium.launch();
 });
@@ -112,4 +114,16 @@ test('one’s own name, password and other sessions are changed from a phone', a
   await phone.getByText('You are signed in nowhere else', { exact: true }).waitFor();
   await owner.getByText('Your session has ended. Sign in again to carry on.').waitFor();
   assert.deepEqual(problems, []);
+});
+
+test('the source that whoever runs it gave is one step away, before signing in and after', async () => {
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), links = page.getByRole('link', { name: 'Source code', exact: true });
+  page.setDefaultTimeout(10_000); await page.context().route('https://code.example.test/**', (route: any) => route.fulfill({ body: 'The source' }));
+  await page.goto(`${on.origin}/workbench/`);
+  const leads = async (link: any) => { const [tab] = await Promise.all([page.waitForEvent('popup'), link.click()]); await tab.getByText('The source').waitFor(); assert.equal(tab.url(), SOURCE); await tab.close(); };
+  await page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor(); await page.getByText('Given by whoever runs this copy.', { exact: true }).waitFor(); await leads(links); await shot(page, 'source-sign-in');
+  await page.getByLabel('Email').fill(ada.email); await page.getByLabel('Password').fill(ada.password); await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.locator('.wb-person').getByText(ada.email).waitFor();
+  await leads(page.locator('.wb-person').getByRole('link', { name: 'Source code', exact: true })); await shot(page, 'source-inside');
+  await page.getByRole('button', { name: 'Sign out' }).click(); await page.getByRole('heading', { name: 'Sign in to Wiblet' }).waitFor(); await page.context().close();
 });

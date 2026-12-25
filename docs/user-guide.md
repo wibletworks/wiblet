@@ -374,6 +374,8 @@ Your email address can’t be changed yet. If you lost your password, ask an own
 
 Choose **Sign out**, under your name or in **Menu** on a phone. It asks first if something isn’t saved, because signing out removes that.
 
+**Source code** and **AGPL-3.0 licence**, below that and where you sign in, are for anyone who wants to read, change or run Wiblet’s own code. Each opens in a tab of its own. You don’t need them for your work. The line under them says [whose code it is, and how sure that is](setup.md#if-you-change-wiblet).
+
 ## Without a mouse
 
 Tab moves through the page’s parts, and Enter opens the field, or lets you type right there if it is a text. Escape goes back to the same part of the page. In a date, the down arrow opens a calendar, and the first Escape drops what you had half typed. Arrow keys move the framing sliders. If a field has two values, **Choose between the two values** in its three dots takes you to them. The letter P hides or shows the fields, except while you type.

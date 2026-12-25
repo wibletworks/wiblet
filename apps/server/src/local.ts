@@ -6,6 +6,7 @@ import { forServing, setUp } from './database.ts';
 import { addFixture, allowCreating, DRAFT, makeOwner, offerChoices, recordExample, SITE } from './fixture.ts';
 import { localPublishing } from './releases/local.ts';
 import { serve } from './serve.ts';
+import { sourceHere } from './source.ts';
 
 export { COLLEAGUE, colleagueLogin, compose, fixtureLogin, freePort, localCopy, localState, startDatabase } from './checkout.ts';
 
@@ -41,7 +42,7 @@ async function main(command: string | undefined) {
     console.log(`A second synthetic person ${n ? `can open and edit ${n === 1 ? 'the one exhibition there is' : `all ${n} exhibitions there are`} now` : 'is here, with no exhibition to edit yet'}. Sign-in details: ${join(dir, COLLEAGUE)}`);
     return;
   }
-  const running = await serve({ port: Number(process.env.PORT ?? PORTS.example), secret: state.secret, database: forServing(state.database), site: SITE, draft: DRAFT, publishing: await localPublishing(dir, state.database) });
+  const running = await serve({ port: Number(process.env.PORT ?? PORTS.example), secret: state.secret, database: forServing(state.database), site: SITE, draft: DRAFT, source: sourceHere(), publishing: await localPublishing(dir, state.database) });
   console.log(`Local Workbench: ${running.origin}/workbench/\n${running.workbench ? '' : 'This checkout has no connected Workbench entry yet, so only the API answers.\n'}Stop with Ctrl+C. Drafts are kept.`);
   let stopping = false;
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {

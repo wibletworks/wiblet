@@ -1,0 +1,67 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Stop } from '../src/installation.ts';
+import { commitAt, sourceOf, UPSTREAM } from '../src/source.ts';
+
+const work = mkdtempSync(join(tmpdir(), 'wiblet-source-'));
+after(() => { rmSync(work, { recursive: true, force: true }); });
+const git = (at: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Jo Example', '-c', 'user.email=jo@example.test', '-c', 'commit.gpgsign=false', '-C', at, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+/** A checkout with one commit, and a remote that has it if `remote` is given. */
+function checkout(name: string, remote?: string): string {
+  const at = join(work, name);
+  mkdirSync(at); git(at, 'init', '-q'); writeFileSync(join(at, 'wiblet.ts'), 'one\n'); git(at, 'add', '-A'); git(at, 'commit', '-qm', 'One');
+  if (remote) { git(at, 'remote', 'add', 'origin', remote); git(at, 'update-ref', 'refs/remotes/origin/main', 'HEAD'); }
+  return at;
+}
+const none = () => null;
+
+test('an address that whoever runs it gave is the one people get, and nothing is asked of Git', () => {
+  const asked = () => { throw new Error('asked'); };
+  assert.deepEqual(sourceOf('https://code.example.test/our-wiblet/tree/v7', asked), { is: 'given', address: 'https://code.example.test/our-wiblet/tree/v7' });
+  assert.equal(sourceOf('http://git.example.test:3000/a?b=c&d#e', asked).address, 'http://git.example.test:3000/a?b=c&d#e');
+  assert.equal(sourceOf('https://example.test/"><script>', asked).address, 'https://example.test/%22%3E%3Cscript%3E');
+});
+
+test('what isn’t a web address stops the start, and isn’t repeated in what it says', () => {
+  for (const bad of ['javascript:alert(1)', 'JavaScript:alert(1)', ' https://example.test/', 'https://example.test/ a', 'java\nscript:alert(1)', 'https://exa\tmple.test/', 'data:text/html,hi', 'file:///etc/passwd', 'ftp://example.test/', '//example.test/', 'example.test/code',
+    'https://', 'https:example.test', 'https://jo:secret@example.test/', 'https://token@example.test/', `https://example.test/${'a'.repeat(2000)}`, ' ', 'https://example.test/\u202e'])
+    assert.throws(() => sourceOf(bad, none), (e: Error) => e instanceof Stop && /^WIBLET_SOURCE /.test(e.message) && !e.message.includes('secret') && !e.message.includes('token'), JSON.stringify(bad));
+});
+
+test('without one it is this repository, at the version that runs if that is known', () => {
+  const commit = 'a'.repeat(40);
+  for (const left of [undefined, '']) {
+    assert.deepEqual(sourceOf(left, () => commit), { is: 'version', address: `${UPSTREAM}/tree/${commit}`, version: 'aaaaaaa' });
+    assert.deepEqual(sourceOf(left, none), { is: 'unknown', address: UPSTREAM });
+  }
+});
+
+test('a version is known only for an unchanged checkout of a commit that this repository has', () => {
+  for (const [name, remote] of [['https', UPSTREAM], ['dot-git', `${UPSTREAM}.git`], ['ssh', 'git@github.com:wibletworks/wiblet.git'], ['ssh-url', 'ssh://git@github.com/wibletworks/wiblet.git'], ['signed-in', 'https://x-access-token:abc@github.com/wibletworks/wiblet']] as const) {
+    const at = checkout(name, remote);
+    assert.equal(commitAt(at), git(at, 'rev-parse', 'HEAD'), name);
+  }
+  assert.equal(commitAt(checkout('fork', 'https://github.com/someone/wiblet')), null, 'another repository');
+  assert.equal(commitAt(checkout('alike', 'https://github.com.example.test/wibletworks/wiblet')), null, 'a name that only looks like it');
+  assert.equal(commitAt(checkout('alone')), null, 'no remote');
+
+  const edited = checkout('edited', UPSTREAM); writeFileSync(join(edited, 'wiblet.ts'), 'two\n');
+  assert.equal(commitAt(edited), null, 'a changed file');
+  const added = checkout('added', UPSTREAM); writeFileSync(join(added, 'more.ts'), 'more\n');
+  assert.equal(commitAt(added), null, 'a new file');
+  const ahead = checkout('ahead', UPSTREAM); writeFileSync(join(ahead, 'wiblet.ts'), 'two\n'); git(ahead, 'commit', '-qam', 'Two');
+  assert.equal(commitAt(ahead), null, 'a commit that is only here');
+});
+
+test('a copy without Git is not taken for the repository around it', () => {
+  const around = checkout('around', UPSTREAM), inside = join(around, 'copy');
+  mkdirSync(inside);
+  assert.equal(commitAt(inside), null);
+  const bare = mkdtempSync(join(work, 'bare-'));
+  assert.equal(commitAt(bare), null, 'no repository at all');
+  assert.equal(commitAt(join(work, 'nowhere')), null);
+});
