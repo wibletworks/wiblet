@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serverOf, isAddress, urlOf, type Address } from './address.ts';
 import { ask, commitOf, groups, listOf, type Left, type Listed } from './objects.ts';
-import { nearby, reach } from './reach.ts';
+import { lookUp, nearby, reach } from './reach.ts';
 import { keysOf, scanned, type Shown } from './servers.ts';
 import { run as answerAs, type Asked } from './wire.ts';
 import type { Message } from '../room/frame.ts';
@@ -52,7 +52,7 @@ function program(command: string, args: string[], env: NodeJS.ProcessEnv, over: 
 }
 const sizeOf = (folder: string): number => { let sum = 0; try { for (const e of readdirSync(folder, { withFileTypes: true, recursive: true })) if (e.isFile()) try { sum += statSync(join(e.parentPath, e.name)).size; } catch { /* It was there a moment ago. */ } } catch { /* The same. */ } return sum; };
 
-/** With Docker the container has a limit. With Node this looks once a second at what every program that was started here takes, because a server can fill memory with a few kilobytes. Where that can’t be seen, nothing is fetched. */
+/** With Docker the container has a limit. With Node this looks once a second at what every program that was started here takes, because a server can fill memory with a few kilobytes. Where that can’t be seen, a fetch ends at the first look. */
 function heavier(tell: (problem: Problem) => void): () => void {
   if (process.env.WIBLET_PRIVATE) return () => {};
   let busy = false;
@@ -89,22 +89,22 @@ const speaks = (host: string, ip: string, port: number, over: AbortSignal, secon
 export const isNewEnough = (said: string): boolean => { const [, major, minor] = /^git version (\d+)\.(\d+)/.exec(said) ?? []; return Number(major) > 2 || Number(major) === 2 && Number(minor) >= 37; };
 
 /** Answers one question. Everything it writes is in a folder of its own, which is gone afterwards. */
-export async function fetched({ said, over }: Pick<Asked, 'said' | 'over'>, { agents = process.env.WIBLET_AGENTS, allowed = nearby(), ca = process.env.WIBLET_GIT_CA } = {}): Promise<Message> {
+export async function fetched({ said, over }: Pick<Asked, 'said' | 'over'>, { agents = process.env.WIBLET_AGENTS, allowed = nearby(), ca = process.env.WIBLET_GIT_CA, find = lookUp } = {}): Promise<Message> {
   const room = mkdtempSync(join(process.env.WIBLET_FETCH_ROOM ?? tmpdir(), 'wiblet-fetch-')), stop = new AbortController(); let why: Problem | undefined;
   const end = (problem?: Problem) => { why ??= problem; stop.abort(); }, gone = () => end();
   over.addEventListener('abort', gone, { once: true }); if (over.aborted) end();
   const late = setTimeout(() => end('too-long'), LIMITS.seconds * 1000), watch = setInterval(() => { if (sizeOf(room) > LIMITS.disk) end('too-large'); }, 250), heavy = heavier(end);
-  try { return await answered(said as Question, room, stop.signal, { agents, allowed, ca }); }
+  try { return await answered(said as Question, room, stop.signal, { agents, allowed, ca, find }); }
   catch (error) { if (why) return { said: { problem: why }, bytes: [] }; if (error instanceof Stop) return { said: error.said, bytes: [] }; return { said: { problem: 'failed' }, bytes: [] }; }
   finally { clearTimeout(late); clearInterval(watch); heavy(); over.removeEventListener('abort', gone); stop.abort(); rmSync(room, { recursive: true, force: true }); }
 }
 
-async function answered(q: Question, room: string, over: AbortSignal, { agents, allowed, ca }: { agents: string | undefined; allowed: Set<string>; ca: string | undefined }): Promise<Message> {
+async function answered(q: Question, room: string, over: AbortSignal, { agents, allowed, ca, find }: { agents: string | undefined; allowed: Set<string>; ca: string | undefined; find: typeof lookUp }): Promise<Message> {
   const { what, at, branch, folder, agreed, key } = Object(q) as Question;
   // Whoever asks has looked at these too. This program doesn’t count on it.
   if (!isAddress(at) || what === 'take' && (!isBranch(branch) || folder !== undefined && !isFolder(folder)) || what !== 'take' && what !== 'look') throw new Stop('address');
-  if (key && (!/^(?:ssh|ecdsa)-[a-z0-9-]+ [A-Za-z0-9+/]+={0,2}$/.test(key.public) || !/^[0-9a-f]{32}$/.test(key.agent) || !agents)) throw new Stop('address');
-  const { host, port, ssh } = at, found = await reach(host, port, allowed);
+  if (key && (!/^(?:ssh|ecdsa)-[a-z0-9-]+ [A-Za-z0-9+/]+={0,2}$/.test(key.public) || !/^[0-9a-f]{16}$/.test(key.agent) || !agents)) throw new Stop('address');
+  const { host, port, ssh } = at, found = await reach(host, port, allowed, find);
   if (typeof found === 'string') throw new Stop(found);
   const { ip } = found, home = join(room, 'home'), objects = join(room, 'objects'); mkdirSync(home); mkdirSync(objects);
   // Nothing of this computer’s own settings, of whoever started this, or of the repository counts.
@@ -154,6 +154,7 @@ async function answered(q: Question, room: string, over: AbortSignal, { agents, 
   if (bare.code !== 0) throw new Stop('failed');
   const mine = 'refs/wiblet/in';
   await asked(url => ['-C', objects, 'fetch', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', '--', url, `+refs/heads/${branch}:${mine}`]);
+  if (sizeOf(room) > LIMITS.disk) throw new Stop('too-large'); // It can have come between two looks.
   const own = ask(objects, env, over), commit = await own(['cat-file', 'commit', mine], 1_000_000), id = (await own(['rev-parse', '--verify', `${mine}^{commit}`], 200)).toString('latin1').trim();
   const all: Listed[] = await listOf(objects, env, over, id, LIMITS.entries).catch(error => { over.throwIfAborted(); throw error instanceof RangeError ? new Stop('too-large') : error; });
   // Where the site is, however far in. One at the top counts before any other, and a folder that was named needn’t be among those that are listed.

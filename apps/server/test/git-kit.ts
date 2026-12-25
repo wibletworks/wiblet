@@ -33,7 +33,7 @@ export async function sshServer(dir: string, keys: () => string[], listen = '127
 }
 /** The same repository over HTTPS, for `password` or for anyone. `answer` can take a request over. */
 export async function webServer(dir: string, { open = true, answer, change = b => b }: { open?: boolean; /** What a hostile server makes of Git’s own answer. */ change?: (body: Buffer) => Buffer; answer?: (path: string) => { status: number; headers?: { [name: string]: string }; body?: string; endless?: string } | undefined } = {}) {
-  const key = join(dir, 'web.key'), cert = join(dir, 'web.crt'); if (!existsSync(key)) execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', cert], quiet);
+  const key = join(dir, 'web.key'), cert = join(dir, 'web.crt'); if (!existsSync(key)) execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,DNS:made-up.example', '-keyout', key, '-out', cert], quiet);
   const asked: string[] = [], server = web({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
     asked.push(req.url!); const own = answer?.(req.url!);
     if (own) { res.writeHead(own.status, own.headers); if (own.endless === '') return res.flushHeaders(); /* And nothing more. */ if (own.endless) { const more = () => { while (!res.destroyed && res.write(own.endless!)); }; res.on('drain', more); return more(); } return res.end(own.body); }

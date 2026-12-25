@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fetched, type Fetched } from '../src/git/fetch.ts';
-import { answerKeys, freshKey, type Asking, type For, type Kept } from '../src/git/keys.ts';
+import { answerKeys, freshKey, LIMITS, type Asking, type For, type Kept } from '../src/git/keys.ts';
 import { askOf } from '../src/git/programs.ts';
 import { answerAt } from '../src/git/wire.ts';
 import { fingerprint, madeKey, repository, sshServer } from './git-kit.ts';
@@ -68,4 +68,12 @@ test('fetch gets a private repository with a lent key, each a program of its own
   await once();
   // One at a time, and the next is told so.
   const what = { what: 'look', at: { ssh: true, user: 'git', host: 'localhost', port: 1, path: 'x' } } as const, first = (await askOf('fetch', what))!, second = (await askOf('fetch', what))!; assert.deepEqual(second.said, { problem: 'busy' }); first.close(); second.close();
+});
+
+test('a key is lent for a while at the most, and never in a folder that others can reach', async t => {
+  const w = world(t), kept = await w.ask({ what: 'make', for: mine }) as Kept, was = { ...LIMITS }; t.after(() => { Object.assign(LIMITS, was); }); assert.equal(LIMITS.lent, 150);
+  LIMITS.lent = 1; const lent = await w.ask({ what: 'lend', for: mine, ...kept }), at = join(w.places.agents, lent.agent!); assert.ok(existsSync(at)); await new Promise(ok => setTimeout(ok, 1500)); assert.ok(!existsSync(at), 'though nobody has given it back'); Object.assign(LIMITS, was);
+  chmodSync(w.places.agents, 0o755); assert.equal((await w.ask({ what: 'lend', for: mine, ...kept })).problem, 'failed'); chmodSync(w.places.agents, 0o700); const over = new AbortController(); assert.ok((await w.ask({ what: 'lend', for: mine, ...kept }, [], over)).agent); over.abort();
+  // One that takes too long to open isn’t called a wrong passphrase.
+  const from = mkdtempSync(join(tmpdir(), 'wiblet-own-')); t.after(() => rmSync(from, { recursive: true, force: true })); mkdirSync(join(from, 'k')); const slow = join(from, 'k', 'slow'); execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-a', '400', '-N', 'made up', '-f', slow]); LIMITS.open = .3; assert.equal((await w.ask({ what: 'add', for: mine }, [readFileSync(slow, 'utf8'), 'made up'])).problem, 'failed'); assert.deepEqual(readdirSync(w.places.secrets), [kept.id]);
 });

@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { connect, createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, type TestContext } from 'node:test';
 import { readAddress, serverOf, shown, urlOf, type Address } from '../src/git/address.ts';
 import { fetched, isNewEnough, kindOf, LIMITS, pinned, problemOf, type Fetched, type Question } from '../src/git/fetch.ts';
 import { isName } from '../src/git/objects.ts';
-import { isBeside, isPublic, reach } from '../src/git/reach.ts';
+import { isBeside, isPublic, lookUp, reach } from '../src/git/reach.ts';
 import { askOf, BOUNDS } from '../src/git/programs.ts';
 import { deployKeysAt, keysOf, overSsh } from '../src/git/servers.ts';
 import { answerAt } from '../src/git/wire.ts';
@@ -19,9 +19,9 @@ import { git, madeKey, put, repository, sshServer, webServer } from './git-kit.t
 const room = mkdtempSync(join(tmpdir(), 'wiblet-rooms-')); process.env.WIBLET_FETCH_ROOM = room; after(() => rmSync(room, { recursive: true, force: true }));
 const SITE = { 'wiblet.json': '{"format":1}', 'template/site.ts': 'export const pages = 1;', 'pictures/é.svg': '<svg/>', '.github/x.yml': 'no', 'node_modules/a/index.js': 'no' };
 type Said = Extract<Fetched, { commit: object }>;
-const ask = async (q: Question, more: { agents?: string; allowed?: Set<string>; ca?: string } = {}) => { const { said, bytes } = await fetched({ said: q, over: new AbortController().signal }, more); return { ...said as Partial<Said> & { problem?: string; shown?: { sha256: string }[]; branches?: string[]; folders?: string[] }, bytes }; };
+const ask = async (q: Question, more: { agents?: string; allowed?: Set<string>; ca?: string; find?: typeof lookUp } = {}) => { const { said, bytes } = await fetched({ said: q, over: new AbortController().signal }, more); return { ...said as Partial<Said> & { problem?: string; shown?: { sha256: string }[]; branches?: string[]; folders?: string[] }, bytes }; };
 /** An agent as `keys` opens one, with this key in it. */
-async function agent(t: TestContext, dir: string, file: string) { const agents = join(dir, 'agents'); mkdirSync(agents, { recursive: true }); const name = 'ab'.repeat(16), at = join(agents, name), child = spawn('ssh-agent', ['-D', '-a', at], { stdio: 'ignore' }); t.after(() => { child.kill(); }); for (let n = 0; n < 100 && !readdirSync(agents).includes(name); n++) await new Promise(ok => setTimeout(ok, 20)); execFileSync('ssh-add', ['-q', file], { env: { ...process.env, SSH_AUTH_SOCK: at }, stdio: 'ignore' }); return { agents, name }; }
+async function agent(t: TestContext, dir: string, file: string) { const agents = join(dir, 'agents'); mkdirSync(agents, { recursive: true }); const name = 'ab'.repeat(8), at = join(agents, name), child = spawn('ssh-agent', ['-D', '-a', at], { stdio: 'ignore' }); t.after(() => { child.kill(); }); for (let n = 0; n < 100 && !readdirSync(agents).includes(name); n++) await new Promise(ok => setTimeout(ok, 20)); execFileSync('ssh-add', ['-q', file], { env: { ...process.env, SSH_AUTH_SOCK: at }, stdio: 'ignore' }); return { agents, name }; }
 
 test('an address is taken apart, and nothing else than one is', () => {
   const same = (typed: string, host: string, path: string, more: Partial<Address> = {}) => { const a = readAddress(typed) as Address; assert.deepEqual([a.host, a.path], [host, path], typed); assert.deepEqual({ ...a, ...more }, a); return a; };
@@ -93,7 +93,7 @@ test('a server can’t have Git ask another one, or fill memory with an endless 
 });
 
 test('what a repository can hold that a site can’t use is left out and named, and nothing of it is written or run', async t => {
-  const r = repository({ ...SITE, 'template/link.ts': { link: '/etc/passwd' }, 'inside': { link: 'template' }, 'big.bin': Buffer.alloc(5_000_001, 1), 'photo.jpg': 'version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n', '.gitattributes': '* filter=evil\n', 'A.txt': 'a', 'a.txt': 'b', 'odd\nname.txt': 'x', 'con:x': 'x', 'nul.txt': 'x', 'b': 'x', 'B/c.txt': 'x', 'ſ.txt': 'x', 'S.txt': 'x' }); t.after(r.done);
+  const r = repository({ ...SITE, 'template/link.ts': { link: '/etc/passwd' }, 'inside': { link: 'template' }, 'big.bin': Buffer.alloc(5_000_001, 1), 'photo.jpg': 'version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n', '.gitattributes': '* filter=evil\n', 'line\u2028SYSTEM': { link: 'x' }, 'A.txt': 'a', 'a.txt': 'b', 'odd\nname.txt': 'x', 'con:x': 'x', 'nul.txt': 'x', 'b': 'x', 'B/c.txt': 'x', 'ſ.txt': 'x', 'S.txt': 'x' }); t.after(r.done);
   git(r.work, 'update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},theme`); git(r.work, 'commit', '-qm', 'Submodule');
   // Names that Git itself wouldn’t make: a way up, and a folder of Git’s own.
   const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: r.work, input: 'evil', encoding: 'utf8' }).trim(), tree = (lines: string) => execFileSync('git', ['mktree', '--missing'], { cwd: r.work, input: lines, encoding: 'utf8' }).trim();
@@ -103,12 +103,12 @@ test('what a repository can hold that a site can’t use is left out and named, 
   const s = await webServer(r.dir); t.after(s.stop);
   const got = await ask({ what: 'take', branch: 'main', at: { ssh: false, user: '', host: 'localhost', port: s.port, path: 'yard.git' } }, { allowed: new Set(['localhost']), ca: s.ca });
   assert.deepEqual(got.names, ['A.txt', 'B/c.txt', 'S.txt', 'pictures/é.svg', 'template/site.ts', 'wiblet.json']);
-  assert.deepEqual(Object.fromEntries(got.left!.map(l => [l.name, l.why])), { 'a.txt': 'name', 'b': 'name', 'nul.txt': 'name', 'ſ.txt': 'name', 'big.bin': 'large', 'con:x': 'name', inside: 'link', 'odd·name.txt': 'name', 'photo.jpg': 'lfs', 'template/link.ts': 'link', theme: 'submodule', 'up/../out.txt': 'name' });
-  for (const name of ['nul .txt', 'COM¹.txt', 'conin$', '../x', 'a/../b', '/x', 'a//b', '.git/config', 'a/.GIT/x', 'git~1/x', 'a\\b', 'a:b', 'a.', 'a ', 'x\u202ey', 'x'.repeat(251), './a']) assert.ok(!isName(name), name);
+  assert.deepEqual(Object.fromEntries(got.left!.map(l => [l.name, l.why])), { 'a.txt': 'name', 'b': 'name', 'nul.txt': 'name', 'ſ.txt': 'name', 'big.bin': 'large', 'con:x': 'name', inside: 'link', 'line·SYSTEM': 'link', 'odd·name.txt': 'name', 'photo.jpg': 'lfs', 'template/link.ts': 'link', theme: 'submodule', 'up/../out.txt': 'name' });
+  for (const name of ['nul .txt', 'COM¹.txt', 'conin$', '../x', 'a/../b', '/x', 'a//b', '.git/config', 'a/.GIT/x', 'git~1/x', 'a\\b', 'a:b', 'a.', 'a ', 'x\u202ey', 'x\u2028y', 'x\u2029y', 'x'.repeat(251), './a']) assert.ok(!isName(name), name);
 });
 
 test('one site in a folder is found, several are asked about, and too much is refused before it is read', async t => {
-  const r = repository({ 'README.md': 'x', 'sites/yard/wiblet.json': '{}', 'sites/yard/a.ts': '1', 'sites/node_modules/x/wiblet.json': '{}' }); t.after(r.done);
+  const r = repository({ 'README.md': 'x', 'sites/yard/wiblet.json': '{}', 'sites/yard/a.ts': '1', 'sites/node_modules/x/wiblet.json': '{}', '.old/wiblet.json': '{}', '-x/readme.md': 'x' }); t.after(r.done);
   const s = await webServer(r.dir); t.after(s.stop); const at: Address = { ssh: false, user: '', host: 'localhost', port: s.port, path: 'yard.git' }, more = { allowed: new Set(['localhost']), ca: s.ca }, take = (folder?: string) => ask({ what: 'take', at, branch: 'main', ...(folder === undefined ? {} : { folder }) }, more);
   const one = await take(); assert.equal(one.folder, 'sites/yard'); assert.deepEqual(one.names, ['a.ts', 'wiblet.json']);
   put(r.work, { 'sites/other/wiblet.json': '{}' }); r.push(); assert.deepEqual((await take()).folders, ['sites/other', 'sites/yard']); assert.deepEqual((await take('sites/other')).names, ['wiblet.json']); assert.equal((await take('sites')).problem, 'no-folder'); assert.equal((await take('../x')).problem, 'address');
@@ -136,7 +136,7 @@ test('a server that says nothing, and someone who leaves, end it', async t => {
   assert.ok(!readdirSync(room).length);
 });
 
-test('where nobody can see how much memory Git takes, nothing is fetched', async t => {
+test('where nobody can see how much memory Git takes, a fetch ends', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'wiblet-no-ps-')), was = process.env.PATH, r = repository(SITE), slow = await webServer(r.dir, { answer: () => ({ status: 200, endless: '' }) }); t.after(() => { process.env.PATH = was; slow.stop(); r.done(); rmSync(dir, { recursive: true, force: true }); });
   writeFileSync(join(dir, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }); process.env.PATH = `${dir}:${was}`; const from = Date.now();
   assert.equal((await ask({ what: 'look', at: { ssh: false, user: '', host: 'localhost', port: slow.port, path: 'x.git' } }, { allowed: new Set(['localhost']), ca: slow.ca })).problem, 'failed'); assert.ok(Date.now() - from < 5000);
@@ -156,4 +156,43 @@ test('an ordinary site of several megabytes arrives whole, from a program and fr
 
 test('a file for the certificate that can’t be read is said to be that', () => {
   assert.equal(problemOf('fatal: unable to access \'https://git.example/a.git/\': Problem with the SSL CA cert (path? access rights?)', false), 'certificate'); assert.equal(problemOf('fatal: error setting certificate verify locations: CAfile: /x', false), 'certificate');
+});
+
+test('a server that changes places between two questions, or shows a key that nobody agreed to, gets nothing', async t => {
+  const r = repository(SITE); t.after(r.done); const right = madeKey(r.dir, 'right'), a = await sshServer(r.dir, () => [right.public]), b = await sshServer(r.dir, () => [right.public]), key = await agent(t, r.dir, right.file); t.after(a.stop); t.after(b.stop);
+  // The first three ask for its keys, one for each kind. Then another server answers at the same place.
+  let calls = 0, turn = 3; const front = createServer(line => { const on = connect(++calls <= turn ? a.port : b.port, '127.0.0.1'); line.pipe(on).pipe(line); line.on('error', () => on.destroy()); on.on('error', () => line.destroy()); }); await new Promise<void>(ok => front.listen(0, '127.0.0.1', ok)); t.after(() => { front.close(); });
+  const q: Question = { what: 'take', branch: 'main', agreed: [a.fingerprint], key: { public: right.public, agent: key.name }, at: { ssh: true, user: a.user, host: 'localhost', port: (front.address() as AddressInfo).port, path: r.bare } }, has = { allowed: new Set(['localhost']), agents: key.agents };
+  const got = await ask(q, has); assert.ok(calls > 3); assert.equal(got.problem, 'other-server'); assert.equal(got.names, undefined); assert.doesNotMatch(b.said(), /Accepted publickey/); calls = 0; turn = Infinity; assert.ok((await ask(q, has)).names, 'the same one opens');
+});
+
+test('a name is looked up once, and every address that it leads to counts', async t => {
+  const r = repository(SITE); t.after(r.done); const web = await webServer(r.dir), right = madeKey(r.dir, 'right'), ssh = await sshServer(r.dir, () => [right.public]), key = await agent(t, r.dir, right.file); t.after(web.stop); t.after(ssh.stop);
+  // Nobody but us knows this name, so a second question about it would find nothing.
+  let asked = 0; const find = async () => { asked++; return ['127.0.0.1']; }, more = { allowed: new Set(['made-up.example']), ca: web.ca, agents: key.agents, find };
+  assert.deepEqual((await ask({ what: 'look', at: { ssh: false, user: '', host: 'made-up.example', port: web.port, path: 'yard.git' } }, more)).branches, ['main']);
+  assert.deepEqual((await ask({ what: 'look', agreed: [ssh.fingerprint], key: { public: right.public, agent: key.name }, at: { ssh: true, user: ssh.user, host: 'made-up.example', port: ssh.port, path: r.bare } }, more)).branches, ['main']); assert.equal(asked, 2);
+  const to = (...ips: string[]) => reach('made-up.example', 443, new Set(), async () => ips); assert.deepEqual(await to('1.1.1.1', '2606:4700::1111'), { ip: '1.1.1.1' }); assert.equal(await to('1.1.1.1', '10.0.0.1'), 'inside'); assert.equal(await to('1.1.1.1', '::1'), 'inside'); assert.equal(await to(), 'unreachable');
+});
+
+test('nothing of this computer’s own settings counts', async t => {
+  const r = repository(SITE), web = await webServer(r.dir), home = mkdtempSync(join(tmpdir(), 'wiblet-home-')), was = { ...process.env }; t.after(() => { for (const name of Object.keys(process.env)) if (!(name in was)) delete process.env[name]; Object.assign(process.env, was); web.stop(); r.done(); rmSync(home, { recursive: true, force: true }); });
+  writeFileSync(join(home, '.gitconfig'), `[url "https://elsewhere.invalid/"]\n\tinsteadOf = https://localhost:${web.port}/\n`);
+  Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_GLOBAL: join(home, '.gitconfig'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'url.https://elsewhere.invalid/.insteadOf', GIT_CONFIG_VALUE_0: `https://localhost:${web.port}/`, GIT_DIR: home, https_proxy: 'http://127.0.0.1:1' });
+  assert.deepEqual((await ask({ what: 'take', branch: 'main', at: { ssh: false, user: '', host: 'localhost', port: web.port, path: 'yard.git' } }, { allowed: new Set(['localhost']), ca: web.ca })).folder, '');
+});
+
+test('each limit ends a fetch with its own word, and nothing stays', async t => {
+  const r = repository({ ...SITE, 'a.bin': randomBytes(400_000), 'b.bin': randomBytes(400_000) }), web = await webServer(r.dir), slow = await webServer(r.dir, { answer: () => ({ status: 200, endless: '' }) }), was = { ...LIMITS }; t.after(() => { Object.assign(LIMITS, was); web.stop(); slow.stop(); r.done(); });
+  const more = { allowed: new Set(['localhost']), ca: web.ca }, at = (port: number): Address => ({ ssh: false, user: '', host: 'localhost', port, path: 'yard.git' });
+  const under = async (limits: Partial<typeof LIMITS>, port = web.port) => { Object.assign(LIMITS, was, limits); return (await ask({ what: 'take', branch: 'main', at: at(port) }, more)).problem; };
+  assert.equal(await under({}), undefined); assert.equal(await under({ disk: 300_000 }), 'too-large'); assert.equal(await under({ entries: 4 }), 'too-large'); assert.equal(await under({ bytes: 500_000 }), 'too-large'); assert.equal(await under({ files: 2 }), 'too-large');
+  assert.equal(await under({ seconds: 1 }, slow.port), 'too-long'); const from = Date.now(); assert.equal(await under({ quiet: 1 }, slow.port), 'unreachable'); assert.ok(Date.now() - from < 10_000); assert.equal(readdirSync(room).length, 0);
+});
+
+test('a Git that is too old, or none, isn’t used for an address that starts with https://, and a part that isn’t one is refused here too', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'wiblet-old-git-')), was = process.env.PATH, r = repository(SITE), web = await webServer(r.dir), more = { allowed: new Set(['localhost']), ca: web.ca }; t.after(() => { process.env.PATH = was; web.stop(); r.done(); rmSync(dir, { recursive: true, force: true }); });
+  const at: Address = { ssh: false, user: '', host: 'localhost', port: web.port, path: 'yard.git' }, take: Question = { what: 'take', branch: 'main', at };
+  for (const odd of [{ branch: '-x' }, { branch: 'a..b' }, { folder: '../x' }, { folder: 'a\u2028b' }, { at: { ...at, host: '-oProxyCommand=id' } }, { at: { ...at, path: '-x' } }, { key: { public: 'x', agent: 'ab'.repeat(8) } }, { key: { public: 'ssh-ed25519 AAAA', agent: '../x' } }]) assert.equal((await ask({ ...take, ...odd }, { ...more, agents: dir })).problem, 'address', JSON.stringify(odd));
+  assert.equal((await ask({ ...take, folder: '-x' }, more)).problem, 'no-folder', 'no part of what Git is told'); writeFileSync(join(dir, 'git'), '#!/bin/sh\necho git version 2.36.9\n', { mode: 0o755 }); process.env.PATH = `${dir}:${was}`; assert.equal((await ask(take, more)).problem, 'old-git'); writeFileSync(join(dir, 'git'), '#!/bin/sh\nexit 127\n'); assert.equal((await ask(take, more)).problem, 'old-git');
 });
