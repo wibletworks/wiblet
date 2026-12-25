@@ -94,7 +94,7 @@ test('authenticated current owner derives read only, revoked or mismatched autho
   const {ask,owner,a,db}=setup(t);
   assert.equal(ask(open,owner).row.version,1);
   for (const q of [move,note]) assert.equal(ask(q,owner).status,'forbidden');
-  for (const action of ['delete','export']) assert.equal(ask({action,form,row},owner).status,'off');
+  for (const action of ['delete','export']) assert.equal(ask({action,form,row},owner).status,'forbidden');
   assert.equal(ask(open,{...owner,current:false}).status,'unavailable');
   assert.equal(ask(open,{...owner,scope:{...owner.scope,site:'other'}}).status,'unavailable');
   assert.equal(ask(open,{...a,grant:2}).status,'forbidden');
@@ -192,4 +192,57 @@ test('approved placements are distinct from legacy unknown source, reduced field
   assert.equal(ask({...list,forms:[form],query:'visible'}).status,'empty');
   assert.equal(ask(note).status,'forbidden');
   assert.equal(ask(move).results[0].result,'changed');
+});
+
+test('an external future receipt blocks only its own authorized changes, including after restart', t => {
+  const f=setup(t), {db,ask,a}=f;
+  assert.equal(ask(open,a,50,501).status,'ok');
+  db.prepare(`INSERT INTO receipts SELECT ?,?,form,digest,800,deadline+700,policy_digest,policy,initial,NULL,NULL
+    FROM receipts WHERE ref=?`).run(id(4),id(34),id(1));
+  db.prepare("INSERT INTO records VALUES (?,1,'new','')").run(id(4));
+  const future={ref:id(4),version:1};
+  const batch={...move,rows:[future,row,{ref:id(3),version:1},{ref:id(99),version:1}]};
+  const result=ask(batch,a,51,600);
+  assert.deepEqual(result.results.map((x:{result:string})=>x.result),['stale','changed','unavailable','unavailable']);
+  assert.equal(ask({...note,row:future},a,52,601).results[0].result,'stale');
+  assert.equal(db.prepare('SELECT count(*) n FROM audit WHERE ref=?').get(id(4))!.n,0);
+  f.reopen();
+  assert.deepEqual(ask(batch,a,51,800),result);
+  assert.equal(ask({...note,row:future},a,53,800).results[0].version,2);
+  assert.equal(f.db.prepare('SELECT at FROM audit WHERE ref=?').get(id(4))!.at,800);
+  assert.equal(ask(open,a,54,799).status,'unavailable');
+});
+test('future audit blocks move, note and Undo without consuming the ticket or affecting hidden rows', t => {
+  const {ask,db,a,b}=setup(t);
+  const token=ask(move).results[0].undo;
+  db.prepare('UPDATE audit SET at=800 WHERE ref=?').run(row.ref);
+  const changed={...row,version:2};
+  const undo={action:'undo',form,row:changed,token};
+  for (const [i,q] of [undo,{...note,row:changed},{...move,to:'open',rows:[changed]}].entries())
+    assert.deepEqual(ask(q,a,51+i,600).results,[{ref:row.ref,result:'stale'}]);
+  assert.equal(db.prepare('SELECT count(*) n FROM audit').get()!.n,1);
+  const hidden={ref:id(3),version:1};
+  assert.equal(ask({...move,rows:[hidden]},b,55,600).results[0].result,'changed');
+  db.prepare('UPDATE audit SET at=900 WHERE ref=?').run(hidden.ref);
+  const denied=ask({...move,rows:[{...hidden,version:2},{ref:id(98),version:2}]},a,56,600);
+  assert.deepEqual(denied.results.map((x:{result:string})=>x.result),['unavailable','unavailable']);
+  assert.equal(ask(undo,a,51,800).results[0].result,'stale');
+  assert.equal(ask(undo,a,57,800).results[0].version,3);
+  assert.equal(ask(undo,a,58,800).status,'expired');
+});
+test('disabled export and delete require both the exact operation and the matching right', t => {
+  const {source,entries,a}=setup(t);
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  const right=structuredClone(a), operation=structuredClone(a), both=structuredClone(a);
+  for (const x of [right,both]) x.forms[0]!.rights.push('export','delete');
+  for (const x of [operation,both]) x.forms[0]!.operations.push('forms.export','forms.delete');
+  seedLedger(db,source,entries,[a,right,operation,both]);
+  for (const action of ['delete','export']) {
+    const wire=JSON.stringify({v:1,action,form,row});
+    for (const review of [a,right,operation]) assert.equal(ledgerRequest(db,review,wire,500).status,'forbidden');
+    assert.deepEqual(ledgerRequest(db,both,wire,500),{v:1,status:'off'});
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM records').get()!.n,source.rows.length);
+  assert.equal(db.prepare('SELECT count(*) n FROM attempts').get()!.n,0);
 });

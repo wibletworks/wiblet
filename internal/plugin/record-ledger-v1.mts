@@ -230,7 +230,9 @@ export function ledgerRequest(db: DatabaseSync, review: Authority | null, wire: 
       const p = q.action === 'open' ? a.forms.find(x => readable(x) && x.metadata.includes('detail') &&
         x.rows.includes(q.ref) && permitted(db,x).rows(q.ref).length) : a.forms.find(x => x.form === q.form);
       if (!p || !readable(p)) return fail(q.action === 'open' ? 'unavailable' : 'forbidden');
-      if (q.action === 'export' || q.action === 'delete') return fail('off');
+      if (q.action === 'export' || q.action === 'delete') {
+        return fail(p.rights.includes(q.action) && p.operations.includes(`forms.${q.action}`) ? 'off' : 'forbidden');
+      }
       const view = permitted(db,p);
       if (q.action === 'detail' || q.action === 'open') {
         if (!p.metadata.includes('detail')) return fail('forbidden');
@@ -269,13 +271,16 @@ export function ledgerRequest(db: DatabaseSync, review: Authority | null, wire: 
         if (!undo) return fail('expired');
         if (undo.binding !== binding || undo.ref !== q.row.ref || undo.version !== q.row.version || !undo.prior)
           return fail('stale');
-        db.prepare('DELETE FROM tickets WHERE review=? AND token=?').run(key,q.token);
       }
       db.prepare("INSERT INTO attempts VALUES (?,?,?,'{}')").run(attempt,key,proof);
       const results = (q.action === 'move' ? q.rows : [q.row]).map(({ref,version}) => {
         const r = view.rows(ref)[0];
         if (!r) return {ref,result:'unavailable'};
-        if (version !== r.version || !Number.isSafeInteger(version+1)) return {ref,result:'stale'};
+        // External writers can advance this record beyond the host clock. Check only
+        // the authorized ref, under the same write lock, without returning audit data.
+        if (version !== r.version || !Number.isSafeInteger(version+1) || now < r.received ||
+          db.prepare('SELECT 1 FROM audit WHERE ref=? AND at>? LIMIT 1').get(ref,now))
+          return {ref,result:'stale'};
         const note = q.action === 'note';
         const value = q.action === 'note' ? q.value : q.action === 'move' ? q.to : undo!.prior!;
         const current = note ? db.prepare('SELECT note FROM records WHERE ref=?').get(ref)!.note : r.state;
@@ -284,6 +289,8 @@ export function ledgerRequest(db: DatabaseSync, review: Authority | null, wire: 
           : 'UPDATE records SET state=?,version=version+1 WHERE ref=? AND version=?';
         check(db.prepare(sql).run(value,ref,version).changes === 1);
         db.prepare('INSERT INTO audit VALUES (?,?,?,?,?,?,?)').run(attempt,ref,a.actor,now,q.action,version,version+1);
+        if (q.action === 'undo') check(db.prepare(
+          "DELETE FROM tickets WHERE review=? AND kind='undo' AND token=?").run(key,q.token).changes === 1);
         const changed = {ref,version:version+1};
         return {...changed,result:'changed',...(q.action === 'move' && {undo:pool.issue(binding,changed,r.state)})};
       });
