@@ -93,7 +93,7 @@ test('an area of another record is not offered, and a part that isn’t in its a
   const banks = frame.locator('li', { hasText: 'Banks' });
   assert.equal(await banks.locator('[tabindex], [aria-description]').count(), 0);
   await banks.getByText('14 March 2027').click(); await page.waitForTimeout(200);
-  assert.equal(await page.locator('.wb-cell[data-current]').count(), 0, 'and pressing it chooses nothing');
+  assert.equal(await page.locator('.wb-cell[data-current]').count(), 0, 'and pressing it chooses nothing'); await page.getByText('This part belongs to something that you can’t change here.', { exact: false }).waitFor();
   assert.equal(await frame.locator('li', { hasText: 'Tides' }).locator('time[tabindex]').count(), 2);
   await page.getByLabel('Page to show').selectOption('/exhibitions/tides'); await change('mistaken');
   await frame.locator('.when').getByText('4 April 2027').click(); await into('opens');

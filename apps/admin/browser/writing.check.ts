@@ -488,3 +488,22 @@ test('a character is composed in a paragraph without disturbing the others', asy
   await keys.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 }); await is(said('Pencilに| on card.', '', 'Forty sheets.')); await keys.send('Input.insertText', { text: '日本' });
   await until(said('Pencil日本 on card.', '', 'Forty sheets.'), 'summary'); await page.keyboard.press('Control+z'); await until(said('Pencil on card.', '', 'Forty sheets.'), 'summary'); await close();
 });
+
+test('while editing, all that can be changed has an outline, the pointer brings up its name, and nothing moves for it', async () => {
+  const { page, frame, title, line, text, inner, places, close } = await open(), hint = frame.locator('#wb-hint'), ring = (l: any) => l.evaluate((e: Element) => { const s = getComputedStyle(e); return `${s.outlineStyle} ${s.outlineWidth}`; });
+  const before = await places(); for (const area of [title, line, text]) assert.equal(await ring(area), 'dashed 1px'); assert.match(await ring(frame.locator('main')), /^none/, 'what isn’t an area has none');
+  await shot(page, 'marks'); await title.hover(); await hint.getByText('Edit Title', { exact: true }).waitFor(); assert.equal(await ring(title), 'solid 2px'); await shot(page, 'marks-hover'); await line.hover(); await hint.getByText('Edit Line under the title', { exact: true }).waitFor(); assert.deepEqual(await places(), before);
+  // It covers no words, and goes once that is being typed in, or chosen.
+  const [a, words] = await inner.evaluate(() => { const box = (e: Element | Range) => { const { x, y, width, height } = e.getBoundingClientRect(); return [x, y, width, height]; }; return [box(document.querySelector('#wb-hint')!), [...document.querySelectorAll('h1,p,footer')].map(e => { const r = document.createRange(); r.selectNodeContents(e); return box(r); })] as [number[], number[][]]; });
+  assert.ok(words.every(b => a[0]! >= b[0]! + b[2]! || a[0]! + a[2]! <= b[0]! || a[1]! >= b[1]! + b[3]! || a[1]! + a[3]! <= b[1]!), JSON.stringify([a, words]));
+  await line.click(); await hint.waitFor({ state: 'detached' }); await page.keyboard.press('Escape'); await page.mouse.move(5, 5); await title.hover(); await hint.waitFor(); await page.mouse.move(5, 5); await hint.waitFor({ state: 'detached' });
+  const date = frame.locator('[data-wb-occurrence^="date:"]'); await date.hover(); await hint.getByText('Edit Opens').waitFor(); await date.click(); await page.locator('.wb-above').waitFor(); await hint.waitFor({ state: 'detached' }); await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Browse' }).click(); await page.waitForTimeout(200); assert.match(await ring(title), /^none/); await title.hover(); await page.waitForTimeout(200); assert.equal(await hint.count(), 0); await close();
+});
+
+test('a click on words that no field prints says where they come from, and one beside any words says nothing', async () => {
+  const { page, frame, text, close } = await open(), why = page.getByText('This part isn’t set up to be changed here.', { exact: false });
+  await frame.locator('main').click({ position: { x: 600, y: 700 } }); await page.waitForTimeout(200); assert.equal(await why.count(), 0);
+  await frame.locator('footer').click({ position: { x: 10, y: 10 } }); await why.waitFor(); await shot(page, 'in-the-code'); await page.getByRole('button', { name: 'Close' }).click(); await why.waitFor({ state: 'detached' });
+  await frame.locator('footer').click({ position: { x: 10, y: 10 } }); await why.waitFor(); await text.click(); await why.waitFor({ state: 'detached' }); await close();
+});

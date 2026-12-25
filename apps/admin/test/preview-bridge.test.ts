@@ -18,6 +18,7 @@ test('what is typed has to be whole, with a caret inside it', () => {
     assert.equal(readFrameMessage({ ...ok, ...bad }, 's1'), null, JSON.stringify(bad));
   }
   assert.ok(readFrameMessage({ session: 's1', generation: 3, type: 'mode', mode: 'browse' }, 's1')); assert.equal(readFrameMessage({ session: 's1', generation: 3, type: 'mode', mode: 'all' }, 's1'), null);
+  assert.ok(readFrameMessage({ session: 's1', generation: 3, type: 'nothing', locked: false }, 's1')); assert.equal(readFrameMessage({ session: 's1', generation: 3, type: 'nothing', locked: 'no' }, 's1'), null);
   assert.ok(readFrameMessage({ session: 's1', generation: 3, type: 'done', n: 1 }, 's1')); assert.equal(readFrameMessage({ session: 's1', generation: 3, type: 'done' }, 's1'), null);
 });
 

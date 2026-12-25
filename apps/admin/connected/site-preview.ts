@@ -125,7 +125,7 @@ export function sitePreview({ template, collections, content, pictures, entry, l
       return { html: page.html, pictures: used, occurrences: page.occurrences.flatMap((o): Occurrence[] => {
         const id = ownerOf(all, o);
         if (id === entry.id) return [{ id: o.id, fieldIds: o.fieldIds }];
-        if (id === undefined) return [];
+        if (id === undefined || content.mayChange && !content.mayChange.includes(id)) return []; // It isn’t theirs to change, so nothing offers it.
         const labels = o.fieldIds.map(f => fieldOf(all, f)?.f.label ?? f).join(', '), title = titleOf(all, id);
         return [{ id: o.id, fieldIds: o.fieldIds, other: { says: id === DETAILS || id === DESIGN ? `${labels} in ${title}` : `${labels} of ${title}`, href: address(id), entry: id } }];
       }) };

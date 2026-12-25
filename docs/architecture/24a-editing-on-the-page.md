@@ -4,6 +4,8 @@ Design, 25/12/2026. Asked for by the owner that day, and [built before G2](../ro
 
 **Click a title on the page and type there.** The words change where visitors will read them, in the site’s own type. The field at the side follows, and both are the same draft. Nothing is published by it.
 
+**What can be changed shows without looking for it.** While someone edits, every part they can change has a thin dashed outline, in a blue that can be seen on light and dark pages. Under the pointer it is a full line, with the name of what a click would edit, such as **Edit Title**, or **Phone in Site details** for something of another entry. A field that they may read but not change has it too, and opens with the sign that says so. None of it takes room, and **Browse** has none of it. A click on words or a picture without an outline says why nothing happens: they aren’t set up to be changed there, or belong to something this person can’t change. The owner asked for this on 25/12/2026: an outline that only came under the pointer was too easy to miss.
+
 It works on any page the editor draws, whatever collection it belongs to, and the site’s own pages once they open in the editor. It isn’t a page builder: nobody can move, add or style anything here. What can be changed is still what the site’s template marks and the person may change.
 
 ## What others do, and what we take

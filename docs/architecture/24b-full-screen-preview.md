@@ -56,7 +56,7 @@ Asked for by the owner the same day: “a little edit bubble on the bottom right
 | Something of another entry, such as the site’s phone number, or an exhibition’s title on the front page | Opens its field in the same panel, which says whose it is: **Phone in Site details**. From then on that entry’s texts on this page can be typed in too |
 | A menu | Changes nothing. A line says that it is changed on a screen of its own, and offers to open that |
 | Something of an entry they may change, in a field that is locked for them | Opens that field, with the sign that says so, as in the editor |
-| Something of an entry they may not change at all, or that isn’t marked | Nothing. It has no outline |
+| Something of an entry they may not change at all, or that isn’t marked | Changes nothing, and a line says why. It has no outline |
 
 In the editor, something of another entry [only offers to open that](24a-editing-on-the-page.md#the-rule-underneath). There the entry is what someone came for. Here it is the page, so a click opens the field at once. The first click still never types into it, because the change shows wherever that is printed, and the panel says whose it is first. Coming back to the page’s own text, a click types there at once.
 
