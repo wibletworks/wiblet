@@ -54,7 +54,8 @@ const ELSEWHERE: { [words: string]: string } = {
   ...Object.fromEntries(['What to do', 'Last change', 'Needs a look', 'To publish', 'Not shown to you', 'Search']
     .map(words => [words, 'apps/admin/browser/entries.check.ts'])),
   'Needs you': 'apps/admin/browser/pages.check.ts',
-  'Hide this': 'apps/admin/browser/first-launch.check.ts',
+  ...Object.fromEntries(['Hide this', 'Look for changes', 'Bring them in', 'In use', 'Try it, and use it', 'Servers you agreed to', 'Forget', 'Yes, it’s the same'].map(words => [words, 'apps/admin/browser/first-launch.check.ts'])),
+  'Source': 'apps/server/browser/first-launch.check.ts',
   'Where you left off': 'apps/admin/browser/pages.check.ts',
   'In the site’s code': 'apps/admin/browser/pages.check.ts',
   ...Object.fromEntries(['Look at it', 'Remove from Media', 'Remove document', 'This can’t be undone.'].map(words => [words, 'apps/server/browser/documents.check.ts'])),
@@ -273,7 +274,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   const adding = jo.getByRole('dialog', { name: 'Add a field to exhibitions' }); await adding.getByLabel('Name of the field').fill('Venue'); await adding.getByRole('radio', { name: 'A link' }).check(); await adding.getByLabel('What it links to').selectOption({ label: 'Venues' });
   await adding.getByText('The page design has no place for this', { exact: false }).waitFor(); await look(jo); await button(jo, 'Add the field').click(); await jo.getByRole('status').filter({ hasText: 'Venue is now a field of exhibitions.' }).waitFor(); await look(jo); await jo.locator('.wb-rows').getByRole('link', { name: /^Venue/ }).click(); await button(jo, 'Close Venue').or(jo.getByRole('link', { name: 'Close Venue' })).waitFor(); await look(jo);
   const chosen = jo.getByRole('complementary', { name: 'The chosen field' }); await chosen.getByRole('button', { name: 'Put away' }).click(); await jo.getByRole('dialog').getByText('Nothing shows it.').waitFor(); await look(jo); await jo.getByRole('dialog').getByRole('button', { name: 'Put away' }).click();
-  await chosen.getByRole('button', { name: 'Bring back' }).waitFor(); await look(jo); await chosen.getByRole('button', { name: 'Bring back' }).click(); await look(jo); await jo.getByRole('dialog').getByRole('button', { name: 'Bring back' }).click(); await chosen.getByRole('button', { name: 'Change its name or help' }).waitFor();
+  await chosen.getByRole('button', { name: 'Bring back' }).waitFor(); await jo.getByText('Not on the site').first().waitFor(); await look(jo); await chosen.getByRole('button', { name: 'Bring back' }).click(); await look(jo); await jo.getByRole('dialog').getByRole('button', { name: 'Bring back' }).click(); await chosen.getByRole('button', { name: 'Change its name or help' }).waitFor();
   await to(jo, 'Venues'); await look(jo); await button(jo, 'New venue').click(); await jo.getByLabel('Name of the new venue').fill('Upper loft'); await shot(jo, 'guide-venues'); await look(jo); await button(jo, 'Create venue').click(); await opened(jo, 'Upper loft');
   await entry(jo, 'Tides'); await saved(jo, () => jo.getByRole('combobox', { name: 'Venue', exact: true }).selectOption({ label: 'Upper loft' })); await look(jo);
   await entry(jo, 'Upper loft', 'Venues'); await jo.getByRole('region', { name: 'Where this venue is used' }).getByRole('link', { name: 'Tides' }).waitFor(); await look(jo);

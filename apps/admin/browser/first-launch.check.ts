@@ -139,7 +139,8 @@ test('Source: looking shows what would change, and it comes in only when someone
   const { page, button, asked, errors, close } = await open('source');
   assert.equal(await button('Bring them in').getAttribute('aria-disabled'), 'true'); assert.deepEqual(await moved(page, async () => { await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await button('Bring them in').click(); await page.getByText('The changes are in.').waitFor(); }), [], 'however long the list of changes is');
   await button('More for Old laptop').click(); await page.getByRole('button', { name: 'Remove', exact: true }).click(); const dialog = page.getByRole('dialog', { name: 'Remove Old laptop?' }); await dialog.getByRole('button', { name: 'Remove the key' }).click(); await dialog.waitFor({ state: 'detached' }); await page.getByText('Old laptop was removed.').waitFor();
-  await button('More for ninefold/yard').click(); assert.equal(await page.getByRole('button', { name: 'Remove', exact: true }).isDisabled(), true, 'not the one it comes in with'); await page.keyboard.press('Escape');
+  await page.getByRole('heading', { name: 'Servers you agreed to' }).waitFor(); await page.getByText('In use', { exact: true }).waitFor();
+  await button('More for ninefold/yard').click(); assert.equal(await button('Try it, and use it').isDisabled(), true, 'it is used already'); assert.equal(await page.getByRole('button', { name: 'Remove', exact: true }).isDisabled(), true, 'not the one it comes in with'); await page.keyboard.press('Escape');
   await button('Forget git.ninefold.example').click(); await page.getByText('git.ninefold.example is forgotten.').waitFor(); assert.deepEqual(await asked(), ['look', 'bring-in', 'remove-key', 'forget']); assert.deepEqual(errors, []); await close();
 });
 

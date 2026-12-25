@@ -61,16 +61,20 @@ const inventory = () => page.getByRole('region', { name: 'This installation' }).
 const nav = (p: any, name: string) => p.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name, exact: true });
 
 test('an empty installation is claimed with a code from this computer, and is still empty', async () => {
-  await page.getByRole('heading', { name: 'Claim this installation' }).waitFor();
+  await page.getByRole('heading', { name: 'Welcome to Wiblet' }).waitFor();
   await page.getByText('pnpm wiblet claim', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Sign in' }).count(), 0);
   const told = await wiblet('claim'), code = /^\S+/.exec(told)![0], [which] = /installation [0-9a-f]{8}/.exec(told)!;
   await page.getByText(which, { exact: true }).waitFor(); // The page and the terminal name the same one.
-  await type(page, 'Code', 'AAAA-AAAA-AAAA'); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
+  await type(page, 'Code', 'AAAA-AAAA-AAAA'); await page.getByRole('button', { name: 'Go on' }).click(); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
   await page.getByText('That code isn’t right, or it has ended.').waitFor();
   await shot(page, 'setup-claim');
-  await type(page, 'Code', code); await page.getByRole('button', { name: 'Claim it' }).click();
+  await type(page, 'Code', code); await page.getByRole('button', { name: 'Go on' }).click(); await page.getByRole('button', { name: 'Claim it' }).click();
+  await page.getByRole('heading', { name: 'Where does your site come from?' }).waitFor();
+  await shot(page, 'setup-choose');
+  // Its settings are at their own address until there is a site. The first launch itself has a check of its own.
+  await page.goto(`${page.url().split('#')[0]}#/installation`);
   await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   await page.locator('.wb-person').getByText(ada.email).waitFor();
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed', 'Source', 'Source code']);
@@ -86,10 +90,7 @@ test('an empty installation is claimed with a code from this computer, and is st
 });
 
 test('a broken import changes nothing, and a sound one brings the site to the open page', async () => {
-  await page.getByText('pnpm wiblet import projects/gallery', { exact: true }).waitFor();
-  const warning = await page.getByRole('region', { name: 'Bring in a site' }).innerText();
-  assert.match(warning, /Only import a project you trust.*separate process.*separate frame/s);
-  assert.doesNotMatch(warning, /runs in this admin/);
+  assert.equal(await page.getByRole('region', { name: 'Bring in a site' }).getByRole('link', { name: 'Choose' }).getAttribute('href'), '#/start', 'first-launch.check.ts goes on from there');
   const broken = join(dir, 'broken');
   cpSync(join(root, 'projects/gallery'), broken, { recursive: true });
   const file = join(broken, 'template/site.ts');
@@ -103,7 +104,7 @@ test('a broken import changes nothing, and a sound one brings the site to the op
   assert.match(await wiblet('add-colleague'), /There are none to edit yet, so run this again after the first/);
   // Without a reload.
   await page.locator('.wb-site').getByText('Ninefold Yard').waitFor();
-  await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByText('There are no exhibitions yet.').waitFor();
+  await nav(page, 'Back to the site').click(); await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByText('There are no exhibitions yet.').waitFor();
   await nav(page, 'Settings').click(); await nav(page, 'General').click();
   await page.getByRole('region', { name: 'This installation' }).getByText('Ninefold Yard', { exact: true }).waitFor();
   assert.deepEqual((await inventory()).slice(2), ['Exhibitions', 'None yet', 'Plugins', 'None installed', 'Source', 'Source code']);
@@ -158,6 +159,8 @@ test('it is all there after a restart', async () => {
   await page.reload();
   await page.frameLocator('iframe').getByText('Bowls, and what they carried.').waitFor();
   assert.match(await wiblet('import', 'projects/gallery'), /is here already/);
+  // It knows where the site came from, also after an update from somewhere else in projects/.
+  assert.match(await wiblet('pull'), /is here already, as it is/); await wiblet('update', 'projects/gallery'); assert.match(await wiblet('pull'), /is here already, as it is/);
   assert.deepEqual(problems, []);
 });
 

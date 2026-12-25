@@ -26,8 +26,9 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const images = process.env.WIBLET_IMAGE_PREFIX || 'wiblet-local';
 const BRIDGE = ['bridge-database', 'bridge-keeper', ...['dev', 'test', 'production'].flatMap(s => [`seed-${s}`, `records-${s}`, `keeper-${s}`, `bridge-${s}`, `link-${s}`, `visits-${s}`])];
 interface Said { code: number; text: string }
+/** Of a command that failed only the end is kept: it becomes a message in a public log. */
 const run = (command: string, args: string[], env: object = {}) => new Promise<Said>(ok => {
-  execFile(command, args, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: out + err }));
+  execFile(command, args, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 }, (error, out, err) => ok({ code: error ? Number(error.code) || 1 : 0, text: error ? (out + err).slice(-4000) : out + err }));
 });
 const docker = (...args: string[]) => run('docker', args);
 async function project(name: string, env: object = {}) {
@@ -44,7 +45,7 @@ async function project(name: string, env: object = {}) {
     inside: (...args: string[]) => compose('exec', '-T', 'wiblet', ...args),
     async healthy() {
       for (let i = 0; i < 120; i++) { if (/"Health":"healthy"/.test((await compose('ps', '--format', 'json', 'wiblet')).text)) return; await delay(500); }
-      assert.fail(`never healthy: ${(await compose('logs')).text}`);
+      assert.fail(`never healthy: ${(await compose('logs', '--tail', '20')).text}`);
     },
     // Compose leaves volumes it didn't make, and one check below puts some in place.
     gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`, `${name}_published-dev`, `${name}_published-production`, `${name}_draw`, ...BRIDGE.map(v => `${name}_${v}`)); },
@@ -79,7 +80,8 @@ test('one command starts it offline, and only this computer can reach it', { tim
   const secrets = [state.secret, state.database.adminPassword, state.database.identityPassword, state.database.draftsPassword];
   const kept = async (service: string, file: string) => (await main.good('exec', '-T', service, 'cat', file)).trim();
   secrets.push(await kept('keeper', '/var/lib/wiblet-bridge/keeper/password'), JSON.parse(await kept('live', '/var/lib/wiblet-bridge/live/test/database.json')).password, JSON.parse(await kept('live', '/var/lib/wiblet-bridge/live/test/bridge.json')).key.private);
-  const shown = (await docker('inspect', ...['prepare', 'db', 'wiblet', 'site', 'live', 'keeper', 'bridge-db', 'draw'].map(s => `${main.name}-${s}-1`))).text + await main.good('logs');
+  const { code, text } = await docker('inspect', ...['prepare', 'db', 'wiblet', 'site', 'live', 'keeper', 'bridge-db', 'draw'].map(s => `${main.name}-${s}-1`)); assert.equal(code, 0, text);
+  const shown = text + await main.good('logs');
   for (const s of secrets) assert.ok(s.length >= 32 && !shown.includes(s), 'a secret is shown');
   assert.doesNotMatch(shown, /docker\.sock/);
   assert.equal((await main.inside('stat', '-c', '%a %U', '/var/lib/wiblet', '/var/lib/wiblet/state.json')).text, '700 node\n600 node\n');
@@ -111,8 +113,9 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   await page.getByText('docker compose exec wiblet wiblet claim', { exact: true }).waitFor();
   const claiming = (await main.wiblet('claim')).text, code = /^\S+/.exec(claiming)![0];
   await page.getByText(/installation [0-9a-f]{8}/.exec(claiming)![0], { exact: true }).waitFor();
-  await type(page, 'Code', code); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
+  await type(page, 'Code', code); await page.getByRole('button', { name: 'Go on' }).click(); await type(page, 'Your name', ada.name); await type(page, 'Email', ada.email); await type(page, 'Password', ada.password);
   await page.getByRole('button', { name: 'Claim it' }).click();
+  await page.getByRole('heading', { name: 'Where does your site come from?' }).waitFor(); await page.goto(`${main.url}#/installation`);
   await page.getByRole('heading', { name: 'General', level: 1, exact: true }).waitFor();
   const inventory = () => page.getByRole('region', { name: 'This installation' }).locator('.wb-setting').evaluateAll((rows: any[]) => rows.flatMap(r => [r.querySelector('b').textContent, r.querySelector('.wb-control').textContent])) as Promise<string[]>;
   assert.deepEqual(await inventory(), ['Site', 'None yet', 'Plugins', 'None installed', 'Source', 'Source code']);
@@ -127,7 +130,7 @@ test('claim, empty inventory, broken import, import, first exhibition, and a res
   const said = await main.wiblet('import', 'projects/gallery');
   console.log(said.text.trim());
   assert.equal(said.code, 0, said.text);
-  await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
+  await page.goto(main.url); await page.getByRole('link', { name: 'There are none yet.' }).click(); await page.getByRole('button', { name: 'New exhibition' }).click(); await page.getByLabel('Title of the new exhibition').fill('Salt paper');
   await page.getByRole('button', { name: 'Create exhibition' }).click();
   const heading = () => page.frameLocator('iframe').getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
   await heading();
@@ -194,7 +197,8 @@ test('an agent connects from this computer with the settings on the screen, and 
   const { draft } = JSON.parse(await page.evaluate(`fetch('/api/exhibitions/${draftId}/draft').then(r => r.text())`));
   assert.deepEqual(await tool('core_entry_save_v1', { draftId, operationId: 'first', baseRevision: (await tool('core_entry_read_v1', { draftId })).revision, fields: { summary: 'Set by an agent.' } }), { status: 'saved', revision: draft.revision + 1, operationId: 'first' });
 
-  const seen = (await docker('inspect', `${main.name}-wiblet-1`)).text + await main.good('logs') + await main.good('top') + (await run('ps', ['-eo', 'args'])).text;
+  const { code, text } = await docker('inspect', `${main.name}-wiblet-1`); assert.equal(code, 0, text);
+  const seen = text + await main.good('logs') + await main.good('top') + (await run('ps', ['-eo', 'args'])).text;
   assert.ok(seen.includes('stdio.ts') && !seen.includes(token), 'the token is only in the input');
   const gone = once(child, 'exit');
   await main.good('stop', 'wiblet'); await gone; assert.match(err, /container isn’t running, or has stopped/);

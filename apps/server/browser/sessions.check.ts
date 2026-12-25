@@ -45,7 +45,8 @@ const nav = (page: any, name: string) => page.getByRole('navigation', { name: 'A
 let owner: any, phone: any;
 
 test('the owner reads who signed in before there is a site', async () => {
-  owner = await enter(ada);
+  // Until there is a site, the first thing an owner sees is the choice of one. Their settings have addresses of their own.
+  owner = await enter(ada); await owner.getByRole('button', { name: 'Sign out' }).waitFor(); await owner.goto(`${on.origin}/workbench/#/installation`);
   await owner.getByText('Ada Example signed in').waitFor();
   assert.deepEqual(await told(owner), ['Ada Example signed in']);
   await owner.getByText('pnpm wiblet end-sessions <email>', { exact: true }).waitFor();
@@ -54,7 +55,7 @@ test('the owner reads who signed in before there is a site', async () => {
 
 test('a creation whose answer is lost is found by trying again, and there is one', async () => {
   await importSite(state.database, file('projects/gallery'));
-  await owner.getByText('Ninefold Yard').first().waitFor(); await nav(owner, 'Exhibitions').click();
+  await owner.getByText('Ninefold Yard').first().waitFor(); await nav(owner, 'Back to the site').click(); await nav(owner, 'Exhibitions').click();
   let lose = 1;
   await owner.route('**/api/exhibitions', async (route: any) => {
     if (route.request().method() !== 'POST' || !lose) return route.continue();
