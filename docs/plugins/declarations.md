@@ -96,6 +96,8 @@ State and column selections are nonempty arrays without duplicates. For example,
 
 ## Project-owned admin views
 
+[Try the operations with synthetic records](operations.md) for an offline example of host checks, paging and versioned changes. The example supplies its own reviewed form and view scope. It opens no runtime operations.
+
 A website developer can design a project view against a plugin's public operations without modifying or rebuilding the plugin. This is the intended contract for the admin integration. There is no view loader, export registry or invocation API in the offline validator.
 
 Keep the view and its requested references in project source. For contract 1, use the stable qualified operation ID `<plugin-id>.<operations key>` and identify the reviewed interface by contract number, publisher, package ID, exact version and digest. Derive the required right from the validated operation’s `by` and the effect from `do`. Never resolve by a label, table name, package folder, latest version or a right supplied by the view.
