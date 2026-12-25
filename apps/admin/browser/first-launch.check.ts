@@ -1,0 +1,98 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import type { Page } from './open.ts';
+import { stand } from './first-launch-stand.ts';
+import { moved } from './still.ts';
+
+/** TRANSPORT DOUBLE. The first launch over first-launch-link.ts: each way to a site, by keyboard, and that a step’s sheet and buttons stay where they are. No server, Git or key takes part. */
+const from = process.env.WIBLET_PLAYWRIGHT;
+if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
+const { chromium } = createRequire(join(from, 'package.json'))('playwright');
+let browser: any, site: Awaited<ReturnType<typeof stand>>;
+before(async () => { site = await stand(); browser = await chromium.launch(); });
+after(async () => { await browser?.close(); site?.stop(); });
+const WIDE = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
+async function open(at: string, how: object = WIDE) {
+  const context = await browser.newContext({ ...how, permissions: ['clipboard-read', 'clipboard-write'] }), page: Page = await context.newPage(), errors: string[] = []; page.setDefaultTimeout(5000);
+  page.on('pageerror', (e: Error) => errors.push(e.message)); await page.goto(site.at(at)); await page.locator('h1').waitFor();
+  const button = (name: string) => page.getByRole('button', { name, exact: true }), heading = (name: string | RegExp) => page.getByRole('heading', { level: 1, name }).waitFor();
+  return { page, errors, button, heading, type: (label: string, words: string) => page.getByLabel(label, { exact: true }).fill(words), asked: () => page.evaluate('window.wbLink.asked.map(a => a.do)'), close: () => context.close(),
+    /** Where the sheet is, and the button that goes on. */
+    frame: () => page.evaluate("(() => { const s = document.querySelector('.wb-sheet-step').getBoundingClientRect(), b = document.querySelector('.wb-sheet-step footer [data-main]')?.getBoundingClientRect(); return [s.x, s.y, s.width, s.height, b && b.right, b && b.bottom].map(n => n && Math.round(n)); })()"),
+    focused: () => page.evaluate("document.activeElement.localName + ' ' + document.activeElement.textContent") };
+}
+
+test('a private repository: a wrong step at a time, a key made for it, and the site comes in', async () => {
+  const { page, errors, button, heading, type, asked, frame, focused, close } = await open('choose');
+  await page.getByRole('link', { name: /^Bring one in from Git/ }).press('Enter'); await heading('Where is its repository?'); assert.equal(await focused(), 'h1 Where is its repository?');
+  const at = await frame(); await type('Address', 'git@github.com:ninefold/yard.git'); await page.keyboard.press('Enter'); await heading('It needs a key'); assert.deepEqual(await frame(), at);
+  await button('Make a key').click(); await page.getByText(/^ssh-ed25519 /).waitFor(); assert.deepEqual(await frame(), at);
+  assert.deepEqual(await moved(page, async () => { await button('Copy public half').click(); await page.getByText('Public half copied.').waitFor({ state: 'attached' }); }), []); assert.match(await page.evaluate('navigator.clipboard.readText()'), /^ssh-ed25519 /);
+  await button('Try it').click(); await heading('This is Ninefold Yard'); assert.deepEqual(await frame(), at);
+  assert.deepEqual(await asked(), ['connect', 'make-key', 'use-key', 'fetch'], 'one branch, so nothing was asked about it');
+  assert.equal(await page.locator('.wb-first-page iframe').getAttribute('sandbox'), ''); await button('Bring it in').click(); await heading('Ninefold Yard is in'); assert.deepEqual(await frame(), at);
+  assert.deepEqual(await page.getByRole('list').getByRole('link').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['#/pages', '#/people', '#/installation', '#/agents']);
+  await button('Open Wiblet').click(); await page.waitForFunction("document.title === 'open'"); assert.deepEqual(errors, []); await close();
+});
+
+test('a key of their own is pasted or taken from its file, and nothing of it stays in the page or the browser', async () => {
+  const { page, button, heading, type, close } = await open('key');
+  assert.deepEqual(await page.locator('.wb-pick').evaluateAll((all: any[]) => { const [a, b] = all.map(e => e.getBoundingClientRect()); return [a.width === b.width, a.height === b.height, a.top === b.top]; }), [true, true, true], 'both ways are the same size');
+  assert.deepEqual(await moved(page, () => page.getByRole('radio', { name: 'Add a key you have' }).check()), []);
+  await page.getByLabel('Choose its file').setInputFiles({ name: 'id_yard', mimeType: 'text/plain', buffer: Buffer.from('synthetic key, not a real one') }); assert.equal(await page.getByLabel('Private key', { exact: true }).inputValue(), 'synthetic key, not a real one'); await page.getByText('From id_yard').waitFor();
+  await type('Passphrase', 'synthetic passphrase'); await button('Add it and try').click(); await heading('This is Ninefold Yard');
+  assert.doesNotMatch(await page.evaluate('document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + location.href'), /synthetic (key|passphrase)/); await close();
+});
+
+test('the password is asked for again over the step, and then the step goes on by itself', async () => {
+  const { page, heading, button, type, asked, close } = await open('key'); await page.evaluate('window.wbLink.guarded = true'); await button('Make a key').click();
+  const dialog = page.getByRole('dialog', { name: 'Your password, once more' }); await dialog.waitFor(); assert.equal(await page.locator('.wb-worker').count(), 0);
+  await type('Password', 'wrong'); assert.deepEqual(await moved(page, async () => { await page.keyboard.press('Enter'); await dialog.getByText('That isn’t your password.').waitFor(); }), []);
+  await type('Password', 'synthetic words for jo'); await page.keyboard.press('Enter'); await dialog.waitFor({ state: 'detached' }); await page.getByText(/^ssh-ed25519 /).waitFor(); await heading('It needs a key');
+  assert.deepEqual(await asked(), ['make-key', 'password', 'password', 'make-key']); await close();
+});
+
+for (const [look, how] of Object.entries({ computer: WIDE, phone: PHONE })) test(`${look}: nothing moves while a step waits, or when it is refused, and nothing is wider than the screen`, async () => {
+  const taken = { code: 'taken', says: 'There is a folder called ninefold-yard already.', fix: 'Choose another name, or go back and use that folder.' };
+  for (const [at, label, words, press, code] of [['new', 'Name', 'Ninefold Yard', 'Make it', 'new'], ['address', 'Address', 'git@github.com:ninefold/yard.git', 'Look for it', 'git']] as const) {
+    const { page, button, type, close } = await open(at, how); await type(label, words);
+    await page.evaluate(`window.wbLink.slow = 400; window.wbLink.next = [{ ...window.wbLink.state, way: ${JSON.stringify(code)}, trouble: ${JSON.stringify(code === 'new' ? taken : { code: 'unreachable', says: 'github.com didn’t answer.', fix: 'Check that this computer is on the internet, then look again.' })} }]`);
+    assert.deepEqual(await moved(page, async () => { await button(press).click(); await page.locator('.wb-say strong').waitFor(); }), [], at); assert.equal(await page.locator('.wb-worker:not([data-off])').count(), 0);
+    assert.deepEqual(await moved(page, async () => { await page.getByLabel(label, { exact: true }).press('End'); await page.keyboard.type('x'); await page.locator('.wb-say strong').waitFor({ state: 'detached' }); }), [], 'putting it right takes the words away and moves nothing'); await close();
+  }
+  for (const at of ['welcome', 'choose', 'command', 'server', 'other-server', 'key', 'key-made', 'key-here', 'which-site', 'getting', 'check', 'here-more', 'ready', 'source']) {
+    const { page, errors, close } = await open(at, how); assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), at); assert.deepEqual(errors, [], at);
+    // What a sheet holds is reached by scrolling down, never sideways.
+    assert.deepEqual(await page.locator('main, .wb-step-in').evaluateAll((all: any[]) => all.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className)), [], at); await close();
+  }
+});
+
+test('Back always leads to the choice, a reload stays, and no answer says so and keeps what was typed', async () => {
+  for (const at of ['new', 'address', 'key', 'server', 'part', 'check', 'here', 'where']) { const { button, heading, close } = await open(at); await button('Back').click(); await heading('Where does your site come from?'); await close(); }
+  const { page, button, heading, type, close } = await open('address'); await page.reload(); await heading('Where is its repository?'); await page.goBack().catch(() => {}); await page.goto(site.at('address')); await heading('Where is its repository?');
+  await type('Address', 'git@github.com:ninefold/yard.git'); await page.evaluate('window.wbLink.down = true'); await button('Look for it').click(); await page.getByText('The server didn’t answer').waitFor();
+  assert.equal(await page.getByLabel('Address', { exact: true }).inputValue(), 'git@github.com:ninefold/yard.git'); await close();
+});
+
+test('the welcome: a wrong code leads back to its own field, and what was typed is kept', async () => {
+  const { page, button, heading, type, close } = await open('welcome'), card = () => page.evaluate("(() => { const b = document.querySelector('.wb-welcome main'), g = document.querySelector('.wb-welcome footer [data-main]'); return [b, g].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }); })()");
+  const at = await card(); await type('Code', 'AAAA-AAAA-AAAA'); await page.keyboard.press('Enter'); await heading('Make it yours'); assert.deepEqual(await card(), at);
+  await type('Your name', 'Jo Example'); await type('Email', 'jo@example.test'); await type('Password', 'synthetic words for jo'); await button('Claim it').click(); await page.getByText('That code isn’t right').waitFor();
+  assert.equal(await page.evaluate('document.activeElement.name'), 'code'); assert.deepEqual(await card(), at); await type('Code', 'K7QM-2WXR-9PLD'); await button('Go on').click(); assert.equal(await page.getByLabel('Your name', { exact: true }).inputValue(), 'Jo Example');
+  await button('Claim it').click(); await page.waitForFunction("document.title === 'in'"); await close();
+  for (const [size, drawing, wide] of [[WIDE, 'scenes/press-day', 480], [{ viewport: { width: 700, height: 900 } }, 'scenes/press-day', 480], [PHONE, 'crew/runner-day', 100]] as const) {
+    const { page, close } = await open('welcome', size); const seen = await page.locator('.wb-press').evaluate(async (e: any) => { await e.decode(); return { src: e.currentSrc, wide: e.width, off: Math.abs(e.width / e.height - e.naturalWidth / e.naturalHeight) }; });
+    assert.ok(seen.src.includes(drawing) && seen.wide >= wide && seen.off < .03, JSON.stringify(seen)); await close();
+  }
+});
+
+test('Source: looking shows what would change, and it comes in only when someone says so', async () => {
+  const { page, button, asked, errors, close } = await open('source');
+  assert.equal(await button('Bring them in').getAttribute('aria-disabled'), 'true'); await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await button('Bring them in').click(); await page.getByText('The changes are in.').waitFor();
+  await button('More for Old laptop').click(); await page.getByRole('button', { name: 'Remove', exact: true }).click(); const dialog = page.getByRole('dialog', { name: 'Remove Old laptop?' }); await dialog.getByRole('button', { name: 'Remove the key' }).click(); await dialog.waitFor({ state: 'detached' }); await page.getByText('Old laptop was removed.').waitFor();
+  await button('More for ninefold/yard').click(); assert.equal(await page.getByRole('button', { name: 'Remove', exact: true }).isDisabled(), true, 'not the one it comes in with'); await page.keyboard.press('Escape');
+  await button('Forget git.ninefold.example').click(); await page.getByText('git.ninefold.example is forgotten.').waitFor(); assert.deepEqual(await asked(), ['look', 'bring-in', 'remove-key', 'forget']); assert.deepEqual(errors, []); await close();
+});

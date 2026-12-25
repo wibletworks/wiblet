@@ -656,6 +656,12 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 
 `test/first-launch.test.tsx` draws every moment in [`browser/first-launch-link.ts`](browser/first-launch-link.ts), a made-up link with invented people, sites and keys.
 
+[`browser/first-launch.check.ts`](browser/first-launch.check.ts) goes through them over the same link in Chromium: a made key and one of their own, the password, Back, a reload, no answer, a phone, and that a sheet and its buttons stay where they are. For pictures of every step, from `apps/admin`:
+
+```sh
+WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --import tsx browser/first-launch.pictures.ts <a folder for them>
+```
+
 ### Where the site comes from
 
 `SourceScreen` in [`connected/first-launch/source-screen.tsx`](connected/first-launch/source-screen.tsx) is for an owner, under Settings, once a site is in. **It isn’t in the list of settings yet.**
