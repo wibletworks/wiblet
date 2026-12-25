@@ -17,7 +17,29 @@ python3 apps/bridge/recovery/check.py
 - The same snapshot governs the mark and the cursor. For a delta, PostgreSQL shows committed rows and we skip writers already visible at the previous snapshot. A writer with a smaller line number can finish later. Keep intervals in order and use line order **inside** each interval. Sequence gaps are normal. Keep IDs and JSON as text through transport to preserve large numbers.
 - Exclude the identity, journal and marks from every full copy. Never transfer these tables between databases. A restore needs a fresh identity, empty journal and acknowledged new full copy before opening. A whole volume rolled back with its identity intact still needs the separate loss checks.
 
-## Keeper contract under test
+## Bounded reader
+
+[The reader](../src/recovery.ts) opens its own connection. Give it the local Keeper address and trusted pairing details. For example, after a synthetic full read, test the next interval in memory with
+
+```ts
+const source = { stage: 'test' as const, name: reach.name, epoch: peer.epoch };
+const first = await readInterval(address, source, null);
+const next = await readInterval(address, source, first.mark);
+```
+
+Only use a previously acknowledged position for an actual incremental backup. The returned mark carries the stage, database UUID, pairing epoch and local snapshot ID. The reader checks those fields on input and returns the previous ID too. The epoch comes from the trusted caller. PostgreSQL checks database identity and local marks. Neither authenticates an external acknowledgement. Reject a stale, modified or unrelated acknowledgement at the future signed boundary.
+
+The reader counts up to one row over budget in the same snapshot and checks the mark belongs to this transaction. It fetches 16 rows at a time through an empty final page. It rejects missing or excess rows, invalid journal order and failed commits. It buffers at most 10,000 rows and 16 MiB of UTF-8 field data, with 15 seconds for the whole attempt. These are provisional ceilings. Tests may tighten them. Framing, JavaScript objects and one incoming page cost extra memory. Counts detect truncation but cannot authenticate content. The reader returns plaintext in memory only.
+
+With Node 24, workspace dependencies and a local Docker socket, run [the integration check](../test/recovery.check.ts) from the root. It uses a separate disposable PostgreSQL 17.11 container with a random password and an ephemeral loopback port.
+
+```sh
+node --test apps/bridge/test/recovery.check.ts
+```
+
+It passed for an empty full copy, 32 rows in one transaction, multibyte accounting, limit failures, incorrect identity or epoch, a cursor cut short after 16 rows, a blocked query and a retry from the same mark.
+
+## SQL contract under test
 
 Use one dedicated owner connection. Here `$1`, `$2` and `$3` are bound parameters. Only the test uses literal synthetic values.
 
@@ -31,10 +53,10 @@ COMMIT;
 
 The result of the select is provisional. The full cursor returns table and row, the delta returns line, writer and change. Each JSON value is limited to 256 KiB, so 16 rows carry at most 4 MiB of JSON before framing. The caller controls fetch size. An oversized change aborts the original write. This provisional limit needs review before activation.
 
-On any failure discard the entire interval and retry from the last acknowledged mark. Even a committed mark alone proves nothing about delivery. The eventual reader must enforce the page size, time and total copy limits, drain the cursor, seal and durably store the whole interval before advancing the admin’s mark. Never acknowledge a page or publish half a transaction. Do no application writes on the copy connection.
+On any failure discard the entire interval and retry from the last acknowledged mark. Even a committed mark alone proves nothing about delivery. A lost commit reply can leave an unused local mark. Future delivery must seal and durably store the whole interval, verify continuity against the last acknowledged position and atomically advance the admin’s mark. Never acknowledge a page or publish half a transaction. Do no application writes on the copy connection.
 
 ## Evidence and next step
 
 The check passed on PostgreSQL 17.11. A transaction stayed open across a full copy and a later writer’s delta. Its insert and update arrived together in the next interval. A rolled-back partial read could be retried. The check also exercised delete, denied access, write rollback, oversize rejection, disabled capture, wrong identity and isolation.
 
-Before wiring startup, add a versioned installation and coverage check to each stage’s Keeper alongside its explicit table grants. Cover every newly declared table, including secret changes, and journal schema changes in their transaction. Today a disabled trigger blocks copying while disabled, but a privileged removal and reinstatement can hide a gap. Start a fresh full copy after any suspected gap. Delta scans and storage grow with history. Measure them and define safe retention before polling. Sealing, signed delivery, restore verification, jobs and file ordering remain open. Copies on the same physical host share its failures.
+Before wiring startup, add a versioned installation and coverage check to each stage’s Keeper alongside its explicit table grants. Validate the exact trigger definitions, event masks and table identities. Include schema names before adding plugins. Cover every newly declared durable table, including secret changes, and journal schema changes in their transaction. Confirm that Live cannot bypass capture. Restore still needs atomic replay, sequence repair, loss detection and a hold on uncertain jobs. Today a disabled trigger blocks copying while disabled, but a privileged removal and reinstatement can hide a gap. Start a fresh full copy after any suspected gap. Delta scans and storage grow with history. Measure them and define safe retention before polling. Sealing, signed delivery, restore verification, jobs and file ordering remain open. Copies on the same physical host share its failures.
