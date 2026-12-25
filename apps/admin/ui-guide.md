@@ -149,11 +149,11 @@ An empty screen has one, above its heading, through `spot` on `Empty`. **Where i
 | `hosting` | Where it runs | A lantern | The Lamplighter |
 
 - **Which one:** a subject’s own drawing if it has one, so `pages` for a site with no pages and `publishing` for no releases. Everything else has `nothing`. Nothing found is always `search`, whatever was looked for.
-- **None beside trouble or permission:** not when something can’t be read, isn’t shared with this person, access has ended, or something is about to be deleted. Those are plain words.
+- **None beside trouble or permission:** not when something can’t be read, isn’t shared with this person or may only not be shown to them (`seesAll` tells), access has ended, or something is about to be deleted. Those are plain words.
 - **None while loading,** in a dialog, in a row, or beside a list that has something in it. One a screen.
 - **A worker is busy with the job, and that is all.** It says nothing, waves at nobody, celebrates nothing and doesn’t move. Use the files as they are, one to a screen. `people` has none, because access isn’t a place for one. Never in a customer’s site or its preview.
 - **It leaves when trouble comes beside it:** `away` on `Empty` keeps the room and shows nobody, while a notice says that something can’t be read, or while a panel beside it can delete.
-- [`browser/empty.check.ts`](browser/empty.check.ts) opens ten empty screens on a computer and a phone, in Day and in Ink: the words, the right worker or object, one button at most, and nothing that moves when the drawing comes late. Add yours there. Changes and Releases have the Runner, a search and an address with no page the Editor, Media, Menus and a collection with nothing in it the Archivist, and Pages the Compositor.
+- [`browser/empty.check.ts`](browser/empty.check.ts) opens eleven empty screens on a computer and a phone, in Day and in Ink: the words, the right worker or object, one button at most, and nothing that moves when the drawing comes late. Add yours there. Changes and Releases have the Runner, a search and an address with no page the Editor, Media, Menus and a collection with nothing in it the Archivist, and Pages the Compositor.
 
 ## Colours, words and sizes
 

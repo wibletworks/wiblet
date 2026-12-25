@@ -4,9 +4,10 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { Page } from './open.ts';
 import { stand, type Stand } from './example-server.ts';
+import { recode } from './site-code.ts';
 import { moved } from './still.ts';
 
-/** TRANSPORT DOUBLE. Ten empty screens, over example-server.ts: the heading, a sentence, the drawing, and that nothing moves when that comes. The others use the same part. */
+/** TRANSPORT DOUBLE. Eleven empty screens, over example-server.ts: the heading, a sentence, the drawing, and that nothing moves when that comes. The others use the same part. */
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
@@ -24,10 +25,11 @@ const says = (path: string, said: object) => () => { site.says[path] = [said, 20
 /** Takes every entry of the main collection away. */
 const none = () => { const main = site.collections.find(c => c.main)!.id; for (const [id, e] of Object.entries(site.content.entries)) if (e.collection === main) { delete site.content.entries[id]; delete site.published[id]; } };
 
-const SCREENS: { name: string; at: string; title: string; drawing: string; first?: () => void; act?: (page: Page) => Promise<unknown> }[] = [
+const SCREENS: { name: string; at: string; title: string; drawing: string; first?: () => void; /** What the site’s code does instead. */ code?: string; act?: (page: Page) => Promise<unknown> }[] = [
   { name: 'nothing-to-publish', at: '#/changes', title: 'Nothing here differs from Test site', drawing: 'crew/runner' },
   { name: 'no-entries', at: '#/exhibitions', title: 'There are no exhibitions yet.', drawing: 'crew/archivist', first: none },
   { name: 'no-menus', at: '#/menus', title: 'There are no menus.', drawing: 'crew/archivist' },
+  { name: 'no-pages', at: '#/pages', title: 'There are no pages yet.', drawing: 'crew/compositor', first: none, code: 'export const pages = () => []; export const { render } = t;' },
   { name: 'no-such-page', at: '#/pages/look/nowhere', title: 'There is no such page.', drawing: 'crew/editor' },
   { name: 'nothing-found', at: '#/exhibitions', title: 'No exhibitions have “zebra”.', drawing: 'crew/editor', act: page => page.getByRole('searchbox').fill('zebra') },
   { name: 'nothing-left', at: '#/exhibitions', title: 'None of the exhibitions needs a look.', drawing: 'crew/editor', act: page => page.getByRole('link', { name: /^Needs a look/ }).click() },
@@ -44,6 +46,7 @@ for (const [look, how] of Object.entries(LOOKS)) test(`${look}: an empty screen 
     const context = await browser.newContext(how), page: Page = await context.newPage(); page.setDefaultTimeout(5000);
     let come = () => {}; const until = new Promise<void>(ok => { come = ok; });
     await page.route(/\/workbench\/brand\/(spots|crew)\//, async (route: any) => { await until; await route.continue(); });
+    if (s.code) await recode(page, s.code);
     try {
       await page.goto(`${site.url}${s.at}`, { waitUntil: 'domcontentloaded' }); await page.locator('h1').first().waitFor(); await s.act?.(page);
       const empty = page.locator('.wb-empty').filter({ hasText: s.title }), spot = empty.locator(DRAWN); await empty.waitFor();
