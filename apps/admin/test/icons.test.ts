@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { BRAND_ICONS } from '../src/brand/icons.ts';
-import { SPOTS } from '../src/ui/brand.tsx';
+import { CREW, SPOTS, WORKERS } from '../src/ui/brand.tsx';
 import { ICONS } from '../src/ui/icons.tsx';
 
 const at = (path: string) => new URL(`../${path}`, import.meta.url), read = (path: string) => readFileSync(at(path), 'utf8');
@@ -69,4 +69,10 @@ test('the guide names every icon of ours and every drawing, and no other', () =>
   for (const name of Object.keys(BRAND_ICONS)) assert.match(icons!, new RegExp(`\`${name}\``), name);
   for (const drawing of Object.values(SPOTS)) for (const look of ['day', 'night']) assert.ok(existsSync(at(`src/brand/spots/${drawing}-${look}.svg`)), drawing);
   assert.equal(new Set(Object.values(SPOTS)).size, Object.keys(SPOTS).length, 'one idea, one drawing');
+});
+
+test('each worker has a drawing by day and by night, in the proportions its box is kept for, and none stands for access', () => {
+  for (const [name, [wide, high]] of Object.entries(CREW)) for (const look of ['day', 'night']) assert.match(read(`src/brand/crew/${name}-${look}.svg`), new RegExp(`viewBox="[\\d.-]+ [\\d.-]+ ${wide} ${high}"`), name);
+  assert.equal(WORKERS.people, undefined);
+  for (const [idea, name] of Object.entries(WORKERS)) assert.match(guide, new RegExp(`^\\| \`${idea}\` \\|.*\\| The ${name[0]!.toUpperCase()}${name.slice(1)} \\|$`, 'm'), idea);
 });
