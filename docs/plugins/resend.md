@@ -46,4 +46,6 @@ These are the outcomes modelled in the [offline checks](resend-api.md). There is
 
 If a worker stops after requesting an alert, check the saved alert status before taking action. A message can still arrive while its status is Unknown. Keep the original enquiry and ask the owner to check provider records before considering a new alert.
 
+In the offline check, switching off alerts before the worker starts the message blocks it. Switching them back on does not release the blocked notice. Switching off cannot recall a request that already started.
+
 If the address changes or a key may have leaked, suspend the connection and revoke the affected key at the provider. Review waiting notices separately before authorising a replacement. Never forward old notices to a new mailbox automatically.

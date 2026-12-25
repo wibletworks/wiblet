@@ -33,11 +33,14 @@ type Adapter = {
   prepare: (selection: DispatchRequest, sender: string, office: string) => string | undefined;
   classify: (reply: unknown) => Result;
 };
+export type Evidence = Readonly<{ outbox: Outbox; approval: Approval }>;
 export type MockHost = {
   source: Source;
   clock: () => number;
   // Read fresh host evidence, never a caller's proposed destination or a fallback provider.
-  read: (job: string) => Promise<{ outbox: Outbox; approval: Approval } | undefined>;
+  read: (job: string) => Promise<Evidence | undefined>;
+  // Lock current authority and the sending ticket through synchronous initiation only.
+  handoff: (job: string, initiate: (locked: Row, fresh: Evidence) => boolean) => Promise<void>;
   adapter: Adapter;
   // An opaque operation bound by the trusted host. Only a fake implementation exists.
   resolve: (ref: Credential) => Promise<((payload: string) => Promise<unknown>) | undefined>;
@@ -78,8 +81,7 @@ export async function reserveMockIn(client: PoolClient, outbox: Outbox) {
     throw Error('Missing queued decision');
 }
 
-async function reviewed(host: MockHost, row: Row) {
-  const fresh = await host.read(row.job);
+function reviewed(host: MockHost, row: Row, fresh: Evidence | undefined) {
   if (!fresh) return;
   const { outbox, approval } = fresh;
   if (identity(host.source) !== identity(outbox.source) || identity(host.source) !== identity(approval.source) ||
@@ -135,7 +137,7 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
   }
   let send, route;
   try {
-    route = await reviewed(host, row);
+    route = reviewed(host, row, await host.read(row.job));
     if (route) send = await host.resolve(route.ref);
   } catch { return refused(); }
   now = host.clock();
@@ -145,7 +147,7 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
 
   // Recheck after the reservation commit and resolution, immediately before the synchronous handoff.
   let current;
-  try { current = await reviewed(host, row); } catch { return refused(); }
+  try { current = reviewed(host, row, await host.read(row.job)); } catch { return refused(); }
   now = host.clock();
   if (lost(now)) return move('unknown', now);
   if (!current || current.payload !== route.payload) return move('held', now);
@@ -153,8 +155,29 @@ export async function dispatch(one: Statement, job: string, host: MockHost) {
   if (await move('sending', now) !== 'sending') return 'stale';
   now = host.clock();
   if (lost(now)) return move('unknown', now);
+  // The host owns the transaction. No await between verifying locked evidence and starting the fake.
+  const start = send;
+  let open = true, response: Promise<Result> | undefined;
+  try {
+    await host.handoff(job, (locked, fresh) => {
+      if (!open) return false;
+      open = false;
+      const ticket = normalized(locked);
+      if (ticket.state !== 'sending' || ticket.job !== job || ticket.source !== row.source ||
+          ticket.receipt !== row.receipt || ticket.proof !== row.proof || ticket.revision !== row.revision ||
+          ticket.lease !== row.lease || ticket.created !== row.created || ticket.updated !== row.updated ||
+          ticket.attempts !== row.attempts) return false;
+      const checked = reviewed(host, row, fresh);
+      if (!checked || checked.payload !== current.payload || lost(host.clock())) return false;
+      // Attach rejection handling immediately, even if the host loses its commit reply.
+      response = start(checked.payload).then(host.adapter.classify).catch(() => 'unknown' as const);
+      return true;
+    });
+  } catch { return move('unknown', host.clock()); }
+  finally { open = false; }
+  if (!response) return refused();
   let result: Result;
-  try { result = host.adapter.classify(await send(current.payload)); }
+  try { result = await response; }
   catch { return move('unknown', host.clock()); }
   now = host.clock();
   if (lost(now)) return move('unknown', now);

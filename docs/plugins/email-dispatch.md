@@ -12,7 +12,7 @@ Use Node 24 in a trusted checkout with Bridge dependencies installed and run fro
 node --test apps/bridge/test/notice-dispatch.test.mjs
 ```
 
-The [fourteen tests](../../apps/bridge/test/notice-dispatch.test.mjs) passed on Node 24.22.1. Twelve concurrent attempts for one job resulted in one mock acceptance. Independent SQLite connections reopen [the worker table](../../apps/bridge/recovery/dispatch.sql) for every statement. The cases include a stale worker, a lost reservation reply, an expired send, rate limits, malformed evidence and revoked grants. Temporary files are removed on completion. PostgreSQL locking and live delivery have not been demonstrated by these tests.
+The [sixteen tests](../../apps/bridge/test/notice-dispatch.test.mjs) passed on Node 24.22.1. Twelve concurrent attempts for one job resulted in one mock acceptance. Independent SQLite connections reopen [the worker table](../../apps/bridge/recovery/dispatch.sql) for every statement. The cases include a stale worker, a lost reservation reply, an expired send, rate limits, malformed evidence and revoked grants. Temporary files are removed on completion. PostgreSQL locking and live delivery have not been demonstrated by these tests.
 
 ## Host API
 
@@ -25,6 +25,17 @@ Only the trusted host calls [the dispatcher](../../apps/bridge/src/notice-dispat
 5. `resolve(ref)` receives only scope, provider pin, generation, job, secret name and exact method and URL. It returns an opaque host operation bound to this request or refuses. It never returns a key. The mock rechecks authority after resolution and the committed sending reservation. No second provider is consulted. Never expose the host operation or the provider response to the consumer.
 
 The table records scope, identifiers, a request fingerprint, timing, revision, attempts and status. Protect it as private operational data. Keep the exact bytes in protected outbox storage. Do not log the payload, provider answer, address or credential. The operation owner retains the relation between the receipt and the original form key.
+
+## Start the mock under the authority lock
+
+The required `MockHost.handoff(job, initiate)` supersedes the unguarded call at `75502c84`. The existing `read` and `resolve` methods supply preliminary evidence and a dormant callable only. There is no fallback if the gate is missing. The host must implement this sequence in the combined fixture.
+
+1. Open a short transaction in the paired stage. Acquire locks in one agreed order shared with admission, revocation and other workers. Lock the provider and notice policies against changes, the source pairing and the full dispatch ticket against competing transitions. Reject restored or detached sources. Every owner change, including turning off external access, must advance the provider and notice generations together in one transaction. A revoke followed by a new grant must never reuse a generation.
+2. Read the original outbox and current authority in that transaction. Verify the installed package, generation, owner grant, address configuration, credential binding and explicit stage permission while protected against changes. Call `registry.recheckIn` using that client. If refused, return without initiating. On success pass the locked `notice_dispatch` row and fresh `{ outbox, approval }` to `initiate(row, evidence)` exactly once while still holding the locks. Reading on another connection or reusing a cached approval breaks the contract.
+3. The synchronous callback checks the revision, lease, proof, source, job, receipt, sending state, attempt, current selection, bytes and time. A true result means the fake started. It must record the call synchronously before returning a promise. Never defer the start to a timer, perform independent retries or call the mock elsewhere. A false result gives no permission to start.
+4. Commit and resolve the gate without waiting for delivery. Propagate transaction errors. The dispatcher waits for the mock response separately. An uncertain gate outcome becomes Unknown even if the mock promises acceptance. A normal refusal before initiation holds a still-current ticket. A stale worker cannot overwrite a newer decision.
+
+The local harness holds a SQLite write reservation and reads synthetic in-memory approval synchronously. It changes permission or generation immediately after the second sending update, and separately records Unknown in that gap. Each prevents initiation. These deterministic interleavings do not demonstrate PostgreSQL locking.
 
 ## Join the winning receipt
 
@@ -54,7 +65,7 @@ After a lost write acknowledgement or a stale revision, discard the local result
 | Accepted with the database reply lost | Keep Accepted. Do not send again or infer delivery. |
 | Unknown | No more handoffs, retries or status changes by the worker. Preserve late evidence for a separate owner review. An already handed-off request may still complete. |
 
-The future host gate must order the start of a handoff against revocation and transitions to Unknown. Reject stale revisions there, including a worker paused after the final SQL response. This last interval is outside the mock’s guarantee. The gate must also prevent the generic job runner from independently sending the same request.
+Order initiation against revocation and transitions to Unknown. Whichever commits first blocks a later start. Revocation cannot retract a request already initiated. Exclude these jobs from the generic job runner at the source. A waiting row in that table is never a second dispatch lease.
 
 ## Failures and replay
 
@@ -63,4 +74,4 @@ The future host gate must order the start of a handoff against revocation and tr
 - Only an explicit short rate refusal can schedule the same immutable job again. Wait 1–300 seconds from receipt of the refusal, with at most three attempts. The mock uses a conservative 24 hours from original admission. Expiry, an observed backward clock, timeout or ambiguous provider response leaves the job Unknown.
 - Use a trusted increasing clock. Multiple machines, reboot detection and real fencing require stronger coordination than the local exercise. A restored ledger must stay closed. Never reconstruct tickets from a scan of saved enquiries.
 
-The dispatcher owns only its own table. Do not run another worker for the same external effect. The host must still provide authenticated and transactionally consistent authority, an isolated adapter, a final gate that atomically checks the lease, revision and current permission at the handoff (another process can still intervene between the mock’s last database round trip and the call), revocation, retention and audited recovery. The injected mock is the only implementation exercised here.
+The dispatcher owns only its own table. Do not run another worker for the same external effect. The host must still provide authenticated and transactionally consistent authority, an isolated adapter, a transactionally protected implementation of the handoff gate, revocation, retention and audited recovery. The injected mock is the only implementation exercised here.

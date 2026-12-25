@@ -38,9 +38,19 @@ function fixture(t) {
   const approval = { source, registry, external: true, sender: 'sender@example.invalid',
     office: 'desk@example.invalid', files: new Map(provider) };
   const calls = [], referrals = [];
-  const f = { path, one, outbox, approval, calls, referrals, now: 100, response: () => accepted };
+  const f = { path, one, evidence: () => ({ outbox, approval }), outbox, approval, calls, referrals, now: 100, response: () => accepted };
   const host = {
-    source, clock: () => f.now, adapter: mockProvider, read: async () => ({ outbox, approval }),
+    source, clock: () => f.now, adapter: mockProvider, read: async () => f.evidence(),
+    // Synchronous critical section with a write reservation on the ticket database.
+    async handoff(job, initiate) {
+      const conn = new DatabaseSync(path);
+      try {
+        conn.exec('BEGIN IMMEDIATE');
+        const locked = conn.prepare('SELECT * FROM notice_dispatch WHERE job=?').get(job);
+        if (locked) initiate(locked, f.evidence());
+        conn.exec('COMMIT');
+      } finally { conn.close(); }
+    },
     resolve: async ref => {
       referrals.push(ref);
       return async payload => { calls.push(payload); return f.response(); };
@@ -297,7 +307,7 @@ test('only a fresh queued admission reserves in the winning transaction', async 
     }
     const [key, , payload, created] = job;
     const outbox = { source, event: { ...model.event, job: key }, decision: marker[3], created, payload };
-    f.host.read = async () => ({ outbox, approval: f.approval });
+    f.evidence = () => ({ outbox, approval: f.approval });
     assert.equal(await dispatch(f.one, key, f.host), 'accepted');
     assert.deepEqual(f.calls, [payload]);
   }
@@ -331,5 +341,57 @@ test('restart reconciles a lost claim or acceptance write from the durable ticke
     assert.equal(await f.run(), final);
     assert.deepEqual(await f.row(), settled);
     assert.deepEqual(f.calls, [f.outbox.payload]);
+  }
+});
+
+test('revocation after the final reservation wins before handoff and cannot be undone by re-enabling', async t => {
+  for (const change of ['external', 'generation', 'lease', 'unknown']) {
+    const f = fixture(t);
+    await f.admit();
+    let writes = 0;
+    const one = async (sql, args) => {
+      const row = await f.one(sql, args);
+      if (sql.startsWith('UPDATE') && args[0] === 'sending' && ++writes === 2) {
+        if (change === 'external') f.approval.external = false;
+        if (change === 'generation') f.approval.registry = submission('Q', 'test', true, 2).registry;
+        if (change === 'lease') f.now += 30000;
+        if (change === 'unknown') {
+          f.now--;
+          assert.equal(await f.run(), 'unknown');
+          f.now++;
+        }
+      }
+      return row;
+    };
+    const result = await dispatch(one, f.outbox.event.job, f.host);
+    assert.equal(result, change === 'unknown' ? 'stale' : change === 'lease' ? 'unknown' : 'held');
+    f.approval.external = true;
+    f.approval.registry = submission('Q').registry;
+    assert.equal(await f.run(), ['lease', 'unknown'].includes(change) ? 'unknown' : 'held');
+    assert.equal(f.calls.length, 0);
+  }
+});
+
+test('handoff is one-shot, closes on return and treats an uncertain commit as Unknown', async t => {
+  for (const mode of ['refuse', 'lost', 'accepted']) {
+    const f = fixture(t);
+    await f.admit();
+    const gate = f.host.handoff;
+    let late;
+    f.host.handoff = async (job, initiate) => {
+      await gate(job, (row, fresh) => {
+        late = () => initiate(row, fresh);
+        if (mode === 'refuse') return;
+        assert.equal(late(), true);
+        assert.equal(late(), false);
+        f.approval.external = false;
+      });
+      if (mode === 'lost') throw Error('uncertain gate commit');
+    };
+    const expected = mode === 'refuse' ? 'held' : mode === 'lost' ? 'unknown' : 'accepted';
+    assert.equal(await f.run(), expected);
+    assert.equal(late(), false);
+    assert.equal(await f.run(), expected);
+    assert.equal(f.calls.length, mode === 'refuse' ? 0 : 1);
   }
 });
