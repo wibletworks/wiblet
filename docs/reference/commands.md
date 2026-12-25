@@ -15,7 +15,7 @@ This page writes `wiblet …`. In a terminal, in your copy of the Wiblet reposit
 - **A project folder** is the one with `wiblet.json`, such as `projects/gallery`. With Docker it has to be in this copy’s `projects/`, because the container sees nothing else of your computer.
 - **A command that worked ends with status `0`,** and one that didn’t with `1` and a reason.
 - **Without a command, or with too few or too many words after it,** `wiblet` lists them all.
-- **Whoever can type these runs the installation.** They ask for no password. None of them reads or prints one of yours.
+- **Whoever can type these runs the installation.** They ask for no password. The ordinary commands do not read or print your passwords. The explicit [trusted local TypeScript check](#wiblet-check-project-folder) is different: the compiler can follow and quote files outside the project.
 
 | Command | For | Changes |
 | --- | --- | --- |
@@ -41,6 +41,8 @@ With Docker, type `docker compose up preview` instead, with `PROJECT=projects/na
 Reads all of the project and draws every page, for editors and for visitors, filled in and empty. A mistake comes with its file, its line and **To fix it**. After what is sound, **Worth a look** lists what is probably a mistake and stops nothing. [What it looks at](../../projects/gallery/README.md#break-an-import-then-find-it).
 
 With Docker and no installation: `docker compose run --rm --no-deps preview wiblet check projects/name`.
+
+Ordinary `check` skips full TypeScript and says `Not checked: types`. A developer working locally may choose `pnpm wiblet check projects/name --trusted-local-types` **only for a project and configuration they trust**. This runs the installed TypeScript compiler outside the project file guard: it can follow configurations, paths, references and declaration files elsewhere on the computer and quote them in messages. It is not allowed in an installation or container. Do not use it for a supplied site, in an agent's automatic checks, or as part of an import, update or preview. See [the React guide](../react-pages.md#5-check-it).
 
 ### `wiblet build <project folder> [new folder]`
 

@@ -42,7 +42,7 @@ Full versions: `docs/react-pages.md` (the one guide, "Build a site"), `docs/arch
 - **What no drawing came to** is found in the bundled code by `neverAsked`. A page's own field stops the check. A field asked of an entry is only **Worth a look**, because another object can have a method with that name.
 - **On a live page nothing stops** for a field that Wiblet didn't find: it draws the first words, unmarked, and notes it in `leftOut`, which only the check reads.
 - **Collections made in the admin:** `useEntries(works)`, `entryPages('/work', Work, { of: works, address? })`. What is asked of stand-ins becomes `parts.collections`, and that is all a release holds of an entry. Never hand `render` more than that: a page that loops over all fields would then let out an owner's private one.
-- **`apps/server/src/types.ts`** writes `wiblet-env.d.ts` from `wiblet.json` (only over a file it wrote itself, never through a link) and runs TypeScript when it is there.
+- **`apps/server/src/types.ts`** writes `wiblet-env.d.ts` from `wiblet.json` (only over a regular, single-link file it wrote itself) and runs full TypeScript only on the explicit trusted-local developer path in `wiblet check`. The default returns before resolving a TypeScript compiler or inspecting a configuration for it. TypeScript's own configuration and module resolution are outside the compiler file guard; never opt in from an import, update, preview, agent or server.
 - **`apps/server/src/worth.ts`** draws pages with and without each thing that people write. A site that is right has to stay out of the list.
 - **Behind the wall:** `checking.ts`, `worth.ts` and the template run in a separate process that can read no project file. They use `p.trace.sources` for lines.
 
@@ -59,7 +59,7 @@ Full versions: `docs/react-pages.md` (the one guide, "Build a site"), `docs/arch
 
 ## Known faults and open questions
 
-- **For the owner:** TypeScript isn't in the Docker image, so `check` says "Not checked: types" there. It would add about 35 MB.
+- **For the owner:** ordinary `check` and all container checks say "Not checked: types". A developer may run the [trusted local check](../react-pages.md#5-check-it) on a known project, but it can read files beyond that project, so full sandboxed TypeScript remains open.
 - For the next agent: an update that changes only the starter reaches nobody. A site is a copy, and gets nothing from later starters.
 - For the next agent: "No who mended it yet" reads badly when a field's label is a phrase.
 - For the next agent: `choice.value === 'Label'` is never true and says nothing. The guide warns of it.

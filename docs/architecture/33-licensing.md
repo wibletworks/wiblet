@@ -56,7 +56,7 @@ A first look for the owner’s licence decision, at main `1315c09`. It read the 
 
 | Part | Found | Fits AGPL-3.0-only |
 | --- | --- | --- |
-| 65 packages Wiblet runs with, one esbuild program per platform included | 63 MIT, 2 ISC | Yes, with their notices kept |
+| 66 packages Wiblet runs with, one esbuild program per platform included | 64 MIT, 2 ISC | Yes, with their notices kept |
 | The rest of [`pnpm-lock.yaml`](../../pnpm-lock.yaml), for development | MIT and Apache-2.0 | Yes. Not shipped |
 | 1,131 packages of [the guides’ site](../../tools/docs-site/README.md) | Permissive. `caniuse-lite` is CC-BY-4.0 data. `require-like` names no licence in its package record, but its own files say MIT | Not part of Wiblet. The site is only built locally. Look again before it is hosted |
 | Fonts, pictures and copied code in the repository | Drawn or written here, as far as files, comments and history show. No outside font or picture | Yes |

@@ -1,8 +1,9 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BuildOptions, Plugin } from 'esbuild';
+import { ordinary, readOwn } from '../own-files.ts';
 import { OWN } from './name.ts';
 import { hidden as says } from './words.ts';
 
@@ -16,7 +17,6 @@ const OURS: { [name: string]: string } = { wiblet: 'wiblet.ts', 'wiblet/jsx-runt
 /** One of React’s renderers, by its file. The package’s own names bring a second, or want what isn’t there where a release is drawn. */
 const RENDERER = 'cjs/react-dom-server-legacy.browser.production.js';
 interface Collection { titleField: string; fields: { id: string; label: string; type: string }[]; ready?: { id: string; label: string; type: string }[] }
-const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 const only = ({ id, label, type }: { id: string; label: string; type: string }) => ({ id, label, type });
 
 /** Gives a project `wiblet` and React, which come with Wiblet. Goes before the plugin that keeps a project to its own files. */
@@ -45,6 +45,7 @@ export const forReact = (dir: string, collection: Collection): Plugin => ({
     });
     // An import can leave out the ending, as in other React projects.
     b.onResolve({ filter: /^\.\.?(\/|$)/, namespace: 'file' }, async ({ path, importer, resolveDir, kind }) => {
+      const isFile = (file: string) => ordinary(dir, file);
       const at = join(resolveDir, path); if (kind === 'entry-point' || isFile(at)) return undefined;
       const more = ['.tsx', '.ts', '.jsx', '.js', '/index.tsx', '/index.ts', '/index.jsx', '/index.js'].find(end => isFile(at + end));
       // TypeScript has people write ./a.js for a file that is a.ts.
@@ -52,7 +53,7 @@ export const forReact = (dir: string, collection: Collection): Plugin => ({
       return other ? b.resolve(path.replace(/\.jsx?$/, other), { importer, resolveDir, kind }) : more ? b.resolve(path.replace(/\/$/, '') + more, { importer, resolveDir, kind }) : undefined;
     });
     b.onLoad({ filter: /\.[jt]sx?$/, namespace: 'file' }, ({ path }) => {
-      const text = readFileSync(path, 'utf8');
+      const text = readOwn(dir, path).toString('utf8');
       const found = /^(?:\ufeff|\s|\/\/.*|\/\*[^]*?\*\/)*(['"])use (client|server)\1/.exec(text);
       if (!found) return undefined;
       const before = text.slice(0, found[0].lastIndexOf('use ') - 1).split('\n');
