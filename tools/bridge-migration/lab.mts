@@ -12,7 +12,7 @@ import { freePort } from '../../apps/server/src/checkout.ts';
 
 import { assertFreshProject, assertLocalBuilder, dockerEndpoint, validateConfiguration, helperBind, release } from './guards.mjs';
 
-const revision = '7336a3dce9d1fde83b50199ed14e9e3a780605a5';
+const revision = '82d39190ee118b95d6ea95c0e4f126c6cfa3e7e1';
 export const base = '8aad1619aa5182eb310aa409b444f69fb1d23bf5';
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 export const suffix = (stage: Stage) => stage === 'test' ? '' : '-' + stage;

@@ -2,7 +2,7 @@
 
 **Disposable Docker fixtures only.** This tool takes no installation, project, credentials, volume or site as input. It never enables migration in Wiblet. The current setup still refuses the old shared volumes. Keep the old installation and its software intact.
 
-From the repository root with Git history including `8aad161` and `7336a3d`, Node 24, the locked workspace dependencies, a POSIX host with tar and a local Docker Compose context on a Unix socket:
+From the repository root with Git history including `8aad161` and `82d39190`, Node 24, the locked workspace dependencies, a POSIX host with tar and a local Docker Compose context on a Unix socket:
 
 ```sh
 node --test tools/bridge-migration/guards.test.mjs
@@ -14,7 +14,7 @@ The guard tests use fake Docker listings and temporary files. The preflight comm
 
 ## What the rehearsal can touch
 
-Both project trees come from Git archives. The shared runtime uses `8aad161`. The stage runtime and the two mounted helpers use `7336a3d`. This tests those exact revisions even when the working tree has newer code. Keep both commits reachable in CI. The harness itself and the local Docker daemon must be trusted. Use a local context without a Docker host override and the daemon’s default builder.
+Both project trees come from Git archives. The shared runtime uses `8aad161`. The stage runtime and the two mounted helpers use `82d39190`. This tests those exact revisions even when the working tree has newer code. Keep both commits reachable in CI. The harness itself and the local Docker daemon must be trusted. Use a local context without a Docker host override and the daemon’s default builder.
 
 After resolving the context once, every Docker operation uses the canonical Unix socket. Before building, the harness renders both Compose models in a private directory and checks project names, local volumes, bridge networks, image names, loopback ports and read-only archive binds. It refuses existing names, Compose project labels or image tags. It checks each frozen model again after rendering and checks its bytes before reuse. The helpers only mount from the target archive. The original authoring volume is identified through the source inventory and mounted read-only for target pairing checks.
 
@@ -40,6 +40,6 @@ This repeats preflight from scratch. Do not pass a Compose file, old project nam
 4. First inject a missing insert grant into Development. Require refusal before starting a site. Remove only that disposable failed target, restart the original servers with their original volumes, verify running image IDs against the initial build and compare the signed responses, database records, authoring counters, files and HTTP receipts.
 5. Repeat without the fault. Replaying each attempt must return its original receipt, with no change to the rows. A new key must still be refused. Stop the targets before restarting the originals and repeat the rollback checks.
 
-The local Docker run passed both rollbacks. The injected grant mismatch stopped the first restore with only the Development database and Keeper running. The second restore returned all three original receipts from distinct clusters.
+The original Docker run against the standalone stage revision `7336a3d` passed both rollbacks. The integrated target includes the separate Media volume. Repeat the full rehearsal against this pin before relying on either result. The injected grant mismatch stopped the first restore with only the Development database and Keeper running. The second restore returned all three original receipts from distinct clusters.
 
 A failure other than the planned refusal ends the test and cleans up its generated projects. This is a bounded rehearsal. It has no facility for moving a user’s installation, reopening writes, reconciling divergent data, restoring an independently lost authoring plane or migrating unknown schemas. It does not establish recovery of a deployed secrets feature.
