@@ -312,6 +312,7 @@ An agent is let in in one of two ways. Either it is lent single fields, with row
 | --- | --- |
 | `agent_site(site, agent)` | How far it goes, until when, and those of its sponsor's collections and fields in [`read_schema`](#a-sites-structure) that are in its reach. Null for any other |
 | `agent_entries(site, agent, collection, words, after)` | The entries it can read, by title, 50 at a time, or those with every one of these words in text it can read. `mark` is where the last one stands in the order, and the next page is the one after that place, whatever has become of the entry |
+| `agent_schema(site, entry, agent)` | What `read_entry_schema` gives, and for a menu the pages it can go to |
 | `agent_entry(site, entry, agent)` | One draft as `load_draft` gives it, with what it may save and what each thing it links to is called |
 
 With 800 entries of ten edits each, on the computer this was measured on, a list or a search takes 1.5 seconds and one draft 5 ms.

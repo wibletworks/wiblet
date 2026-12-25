@@ -339,6 +339,16 @@ test('an agent that asks a lot at once leaves the people their turn', async () =
   await bot.end();
 });
 
+test('one let in to a menu alone is told which pages it can go to', async () => {
+  const bot = await agent({ whole: false, collections: ['site_menus'], saves: true, adds: false, private: false });
+  assert.deepEqual(await bot.titles(), ['Main menu']);
+  const field = (await bot.schema({ draftId: 'menu_main' })).json.fields.find((f: any) => f.type === 'menu'), labels = field.choices.map((c: any) => c.label);
+  for (const page of ['Visit', 'About the quarry', 'Rain, in steps']) assert.ok(labels.includes(page), page); assert.ok(!labels.includes('Ulla Private') && !labels.includes('Main menu') && !labels.includes('Step 001'));
+  assert.equal((await bot.put('menu_main', { [field.id]: [{ label: 'Come and see', entry: field.choices.find((c: any) => c.label === 'Visit').value }] })).status, 'saved');
+  assert.equal((await bot.read({ draftId: 'visit' })).json.status, 'denied');
+  await bot.end();
+});
+
 test('starting again, as an update does, changes nothing of it', async () => {
   const bot = await agent(ALL), before_ = await bot.site(); await w.stop(); w = await run(installation, entry); owner = await w.signIn(jo);
   assert.deepEqual((await bot.site()).json, before_.json); await bot.end();

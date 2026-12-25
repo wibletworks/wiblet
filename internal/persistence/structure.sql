@@ -460,6 +460,15 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
       WHERE k.every OR EXISTS (SELECT FROM drafts.agent_places p JOIN drafts.entry_collections e ON e.site = p.site AND e.name = p.name WHERE p.actor = who AND e.collection = c.one ->> 'id' AND drafts.reaches_entry(place, p.name, who))), '[]'))
   FROM drafts.delegations d JOIN drafts.agent_reaches r ON r.actor = d.actor WHERE d.actor = who AND d.site = place AND d.expires_at > clock_timestamp();
 $fn$;
+-- What one draft it can read may hold, as read_entry_schema has it, with the pages that a menu there may go to.
+CREATE OR REPLACE FUNCTION drafts.agent_schema(place text, label text, who text)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT s || jsonb_build_object('fields', (SELECT jsonb_agg(CASE WHEN f.value ->> 'type' = 'menu' THEN f.value || jsonb_build_object('choices', (
+      SELECT coalesce(jsonb_agg(jsonb_build_object('value', e.name, 'label', drafts.entry_name(place, e.name)) ORDER BY drafts.entry_name(place, e.name), e.name), '[]')
+      FROM drafts.entry_collections e JOIN drafts.collections c ON c.site = e.site AND c.id = e.collection LEFT JOIN drafts.site_parts p ON p.site = c.site AND p.collection = c.id
+      WHERE e.site = place AND (c.owner = 'project' OR p.part = 'pages') AND drafts.may_link(place, e.collection, e.name, who))) ELSE f.value END ORDER BY f.nth) FROM jsonb_array_elements(s -> 'fields') WITH ORDINALITY f(value, nth)))
+  FROM drafts.read_entry_schema(place, label, who) s WHERE s IS NOT NULL;
+$fn$;
 -- The entries it can read, by title, 50 at a time: {entries: [{draftId, collection, title, revision}], more, mark}. With `words`, those
 -- that have each of them in the title or in any text it can read there. `mark` is where the last one stands, and `after` is a mark it was
 -- given: a place in the order and not an entry, so a change to that entry meanwhile loses nothing. Nothing tells of any other entry.

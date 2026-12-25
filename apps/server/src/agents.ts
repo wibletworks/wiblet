@@ -136,7 +136,7 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
       const given = Object(sent) as { [name: string]: unknown }, draftId = usable(given.draftId);
       if (!draftId || Object.keys(given).join() !== 'draftId') return { status: 'invalid' };
       // Not of an entry it may only choose by name. One with a reach never has such a grant, so whatever it may read will do.
-      const found = await host.transact(value => value("SELECT read_entry_schema($1, $2, $3) WHERE cardinality(granted_fields($1, $2, $3, 'save')) > 0 OR EXISTS (SELECT FROM agent_reaches WHERE actor = $3)", [site, draftId, agent]));
+      const found = await host.transact(value => value("SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $3) THEN agent_schema($1, $2, $3) WHEN cardinality(granted_fields($1, $2, $3, 'save')) > 0 THEN read_entry_schema($1, $2, $3) END", [site, draftId, agent]));
       if (!found) return { status: 'denied' };
       const { collection, fields } = JSON.parse(found) as { collection: object; fields: { choices?: { value: string; label: string }[] }[] };
       // A picture's bytes help nobody choose by name, and can be large.
