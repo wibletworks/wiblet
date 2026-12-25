@@ -120,7 +120,8 @@ END;
 $fn$;
 
 -- list_agents, which decides who sees which, with who issued each one and what it was lent. An
--- exhibition, field or choice this person may not see is left out, and nothing marks that it was.
+-- exhibition, field or choice this person may not see is left out, and nothing marks that it was. One with a reach has that in
+-- its place, by the ID of each collection and the ID and title of each entry.
 CREATE OR REPLACE FUNCTION drafts.lent_agents(place text, who text)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT json_build_object('owner', EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who), 'agents', coalesce(json_agg(a.one || jsonb_build_object(
@@ -132,7 +133,12 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
         SELECT i.kind, i.id, drafts.target_label(place, i.kind, i.id) AS label FROM drafts.link_grants g JOIN drafts.link_targets i ON i.site = g.site AND i.kind = g.kind AND i.id = g.id WHERE g.site = place AND g.actor = a.one ->> 'id'
         UNION ALL SELECT e.collection, e.name, drafts.entry_name(place, e.name) FROM drafts.draft_grants g JOIN drafts.entry_collections e ON e.site = g.site AND e.name = g.name
           WHERE g.site = place AND g.actor = a.one ->> 'id' AND g.action = 'read' AND NOT EXISTS (SELECT FROM drafts.draft_grants s WHERE s.site = g.site AND s.name = g.name AND s.actor = g.actor AND s.action = 'save')) t
-        WHERE drafts.may_link(place, t.kind, t.id, who)), '[]')) ORDER BY a.nth), '[]'))
+        WHERE drafts.may_link(place, t.kind, t.id, who)), '[]'))
+      || coalesce((SELECT jsonb_build_object('reach', jsonb_build_object('whole', r.whole, 'saves', r.saves, 'adds', r.adds, 'private', r.private,
+          'collections', (SELECT coalesce(jsonb_agg(p.collection ORDER BY p.collection), '[]') FROM drafts.agent_places p JOIN drafts.collections c ON c.site = p.site AND c.id = p.collection
+            WHERE p.actor = r.actor AND (c.seen_by IS DISTINCT FROM 'owners' OR EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who))),
+          'entries', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.name, 'title', coalesce(drafts.entry_name(place, p.name), '')) ORDER BY p.name), '[]') FROM drafts.agent_places p JOIN drafts.entry_collections e ON e.site = p.site AND e.name = p.name
+            WHERE p.actor = r.actor AND drafts.may_link(place, e.collection, p.name, who)))) FROM drafts.agent_reaches r WHERE r.actor = a.one ->> 'id'), '{}') ORDER BY a.nth), '[]'))
   FROM jsonb_array_elements(drafts.list_agents(place, who)::jsonb) WITH ORDINALITY a(one, nth);
 $fn$;
 

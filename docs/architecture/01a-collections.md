@@ -12,7 +12,7 @@ Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Buil
 4. **Correcting the name** once corrects both drafts. Visitors keep the old name until a release includes the change, and the review shows every page it touches.
 5. **Later the owner renames a field, or adds an optional one** such as Credit. Nothing already written changes.
 
-An agent lent an exhibition asks `core_schema_read_v1` what that draft holds and what it may choose. It gets only the fields and artists it was lent.
+An agent lent an exhibition asks `core_schema_read_v1` what that draft holds and what it may choose. It gets only the fields and artists it was lent. Since 25/12/2026 [an owner can let one in to a whole collection or site](16-identity.md#agent-and-service-access). It then also reads the structure of that much.
 
 **Not in G1:** removing a collection or field, changing a type, making a field required, several links in one field, collections with their own pages, uploading pictures, and turning an imported list into a collection. Say on the form that a field’s type and what it links to can’t be changed afterwards.
 
@@ -90,7 +90,7 @@ One database function, `change_structure`, makes a collection, adds a field or r
 
 A refused change is recorded like a refused save, without what it asked.
 
-**A new field starts closed,** as [16](16-identity.md#evaluation-in-order) asks. Owners get it where they have the entry’s name now. If the form’s second choice is **everyone who has the name**, each of their grants on the name is copied for that entry: the same right, to read or to save, with the same end. Nobody gains an entry they couldn’t open, and an agent never gains anything. The rows that let people create exhibitions get the field by the same rule, so the next exhibition has it too.
+**A new field starts closed,** as [16](16-identity.md#evaluation-in-order) asks. Owners get it where they have the entry’s name now. If the form’s second choice is **everyone who has the name**, each of their grants on the name is copied for that entry: the same right, to read or to save, with the same end. Nobody gains an entry they couldn’t open, and an agent lent single fields never gains anything. One let in to the collection has the field as its sponsor has it, unless it is kept to the owners. The rows that let people create exhibitions get the field by the same rule, so the next exhibition has it too.
 
 **Taking access away goes through one function,** `end_access`. It waits for a structure change or a new entry that is under way, because both copy what others have. Then it locks the drafts by ID, and removes the grants in a second statement. A plain `DELETE` that waits for a new field to be added would miss that field’s grants, and can also deadlock with a save.
 
@@ -124,7 +124,7 @@ A repeat of a stored save gets its first answer, whatever the rules are now. A w
 
 **One compiled definition answers all of them,** then each person’s access filters it. Nobody’s filtered answer is kept for someone else. A field out of sight leaves no trace, not even a count. `GET /api/installation` gives everyone signed in the whole structure today: it stops, and counts each collection by itself for the owner.
 
-Changing the structure through MCP isn’t offered. An agent in G1 is lent one draft, never a site’s structure. That is a recorded exception to [one operation, several ways in](13-operations.md#one-operation-registry), not an oversight.
+Changing the structure through MCP isn’t offered. An agent may read the structure of what it was let in to, and never change it. That is a recorded exception to [one operation, several ways in](13-operations.md#one-operation-registry), not an oversight.
 
 ## The Workbench
 

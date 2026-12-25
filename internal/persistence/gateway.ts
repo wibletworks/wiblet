@@ -5,6 +5,8 @@ export type Body = { [fieldId: string]: Json };
 export interface SaveRequest { draftId: string; operationId: string; baseRevision: number; body: Body }
 /** One field and one plain value. Every other field stays as it is. */
 export interface SetFieldRequest { draftId: string; operationId: string; baseRevision: number; field: string; value: string | number | boolean | null }
+/** Some fields with their whole new values. Every other field stays as it is. */
+export interface SetFieldsRequest { draftId: string; operationId: string; baseRevision: number; fields: Body }
 export interface Draft {
   draftId: string;
   revision: number;
@@ -99,6 +101,14 @@ export function draftGateway(host: Host, actor: string, site: string) {
       if (!isId(operationId) || !isRevision(baseRevision) || !isId(field) || given === undefined || (given !== null && typeof given === 'object') || !isJson(given)) return { status: 'invalid' };
       const values = [site, draftId, actor, operationId, String(baseRevision), field, JSON.stringify(given)];
       return limited(async value => settled(await value('SELECT save_field($1, $2, $3, $4, $5::bigint, $6, $7::jsonb)', values)));
+    },
+    /** The same for several at once, of any type. All of them are stored, or none. */
+    async setFields(request: SetFieldsRequest): Promise<SaveResult> {
+      const { draftId, operationId, baseRevision, fields }: Partial<SetFieldsRequest> = request ?? {};
+      if (!isId(draftId)) return { status: 'missing' };
+      if (!isId(operationId) || !isRevision(baseRevision) || !isBody(fields) || !Object.keys(fields).length) return { status: 'invalid' };
+      const values = [site, draftId, actor, operationId, String(baseRevision), JSON.stringify(fields)];
+      return limited(async value => settled(await value('SELECT save_fields($1, $2, $3, $4, $5::bigint, $6::jsonb)', values)));
     },
   };
 }

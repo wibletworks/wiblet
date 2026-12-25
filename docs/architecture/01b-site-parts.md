@@ -149,7 +149,7 @@ Worked out when the entry is made, then kept as its own grants, as [01a](01a-col
 
 - **Import and updating a site:** the parts are in the project’s `schema` as `parts`, so storage and digests carry them already. `put_parts(site, owner, parts)` makes what is missing and can be repeated with a newer project. It never changes a value or takes a field away.
 - **Checking a project:** the rules for `parts` are in a file of their own, and `check` draws every page with them.
-- **Agents:** a lent draft can be a page. The new types are refused and accepted by the same rules. The **Agents** screen doesn’t offer pages yet.
+- **Agents:** an agent can be let in to any of the parts, as to a collection. The new types are refused and accepted by the same rules.
 
 ## Order of work
 

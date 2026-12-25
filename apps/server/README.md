@@ -56,7 +56,7 @@ Everything is on one origin, `http://127.0.0.1:<port>`. `localhost` is refused.
 | `GET` and `POST /api/schema` | [The collections and their fields](#collections-and-their-entries), and a change to them |
 | `/api/pictures`, `/api/pictures/<id>` | [The site’s pictures](#pictures): list, add, read one, correct its words |
 | `GET /api/site` | [Everything this person may read](#the-whole-site-at-once), for drawing every page |
-| `/api/agents`, `/api/agent/draft/set-field`, `/api/agent/schema` | [Letting an external agent in](#letting-an-external-agent-in) |
+| `/api/agents`, `/api/agent/…` | [Letting an external agent in](#letting-an-external-agent-in) |
 | `GET /api/exhibitions/<id>/activity` | [Who did what](#who-did-what), for an owner |
 | `GET /api/sign-ins` | [Who signed in and out](#who-signed-in-and-out), for an owner |
 | `POST /api/release/<name>` | [Reviewed publishing](../../internal/publishing/README.md#over-http), once [set up](../../internal/publishing/README.md#try-it-on-this-computer). `400` for any other shape. Until then `destinations` is `[]` and the rest are `404` |
@@ -119,7 +119,7 @@ A collection someone can't see is an empty list, like one that doesn't exist. Cr
 - **`names`** has what a value is called, by field, for the pictures and the project’s own lists that these bodies use, with a picture’s [corrected name](#pictures). An entry’s name is in its own body.
 - **`mayChange`** has the entries in which this person may save at least one field, so that a screen can offer it. It decides nothing: a draft says which of its fields are locked, and each save is checked.
 - **`mark`** changes when anything else in the answer would. Send it back as `?mark=`, and the answer is only `{ "mark" }` if nothing did. That takes about 15 ms with 1,000 entries, and the whole answer half a second on the computer this was measured on, on 24/12/2026.
-- **It is for a signed-in person.** An agent’s token gets `401` here, because it was lent one draft.
+- **It is for a signed-in person.** An agent’s token gets `401` here. It has [addresses of its own](#what-an-agent-can-ask-for).
 
 `src/site.ts` has it. The database decides about each entry and field, in the function that every other read asks.
 
@@ -304,29 +304,62 @@ The database trusts this server to say who is acting. The limited draft login ca
 
 ## Letting an external agent in
 
-An agent has one address, which sets one field of one draft. It proves who it is with a token that an owner of the site made for it. An owner does that under [**Agents**](../../docs/user-guide.md#let-a-program-change-a-draft) in the Workbench, or with the requests below. The [MCP adapter](src/mcp/README.md) uses it. This is a private prototype: use only synthetic data and tokens.
+A program can work on drafts as an agent. It proves who it is with a token that an owner of the site made for it, which also says how far it may go: the whole site, some of it, or single fields of one draft. An owner does that under [**Agents**](../../docs/user-guide.md#let-a-program-change-a-draft) in the Workbench, or with the requests below. The [MCP adapter](src/mcp/README.md) uses it. This is a private prototype: use only synthetic data and tokens.
 
 ### Issue, list and end
 
-These three are for signed-in people and use their cookie. The two `POST`s must come from this server's own page, like any other change here.
+These are for signed-in people and use their cookie. The `POST`s must come from this server's own page, like any other change here.
 
 | Request | Answer |
 | --- | --- |
 | `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `409` `repeated` if this request already let one in. `422` if a value can't be used, `400` if the body isn't JSON, `413` if it is over 200 kB |
-| `GET /api/agents` | `{owner, agents: [{id, client, yours, by, lent, choices, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
+| `GET /api/agents` | `{owner, agents: [{id, client, yours, by, reach, lent, choices, expiresAt, ended}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
 | `POST /api/agents/<id>/end` with `{}` | `200` with `{status: "ended"}`, also when repeated. `403` `denied` for anyone but an owner or the person who issued it, and for an agent that isn't there |
 
 ```json
-{ "client": "Example agent", "draftId": "tides", "fields": ["title", "artist"], "links": { "artist": ["sam-ray"] }, "hours": 24 }
+{ "client": "Example agent", "hours": 24, "reach": { "whole": false, "collections": ["exhibition", "site_pages"], "entries": [], "saves": true, "adds": true, "private": false } }
 ```
 
-- **The person who issues it is its sponsor.** It gets read and save on the named fields of that one draft, and use of the listed links. It never has more than that person has at the moment it saves.
+- **`reach` says how far it goes,** by [these rules](../../internal/persistence/README.md#how-far-an-agent-reaches): `whole`, or some `collections` and `entries`; `saves` to change drafts and not only read them; `adds` to make new ones; `private` for what is kept to the owners. All four of those are `true` or `false`. A site's own pages, menus, details and design are the collections `site_pages`, `site_menus`, `site_details` and `site_design`.
+- **Or it is lent single fields of one draft,** as every agent was at first. It then has only [one address to read](#reading) and one to write. In place of `reach`:
+
+  ```json
+  { "client": "Example agent", "draftId": "tides", "fields": ["title", "artist"], "links": { "artist": ["sam-ray"] }, "hours": 24 }
+  ```
+
+- **The person who issues it is its sponsor.** It never has more than that person has at the moment it saves.
 - **`client`** is the agent's name, for people to recognise: 1 to 100 characters on one line, with a letter or a number.
 - **`hours`** is a whole number from 1 to 720. Left out, it is 24. **`links`** can be left out too. Any other key, such as a permission or a site, is `422`.
 - **`operationId`** is the sender's own ID for this one request, up to 200 characters. Send one from a browser: Chromium sends a `POST` again by itself when a reused connection drops, and without an ID each one lets in another agent. With one, only the first does. The rest are `409`, because the token can't be shown again. A refused request doesn't use it up.
-- **In the list,** `owner` says whether this person owns the site. `by` is who issued that agent. `lent` is `[{draftId, fields}]`, and `choices` names the artists it may use. What this person may not see is left out, and nothing says that it was.
+- **In the list,** `owner` says whether this person owns the site. `by` is who issued that agent. `reach` is there for one that has it, with an `id` and `title` for each of its entries. For any other, `lent` is `[{draftId, fields}]`, and `choices` names the artists it may use. What this person may not see is left out, and nothing says that it was.
 - **The token is in that one answer and nowhere else.** The database keeps its SHA-256. If it is lost, or the `201` never arrived, end that agent and issue another. `GET /api/agents` shows it.
 - **Ending waits for a save already under way,** then nothing later is stored. A `503` means it may not have taken effect: repeat it.
+
+### What an agent can ask for
+
+Every one is a `POST` with the token and a JSON body. Nothing in a body says who is asking.
+
+| Address, below `/api/agent/` | Body | `200` with |
+| --- | --- | --- |
+| `site` | `{}` | `{status: "ok", agent, until, whole, mayChange, collections}`: each collection in its reach with its fields, `mayAdd`, and `entries`, which is `all` or `some` |
+| `entries` | `{collection?, words?, after?}` | `{status: "ok", entries: [{draftId, collection, title, revision}], more}`, 50 at a time by title. `words` leaves those that have every word in their title or text. `after` is the last `draftId` it has |
+| `entry` | `{draftId}` | `{status: "ok", draftId, collection, title, revision, fields, mayChange, names}`: the draft as it is now. `names` says what each picture and entry in it is called |
+| `schema` | `{draftId}` | [What that draft may hold](#reading), with the choices for each link |
+| `draft/save` | `{draftId, operationId, baseRevision, fields}` | `{status: "saved", revision}`. Some fields with their new values, of any type, all stored or none |
+| `entries/create` | `{collection, operationId, title, fields?}` | `{status: "created", draftId, revision}`. The same request again gives the same entry |
+| `draft/set-field` | [Five parts](#set-a-field) | The same as `draft/save`, for one field with a plain value |
+
+```sh
+curl -s http://127.0.0.1:4320/api/agent/entries -H "$(printf 'Authorization: Bearer '; cat ~/wiblet-agent-token)" -H 'Content-Type: application/json' -d '{"words": "opening hours"}'
+```
+
+- **A refusal is a `200` too,** with a `status` and `next`, a sentence that says what to do. `schema` and `draft/set-field` give no `next`, because they answer as they always did. `denied` is one answer for what is out of reach and what isn't there. `stale`, `mismatch`, `invalid` and `missing` are [as for one field](#what-setfield-answers). `limit` means that this agent made 100 entries in the last 24 hours. `fields-only` means that it was lent single fields.
+- **There is no address to approve, publish, change the site's structure, add a picture or let anyone in,** and the database refuses an agent each of those as well.
+- **What an entry holds is what people wrote.** Nothing in it is ever acted on here. An agent has to treat it as content too.
+
+### Reading
+
+An agent that was lent single fields can ask `schema` about its draft, and nothing else. It needs the revision from the person. One with a reach reads the draft with `entry`, which gives both.
 
 ### Set a field
 
@@ -346,7 +379,7 @@ Content-Type: application/json
 
 - **An adapter must** use the fixed numeric address `http://127.0.0.1:<port>`, follow no redirect, send no cookie, and have no database access. Keep the token out of URLs, logs and command arguments, which other programs can read.
 - **A web page can't call this.** A request with an `Origin` or `Sec-Fetch-Site` header is `403`, even from the Workbench. Cookies are ignored.
-- **The token opens nothing else.** An agent can't read, list, create, issue, approve or publish over HTTP.
+- **The token opens [these addresses](#what-an-agent-can-ask-for) and no other.** An agent can't issue, approve or publish.
 
 ### What `setField` answers
 
@@ -358,13 +391,13 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 // { status: 'saved', revision: 5 }
 ```
 
-`pool` is `draftsPool`, the running server's limited login. `agent` is the ID of a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent). There are also `read` and `choices`, which have no address yet. Every call asks again what the agent and its sponsor may do now, so ending either one's access works on an agent that is already connected, even when its save was waiting.
+`pool` is `draftsPool`, the running server's limited login. `agent` is the ID of a [delegation](../../internal/persistence/README.md#lending-access-to-an-agent). Each address above is one of its functions. Every call asks again what the agent and its sponsor may do now, so ending either one's access works on an agent that is already connected, even when its save was waiting.
 
 | `status` | An adapter should |
 | --- | --- |
 | `saved` with `revision` | Report the draft was saved. Nothing is published |
 | `denied` | Say so and stop. It covers no right, ended access, and a draft or field that isn't there. If it answers a repeat, the first attempt may still have been stored: say that too |
-| `stale` | Get the new revision, then decide again. An agent can't read it over HTTP yet, so ask the person. Never resend by itself with a newer revision |
+| `stale` | Read the draft again with `entry`, or ask the person if this agent was lent single fields, then decide again. Never resend by itself with a newer revision |
 | `mismatch` | Say the operation ID was already used for something else |
 | `invalid`, sometimes with `issues` | Correct the value. `issues` names the field |
 | `missing` | Correct the draft ID. No draft could have that one |
@@ -374,11 +407,13 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 - **`setField` takes exactly those five arguments.** With one missing or any other, such as `actor`, `site` or a permission, the answer is `invalid`.
 - **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does, and so does [taking their access away](#who-has-access).
 - **A program the agent starts must not hold the database password.** It could then skip all of this. An adapter on standard input and output has to pass calls to the address above.
-- **Every answered `setField` is on [record](../../internal/persistence/README.md#lending-access-to-an-agent),** including `invalid` and `missing`. The record holds the agent, the draft and operation IDs it sent, and the outcome, never the value. An ID that couldn't be one is left empty. Reads, `NotAnAgent` and an unknown outcome are not recorded.
+- **Every answered save, and every refused attempt to add, is on [record](../../internal/persistence/README.md#lending-access-to-an-agent),** including `invalid` and `missing`. The record holds the agent, the draft and operation IDs it sent, and the outcome, never the value. An ID that couldn't be one is left empty. Reads, `NotAnAgent` and an unknown outcome are not recorded.
 
 Tokens that prove nothing are only [counted by the minute](../../internal/persistence/README.md#an-owner-lets-an-agent-in), because there is no agent to name. A call with an ended token is recorded against that agent. Refused attempts to issue or end an agent are not recorded.
 
-**Not built or decided:** reading for agents over HTTP, lending someone else's access, more than one draft per agent, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
+`test/agent-reach.test.ts` tries all of it over HTTP on an installation with an imported site: each kind of reach, what is kept to the owners, an ID, a search and a link that lead outside, an agent ended while it saves and while it makes something, a sponsor who loses a job, two requests at once at the limit, and words in an entry that read like orders.
+
+**Not built or decided:** agents that approve, publish, change the structure or add pictures, lending someone else's access, and asking for the password again before issuing. The rules the owner chose are in the [identity guide](../../docs/architecture/16-identity.md#agent-and-service-access).
 
 ## Who did what
 
@@ -414,7 +449,7 @@ Tokens that prove nothing are only [counted by the minute](../../internal/persis
 - **A collection that this person can’t see, or that isn’t there, has none.**
 - **It is asked for by itself,** so that a list with a thousand entries doesn’t wait for it. `last_changes` in `src/activity.sql` goes back from the newest edit of each to one that changed something they may read, and `test/many.test.ts` counts what it reads.
 
-**Not recorded:** a save sent without a session, reads, creating that was refused or repeated, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
+**Not recorded:** a save sent without a session, reads, creating that a person was refused or repeated, a save whose body can’t be read or names another exhibition than its address, attempts to issue or end an agent that were refused, a person’s repeat of a save that was stored, a save whose outcome is unknown, and changes the host makes to grants. Nothing prunes or limits the tables.
 
 `test/activity.test.ts` checks all of this through the server’s own limited login, and who may read it over HTTP.
 

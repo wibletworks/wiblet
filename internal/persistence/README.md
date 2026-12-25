@@ -277,7 +277,7 @@ INSERT INTO draft_grants (site, name, actor, action, field)
 - **It works on that one site only,** whatever other rows name it.
 - **End it** with `UPDATE delegations SET expires_at = now() WHERE actor = …`. That waits for a save already under way, and later saves wait for it, with the [limits below](#taking-access-away). It needs no change to the grants. If you do more in one transaction, change `draft_grants` first, then `delegations`, then `link_grants`, because saves lock in that order. Otherwise PostgreSQL may end one side with a deadlock error, and that side must repeat. A save that waits past the end is `denied`. Taking a right from the sponsor takes turns with the agent's saves in the same way.
 - **It can only be shortened.** The database refuses to extend it, change who it names or delete it, because edits name the agent and this row says who stood behind them. To carry on, make a new one.
-- **An agent cannot lend or create drafts.** The database refuses an agent as a sponsor, and `create_own_draft` answers `NULL` for one, even with a row in `draft_creators`.
+- **An agent cannot lend.** The database refuses one as a sponsor. It makes entries only [where its reach says so](#how-far-an-agent-reaches). `create_own_draft` answers `NULL` for any agent, even with a row in `draft_creators`.
 
 The host can add these rows with ordinary SQL, as above. Such an agent has no token, so it can't call the server. An owner does it with [a function that also stores the proof](#an-owner-lets-an-agent-in).
 
@@ -291,6 +291,31 @@ SELECT s.at, d.client, d.sponsor, s.name, s.operation, s.outcome FROM delegated_
 
 `save_draft` adds that record around `decide_save`. Never call `decide_save` directly.
 
+### How far an agent reaches
+
+An agent is let in in one of two ways. Either it is lent single fields, with rows of its own in `draft_grants` as above, or it has one row in `agent_reaches` and no grants at all. An agent from before there were reaches has none, and nothing changed for it.
+
+| Column | Says |
+| --- | --- |
+| `whole` | Everything on the site. Otherwise `agent_places` lists the collections and single entries. The site's own pages, menus, details and design are collections too |
+| `saves` | It may change drafts. Otherwise it only reads |
+| `adds` | It may make entries, in the collections it was let in to. That needs `saves`, and doesn't follow from it |
+| `private` | It also gets what is kept to the owners: collections with `seen_by` `owners`, and fields that aren't `shared` |
+
+- **Nothing is copied.** `granted_fields` works out what such an agent has at each call: what its sponsor has now, inside the reach. So an entry made later is in it at once, and one the sponsor loses is out of it at once. A new collection is in a `whole` one, and a new field in any. Neither is when it is kept to the owners, without `private`: that mark is what says that something is sensitive.
+- **A link shows a name and nothing more.** If a field in its reach links to a collection or to pictures, `may_link` lets it know those things by name, as far as its sponsor may, so that it can choose one. `granted_fields` still gives it nothing of them.
+- **A reach never changes,** and neither do its places. To give more or less, end the agent and let in another.
+- **What an agent makes goes to its sponsor** and to everyone else who would have got it from the sponsor. `may_add` asks whether both may, and holds the delegation, so ending it waits for an entry being made. The first edit names the agent.
+- **At most 100 new entries a day for each agent,** which `agent_made` counts and the [server](../../apps/server/README.md#letting-an-external-agent-in) enforces, because no entry can be removed.
+
+| Call | Gives an agent with a reach |
+| --- | --- |
+| `agent_site(site, agent)` | How far it goes, until when, and those of its sponsor's collections and fields in [`read_schema`](#what-each-person-is-told) that are in its reach. Null for any other |
+| `agent_entries(site, agent, collection, words, after)` | The entries it can read, by title, 50 at a time, or those with every one of these words in text it can read |
+| `agent_entry(site, entry, agent)` | One draft as `load_draft` gives it, with what it may save and what each thing it links to is called |
+
+With 800 entries of ten edits each, on the computer this was measured on, a list or a search takes 1.5 seconds and one draft 5 ms.
+
 ### An owner lets an agent in
 
 `site_owners` names who owns a site. The host adds the rows. Owning a site gives no access to any field.
@@ -298,12 +323,13 @@ SELECT s.at, d.client, d.sponsor, s.name, s.operation, s.outcome FROM delegated_
 | Call | Gives |
 | --- | --- |
 | `issue_agent(site, owner, client, draft, fields, links, hours, hash)` | A new agent's ID. `denied` if that person isn't an owner, or can't read and save every one of those fields and use every one of those links now. `invalid` if a value can't be used, or `hours` isn't 1 to 720 |
+| `let_in(site, owner, client, reach, hours, hash)` | The same for [a reach](#how-far-an-agent-reaches): `{whole, collections, entries, saves, adds, private}`. `denied` if a collection or an entry in it isn't there or isn't theirs to open. `invalid` for the whole site and a part of it, for neither, or for adding without changing or without a collection |
 | `end_agent(site, person, agent)` | `ended`, also when repeated. `denied` unless that person is an owner or the agent's sponsor. An agent that isn't there is `denied` too |
 | `prove_agent(site, hash)` | The agent's ID and `live` or `ended`, or null |
 | `list_agents(site, person)` | Every agent on the site for an owner, otherwise the ones that person sponsors |
 | `count_unproven(site)` | Nothing. Adds one to this minute's count of calls that proved nothing |
 
-- **The owner who asks is the sponsor.** Lending someone else's access has no function. One call covers one draft, with `read` and `save` on each named field, and is stored whole or not at all.
+- **The owner who asks is the sponsor.** Lending someone else's access has no function. One call of `issue_agent` covers one draft, with `read` and `save` on each named field. Either call is stored whole or not at all.
 - **Only a hash is stored.** The server makes the token, shows it once and passes its SHA-256. A lost token can't be recovered: end that agent and issue another.
 - **The token has no end of its own.** It works while its delegation does. Ending that waits for a save that already holds it, which then stands, and `agent-storage.test.ts` keeps one open to show it. `prove_agent` only says who is calling. The grants, the sponsor's access and the end are checked again in the save itself.
 - **`delegation_events`** records who issued and who ended each agent. Tokens and these records can't be changed. A refused attempt to issue or end is not recorded.

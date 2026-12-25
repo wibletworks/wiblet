@@ -69,7 +69,20 @@ On Connect agent show the actual client, installation, requested actions, data e
 - Successful and refused writes are recorded, without what was written.
 - Approval and publication stay with people throughout G1.
 
-This covers a private prototype with synthetic data. The server now does all of this for one field of one draft at a time. An owner does this under Agents in the Workbench. There is no fresh sign-in check before issuing. The [local server](../../apps/server/README.md#letting-an-external-agent-in) says what is built.
+This covers a private prototype with synthetic data. An owner does this under Agents in the Workbench. There is no fresh sign-in check before issuing. The [local server](../../apps/server/README.md#letting-an-external-agent-in) says what is built.
+
+**Changed by the owner, 25/12/2026:** “an agent isnt just for a single collection. They can be for literally the whole install/site.” Until then an agent was lent single fields of one draft. The rules above stay as they are. Within them, this was settled for the build:
+
+- **The owner chooses how far an agent goes:** the whole site, some collections and parts of it, or single entries. What is made there later is covered too, so nobody has to come back for it.
+- **What it may do there is a second choice:** only read, or read and change drafts. Adding new entries is a switch of its own.
+- **What is kept to the owners is a third.** Without it, a collection or a field that only owners see isn’t in any reach, also when it is made later. That is how this keeps to “new sensitive fields do not silently inherit it” above.
+- **A link gives a name, and no way in.** An agent that may work on exhibitions sees what the linked artists are called, because it has to choose one. It can’t open them.
+- **What it was let in to never changes.** More access is a new agent, with a token that someone had to make.
+- **An agent adds at most 100 entries a day,** because nothing can be removed yet.
+
+**An installation holds one site,** so an agent for the whole installation is an agent for that site. A delegation names its site. If an installation can hold more one day, an owner of each has to let the agent in there.
+
+Agents that approve, publish or change a site’s structure would be a new decision. So would adding pictures.
 
 Human approval and human publication are the default. After G1 allow owners to delegate either or both independently through a separate release connection. Preserve the [release checks](08-publishing.md). Example: allow a named agent to activate a human-approved documentation release, but refuse if the same candidate changes site navigation or a shared shell. An agent may not inherit a solo owner’s self-approval. Apply contributor tests to the entire delegation chain. A service account cannot become an agent approver by requesting a different client type.
 

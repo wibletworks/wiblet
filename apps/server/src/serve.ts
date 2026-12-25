@@ -46,6 +46,11 @@ export interface ServerSettings {
 }
 
 const LIMIT = 200_000;
+/** The addresses for programs, and what each does. There is none to approve, to publish or to change the site’s structure. */
+const AGENT = {
+  '/api/agent/site': 'readSite', '/api/agent/entries': 'find', '/api/agent/entry': 'readEntry', '/api/agent/schema': 'readSchema',
+  '/api/agent/draft/set-field': 'setField', '/api/agent/draft/save': 'saveFields', '/api/agent/entries/create': 'create',
+} as const;
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title>`
   + `<link rel="stylesheet" href="/workbench/app.css"><link rel="icon" href="data:,"></head><body><div id="root"></div><script type="module" src="/workbench/app.js"></script></body></html>`;
 // The preview is an inline frame with its own inline script and stricter policy. It inherits this one, so
@@ -90,7 +95,8 @@ export async function serve(settings: ServerSettings) {
     if (`http://${req.headers.host}` !== origin) throw new Refused(403, 'wrong-host');
     const from = req.headers['sec-fetch-site'];
     const path = pathOf(req), route = `${req.method} ${path}`;
-    if (route === 'POST /api/agent/draft/set-field' || route === 'POST /api/agent/schema') {
+    const asks = req.method === 'POST' && Object.hasOwn(AGENT, path) ? AGENT[path as keyof typeof AGENT] : null;
+    if (asks) {
       // For programs. A browser names the page that sent a request, and no page may send this one.
       if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
       const site = await siteNow();
@@ -99,8 +105,7 @@ export async function serve(settings: ServerSettings) {
       jsonOnly(req);
       let sent: unknown;
       try { sent = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; } // Nothing usable, which is refused and recorded.
-      const agent = agentDrafts(pool, proof.agent, site);
-      const said = path === '/api/agent/schema' ? await agent.readSchema(sent) : await agent.setField(sent);
+      const said = await agentDrafts(pool, proof.agent, site)[asks](sent);
       if (!proof.live) throw new Refused(401, 'invalid-proof');
       return reply(said);
     }
