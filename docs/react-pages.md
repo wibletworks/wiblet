@@ -206,7 +206,7 @@ pnpm wiblet check <your project>
 pnpm wiblet preview <your project>
 ```
 
-`check` names the file, the line and what to write instead. Under **Worth a look** it lists what stops nothing and is probably a mistake, such as words that people can’t press because they are printed with `` `…` `` or `String(…)`. It tells you of things that React says nothing about, such as an `onClick`: **pages can’t have scripts for visitors yet,** so there is no `useState`, no `'use client'` and no package from npm. [All of them, and why](architecture/01e-pages-in-react.md#what-someone-who-knows-react-would-trip-over).
+`check` names the file, the line and what to write instead. Under **Worth a look** it lists what stops nothing and is probably a mistake, such as words that people can’t press because they are printed with `` `…` `` or `String(…)`. It tells you of things that React says nothing about, such as an `onClick`: **pages can’t have scripts for visitors yet,** so there is no `useState`, no `'use client'` and no package from npm. Nor can a page have a form, a film, or a picture, font or style sheet from another site: visitors’ browsers get only files of your own. [All of them, and why](architecture/01e-pages-in-react.md#what-someone-who-knows-react-would-trip-over).
 
 **It checks your types too,** when the project has a `tsconfig.json`. What TypeScript finds stops no import or update. In Docker there is no TypeScript, and `check` says so. How a page looks and whether it is accessible is for you to see.
 
