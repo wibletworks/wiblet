@@ -84,6 +84,9 @@ test('who chooses another stage gets the first page there when this one isn’t 
   const { page, reply, title, hash, close } = await open('#/plugins/rooms/one/t2'), stage = page.getByRole('combobox', { name: 'Stage' }); await title('Print studio');
   await stage.selectOption('dev'); assert.equal(hash(), '#/plugins/rooms/one/t2?stage=dev'); await reply(); await title('Kiln'); assert.equal(hash(), '#/plugins/rooms?stage=dev'); assert.equal(await page.getByRole('heading', { name: 'There is nothing here for you' }).count(), 0); assert.equal(await stage.evaluate((e: Element) => e === document.activeElement), true, 'the choice has the keyboard, though there is no menu here');
   await page.goBack(); await reply(); await title('Print studio'); assert.equal(hash(), '#/plugins/rooms/one/t2');
+  // Whoever turned back before there was an answer didn’t choose it any more, so the same address is only an address then.
+  await stage.selectOption('dev'); await page.goBack(); await reply(); await title('Print studio'); await page.evaluate(() => { location.hash = '#/plugins/rooms/one/t2?stage=dev'; }); await reply(); await page.getByRole('heading', { name: 'There is nothing here for you' }).waitFor(); assert.equal(hash(), '#/plugins/rooms/one/t2?stage=dev');
+  await page.evaluate(() => { location.hash = '#/plugins/rooms/one/t2'; }); await reply(); await title('Print studio');
   await page.evaluate(() => { location.hash = '#/plugins/rooms/all?tab=coming'; }); await title('All bookings'); await stage.selectOption('test');
   await reply(await page.evaluate(() => { const a = (window as any).answer('test'); a.groups[0].items[0].tabs = ['ask']; a.groups[0].items[0].tabDetails.pop(); return a; })); await title('All bookings'); assert.equal(hash(), '#/plugins/rooms/all?stage=test', 'the page stays, without the tab that isn’t there'); await close();
 });
@@ -107,6 +110,9 @@ test('no answer keeps the names and lets the numbers go, and a no takes all, wit
   await day.reply(); await day.reply('fail'); await open_('fail'); await day.title('Day'); assert.equal(await day.page.getByRole('textbox', { name: 'Note' }).inputValue(), 'Bring clay'); await day.page.getByText('Ines Vold is confirmed.').waitFor();
   await day.reply({ v: 1, status: 'unavailable' }); await day.page.getByRole('heading', { name: 'There is nothing here for you' }).waitFor(); await day.reply(); await day.page.getByText('Reading Rooms…').waitFor({ state: 'attached' }); assert.equal(await day.page.getByRole('heading', { name: 'Day', level: 1 }).count(), 0, 'nor is it there again before it is answered for');
   await open_('fail'); await day.page.getByRole('button', { name: 'Try again' }).click(); await day.reply(); await open_(); await day.title('Day'); await day.close();
+  // A no that is late still counts after a newer failure. Both were asked for the same menu.
+  const late = await open(); await late.title('All bookings'); await late.page.evaluate(async () => { const w = window as any; w.waiting.length = 0; for (let n = 0; n < 2; n++) { w.again(); while (w.waiting.length <= n) await new Promise(r => setTimeout(r, 5)); } const [old, now] = w.waiting; now.no(); await new Promise(r => setTimeout(r, 30)); old.ok({ v: 1, status: 'unavailable' }); });
+  await late.page.getByRole('heading', { name: 'There is nothing here for you' }).waitFor(); await late.close();
   const never = await open('', {}, false); await never.reply('fail'); await never.page.getByRole('button', { name: 'Try again' }).click(); await never.reply(); await never.title('All bookings'); await never.close();
 });
 
@@ -125,7 +131,8 @@ test('a page that no menu has is asked for by itself, stands under its own and l
   await over.getByRole('link', { name: 'Print studio' }).click(); await title('Print studio'); assert.equal(hash(), '#/plugins/rooms/one/t2');
   await page.goBack(); await says({ label: 'Tuesday' }); await title('Tuesday');
   await menu.getByRole('combobox').selectOption('test'); await reply(); assert.doesNotMatch(await page.locator('main').innerText(), /Tuesday/, 'nor the page of another stage'); await says(); await title('Day'); assert.equal(hash(), '#/plugins/rooms/day/t2?stage=test');
-  await menu.getByRole('combobox').selectOption('production'); await reply(); await says(); await title('Day'); await says({ under: { page: 'one', thing: 't3' } }); await page.getByRole('heading', { name: 'There is nothing here for you' }).waitFor(); await close();
+  // A failure isn’t a no, so who chose a stage waits there, and goes to the nearest page only when there is none.
+  await menu.getByRole('combobox').selectOption('production'); await reply(); await page.evaluate(() => (window as any).reply('fail', 'open')); await page.getByRole('button', { name: 'Try again' }).click(); assert.equal(hash(), '#/plugins/rooms/day/t2'); await reply(); await says(); await title('Day'); await says({ under: { page: 'one', thing: 't3' } }); await page.getByRole('heading', { name: 'There is nothing here for you' }).waitFor(); await close();
 });
 
 test('all in one group has the same order and the same field, and one stage that isn’t Production is named', async () => {
