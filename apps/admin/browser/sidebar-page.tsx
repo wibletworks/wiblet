@@ -6,6 +6,7 @@ import '../connected/pages.css';
 import '../connected/site.css';
 import '../connected/entries.css';
 import '../connected/structure.css';
+import '../connected/first-launch.css';
 import '../connected/agents.css';
 import '../connected/secrets.css';
 import '../connected/full-screen.css';
