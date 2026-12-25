@@ -21,11 +21,11 @@ export function repository(files: Parameters<typeof put>[1]) {
 }
 export const fingerprint = (file: string) => /SHA256:(\S+)/.exec(execFileSync('ssh-keygen', ['-lf', file], { encoding: 'utf8' }))![1]!;
 /** Lets in whoever has one of `keys`, to read. It writes down what it was asked. */
-export async function sshServer(dir: string, keys: () => string[], listen = '127.0.0.1') {
+export async function sshServer(dir: string, keys: () => string[], listen = '127.0.0.1', /** Host keys to show, in place of one of its own. */ hosts?: string[]) {
   const port = await free(), at = mkdtempSync(join(dir, 'sshd-')), host = madeKey(at, 'host'), allowed = join(at, 'allowed'), config = join(at, 'config'), log = join(at, 'log');
   const let_in = () => writeFileSync(allowed, keys().map(k => `restrict ${k}\n`).join(''), { mode: 0o600 }); let_in();
   if (process.getuid?.() === 0 && !existsSync('/run/sshd')) mkdirSync('/run/sshd', { mode: 0o755 });
-  writeFileSync(config, `Port ${port}\nListenAddress ${listen}\nHostKey ${host.file}\nAuthorizedKeysFile ${allowed}\nPidFile none\nUsePAM no\nStrictModes no\nPermitRootLogin prohibit-password\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nLogLevel VERBOSE\n`);
+  writeFileSync(config, `Port ${port}\nListenAddress ${listen}\n${(hosts ?? [host.file]).map(file => `HostKey ${file}\n`).join('')}AuthorizedKeysFile ${allowed}\nPidFile none\nUsePAM no\nStrictModes no\nPermitRootLogin prohibit-password\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nLogLevel VERBOSE\n`);
   const start = () => spawn('/usr/sbin/sshd', ['-D', '-e', '-f', config], { stdio: ['ignore', 'ignore', 'pipe'] });
   const child = start(); let said = ''; child.stderr.on('data', d => { said += d; }); writeFileSync(log, '');
   for (let n = 0; !said.includes('listening') && n < 100; n++) await new Promise(ok => setTimeout(ok, 50));
@@ -33,7 +33,7 @@ export async function sshServer(dir: string, keys: () => string[], listen = '127
 }
 /** The same repository over HTTPS, for `password` or for anyone. `answer` can take a request over. */
 export async function webServer(dir: string, { open = true, answer, change = b => b }: { open?: boolean; /** What a hostile server makes of Git’s own answer. */ change?: (body: Buffer) => Buffer; answer?: (path: string) => { status: number; headers?: { [name: string]: string }; body?: string; endless?: string } | undefined } = {}) {
-  const key = join(dir, 'web.key'), cert = join(dir, 'web.crt'); if (!existsSync(key)) execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,DNS:made-up.example', '-keyout', key, '-out', cert], quiet);
+  const key = join(dir, 'web.key'), cert = join(dir, 'web.crt'); if (!existsSync(key)) execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-pkeyopt', 'ec_param_enc:named_curve', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,DNS:made-up.example', '-keyout', key, '-out', cert], quiet);
   const asked: string[] = [], server = web({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
     asked.push(req.url!); const own = answer?.(req.url!);
     if (own) { res.writeHead(own.status, own.headers); if (own.endless === '') return res.flushHeaders(); /* And nothing more. */ if (own.endless) { const more = () => { while (!res.destroyed && res.write(own.endless!)); }; res.on('drain', more); return more(); } return res.end(own.body); }

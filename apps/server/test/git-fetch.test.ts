@@ -13,7 +13,7 @@ import { isBeside, isPublic, lookUp, reach } from '../src/git/reach.ts';
 import { askOf, BOUNDS } from '../src/git/programs.ts';
 import { deployKeysAt, keysOf, overSsh } from '../src/git/servers.ts';
 import { answerAt } from '../src/git/wire.ts';
-import { git, madeKey, put, repository, sshServer, webServer } from './git-kit.ts';
+import { fingerprint, git, madeKey, put, repository, sshServer, webServer } from './git-kit.ts';
 
 /** Of this file alone, so that nothing else’s is counted. */
 const room = mkdtempSync(join(tmpdir(), 'wiblet-rooms-')); process.env.WIBLET_FETCH_ROOM = room; after(() => rmSync(room, { recursive: true, force: true }));
@@ -115,7 +115,8 @@ test('one site in a folder is found, several are asked about, and too much is re
   // However far in, the nearest first. One that is named needn’t be among those that are listed.
   const deep = 'a/b/c/d/e/f/g'; put(r.work, { [`${deep}/wiblet.json`]: '{}', ...Object.fromEntries(Array.from({ length: LIMITS.folders }, (_, n) => [`more/${n}/wiblet.json`, '{}'])) }); r.push();
   const many = (await take()).folders!; assert.equal(many.length, LIMITS.folders); assert.ok(!many.includes(deep)); assert.equal((await take(deep)).folder, deep);
-  put(r.work, { 'wiblet.json': '{}' }); r.push(); assert.equal((await take()).folder, '', 'the top comes first');
+  put(r.work, { 'wiblet.json': '{}', [`${'z/'.repeat(39)}ok.txt`]: 'x', [`${'z/'.repeat(40)}deep.txt`]: 'x', [`${'b'.repeat(199)}😀`]: { link: 'x' } }); r.push(); const top = await take(); assert.equal(top.folder, '', 'the top comes first');
+  assert.ok(top.names!.some(n => n.endsWith('ok.txt'))); assert.deepEqual(top.left!.map(l => [l.why, Buffer.from(l.name).toString() === l.name]), [['link', true], ['name', true]]);
   put(r.work, Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`many/${i}.txt`, 'x']))); r.push(); assert.equal((await take()).problem, 'too-large');
   const none = repository({ 'README.md': 'x' }); t.after(none.done); const other = await webServer(none.dir); t.after(other.stop); assert.equal((await ask({ what: 'take', at: { ...at, port: other.port }, branch: 'main' }, { ...more, ca: other.ca })).problem, 'no-site');
 });
@@ -161,16 +162,19 @@ test('a file for the certificate that can’t be read is said to be that', () =>
 test('a server that changes places between two questions, or shows a key that nobody agreed to, gets nothing', async t => {
   const r = repository(SITE); t.after(r.done); const right = madeKey(r.dir, 'right'), a = await sshServer(r.dir, () => [right.public]), b = await sshServer(r.dir, () => [right.public]), key = await agent(t, r.dir, right.file); t.after(a.stop); t.after(b.stop);
   // The first three ask for its keys, one for each kind. Then another server answers at the same place.
-  let calls = 0, turn = 3; const front = createServer(line => { const on = connect(++calls <= turn ? a.port : b.port, '127.0.0.1'); line.pipe(on).pipe(line); line.on('error', () => on.destroy()); on.on('error', () => line.destroy()); }); await new Promise<void>(ok => front.listen(0, '127.0.0.1', ok)); t.after(() => { front.close(); });
+  let calls = 0, turn = 3, to = [a.port, b.port]; const front = createServer(line => { const on = connect(to[++calls <= turn ? 0 : 1]!, '127.0.0.1'); line.pipe(on).pipe(line); line.on('error', () => on.destroy()); on.on('error', () => line.destroy()); }); await new Promise<void>(ok => front.listen(0, '127.0.0.1', ok)); t.after(() => { front.close(); });
   const q: Question = { what: 'take', branch: 'main', agreed: [a.fingerprint], key: { public: right.public, agent: key.name }, at: { ssh: true, user: a.user, host: 'localhost', port: (front.address() as AddressInfo).port, path: r.bare } }, has = { allowed: new Set(['localhost']), agents: key.agents };
   const got = await ask(q, has); assert.ok(calls > 3); assert.equal(got.problem, 'other-server'); assert.equal(got.names, undefined); assert.doesNotMatch(b.said(), /Accepted publickey/); calls = 0; turn = Infinity; assert.ok((await ask(q, has)).names, 'the same one opens');
+  // A server with two keys, of which someone compared one. Whoever has only the other one is not that server.
+  const ed = madeKey(r.dir, 'host-ed'), rsa = madeKey(r.dir, 'host-rsa', '', 'rsa'), both = await sshServer(r.dir, () => [right.public], '127.0.0.1', [ed.file, rsa.file]), half = await sshServer(r.dir, () => [right.public], '127.0.0.1', [rsa.file]); t.after(both.stop); t.after(half.stop); to = [both.port, half.port]; calls = 0; turn = 3;
+  assert.equal((await ask({ ...q, agreed: [fingerprint(ed.file)] }, has)).problem, 'other-server'); assert.ok(calls > 3); assert.doesNotMatch(half.said(), /Accepted publickey/);
 });
 
 test('a name is looked up once, and every address that it leads to counts', async t => {
   const r = repository(SITE); t.after(r.done); const web = await webServer(r.dir), right = madeKey(r.dir, 'right'), ssh = await sshServer(r.dir, () => [right.public]), key = await agent(t, r.dir, right.file); t.after(web.stop); t.after(ssh.stop);
   // Nobody but us knows this name, so a second question about it would find nothing.
   let asked = 0; const find = async () => { asked++; return ['127.0.0.1']; }, more = { allowed: new Set(['made-up.example']), ca: web.ca, agents: key.agents, find };
-  assert.deepEqual((await ask({ what: 'look', at: { ssh: false, user: '', host: 'made-up.example', port: web.port, path: 'yard.git' } }, more)).branches, ['main']);
+  const { problem, branches } = await ask({ what: 'look', at: { ssh: false, user: '', host: 'made-up.example', port: web.port, path: 'yard.git' } }, more); assert.deepEqual({ problem, branches }, { problem: undefined, branches: ['main'] });
   assert.deepEqual((await ask({ what: 'look', agreed: [ssh.fingerprint], key: { public: right.public, agent: key.name }, at: { ssh: true, user: ssh.user, host: 'made-up.example', port: ssh.port, path: r.bare } }, more)).branches, ['main']); assert.equal(asked, 2);
   const to = (...ips: string[]) => reach('made-up.example', 443, new Set(), async () => ips); assert.deepEqual(await to('1.1.1.1', '2606:4700::1111'), { ip: '1.1.1.1' }); assert.equal(await to('1.1.1.1', '10.0.0.1'), 'inside'); assert.equal(await to('1.1.1.1', '::1'), 'inside'); assert.equal(await to(), 'unreachable');
 });
@@ -195,4 +199,5 @@ test('a Git that is too old, or none, isn’t used for an address that starts wi
   const at: Address = { ssh: false, user: '', host: 'localhost', port: web.port, path: 'yard.git' }, take: Question = { what: 'take', branch: 'main', at };
   for (const odd of [{ branch: '-x' }, { branch: 'a..b' }, { folder: '../x' }, { folder: 'a\u2028b' }, { at: { ...at, host: '-oProxyCommand=id' } }, { at: { ...at, path: '-x' } }, { key: { public: 'x', agent: 'ab'.repeat(8) } }, { key: { public: 'ssh-ed25519 AAAA', agent: '../x' } }]) assert.equal((await ask({ ...take, ...odd }, { ...more, agents: dir })).problem, 'address', JSON.stringify(odd));
   assert.equal((await ask({ ...take, folder: '-x' }, more)).problem, 'no-folder', 'no part of what Git is told'); writeFileSync(join(dir, 'git'), '#!/bin/sh\necho git version 2.36.9\n', { mode: 0o755 }); process.env.PATH = `${dir}:${was}`; assert.equal((await ask(take, more)).problem, 'old-git'); writeFileSync(join(dir, 'git'), '#!/bin/sh\nexit 127\n'); assert.equal((await ask(take, more)).problem, 'old-git');
+  const ssh = await sshServer(r.dir, () => []); t.after(ssh.stop); assert.equal((await ask({ what: 'look', agreed: [ssh.fingerprint], at: { ssh: true, user: ssh.user, host: 'localhost', port: ssh.port, path: r.bare } }, more)).problem, 'old-git', 'none at all is of no use over SSH either');
 });
