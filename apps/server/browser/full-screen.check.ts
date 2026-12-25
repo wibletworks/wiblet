@@ -14,6 +14,7 @@ import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { installedPublishing, openPublishing } from '../src/releases/installed.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
+import { isWall, recode } from '../../admin/browser/site-code.ts';
 import { saved } from './editor.ts';
 
 // The draft in a whole window, in Chromium, beside the editor in another tab and the test site that visitors get. The real server and
@@ -53,7 +54,7 @@ const row = (page: any, name: string) => page.locator('main').getByRole('link', 
 const heading = (page: any, name: string, level = 1) => page.getByRole('heading', { name, level, exact: true }).waitFor();
 const field = (page: any, name: string) => page.locator('.wb-cell').filter({ has: page.locator('header > span:first-child', { hasText: new RegExp(`^${name}$`) }) });
 const site_ = (page: any) => page.frameLocator('iframe');
-const inside = (page: any) => page.frames().find((f: any) => f !== page.mainFrame());
+const inside = (page: any) => page.frames().find((f: any) => f !== page.mainFrame() && !isWall(f));
 const at = (page: any) => new URL(page.url()).hash;
 const until = (page: any, hash: string) => page.waitForFunction((h: string) => (globalThis as any).location.hash === h, hash);
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `full-${name}.png`) }); } };
@@ -61,7 +62,7 @@ const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) 
 const opens = async (page: any, link: any) => { const [tab] = await Promise.all([page.context().waitForEvent('page'), link.click()]); return watched(tab); };
 const openLink = (page: any) => page.getByRole('link', { name: 'Full screen preview, in a new tab' });
 /** Makes the site’s template stop when this is so of what it is asked to draw, or of what it lists its pages from. */
-const stops = (context: any, drawing: string, listing = 'false') => context.route(/\/workbench\/site\/[0-9a-f]+\.js\?\d+$/, (r: any) => { const real = `${new URL(r.request().url()).pathname}?real`; return r.fulfill({ contentType: 'text/javascript', body: `import * as t from '${real}'; export const pages = (records, site) => { if (${listing}) throw new Error('stopped'); return t.pages(records, site); }; export const render = r => { if (${drawing}) throw new Error('stopped'); return t.render(r); };` }); });
+const stops = (context: any, drawing: string, listing = 'false') => recode(context, `export const pages = (records, site) => { if (${listing}) throw new Error('stopped'); return t.pages(records, site); }; export const render = r => { if (${drawing}) throw new Error('stopped'); return t.render(r); };`);
 const bubble = (page: any) => page.getByRole('complementary', { name: 'This preview' });
 /** The page’s fields, beside it or, on a phone, over its foot. */
 const beside = (page: any) => page.getByRole('region', { name: 'Fields' }), side = (page: any, name: string) => beside(page).locator('.wb-cell').filter({ has: page.locator('header > span:first-child', { hasText: new RegExp(`^${name}$`) }) });
@@ -279,7 +280,7 @@ test('Edit brings up the page’s fields beside it, each follows the other, and 
 
 test('a page in the site’s code says so, and what can be changed on it is a press away', { timeout: 60_000 }, async () => {
   const own = await browser.newContext({ viewport: WIDE, storageState: await context.storageState() }), tab = watched(await own.newPage()), page = site_(tab);
-  await own.route(/\/workbench\/site\/[0-9a-f]+\.js\?\d+$/, (r: any) => { const real = `${new URL(r.request().url()).pathname}?real`; return r.fulfill({ contentType: 'text/javascript', body: `import * as t from '${real}'; export const pages = (records, site) => [...t.pages(records, site), { path: '/colophon', label: 'Colophon' }]; export const render = r => { if (r.path !== '/colophon') return t.render(r); const mark = r.purpose === 'preview', id = 'phone:site_details'; return { occurrences: mark ? [{ id, fieldIds: ['phone'] }] : [], html: '<!doctype html><html lang="en"><head><title>Colophon</title></head><body><h1>Colophon</h1><p>Set in the yard.</p><footer>Call <b' + (mark ? ' data-wb-occurrence="' + id + '"' : '') + '>' + r.site.details.phone + '</b></footer></body></html>' }; };` }); });
+  await recode(own, `export const pages = (records, site) => [...t.pages(records, site), { path: '/colophon', label: 'Colophon' }]; export const render = r => { if (r.path !== '/colophon') return t.render(r); const mark = r.purpose === 'preview', id = 'phone:site_details'; return { occurrences: mark ? [{ id, fieldIds: ['phone'] }] : [], html: '<!doctype html><html lang="en"><head><title>Colophon</title></head><body><h1>Colophon</h1><p>Set in the yard.</p><footer>Call <b' + (mark ? ' data-wb-occurrence="' + id + '"' : '') + '>' + r.site.details.phone + '</b></footer></body></html>' }; };`);
   await tab.goto(`${on.origin}/workbench/#/draft/colophon`); await page.getByText('Set in the yard.').waitFor(); await bubble(tab).getByRole('button', { name: 'Edit this page here' }).click(); await fields(tab, true); await beside(tab).getByRole('heading', { name: 'Colophon' }).waitFor(); await beside(tab).getByText('The words of this page are in the site’s code, so a developer changes them there.').waitFor(); await beside(tab).getByText('What you can change here').waitFor(); await shot(tab, 'editing-code');
   await page.getByText('Set in the yard.').click({ position: { x: 20, y: 8 } }); await tab.getByText('This part isn’t set up to be changed here.', { exact: false }).waitFor(); await beside(tab).getByRole('button', { name: 'Site details' }).click(); await side(tab, 'Phone').getByRole('textbox').click(); await tab.getByText('This part isn’t set up', { exact: false }).waitFor({ state: 'detached' }); await tab.keyboard.press('End'); await tab.keyboard.type('5'); await page.getByText('01632 960 77705').waitFor(); await tab.keyboard.press('Backspace'); await kept(tab, 'site_details', b => b.phone === '01632 960 7770'); await own.close();
   assert.deepEqual(problems, []);

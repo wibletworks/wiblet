@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Collection } from '../connected/connection.ts';
 import { noPageHere } from '../connected/no-page.ts';
-import { everything, type Everything, type Template } from '../connected/site-preview.ts';
+import { everything, type Template } from '../connected/site-code/template.ts';
+import type { Everything } from '../connected/site-preview.ts';
 import { exampleSite } from './example-site.ts';
 import { quarry } from './example-template.ts';
 

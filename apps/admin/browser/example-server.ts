@@ -6,7 +6,8 @@ import { brandFile } from '../src/brand/files.ts';
 import { same } from '../src/json.ts';
 import { PAGE } from '../src/site.ts';
 import type { Collection, LastChange } from '../connected/connection.ts';
-import { everything, type Template } from '../connected/site-preview.ts';
+import { SITE_CODE, siteCodePage } from '../connected/site-code/page.ts';
+import { everything, type Template } from '../connected/site-code/template.ts';
 import { exampleSite, type ExampleSite } from '../test/example-site.ts';
 import { addressed, gallery, quarry } from '../test/example-template.ts';
 
@@ -56,6 +57,7 @@ export async function stand(name: string): Promise<Stand> {
   const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template = (name === 'gallery' ? gallery : quarry) as unknown as Template;
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
   const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, { plugins: [{ name: 'own-files', setup: (b: any) => b.onLoad({ filter: /\.(woff|svg)$/ }, ({ path }: { path: string }) => ({ contents: addressed(path), loader: 'js' })) }] })).outputFiles[0]!.contents;
+  const behind = await siteCodePage(build);
   const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, draws: [], change: null, away: [], called: {}, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
   function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, draws: [], change: null, away: [], called: {} }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
@@ -124,7 +126,8 @@ export async function stand(name: string): Promise<Stand> {
   const answer = async (req: IncomingMessage, res: ServerResponse) => {
     const { pathname, searchParams } = new URL(req.url!, 'http://stand-in'), send = (type: string, body: string | Uint8Array, status = 200) => void res.writeHead(status, { 'content-type': type }).end(body), ext = /^\/a\.(js|css)$/.exec(pathname)?.[1];
     if (ext) return send(ext === 'js' ? 'text/javascript' : 'text/css', app.outputFiles.find(f => f.path.endsWith(`.${ext}`))!.contents);
-    if (pathname === '/workbench/site/example.js') return send('text/javascript', site);
+    if (pathname === '/workbench/site/example.js') return send('text/plain', site);
+    if (pathname === SITE_CODE) return void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': behind.policy }).end(behind.html);
     if (pathname === '/') return send('text/html; charset=utf-8', '<!doctype html><html lang="en"><title>Wiblet</title><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/a.css"><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/a.js"></script></html>');
     const mark = req.method === 'GET' && brandFile(pathname); if (mark) return send(mark.type, mark.bytes);
     let text = ''; for await (const c of req) text += c;

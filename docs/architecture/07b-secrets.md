@@ -95,7 +95,7 @@ An agent sees neither values nor names, and can’t type one.
 - **The plugin itself,** at the address it was allowed. It can’t see a mail key, but it can send mail with it.
 - The service at the other end, and whoever has the value from somewhere else.
 - **With Node instead of Docker,** the admin and the Bridge run as the same person on the computer. Each could read the other’s folder.
-- **A site’s code that runs in the admin’s own page.** It does today, and could read a value while it is typed. [The browser’s wall](07c-compiler.md#what-runs-where) has to be there before this is.
+- **A browser that doesn’t keep the admin’s page apart from the frame that a site’s code runs in.** That code can’t get at a value while it is typed, because of [the browser’s wall](07c-compiler.md#the-two-walls). How well a browser holds that wall is up to the browser.
 
 ## What has to be shown
 

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Collection } from '../connected/connection.ts';
 import type { Page } from './open.ts';
 import { stand, type Stand } from './example-server.ts';
+import { recode } from './site-code.ts';
 import { moved } from './still.ts';
 
 /** TRANSPORT DOUBLE. What the list of a collection shows, over example-server.ts. Nothing here is evidence about what a server allows. */
@@ -90,6 +91,26 @@ for (const size of SIZES) test(`at ${size.width}px, a collection that no page sh
   // The template has a place for an artist, so this time the venues are those.
   site.collections.find(c => c.main)!.fields.find(f => f.id === 'artist')!.target = 'venue'; site.content.entries[paper]!.body.artist = 'hall';
   const shown = await open('#/in/venue/hall', size); await shown.page.getByRole('button', { name: 'Publishing' }).click(); await shown.page.getByRole('dialog', { name: 'How a venue is published' }).getByText(/This venue is used in Paper weather\./).waitFor(); await shot(shown.page, 'venue-publishing', size); await shown.page.keyboard.press('Escape'); await shown.close();
+});
+
+test('two portfolio drafts at one address keep their own entry behind the wall', async () => {
+  site.draws = [{ id: 'portfolio', label: 'Portfolio', plural: 'Portfolios', path: '/work', fields: [] }];
+  site.content.entries.glass!.body.portfolio_name = 'Works on paper';
+  const context = await browser.newContext(), page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  try {
+    await recode(context, `
+      export const pages = t.pages;
+      export function render(r) {
+        if (!r.entry) return t.render(r);
+        return { html: '<!doctype html><h1>' + typeof document + ' ' + r.entry.id + '</h1>', occurrences: [] };
+      }
+    `);
+    for (const id of ['works', 'glass', 'works']) {
+      await page.goto(`${site.url}#/draft-of/${id}`);
+      await page.frameLocator('iframe').getByRole('heading', { name: 'undefined ' + id }).waitFor();
+    }
+  } finally { await context.close(); }
 });
 
 for (const size of SIZES) test(`at ${size.width}px, a collection that the site’s code draws is worked on and published like the site’s own`, async () => {

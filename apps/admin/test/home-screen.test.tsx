@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Home, type HomeProps } from '../connected/home.tsx';
+import { directly } from './directly.ts';
 import { quarry } from './example-template.ts';
 import { exampleSite } from './example-site.ts';
 
@@ -9,7 +10,7 @@ import { exampleSite } from './example-site.ts';
 const { collections, content } = exampleSite('quarry-steps'), may = (...may: string[]) => ({ id: 'test', label: 'Test site', url: 'http://127.0.0.1:4322', may });
 const words = (more: object = {}) => {
   const at = 'place' in more ? more.place as object | null | undefined : may('prepare');
-  const p = { template: quarry, collections, state: { content, failed: false }, store: {}, address: (id: string) => `#to/${id}`, person: { id: 'jo', name: 'Jo Example', email: '' }, releases: {}, owns: true, place: at, places: at === undefined ? undefined : at ? [at] : [], late: false, changes: new Map(), compared: { lost: false, design: false }, ...more } as unknown as HomeProps;
+  const p = { code: directly(quarry), collections, state: { content, failed: false }, store: {}, address: (id: string) => `#to/${id}`, person: { id: 'jo', name: 'Jo Example', email: '' }, releases: {}, owns: true, place: at, places: at === undefined ? undefined : at ? [at] : [], late: false, changes: new Map(), compared: { lost: false, design: false }, ...more } as unknown as HomeProps;
   return renderToStaticMarkup(<Home {...p} />).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 };
 

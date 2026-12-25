@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
 import { Empty, itemsOf, MENU, Notice, Notices, PageHead, Row, Rows, Status, Waiting, type NavItem } from '../src/index.ts';
 import type { Collection } from './connection.ts';
-import { PAGES, standing, whole, type Site } from './pages.tsx';
+import { PAGES, standing, type Site } from './pages.tsx';
 import type { Changes } from './release-area.tsx';
 import { titleOf } from './site-preview.ts';
+import { useWhole } from './use-site-code.ts';
 
 export const MENU_LIST = '#/menus';
 
@@ -16,7 +16,7 @@ export function siteItems(collections: Collection[], entries: (collection: strin
 /** Every menu, with what is in it. Its own screen puts them in order beside the page. */
 export function MenusScreen(p: Site & { changes: Changes | undefined; stage?: string | undefined }) {
   const { collections, state: { content, failed }, address } = p, menus = collections.find(c => c.part === 'menus');
-  const all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]), ids = Object.keys(content?.entries ?? {}).filter(id => content!.entries[id]!.collection === menus?.id).sort();
+  const all = useWhole(p.code, collections, content), ids = Object.keys(content?.entries ?? {}).filter(id => content!.entries[id]!.collection === menus?.id).sort();
   const again = <button type="button" className="wb-button" onClick={() => void p.store.read()}>Try again</button>;
   const row = (id: string) => {
     const items = itemsOf(content!.entries[id]!.body[MENU.items]), lost = all?.lost.filter(l => l.menu === id).length ?? 0;
@@ -26,7 +26,7 @@ export function MenusScreen(p: Site & { changes: Changes | undefined; stage?: st
   return <>
     <PageHead title={menus?.plural ?? 'Menus'} />
     <div className="wb-body wb-sitelist wb-menulist">
-      {content === undefined ? failed ? <div role="alert"><Empty title="Can’t read the menus." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the menus…" rows={1} />
+      {content === undefined || content && all === undefined ? failed && !content ? <div role="alert"><Empty title="Can’t read the menus." action={again}>The server didn’t answer. Nothing you wrote is lost.</Empty></div> : <Waiting label="Reading the menus…" rows={1} />
         : ids.length ? <><Rows>{ids.map(row)}</Rows><p className="wb-after">The site’s code says which menus there are, and where on a page each is.</p></> : <Empty title="There are no menus.">{menus ? 'None is shared with you. Ask a site administrator.' : 'The pages of this site have no menu that can be changed here.'}</Empty>}
     </div>
     <Notices>{failed && content && <Notice actions={again}>Can’t read the menus. What you see may be out of date.</Notice>}</Notices></>;

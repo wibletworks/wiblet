@@ -14,6 +14,8 @@ export interface ReleaseScreenProps {
   session: ReleaseSession;
   schema: RecordSchema;
   preview: PreviewAdapter;
+  /** It isn’t known yet which page is the record’s own. The pages are compared once it is, so that nobody looks at another one by mistake. */
+  finding?: boolean | undefined;
   back: { label: string; href: string };
   /** Where its destination is opened, if not at its own address: the link that lets this person into a private one. */
   open?: string | undefined;
@@ -38,7 +40,7 @@ const what = (c: Candidate): string => c.restores ? c.restores.part === 'all' ? 
   : c.brings ? 'from' in c.brings ? c.brings.exact ? `This is exactly what ${c.brings.from.label} served as ${c.brings.from.releaseId}.` : `This was brought from ${c.brings.from.label}, which served ${c.brings.from.releaseId}.` : 'This was brought from another stage.'
   : redesigned(c) ? 'This also uses the new page design.' : '';
 
-export function ReleaseScreen({ session, schema: fields, preview, back, open: opened, stage, beside, again, onRebuild }: ReleaseScreenProps) {
+export function ReleaseScreen({ session, schema: fields, preview, finding = false, back, open: opened, stage, beside, again, onRebuild }: ReleaseScreenProps) {
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
   const { candidate: c, doing, uncertain } = state;
   const status = describeRelease(state, !!stage), can = session.can();
@@ -123,7 +125,7 @@ export function ReleaseScreen({ session, schema: fields, preview, back, open: op
         {/* Last, because it is only known once they have been read. */}
         {others.length > 0 && <Card title="Other addresses that don’t match">{others.map(path => <SettingRow key={path} title={path}>{read(path)}</SettingRow>)}</Card>}
       </>}</div>
-      {c && <Compare candidate={c} preview={preview} label={label} />}
+      {c && <Compare candidate={c} preview={preview} finding={finding} label={label} />}
     </div>
     <Notices>{uncertain && c ? <Notice actions={button('Find out', 'Find out', () => void session.settle())}><strong>Nothing more can be sent until this is known.</strong> It is asked about by itself every few seconds.</Notice>
       : lookAgain ? <Notice actions={<button type="button" className="wb-button" data-main="" {...track} onClick={() => void session.open()}>Look again</button>}>{c ? 'Nothing here can be decided until the server has answered.' : 'Looking again only reads. It sends nothing.'}</Notice>
@@ -191,14 +193,14 @@ function Brought({ brings, place, schema, names }: { brings: NonNullable<Candida
     {brings.drops.length > 0 && <Card title={`Stops showing on ${place}`} detail="These fields aren’t empty, and no page of this copy shows them.">{brings.drops.map(f => <SettingRow key={f} title={label(f)} />)}</Card>}</>;
 }
 
-function Compare({ candidate: c, preview, label }: { label(id: string): string; candidate: NonNullable<ReturnType<ReleaseSession['get']>['candidate']>; preview: PreviewAdapter }) {
+const never: PreviewAdapter = { pages: () => [], render: () => new Promise(() => {}), showing: async () => [] };
+function Compare({ candidate: c, preview, finding, label }: { label(id: string): string; finding: boolean; candidate: NonNullable<ReturnType<ReleaseSession['get']>['candidate']>; preview: PreviewAdapter }) {
   /** The first that has a page of its own. */
   const record = c.included.find(i => !onlyNamed(i))?.recordId ?? '';
-  const [path, setPath] = useState(() => {
-    // Start on the record’s own page when it changes, not on whichever page sorts first.
-    const own = record ? preview.pages(record) : [];
-    return (own.find(l => c.pages.some(x => x.path === l.path)) ?? c.pages[0])?.path ?? '';
-  });
+  // Start on the record’s own page when it changes, not on whichever page sorts first. It stays where it began, until someone chooses.
+  const [chosen, setPath] = useState<string | null>(null), first = useRef<string | null>(null), waits = chosen === null && first.current === null && finding;
+  if (first.current === null && !finding) first.current = ((record ? preview.pages(record) : []).find(l => c.pages.some(x => x.path === l.path)) ?? c.pages[0])?.path ?? '';
+  const path = chosen ?? first.current ?? '';
   const [side, setSide] = useState<'before' | 'after'>('after');
   const [phone, setPhone] = useState(() => matchMedia('(max-width:700px)').matches);
   const source = useMemo<PreviewSource>(() => ({ kind: 'candidate', candidateId: c.id, side }), [c.id, side]);
@@ -206,14 +208,14 @@ function Compare({ candidate: c, preview, label }: { label(id: string): string; 
   return (
     <section className="wb-compare" aria-label="Compare pages">
       <div className="wb-tools">
-        <select aria-label="Page to compare" value={path} onChange={e => setPath(e.currentTarget.value)}>{c.pages.map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>
+        <select aria-label="Page to compare" style={waits ? { visibility: 'hidden' } : undefined} value={path} onChange={e => setPath(e.currentTarget.value)}>{c.pages.map(l => <option key={l.path} value={l.path}>{l.label}</option>)}</select>
         <div className="wb-segment" role="group" aria-label="Version">
           <button type="button" aria-pressed={side === 'before'} onClick={() => setSide('before')}>{c.base.releaseId}</button>
           <button type="button" aria-pressed={side === 'after'} onClick={() => setSide('after')}>This copy</button>
         </div>
         <button type="button" className="wb-button" aria-pressed={phone} onClick={() => setPhone(x => !x)}>Phone size</button>
       </div>
-      <PreviewFrame adapter={preview} recordId={record} path={path} source={source} mode="browse" fit={phone ? 'phone' : 'desktop'} pointing={null} label="" nameFields={ids => ids.map(label).join(', ')} reveal={0} focus={0}
+      <PreviewFrame adapter={waits ? never : preview} recordId={record} path={path} source={source} mode="browse" fit={phone ? 'phone' : 'desktop'} pointing={null} label="" nameFields={ids => ids.map(label).join(', ')} reveal={0} focus={0}
         onPoint={() => {}} onKey={() => {}} onBrowse={href => { if (c.pages.some(l => l.path === href)) setPath(href); }} />
     </section>
   );
