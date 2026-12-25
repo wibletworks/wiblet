@@ -1,6 +1,6 @@
 # 08a · Stages
 
-Design for [G2](../roadmap.md#g2g5--earn-the-next-capability), 25/12/2026. **Being built, in the order [below](#order-of-work), which says what is there.** Extends [08 · Publishing](08-publishing.md) and [09 · Workspaces](09-workspaces.md), and changes no accepted decision. Read against `main` at `3c1bc76`, and corrected after [two independent reviews](#what-the-review-changed).
+Design for [G2](../roadmap.md#g2g5--earn-the-next-capability), 25/12/2026. **Built and not accepted. [Below](#order-of-work) says what is there, and [the evidence](../evidence/g2/README.md) what was shown.** Extends [08 · Publishing](08-publishing.md) and [09 · Workspaces](09-workspaces.md), and changes no accepted decision. Read against `main` at `3c1bc76`, and corrected after [two independent reviews](#what-the-review-changed).
 
 **One set of drafts, and up to three sites that each serve their own release.** A redesign can sit on Test for a week while Production gets a corrected date the same afternoon. Moving Test’s work on afterwards keeps that date.
 
@@ -237,7 +237,7 @@ A solo owner with one stage sees what they see today.
 
 ## Budgets
 
-From [what G1 measured](../evidence/g1b/README.md#timing), on that kind of machine, set before any G2 code. A miss is reported as one. They cover this computer, not a network or a phone.
+From [what G1 measured](../evidence/g1b/README.md#timing), on that kind of machine, set before any G2 code. A miss is reported as one. They cover this computer, not a network or a phone. [What was measured](../evidence/g2/README.md#timing). Every wait is within its budget. Nothing yet says when a page’s pictures are over theirs.
 
 | Wait | G1, 95th | Budget, 95th |
 | --- | --- | --- |
@@ -287,9 +287,9 @@ Each is merged by itself after an independent review, and leaves `main` usable.
 4. Late pages, cold reads, races and interruptions. **There:** [what a check says](../../internal/publishing/README.md#when-an-answer-is-lost)
 5. Copies for a limited time. **There:** [how to open one and what ends it](../../internal/publishing/README.md#a-copy-for-a-limited-time), and [its button](../../apps/admin/releases.md#on-a-stage)
 6. Receipts. **There:** [what is kept, and how to try it](../../apps/intake/README.md)
-7. Findings and reports. **There:** [what a copy says of its own pages](../../internal/publishing/README.md#what-is-wrong-with-its-pages), and [what a runner may ask and say](../../internal/publishing/README.md#reports-by-a-program-of-your-own). [The runner for phones](../../tools/phone-controls/README.md) hasn’t been run with a browser yet. [The copy’s screen](../../apps/admin/releases.md#on-a-stage) lists both
+7. Findings and reports. **There:** [what a copy says of its own pages](../../internal/publishing/README.md#what-is-wrong-with-its-pages), and [what a runner may ask and say](../../internal/publishing/README.md#reports-by-a-program-of-your-own). [The runner for phones](../../tools/phone-controls/README.md) comes with it. [The copy’s screen](../../apps/admin/releases.md#on-a-stage) lists both
 8. The screens. **There:** [how each works](../../apps/admin/releases.md#stages)
-9. [Evidence](../evidence/) and timings against the budgets
+9. Evidence and timings against the budgets. **There:** [what was shown, and what wasn’t](../evidence/g2/README.md)
 
 ## What the review changed
 

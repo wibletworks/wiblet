@@ -38,4 +38,4 @@ One row for each step: done alone, done with help or not done, the time, and the
 
 **It passes** if they do 1, 3 and 4 with the guide alone, answer step 2 and the first closing question correctly, choose on purpose in step 7, and lose nothing. **Stop** if something they saved is gone, Tidewater’s picture changes in step 4, or someone’s words are replaced without a word on screen. Otherwise write down what misled them and fix that before the next person. One person is not enough to call it easy.
 
-To clear up, run `docker compose down --volumes`. It deletes that installation.
+To clear up, run `docker compose down --volumes`. It deletes that installation. **If this computer has a Wiblet you use yourself, it deletes that one,** unless you gave this one [another name](../g2/session.md#before-they-arrive) before you made it.

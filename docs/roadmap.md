@@ -1,6 +1,6 @@
 # Wiblet · Delivery plan
 
-[What G1A has shown, and what is left](evidence/g1a/README.md) · [What G1B has shown](evidence/g1b/README.md) · [What collections made in the admin have shown](evidence/g1/README.md) · [Handover](g1a-handoff.md). Neither slice of G1 is accepted. The gates below remain requirements.
+[What G1A has shown, and what is left](evidence/g1a/README.md) · [What G1B has shown](evidence/g1b/README.md) · [What collections made in the admin have shown](evidence/g1/README.md) · [What G2 has shown](evidence/g2/README.md) · [Handover](g1a-handoff.md). Neither slice of G1 is accepted, and neither is G2. The gates below remain requirements.
 
 > [Accepted G0 decisions](decisions/direction.md) supersede conflicting proposals below. The shared-history and independent-review scenarios describe the first test, not the only supported modes.
 
@@ -82,7 +82,7 @@ An owner, without a developer, also edits a page the project brought, adds one f
 
 ### G2–G5 · Earn the next capability
 
-**G2 is authorised for local implementation, 25/12/2026.** The owner asked for it to follow G1’s building without waiting. This changes the order, not the criteria. G1 is built and **not accepted**: [its sessions with people](g1a-handoff.md) are still owed, and G2 can’t be accepted before it. [The design](architecture/08a-stages.md) has the budgets and says how each case is shown.
+**G2 is authorised for local implementation, 25/12/2026.** The owner asked for it to follow G1’s building without waiting. This changes the order, not the criteria. G1 is built and **not accepted**: [its sessions with people](g1a-handoff.md) are still owed, and G2 can’t be accepted before it. [The design](architecture/08a-stages.md) has the budgets and says how each case is shown. G2 is built, and [the evidence](evidence/g2/README.md) names what is missing.
 
 - **Limits:** every stage runs on one computer with synthetic data. “Production” is a stage that behaves like one. No deployment, hosting, spending or licence choice.
 - **Stop** as the table below says, and report it here.
