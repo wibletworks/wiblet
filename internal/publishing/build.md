@@ -61,3 +61,11 @@ A consumer can request `email.transactional` major 1 for `submission.notice` thr
 Before taking an attempt, match both form ID and full digest to the sealed live build or a still-eligible retained build during the proposed seven-day grace window. Never resolve by name alone or substitute today's schema for an old page. Enforce current policy even for retained versions. This lookup and expiry are future runtime work.
 
 Development, Test and Production each need an independently deployable Bridge with its own PostgreSQL, worker, network, storage, runtime keys and upgrade schedule. A shared machine still shares hardware failures. External integration keys are separate by default and sharing requires a warned, explicit owner override. Runtime keys never cross stages. Stage isolation, recovery, secrets, parser and Forms integration, and independent review remain outstanding for this path. These tests establish no runtime or gate acceptance.
+
+### Project-owned admin views
+
+A site developer should be able to add an enquiry list in the site project using the installed plugin’s public read and action operations, without forking the plugin. Compile and version the view separately. Future private admin build metadata may pin the extension digest, installed package and exact operation contract versions. Keep view definitions, staff data and admin assets out of public release bytes. An admin-only edit should leave the website candidate digest unchanged. Publishing or rolling back the website must never activate or revert an admin view.
+
+The admin host must check the installed operation versions and enforce the current user’s rights on the chosen stage for every call. For example, a reader may list enquiries but cannot save a note without handle permission. A custom view cannot widen that access, read secrets or query the database directly. Refuse incompatible operations and restore a reviewed compatible view. Never include unreviewed arbitrary project code in either bundle.
+
+Format 1 has no admin extension property. The separate admin view contract will define its schema, renderer and API. Before integration, verify that a view-only edit leaves public bytes identical, that a changed plugin contract disables incompatible calls and that revoking handle permission blocks the next write from an already open view.
