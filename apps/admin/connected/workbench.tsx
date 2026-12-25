@@ -4,6 +4,7 @@ import '../src/ui/admin.css';
 import './connected.css';
 import './pages.css';
 import './site.css';
+import './entries.css';
 import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Said, Shell, Waiting, Words, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Claim } from './claim.tsx';
@@ -21,7 +22,7 @@ import { longTexts, pointing } from './open-drafts.ts';
 import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, useServed, type Answered } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type Structure, type Use } from './connection.ts';
-import { EntryList, type Listed } from './entry-list.tsx';
+import { EntryList, type Listed, type Seen } from './entry-list.tsx';
 import { choosingWith } from './picture-dialog.tsx';
 import { MEDIA, renamed, unfinished } from './picture-library.tsx';
 import { PicturesScreen } from './pictures.tsx';
@@ -182,6 +183,8 @@ const LIST = '#/exhibitions', IN = '#/in/', STRUCTURE = '#/structure', CHANGES =
 export const ACCOUNT = '#/account';
 /** Where an entry is edited, for a screen that knows only its collection. */
 export const editAt = (collection: Pick<Collection, 'id' | 'main'> | undefined, id: string) => !collection || collection.main ? `${LIST}/${id}` : `${IN}${collection.id}/${id}`;
+/** Fewer entries of a list, by what follows it, such as `~attention`. No entry can have such an ID. */
+const fewer = /^(#\/(?:exhibitions|in\/[\w-]{1,100}))\/~([\w-]{1,100})$/;
 const inside = /^#\/in\/([\w-]{1,100})(?:\/([\w-]{1,100}))?$/;
 /** The address, after putting an older one of ours right. */
 const hashNow = () => { const now = renamed(location.hash); if (now !== location.hash) history.replaceState(history.state, '', now); return now; };
@@ -223,7 +226,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     return { href: addressOf(idOf(k, use.id)), kind: k.plural, field: k.schema.fields.find(f => f.id === use.field)?.label ?? use.field };
   }} /> }] : [];
   /** Someone who doesn’t own the site has nothing to set but their own account. A server that can’t say who owns it says so on the screen itself. */
-  const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : [])];
+  const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, deep: true as const, render: () => <StructureScreen link={link} structure={structure} onRead={readList} /> }] : [])];
   const screens: Screen[] = entries && structure !== undefined ? [...pages, ...pictures, ...settings,
     { label: 'Your account', href: ACCOUNT, icon: 'person', under: 'settings', render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> }] : [];
   const [unread, setUnread] = useState(false);
@@ -253,7 +256,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** Where this person may publish, if anywhere, and where their changes go unless they choose. That is remembered in this tab. */
   const places = usePlaces(releases), [last, setLast] = useState(() => link.keep('place').load('changes'));
   const place = places && usual(places, last);
-  const [hash, setHash] = useState(hashNow);
+  /** `sift` is which entries of a list are asked for. It is no part of where someone is: what is open stays, and so does the keyboard. */
+  const [full, setHash] = useState(hashNow), [, listAt, sift = ''] = fewer.exec(full) ?? [], hash = listAt ?? full;
   useEffect(() => { const go = () => setHash(hashNow()); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
   /** Which list or entry an address of ours means. Null for any other screen. */
   const placeOf = (id: string): { kind: Kind; entry: string } | null => {
@@ -322,7 +326,10 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const titled = (k: Kind, entry: string, title: string) => (shown?.id === idOf(k, entry) && state && Object.hasOwn(state.body, k.schema.titleField) ? String(state.body[k.schema.titleField] ?? '') : title) || (k.part && !k.schema.titleField ? k.label : `Untitled ${lower(k.label)}`);
   const listed = (k: Kind) => k.id !== null ? others[k.id] ?? [] : entries ?? (entries === null ? [{ id: ONLY, title: '' }] : []);
   /** Two with one title are told apart by the start of their IDs. */
-  const rows = (k: Kind): Listed[] => listed(k).map((e, _, all) => { const title = titled(k, e.id, e.title); return { id: e.id, title, href: addressOf(idOf(k, e.id)), changed: changes?.get(e.id), detail: all.some(o => o !== e && titled(k, o.id, o.title) === title) ? e.id.slice(0, 8) : undefined }; });
+  const rowsOf = (k: Kind): Listed[] => { const titles = new Map<string, number>(), all = listed(k).map(e => ({ id: e.id, title: titled(k, e.id, e.title) })); for (const { title } of all) titles.set(title, (titles.get(title) ?? 0) + 1); return all.map(e => ({ ...e, href: addressOf(idOf(k, e.id)), mark: titles.get(e.title)! > 1 ? e.id.slice(0, 8) : undefined })); };
+  const rows = useMemo(() => listing && kind && entries !== undefined ? rowsOf(kind) : undefined, [listing, kind, entries, others]);
+  /** What is chosen in each list, for as long as they are signed in. */
+  const seen = useRef<{ [kind: string]: Seen }>({});
   /** An entry someone was sent to by its ID alone, such as from a release. */
   const entryAddress = (id: string) => { const k = kinds.find(k => k.id !== null && listed(k).some(e => e.id === id)); return k ? addressOf(idOf(k, id)) : siteAddress(id); };
   const titleOf = (id: string) => { for (const k of kinds) { const e = listed(k).find(x => x.id === id); if (e) return titled(k, id, e.title); } return undefined; };
@@ -331,6 +338,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** The states in these lists have more room on a site with several stages. So on opening one of them straight away, its rows wait until that is known. */
   const drawn = place === undefined && !waited ? { state: { ...site.state, content: undefined } } : {};
   const whole = project.template && structure ? { template: project.template, collections: structure.collections, store: site.store, state: site.state, address: siteAddress } : null, own = kind?.id ?? structure?.collections.find(c => c.main)?.id;
+  /** What a collection’s own screens know of it and of the rest of the site. An owner’s settings for it have an address of their own. */
+  const collection = structure?.collections.find(c => c.id === own && !c.part), around = whole && collection && content !== null ? { ...whole, collection, ...(structure?.mayChange ? { settings: (id: string) => `${STRUCTURE}/${id}` } : {}) } : undefined;
   const preview = useMemo((): PreviewAdapter => {
     if (!paged || !schema || !record) return noPages;
     if (!project.template || !structure || content === null) return kind?.part ? noPages : previewOf(project, schema, record, lists, releases);
@@ -362,7 +371,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const parts = whole && content !== null ? siteItems(whole.collections, id => others[id] ?? [], siteAddress, route ? undefined : kind?.part ?? (screen?.href === PAGES ? 'pages' : screen?.href === MENU_LIST ? 'menus' : undefined)) : { content: [], site: [] };
   /** Where they were before the settings, for the way back. */
   const from = useRef(''), toSettings = [ACCOUNT, STRUCTURE, ...given.map(x => x.href)].some(href => hash === href || hash.startsWith(`${href}/`));
-  useEffect(() => { if (known && !set && !toSettings) from.current = hash; }, [hash, known, set, toSettings]);
+  useEffect(() => { if (known && !set && !toSettings) from.current = full; }, [full, known, set, toSettings]);
   const reviewing = route?.at === 'review';
   const sections: ShellProps['sections'] = !known ? [] : set ? settingsList(person.name || person.email, at('settings').filter(x => x.href !== ACCOUNT), shown?.id, from.current || (screens.some(x => x.href === HOME) ? HOME : LIST)) : [
     { items: [...screens.filter(x => x.href === HOME).map(item), ...(prepares && main ? [{ label: 'Changes', href: CHANGES, icon: 'publish' as const, count: changes?.size, current: reviewing }] : [])] },
@@ -388,7 +397,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
         : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={preview} served={served} full={whole && content ? path => kind.part === 'pages' && path === preview.pages(record)[0]?.path ? draftOf(record) : draftAt(path) : undefined} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
         ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}><span>Review<span className="wb-wide"> {place?.alone ? 'and publish' : 'changes'}</span></span></a> } : {})} /></PictureLibrary>)}</>
-      : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} stage={stage} entries={entries === undefined ? undefined : rows(kind)}
+      : screen && (main || screen.href === ACCOUNT) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd : undefined} link={link} unread={unread} onRead={() => void readList()} stage={stage} changes={changes} comparing={place === undefined ? !waited : prepares && answer?.of !== place?.id} entries={project.template && place === undefined && !waited && rows?.length ? undefined : rows} around={around} href={addressOf(idOf(kind))} show={sift} seen={seen.current[kind.id ?? ''] ??= { words: '', all: false }}
         busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
         unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onCreated={entry => {
           asked.current++; // A list asked for before this may not have it.

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ListScreen } from '../connected/entry-list.tsx';
 import { MenusScreen, siteItems } from '../connected/menus.tsx';
 import { PagesScreen } from '../connected/pages.tsx';
 import { onStage, type Compared } from '../connected/release-area.tsx';
@@ -27,8 +26,6 @@ test('with several stages the states name the one they are about, and the group 
   assert.deepEqual(rows(html), ['#to/home Exhibitions / On Test site Front page', '#to/about About the quarry /about Not on Test site yet Words', '#to/visit Visit /visit Changed Visit']);
   assert.match(html, /On the site<span> 3<\/span><span>, compared with Test site<\/span>/);
   assert.doesNotMatch(draw({ stage: 'Test site' }), /compared with|On Test site/, 'nothing is said of it while that isn’t known');
-  const list = (stage?: string) => renderToStaticMarkup(<ListScreen title="Exhibitions" stage={stage} reading="" onRead={() => {}} empty={{ title: '', detail: '' }} things={[{ id: 'a', title: 'A', href: '#a', changed: 'new' }, { id: 'b', title: 'B', href: '#b', changed: 'changed' }, { id: 'c', title: 'C', href: '#c' }]} />);
-  assert.deepEqual(rows(list('Production')), ['#a A Not on Production yet', '#b B Changed', '#c C']); assert.deepEqual(rows(list()), ['#a A Changed', '#b B Changed', '#c C']);
 });
 
 test('an entry counts as new on a stage that has nothing of it, and not for a field someone may not see', () => {

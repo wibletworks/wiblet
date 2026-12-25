@@ -30,7 +30,7 @@ export function exampleSite(name: string): ExampleSite {
   for (const [part, id, label] of [['details', DETAILS, 'Site details'], ['design', DESIGN, 'Design']] as const) {
     const has = parts[part];
     if (!has) continue;
-    collections.push({ id: part, label, plural: label, part, mayAdd: false, fields: has.fields as CollectionField[] });
+    collections.push({ id: part, label, plural: label, part, nameField: (has.fields.find(f => f.type === 'text' && f.display === 'title') ?? has.fields[0])!.id, mayAdd: false, fields: has.fields as CollectionField[] });
     add(part, id, { ...empty(has.fields), ...has.start });
   }
   const pictures = Object.fromEntries((site.pictures ?? []).map(p => [p.id, { id: p.id, label: p.label, src: `data:image/svg+xml;base64,${readFileSync(at(p.file)).toString('base64')}` }]));

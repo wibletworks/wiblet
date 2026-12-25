@@ -4,6 +4,7 @@ import { build } from 'esbuild';
 import type { Body } from '../src/contracts.ts';
 import { same } from '../src/json.ts';
 import { PAGE } from '../src/site.ts';
+import type { LastChange } from '../connected/connection.ts';
 import { everything, type Template } from '../connected/site-preview.ts';
 import { exampleSite, type ExampleSite } from '../test/example-site.ts';
 import { addressed, gallery, quarry } from '../test/example-template.ts';
@@ -31,6 +32,10 @@ export interface Stand extends ExampleSite {
   waiting: { on?: string; [k: string]: unknown }[];
   /** The site’s code has a newer page design than any stage serves. */
   redesigned: boolean;
+  /** When each entry last changed, by its ID, and who did it. */
+  last: { [id: string]: LastChange };
+  /** This person owns the site, so the settings of its collections are theirs. */
+  owns: boolean;
   /** Which release is served, counted up when something goes out. */
   generation: number;
   begin(): void;
@@ -42,9 +47,9 @@ export async function stand(name: string): Promise<Stand> {
   const files = fileURLToPath(new URL('.', import.meta.url)), first = exampleSite(name), template = (name === 'gallery' ? gallery : quarry) as unknown as Template;
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
   const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, { plugins: [{ name: 'own-files', setup: (b: any) => b.onLoad({ filter: /\.(woff|svg)$/ }, ({ path }: { path: string }) => ({ contents: addressed(path), loader: 'js' })) }] })).outputFiles[0]!.contents;
-  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, generation: 1, begin, stop: () => {} };
+  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
-  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, generation: 1 }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
+  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], redesigned: false, last: {}, owns: false, generation: 1 }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
   begin();
   const touch = () => { here.content.mark = String(Number(here.content.mark) + 1); };
   const kind = (id: string) => here.collections.find(c => c.id === here.content.entries[id]?.collection), pages = here.collections.find(c => c.part === 'pages');
@@ -55,11 +60,11 @@ export async function stand(name: string): Promise<Stand> {
   const reply = (method: string, path: string, query: URLSearchParams, body: any): [unknown, number?] => {
     const { entries } = here.content, main = here.collections.find(c => c.main)!.id;
     const draft = /^\/api\/exhibitions\/([\w-]+)\/draft$/.exec(path)?.[1], choices = /^\/api\/exhibitions\/[\w-]+\/choices\/(\w+)$/.exec(path)?.[1], picture = /^\/api\/pictures\/([\w-]+)$/.exec(path)?.[1];
-    const list = path === '/api/exhibitions' ? main : /^\/api\/collections\/([\w-]+)\/entries$/.exec(path)?.[1], release = /^\/api\/release\/([\w-]+)$/.exec(path)?.[1];
+    const list = path === '/api/exhibitions' ? main : /^\/api\/collections\/([\w-]+)\/entries$/.exec(path)?.[1], release = /^\/api\/release\/([\w-]+)$/.exec(path)?.[1], lately = /^\/api\/collections\/([\w-]+)\/changes$/.exec(path)?.[1];
     if (path === '/api/auth/get-session') return [{ session: {}, user: jo }];
     if (path === '/api/setup') return [{ claimed: true }];
     if (path === '/api/installation') return [{ owner: false, site: { id: here.id, name: here.name, digest: 'example' }, tool: 'pnpm wiblet' }];
-    if (path === '/api/schema') return [{ mayChange: false, mark: '1', collections: here.collections }];
+    if (path === '/api/schema') return [{ mayChange: here.owns, mark: '1', collections: here.owns ? here.collections.map(c => ({ owner: 'project', revision: 1, ...c })) : here.collections }];
     if (path === '/api/site') return [query.get('mark') === here.content.mark ? { mark: here.content.mark } : here.content];
     if (picture) return here.pictures[picture] ? [here.pictures[picture]] : [{}, 404];
     if (choices) return here.lists[choices] ? [{ status: 'ok', choices: here.lists[choices] }] : [{ status: 'ok', choices: Object.values(here.pictures).map(({ id, ...p }) => ({ value: id, ...p })) }];
@@ -74,6 +79,8 @@ export async function stand(name: string): Promise<Stand> {
       asked.set(body.operationId, e.revision);
       return [{ status: 'saved', revision: e.revision }];
     }
+    if (lately) return [{ changes: Object.fromEntries(Object.entries(here.last).filter(([id]) => entries[id]?.collection === lately)) }];
+    if (path.endsWith('/uses')) { const id = path.split('/').at(-2)!; return [{ uses: Object.entries(entries).flatMap(([from, e]) => Object.entries(e.body).filter(([, v]) => v === id).map(([field]) => ({ id: from, collection: e.collection, field, title: String(e.body[kind(from)?.nameField ?? ''] ?? '') }))) }]; }
     if (list && method === 'GET') return [{ entries: listOf(list) }];
     if (list) {
       const before = made.get(body.operationId), c = here.collections.find(c => c.id === list)!;
@@ -89,7 +96,8 @@ export async function stand(name: string): Promise<Stand> {
     if (release === 'served-page') { const all = everything(template, here.collections, { entries: Object.fromEntries(Object.entries(servedBy(body.destinationId)).map(([id, body]) => [id, { collection: kind(id)!.id, revision: 1, body }])) }); return [{ html: template.render({ path: body.path, records: all.records, purpose: 'public' as 'preview', look: (_, v) => here.pictures[v] ?? { label: v }, ...all.at(body.path) }).html }]; }
     if (release === 'compare') {
       const published = servedBy(body.destinationId), destination = here.stages[body.destinationId] ? placeOf(body.destinationId) : place;
-      const differences = Object.entries(entries).flatMap(([id, e]) => Object.keys(e.body).filter(f => !same(e.body[f], published[id]?.[f] ?? null)).map(fieldId => ({ recordId: id, recordTitle: String(e.body[kind(id)!.nameField ?? ''] ?? ''), fieldId, live: published[id]?.[fieldId] ?? null, draft: e.body[fieldId] })));
+      const linked = new Set(Object.values(entries).flatMap(e => Object.values(e.body)).filter(v => typeof v === 'string')), out = (id: string) => kind(id)?.main || kind(id)?.part || linked.has(id); // What nothing leads to doesn’t go out.
+      const differences = Object.entries(entries).filter(([id]) => out(id)).flatMap(([id, e]) => Object.keys(e.body).filter(f => !same(e.body[f], published[id]?.[f] ?? null)).map(fieldId => ({ recordId: id, recordTitle: String(e.body[kind(id)!.nameField ?? ''] ?? ''), fieldId, live: published[id]?.[fieldId] ?? null, draft: e.body[fieldId] })));
       return [{ destination, serving: { releaseId: `r-${here.generation}`, generation: here.generation }, differences, blockers: [], records: published, ...(here.redesigned ? { design: { live: 'd-1', next: 'd-2' } } : {}) }];
     }
     return [{}, 404];

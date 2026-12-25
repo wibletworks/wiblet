@@ -64,7 +64,8 @@ Design and check all of them: **loading, empty, failed, too much, and full.**
 - One line a thing: its name, quiet detail, then its state and time at the right. On a phone, two lines.
 - Group by what someone would act on, such as what differs from the site, not by when it was made.
 - **New** goes in the top row and opens a `Dialog`. It isn’t a form under the list. In an empty list it stands in the middle.
-- [`ListScreen`](connected/entry-list.tsx) is all of this in one piece: the list, reading it, not being able to, and nothing in it. Give it rows and words.
+- **Many things of one kind,** with the same few facts about each, are a table, as in [the list of a collection](README.md#the-list-of-a-collection). Pressing the head of a column puts it in that order, and pressing it again turns it round. A cell with nothing in it stays empty. Wrong things have a `Caution` beside the name. On a phone the columns are lines under each other, and a menu named **Order** stands in for their heads.
+- **What is so for all of them** stands above the list, in a strip that has its height before anything in it is known.
 
 ## Fields
 
