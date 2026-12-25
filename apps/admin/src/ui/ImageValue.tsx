@@ -7,8 +7,8 @@ const PARTS = [['zoom', 'Zoom', 100, 400], ['x', 'Horizontal', 0, 100], ['y', 'V
 
 /** The descriptions and framing of pictures chosen before, by picture. */
 export type LeftPictures = { [asset: string]: { alt?: string | undefined; crop?: Json | undefined } };
-/** Another way to choose, beside the list: a host with a library of pictures puts its button here. `alt` is a description to begin with, used only where there is none. */
-export const PictureLibrary = createContext<((o: { field: string; chosen: string | undefined; onPick(asset: string, alt?: string): void }) => React.ReactNode) | null>(null);
+/** Another way to choose, beside the list: a host with a library puts its button here. `alt` is a description to begin with, used only where there is none. */
+export const PictureLibrary = createContext<((o: { /** Left out, it is a picture. */ kind?: 'document'; field: string; chosen: string | undefined; onPick(asset: string, alt?: string): void }) => React.ReactNode) | null>(null);
 
 /** One use of a picture: which one, its description here and how it is framed here. The picture itself is shared. */
 export function ImageValue({ field, value, missing, locked, common, alt, left, set }: { field: Field & { type: 'image' }; value: Json | undefined; /** What to call an image we can’t find. */ missing: string; locked: boolean; /** The ID of a sign that is about the description, not about which picture. */ alt?: string | undefined; common: { onKeyDown?: React.KeyboardEventHandler }; /** One for every place where this field is drawn. */ left: LeftPictures; set(v: Json): void }) {

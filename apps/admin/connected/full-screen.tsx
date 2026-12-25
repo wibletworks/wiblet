@@ -54,7 +54,7 @@ const LOOK_AGAIN = 2000, nothing = () => {}, looking: PreviewSource = { kind: 'd
 /** Stands where no draft is open. It has nothing in it and asks nobody. */
 const never = () => new Promise<never>(() => {}), NO_DRAFT = new DraftSession({ draftId: '', gateway: { read: never, save: never } }), NO_SCHEMA: RecordSchema = { label: '', titleField: '', fields: [] };
 /** Kinds of field that have room beside what was chosen on the page. The others are only among the fields at the side. */
-const SMALL = ['text', 'long-text', 'date', 'choice', 'image'], /** Of those, the ones that nobody can type on the page itself. */ PICKED = ['date', 'choice', 'image'], /** Kinds that no part of a page stands for. */ UNSEEN = ['address', 'option', 'colour'];
+const SMALL = ['text', 'long-text', 'date', 'choice', 'image', 'document', 'video'], /** Of those, the ones that nobody can type on the page itself. */ PICKED = ['date', 'choice', 'image', 'document', 'video'], /** Kinds that no part of a page stands for. */ UNSEEN = ['address', 'option', 'colour'];
 const NOBODY: string[] = [];
 /** Room for the bubble after the end of a page. */
 const BUBBLE = 76, NARROW = '(max-width:700px)';

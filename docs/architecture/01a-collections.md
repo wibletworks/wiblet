@@ -108,6 +108,8 @@ Today only links and pictures are checked by the server. A number sent as a titl
 | `date` | Null, empty text, or a real date as `2027-03-06`. Half-typed ones stay in the browser, as now |
 | `choice` | As now: null, empty text, or the ID of something this person may choose |
 | `image` | As now |
+| `document` | Null, or the ID of a document that this person may use, with the words of its link |
+| `video` | Null, or which film on YouTube or Vimeo, with a title |
 
 A repeat of a stored save gets its first answer, whatever the rules are now. A wrong value is `invalid`, names the field to its sender and stores nothing. The owner’s record says only `invalid`, as for links. It applies to imported fields too. A value already stored is left until someone changes that field. The built-in types are listed once, each with an ID, a version, its rule and its control. That is the shape a [plugin’s field type](02-plugins.md) would give in G3, and it puts a built-in field through that contract as [01](01-core.md#6-first-proof-not-a-completed-implementation) asks. It isn’t a public interface yet.
 

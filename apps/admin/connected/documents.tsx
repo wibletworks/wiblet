@@ -16,7 +16,7 @@ export function found(all: readonly Document[], words: string): Document[] {
   const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase(), wanted = plain(words).split(/\s+/).filter(Boolean);
   return all.filter(d => { const said = plain([d.label, kindOf(d), ...d.uses.map(u => u.title)].join(' ')); return wanted.every(w => said.includes(w)); });
 }
-const kindOf = (d: Document) => KINDS[d.type] ?? d.type.toUpperCase();
+export const kindOf = (d: Document) => KINDS[d.type] ?? d.type.toUpperCase();
 
 /** What this person may use, read again on coming back and whenever one was added. */
 export function useShelf(link: Connection) {

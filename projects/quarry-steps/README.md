@@ -62,7 +62,7 @@ An owner can add collections and fields to a site after its design was written. 
 | --- | --- |
 | `id` | The field’s ID once it is added. An owner who adds it from this list gets exactly this ID, and it is kept free until then |
 | `label` | What to call it. The owner can choose other words |
-| `type` | `text`, `long-text`, `date` or `choice`, which are the types an owner can add |
+| `type` | `text`, `long-text`, `date` or `choice`, which are the types that can wait for an owner. One can also add a document or a film, which [the page’s code asks for](../../docs/editable-pages.md#a-document-or-a-film) |
 | `sample` | What to try the pages with. For a `choice`, the name of something it could link to. A `date` is written as `2027-03-06` |
 
 - **An import adds no field.** The site starts without it, and visitors see nothing about it.

@@ -30,7 +30,7 @@ import { DocumentsScreen } from './documents.tsx';
 import { DOCUMENTS, MEDIA, renamed, unfinished } from './picture-library.tsx';
 import { PicturesScreen, type Place } from './pictures.tsx';
 import { noPageHere } from './no-page.ts';
-import { drawnOn, everything, pageOf, sitePreview, type Look, type Template } from './site-preview.ts';
+import { drawnOn, everything, film, pageOf, sitePreview, type Look, type Template } from './site-preview.ts';
 import { SourceCode } from './source.tsx';
 import { STRUCTURE, StructureScreen } from './structure.tsx';
 import { lower } from './words.ts';
@@ -70,13 +70,13 @@ export const ONLY = 'tides';
 /** Finds what the draft names in this entry’s own lists, and nowhere else. */
 const lookIn = (schema: RecordSchema, lists: ChoiceState): Look => {
   const { fields } = withChoices(schema, lists);
-  return (fieldId, value) => {
+  return Object.assign((fieldId: string, value: string) => {
     const f = fields.find(x => x.id === fieldId), phase = lists[fieldId]?.phase;
     const found = f && 'options' in f && f.options.find(o => o.value === value);
     const name = f?.label.toLowerCase() ?? '', coming = f?.type === 'image' && found && !found.src;
-    if (found && !coming) return found;
+    if (found && !coming) return f.type === 'document' ? { ...found, src: `/files/${value}/document.pdf` } : found;
     return phase === 'reading' || coming ? `Reading the ${name}…` : phase === 'failed' || phase === 'unlisted' ? `Can’t show this ${name} now` : `This ${name} isn’t available to you`;
-  };
+  }, { film });
 };
 /** Drawn from the selected draft alone, so other entries don’t appear on the site’s own pages. */
 const previewOf = (project: Project, schema: RecordSchema, id: string, lists: ChoiceState, releases: Releases): PreviewAdapter => {
@@ -206,7 +206,7 @@ interface Kind { id: string | null; label: string; plural: string; mayAdd: boole
 export const kindOf = (c: Collection, own?: RecordSchema): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, part: c.part, ...(c.drawn ? { drawn: true as const } : {}), schema: { label: c.label, plural: c.plural, titleField: c.part === 'details' || c.part === 'design' ? '' : c.nameField ?? '', // There is one, and it goes by what it is.
   fields: c.fields.map(({ target: _, owner: __, shared: ___, ...f }) => {
     const mine = own?.fields.find(o => o.id === f.id);
-    return (f.type === 'choice' || f.type === 'image' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;
+    return (f.type === 'choice' || f.type === 'image' || f.type === 'document' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;
   }) } });
 
 export function Workbench({ person, link, onSignOut, onNamed, project, screens: given = [] }: Inside & { project: Project; screens?: Screen[] }) {
@@ -233,7 +233,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     return { href: addressOf(idOf(k, use.id)), kind: k.plural, field: k.schema.fields.find(f => f.id === use.field)?.label ?? use.field };
   };
   /** For whoever has a field that holds one. */
-  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image')) ? [{ label: 'Media', href: MEDIA, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => {
+  const pictures: Screen[] = structure?.collections.some(c => c.fields.some(f => f.type === 'image' || f.type === 'document')) ? [{ label: 'Media', href: MEDIA, icon: 'picture', under: 'content', deep: true, render: (_, __, at) => {
     const Shown = at === DOCUMENTS || at.startsWith(`${DOCUMENTS}/`) ? DocumentsScreen : PicturesScreen;
     return <Shown link={link} at={at} adds={!!structure.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={used} />;
   } }] : [];

@@ -61,6 +61,8 @@ const seen = (html: string) => html.replace(/^[\s\S]*?<body[^>]*>/i, '').replace
 const listed = (all: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(all);
 const quiet = <T>(run: () => T): T | undefined => { try { return run(); } catch { return undefined; } };
 
+/** What people write beside a thing that they choose. */
+const AROUND: { [type: string]: [key: string, called: string] | undefined } = { image: ['alt', 'the description of'], document: ['words', 'the words of'], video: ['title', 'the title of'] };
 /** One thing that people write on this site: a field of an entry, of a page or of the details, a page’s title, or a menu. */
 interface Written { id: string; called: string; entry: string | null; type: Field['type'] | 'menu'; value: Json }
 
@@ -142,8 +144,8 @@ export function worthALook(p: Loaded, { code, manifest }: { code: string; manife
   /** Whether words on a page can be this picture, choice or date. A date is written in many ways, and each has the day. */
   const looksLike = ({ type, value }: Written) => {
     if (type === 'date') { const day = new RegExp(`(?<!\\d)0?${Number(String(value).slice(8))}(?!\\d)`); return (words: string) => day.test(words); }
-    const { asset = String(value), alt } = Object(value) as { asset?: string; alt?: string }, target = p.targets.find(t => t.id === asset);
-    return (words: string) => [target?.src, alt, target?.label, asset].some(x => x && words.includes(x));
+    const { asset = String(value), alt, file, title } = Object(value) as { asset?: string; alt?: string; file?: string; title?: string }, target = p.targets.find(t => t.id === asset);
+    return (words: string) => [target?.src, alt, target?.label, asset, title, file && 'Sample document'].some(x => x && words.includes(x));
   };
   const everything = pageOf(two, starts), editors = pageOf(two, starts, 'preview'), without1 = new Set(pageOf(one, starts).pages.map(g => g.path)), asIs = pageOf(p.fixtures, p.kept);
   const nothing = Object.fromEntries(own.map(w => [w.id, null])), told = new Set<string>(), never: Problem[] = [], unmarked: Problem[] = [], unsafe: Problem[] = [];
@@ -185,10 +187,10 @@ export function worthALook(p: Loaded, { code, manifest }: { code: string; manife
   }
 
   // Words with <, " and ' in them, everywhere at once. Each has its own mark, so that it can be told apart in the page.
-  const typed = held.filter(w => w.type === 'text' || w.type === 'long-text' || w.type === 'menu' || w.type === 'image' && w.value !== null), found = new Set<string>();
+  const typed = held.filter(w => w.type === 'text' || w.type === 'long-text' || w.type === 'menu' || AROUND[w.type] && w.value !== null), found = new Set<string>();
   for (const quote of ['"', "'"]) {
     let [records, kept] = [two, starts];
-    typed.forEach((w, n) => { const words = `Sample${quote} wb-${n}=${quote}<wb-${n}>`; [records, kept] = put(records, kept, w, w.type === 'menu' ? (w.value as { label: string }[]).map(i => ({ ...i, label: words })) : w.type === 'image' ? { ...w.value as object, alt: words } as Json : words); });
+    typed.forEach((w, n) => { const words = `Sample${quote} wb-${n}=${quote}<wb-${n}>`; [records, kept] = put(records, kept, w, w.type === 'menu' ? (w.value as { label: string }[]).map(i => ({ ...i, label: words })) : AROUND[w.type] ? { ...w.value as object, [AROUND[w.type]![0]]: words } as Json : words); });
     for (const purpose of ['public', 'preview'] as const) {
       const site = pageOf(records, kept, purpose);
       for (const { path } of site.pages) {
@@ -196,7 +198,7 @@ export function worthALook(p: Loaded, { code, manifest }: { code: string; manife
         typed.forEach((w, n) => {
           if (!names.has(`wb-${n}`) || found.has(keyOf(w))) return;
           found.add(keyOf(w)); const { place, also } = readAt(w, [path]);
-          unsafe.push({ ...place, says: `${cap(w.type === 'image' ? `the description of ${called(w)}` : called(w))} goes into ${path} as it is. A <, " or ' that someone writes there can break the page.${also}`, fix: 'put it through the function that makes text safe, which is text(…) in the examples, and write quotes round an attribute.' });
+          unsafe.push({ ...place, says: `${cap(AROUND[w.type] ? `${AROUND[w.type]![1]} ${called(w)}` : called(w))} goes into ${path} as it is. A <, " or ' that someone writes there can break the page.${also}`, fix: 'put it through the function that makes text safe, which is text(…) in the examples, and write quotes round an attribute.' });
         });
       }
     }

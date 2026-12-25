@@ -153,17 +153,17 @@ CREATE TABLE IF NOT EXISTS %1$I.collection_fields (
   id text NOT NULL CHECK (id ~ '^[a-z][a-zA-Z0-9_-]{0,62}$'),
   collection text NOT NULL,
   owner text NOT NULL CHECK (owner IN ('project', 'site')),
-  type text NOT NULL CHECK (type IN ('text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu')),
+  type text NOT NULL CHECK (type IN ('text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu', 'document', 'video')),
   target text CHECK (target <> ''), -- the kind it links to
   shared boolean NOT NULL,          -- false: only owners get it on new entries
   PRIMARY KEY (site, id),
   FOREIGN KEY (site, collection) REFERENCES %1$I.collections(site, id)
 );
--- A site from before the last four types has a shorter list. Every row fits the longer one.
+-- A site from before the last types has a shorter list. Every row fits the longer one.
 DO $grow$ BEGIN
-  IF (SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.conrelid = '%1$I.collection_fields'::regclass AND c.conname = 'collection_fields_type_check') NOT LIKE '%%''menu''%%' THEN
+  IF (SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.conrelid = '%1$I.collection_fields'::regclass AND c.conname = 'collection_fields_type_check') NOT LIKE '%%''video''%%' THEN
     ALTER TABLE %1$I.collection_fields DROP CONSTRAINT collection_fields_type_check,
-      ADD CONSTRAINT collection_fields_type_check CHECK (type IN ('text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu'));
+      ADD CONSTRAINT collection_fields_type_check CHECK (type IN ('text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu', 'document', 'video'));
   END IF;
 END $grow$;
 -- Which collections hold the site's own pages, menus, details and design settings. The project brings their fields, and
@@ -674,6 +674,11 @@ END;
 $fn$;
 CREATE OR REPLACE TRIGGER check_link_field BEFORE INSERT ON %1$I.link_fields
   FOR EACH ROW EXECUTE FUNCTION %1$I.check_link_field();
+-- A document that someone deleted. A release that has it still shows it, and nobody can choose it again.
+CREATE OR REPLACE FUNCTION %1$I.link_ended(place text, what text, target text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT what = '_file' AND EXISTS (SELECT FROM %1$I.document_ends x WHERE x.site = place AND x.id = target);
+$fn$;
 
 -- Whether this actor may link to a target now, and see its name, which is the same thing. For an imported target that
 -- takes a row in link_grants. For an entry it takes a read of its name, and never looks at the entry's other fields,
@@ -686,7 +691,6 @@ DECLARE
   behind text := (SELECT d.sponsor FROM %1$I.delegations d WHERE d.actor = who);
 BEGIN
   IF behind IS NOT NULL AND NOT %1$I.may_link(place, what, target, behind) THEN RETURN false; END IF;
-  IF what = '_file' AND EXISTS (SELECT FROM %1$I.document_ends x WHERE x.site = place AND x.id = target) THEN RETURN false; END IF;
   -- Its sponsor may, so the thing is there. One with a reach has no rows of its own.
   IF behind IS NOT NULL AND EXISTS (SELECT FROM %1$I.agent_reaches r WHERE r.actor = who) THEN
     RETURN %1$I.reaches_link(place, what, who) OR %1$I.reaches_entry(place, target, who) AND EXISTS (SELECT FROM %1$I.entry_collections e WHERE e.site = place AND e.name = target AND e.collection = what);
@@ -714,6 +718,14 @@ BEGIN
 END;
 $fn$;
 REVOKE ALL ON FUNCTION %1$I.hold_link FROM PUBLIC;
+-- The same for a value that is being saved, which can't go to what has been deleted. Asked by itself, after any wait.
+CREATE OR REPLACE FUNCTION %1$I.hold_choice(place text, what text, target text, who text)
+RETURNS boolean LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF NOT %1$I.hold_link(place, what, target, who) THEN RETURN false; END IF;
+  RETURN NOT %1$I.link_ended(place, what, target);
+END;
+$fn$;
 
 -- The fields of a collection that no form shows now, though each value in them stays: those that the project no longer has,
 -- those that an owner put away, and in a collection that was put away every one.
@@ -793,10 +805,10 @@ CREATE OR REPLACE FUNCTION %1$I.link_choices(place text, label text, who text)
 RETURNS TABLE (choices jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH may AS MATERIALIZED (SELECT %1$I.granted_fields(place, label, who, 'read') AS fields)
   SELECT coalesce((SELECT jsonb_object_agg(l.field, coalesce((
-      SELECT jsonb_agg(jsonb_build_object('value', t.id, 'label', t.label) ORDER BY t.label, t.id)
+      SELECT jsonb_agg(jsonb_build_object('value', t.id, 'label', t.label) || CASE WHEN l.kind = '_file' THEN (SELECT jsonb_build_object('type', d.type, 'bytes', d.bytes) FROM %1$I.documents d WHERE d.site = place AND d.id = t.id) ELSE '{}' END ORDER BY t.label, t.id)
       FROM (SELECT i.id, %1$I.target_label(place, i.kind, i.id) AS label FROM %1$I.link_targets i WHERE i.site = place AND i.kind = l.kind
         UNION ALL SELECT e.name, %1$I.entry_name(place, e.name) FROM %1$I.entry_collections e WHERE e.site = place AND e.collection = l.kind) t
-      WHERE %1$I.may_link(place, l.kind, t.id, who)), '[]'))
+      WHERE %1$I.may_link(place, l.kind, t.id, who) AND NOT %1$I.link_ended(place, l.kind, t.id)), '[]'))
     FROM %1$I.link_fields l WHERE l.site = place AND l.field = ANY (may.fields)), '{}')
   FROM may WHERE cardinality(may.fields) > 0;
 $fn$;
@@ -856,6 +868,10 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn
     WHEN type = 'address' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND length(value #>> '{}') <= 200 AND value #>> '{}' ~ '^/(?!-(/|$))([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$' -- What begins with /-/ is the server’s own.
     WHEN type = 'option' THEN jsonb_typeof(value) IN ('null', 'string') -- listed says which
     WHEN type = 'colour' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'string' AND value #>> '{}' ~ '^#[0-9A-Fa-f]{6}$'
+    -- A film that stays with YouTube or Vimeo, as players.ts says. Its title can wait.
+    WHEN type = 'video' THEN CASE jsonb_typeof(value) WHEN 'null' THEN true WHEN 'object' THEN value - '{from,id,key,title}'::text[] = '{}' AND NOT EXISTS (SELECT FROM jsonb_each(value) f WHERE jsonb_typeof(f.value) <> 'string')
+      AND coalesce(CASE value ->> 'from' WHEN 'youtube' THEN value ->> 'id' ~ '^[A-Za-z0-9_-]{11}$' AND NOT value ? 'key' WHEN 'vimeo' THEN value ->> 'id' ~ '^[0-9]{1,20}$' AND coalesce(value ->> 'key', 'none') ~ '^[0-9A-Za-z]{4,40}$' END, false)
+      AND coalesce(length(value ->> 'title') <= 200 AND value ->> 'title' !~ '[\u0001-\u001f\u007f-\u009f\u2028\u2029]', false) ELSE false END
     -- Each item has a label and one of the two. Any of them can be empty while someone is still writing.
     WHEN type = 'menu' THEN jsonb_typeof(value) = 'null' OR jsonb_typeof(value) = 'array' AND jsonb_array_length(value) <= 50 AND NOT EXISTS (
       SELECT FROM jsonb_array_elements(value) i WHERE CASE WHEN jsonb_typeof(i) = 'object' AND i ? 'label' AND (i ? 'entry') <> (i ? 'href') AND i - '{label,entry,href}'::text[] = '{}' AND jsonb_typeof(i -> 'label') = 'string'
@@ -966,7 +982,7 @@ BEGIN
          AND NOT EXISTS (SELECT FROM %1$I.collections c LEFT JOIN %1$I.site_parts p ON p.site = c.site AND p.collection = c.id WHERE c.site = place AND c.id = link.kind AND (c.owner = 'project' OR p.part = 'pages')) THEN
         RETURN CASE WHEN prior.revision IS NULL THEN 'link ' || link.field ELSE 'denied' END;
       END IF;
-      IF link.id IS NOT NULL AND NOT %1$I.hold_link(place, link.kind, link.id, who) THEN
+      IF link.id IS NOT NULL AND NOT %1$I.hold_choice(place, link.kind, link.id, who) THEN
         RETURN CASE WHEN prior.revision IS NULL THEN 'link ' || link.field ELSE 'denied' END;
       END IF;
     END LOOP;
@@ -1090,7 +1106,7 @@ BEGIN
   IF EXISTS (SELECT FROM %1$I.collection_fields f WHERE f.site = place AND f.id = ANY (wanted) AND f.type = 'menu') THEN RETURN 'invalid'; END IF;
   FOR pick IN SELECT l.kind, t.id FROM jsonb_each(links) f CROSS JOIN LATERAL jsonb_array_elements_text(f.value) t(id)
       LEFT JOIN %1$I.link_fields l ON l.site = place AND l.field = f.key AND f.key = ANY (wanted) ORDER BY 1, 2 LOOP
-    IF pick.kind IS NULL OR NOT %1$I.hold_link(place, pick.kind, pick.id, who) THEN RETURN 'denied'; END IF;
+    IF pick.kind IS NULL OR NOT %1$I.hold_choice(place, pick.kind, pick.id, who) THEN RETURN 'denied'; END IF;
   END LOOP;
 
   INSERT INTO %1$I.delegations (site, sponsor, client, expires_at)

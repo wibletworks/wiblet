@@ -62,6 +62,8 @@ export interface Choice {
   label: string;
   /** A picture of it, as a `data:image/` URL: the preview frame may not fetch anything. A server can leave it out and give it one at a time, through `picture`. Until then it isn’t known here. */
   src?: string;
+  /** What a document is and how large, such as “PDF, 240 kB”. */
+  about?: string;
 }
 export type ChoicesResult =
   /** Everything this person may point the field at in this draft. The server never says what else exists. */
@@ -90,6 +92,10 @@ export type Field =
   | (FieldBase & { type: 'option'; of: Option[] })
   /** `#` and six hexadecimal digits. */
   | (FieldBase & { type: 'colour' })
+  /** Value is `{ file, words? }`. The words are those of the link here. Without any, the link has the document’s own name. */
+  | (FieldBase & { type: 'document'; options: Choice[] })
+  /** Value is a `Film` of internal/publishing/players.ts, or null. */
+  | (FieldBase & { type: 'video' })
   /** A list of `MenuItem`. */
   | (FieldBase & { type: 'menu' });
 export interface Option { value: string; label: string; help?: string }
@@ -126,7 +132,7 @@ export interface SiteParts {
  */
 export interface DrawnCollection { id: string; label: string; plural: string; path?: string; address?: string; fields: DrawnField[] }
 /** `target` is the collection a choice leads to. `sample` is only for trying the pages: for a choice, what the thing chosen is called. */
-export interface DrawnField { id: string; label: string; type: 'text' | 'long-text' | 'date' | 'choice' | 'image'; target?: string; sample?: string }
+export interface DrawnField { id: string; label: string; type: 'text' | 'long-text' | 'date' | 'choice' | 'image' | 'document' | 'video'; target?: string; sample?: string }
 
 /**
  * One rendered appearance of one or more fields. Text and position never identify a field.

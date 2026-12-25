@@ -6,7 +6,8 @@ import { same } from '../../../admin/src/json.ts';
 import type { Activation as Shown, ApproveRequest, Between, Blocker, BringLine, BringRequest, Brings, Candidate, Change, Comparison, Difference, Finding, FreezeRequest, FreezeResult, Intent, ActResult, Names, PageCheck, PastRelease, ReleaseGateway, ReleaseHistory, Report, RestoreRequest, StageGateway, WaitingCopy, StillServed } from '../../../admin/src/release-contracts.ts';
 import { DESIGN, DETAILS, MENUS, PAGE } from '../../../admin/src/site.ts';
 import type { Host, Value } from '../../../../internal/persistence/gateway.ts';
-import { canonical, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
+import { canonical, largeOf, NotSwitched, sha256, Unreadable, type Activation, type Bundle, type Manifest, type Source, type writeDelivery } from '../../../../internal/publishing/delivery.ts';
+import { isFilm } from '../../../../internal/publishing/players.ts';
 import { readStage, ticket, visit as visitTo } from '../../../../internal/publishing/access.ts';
 import { endShown, show, type Where } from './copies.ts';
 import { assemble, covered, loadDesign, lostIn, mismatches, onPage, pagesOf, picture, sharing, Unfit, vanishing, type Built, type Content, type Pinned } from './design.ts';
@@ -28,6 +29,8 @@ export interface Publishing {
   schema: RecordSchema;
   /** Where this server finds the destination, if not at the address people use. */
   reach?: string;
+  /** Where the documents of a release come from. Left out, none can go out. */
+  large?: Source;
   /** The delivery folder, for a stage that may be private. */
   folder?: string;
   /** The address where whole copies are shown for a limited time. Left out, none are. */
@@ -124,14 +127,14 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   const bytesOf = (value: Value) => async (hash: string) => { const b = await value("SELECT encode(bytes, 'base64') FROM releases.files WHERE hash = $1", [hash]); if (b === undefined) throw new Error('a published file is missing from the database'); return Buffer.from(b, 'base64'); };
   /** A release with all its files. Many come in one answer, because there is one for each page, and never more than 8 MB unless one is larger by itself, because pictures can be. */
   async function bundleOf(value: Value, digest: string): Promise<Bundle> {
-    const manifest = await manifestOf(value, digest), files: Bundle['files'] = new Map(), needed = [...new Set([...manifest.pages, ...manifest.media].map(f => f.file).concat(manifest.missing))];
+    const manifest = await manifestOf(value, digest), files: Bundle['files'] = new Map(), needed = [...new Set([...manifest.pages, ...manifest.media.filter(m => m.size === undefined)].map(f => f.file).concat(manifest.missing))];
     const from = 'FROM releases.files WHERE hash = ANY (ARRAY(SELECT jsonb_array_elements_text($1::jsonb)))', sizes = (await json<{ [hash: string]: number }>(value, `SELECT coalesce(json_object_agg(hash, octet_length(bytes)), '{}') ${from}`, [JSON.stringify(needed)]))!;
     for (let at = 0, next = 0; at < needed.length; at = next) {
       for (let all = 0; next < needed.length && (next === at || all + sizes[needed[next]!]! <= 8e6); next++) all += sizes[needed[next]!]!;
       const found = (await json<{ [hash: string]: string }>(value, `SELECT coalesce(json_object_agg(hash, encode(bytes, 'base64')), '{}') ${from}`, [JSON.stringify(needed.slice(at, next))]))!;
       for (const hash of needed.slice(at, next)) { if (found[hash] === undefined) throw new Error('a published file is missing from the database'); files.set(hash, Buffer.from(found[hash], 'base64')); }
     }
-    return { digest, manifest, files };
+    return { digest, manifest, files, ...(p.large ? { large: p.large } : {}) };
   }
   const termsFor = async (value: Value, stage: string): Promise<Terms> => await json<Terms>(value, TERMS, [site, stage]) ?? BEFORE;
   const terms = (value: Value) => termsFor(value, at);
@@ -364,6 +367,8 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     if (f.type === 'date') return isDate(v) ? null : `${f.label} isn’t a date.`;
     if (f.type === 'image') return typeof v !== 'object' || Array.isArray(v) || typeof v.asset !== 'string' || !v.asset ? `Choose a picture for ${f.label}, or take it out.`
       : typeof v.alt !== 'string' || !v.alt.trim() ? `Describe the picture in ${f.label} for people who can’t see it.` : null;
+    if (f.type === 'document') return typeof v === 'object' && !Array.isArray(v) && typeof v.file === 'string' && v.file ? null : `Choose a document for ${f.label}, or take it out.`;
+    if (f.type === 'video') return !isFilm(v) ? `Paste the address of ${f.label} again.` : v.title.trim() ? null : `Give the film in ${f.label} a title, for people who can’t see it.`;
     if (f.type === 'menu') return Array.isArray(v) && v.every(i => { const { label, entry, href } = Object(i) as Body; return !blank(label) && (!blank(entry) || !blank(href)); }) ? null : 'Every item needs a name, and a page or an address to go to.';
     return typeof v === 'string' ? null : `${f.label} isn’t text.`;
   }
@@ -447,6 +452,14 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       const id = s.kinds[kind] ? undefined : s.targets(fieldId, body[fieldId])[0]?.id; // An entry’s name is in the copy itself.
       if (!id || links[fieldId]?.[id]) continue;
       let pinned: Pinned | undefined = before[fieldId]?.[id];
+      if (!pinned && kind === '_file') {
+        // One that was taken out has no draft with it, so only someone who read this earlier gets here.
+        const d = await json<{ label: string; type: string; size: number; file: string }>(value, `SELECT json_build_object('label', target_label(d.site, '_file', d.id), 'type', d.type, 'size', d.bytes, 'file', d.sha256) FROM documents d
+          WHERE d.site = $1 AND d.id = $2 AND NOT EXISTS (SELECT FROM document_ends x WHERE x.site = d.site AND x.id = d.id)`, [site, id]);
+        if (!d) throw changed(`The document in ${s.label(fieldId)} was removed. Choose another.`);
+        await p.large?.open(d.file).then(f => f.close(), () => { throw changed(`The file of ${d.label} can’t be read on this server. Add the same document again, which mends it.`); });
+        pinned = d;
+      }
       if (!pinned) {
         const t = await json<{ label: string; src: string | null }>(value, "SELECT json_build_object('label', target_label(site, kind, id), 'src', src) FROM link_targets WHERE site = $1 AND kind = $2 AND id = $3", [site, kind, id]);
         if (!t) throw changed(`${s.label(fieldId)} names something that isn’t there.`);
@@ -467,6 +480,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     const pages = manifest.pages.filter(x => x.file !== file(m.was.pages, x.path)).map(link), removes = m.was.pages.filter(x => !file(manifest.pages, x.path)).map(link);
     if (canonical(removes.map(r => r.path).sort()) !== canonical([...m.removing ?? []].sort())) throw new Stop({ status: 'changed', ...(removes.length ? { message: `This takes ${removes.map(r => r.path).join(' and ')} off ${destination.label}. Look again and agree to that first.`, removes } : { message: 'No page would be taken away now. Look again.' }) });
     for (const [hash, bytes] of m.bundle.files) await value("INSERT INTO releases.files VALUES ($1, decode($2, 'base64')) ON CONFLICT DO NOTHING", [hash, bytes.toString('base64')]);
+    for (const { file, size } of largeOf(manifest)) await value('INSERT INTO releases.large_files VALUES ($1, $2::bigint) ON CONFLICT DO NOTHING', [file, String(size)]);
     await value('INSERT INTO releases.contents VALUES ($1, $2) ON CONFLICT DO NOTHING', [manifest.content, canonical(m.content)]);
     await value('INSERT INTO releases.bundles VALUES ($1, $2) ON CONFLICT DO NOTHING', [m.bundle.digest, canonical(manifest)]);
     const fixed: Fixed = { base: { releaseId: m.live.releaseId, generation: m.live.generation }, destination, preparedBy: who.name, preparedAt: new Date().toISOString(), note: m.note,
@@ -689,7 +703,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     merged.content = next;
 
     const included = [...takenOff(s, content, next), ...changes(s, content, next)], wrong = misfits(s, built), all = built.id !== was.design;
-    for (const { fieldId, id } of merged.clash) wrong.push(`${(await namesOf(value, s, [{ fieldId, values: [s.links[fieldId] === 'asset' ? { asset: id } : id] }], next))[fieldId]?.[id] ?? s.label(fieldId)} isn’t the same picture on both sides. Take ${s.label(fieldId)} from one side wherever it is used.`);
+    for (const { fieldId, id } of merged.clash) wrong.push(`${(await namesOf(value, s, [{ fieldId, values: [s.links[fieldId] === 'asset' ? { asset: id } : s.links[fieldId] === '_file' ? { file: id } : id] }], next))[fieldId]?.[id] ?? s.label(fieldId)} isn’t the same on both sides. Take ${s.label(fieldId)} from one side wherever it is used.`);
     for (const { recordId, fieldId } of hold(s, next).without) wrong.push(`${s.title(recordId, bodyIn(next, recordId))}: ${s.label(fieldId)} links to something that isn’t in this copy. Take both from the same side.`);
     const touched = [...new Set(included.map(i => i.recordId))];
     if (!wrong.length) wrong.push(...gaps(s, built, next.records, all ? Object.keys(next.records) : touched.filter(id => next.records[id]), {}, where), ...await partGaps(s, built, next, all ? Object.keys(next.parts ?? {}) : touched.filter(id => next.parts?.[id]), {}, where, { from: origin.label, design: all, known: [mine.content, content] }), ...entryGaps(s, next, all ? null : touched, {}, where)); // An entry that only one side has is on the lines, so whoever can’t see its title gets none of this.
@@ -865,7 +879,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     if ((await terms(value)).access === 'open') return null;
     const { url, label } = await place(value);
     if (p.folder && (await readStage(p.folder).catch(unreadable))?.access !== 'private') return `Nobody can tell who may look at ${label}. Nothing was published. Ask whoever runs Wiblet to restart it.`;
-    const got = await visit(url, '/', p.reach).catch(() => null);
+    const got = await visit(url, '/', undefined, p.reach).catch(() => null);
     return !got || got.status === 401 || got.status >= 500 ? null
       : got.status === 403 ? `What answers at ${label}’s address was started for another one. Nothing was published. Ask whoever runs Wiblet to start ${label} again with the same port.`
       : `${label} is meant to be private, but it shows its pages to anyone. Nothing was published. Ask whoever runs Wiblet to restart ${label}.`;
@@ -928,10 +942,20 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     return { id: c.id, digest: c.digest, destination: c.fixed.destination, base: c.fixed.base, policyVersion: `p${(await policy(value)).version}`, changes: c.fixed.included.length, note: c.fixed.note, ...(c.fixed.design.before === c.fixed.design.after ? {} : { design: c.fixed.design }), ...(c.fixed.restores ? { restores: c.fixed.restores } : {}), ...(c.fixed.removes?.length ? { removes: c.fixed.removes } : {}), ...(c.fixed.brings?.drops.length ? { drops: c.fixed.brings.drops } : {}) };
   }
 
+  /** Puts the documents of a copy where the site can send them. It can take minutes, so nobody’s turn is held meanwhile, and nothing refers to them until the switch. */
+  async function brought(candidateId: string, needs?: 'publish'): Promise<void> {
+    const manifest = await run(async (value, s) => { const c = await row(value, candidateId); return c && (!needs || await may(value, needs)) && await opens(value, s, c) ? manifestOf(value, c.bundle) : null; }, false);
+    if (!manifest || !largeOf(manifest).length) return;
+    await p.delivery.prepare({ manifest, ...(p.large ? { large: p.large } : {}) }).catch((error: NodeJS.ErrnoException) => {
+      console.error(`The documents of a copy can’t be put in place: ${error.code ?? error.name}`);
+      throw changed(error.code === 'ENOSPC' ? 'The disk of the server is full, so its documents can’t go out. Nothing was changed.' : 'A document in this copy can’t be read on the server. Whoever looks after it can find out which with the documents command. Nothing was changed.');
+    });
+  }
+
   async function activate(i: Intent): Promise<ActResult> {
     if (i.destinationId !== at) return { status: 'denied' };
     const key = intentKey('publish', i);
-    return answered(run(async (value, s) => {
+    return answered(brought(i.candidateId, 'publish').then(() => run(async (value, s) => {
       const now = await asked(value, s, 'publish', i, key);
       if (!now) return { status: 'applied' };
       const { c, given } = now;
@@ -949,7 +973,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       });
       await record(value, switched);
       return { status: 'applied' };
-    }), i.operationId);
+    })), i.operationId);
   }
 
   return {
@@ -987,9 +1011,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
         return { ...await bundleOf(value, c.bundle), removes: c.fixed.removes, url: (await place(value)).url, ...await terms(value).then(async ({ access, fronts }) => access === 'private' ? { fronts: [], stage: p.folder ? await readStage(p.folder) : null } : { fronts: fronts ?? [], stage: null }) };
       }, false);
       if (!asked) return;
-      const wants = [...asked.manifest.pages.map(x => ({ path: x.path, status: 200, file: x.file })), ...asked.removes.map(x => ({ path: x.path, status: 404, file: asked.manifest.missing })), ...asked.manifest.media.map(x => ({ path: x.path, status: 200, file: x.file }))];
+      const wants = [...asked.manifest.pages.map(x => ({ path: x.path, status: 200, file: x.file })), ...asked.removes.map(x => ({ path: x.path, status: 404, file: asked.manifest.missing })), ...asked.manifest.media.map(x => ({ path: x.path, status: 200, file: x.file, ...(x.size === undefined ? {} : { size: x.size }) }))];
       const cookie = asked.stage ? `${asked.stage.cookie}=${visitTo(asked.stage, generation)}` : undefined;
-      const all = (await Promise.all([undefined, ...asked.fronts].map(async front => (await look(wants, path => front === undefined ? visit(asked.url, path, p.reach, cookie) : visit(front, path))).map(x => ({ ...x, front }))))).flat();
+      const all = (await Promise.all([undefined, ...asked.fronts].map(async front => (await look(wants, (path, size) => front === undefined ? visit(asked.url, path, size, p.reach, cookie) : visit(front, path, size))).map(x => ({ ...x, front }))))).flat();
       // What each release that was named had, read before the turn is taken, because that can be a lot.
       const had = await run(async value => {
         const found = new Map<string, Manifest>();
@@ -1115,6 +1139,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     },
     /** Shows a whole copy at an address of its own for a limited time, to whoever may open it here. The database is asked again each time, and the pages never. */
     async preview({ candidateId, hours = 1 }: { candidateId: string; hours?: number }): Promise<{ url: string; until: string } | null> {
+      try { await brought(candidateId); } catch (error) { if (error instanceof Stop) return null; throw error; }
       return run(async (value, s) => {
         const c = await row(value, candidateId), live = await serving(value);
         if (!where || !p.copies || !c || !live || !await opens(value, s, c)) return null;
@@ -1203,25 +1228,26 @@ const unreadable = (error: unknown) => { if (error instanceof Unreadable) return
 
 function shown({ manifest, files }: Bundle, path: string): string {
   let html = files.get(manifest.pages.find(x => x.path === path)?.file ?? manifest.missing)!.toString();
-  for (const m of manifest.media) html = html.replaceAll(m.path, `data:${m.type};base64,${files.get(m.file)!.toString('base64')}`);
+  for (const m of manifest.media) if (m.size === undefined) html = html.replaceAll(m.path, `data:${m.type};base64,${files.get(m.file)!.toString('base64')}`);
   return html;
 }
 
 /** How long a page may take to give the new release before it is called late, and how many are asked for at once. */
 const LATE = 2000, AT_ONCE = 24;
 interface Got { status: number; /** Of what it gave, by which one is told from another. */ hash: string; release?: string | undefined }
-interface Want { path: string; status: number; file: string }
+/** A large one, which has a `size`, isn’t fetched whole: the site checked it before it said that it is there. */
+interface Want { path: string; status: number; file: string; size?: number }
 /** Asks one address for all of these. What isn’t right yet may be on its way, so it is asked again until the time is up, and whatever answered at least once more. */
-export async function look(wants: Want[], ask: (path: string) => Promise<Got>): Promise<(Want & { got: Got | null; matched: boolean })[]> {
+export async function look(wants: Want[], ask: (path: string, size?: number) => Promise<Got>): Promise<(Want & { got: Got | null; matched: boolean })[]> {
   const all = wants.map(want => ({ ...want, got: null as Got | null, matched: false })), until = Date.now() + LATE;
   for (let left = all, round = 0, pause = 50; left.length; round++, pause *= 2) {
     const waiting = [...left]; let answered = 0, silent = 0;
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
       // An address where nobody answers isn’t asked for every page, and one that answers some isn’t waited for without end.
       for (let x; (x = waiting.shift()) && silent < (answered ? 5 : 1) * AT_ONCE;) {
-        x.got = await ask(x.path).catch(() => null);
+        x.got = await ask(x.path, x.size).catch(() => null);
         if (x.got) answered++; else silent++;
-        x.matched = x.got?.status === x.status && x.got.hash === x.file;
+        x.matched = x.got?.status === x.status && x.got.hash === (x.size === undefined ? x.file : String(x.size));
       }
     }));
     left = left.filter(x => !x.matched);
@@ -1233,12 +1259,12 @@ export async function look(wants: Want[], ask: (path: string) => Promise<Got>): 
   return all;
 }
 /** As a visitor would, so whatever stands in between may answer with what it kept. */
-const visit = (origin: string, path: string, reach = origin, cookie?: string) => new Promise<Got>((ok, no) => {
+const visit = (origin: string, path: string, size?: number, reach = origin, cookie?: string) => new Promise<Got>((ok, no) => {
   const url = new URL(path, origin);
   if (url.origin !== new URL(origin).origin) return no(new Error('another address'));
-  const req = httpRequest(new URL(url.pathname + url.search, reach), { agent: false, headers: { host: url.host, ...(cookie ? { cookie } : {}) }, signal: AbortSignal.timeout(3000) }, res => {
+  const req = httpRequest(new URL(url.pathname + url.search, reach), { agent: false, ...(size === undefined ? {} : { method: 'HEAD' }), headers: { host: url.host, ...(cookie ? { cookie } : {}) }, signal: AbortSignal.timeout(3000) }, res => {
     const got = createHash('sha256'), release = res.headers['x-wiblet-release'];
-    res.on('data', c => got.update(c)).on('end', () => ok({ status: res.statusCode!, hash: got.digest('hex'), ...(typeof release === 'string' ? { release } : {}) })).on('error', no);
+    res.on('data', c => got.update(c)).on('end', () => ok({ status: res.statusCode!, hash: size === undefined ? got.digest('hex') : String(res.headers['content-length']), ...(typeof release === 'string' ? { release } : {}) })).on('error', no);
   }).on('error', no);
   req.end();
 });

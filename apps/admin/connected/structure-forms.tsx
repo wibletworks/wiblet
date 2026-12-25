@@ -12,9 +12,11 @@ export const HOLDS = {
   'long-text': { label: 'Longer text', help: 'Sentences and paragraphs.', icon: 'lines' },
   date: { label: 'A date', help: 'One day, from a calendar.', icon: 'calendar' },
   choice: { label: 'A link', help: 'An entry of a collection.', icon: 'link' },
+  document: { label: 'A document', help: 'A PDF or another file.', icon: 'page' },
+  video: { label: 'A film', help: 'One on YouTube or Vimeo.', icon: 'film' },
   image: { label: 'A picture', help: 'One picture, with a description of its own.', icon: 'picture' },
 } as const satisfies { [type: string]: { label: string; help: string; icon: IconName } };
-export const filled = (v: Json | undefined) => v !== null && v !== undefined && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && 'asset' in v && !v.asset);
+export const filled = (v: Json | undefined) => v !== null && v !== undefined && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && ('asset' in v && !v.asset || 'file' in v && !v.file));
 export const holdsOf = (f: Pick<CollectionField, 'type'>) => HOLDS[f.type as keyof typeof HOLDS] ?? HOLDS.text;
 
 /** One change someone asked to make, in a window of its own. What was typed in it stays while the screen does, also when it is closed. */
@@ -139,7 +141,7 @@ export function waitsFor(waits: DrawnField[], collections: Collection[]): string
 
 function AddField({ c, target: wanted, ...host }: Host & { c: Collection; target: string | undefined }) {
   const { collections } = host, main = collections.find(c => c.main), { ready = [] } = c, name_ = c.fields.find(f => f.id === c.nameField), waits = c.drawn?.fields.filter(d => ![...c.fields, ...c.away ?? []].some(f => f.id === d.id)) ?? [];
-  const [name, setName] = useState(''), [help, setHelp] = useState(''), [type, setType] = useState<'text' | 'long-text' | 'date' | 'choice'>(wanted ? 'choice' : 'text'), [to, setTo] = useState(wanted ?? collections.find(x => x.id !== c.id)?.id ?? c.id), [chosen, setChosen] = useState<string | null>(null), [who, setWho] = useState<'everyone' | 'owners'>('everyone');
+  const [name, setName] = useState(''), [help, setHelp] = useState(''), [type, setType] = useState<'text' | 'long-text' | 'date' | 'choice' | 'document' | 'video'>(wanted ? 'choice' : 'text'), [to, setTo] = useState(wanted ?? collections.find(x => x.id !== c.id)?.id ?? c.id), [chosen, setChosen] = useState<string | null>(null), [who, setWho] = useState<'everyone' | 'owners'>('everyone');
   // What it was to link to can be put away while this window waits. What they chose themselves is never changed without a word.
   const [chose, setChose] = useState(!!wanted), target = collections.some(x => x.id === to) ? to : chose ? '' : collections.find(x => x.id !== c.id)?.id ?? c.id, places = ready.filter(r => r.type === type), id = useId();
   // A place is used up for good, so it is offered by itself only to a field with its name.
@@ -149,7 +151,7 @@ function AddField({ c, target: wanted, ...host }: Host & { c: Collection; target
     void change.send({ make: 'field', collection: c.id, base: c.revision!, label: name.trim(), ...(help.trim() ? { help: help.trim() } : {}), type, ...(type === 'choice' ? { target } : {}), ...(place ? { ready: place } : {}), shared: who === 'everyone' })}>
     <Text label="Name of the field" value={name} onChange={e => setName(e.currentTarget.value)} {...wrong('label')} autoFocus />
     <fieldset className="wb-holds"><legend>What it holds <small>You can’t change this later.</small></legend>
-      {(['text', 'long-text', 'date', 'choice'] as const).map(t => <label key={t} className="wb-pick"><input type="radio" name={id} value={t} checked={type === t} aria-describedby={`${id}-${t}`} aria-label={HOLDS[t].label} onChange={() => { setType(t); setChosen(null); }} />
+      {(['text', 'long-text', 'date', 'choice', 'document', 'video'] as const).map(t => <label key={t} className="wb-pick"><input type="radio" name={id} value={t} checked={type === t} aria-describedby={`${id}-${t}`} aria-label={HOLDS[t].label} onChange={() => { setType(t); setChosen(null); }} />
         <span><b>{HOLDS[t].label}</b><small id={`${id}-${t}`}>{HOLDS[t].help}</small></span><Icon name={HOLDS[t].icon} /></label>)}<small>A picture field comes only with the site’s project.</small></fieldset>
     {type === 'choice' && <label>What it links to<select value={target} onChange={e => { setTo(e.currentTarget.value); setChose(true); }}>{!target && <option value="">Choose one</option>}{collections.map(t => <option key={t.id} value={t.id}>{t.plural}</option>)}</select>{!target && <small role="alert">What was chosen here was put away meanwhile.</small>}</label>}
     {c.main ? <label>Where the page shows it<select value={place} disabled={!places.length} onChange={e => setChosen(e.currentTarget.value)}><option value="">Nowhere yet</option>{places.map(r => <option key={r.id} value={r.id}>As “{r.label}”</option>)}</select>

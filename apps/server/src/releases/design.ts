@@ -4,12 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
 import type { Body, Field, Json, PageLink, RecordSchema } from '../../../admin/src/contracts.ts';
 import { PAGE, partOf } from '../../../admin/src/site.ts';
+import { DOCUMENTS, type DocumentKind } from '../documents.ts';
 import { embedded, ENDINGS, fontType, held, LARGEST_FILE } from '../embedded.ts';
 import { ask, NoAnswer, Stopped } from '../room/ask.ts';
 import type { DrawnAs } from '../room/works.ts';
 import { addressOf, marked, sharing, Unfit, type Content, type SiteDesign } from './drawing.ts';
 import type { DrawnParts } from './site-design.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
+import { playersIn } from '../../../../internal/publishing/players.ts';
 
 export { sharing, Unfit, type Content, type DesignEntries, type DesignParts, type Look, type Pinned, type SiteDesign } from './drawing.ts';
 /** Its name, what it uses, and the code itself, which never runs here. */
@@ -135,7 +137,7 @@ export async function assemble(built: Built, content: Content, bytes: (hash: str
   };
   // Entries that the site’s code asks for are no part of this: the code says itself which of their fields it shows. A few of each stand in for all, because a menu or a setting can show on their pages, and hundreds would be drawn again for every field.
   const few: Content['entries'] = content.entries && Object.fromEntries(Object.entries(content.entries).map(([c, h]) => [c, { ...h, entries: Object.fromEntries(Object.entries(h.entries).slice(0, 3)) }]));
-  const drawn = pages.slice(0, list.length).map((html, i) => ({ path: list[i]!.path, label: list[i]!.label, file: page(list[i]!.path, html) }));
+  const drawn = pages.slice(0, list.length).map((html, i) => ({ path: list[i]!.path, label: list[i]!.label, ...framed(html), file: page(list[i]!.path, html) }));
   if (stopped) throw new Unfit(stopped);
   if (twice) throw new Unfit('The page design uses one address twice.');
   if (drawn.some(p => p.path.startsWith('/-/'))) throw new Unfit('The page design uses an address that begins with /-/. Those are kept for Wiblet.');
@@ -143,13 +145,16 @@ export async function assemble(built: Built, content: Content, bytes: (hash: str
   const missing = page('its “not found” page', pages[list.length] ?? null), pinned = new Map(Object.values(content.links).flatMap(of => Object.values(of)).filter(p => p.file).map(p => [addressOf(p), p]));
   for (const { path } of shows) {
     const pin = pinned.get(path);
-    if (!pin) throw new Unfit('The page design shows a picture that isn’t in this copy.');
-    media.set(path, { path, type: pin.type!, file: pin.file! });
+    if (!pin) throw new Unfit('The page design shows a picture or a document that isn’t in this copy.');
+    media.set(path, pin.size === undefined ? { path, type: pin.type!, file: pin.file! } : { path, type: DOCUMENTS[pin.type as DocumentKind].type, file: pin.file!, size: pin.size, name: pin.label });
   }
-  for (const m of media.values()) if (!files.has(m.file)) keep(await bytes(m.file));
+  for (const m of media.values()) if (m.size === undefined && !files.has(m.file)) keep(await bytes(m.file));
   const manifest: Manifest = { format: 1, content: sha256(text), design: built.id, pages: drawn, media: [...media.values()].sort((a, b) => a.path < b.path ? -1 : 1), missing };
   return { digest: digestOf(manifest), manifest, files };
 }
+
+/** Which players a visitor may bring into this page. */
+const framed = (html: Buffer | null) => { const players = html ? playersIn(html.toString()) : []; return players.length ? { players } : {}; };
 
 const empty = (v: unknown) => v === undefined || v === null || v === '' || Array.isArray(v) && !v.length;
 /** Whether a design shows this field of one of the site’s own pages: the page needs an address, and a template there that has the field. */

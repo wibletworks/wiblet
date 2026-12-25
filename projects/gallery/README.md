@@ -108,6 +108,8 @@ The published site gives visitors only files of its own. So everything a page sh
 | What | Where it is | How the template gets it |
 | --- | --- | --- |
 | A picture of a record | Listed under `pictures`, or added in the admin, and chosen in an `image` field | `look` gives its `src` |
+| A document | Added in the admin, and chosen in a `document` field | `look` gives its name, its `src` and, as `about`, its kind and size |
+| A film on YouTube or Vimeo | In a `video` field, as `{ from, id, title }` | `look.film(value)` gives the whole frame. Nothing is asked of either until a visitor presses it |
 | A font, a logo, a photograph that belongs to no record, or the icon in the browser’s tab | A file in this project, wherever you like | Import it: `import letters from '../brand/letters.woff';` |
 | A small drawing | An `<svg>` in the page itself | |
 
@@ -126,4 +128,4 @@ The published site gives visitors only files of its own. So everything a page sh
 
 ## Fields
 
-`type` is `text`, `long-text`, `date`, `choice` or `image`. A `choice` names one of the lists in `records`. A `date` can have `notBefore`, another date’s ID. `help` is shown under the box. **IDs are for good:** content is stored under them, so change a label freely and an ID never.
+`type` is `text`, `long-text`, `date`, `choice`, `image`, `document` or `video`. A `choice` names one of the lists in `records`. A `date` can have `notBefore`, another date’s ID. `help` is shown under the box. **IDs are for good:** content is stored under them, so change a label freely and an ID never.

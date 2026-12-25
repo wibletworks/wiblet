@@ -310,3 +310,15 @@ test('a file can’t fill in what an owner put away, and is told to have it brou
   await bring(folder([{ from: 'away/1', fields: { title: 'In spring', [field]: 'Spring' } }]));
   assert.equal((await titled('In spring')).body[field], 'Spring');
 });
+
+test('a film comes in by its ordinary address, and a document says how it gets here instead', async () => {
+  const base = async () => (await on.http('GET', '/api/schema', { cookie: owner })).json.collections.find((c: any) => c.id === 'exhibition').revision;
+  const add = async (label: string, type: string) => (await structure({ make: 'field', collection: 'exhibition', base: await base(), label, type, shared: true })).field, clip = await add('Clip', 'video'), sheet = await add('Sheet', 'document');
+  const of = (from: string, fields: Fields) => ({ from, fields: { title: from, ...fields } });
+  const { text } = await bring(folder([of('With a film', { [clip]: { address: 'https://youtu.be/abc_DEF-123?si=x', title: ' Round the yard ' } }), of('Without words', { [clip]: { address: 'vimeo.com/76979871' } })]));
+  assert.match(text, /Films with no "title", which visitors get in their place/); assert.deepEqual((await titled('With a film')).body[clip], { from: 'youtube', id: 'abc_DEF-123', title: 'Round the yard' });
+  assert.deepEqual((await titled('Without words')).body[clip], { from: 'vimeo', id: '76979871', title: '' });
+  const wrong = await addContent(state.database, folder([of('Elsewhere', { [clip]: { address: 'https://example.test/film', title: 'x' } }), of('A list', { [clip]: { address: 'https://www.youtube.com/playlist?list=x', title: 'x' } }), of('Plain', { [clip]: 'https://vimeo.com/1' }), of('Paper', { [sheet]: 'prices.pdf' })])).then(() => '', (e: Error) => e.message);
+  for (const says of [/isn’t a film/, /That is a list of films/, /is a document, and those don’t come from a file of content/, /Add the document in Media/]) assert.match(wrong, says);
+  assert.match(await describeContent(state.database), /Clip, \{ "address", "title" \}|Clip.*address/);
+});

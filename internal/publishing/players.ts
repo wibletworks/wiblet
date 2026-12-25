@@ -43,6 +43,10 @@ export function filmAt(text: string): Found | string {
   return NOT;
 }
 
+/** A page without the frames that `filmFrame` made. One that anybody else wrote stays. */
+export const withoutFilms = (html: string): string => html.replace(/<iframe title="[^"]*" referrerpolicy="[^"]*" allow="[^"]*" style="[^"]*" srcdoc="([^"]*)"><\/iframe>/g, (whole, inside: string) => FILM.test(inside) ? '' : whole);
+const FILM = /^[^<>]*&#60;a href=&#34;https:\/\/(www\.youtube-nocookie\.com\/embed|player\.vimeo\.com\/video)\/[^<>]*$/;
+
 const text = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 /**
  * What a page shows in the place of a film: a frame with a link in it, which works by keyboard and without any program. YouTube only plays for a site

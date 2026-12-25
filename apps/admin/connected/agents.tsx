@@ -183,7 +183,7 @@ function LetIn({ access, link, kinds, readKinds, read, onClose, onIssued }: Pick
   const shut = asked.private ? [] : [...chosen.filter(isPrivate).map(c => c.plural), ...single.filter(e => isPrivate(e.of)).map(e => `“${e.title}”`)];
   /** What it will know by name without being able to open it, because something it may work on links there. A menu can go to any page, and to any entry of the site’s own collection. */
   const names = asked.whole ? [] : [...new Set((kinds ?? []).filter(c => inReach(c) || single.some(e => e.of.id === c.id)).flatMap(c => c.fields.filter(f => f.shared !== false || asked.private).flatMap(f =>
-    f.type === 'image' ? ['media'] : kinds!.filter(k => (f.type === 'menu' ? k.part === 'pages' || k.main : k.id === f.target) && !asked.collections.includes(k.id) && (!isPrivate(k) || asked.private)).map(k => lower(k.plural)))))];
+    f.type === 'image' || f.type === 'document' ? ['media'] : kinds!.filter(k => (f.type === 'menu' ? k.part === 'pages' || k.main : k.id === f.target) && !asked.collections.includes(k.id) && (!isPrivate(k) || asked.private)).map(k => lower(k.plural)))))];
   const owners = asked.private ? ' and what only owners see' : kept.length || reach.whole && !kinds ? ' except what only owners see' : '';
   const place = asked.whole ? 'everything on this site' : some ? `${few([...chosen.map(c => c.part === 'details' || c.part === 'design' ? `the ${lower(c.plural)}` : lower(c.plural)), ...single.map(e => `“${e.title}”`)])}` : '';
   const may = asked.saves ? `read and change ${place}${owners}, as drafts${asked.adds ? `, and add new ${asked.whole ? 'entries' : few(addable.map(c => lower(c.plural)))}` : ''}` : `read ${place}${owners}`;
