@@ -47,6 +47,9 @@ test('the owner makes a collection, adds an entry and links to it, with nothing 
   assert.deepEqual((await post(other, `/api/entries/${tides}/draft`, { draftId: tides, operationId: 'pick', baseRevision: draft.revision, body: { ...draft.body, [field]: iris } })).json, { status: 'saved', revision: draft.revision + 1 });
   assert.deepEqual((await get(other, `/api/entries/${iris}/uses`)).json, { status: 'ok', uses: [{ id: tides, collection: 'exhibition', field, title: 'Tides' }] });
   assert.deepEqual((await get(owner, '/api/installation')).json.collections.map((c: any) => [c.plural, c.entries]), [['Exhibitions', 1], ['Sculptors', 1]]);
+  const [byOwner, byOther] = await Promise.all([owner, other].map(async c => (await get(c, '/api/collections/exhibition/changes')).json.changes[tides]));
+  assert.match(byOwner.at, /^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ$/); assert.deepEqual([byOwner.mine, byOther.mine, byOther.at], [undefined, true, byOwner.at]);
+  assert.ok(byOwner.by && byOwner.by === byOther.by);
   assert.deepEqual((await get(owner, `/api/entries/${iris}/activity`)).json.activity.map((a: any) => a.what), ['saved']);
 });
 
@@ -61,7 +64,7 @@ test('someone who isn’t the owner gets their own view, and changes nothing', a
   const donor = (await post(owner, '/api/collections/donor/entries', { title: 'Private', operationId: 'd' })).json.id;
   assert.deepEqual((await get(other, '/api/schema')).json, theirs, 'not even the mark changes');
   // One answer for hidden and for absent, wherever they ask.
-  for (const [hidden, absent] of [['collections/donor/entries', 'collections/nothing/entries'], [`entries/${donor}/draft`, 'entries/nothing/draft'], [`entries/${donor}/uses`, 'entries/nothing/uses'], [`entries/${donor}/choices/name`, 'entries/nothing/choices/name']]) {
+  for (const [hidden, absent] of [['collections/donor/entries', 'collections/nothing/entries'], [`entries/${donor}/draft`, 'entries/nothing/draft'], [`entries/${donor}/uses`, 'entries/nothing/uses'], ['collections/donor/changes', 'collections/nothing/changes'], [`entries/${donor}/choices/name`, 'entries/nothing/choices/name']]) {
     const [a, b] = await Promise.all([get(other, `/api/${hidden}`), get(other, `/api/${absent}`)]);
     assert.deepEqual([a.status, a.text], [b.status, b.text], hidden);
   }
@@ -69,7 +72,7 @@ test('someone who isn’t the owner gets their own view, and changes nothing', a
 });
 
 test('what can never be done gets a final answer, and nobody signed out gets any', async () => {
-  for (const [path, body] of [['/api/schema', undefined], ['/api/schema', {}], ['/api/collections/sculptor/entries', undefined], ['/api/collections/sculptor/entries', {}], [`/api/entries/${iris}/uses`, undefined]] as const)
+  for (const [path, body] of [['/api/schema', undefined], ['/api/schema', {}], ['/api/collections/sculptor/entries', undefined], ['/api/collections/sculptor/changes', undefined], ['/api/collections/sculptor/entries', {}], [`/api/entries/${iris}/uses`, undefined]] as const)
     assert.equal((body ? await post(undefined, path, body) : await get(undefined, path)).status, 401, path);
   assert.equal((await on.http('POST', '/api/schema', { cookie: owner, body: {}, origin: 'http://elsewhere.test' })).status, 403);
   for (const asked of [null, 7, [], { ...ARTIST, label: 'a\0b' }, { ...ARTIST, label: 'a\ud800' }]) assert.deepEqual(await change(owner, 'odd', asked), { status: 'invalid' }, JSON.stringify(asked));

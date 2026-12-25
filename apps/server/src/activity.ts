@@ -30,6 +30,9 @@ export const activityOf = (host: Host, person: string, site: string) => async (d
   return said ? { status: 'ok', ...JSON.parse(said) } : null;
 };
 
+/** When each entry of one collection last changed in something this person may read, by its ID. Who did it is only for an owner, or when it was this person. A collection they can't see has none. */
+export const lastChangesOf = (host: Host, person: string, site: string) => async (collection: string): Promise<object> => JSON.parse((await host.transact(value => value('SELECT last_changes($1, $2, $3)', [site, collection, person])))!);
+
 /** Who signed in, signed out or had a session ended, newest first, for the owner. Without a site this is an installation, whose owner is who claimed it. Null for anyone else. */
 export async function signInsOf(host: Host, person: string, site: string | undefined, before: string | null): Promise<object | null> {
   const said = await host.transact(value => site ? value("SELECT read_sign_ins($1, $2, nullif($3, '')::bigint)", [site, person, before ?? ''])
