@@ -97,8 +97,12 @@ test('a link to a part goes there, Back and Forward return to the place at each 
 });
 
 test('going back to editing finds the marks of the page as it is now', async () => {
-  const { frame, show, close } = await open();
+  const { frame, inner, show, close } = await open();
   await show({ html: made({ title: 'Changed' }).replace('title:r', 'title:s') }); await frame.locator('[data-wb-occurrence="title:s"]').waitFor(); await show({ mode: 'edit' });
   await frame.locator('[data-wb-occurrence="title:s"][tabindex="0"]').waitFor();
+  // What was open stays open when editing begins, at each change while it goes on, and when it ends.
+  await show({ mode: 'browse' }); await frame.getByText('Hours').click(); const opened = () => inner.evaluate(() => document.querySelector('details')!.open); assert.equal(await opened(), true);
+  await show({ mode: 'edit', html: made({ title: 'Edited' }) }); await frame.getByRole('heading', { name: 'Edited' }).waitFor(); assert.equal(await opened(), true); await show({ html: made({ title: 'Again', card: 'Sands' }) }); await frame.getByRole('heading', { name: 'Again' }).waitFor(); assert.equal(await opened(), true);
+  await show({ mode: 'browse', html: made({ title: 'Seen' }) }); await frame.getByRole('heading', { name: 'Seen' }).waitFor(); assert.equal(await opened(), true);
   await close();
 });

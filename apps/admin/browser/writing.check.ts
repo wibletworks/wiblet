@@ -192,6 +192,13 @@ test('the page is drawn again around the words, so a slow or changed page never 
   await close();
 });
 
+test('typing in an opened part of the page, or beside one, closes neither', async () => {
+  const { title, typed, page, frame, until, close } = await open('folded'), kept = frame.getByText('Kept open'); // The page itself says that the first is closed again, once the title is another.
+  await frame.getByText('Second').click(); await kept.waitFor(); await title.click(); await typed.waitFor(); await page.keyboard.press('End'); await page.keyboard.type(' out'); await until('Tides out'); await settle(page); assert.ok(await kept.isVisible()); assert.ok(await title.isVisible());
+  await page.keyboard.type(' now'); await until('Tides out now'); await page.keyboard.press('Escape'); await typed.waitFor({ state: 'detached' }); await settle(page); assert.ok(await kept.isVisible()); assert.ok(await title.isVisible());
+  await close();
+});
+
 test('letters typed faster than the page is drawn are all kept, right up to leaving', async () => {
   const { page, title, typed, slow, side, until, close } = await open();
   await slow(200); await title.focus(); await page.keyboard.press('Enter'); await page.keyboard.type(' that come and go twice a day'); await page.keyboard.press('Tab');

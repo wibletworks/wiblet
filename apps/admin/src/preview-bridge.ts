@@ -513,6 +513,9 @@ function bridge(session: string, standIn: string, standInLines: string) {
       wear(document.documentElement, next.documentElement); wear(document.body, next.body);
     };
     const [x, y] = [scrollX, scrollY];
+    // Which parts a visitor opened isn’t the page’s to say. With as many as before, each is the same one.
+    const parts = [...document.querySelectorAll('details')], again = [...next.querySelectorAll('details')];
+    if (samePage && parts.length === again.length) again.forEach((d, i) => { d.open = parts[i]!.open; });
     if (writing) { if (!around(next)) return; styles(); paint(); return scrollTo(x, y); }
     const held = document.activeElement?.closest<HTMLElement>('[data-wb-occurrence]')?.dataset.wbOccurrence, part = (document.activeElement as HTMLElement | null)?.dataset.wbPart;
     styles();
@@ -573,7 +576,8 @@ function bridge(session: string, standIn: string, standInLines: string) {
   const inside = (e: Event) => !!writing && e.target instanceof Node && writing.e.contains(e.target);
   addEventListener('click', e => {
     const link = e.target instanceof Element ? e.target.closest('a,area') : null;
-    if (link || mode === 'edit') e.preventDefault();
+    // A part of the page can be opened and closed while editing too, by its heading, unless that is something to choose.
+    if (link || mode === 'edit' && !(e.target instanceof Element && e.target.closest('summary') && !at(e.target))) e.preventDefault();
     if (inside(e)) return;
     if (mode === 'edit') pick(e.target, e.detail ? { x: e.clientX, y: e.clientY } : null);
     else if (link?.hasAttribute('href')) send({ type: 'navigate', href: link.getAttribute('href')! }); // One without it leads nowhere.
