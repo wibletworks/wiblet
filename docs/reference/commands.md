@@ -127,7 +127,9 @@ Signs that person out of every browser at once. They can sign in again. What the
 
 ### `wiblet bridge`
 
-Says for each stage whether the program that will take forms and the like runs. Nothing is open to visitors yet, and you never set it up. Use this, or `wiblet bridge go-on <stage>`, only when [something sends you there](../setup.md#if-a-bridge-is-lost).
+Shows whether each stage’s Bridge is running. Use `wiblet bridge go-on <stage>` only when [the recovery instructions](../setup.md#if-a-bridge-is-lost) call for it.
+
+Use `wiblet bridge key <stage>` to check the fingerprint of the public key Wiblet uses to seal service keys for that stage. It also reports whether Wiblet’s database has the same key. For example, `wiblet bridge key production` checks Production. See [Keys for services](../setup.md#keys-for-services) if the fingerprints differ.
 
 ### `wiblet documents [go-on]`
 
