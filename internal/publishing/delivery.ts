@@ -99,18 +99,29 @@ export function readDelivery(root: string) {
       if (!HASH.test(hash)) throw new Unreadable('a file name is damaged');
       const file = await fs.open(join(root, 'files', hash), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(error => { throw new Unreadable(`${hash}: ${error.code}`); });
       try {
-        const is = await file.stat(), now = `${is.ino} ${is.size} ${is.mtimeMs} ${is.ctimeMs}`;
-        if (!is.isFile() || is.size !== size) throw new Unreadable(`${hash} is not what was published`);
+        const signature = async () => {
+          const is = await file.stat({ bigint: true });
+          if (!is.isFile() || !Number.isSafeInteger(size) || is.size !== BigInt(size)) throw new Unreadable(`${hash} is not what was published`);
+          return `${is.dev} ${is.ino} ${is.size} ${is.mtimeNs} ${is.ctimeNs}`;
+        };
+        const now = await signature();
         if (sound.get(hash) !== now) {
           // Many can ask at once for a file that nobody has asked for yet. They wait for one check.
           const one = `${hash} ${now}`;
           if (!checking.has(one)) checking.set(one, (async () => {
-            const sum = createHash('sha256'), whole = await fs.open(join(root, 'files', hash), constants.O_RDONLY | constants.O_NOFOLLOW);
-            for await (const piece of whole.createReadStream()) sum.update(piece);
-            if (sum.digest('hex') !== hash) throw new Unreadable(`${hash} is not what was published`);
+            // A repair can replace the path. Check the descriptor we will actually serve.
+            const sum = createHash('sha256'), buffer = Buffer.alloc(65536);
+            for (let at = 0; at < size;) {
+              const { bytesRead } = await file.read(buffer, 0, Math.min(buffer.length, size - at), at);
+              if (!bytesRead) throw new Unreadable(`${hash} ended early`);
+              sum.update(buffer.subarray(0, bytesRead));
+              at += bytesRead;
+            }
+            if (sum.digest('hex') !== hash || await signature() !== now) throw new Unreadable(`${hash} is not what was published`);
             sound.set(hash, now);
           })().finally(() => checking.delete(one)));
           await checking.get(one);
+          if (await signature() !== now) throw new Unreadable(`${hash} changed during the check`);
         }
         return { read: (start, end) => file.createReadStream({ start, end }), close: () => file.close() };
       } catch (error) { await file.close(); throw error; }

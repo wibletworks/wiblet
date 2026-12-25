@@ -2,7 +2,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { promises as fs, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileStore } from '../files/files.ts';
@@ -177,4 +177,28 @@ test('a large file is copied from where it is kept, checked, and never read whol
   writeFileSync(join(kept, hash.slice(0, 2), hash), Buffer.alloc(bytes.length, 'y')); rmSync(file);
   await assert.rejects(site.activate(large, next(large, 2), fine), Unreadable); assert.deepEqual(readdirSync(join(root, 'files')).filter(f => f.endsWith('.new') || f === hash), []);
   assert.equal((await site.live())!.generation, 2);
+});
+
+test('a repair after open cannot vouch for the damaged file already in hand', async t => {
+  const root = place(), reader = readDelivery(root), hash = sha256('RIGHT FILE');
+  const path = join(root, 'files', hash), repair = join(root, 'repair');
+  await fs.mkdir(join(root, 'files'));
+  writeFileSync(path, 'WRONG FILE');
+  writeFileSync(repair, 'RIGHT FILE');
+  const open = fs.open.bind(fs);
+  let replaced = false;
+  t.mock.method(fs, 'open', async (...args: Parameters<typeof open>) => {
+    const file = await open(...args);
+    if (args[0] === path && !replaced) {
+      replaced = true;
+      await fs.rename(repair, path);
+    }
+    return file;
+  });
+  await assert.rejects(reader.open(hash, 10).then(file => file.close()), Unreadable);
+  assert.ok(replaced);
+  const good = await reader.open(hash, 10);
+  let part = '';
+  for await (const piece of good.read(1, 4)) part += piece;
+  assert.equal(part, 'IGHT');
 });
