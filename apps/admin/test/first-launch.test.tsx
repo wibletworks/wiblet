@@ -13,7 +13,7 @@ import { Welcome } from '../connected/first-launch/welcome.tsx';
 const at = (moment: string) => MOMENTS[moment]!, SCREENS = { choose: Choose, new: New, where: Where, folder: Folder, address: Address, server: ServerStep, key: KeyStep, part: Part, none: NotASite, getting: Getting, check: Check, here: Here };
 const drawn = (moment: string, more: Partial<State> = {}) => {
   const state = { ...at(moment), ...more }, form = moment === 'new' ? 'new' : moment === 'address' ? 'git' : undefined, place = placeOf(state, form);
-  const source: Asking = { state, lost: false, asked: null, busy: !!state.busy, trouble: state.trouble, ask: async () => null, read: async () => {}, mend() {}, held: null, drop() {} };
+  const source: Asking = { state, lost: false, asked: null, busy: !!state.busy, trouble: state.trouble, ask: async () => null, read: async () => {}, mend() {}, held: null, wrong: undefined, drop() {} };
   assert.ok(place !== 'in');
   const Screen = SCREENS[place]; return renderToStaticMarkup(<Screen source={source} onBack={() => {}} />);
 };
@@ -26,6 +26,7 @@ test('what the server says is enough to know the screen, so a reload lands on th
   assert.equal(placeOf(at('choose'), formIn('#/start/git')), 'address'); assert.equal(placeOf(at('choose'), formIn('#/start/new')), 'new'); assert.equal(formIn('#/pages'), undefined);
   assert.equal(placeOf(at('key'), 'new'), 'key', 'what was sent counts before the address of the page');
   assert.equal(placeOf({ ...at('key'), trouble: { code: 'ask-password', says: '' } }), 'key', 'a password is asked for over the step it is for');
+  assert.equal(placeOf({ ...at('key'), trouble: undefined, repository: { ...at('key').repository!, unmet: true } } as State), 'address', 'nobody has said yes to its server, so nothing is known of a key'); assert.equal(placeOf({ ...at('here'), found: undefined, trouble: { code: 'too-large', says: '' } } as State), 'getting', 'there is no choice to make');
   for (const code of ['unavailable', 'too-long', 'busy'] as const) assert.equal(placeOf({ ...at('key'), trouble: { code, says: '' } }), 'address', `${code}: nothing says that it needs a key`);
   const { key: _, ...r } = at('key').repository!; assert.equal(placeOf({ ...at('key'), repository: { ...r, ssh: false }, trouble: { code: 'no-access', says: '' } }), 'address', 'no key helps an https address');
 });

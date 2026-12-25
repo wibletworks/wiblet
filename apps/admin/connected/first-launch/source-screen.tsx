@@ -11,9 +11,9 @@ import { HOSTS, howMany, leftSays, placeIn, print, shortOf } from './where.ts';
  * Settings, Source: where this site comes from, what has changed there since, and the keys and servers that it uses.
  * Looking changes nothing. What is brought in goes into the drafts, never onto the site that visitors see.
  */
-export function SourceScreen({ link }: { link: SourceLink }) {
+export function SourceScreen({ link, tool = 'wiblet' }: { link: SourceLink; /** How a command starts here. */ tool?: string }) {
   const source = useSource(link), { state: s, busy, trouble, asked } = source, [done, setDone] = useState(''), [open, setOpen] = useState<{ what: 'add' | 'make' } | { what: 'show' | 'remove'; key: Key } | null>(null);
-  const r = s?.repository, f = s?.found, git = s?.way === 'git' && !!r, can = !!r || s?.way === 'folder' || s?.way === 'new', [looked, setLooked] = useState(false);
+  const r = s?.repository, f = s?.found, git = s?.way === 'git' && !!r, can = git || s?.way === 'folder' || s?.way === 'new', [looked, setLooked] = useState(false);
   useEffect(() => { document.getElementById('wb-main')?.focus(); }, []);
   const look = async () => { setDone(''); setLooked(false); if (await source.ask({ do: 'look' })) setLooked(true); };
   const bring = async () => { setDone(''); const now = await source.ask({ do: 'bring-in', mark: f!.mark }); if (now && !now.trouble && !now.busy) { setLooked(false); setDone('The changes are in. Visitors see them once you publish.'); } };
@@ -29,14 +29,16 @@ export function SourceScreen({ link }: { link: SourceLink }) {
           <Card title="Where this site comes from">
             {git ? <><SettingRow title="Repository" detail={<code>{r.address}</code>}>{HOSTS[r.host] === HOSTS.other ? r.server : HOSTS[r.host]}</SettingRow>
               <SettingRow title="Branch">{r.branch ?? 'Not chosen'}</SettingRow>{!!r.folder && <SettingRow title="Folder in it"><code>{r.folder}</code></SettingRow>}</>
-              : <SettingRow title={s.folder ? 'A folder on this computer' : s.way === 'example' ? 'The example' : 'A folder on this computer'} detail={s.folder ? <code>{s.folder.path}</code> : s.way === 'example' ? 'It is part of Wiblet, so there is nothing to look for.' : 'In the projects folder.'} />}
+              : <SettingRow title={s.way === 'example' ? 'The example' : 'A folder on this computer'} detail={s.folder ? <code>{s.folder.path}</code> : s.way === 'example' ? 'It is part of Wiblet, so there is nothing to look for.' : 'It came in with a command, from a folder that Wiblet can’t look in by itself.'} />}
+            {!can && s.way !== 'example' && <SettingRow title="To look for changes here" detail={<>Connect the repository that it is in. In a terminal in Wiblet’s folder, run <code>{tool} connect</code> and its address.</>} />}
+            {s.before !== undefined && <SettingRow title="Nothing was read from there yet" detail={<>Before, this site came from {s.before ? <code>{s.before}</code> : 'somewhere else'}.</>}><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) void source.ask({ do: 'back' }); }}>Go back to that</button></SettingRow>}
           </Card>
           {can && <Card title="Changes there" detail="Looking changes nothing. What you bring in goes into the drafts, and visitors see it once you publish.">
-            <div className="wb-changes">
+            <div className="wb-changes" role="group" aria-label="What changed there" tabIndex={0}>
               <p role="status">{s.faults?.length ? <Status tone="stop">{howMany(s.faults.length, 'thing')} to put right there first</Status> : f?.plan ? <><Status tone="draft">Something changed</Status>{f.commit && <> in <code>{f.commit.id.slice(0, 7)}</code>, {when(f.commit.at)}</>}</> : prints ? <>Wiblet hasn’t met <strong>{r!.server}</strong> before. Compare this with what the people who run it give out.</> : looked && f ? <Status tone="ok">Nothing has changed there since</Status> : 'Look for changes to see what is new.'}</p>
               {prints && <dl className="wb-prints">{prints.map(p => <div key={p.sha256}><dt>{p.kind}</dt><dd><code>{print(p.sha256)}</code></dd></div>)}</dl>}
               {s.faults?.length ? <ul>{s.faults.map((x, n) => <li key={n}><strong>{x.says}</strong> {x.fix} <code>{placeIn(x)}</code></li>)}</ul>
-                : f?.plan && <><pre tabIndex={0} aria-label="What would change"><code>{f.plan}</code></pre>{f.left.length > 0 && <p className="wb-small">Left out: {f.left.map(l => `${l.name} (${leftSays(l)})`).join(', ')}.</p>}</>}
+                : f?.plan && <><pre><code>{f.plan}</code></pre>{f.left.length > 0 && <p className="wb-small">Left out: {f.left.map(l => `${l.name} (${leftSays(l)})`).join(', ')}.</p>}</>}
             </div>
             <div className="wb-changes-foot"><Said>{!open && trouble && trouble.code !== 'unknown-server' && <><strong>{trouble.says}</strong>{trouble.fix && ` ${trouble.fix}`}</>}</Said>
               <button type="button" className="wb-button" data-main={f?.plan || prints ? '' : undefined} aria-disabled={busy || !f?.plan && !prints} onClick={() => { if (busy) return; if (prints) void agree(); else if (f?.plan) void bring(); }}><Words of={['Bring them in', 'Bringing them in…', 'Yes, it’s the same']} show={prints ? 2 : bringing ? 1 : 0} /></button></div>

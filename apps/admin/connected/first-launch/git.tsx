@@ -12,7 +12,7 @@ interface Here { source: Asking; onBack(): void; onSkip?: (() => void) | undefin
 /** Where the repository is. A private one is found out about when it is asked for. */
 export function Address({ source, onBack, onSkip }: Here) {
   const { state, trouble, busy } = source, id = useId(), [address, setAddress] = useState(state?.repository?.address ?? '');
-  return <Step crumb={GIT} title="Where is its repository?" lead="Copy the address from the repository’s own page, at GitHub, GitLab or wherever it is." worker="runner" away={!!trouble} trouble={null}
+  return <Step crumb={GIT} title="Where is its repository?" lead="Copy the address from the repository’s own page, at GitHub, GitLab or wherever it is." worker="runner" away={!!trouble || !!source.held} trouble={null}
     back={onBack} skip={onSkip} main={{ of: ['Look for it', 'Looking…'], works: busy }} onGo={() => void source.ask({ do: 'connect', address: address.trim() })}>
     <div className="wb-step-field"><label htmlFor={id}>Address</label>
       <input id={id} name="address" required autoComplete="off" autoCapitalize="off" spellCheck={false} inputMode="url" placeholder="git@github.com:you/your-site.git" value={address}

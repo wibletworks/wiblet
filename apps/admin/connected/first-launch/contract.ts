@@ -45,7 +45,9 @@ export interface Repository {
   branches?: string[]; branch?: string;
   /** Folders with a site in them, once they were looked for. '' is the top. */
   folders?: string[]; folder?: string;
-  /** A server that Wiblet doesn’t know: what it showed, to compare. */
+  /** Nobody has said yes to its server yet. */
+  unmet?: true;
+  /** What such a server showed, to compare. */
   fingerprints?: { kind: string; sha256: string }[];
 }
 
@@ -79,9 +81,11 @@ export interface State {
   projects: { folder: string; name: string }[];
   /** What was chosen. It is kept on the server, so closing the browser loses nothing. */
   way?: Way;
-  /** For `new`: the folder, as it is on this computer, and whether it is still there. */
+  /** For `new` and `folder`: the folder, as it is on this computer, and whether it is still there. */
   folder?: { path: string; made: boolean };
   repository?: Repository;
+  /** With a site here: where it came from until someone named `repository`, which hasn’t been read yet. */
+  before?: string;
   /** Null when it was looked for and has faults, which `faults` lists. */
   found?: Found;
   faults?: Fault[];
@@ -97,7 +101,7 @@ export interface State {
 }
 
 export type Ask =
-  | { do: 'back' }                                        // To the four ways. Nothing that was made is taken away.
+  | { do: 'back' }                                        // To the four ways. Nothing that was made is taken away. With a site here: to `before`.
   | { do: 'new'; name: string }
   | { do: 'folder'; folder: string }
   | { do: 'example' }
