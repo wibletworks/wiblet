@@ -103,9 +103,9 @@ test('from Git into an empty Wiblet, where people’s words stay when the develo
   // The developer adds a page and a collection, and writes over what the first page started with.
   change('template/pages/home.tsx', "'This page is yours to write.'", "'Written by the developer later.'");
   const guide = readFileSync(join(at, 'docs/4-collections.md'), 'utf8');
-  for (const name of ['collections.ts', 'pages/event.tsx', 'pages/events.tsx']) writeFileSync(join(at, 'template', name), guide.split(`\n// template/${name}\n`)[1]!.split('```')[0]!);
-  change('template/site.tsx', "import { page, site } from 'wiblet';", "import { entryPages, page, site } from 'wiblet';\nimport { events } from './collections';\nimport { Event } from './pages/event';\nimport { Events } from './pages/events';");
-  change('template/site.tsx', 'pages: [home],', "pages: [home, page('events', '/events', 'Events', Events), entryPages('/events', Event, { of: events })],");
+  for (const name of ['collections.ts', 'pages/event.tsx', 'pages/events.tsx', 'pages/person.tsx']) writeFileSync(join(at, 'template', name), guide.split(`\n// template/${name}\n`)[1]!.split('```')[0]!);
+  change('template/site.tsx', "import { page, site } from 'wiblet';", "import { entryPages, page, site } from 'wiblet';\nimport { events, people } from './collections';\nimport { Person } from './pages/person';\nimport { Event } from './pages/event';\nimport { Events } from './pages/events';");
+  change('template/site.tsx', 'pages: [home],', "pages: [home, page('events', '/events', 'Events', Events), entryPages('/events', Event, { of: events }), entryPages('/people', Person, { of: people })],");
   assert.match(does(at, 'npm', 'run', 'check'), /is sound/);
   does(at, 'git', 'add', '-A'); does(at, 'git', 'commit', '-qm', 'Add events'); does(at, 'git', 'push', '-q', server, 'HEAD:main'); does(taken, 'git', 'pull', '-q');
   const plan = await updateSite(state.database, taken, { builds: folders.builds });

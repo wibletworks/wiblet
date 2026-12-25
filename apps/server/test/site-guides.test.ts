@@ -40,7 +40,7 @@ test('someone who follows the guides has a sound site after each page', async t 
   const at = start(t), pages: string[][] = [];
   for (const name of PAGES) { follow(at, guide(name)); pages.push((await clean(at)).pages); }
   assert.deepEqual(pages.slice(0, 3), [['/'], ['/', '/about', '/visit'], ['/', '/about', '/visit']]);
-  assert.deepEqual((await clean(at)).schema.parts?.collections?.map(c => [c.id, c.label, c.plural, c.path, c.fields.map(f => `${f.id} ${f.type}`).sort()]), [['event', 'Event', 'Events', '/events', ['about long-text', 'cover image', 'day date', 'host choice', 'price text', 'state text']]]);
+  assert.deepEqual((await clean(at)).schema.parts?.collections?.map(c => [c.id, c.label, c.plural, c.path, c.fields.map(f => `${f.id} ${f.type}`).sort()]), [['event', 'Event', 'Events', '/events', ['about long-text', 'cover image', 'day date', 'host choice', 'price text', 'state text']], ['person', 'Person', 'People', '/people', ['bio long-text']]]);
   follow(at, read(BLANK, 'AGENTS.md')); await clean(at);
 });
 
@@ -60,7 +60,7 @@ test('the table of an entry has all that one gives, and each works as it is writ
   assert.deepEqual([...names].sort(), [...[...source.matchAll(/^  (?:get )?(\w+)\((?!home)/gm)].map(m => m[1]!), 'id'].sort());
   put(join(at, 'template/pages/event.tsx'), `import type { CollectionEntry } from 'wiblet';\nexport function Event({ entry }: { entry: CollectionEntry }) {\n  return <article>${all.map(a => `<div>{${a}}</div>`).join('')}</article>;\n}\n`);
   const p = await sound(at); assert.deepEqual(wrongTypes(p, 'trusted-local'), []);
-  assert.deepEqual(p.schema.parts!.collections![0]!.fields.map(f => f.id).sort(), ['about', 'cover', 'day', 'film', 'host', 'price', 'programme', 'state']);
+  assert.deepEqual(p.schema.parts!.collections!.find(c => c.id === 'event')!.fields.map(f => f.id).sort(), ['about', 'cover', 'day', 'film', 'host', 'price', 'programme', 'state']);
 });
 
 /** What brings each message of docs/5-errors.md, by a few of its words. */
@@ -83,6 +83,8 @@ const WRONG: { [words: string]: readonly [file: string, text: string] } = {
   '/ links to': home('return <><h1>{lead}</h1><a href="/visti">Visit</a></>;'),
   '/ has a script': home('return <><h1>{lead}</h1><iframe title="Map" src="https://maps.example.test/x" /></>;'),
   'There is a page for each entry': ['template/site.tsx', "import { entryPages, page, site } from 'wiblet';\nimport { Layout } from './layout';\nimport { Home } from './pages/home';\nexport const { parts, pages, render } = site({ layout: Layout, pages: [page('home', '/', 'Home', Home), entryPages('/events', ({ entry }) => <h1>{entry.title}</h1>)] });\n"],
+  'about stands for two things': ['template/site.tsx', "import { collection, entryPages, page, site } from 'wiblet';\nimport { Layout } from './layout';\nimport { Home } from './pages/home';\nconst a = collection('a'), b = collection('b');\nexport const { parts, pages, render } = site({ layout: Layout, pages: [page('home', '/', 'Home', Home), entryPages('/a', ({ entry }) => <h1>{entry.title}{entry.text('about')}</h1>, { of: a }), entryPages('/b', ({ entry }) => <h1>{entry.title}{entry.text('about')}</h1>, { of: b })] });\n"],
+  'lostHeading is a field of pages': ['template/pages/not-found.tsx', "import { text } from 'wiblet';\nexport const NotFound = () => <h1>{text('lostHeading', 'Not here')}</h1>;\n"],
   'The manifest can': ['wiblet.json', '{ "format": 1, "id": "lamp", "name": "Lamp", "template": "template/site.tsx", "colour": "red" }'],
   '/logo.png is': home('return <><h1>{lead}</h1><img src="/logo.png" alt="" /></>;'),
   '/ has a picture': home('return <><h1>{lead}</h1><img src="https://example.test/logo.png" alt="" /></>;'),

@@ -43,7 +43,7 @@ docker compose exec wiblet wiblet update projects/lighthouse
 **This changes nothing yet.** It says what would be new and what would go, and gives the command that does it.
 
 - **What people wrote stays.** Your words never go over theirs.
-- **Keep an ID, and everything under it stays,** also when you change the label or move the field. A new ID is a new field, and it starts empty for a page that people have.
+- **Keep an ID, and everything under it stays,** also when you change the label or move the field. A new ID is a new field: it starts with your words on the pages in your list, and empty on those that people made. What was under the old ID no longer shows.
 - **A field that you take out** leaves the form. What was in it isn’t lost, and comes back with the field.
 - **A page or a field that you add** comes with what you start it with.
 - **Visitors see the change when someone publishes it.**

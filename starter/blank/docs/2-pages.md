@@ -10,11 +10,12 @@ import { longText, picture, text, title } from 'wiblet';
 
 export function Visit() {
   const hours = text('hours', 'Friday to Sunday, eleven until dusk', { label: 'Opening hours' });
+  const photo = picture('photo', { asset: 'door', alt: 'A green door in a white wall.' });
   return <article>
     <h1>{title}</h1>
     {hours.filled && <p className="hours">Open {hours}</p>}
     <p>{longText('directions', 'Ring the bell by the green door.')}</p>
-    {picture('photo', { asset: 'door', alt: 'A green door in a white wall.' })}
+    {photo.filled && <div className="frame">{photo}</div>}
   </article>;
 }
 ```
@@ -33,14 +34,16 @@ const paragraphs = (words: string) => words.split(/\n\s*\n/).map((part, n) => <p
 
 export function Words() {
   const body = longText('body');
-  return <article>
+  return <article className="words">
     <h1>{title}</h1>
     <div>{body.as(paragraphs)}</div>
   </article>;
 }
 ```
 
-`template('words', 'Words', Words)` is the design, and `words.page('about', '/about', 'About', { … })` is a page that has it from the start, with the words for its fields.
+`template('words', 'Words', Words)` is the design, and `words.page('about-us', '/about', 'About', { … })` is a page that has it from the start, with the words for its fields.
+
+`paragraphs` begins a new paragraph at each empty line. A single new line in the words stays one with `white-space: pre-line`, as in the style sheet below.
 
 ## The list of pages
 
@@ -56,7 +59,7 @@ import { Words } from './pages/words';
 const home = page('home', '/', 'Home', Home);
 const visit = page('visit', '/visit', 'Visit', Visit);
 const words = template('words', 'Words', Words);
-const about = words.page('about', '/about', 'About', { body: 'The first lamp burned whale oil.\n\nThe one there now is no bigger than a thumb.' });
+const about = words.page('about-us', '/about', 'About', { body: 'The first lamp burned whale oil.\n\nThe one there now is no bigger than a thumb.' });
 
 export const { parts, pages, render } = site({
   layout: props => <Layout links={[home, visit, about]} {...props} />,
@@ -65,9 +68,9 @@ export const { parts, pages, render } = site({
 });
 ```
 
-- **Keep the last lines as they are:** Wiblet reads `parts`, `pages` and `render` from this file.
+- **Keep the last lines as they are:** Wiblet reads `parts`, `pages` and `render` from this file. Write the pages above them, as `site(…)` draws them right away.
 - **An address** is `/` or like `/visit/by-boat`, with small letters, digits and hyphens. Link to it with an ordinary `<a href="/visit">`. The check finds a link that leads nowhere.
-- **`notFound`** is what a visitor gets at an address that the site doesn’t have.
+- **`notFound`** is what a visitor gets at an address that the site doesn’t have. It isn’t a page of its own, so its words are in the code, or in [`details`](3-fields.md#what-the-whole-site-has-once).
 
 ## The layout
 
@@ -106,7 +109,7 @@ export function Layout({ links, children }: { links: Item[]; children?: ReactNod
 }
 ```
 
-- **`usePage()`** gives the `title` and `path` of the page that is open.
+- **`usePage()`** gives the `title` and `path` of the page that is open, whichever it is: also for an entry, and for “Page not found”.
 - **`details`** is what the whole site has once, and **`design`** is for its styles. **`menu`** is a list of links that people change. [More about all three](3-fields.md#what-the-whole-site-has-once).
 
 ## Styles
@@ -123,6 +126,9 @@ nav { display: flex; flex-wrap: wrap; gap: 1rem }
 a { color: var(--accent) }
 h1 { line-height: 1.15; overflow-wrap: anywhere }
 img { max-width: 100%; height: auto }
+.frame { aspect-ratio: 3 / 2; overflow: hidden }
+.frame img { display: block; width: 100%; height: 100%; object-fit: cover }
+.words p { white-space: pre-line }
 .skip { position: absolute; left: -99rem }
 .skip:focus { left: 1rem; top: 1rem; padding: .5rem 1rem; background: Canvas }
 ```
@@ -151,6 +157,8 @@ There are two kinds, and it matters which one you want.
 
 Then `picture('photo', { asset: 'door', alt: 'A green door in a white wall.' })` starts with it. SVG, PNG, JPEG or WebP, at most 1 MB.
 
+**Put it in a frame that cuts off what is outside,** like `.frame` in the style sheet above. People can zoom in on a part of a picture, and without a frame the rest of it lies over your page.
+
 For your own `<img>`, `{photo.as(p => <img {...p} className="wide" loading="lazy" />)}`. Keep `{...p}` first: it has the address, the description and the part that people chose to show.
 
 ## Films and files
@@ -166,6 +174,6 @@ Both are empty until someone fills them in, so draw what is round them only when
 - **No form.** Give an address to write to: `<a href="mailto:keeper@example.com">`.
 - **No packages from npm** in a page. `react` and `wiblet` are there. Copy a small function into the project if you need one.
 - **Nothing from another site:** no picture, font, style sheet or map in a frame. Link to it.
-- **Nothing that follows the clock or chance.** Pages are drawn when someone publishes, not when a visitor comes, so `new Date()` would stand still. The check doesn’t say so.
+- **Nothing that follows the clock or chance.** Pages are drawn when someone publishes, not when a visitor comes, so `new Date()` would stand still. The check doesn’t say so. [What to do for events that are over](4-collections.md#what-is-coming-up).
 
 Next: [Fields](3-fields.md).

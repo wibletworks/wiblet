@@ -32,12 +32,12 @@ Then `page('visit', '/visit', 'Visit', Visit)` in `pages` in `template/site.tsx`
 ## What goes wrong most
 
 - **Ask for a field at the top of a component, like a hook,** and never in one that is only drawn sometimes.
-- **`hours` is an object.** `hours && …` is always true and `hours === 'x'` never is, and the check can’t tell you. Write `hours.filled` and `hours.value`.
+- **`hours` is an object.** `hours && …` is always true, and the check can’t tell you. Write `hours.filled && …`, and `hours.value === 'x'` to compare. For an editor `filled` is always true, so `value` can be `null` even then.
 - **Print the field itself, `{hours}`,** or `{hours.as(words => …)}`. `` `${hours}` `` and `hours.value` can’t be pressed on the page.
 - **Any field can be empty, and any list.** The page still has to make sense.
-- **An ID means one thing on the whole site,** and is for good once the site is in use. A page and an entry can’t share one.
+- **An ID means one thing on the whole site,** and is for good once the site is in use. A page and an entry can’t share one, and nor can two collections. [Which can](docs/3-fields.md#ids).
 - **No scripts for visitors:** no `useState`, `onClick` or `'use client'`. No form, no `<iframe>`, no package from npm, no file from another site.
-- **Nothing that follows the clock or chance.** `new Date()` would stand still from the day someone publishes. The check doesn’t say so.
+- **Nothing that follows the clock or chance.** `new Date()` would stand still from the day someone publishes. The check doesn’t say so. [What to do for events](docs/4-collections.md#what-is-coming-up).
 - **There is no `public` folder.** Import a picture, a font or a style sheet.
 
 ## Before you hand it over

@@ -23,6 +23,8 @@
 | / links to /visti, which isn’t a page | Correct the link, or add the page to the list in `template/site.tsx` |
 | / has a script, a frame or a `<base>` | Take it out. A film is [a field](2-pages.md#films-and-files). Link to a map |
 | There is a page for each entry, under /events, and wiblet.json says nothing of what an entry is | `entryPages` doesn’t say which collection it is of: `entryPages('/events', Event, { of: events })` |
+| about stands for two things | Two collections, or a page and a collection, have the same ID for something. [Which can be the same](3-fields.md#ids) |
+| lostHeading is a field of pages, and this isn’t on one | “Page not found” and the layout have no fields of their own. Use `details.text(…)` |
 | The manifest can’t have “colour” | There is a key in `wiblet.json` that Wiblet doesn’t know. Take it out |
 
 ## Worth a look
@@ -50,9 +52,11 @@ These stop nothing, and are probably a mistake.
 
 ## Nothing complains, and it still looks wrong
 
-- **A piece shows for nobody.** `notice && …` is always true, and `tone === 'bold'` never is. Write `notice.filled` and `tone.value === 'bold'`.
+- **The words round an empty field show.** `notice && …` is always true. Write `notice.filled && …`.
 - **Your new words don’t show in Wiblet.** What a field starts with is only for a new site. Change the words in Wiblet.
-- **A date or a count stands still.** Pages are drawn when someone publishes. Nothing on them can follow the clock.
+- **A date or a count stands still.** Pages are drawn when someone publishes. Nothing on them can follow the clock. [What to do for events](4-collections.md#what-is-coming-up).
+- **A link says `tel:undefined` for an editor.** `phone.filled` is always true for them. Ask `phone.value` for an address.
+- **A picture lies over the page.** Someone zoomed in on it. [Put it in a frame](2-pages.md#pictures).
 - **How it looks, and whether everyone can use it,** no check can tell. Look at each page at the width of a phone, go through it with the Tab key, and look at it before anything is written.
 
 Next: [Into Wiblet](6-into-wiblet.md).
