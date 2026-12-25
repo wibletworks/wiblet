@@ -1,6 +1,6 @@
 # 24c · The screens for collections and fields
 
-Design, 25/12/2026. Asked for by the owner that day: the one long screen for this was hard to use. Extends [24 · Admin and preview editing](24-admin.md). What a collection is, and what the server keeps and refuses, stays in [01a](01a-collections.md).
+Design, 25/12/2026. Asked for by the owner that day: the one long screen for this was hard to use. **Built.** Extends [24 · Admin and preview editing](24-admin.md). What a collection is, and what the server keeps and refuses, stays in [01a](01a-collections.md).
 
 **A short list, then one screen for each collection.** Before, every field of every collection was in one long column, with a button for each action beside each of them, and the words for access, IDs and rules in between.
 

@@ -271,14 +271,18 @@ A venue has no page of its own. Above its fields it says where it is used, as fa
 
 For owners of a site. Nothing has to be restarted, and no text or picture changes.
 
-1. Choose **Settings**, then **Collections and fields**, then **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
+Choose **Settings**, then **Collections and fields**. Each line is a collection, with what visitors have of it, such as **Has pages** or **Not on the site**. Open one to see its fields, in the order your colleagues get them in, and beside them its settings: which **Template** draws its pages, who can use it and what it is called. **Open exhibitions**, or whatever your site calls those, leads to the entries.
+
+1. Choose **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
 2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it.
-3. Choose **Make the collection**. Its place is on the left, under **Content**, when you go back.
-4. To use it in exhibitions, choose **Add a field to exhibitions**. Fill in **Name of the field**, and under **What it holds** choose **A link to venues**.
+3. Choose **Make the collection**. It opens, with one field for the name. Its place is on the left, under **Content**, when you go back to the site.
+4. To use it in exhibitions, choose **Collections and fields** at the top, open **Exhibitions**, and choose **Add a field**. Fill in **Name of the field**, choose **A link** under **What it holds**, and **Venues** under **What it links to**.
 5. If the page design has a place for such a field, choose it under **Where the page shows it**. Only one field can have each place. If there is none, the field is there for you and your colleagues, and visitors won’t see it until a developer adds it to the page.
 6. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.
 
-**Rename Venue** changes only the name of the collection. A field has a button of its own. What came with the site’s project can be renamed only there. What a field holds can’t be changed, and nothing can be removed yet.
+To look at a field or change it, press it. Beside the list you see **What it holds**, **What visitors see**, and in how many entries it is **Filled in**. A field that was added here has **Change its name or help**, and arrows that move it up or down. The three dots at its line have the same.
+
+To rename a collection, choose **Rename**, beside its fields. What came with the site’s project can be renamed only there. What a field holds can’t be changed, and nothing can be removed yet.
 
 ## Let a program change a draft
 

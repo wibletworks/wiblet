@@ -60,6 +60,8 @@ const added = async (page: any, kind: string, first: string, title: string) => {
 /** Opens an entry through its list. */
 const open = async (page: any, list: string, title: string) => { await to(page, list); await page.locator('.wb-entries').getByRole('link', { name: title }).click(); await heading(page, title); };
 const structure = async (page: any) => { await to(page, 'Settings'); await nav(page, 'Collections and fields').click(); await heading(page, 'Collections and fields'); };
+/** One collection’s own screen among those. */
+const fields = async (page: any, plural: string) => { await structure(page); await page.locator('.wb-rows').getByRole('link', { name: new RegExp(`^${plural}`) }).click(); await heading(page, plural); };
 const pick = async (page: any, exhibition: string, label: string) => { await open(page, 'Exhibitions', exhibition); await page.getByRole('combobox', { name: 'Artist', exact: true }).selectOption({ label }); await saved(page); };
 let slow = '', rain = '', iris = '';
 
@@ -96,17 +98,19 @@ test('the owner makes Artist, links it, adds one and picks them in two exhibitio
   await press(owner, 'Cancel'); assert.equal(await owner.evaluate('document.activeElement.textContent'), 'New collection', 'the keyboard has somewhere to be');
   await owner.getByRole('button', { name: 'Open it again' }).click();
   await owner.getByRole('dialog').getByRole('alert').filter({ hasText: 'may or may not have been done' }).getByRole('button', { name: 'Try again' }).click();
-  await status(owner, 'Artists is under Content now, back at the site.'); await owner.unroute('**/api/schema');
-  assert.equal(await owner.getByRole('main').getByRole('heading', { name: 'Artists', level: 2, exact: true }).count(), 1);
+  await status(owner, 'Artists is made, and is under Content back at the site.'); await owner.unroute('**/api/schema');
+  await heading(owner, 'Artists'); await owner.getByText('Not on the site').first().waitFor(); // It opens on its own screen, and no page shows any yet.
+  await structure(owner); assert.equal(await owner.locator('.wb-rows').getByRole('link', { name: /^Artists/ }).count(), 1, 'one, not two');
 
-  await press(owner, 'Add a field to exhibitions');
+  await fields(owner, 'Exhibitions'); await press(owner, 'Add a field');
   const form = owner.getByRole('dialog', { name: 'Add a field to exhibitions' });
   // The page's one place for an artist isn't given to just any link.
   const place = form.getByLabel('Where the page shows it'), shows = () => place.evaluate((s: any) => s.selectedOptions[0].text);
-  await form.getByLabel('Name of the field').fill('Venue'); await form.getByLabel('What it holds').selectOption({ label: 'A link to artists' }); assert.equal(await shows(), 'Nowhere yet');
+  await form.getByLabel('Name of the field').fill('Venue'); await form.getByRole('radio', { name: 'A link' }).check(); await form.getByLabel('What it links to').selectOption({ label: 'Artists' }); assert.equal(await shows(), 'Nowhere yet');
   await form.getByLabel('Name of the field').fill('Artist'); assert.equal(await shows(), 'As “Artist”'); await shot(owner, 'structure');
   await press(owner, 'Add the field'); await status(owner, 'Artist is now a field of exhibitions.');
-  assert.equal(await owner.evaluate('document.activeElement.textContent'), 'Add a field to exhibitions', 'the keyboard is where it was');
+  assert.equal(await owner.evaluate('document.activeElement.textContent'), 'Add a field', 'the keyboard is where it was');
+  await owner.locator('.wb-rows li').filter({ hasText: 'A link to artists' }).getByText('On the site', { exact: true }).waitFor();
 
   iris = await added(owner, 'artist', 'Name', 'Iris Calloway');
   await owner.getByText('Nothing you can see uses this yet.').waitFor();
@@ -157,19 +161,25 @@ test('a second person has the same collections, sees a rename and a new field wh
   const [words, button] = await Promise.all([page.locator('.wb-uses>div'), page.getByRole('button', { name: 'Menu' })].map(at => at.boundingBox()));
   assert.ok(words.x >= button.x + button.width, 'Menu covers no words'); await shot(page, 'artist-phone');
 
-  await structure(owner); await press(owner, 'Rename the field Artist of exhibitions');
-  await owner.getByLabel('New name').fill('Made by'); await press(owner, 'Save the name'); await status(owner, 'Artist is now called Made by.');
-  await press(owner, 'Add a field to artists');
+  await fields(owner, 'Exhibitions'); await press(owner, 'More for Artist'); await press(owner, 'Change its name or help');
+  await owner.getByLabel('Name of the field').fill('Made by'); await press(owner, 'Save the words'); await status(owner, 'Artist is now called Made by.');
+  await fields(owner, 'Artists'); await press(owner, 'Add a field');
   const form = owner.getByRole('dialog', { name: 'Add a field to artists' }); await form.getByLabel('Name of the field').fill('Born in'); await form.getByRole('button', { name: 'Add the field' }).click(); await status(owner, 'Born in is now a field of artists.');
   // On a tablet the confirmation stays in sight at the foot of the sheet while the list scrolls, until it is closed.
-  await owner.setViewportSize({ width: 760, height: 900 }); await owner.locator('.wb-body').evaluate((l: any) => { l.scrollTop = 300; });
+  await owner.setViewportSize({ width: 760, height: 900 }); await owner.locator('.wb-kindin').evaluate((l: any) => { l.scrollTop = 300; });
   const [line, sheet] = await Promise.all([owner.getByRole('status').filter({ hasText: 'Born in is now' }), owner.getByRole('main')].map(at => at.boundingBox()));
   assert.ok(line.y > sheet.y + sheet.height - 90 && line.y + line.height <= sheet.y + sheet.height, `at ${line.y}, in a sheet that ends at ${sheet.y + sheet.height}`);
   await press(owner, 'Close'); await owner.getByRole('status').filter({ hasText: 'Born in is now' }).waitFor({ state: 'detached' });
   await page.getByRole('textbox', { name: 'Born in', exact: true }).fill('Hull'); await saved(page);
+  // The order is the server’s too, and the second person has it without asking.
+  await press(owner, 'Add a field'); await owner.getByLabel('Name of the field').fill('Lives in'); await press(owner, 'Add the field'); await status(owner, 'Lives in is now a field of artists.');
+  await press(owner, 'More for Lives in'); await press(owner, 'Move up'); await owner.locator('.wb-bar .wb-state').getByText('Saved', { exact: true }).waitFor();
+  const shown = async (): Promise<string> => (await page.locator('[data-field]').evaluateAll((all: any[]) => all.map(e => e.innerText.split('\n')[0].trim()))).join();
+  for (let n = 0; !(await shown()).includes('Lives in,Born in'); n++) { assert.ok(n < 60, `the new order reaches them: ${await shown()}`); await page.waitForTimeout(500); }
+  await owner.evaluate("location.hash = '#/structure'"); await heading(owner, 'Collections and fields');
   for (const width of [390, 320]) { await owner.setViewportSize({ width, height: 900 }); assert.ok(await owner.getByRole('heading', { name: 'Collections and fields', level: 1 }).evaluate((h: any) => h.scrollWidth <= h.clientWidth), `the whole title at ${width}`); }
-  await owner.setViewportSize({ width: 390, height: 900 }); await press(owner, 'Add a field to exhibitions');
-  assert.ok(await owner.evaluate('[".wb-body", ".wb-dialog"].every(s => (l => l.scrollWidth <= l.clientWidth)(document.querySelector(s)))'), 'Structure fits a phone, with a form open'); await shot(owner, 'structure-phone');
+  await owner.setViewportSize({ width: 390, height: 900 }); await owner.locator('.wb-rows').getByRole('link', { name: /^Exhibitions/ }).click(); await press(owner, 'Add a field');
+  assert.ok(await owner.evaluate('[".wb-kindin", ".wb-dialog"].every(s => (l => l.scrollWidth <= l.clientWidth)(document.querySelector(s)))'), 'Structure fits a phone, with a form open'); await shot(owner, 'structure-phone');
   assert.deepEqual(problems, []);
 });
 
