@@ -20,7 +20,7 @@ export type Binding = Readonly<{
 }>;
 
 const route = Object.freeze({
-  method: 'POST', url: 'https://api.resend.com/emails', redirect: 'error', bearer: 'mail.key',
+  method: 'POST', url: 'https://api.resend.com/emails', redirect: 'error', bearer: 'mail-key',
 } as const);
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -59,7 +59,7 @@ export function prepare(stage: Stage, job: string, binding: Binding, input: unkn
     ...route, stage, generation: binding.generation,
     headers: Object.freeze({
       'Content-Type': 'application/json',
-      'User-Agent': 'Wiblet-Resend/0.1.0',
+      'User-Agent': 'Wiblet-Resend/0.2.0',
       'Idempotency-Key': 'wiblet/' + stage + '/' + job,
     }),
     body: JSON.stringify({

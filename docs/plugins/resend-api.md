@@ -2,11 +2,19 @@
 
 [Owner guide](resend.md) · [Shared services](../architecture/14-services.md) · [Source](../../plugins/resend/adapter.ts) · [Checks](../../plugins/resend/adapter.test.ts)
 
-**Offline 0.1.0.** The [provider declaration](../../plugins/resend/provider.json) records a proposed subset of `email.transactional` major 1. It is a repository fixture with repository-relative guide paths. It deliberately lacks an installable `plugin.json` until the [plugin contract](../architecture/02a-plugin-system.md) supports providers. No SDK, loader, live grant, HTTP client, public send operation, CLI or MCP action is added.
+**Offline 0.2.0.** The [contract 1 manifest](../../plugins/resend/plugin.json) registers an offer for inspection. The [offline profile](../../plugins/resend/provider.json) pins additional test expectations. It grants nothing. The package contains local owner and developer guides. No SDK, loader, live grant, HTTP client, public send operation, CLI or MCP action is added.
+
+## Package inspection and migration
+
+Inspect the whole `plugins/resend` folder. Contract 1 identifiers cannot contain dots. Version 0.2.0 replaces the 0.1.0 rehearsal name `mail.key` with `mail-key`. Never alias or copy the old credential. Require a fresh stage binding, exact package pin, sender review and separate owner approval. Existing attempts keep their original pin. Hold them if the old binding is unavailable. To withdraw, disable selection and revoke the grant before considering another reviewed pin.
+
+In a temporary local clone at `1db2afb` with Forms from `f9c17ef` and this package, `validatePlugins([formsFiles, resendFiles], [])` returned two pins. Each argument is a map of every regular file’s relative path to its unmodified bytes under a stationary trusted folder. Resend 0.2.0 had SHA-256 package digest `f2fde028253dbe713d43ccf9794040eb908f1636532772cee391eef44a4f4359`. All 27 checks passed with `node --test internal/plugin/validate.test.mts apps/server/test/plugin-package.test.ts plugins/resend/adapter.test.ts` in that combined tree.
+
+The generic validator at `1db2afb` can check the immutable file map alongside Forms at `f9c17ef`. Its older folder inspector rejects `settings` before reaching the provider fields. This blocks installation. Do not remove declarations to pass it. Contract 1 can express a required bearer reference and exact POST destination. It cannot enforce a domain-limited sending grant, stage isolation or redirect refusal. These remain mandatory at the host gate. The offline profile, tests and adapter are inert files for the generic validator. Never import them into a live host.
 
 ## Registration and selection
 
-The declaration offers provider ID `resend` from publisher `wiblet-works`, package version `0.1.0`, for `email.transactional` major 1 and purpose `submission.notice`. Registering that offer never selects it. The host must resolve one explicitly approved provider ID, version, digest and binding generation per site, stage and capability. A missing, incompatible or suspended selection gives no external route. Never pick the last registered provider or switch pending work to a replacement.
+The declaration offers provider ID `resend` from publisher `wiblet-works`, package version `0.2.0`, for `email.transactional` major 1 and purpose `submission.notice`. Registering that offer never selects it. The host must resolve one explicitly approved provider ID, version, digest and binding generation per site, stage and capability. A missing, incompatible or suspended selection gives no external route. Never pick the last registered provider or switch pending work to a replacement.
 
 The registry and resolver are outside this fixture. The host supplies `approvedStage` to this adapter only after resolving this exact selection and checking current grants. The consumer sees only the capability and a recipient reference. It never imports a provider or supplies a key name, API address or binding. Keep the optional dependency and five-field notice below in sync with the Forms fixture at `d929257`.
 
@@ -54,7 +62,7 @@ The in-memory map models only the decisions. The host must record either a perma
 ## Provider boundary
 
 - `prepare(stage, job, binding, input)` returns a frozen request or `undefined`. Only `input` represents untrusted parsed JSON. The host supplies a globally unique opaque lowercase UUID per intent, the current stage, authenticated consumer, positive binding generation, owner addresses and explicit approval for that stage. These are simulated assertions, never proof of permission. Mailboxes use a conservative ASCII subset with no display names. Fixed copy and address limits keep the body under 1 KiB.
-- [Send Email](https://resend.com/docs/api-reference/emails/send-email) uses only `POST https://api.resend.com/emails`. The future [secret gate](../architecture/07b-secrets.md) must independently check the exact method, destination, stage, provider, generation, approved payload and headers. It alone inserts the bearer value for `mail.key`, refuses redirects, limits time and response bytes and blocks echoes. No response body, error message, address, request body or credentials in logs. The rehearsal never resolves a key.
+- [Send Email](https://resend.com/docs/api-reference/emails/send-email) uses only `POST https://api.resend.com/emails`. The future [secret gate](../architecture/07b-secrets.md) must independently check the exact method, destination, stage, provider, generation, approved payload and headers. It alone inserts the bearer value for `mail-key`, refuses redirects, limits time and response bytes and blocks echoes. No response body, error message, address, request body or credentials in logs. The rehearsal never resolves a key.
 - `classify({status, body, retryAfter})` takes parsed JSON and the optional raw Retry-After seconds string. A 200 with only a UUID id means accepted. Delivery needs independent evidence. [Error types](https://resend.com/docs/api-reference/errors) drive the following decisions.
 
 | Response | Rehearsal decision |

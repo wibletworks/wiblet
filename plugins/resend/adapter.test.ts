@@ -17,16 +17,29 @@ const limited = { status: 429, body: { name: 'rate_limit_exceeded' }, retryAfter
 
 test('owner route and template pin exactly one labelled, plain-text notice', () => {
   const spec = JSON.parse(readFileSync(new URL('./provider.json', import.meta.url), 'utf8'));
+  const manifest = JSON.parse(readFileSync(new URL('./plugin.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.provides, [{
+    service: spec.provides, major: spec.major, secret: spec.request.bearer, sender: 'sender',
+  }]);
+  assert.deepEqual(manifest.needs, []);
+  assert.deepEqual(manifest.guides, spec.guides);
+  for (const guide of manifest.guides) assert.ok(readFileSync(new URL(guide, import.meta.url), 'utf8').trim());
+  for (const key of ['id', 'publisher', 'version']) assert.equal(manifest[key], spec[key]);
+  assert.deepEqual(spec.secrets['mail-key'], { scope: 'stage', permission: 'sending_access', domain: 'sender' });
+  assert.equal(manifest.secrets['mail-key'].use, 'bearer');
+  assert.equal(manifest.secrets['mail-key'].required, true);
+  assert.equal(manifest.secrets['mail-key'].address, 'send');
+  assert.deepEqual(manifest.addresses, { send: { method: spec.request.method, url: spec.request.url } });
   const request = prepare('test', job, policy, notice)!;
   assert.equal(spec.provides, notice.uses);
   assert.equal(spec.major, notice.major);
   assert.deepEqual(spec.purposes, [notice.purpose]);
   assert.deepEqual(spec.request, {
-    method: 'POST', url: 'https://api.resend.com/emails', redirect: 'error', bearer: 'mail.key',
+    method: 'POST', url: 'https://api.resend.com/emails', redirect: 'error', bearer: 'mail-key',
   });
   assert.deepEqual(request, {
     ...spec.request, stage: 'test', generation: 1,
-    headers: { 'Idempotency-Key': 'wiblet/test/' + job, 'User-Agent': 'Wiblet-Resend/0.1.0',
+    headers: { 'Idempotency-Key': 'wiblet/test/' + job, 'User-Agent': 'Wiblet-Resend/0.2.0',
       'Content-Type': 'application/json' },
     body: JSON.stringify({ from: policy.sender, to: [policy.office], subject: '[test] New enquiry',
       text: '[test] A new enquiry is ready to read in Wiblet.' }),
