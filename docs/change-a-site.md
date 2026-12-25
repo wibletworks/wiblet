@@ -70,17 +70,35 @@ Now everyone who can change exhibitions has **Price** in the form, within a few 
 
 9. **Someone fills it in and publishes,** as [the user guide](user-guide.md#send-a-change-for-approval) says. Under **Changes** the new page design stands beside the prices, and one copy can have both. Older exhibitions show no price until someone writes one.
 
+## In a site written in React
+
+A template that ends in `.tsx` is in React. There a field is written in the page’s own code, so steps 3 to 5 are one. Ask for it at the top of the page’s component, beside the others:
+
+```tsx
+const price = text('price', undefined, { label: 'Price', help: 'What a visitor pays, such as £6, or free.' });
+```
+
+Then print it where it belongs, only when there is something in it:
+
+```tsx
+{price.filled && <p>Entry: {price}</p>}
+```
+
+All other steps are the same, also for [a site with a repository of its own](site-project.md): there the developer runs `npm run check` and pushes, and whoever looks after the Wiblet [pulls and updates](../starter/blank/docs/6-into-wiblet.md#send-a-change). The field is on that page alone. [Every kind of field](../starter/blank/docs/3-fields.md), and [fields of a collection](../starter/blank/docs/4-collections.md).
+
+**Only entries that come with the project** have their fields in `wiblet.json`, as in the starter with workshops. For those, do steps 3 and 4 as they are, and print the field [with `entry`](react-pages.md#3-entries-with-fields-in-wibletjson).
+
 ## Other changes
 
 | To | Do | Mind |
 | --- | --- | --- |
-| Change a label, a help text or the order of the form | Edit `wiblet.json` | Keep each `id` |
+| Change a label, a help text or the order of the form | Edit `wiblet.json`, or the field where the page’s code has it | Keep each ID |
 | Change how a page looks | Edit the template | It goes out as **the new page design**, on every page at once |
 | Change words that are written in the code | Edit the template | The same |
 | Change words in a field | Leave the code alone. Someone changes them in Wiblet | What the project starts a field with is used once. Editing it there does nothing to a site in use |
 | Let people edit words that are in the code now | [Put them in a field](editable-pages.md) | The words that are there become its first value |
 | Add a page that people edit | [Give it an ID, an address and a template](editable-pages.md) | It is in no menu. Someone puts it in one under **Menus**, and publishes both |
-| Take a field away | Take it out of `wiblet.json`, every fixture and the template | What people wrote stays in their drafts, and comes back with the field |
+| Take a field away | Take it out of the template, and out of `wiblet.json` and every fixture if it is there | What people wrote stays in their drafts, and comes back with the field |
 | Replace a picture of the project | Add it with a new `id` | The file under an `id` that is in use can’t change. People then choose the new one wherever the old one is |
 | Go back | `git checkout` the earlier files, then `update` with them | The site’s content stays as it is. Visitors have the earlier look once someone publishes it. To take back a look without `update`, choose [**Use only the page design**](user-guide.md#go-back-to-an-earlier-release) of an earlier release |
 

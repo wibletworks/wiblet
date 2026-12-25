@@ -141,7 +141,7 @@ They come from [a file in your project](../editable-pages.md#1-copy-the-two-file
 
 ### Addresses
 
-`/`, or `/about` and `/about/team`: letters, digits, `-`, `_` and `/`. No dot, no space and no `/` at the end. What begins with `/-/` is Wiblet’s. An address is exact, so `/about/` is not found when the page is `/about`. For one that isn’t there, `render` is asked for `/not-found`, your own “Page not found”.
+`/`, or `/about` and `/about/team`: letters, digits, `-`, `_` and `/`. No dot, no space and no `/` at the end. What begins with `/-/` is Wiblet’s. An address is exact, so `/about/` is not found when the page is `/about`. Wiblet makes no `/robots.txt` and no `/sitemap.xml`. For one that isn’t there, `render` is asked for `/not-found`, your own “Page not found”.
 
 ## Pictures, fonts and other files
 

@@ -198,3 +198,14 @@ test('the steps to add a field work as they are written', () => {
     assert.match(readFileSync(join(built, 'exhibitions/paper-weather/index.html'), 'utf8'), /<p class="price">£6<\/p>/);
   } finally { rmSync(join(at, '..'), { recursive: true }); }
 });
+
+test('its way for a site in React works on the empty project', () => {
+  const said = guide('docs/change-a-site.md'), [ask, print] = [...said.matchAll(/```tsx\n([^]*?)\n```/g)].map(([, code]) => code!), at = join(mkdtempSync(join(tmpdir(), 'wiblet-guide-')), 'my-site');
+  cpSync(`${ROOT}starter/blank`, at, { recursive: true }); const page = join(at, 'template/pages/home.tsx'), top = "  const heading = text('heading', 'Hello');\n", last = '{intro.filled && <p>{intro}</p>}\n';
+  try {
+    writeFileSync(join(at, 'wiblet.json'), readFileSync(join(at, 'wiblet.json'), 'utf8').replace('"id": ""', '"id": "my-site"'));
+    const was = readFileSync(page, 'utf8'); assert.ok(was.includes(top) && was.includes(last)); writeFileSync(page, was.replace(top, () => `${top}  ${ask}\n`).replace(last, () => `${last}    ${print}\n`));
+    const { status, stdout, stderr } = spawnSync(process.execPath, [`${ROOT}apps/server/src/wiblet.ts`, 'check', at], { encoding: 'utf8' }); assert.equal(status, 0, stdout + stderr);
+    assert.match(stdout, /Price/); assert.doesNotMatch(stdout, /Worth a look/);
+  } finally { rmSync(join(at, '..'), { recursive: true }); }
+});

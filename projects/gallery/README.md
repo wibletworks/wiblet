@@ -75,6 +75,13 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | `… is a link` | The same. Put the file itself there |
 | `… could not be drawn for an editor while it is empty` | A new record has `null` in every field. `when its fields are hidden` means the key is missing, because that person may not see it |
 | `… isn’t the same page for an editor and for visitors` | `purpose` may add marks and say what is missing. It may not change the page |
+| `… isn’t a whole page` | `render` gives `{ html, occurrences }`, with `html` from `<!doctype html>` to `</html>`, a `<head>` and a `<body>` |
+| `… has a script, a frame or a <base>` | Nothing of the kind runs on the site. A film goes in [a `video` field](#what-a-template-does) |
+| `… links to …, which isn’t a page` | Correct the link, or add the page to `pages()` |
+| `Two pages have the same address` | Give each its own. A page that people edit isn’t in your own `pages()` too, because Wiblet lists it |
+| `pages() must give …` | A list of `{ path, label }`, with [an address](../../docs/reference/project-files.md#addresses) and words in each |
+| `… has a part that leads to no field in the schema` | A `fieldIds` names something that `wiblet.json` doesn’t have |
+| `… marks other parts than it lists` | Each `data-wb-occurrence` in the page needs its entry in `occurrences`, and the other way round |
 | `… has editing marks in what visitors get` | Write `data-wb-` attributes for `"preview"` only |
 | `… has a picture written into it that can’t be published`, or a font | The editor and the preview would show it, and the published site couldn’t. [What to do instead](#pictures-and-fonts) |
 
