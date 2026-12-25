@@ -57,6 +57,9 @@ const FUNCTIONS = list(`rgb rgba hsl hsla hwb lab lch oklab oklch color color-mi
 /** So deep, so many parts and things said about them, so long once its own abbreviations are written out, and so much to draw. */
 const DEEPEST = 200, PARTS_AT_MOST = 100_000, SAID_AT_MOST = 500_000, LONGEST = 4_000_000, DRAWN = 2_000_000, LOOKS = 5_000_000, PIXELS = 50_000_000;
 
+/** So many letters are said of a part in an ordinary drawing. And what is a list, and handed down to all that is inside. */
+const USUAL = 200, HANDED = /(?:^|[;{])\s*(?:stroke-dasharray|font(?:-[a-z-]+)?)\s*:([^;}]*)/gi;
+
 class Refusal extends Error { reason: SvgReason; constructor(reason: SvgReason) { super(reason); this.reason = reason; } }
 const no = (reason: SvgReason): never => { throw new Refusal(reason); };
 
@@ -310,16 +313,20 @@ function sized(root: Part): { width: number; height: number } {
 }
 
 /** What a rule or an attribute names, and how long the paths are that it writes out itself. A colour counts for everything inside, a sign for every point or for each line inside. */
-interface Says { names: { other: Part; how: 'once' | 'inside' | 'ends' | 'points' }[]; long: number; /** Uses of what is put by, the letters around them, and whether it puts something by itself. */ uses: number; around: number; puts: boolean }
+interface Says { names: { other: Part; how: 'once' | 'inside' | 'ends' | 'points' }[]; long: number; /** Uses of what is put by, the letters around them, and whether it puts something by itself. */ uses: number; around: number; puts: boolean; /** All its letters, and the effects it lists. */ size: number; effects: number }
+const nothing = (): Says => ({ names: [], long: 0, uses: 0, around: 0, puts: false, size: 0, effects: 0 });
 /** A rule, and the other names that a part and what is around it must have. */
 interface Rule { says: Says; own: string[]; around: string[] }
 type Known = Map<string, Part>;
 function named(property: string, words: string, known: Known, into: Says): void {
   const how = /^\s*marker-(?:start|end)\s*$/i.test(property) ? 'ends' : /^\s*marker/i.test(property) ? 'points' : /^\s*(?:fill|stroke)\s*$/i.test(property) ? 'inside' : 'once';
-  for (const [, id] of words.matchAll(/url\(\s*["']?#([^"'\s()]+)/gi)) { const other = known.get(id!); if (other) into.names.push({ other, how }); }
+  for (const [, id] of words.matchAll(/url\(\s*["']?#([^"'\s()]+)/gi)) { const other = known.get(id!); if (other) into.names.push({ other, how }); into.size -= id!.length; }
   const uses = words.match(/var\(/gi)?.length; if (uses) { into.uses += uses; into.around += words.length; }
   if (property.trimStart().startsWith('--')) into.puts = true;
   if (/(?:path|polygon)\(/i.test(words)) into.long += words.length;
+  into.size += words.length;
+  // One filter after another works on what the one before made, and each can take that several times.
+  if (/filter\s*$/i.test(property)) { into.effects += words.match(/\((?!\s*["']?#)/g)?.length ?? 0; if ((words.match(/url\(/gi)?.length ?? 0) > 3) no('heavy'); }
 }
 const declared = (words: string, known: Known, into: Says): void => { for (const one of words.split(';')) { const at = one.indexOf(':'); if (at > 0) named(one.slice(0, at), one.slice(at + 1), known, into); } };
 /** What is between two names in a style sheet and in a `class`. Other spaces are part of a name. */
@@ -336,14 +343,13 @@ function rules(words: string, known: Known, into: Map<string, Rule[]>): void {
     if (piece[0] !== '{') { about = rest; continue; }
     if (about === null) return no('style');
     if (/^\s*@media\b[^;@]*$/i.test(about)) { about = rest; continue; }
-    const says: Says = { names: [], long: 0, uses: 0, around: 0, puts: false };
+    const says = nothing();
     declared(rest, known, says);
     count(about, ',');
     for (const one of about.split(',')) {
       const each = one.split(/([ \t\n\r>+~]+)/, NAMES * 2 + 5), selector = each.filter((_, i) => i % 2 === 0 && each[i]).map(word => word.split(/(?=[.#])/, NAMES + 1)), found = selector.flat();
       if (!found.length || found.length > NAMES || found.some(n => n.length > LETTERS || !NAME.test(n))) return no('style');
       const own = selector.pop()!, name = own.pop()!;
-      if (!says.names.length && !says.long && !says.uses && !says.puts) continue;
       // With a `+` or a `~`, the names before it are of parts beside this one, and aren’t looked for.
       const around = /[+~]/.test(one) ? [] : selector.flat(), rule: Rule = { says, own, around }, all = into.get(name);
       if (all) all.push(rule); else into.set(name, [rule]);
@@ -360,10 +366,11 @@ function rules(words: string, known: Known, into: Map<string, Rule[]>): void {
 function weight(root: Part): number {
   const known: Known = new Map(), about = new Map<string, Rule[]>(), above = new Map<Part, Part>(), sheets: string[] = [], up: Part[] = [root];
   // With one of these words, what is said of a part goes for others too: for all inside it, or for the arrowheads on it.
-  let handed = false, lent = false, putBy = 0, longest = 0;
+  let handed = false, lent = false, putBy = 0, longest = 0, down = 0;
   const see = (words: string) => {
     for (const [one] of words.matchAll(/(?:^|(?<=[;{]))\s*--[^;{}]*/g)) { if (++putBy > OF_THOSE) no('heavy'); longest = Math.max(longest, one.length); }
     lent ||= /context-/i.test(words);
+    for (const [, list = ''] of words.matchAll(HANDED)) down = Math.max(down, list.length);
     // Letters and plain colours are handed down anyway.
     if (!handed && /inherit/i.test(words)) handed = words.split(/[;{}]/).some(one => /inherit/i.test(one) && !/^\s*(?:font|text|letter|word|color)[\w-]*\s*:/i.test(one));
   };
@@ -376,7 +383,7 @@ function weight(root: Part): number {
   }
   for (const words of sheets) rules(words, known, about);
   let looked = 0;
-  const heard = new Map<Part, Says[]>(), called = new Map<Part, Set<string>>();
+  const heard = new Map<Part, Says[]>(), more = new Map<Part, number>(), called = new Map<Part, Set<string>>();
   const names = (part: Part): Set<string> => {
     let all = called.get(part);
     if (!all) called.set(part, all = new Set(['*', ...(part === root ? [':root'] : []), part.name, `#${part.has.get('id') ?? ''}`, ...(part.has.get('class') ?? '').split(BETWEEN).filter(c => c && c.length <= LETTERS).map(c => `.${c}`)]));
@@ -386,16 +393,18 @@ function weight(root: Part): number {
   const said = (part: Part): Says[] => {
     let all = heard.get(part);
     if (all) return all;
-    const own: Says = { names: [], long: 0, uses: 0, around: 0, puts: false };
+    const own = nothing(); let most = 0;
     heard.set(part, all = []);
-    for (const [name, value] of part.has) if (name === 'style') declared(value, known, own); else if (!FREE.has(name) && value.includes('(')) named(name, value, known, own);
-    if (own.names.length || own.long || own.uses || own.puts) all.push(own);
+    const add = (says: Says) => { most += says.size + 400 * says.effects; if (says.names.length || says.long || says.uses || says.puts) all!.push(says); };
+    for (const [name, value] of part.has) if (name === 'style') declared(value, known, own); else if (!FREE.has(name)) named(name, value, known, own);
+    add(own); let rules = 0;
     if (about.size) for (const name of names(part)) for (const { says, own, around } of about.get(name) ?? []) {
       if ((looked += 1 + own.length) > LOOKS) no('heavy');
-      if (own.every(n => names(part).has(n)) && around.every(n => { for (let p = above.get(part); p; p = above.get(p)) { if (++looked > LOOKS) no('heavy'); if (names(p).has(n)) return true; } return false; })) all.push(says);
+      if (own.every(n => names(part).has(n)) && around.every(n => { for (let p = above.get(part); p; p = above.get(p)) { if (++looked > LOOKS) no('heavy'); if (names(p).has(n)) return true; } return false; })) { add(says); rules++; }
     }
-    // A path in a style that is also handed down could be anywhere.
-    if (handed && all.some(says => says.long)) no('style');
+    more.set(part, Math.max(0, most - USUAL) / 20 + rules / 10);
+    // A path in a style, or a long list, that is also handed down could be anywhere.
+    if (handed && (most > 20 * USUAL || all.some(says => says.long))) no('style');
     return all;
   };
   interface Cost { all: number; parts: number; points: number }
@@ -424,9 +433,10 @@ function weight(root: Part): number {
     let put = 0;
     for (const says of all) { long += says.long; put += says.uses * longest + says.around; }
     if (all.some(says => says.puts)) put += putBy;
-    const cost: Cost = { all: 1 + (written + long + put) / 20, parts: 1, points: 2 + (written + long) / 2 };
+    const cost: Cost = { all: 1 + (written + long + put) / 20 + more.get(part)!, parts: 1, points: 2 + (written + long) / 2 };
     const add = (c: Cost) => { cost.all += c.all; cost.parts += c.parts; cost.points += c.points; };
     for (const p of part.inside) if (typeof p === 'string') cost.all += p.length / 20; else add(of(p));
+    if (part.name === 'filter') cost.all += 20 * steps(part);
     if (other) add(part.name === 'use' ? of(other) : { ...of(other), all: where(other) });
     draw(cost, all);
     doing.delete(part); done.set(part, cost);
@@ -444,7 +454,25 @@ function weight(root: Part): number {
     going.delete(part); there.set(part, cost.all);
     return cost.all;
   };
-  return of(root).all;
+  // A list that is handed down is gone through for whatever is inside, wherever that is.
+  return of(root).all * (1 + Math.max(0, down - USUAL) / 20);
+}
+
+/** What a filter’s step can take without another having made it. */
+const GIVEN = list('SourceGraphic SourceAlpha BackgroundImage BackgroundAlpha FillPaint StrokePaint'), PAIRS = list('feBlend feComposite feDisplacementMap');
+/** How often a filter goes through its steps, if it keeps none of them: each can take the one before twice. A name that nothing has means the one before. */
+function steps(filter: Part): number {
+  const made = new Map<string, number>(); let last = 1;
+  for (const step of filter.inside) {
+    if (typeof step === 'string' || !step.name.startsWith('fe')) continue;
+    const takes = step.name === 'feMerge' ? step.inside.filter(p => typeof p !== 'string' && p.name === 'feMergeNode') as Part[] : [step];
+    let all = 1;
+    const from = (name: string | undefined) => { const exact = name && made.get(name), near = name?.trim() ?? ''; all += exact || (GIVEN.has(near) ? 1 : Math.max(last, made.get(near) ?? 0)); };
+    for (const { name, has } of takes) { from(has.get('in')); if (PAIRS.has(name)) from(has.get('in2')); }
+    const result = step.has.get('result'); if (result) { made.set(result, all); if (result !== result.trim()) made.set(result.trim(), all); }
+    last = all;
+  }
+  return last;
 }
 
 const safe = (words: string) => words.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r/g, '&#13;');
