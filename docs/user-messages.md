@@ -28,6 +28,11 @@ One word beside the title says how the draft stands. Anything about one field is
 | **Another page has this address. Choose another.** | Two pages can’t be in one place, whether or not either is published. It may be a page you can’t see | Choose another address, or change the other page’s first |
 | **This has to be an address on this site, such as /about.** | A page’s address starts with `/` and has only letters without accents, digits, `-`, `_` and `/` | Write it like that. Leave it empty to keep the page off the site |
 | **Each item needs a name, and a page or an address …** | Something in a menu goes nowhere a link can go | Choose a page, or write an address that starts as it says |
+| **Paste the address of a film on YouTube or Vimeo …** | What is in the box isn’t one, so the draft keeps what it had | Open the film in your browser and copy its address, or use **Share** there |
+| **That is a list of films**, or **a channel** | The address leads to several films | Open the one you want and copy its address |
+| **That isn’t the whole address of a film on YouTube**, or **isn’t one film on Vimeo** | Part of it is missing, or it leads to something else there | Copy it again |
+| **Give this film a title, for people who can’t see it** | The film is in the draft, and can’t be published without one | Fill in **Title, which visitors see before it plays** |
+| **Not available** in the list of documents | The document in this field was removed, or isn’t yours to see. The server doesn’t say which | Choose another, or leave it |
 | **Not saved, read only** | You can no longer change this draft | Copy what you need. **Check again** if your access is restored |
 | **Locked** beside a field | You can read it but not change it. If you had an unsent edit, a message shows both values | Copy what you need, or **Discard my change** |
 | **Not available to you** on a field | You can’t see it, or it has no value yet. The server doesn’t say which. The page leaves it out too | Ask a site administrator if you need it |
@@ -55,7 +60,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | **The site’s code has a newer page design** | A developer brought one, and the site still has the one before | Choose **Review and publish**, and tick **Use the new page design** |
 | **Others make the copies that go out** | You approve or publish what others prepared | Open what is listed under **Needs you** |
 | **Copy … waits for your approval**, or **Copy … can be published** | Someone made a fixed copy, and the next step is yours | Open it and read it |
-| **Stops publishing** | A menu item goes nowhere, a page needs a template, two pages have one address, a picture has no words for people who can’t see it, a name is empty, or a date is before the one it follows. It can’t go out like that | Open it and put it right |
+| **Stops publishing** | A menu item goes nowhere, a page needs a template, two pages have one address, a picture has no words for people who can’t see it, a film has no title, a name is empty, or a date is before the one it follows. It can’t go out like that | Open it and put it right |
 | **Not on the site** | Something has no page yet, or no page of the site shows that whole collection | Open it. The entry or the list says why, and who can change that |
 | **To begin** | The site has none of these yet | Open the list and make the first |
 | **Nothing needs you now** | No copy waits for you, and nothing you can change stops anything | Nothing |
@@ -315,6 +320,7 @@ The lines about a change or about the server go by themselves once that is over.
 | **Not removed. A draft uses it now** | Someone put it in a draft while you were being asked | Look at that draft first |
 | **Not removed. Only an owner or whoever added it can do that** | Your access changed meanwhile | Ask an owner |
 | **The server didn’t give a clear answer. Trying again is safe** | Nobody knows whether the document was removed | **Try again** |
+| **There are no documents for you to use yet** | Nobody has added one | **Add a document**, if you may |
 | **Nothing you can see uses it now** | It was replaced or taken out meanwhile, or never used | Nothing |
 
 ## Collections and fields

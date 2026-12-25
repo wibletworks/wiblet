@@ -1,7 +1,7 @@
 import { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,8 @@ import { draftsHost, draftsPool, identityPool } from '../src/database.ts';
 import { addPerson } from '../src/identity.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
+import { LIMITS } from '../src/document-library.ts';
+import { mediaAt } from '../src/media.ts';
 import { Broken } from '../src/project.ts';
 import { installedPublishing, openPublishing, openStages } from '../src/releases/installed.ts';
 import { planned, updateSite } from '../src/update.ts';
@@ -22,6 +24,7 @@ import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 // An installation of Quarry Steps, for tests of pages that an owner’s collections get: docs/architecture/01d-pages-for-any-collection.md.
 export const work = mkdtempSync(join(tmpdir(), 'wiblet-entry-pages-')), entry = join(work, 'main.ts'), folders = { delivery: join(work, 'delivery'), builds: join(work, 'designs') }, SITE = 'quarry-steps';
 writeFileSync(entry, `document.getElementById('root')!.textContent = 'entry ran';`);
+const documents = mediaAt(join(work, 'media'), 'kit', LIMITS, { spare: 0 });
 export const quarry = fileURLToPath(new URL('../../../projects/quarry-steps', import.meta.url)), fixtures = JSON.parse(readFileSync(join(quarry, 'fixtures.json'), 'utf8'));
 export const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic password 1' }, kit = { name: 'Kit Example', email: 'kit@example.test', password: 'synthetic password 2' };
 export let state: Installation, on: Running, site: Awaited<ReturnType<typeof serveSite>>, pool: Pool, owner: string, me: string;
@@ -31,7 +34,7 @@ let copies = 0;
 export function coded(code: string, given: string): string {
   const at = join(work, `project-${++copies}`), change = (name: string, from: string, to: string) => { const file = join(at, 'template', name), was = readFileSync(file, 'utf8'); assert.ok(was.includes(from), from); writeFileSync(file, was.replace(from, () => to)); };
   cpSync(quarry, at, { recursive: true });
-  change('pages.ts', 'import { css,', 'import { address, collection, css,'); change('pages.ts', '/** Everything above.', `${code}\n/** Everything above.`); change('pages.ts', 'declare(visit,', `declare(${given}, visit,`);
+  change('pages.ts', 'import { css,', 'import { address, collection, css, document, video,'); change('pages.ts', '/** Everything above.', `${code}\n/** Everything above.`); change('pages.ts', 'declare(visit,', `declare(${given}, visit,`);
   change('site.ts', '} else if (page) {', "} else if (request.entry) {\n    title = request.entry.title;\n    main = show(request.entry);\n  } else if (page) {");
   return at;
 }
@@ -85,7 +88,8 @@ export async function stages() {
 
 before(async () => {
   site = await serveSite(join(folders.delivery, 'test'), await freePort());
-  state = await bare(); on = await run(state, entry, { publishing: installedPublishing(folders) }); pool = draftsPool(state.database);
+  state = await bare(); mkdirSync(join(work, 'media')); writeFileSync(join(work, 'media', 'installation'), 'kit');
+  on = await run(state, entry, { publishing: installedPublishing(folders, {}, undefined, documents.store), documents }); pool = draftsPool(state.database);
   assert.equal((await on.http('POST', '/api/claim', { body: { code: await newClaimCode(state.database), ...ada } })).status, 201);
   owner = await on.signIn(ada); me = (await on.admin.query('SELECT owner FROM installation.installation')).rows[0].owner;
   await importSite(state.database, quarry); await openPublishing(state.database, folders, site.origin, 'solo', () => { throw new Error('nobody else takes part here'); });

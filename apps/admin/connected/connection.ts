@@ -94,11 +94,11 @@ function saveResult(v: unknown): SaveResult {
 
 /** Pictures come in the answer itself. An address would let a list make this browser fetch from anywhere. */
 const isChoice = (v: unknown): v is Choice => plain(v) && typeof v.value === 'string' && !!v.value && typeof v.label === 'string' && !!v.label
-  && (v.src === undefined || (typeof v.src === 'string' && v.src.startsWith('data:image/')));
+  && (v.src === undefined || (typeof v.src === 'string' && v.src.startsWith('data:image/'))) && (v.about === undefined || typeof v.about === 'string');
 function choicesResult(v: unknown): ChoicesResult {
   if (plain(v) && v.status === 'denied') return { status: 'denied' };
   if (plain(v) && v.status === 'ok' && Array.isArray(v.choices) && v.choices.every(isChoice) && new Set(v.choices.map(c => c.value)).size === v.choices.length)
-    return { status: 'ok', choices: v.choices.map(({ value, label, src }) => ({ value, label, ...(src === undefined ? {} : { src }) })) };
+    return { status: 'ok', choices: v.choices.map(({ value, label, src, about }) => ({ value, label, ...(src === undefined ? {} : { src }), ...(about === undefined ? {} : { about }) })) };
   throw new Error('Unexpected choices answer');
 }
 
@@ -156,7 +156,7 @@ export interface Structure { mayChange: boolean; /** Changes when this answer do
 /** One change to it. `base` is the collection’s revision it was decided on. */
 export type StructureChange =
   | { make: 'collection'; label: string; plural: string; nameLabel: string; seenBy: 'everyone' | 'owners'; keptBy: 'creators' | 'owners' }
-  | { make: 'field'; collection: string; base: number; label: string; help?: string; type: 'text' | 'long-text' | 'date' | 'choice'; target?: string; ready?: string; shared: boolean }
+  | { make: 'field'; collection: string; base: number; label: string; help?: string; type: 'text' | 'long-text' | 'date' | 'choice' | 'document' | 'video'; target?: string; ready?: string; shared: boolean }
   | { make: 'label'; collection: string; base: number; label: string; plural?: string; field?: string; /** With a field. Left out it stays, and an empty one takes it away. */ help?: string }
   /** Every field that was added there, but for the one that names an entry. */
   | { make: 'order'; collection: string; base: number; fields: string[] }
@@ -167,7 +167,7 @@ export type StructureChange =
 export type Changed = { status: 'saved'; collection: string; field?: string; /** The one it made. */ revision?: number } | { status: 'stale' | 'mismatch' | 'denied' | 'unknown' } | { status: 'invalid'; issues: { [part: string]: string } };
 /** An entry that links to another one, and through which field. */
 export interface Use { id: string; collection: string; field: string; title: string }
-const TYPES = ['text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu'];
+const TYPES = ['text', 'long-text', 'date', 'choice', 'image', 'address', 'option', 'colour', 'menu', 'document', 'video'];
 const isOption = (v: unknown): v is Option => plain(v) && typeof v.value === 'string' && typeof v.label === 'string';
 const isField = (v: unknown): v is CollectionField => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && TYPES.includes(String(v.type)) && (v.type !== 'option' || (Array.isArray(v.of) && v.of.every(isOption)));
 const isTemplate = (v: unknown): v is PageTemplate => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && Array.isArray(v.fields) && v.fields.every(f => typeof f === 'string');
@@ -179,12 +179,13 @@ const isCollection = (v: unknown): v is Collection => plain(v) && typeof v.id ==
 const isDrawn = (v: unknown): v is DrawnCollection => plain(v) && ['id', 'label', 'plural'].every(k => typeof v[k] === 'string') && ['string', 'undefined'].includes(typeof v.path) && ['string', 'undefined'].includes(typeof v.address) && Array.isArray(v.fields) && v.fields.every(f => plain(f) && ['id', 'label', 'type'].every(k => typeof f[k] === 'string'));
 
 /** Everything on the site that this person may read, to draw any page from. `names` are for pictures and for lists that came with the project. */
-export interface SiteContent { /** Changes when anything here does. */ mark: string; entries: { [id: string]: { collection: string; revision: number; body: Body } }; names: { [fieldId: string]: { [id: string]: string } }; /** The entries this person may change something in. A server that doesn’t say has none. */ mayChange?: string[] }
+export interface SiteContent { /** Changes when anything here does. */ mark: string; entries: { [id: string]: { collection: string; revision: number; body: Body } }; names: { [fieldId: string]: { [id: string]: string } }; /** What each document that is in a field is, and how large. */ files?: { [id: string]: { type: string; bytes: number } }; /** The entries this person may change something in. A server that doesn’t say has none. */ mayChange?: string[] }
 /** A picture’s name and its bytes, as a `data:image/` address. */
 export interface Picture { label: string; src: string }
 const siteContent = (v: unknown): v is SiteContent => plain(v) && typeof v.mark === 'string' && plain(v.entries) && plain(v.names)
   && Object.entries(v.entries).every(([id, e]) => /^[\w-]{1,100}$/.test(id) && plain(e) && typeof e.collection === 'string' && Number.isInteger(e.revision) && plain(e.body))
   && Object.values(v.names).every(n => plain(n) && Object.values(n).every(l => typeof l === 'string'))
+  && (v.files === undefined || v.files === null || plain(v.files) && Object.values(v.files).every(f => plain(f) && typeof f.type === 'string' && typeof f.bytes === 'number'))
   && (v.mayChange === undefined || (Array.isArray(v.mayChange) && v.mayChange.every(id => typeof id === 'string')));
 
 /** What an installation holds. */
@@ -353,7 +354,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       if (status === 404) return null;
       if (mark !== undefined && plain(said) && said.mark === mark) return 'same';
       if (!siteContent(said)) throw new Error('Unexpected site answer');
-      return { mark: said.mark, entries: said.entries, names: said.names, mayChange: said.mayChange ?? [] };
+      return { mark: said.mark, entries: said.entries, names: said.names, ...(said.files ? { files: said.files } : {}), mayChange: said.mayChange ?? [] };
     },
     async picture(id) {
       live();

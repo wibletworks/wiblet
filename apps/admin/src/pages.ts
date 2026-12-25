@@ -18,7 +18,7 @@ export function switching(fields: Field[], templates: PageTemplate[], body: Body
   const seen = fields.filter(f => Object.hasOwn(body, f.id));
   return { kept: seen.filter(f => now.includes(f.id) && next.includes(f.id) && filled(f)), hidden: seen.filter(f => now.includes(f.id) && !next.includes(f.id) && filled(f)), needed: seen.filter(f => next.includes(f.id) && !filled(f)) };
 }
-const isBlank = (v: Json | undefined) => v === undefined || v === null || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !v.asset);
+const isBlank = (v: Json | undefined) => v === undefined || v === null || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !v.asset && !v.file && !v.from);
 
 export const isColour = (text: string) => /^#[0-9a-f]{6}$/.test(text);
 /** `1D2526`, `#fff` and ` #1d2526 ` as they are stored, or null for something that isn’t a colour. */

@@ -377,6 +377,7 @@ DECLARE
   prior record;
   fresh jsonb;
   slot jsonb;
+  kind text;
   issues jsonb := '{}';
   taken text;
   request jsonb := asked;
@@ -491,7 +492,7 @@ BEGIN
     RETURN jsonb_build_object('status', 'saved', 'collection', what, 'revision', about.revision + 1);
   END IF;
 
-  IF asked ->> 'type' NOT IN ('text', 'long-text', 'date', 'choice') OR jsonb_typeof(asked -> 'type') <> 'string' THEN
+  IF asked ->> 'type' NOT IN ('text', 'long-text', 'date', 'choice', 'document', 'video') OR jsonb_typeof(asked -> 'type') <> 'string' THEN
     RETURN '{"status": "invalid", "issues": {"type": "Choose what this holds."}}'; END IF;
   IF (asked ->> 'type' = 'choice') <> EXISTS (SELECT FROM drafts.collections c WHERE c.site = place AND c.id = asked ->> 'target'
        AND NOT EXISTS (SELECT FROM drafts.site_parts p WHERE p.site = place AND p.collection = c.id) AND NOT drafts.is_away(place, c.id)) OR asked ->> 'type' <> 'choice' AND asked ? 'target' THEN
@@ -502,10 +503,11 @@ BEGIN
       RETURN '{"status": "invalid", "issues": {"ready": "The page design has no place for this, or has one already."}}'; END IF;
   END IF;
   fid := coalesce(slot ->> 'id', drafts.fresh_id(place, asked ->> 'label', 'field'));
+  kind := CASE asked ->> 'type' WHEN 'document' THEN '_file' ELSE asked ->> 'target' END;
 
   PERFORM drafts.hold_entries(place, what);
-  INSERT INTO drafts.collection_fields (site, id, collection, owner, type, target, shared) VALUES (place, fid, what, 'site', asked ->> 'type', asked ->> 'target', everyone);
-  IF asked ? 'target' THEN INSERT INTO drafts.link_fields (site, field, kind) VALUES (place, fid, asked ->> 'target'); END IF;
+  INSERT INTO drafts.collection_fields (site, id, collection, owner, type, target, shared) VALUES (place, fid, what, 'site', asked ->> 'type', kind, everyone);
+  IF kind IS NOT NULL THEN INSERT INTO drafts.link_fields (site, field, kind) VALUES (place, fid, kind); END IF;
   INSERT INTO drafts.schema_revisions (site, collection, revision, definition, actor, operation, request) VALUES (place, what, about.revision + 1,
     jsonb_insert(about.definition, '{fields,-1}', jsonb_strip_nulls(jsonb_build_object('id', fid, 'label', asked -> 'label', 'type', asked -> 'type', 'help', nullif(btrim(asked ->> 'help'), ''))), true), who, attempt, asked);
   PERFORM drafts.open_field(place, what, fid, everyone);
@@ -563,7 +565,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
       'ready', CASE WHEN me.owns THEN (SELECT jsonb_agg(r.value ORDER BY r.nth) FROM jsonb_array_elements(k.definition -> 'ready') WITH ORDINALITY r(value, nth)
         WHERE NOT EXISTS (SELECT FROM drafts.collection_fields f WHERE f.site = place AND f.id = r.value ->> 'id')) END,
       'at', k.definition #> '{putAway,at}', 'entries', CASE WHEN k.definition ? 'putAway' THEN (SELECT count(*) FROM drafts.entry_collections e WHERE e.site = place AND e.collection = k.id) END,
-      'away', CASE WHEN me.owns THEN (SELECT jsonb_agg((a.value - '{by,before}'::text[]) || jsonb_strip_nulls(jsonb_build_object('target', f.target, 'owner', f.owner, 'shared', f.shared)) ORDER BY a.nth)
+      'away', CASE WHEN me.owns THEN (SELECT jsonb_agg((a.value - '{by,before}'::text[]) || jsonb_strip_nulls(jsonb_build_object('target', nullif(f.target, '_file'), 'owner', f.owner, 'shared', f.shared)) ORDER BY a.nth)
         FROM jsonb_array_elements(k.definition -> 'away') WITH ORDINALITY a(value, nth) JOIN drafts.collection_fields f ON f.site = place AND f.id = a.value ->> 'id') END,
       'fields', (SELECT jsonb_agg(CASE WHEN EXISTS (SELECT FROM fields o WHERE o.id = d.value ->> 'notBefore') THEN d.value ELSE d.value - 'notBefore' END || jsonb_strip_nulls(jsonb_build_object('target', CASE WHEN EXISTS (SELECT FROM fields t WHERE t.collection = f.target) THEN f.target END,
           'owner', CASE WHEN me.owns THEN f.owner END, 'shared', CASE WHEN me.owns THEN f.shared END)) ORDER BY d.nth)

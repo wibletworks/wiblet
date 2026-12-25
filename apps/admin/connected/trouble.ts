@@ -1,5 +1,6 @@
 import type { Json } from '../src/contracts.ts';
 import { formatDate, isDate } from '../src/dates.ts';
+import { isFilm } from '../../../internal/publishing/players.ts';
 import { PAGE, pageFields } from '../src/site.ts';
 import type { Collection, SiteContent } from './connection.ts';
 import { onSite, showsField, whyNoPage } from './on-site.ts';
@@ -54,6 +55,7 @@ export function troublesOf(content: Content, collections: Collection[], id: stri
   for (const f of c.fields) {
     if (!sees(f.id)) continue;
     const v = body[f.id], from = f.notBefore, start = from === undefined ? undefined : body[from];
+    if (f.type === 'video' && isFilm(v) && !v.title.trim() && shown(f.id)) found.push({ says: `${f.label} has no title.`, fix: 'Give the film one, for people who can’t see it. It can’t be published without that.', stops: true, field: f.id });
     if (f.type === 'image' && bare(v) && shown(f.id)) found.push({ says: `${f.label} has no description.`, fix: 'Describe it for people who can’t see it. It can’t be published without that.', stops: true, field: f.id });
     if (c.main && f.type === 'date' && isDate(v) && isDate(start) && v < start && shown(f.id) && shown(from!)) { const first = c.fields.find(x => x.id === from)?.label ?? 'the start'; found.push({ says: `${f.label} is before ${first}.`, fix: `${f.label} is ${formatDate(v)} and ${first} is ${formatDate(start)}. Correct one of them. It can’t be published like this.`, stops: true, field: f.id }); }
     const to = f.target !== undefined && typeof v === 'string' && Object.hasOwn(entries, v) ? entries[v] : undefined, kind = to && collections.find(c => c.id === to.collection);

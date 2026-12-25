@@ -48,7 +48,7 @@ test('one request makes one document, and the name can be corrected', async () =
   assert.deepEqual(await rename(id, 'al', price!, 0, 'Prices'), { status: 'saved', revision: 1 }); assert.deepEqual(await rename(id, 'al', price!, 0, 'Prices'), { status: 'saved', revision: 1 });
   assert.deepEqual([await rename(id, 'al', price!, 0, 'Late'), await rename(id, 'kit', price!, 1, 'x'), await rename(id, 'al', price!, 1, ' ')], [{ status: 'stale' }, { status: 'denied' }, { status: 'invalid', issues: { label: 'Give this a name.' } }]);
   assert.equal((await list(id, 'jo')).documents[0].label, 'Prices'); assert.equal((await find(id, 'jo', price!)).label, 'Prices');
-  const said = await as('jo', id).choices('tides', 'cover'); assert.deepEqual(said, { status: 'ok', choices: [{ value: price, label: 'Prices' }] });
+  const said = await as('jo', id).choices('tides', 'cover'); assert.deepEqual(said, { status: 'ok', choices: [{ value: price, label: 'Prices', about: 'PDF, 1 kB' }] });
 });
 
 test('all documents together have a limit, and the same file twice counts once', async () => {

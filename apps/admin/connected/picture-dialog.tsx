@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog, Said, type ChoiceLists, type PictureLibrary } from '../src/index.ts';
 import type { Connection } from './connection.ts';
+import { choosingDocument } from './document-dialog.tsx';
 import { Failed } from './failed.tsx';
 import { AddOne, found, many, Search, Thumb, usedIn, useLibrary } from './picture-library.tsx';
 
@@ -15,8 +16,8 @@ export function ChoosePicture({ children, label, ...choosing }: Choosing & { chi
     {open && <PictureDialog {...choosing} onClose={() => setOpen(false)} />}</>;
 }
 
-/** What an editor puts beside a list of pictures. The entry’s own list is read first, so that what was picked, perhaps added a moment ago, has its name and picture at once. */
-export const choosingWith = (link: Connection, choices: () => ChoiceLists | undefined, adds: boolean): NonNullable<React.ContextType<typeof PictureLibrary>> => ({ field, chosen, onPick }) =>
+/** What an editor puts beside a list of pictures or documents. The entry’s own list is read first, so that what was picked, perhaps added a moment ago, has its name and picture at once. */
+export const choosingWith = (link: Connection, choices: () => ChoiceLists | undefined, adds: boolean): NonNullable<React.ContextType<typeof PictureLibrary>> => ({ kind, field, chosen, onPick }) => kind === 'document' ? choosingDocument(link, choices, adds, { field, chosen, onPick }) :
   <ChoosePicture link={link} chosen={chosen} onPick={async p => { choices()?.see(field, p.id); await choices()?.read(field); onPick(p.id, p.alt || undefined); }}>{adds ? 'Choose or add a picture' : 'Choose a picture'}</ChoosePicture>;
 
 /** The library as a grid to choose from. It is drawn beside the editor rather than in it, whose keys and field styles are not for this. */

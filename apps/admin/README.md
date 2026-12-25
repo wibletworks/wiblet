@@ -131,7 +131,7 @@ What was changed in one visit to a field is undone together, back to before the 
 
 ## Wording a value
 
-[`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. A cover reads **tide-lines.svg, described as “Two dark lines above a blue sea.”, framed 30% across and 0% down at 150% zoom**, without the last part when it isn’t framed. If a value gains a part, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture: which one, its description and [its framing](#framing-one-use-of-a-picture). It never changes the shared picture, and it must keep any part of the value it doesn’t know.
+[`src/values.ts`](src/values.ts) turns a stored value into words, for every screen that names one. `comparisonNote` says when two values can’t be told apart by those words. A cover reads **tide-lines.svg, described as “Two dark lines above a blue sea.”, framed 30% across and 0% down at 150% zoom**, without the last part when it isn’t framed. A document reads as its name, with **as “…”** where the link says something else, and a film as its title and address. If a value gains a part, word it there too, or two values that differ only in that part will look the same to someone choosing. [`src/ui/ImageValue.tsx`](src/ui/ImageValue.tsx) edits one use of a picture: which one, its description and [its framing](#framing-one-use-of-a-picture). It never changes the shared picture, and it must keep any part of the value it doesn’t know.
 
 ## An address, a menu, a colour and a choice of the design
 
@@ -142,6 +142,16 @@ These four types of field exist for [a site’s pages, menus and settings](../..
 - **`FieldToolsContext`** gives the controls what they need to know of the rest of the site: what a menu can lead to, what the field’s sign should say about a value that is allowed, and what to do instead of clearing an address. It can also replace the control of one field. Without it, each control still works.
 
 `test/pages.test.ts` holds the rules, and `test/field-note.test.ts` what the sign says. [`browser/pages.check.ts`](#pages) uses the controls by keyboard.
+
+## A document or a film in a field
+
+[`src/ui/MediaValue.tsx`](src/ui/MediaValue.tsx) has both controls. [What an editor does with them](../../docs/user-guide.md#put-a-document-or-a-film-on-a-page).
+
+- **`DocumentValue`** is a list with each name, kind and size, the button for Media and what the link says here. Those words are about one document, so choosing another starts without them. The button comes through `PictureLibrary`, as [a picture’s does](#media), with `kind: 'document'`.
+- **`FilmValue`** keeps an address as it was typed until `filmAt` in [`players.ts`](../../internal/publishing/players.ts) finds a film in it. Until then it is held, as half a date is, and never sent. Pasting over the whole box takes the film at once. The title stays when someone pastes the same film again, and goes with another one.
+- **The preview has a still in place of each frame,** as large and with the same words. The frame a page is previewed in may load nothing, so a player could only fail there.
+
+`test/media-values.test.tsx` holds what they show and store.
 
 ## Framing one use of a picture
 

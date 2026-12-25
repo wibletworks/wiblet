@@ -1,7 +1,7 @@
 import type { Body as Values, DrawnCollection, DrawnField, Field, Json, MenuItem, Option, PageTemplate, SiteParts } from '../../admin/src/contracts.ts';
 import type { HeldEntries } from '../../admin/src/entry-pages.ts';
 import { DESIGN, DETAILS, MENU, MENUS, PAGE } from '../../admin/src/site.ts';
-import { isWords, plain, unfit, type Records, type Target } from './shapes.ts';
+import { isWords, plain, SAMPLE_DOCUMENT, unfit, type Records, type Target } from './shapes.ts';
 
 /** What a manifest’s reader lends this one. `wrong` is told where to look. `field` reads one field and says what is wrong with it. */
 export interface Reader {
@@ -32,7 +32,7 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets, t
     if (value === undefined) return {};
     if (!plain(value)) { wrong(`What ${about} starts with isn’t an object.`, 'write { <field ID>: <value> }.', at); return {}; }
     return Object.fromEntries(Object.entries(value).filter(([id, v]) => {
-      const f = of.find(x => x.id === id), no = f ? unfit(f, v, kind(id), targets, about) : { says: `${about.replace(/^the /, 'The ')} has a value for ${id}, which it doesn’t show.`, fix: `use one of ${of.map(x => x.id).join(', ') || 'its fields once it has any'}, or remove it.`, at: id };
+      const f = of.find(x => x.id === id), no = f?.type === 'document' && v !== null ? { says: `The ${id} of ${about} can’t start with a document.`, fix: 'leave it out. People add documents in Media, on the site itself, and choose one here.', at: id } : f ? unfit(f, v, kind(id), targets, about) : { says: `${about.replace(/^the /, 'The ')} has a value for ${id}, which it doesn’t show.`, fix: `use one of ${of.map(x => x.id).join(', ') || 'its fields once it has any'}, or remove it.`, at: id };
       if (no) wrong(no.says, no.fix, no.at ?? at, [`${at} ${id}`, at === 'details' || at === 'design' ? id : at]);
       return !no;
     })) as Values;
@@ -106,7 +106,7 @@ export function readParts(given: unknown, { wrong, only, field, kind, targets, t
   return parts;
 }
 
-const DRAWN = ['text', 'long-text', 'date', 'choice', 'image'];
+const DRAWN = ['text', 'long-text', 'date', 'choice', 'image', 'document', 'video'];
 /** What the site’s code draws of collections made in the admin. `taken` are the IDs of its own fields, as each is used once on a site. */
 function readCollections(given: unknown[], { wrong, only }: Pick<Reader, 'wrong' | 'only'>, taken: string[]): DrawnCollection[] {
   const all: DrawnCollection[] = [], ids = new Set(taken);
@@ -141,7 +141,7 @@ export const SAMPLE_NAME = 'sample_name';
 /** Invented entries of these collections: two with something in everything and one with only a name, or, `only`, as many as that with nothing in them. */
 export function sampleEntries(parts: SiteParts | undefined, only?: 'empty' | 'hidden' | 'full'): HeldEntries {
   return Object.fromEntries((parts?.collections ?? []).map(c => {
-    const values = (n: number): Values => Object.fromEntries(c.fields.map(f => [f.id, f.id === c.address && n > 1 ? `${f.sample || 'Sample words'} ${n}` : f.type === 'choice' ? sampleChoice(parts, f) : f.type === 'date' ? f.sample || `2027-03-0${n}` : f.type === 'image' ? { asset: `sample-${f.id}`, alt: 'A sample description' } : f.sample || (f.type === 'long-text' ? 'Sample words.\nOn two lines.' : 'Sample words')])), none = Object.fromEntries(c.fields.map(f => [f.id, null]));
+    const values = (n: number): Values => Object.fromEntries(c.fields.map(f => [f.id, f.id === c.address && n > 1 ? `${f.sample || 'Sample words'} ${n}` : f.type === 'choice' ? sampleChoice(parts, f) : f.type === 'date' ? f.sample || `2027-03-0${n}` : f.type === 'image' ? { asset: `sample-${f.id}`, alt: 'A sample description' } : f.type === 'document' ? { file: SAMPLE_DOCUMENT } : f.type === 'video' ? SAMPLE_FILM : f.sample || (f.type === 'long-text' ? 'Sample words.\nOn two lines.' : 'Sample words')])), none = Object.fromEntries(c.fields.map(f => [f.id, null]));
     const one = (n: number, body: Values, name: Json = `Sample ${c.label}${n > 1 ? ` ${n}` : ''}`): [string, Values] => [`sample-${c.id}-${n}`, { ...body, ...(only === 'hidden' ? {} : { [SAMPLE_NAME]: name }) }];
     return [c.id, { name: SAMPLE_NAME, entries: Object.fromEntries(only === 'empty' ? [one(1, none, null)] : only === 'hidden' ? [one(1, {})] : [one(1, values(1)), one(2, values(2)), ...(only === 'full' ? [] : [one(3, none)])]) }];
   }));
@@ -167,12 +167,16 @@ export const startsOf = (parts: SiteParts | undefined): Records => ({
   ...(parts?.details ? { [DETAILS]: full(parts.details.fields, parts.details.start) } : {}), ...(parts?.design ? { [DESIGN]: full(parts.design.fields, parts.design.start) } : {}),
 });
 
+/** A film that is on neither of the two. */
+const SAMPLE_FILM = { from: 'youtube', id: 'sample-film', title: 'A sample film' };
 /** Something to try a field with. Null when the project has nothing that it could hold. */
 export function sampleOf(f: Field, kind: string | undefined, targets: Target[]): Json {
   const found = targets.find(t => t.kind === kind)?.id;
   switch (f.type) {
     case 'image': return found ? { asset: found, alt: 'A sample description' } : null;
     case 'choice': return found ?? null;
+    case 'document': return { file: SAMPLE_DOCUMENT };
+    case 'video': return SAMPLE_FILM;
     case 'date': return '2027-03-06';
     case 'colour': return '#4a5b6c';
     case 'option': return (f.of as Option[])[0]?.value ?? null;

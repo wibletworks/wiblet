@@ -62,7 +62,7 @@ The site’s code gets `site.collections` and, on such a page, `entry`. A previe
 
 ## Limits
 
-- **Nobody can add a picture field to a collection of their own yet,** so the place of `picture` stays empty.
+- **Nobody can add a picture field to a collection of their own yet,** so the place of `picture` stays empty. A document or a film they can add.
 - **A menu item can’t lead to such an entry** by choosing it. An address does.
 - **One entry can’t be taken off the site** by itself, as an exhibition can’t.
 - **The site’s own collection stays with `records`.** Its pages are listed in the site’s code as before.

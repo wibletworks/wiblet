@@ -122,7 +122,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     const source = sourceHere(), limits = limitsFrom(process.env.DOCUMENT_MB, process.env.DOCUMENTS_MB), { dir, state, stopDatabase } = await ready(), admin = adminPool(state.database);
     const documents = await openMedia(mediaIn(dir), state.id, admin, limits).finally(() => admin.end());
     if (documents.trouble) console.error(`${documents.trouble} None can be added or opened until then. Everything else goes on. ${TOOL} documents says more.`);
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`), intake: { folder: join(dir, 'intake') }, documents, ...bridged(dir) });
+    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`, documents.store ?? undefined), intake: { folder: join(dir, 'intake') }, documents, ...bridged(dir) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {

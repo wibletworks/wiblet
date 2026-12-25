@@ -10,7 +10,7 @@ export type ChoiceState = { [fieldId: string]: ChoiceList };
 
 /** What a field’s value names, or null when nothing is chosen. */
 export function namedBy(field: Field, value: Json | undefined): string | null {
-  const v = field.type === 'image' ? (value as { asset?: Json } | null | undefined)?.asset : value;
+  const v = field.type === 'image' ? (value as { asset?: Json } | null | undefined)?.asset : field.type === 'document' ? (value as { file?: Json } | null | undefined)?.file : value;
   return typeof v === 'string' && v ? v : null;
 }
 
@@ -52,7 +52,7 @@ export class ChoiceLists {
   }
   /** Ask again about names, which can be corrected at any time. Pictures never change, and can be large. */
   async readNames(): Promise<void> {
-    await Promise.all(this.#o.fields.filter(f => f.type === 'choice' && this.#state[f.id]!.phase !== 'unlisted' && this.#asked.get(f.id) === this.#answered.get(f.id)).map(f => this.#read(f)));
+    await Promise.all(this.#o.fields.filter(f => (f.type === 'choice' || f.type === 'document') && this.#state[f.id]!.phase !== 'unlisted' && this.#asked.get(f.id) === this.#answered.get(f.id)).map(f => this.#read(f)));
   }
 
   /** Ask again, for one field or all of them. What is on screen stays until the answer. Done when the newest question is, not only this one. */

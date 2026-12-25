@@ -1,3 +1,4 @@
+import { isFilm } from '../../../internal/publishing/players.ts';
 import type { Body, Field, RecordSchema } from './contracts.ts';
 import { choiceNote, namedBy, type ChoiceList } from './choice-lists.ts';
 import { formatDate, isDate } from './dates.ts';
@@ -13,6 +14,7 @@ export function draftWarning(field: Field, body: Body, schema: RecordSchema): st
     const v = body[field.id] as { asset?: string; alt?: string } | null | undefined;
     return !v?.alt && field.options.some(o => o.value === v?.asset) ? 'Describe this image for people who can’t see it. It can’t be published without that.' : null;
   }
+  if (field.type === 'video') return isFilm(body[field.id]) && !(body[field.id] as { title: string }).title.trim() ? 'Give this film a title, for people who can’t see it. It can’t be published without that.' : null;
   if (field.type !== 'date' || !field.notBefore) return null;
   const [a, b] = [body[field.notBefore], body[field.id]];
   return isDate(a) && isDate(b) && b < a ? `This is before ${schema.fields.find(f => f.id === field.notBefore)?.label ?? 'the start'}, ${formatDate(a)}.` : null;

@@ -139,7 +139,7 @@ Beside **Template**, choose **Change**. Pick one to see the page both ways, with
 
 ## Media
 
-Choose **Media** to see every picture you can use on this site, and under **Documents** every [document](#documents). You can add some if you may create exhibitions, or own the site. Video and sound can’t be added yet.
+Choose **Media** to see every picture you can use on this site, and under **Documents** every [document](#documents). You can add some if you may create exhibitions, or own the site. Video and sound can’t be added yet. [A film that is on YouTube or Vimeo](#put-a-document-or-a-film-on-a-page) goes in a field of its own, not in Media.
 
 ### Add some
 
@@ -180,7 +180,7 @@ Visitors see the new one once [a release includes it](#send-a-change-for-approva
 
 ### Documents
 
-Price lists, forms and programmes. Wiblet takes PDF, Word, Excel and PowerPoint files, and those of LibreOffice, up to 20 MB each. Whoever runs Wiblet can allow more or less. **A document can’t go on a page yet.** The field for that is being made. It will be a field of its own: long text holds no links to files.
+Price lists, forms and programmes. Wiblet takes PDF, Word, Excel and PowerPoint files, and those of LibreOffice, up to 20 MB each. Whoever runs Wiblet can allow more or less. [Put one on a page](#put-a-document-or-a-film-on-a-page) in a field for documents.
 
 - **It stays exactly as it is,** with everything written in it, such as the author’s name and hidden notes. Look through it first. A PDF is best for visitors, because every phone and computer opens it.
 - **Wiblet looks inside,** so a program that is called a PDF isn’t taken. It can’t tell whether a real document is safe, or whether someone who can’t see it can use it. Older Word, Excel and PowerPoint files, and any with a password or macros, aren’t taken. It can’t tell that a PDF has a password, so open yours once to see that it asks for none. Save them as a PDF, or as .docx, .xlsx or .pptx.
@@ -192,6 +192,19 @@ Price lists, forms and programmes. Wiblet takes PDF, Word, Excel and PowerPoint 
 2. Choose **Remove from Media**, then **Remove document**. **This can’t be undone.** To have it again, add the file again.
 
 Pages that visitors see already keep their copy, and so does every earlier release, so going back to one works. An owner can remove any document. Anyone else can remove what they added. Pictures can’t be removed yet.
+
+### Put a document or a film on a page
+
+Each goes in a field made for it. A link to a document can’t stand inside a long text. If a page or an exhibition has no such field, an owner can [add one](#add-a-collection-or-a-field) to a collection, and a developer gives it its place on the page.
+
+**A document:** choose it from the list, or choose **Choose or add a document** to look through Media or add one there and then. **What the link says** is for this place alone. Without it the link has the document’s name. Visitors also see what kind of file it is and how large, such as “Loan form (PDF, 240 kB)”.
+
+**A film on YouTube or Vimeo:** copy its address from your browser, or from **Share** there, and paste it. Fill in **Title, which visitors see before it plays**. A film without a title can’t be published, because people who can’t see it would not know what it is.
+
+- **Nothing comes from YouTube or Vimeo until a visitor presses play.** Before that the page has a dark frame with the title and a line that says where the film comes from. The company learns of the visit when they press it.
+- **The film stays there.** If its owner takes it down or makes it private, the page still has its frame, and the film doesn’t play. Wiblet doesn’t look whether it is there: **Look at it on YouTube** opens it for you.
+- **The preview shows the frame and plays nothing.** On the site it works with the keyboard too.
+- **Only one film at a time, and only from these two.** A list of films, a channel or an address from anywhere else is refused, with a word on what to copy.
 
 ## Work on it together
 
@@ -301,7 +314,7 @@ Choose **Settings**, then **Collections and fields**. Each line is a collection,
 1. Choose **New collection**. Fill in **What one is called**, such as Venue. **What several are called** fills itself in, and you can change it.
 2. Choose **Who can see and choose them** and **Who can add and correct them**. You can’t change these two later yet. Someone who can’t see a venue can’t approve a page that has it. A collection that only owners can see never gets pages of its own.
 3. Choose **Make the collection**. It opens, with one field for the name. Its place is on the left, under **Content**, when you go back to the site.
-4. To use it in exhibitions, choose **Collections and fields** at the top, open **Exhibitions**, and choose **Add a field**. Fill in **Name of the field**, choose **A link** under **What it holds**, and **Venues** under **What it links to**.
+4. To use it in exhibitions, choose **Collections and fields** at the top, open **Exhibitions**, and choose **Add a field**. Fill in **Name of the field**, choose **A link** under **What it holds**, and **Venues** under **What it links to**. A field can also hold text, a date, **A document** or **A film**.
 5. If the page design has a place for such a field, choose it under **Where the page shows it**. Only one field can have each place. If there is none, the field is there for you and your colleagues, and visitors won’t see it until a developer adds it to the page.
 6. If the site’s code draws this collection and waits for a field, the window names it and says what it has to hold, such as “Finished (a date)”. Give the field exactly that name, and choose that under **What it holds**: the code finds it by an ID made from its first name, and neither can be changed later.
 7. Choose **Who gets it**, then **Add the field**. People who have an exhibition open see it within a few seconds.

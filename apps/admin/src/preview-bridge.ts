@@ -300,6 +300,14 @@ function bridge(session: string, standIn: string, standInLines: string) {
 
   const listed = (html: string) => {
     const next = new DOMParser().parseFromString(html.replace(/data:image\/x-wiblet,\d+-end/g, name => kept.get(name) ?? name), 'text/html');
+    // A film plays on the site alone. Here is what visitors see before they press it, as large as it is there, and with nothing to load.
+    next.querySelectorAll<HTMLIFrameElement>('iframe[srcdoc]').forEach(f => {
+      const inside = new DOMParser().parseFromString(f.srcdoc, 'text/html').querySelector('a'), still = next.createElement('span');
+      if (!inside) return;
+      still.setAttribute('role', 'img'); still.setAttribute('aria-label', f.title);
+      still.setAttribute('style', `${f.getAttribute('style') ?? ''};box-sizing:border-box;display:grid;place-content:center;gap:6px;padding:16px;background:#16161a;color:#fff;font:16px/1.4 system-ui,sans-serif;text-align:center`);
+      still.append(...inside.childNodes); f.replaceWith(still);
+    });
     next.querySelectorAll('script,iframe,object,embed,base,meta[http-equiv]').forEach(n => n.remove());
     // Only what the admin listed can be chosen. Anything else is part of the page: another record, or a mark the template got wrong.
     next.querySelectorAll('[data-wb-occurrence]').forEach(n => { if (!Object.hasOwn(names, n.getAttribute('data-wb-occurrence')!)) { n.removeAttribute('data-wb-occurrence'); n.setAttribute('data-wb-locked', ''); } });

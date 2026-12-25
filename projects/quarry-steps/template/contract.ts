@@ -6,7 +6,12 @@ export type Body = { [fieldId: string]: unknown };
 /** By ID. A field missing from a body is one this person may not see. `null` and `''` are empty. */
 export type Records = { [id: string]: Body };
 /** What a field names: something to draw, or words to show an editor in its place. */
-export type Look = (fieldId: string, value: string) => { label: string; src?: string } | string;
+export interface Look {
+  /** `about` says what a document is and how large, such as “PDF, 240 kB”. */
+  (fieldId: string, value: string): { label: string; src?: string; about?: string } | string;
+  /** The HTML for a film. It has a frame in it, and only Wiblet may put one in a page: nothing comes from YouTube or Vimeo until a visitor presses play. */
+  film?(value: unknown): string;
+}
 /** A page that someone edits in Wiblet. `values` has only the fields that its template shows. */
 export interface KeptPage { id: string; path: string; title: string; template: string; values: Body }
 /** `here` marks the page being drawn. */

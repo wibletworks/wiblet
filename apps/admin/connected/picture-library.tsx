@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Dialog, Filters, Said, Status, Words as OneOf, type Tone } from '../src/index.ts';
 import type { Connection } from './connection.ts';
-import { documentConnection, KINDS, type Documents, type Shelf } from './document-connection.ts';
+import { documentConnection, isDocument, KINDS, type Documents, type Shelf } from './document-connection.ts';
 import { pictureConnection, type Library, type Picture, type Pictures, type Words } from './picture-connection.ts';
 import type { Part } from './picture-words.ts';
 import { prepare } from './shrink.ts';
@@ -120,7 +120,7 @@ export const useDrop = (take: (files: File[]) => void) => {
   return { 'data-over': over ? '' : undefined, onDragOver: (e: React.DragEvent) => { if (isFiles(e)) { e.preventDefault(); setOver(true); } }, onDragLeave: () => setOver(false),
     onDrop: (e: React.DragEvent) => { if (isFiles(e)) { e.preventDefault(); setOver(false); take([...e.dataTransfer.files]); } } };
 };
-const HOW = 'Pictures: PNG, JPEG, WebP or SVG. A large photograph is made smaller, and the camera’s own details, such as where it was taken, are left out.',
+const PAPERS = 'Use a PDF, or a Word, Excel, PowerPoint or OpenDocument file.', HOW = 'Pictures: PNG, JPEG, WebP or SVG. A large photograph is made smaller, and the camera’s own details, such as where it was taken, are left out.',
   BOTH = `${HOW} Documents such as PDF, Word, Excel or PowerPoint stay as they are, with everything written in them.`, TAKES = ['image/*', ...Object.keys(KINDS).map(k => `.${k}`)].join();
 
 /** Chooses files, or takes them when they are dropped, and says how each is getting on. Closing it stops nothing. */
@@ -141,8 +141,8 @@ export function AddPictures({ uploads, onClose }: { uploads: Uploads; onClose():
   </Dialog>;
 }
 
-/** Adds one picture for the place someone is choosing it for, and hands it over once it is there. */
-export function AddOne({ uploads, onOne, onSaid }: { uploads: Uploads; onOne(id: string, name: string): void; /** What to say about it, and what it says is wrong. */ onSaid(said: { words: string; wrong: boolean }): void }) {
+/** Adds one picture, or one document, for the place someone is choosing it for, and hands it over once it is there. */
+export function AddOne({ uploads, onOne, onSaid, documents = false }: { uploads: Uploads; documents?: boolean; onOne(id: string, name: string): void; /** What to say about it, and what it says is wrong. */ onSaid(said: { words: string; wrong: boolean }): void }) {
   const queue = useSyncExternalStore(uploads.subscribe, uploads.get, uploads.get), input = useRef<HTMLInputElement>(null), used = useRef(false), [mine, setMine] = useState('');
   const u = queue.find(u => u.key === mine);
   useEffect(() => {
@@ -150,7 +150,7 @@ export function AddOne({ uploads, onOne, onSaid }: { uploads: Uploads; onOne(id:
     if (u.state === 'added' && !used.current) { used.current = true; onOne(u.id!, u.name); }
     onSaid(u.state === 'refused' ? { words: `${u.name} wasn’t added. ${u.problem}`, wrong: true } : u.state === 'unclear' ? { words: 'The server didn’t give a clear answer, so this may or may not have been added. Trying again can’t add it twice.', wrong: true } : { words: u.state === 'added' ? '' : `Adding ${u.name}…`, wrong: false });
   }, [u?.state]);
-  const take = (files: File[]) => { if (files[0]) setMine(uploads.add([files[0]])[0]!); };
-  return <><input ref={input} type="file" accept="image/*" hidden aria-label="Picture to add" onChange={e => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; take(files); }} />
-    <button type="button" className="wb-button" title={HOW} onClick={() => u?.state === 'unclear' ? uploads.again(u.key) : input.current!.click()}><OneOf of={['Add a new picture', 'Try again']} show={u?.state === 'unclear' ? 1 : 0} /></button></>;
+  const take = (files: File[]) => { if (!files[0]) return; if (documents && !isDocument(files[0])) return onSaid({ words: `${files[0].name} isn’t a document that can be added. ${PAPERS}`, wrong: true }); used.current = false; setMine(uploads.add([files[0]], documents)[0]!); };
+  return <><input ref={input} type="file" accept={documents ? Object.keys(KINDS).map(k => `.${k}`).join() : 'image/*'} hidden aria-label={documents ? 'Document to add' : 'Picture to add'} onChange={e => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; take(files); }} />
+    <button type="button" className="wb-button" title={documents ? PAPERS : HOW} onClick={() => u?.state === 'unclear' ? uploads.again(u.key) : input.current!.click()}><OneOf of={[documents ? 'Add a new document' : 'Add a new picture', 'Try again']} show={u?.state === 'unclear' ? 1 : 0} /></button></>;
 }
