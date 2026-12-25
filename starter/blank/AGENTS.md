@@ -4,11 +4,14 @@ A website for Wiblet. Its pages are React components in TypeScript. In them you 
 
 ```sh
 npm install
+npx wiblet name "The site’s name"   # once, if "id" in wiblet.json is empty. Ask what it is called
 npm run dev     # a live preview. It keeps running. Open the address it prints as it is, not with localhost
 npm run check   # what is wrong, with its line and how to mend it. It ends
 ```
 
-**Run `npm run check` after each change,** and mend all it says, also under “Worth a look”. If one of those is as it should be, begin a comment on the line above it with `on purpose`. [What the messages mean](docs/5-errors.md).
+**Run `npm run check` after each change,** and mend all it says, also under “Worth a look”. If one of those is as it should be, begin a comment on the line above it with `on purpose`. [What the messages mean](docs/5-errors.md). **It ends with 1 only for what would stop an import.** So read what it says, also when it ends with 0.
+
+**Ask whether the site is in use,** which means that it is in a Wiblet and people write there. If it is, change words in Wiblet and not here: what a field starts with doesn’t reach it. Change a label, but never an ID.
 
 ## A page in short
 
@@ -35,16 +38,16 @@ Then `page('visit', '/visit', 'Visit', Visit)` in `pages` in `template/site.tsx`
 - **`hours` is an object.** `hours && …` is always true, and the check can’t tell you. Write `hours.filled && …`, and `hours.value === 'x'` to compare. For an editor `filled` is always true, so `value` can be `null` even then.
 - **Print the field itself, `{hours}`,** or `{hours.as(words => …)}`. `` `${hours}` `` and `hours.value` can’t be pressed on the page.
 - **Any field can be empty, and any list.** The page still has to make sense.
-- **An ID means one thing on the whole site,** and is for good once the site is in use. A page and an entry can’t share one, and nor can two collections. [Which can](docs/3-fields.md#ids).
+- **An ID means one thing on the whole site,** and is for good once the site is in use. Only the same field on another page has the same one. [The rules](docs/3-fields.md#ids).
 - **No scripts for visitors:** no `useState`, `onClick` or `'use client'`. No form, no `<iframe>`, no package from npm, no file from another site.
 - **Nothing that follows the clock or chance.** `new Date()` would stand still from the day someone publishes. The check doesn’t say so. [What to do for events](docs/4-collections.md#what-is-coming-up).
 - **There is no `public` folder.** Import a picture, a font or a style sheet.
 
 ## Before you hand it over
 
-1. `npm run check` says that the site is sound, with nothing under “Worth a look” that you can’t explain.
+1. `npm run check` says that the site is sound, with nothing under “TypeScript finds this” and nothing under “Worth a look” that you can’t explain.
 2. Every piece of words that someone may want to change is a field, with a label that they would understand.
 3. You have looked at each page, at the width of a phone too, and before anything is written.
 4. Commit, `wiblet.json` too. There is no build result to commit.
 
-Leave these to whoever looks after the site: importing it into Wiblet, updating it there, and publishing.
+Leave these to whoever looks after the site: importing it into Wiblet, updating it there, making the collections that the code asks for, approving and publishing.

@@ -138,6 +138,8 @@ wiblet import projects/gallery
 
 The folder has to be in this copy of the repository, under `projects/`, because the containers see nothing else of your computer. With Node any folder works.
 
+**A site that has a repository of its own** you clone into that folder first, with `git clone <its address> projects/lighthouse`. A private one needs no more than a computer that may clone it. [What its developer does, and how a change comes in](../starter/blank/docs/6-into-wiblet.md), and [how such a site is made](site-project.md).
+
 This runs the project’s own `check`, then stores its name, fields, artists, pictures and page template, all or none. The server can keep running. You become the site’s owner, with the right to create exhibitions and use every artist and picture in it.
 
 - **There are no exhibitions yet,** or whatever the site calls its entries: the commands and the screens use its own word. The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
@@ -146,7 +148,7 @@ This runs the project’s own `check`, then stores its name, fields, artists, pi
 - **Nothing keeps an earlier version of your site for you.** Give its folder a repository of its own: run `git init` in it, then `git add -A` and `git commit -m "What changed"` each time something works. Without one, `git clean -fdx` in this repository deletes it.
 - **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
 
-Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
+Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. A site without entries of its own has only its pages there, under **Pages**. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would.
 
 | It says | Do this |
 | --- | --- |

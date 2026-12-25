@@ -10,7 +10,7 @@ import { madeFor, VERSION } from '../../apps/server/src/version.ts';
 const PORT = 4321;
 const named = ({ id, name }: Settled) => `${name === UNNAMED ? 'This site' : `This site is called ${name}, and`} has the ID ${id}. Both are in wiblet.json, where you can still change them. The ID is for good once the site is in a Wiblet, so commit that file.\n`;
 /** TypeScript can read files outside a project and quote them, so it only looks at one whose developer lets it: ../../apps/server/src/types.ts. Whoever ran
- * `npm install` in this folder has let it run what it likes already, and then this program is in there. A folder somewhere else is only read, whatever it says
+ * `npm install` in this folder has let it run what it likes already, and then this program is in there. A folder somewhere else gets the check without it, whatever it says
  * is installed in it: a stranger’s can bring a link to here, or to a folder round this one. */
 function trusted(at: string): 'trusted-local' | undefined {
   try {

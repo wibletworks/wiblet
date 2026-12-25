@@ -14,7 +14,7 @@ npm install
 npx wiblet name "Lighthouse & Sons"
 ```
 
-Without the last line, the first preview or check takes the name from the folder. Either way it is in `wiblet.json`, with the ID. Put your own heading in `README.md`. You can change both there until the site is in a Wiblet. After that **the ID is for good.**
+Without the last line, the first preview or check takes the name from the folder. Either way it is in `wiblet.json`, with the ID. Put your own heading in `README.md`. `LICENSE` is for this starting point, so take it out or put your own there. You can change both there until the site is in a Wiblet. After that **the ID is for good.**
 
 ## See it
 

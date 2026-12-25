@@ -44,11 +44,12 @@ The types of React come inside the package. pnpm keeps a package’s own depende
 
 ## To publish it
 
-**Not done yet.** The owner said yes on 26 December 2026, once this is in `main`. It takes three steps:
+**Not done yet.** The owner said yes on 26 December 2026, once this is in `main`. It takes these steps, in this order. **The package goes first:** the project asks for it, so without it `npm install` stops for everyone who has the project.
 
-1. **The package.** A release on GitHub in this repository, with the tag `v0.1.0` and the file `wiblet-0.1.0.tgz` attached. That is the address in [`starter/blank/package.json`](../../starter/blank/package.json), so nothing else has to change, and no account elsewhere is needed.
-2. **The project.** `pnpm site-project <folder>`, pushed to a new public repository. Mark it as a template on GitHub, so that **Use this template** works beside `git clone`.
-3. Take “not public yet” out of [the guide](../../docs/site-project.md), and put the repository’s address there.
+1. **What is in it.** Hold [the list of its parts and their licences](../../docs/architecture/33-licensing.md#the-package-for-a-sites-developer) against the new file.
+2. **The package.** Build it from a clean copy of the commit that the tag is on, so that it names that commit. A release on GitHub in this repository, with the tag `v0.1.0` and the file `wiblet-0.1.0.tgz` attached. That is the address in [`starter/blank/package.json`](../../starter/blank/package.json), so nothing else has to change, and no account elsewhere is needed.
+3. **The project.** `pnpm site-project <folder>`, pushed to a new public repository. Mark it as a template on GitHub, so that **Use this template** works beside `git clone`.
+4. Take “not public yet” out of [the guide](../../docs/site-project.md) and [the list of guides](../../docs/README.md), and put the repository’s address there.
 
 For each later version: raise the version in the root `package.json` and in the address in `starter/blank/package.json`, make the release, then copy the project out again.
 

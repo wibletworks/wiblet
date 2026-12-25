@@ -40,13 +40,17 @@ These stop nothing, and are probably a mistake.
 | lead is asked for, and nothing is drawn or decided with it | It is compared as it is, or forgotten. Write `lead.value === 'x'`, or take it out |
 | A list of entries is on a page, and wiblet.json says nothing of what an entry is | `useEntries()` doesn’t say of which collection: `useEntries(events)` |
 
+## TypeScript finds this
+
+A wrong type, such as `<p tabIndex="no">`, is told with its line. It stops no import, so the site is still “sound” and the check ends well. Mend it all the same: it is a mistake, or the editor and the check no longer help you with the next one.
+
 ## It doesn’t start
 
 | It says | What to do |
 | --- | --- |
 | Wiblet needs Node 22.15 or newer | Install a newer [Node](https://nodejs.org) |
 | `wiblet: command not found` | Run `npm install` in this folder |
-| The page in the browser is empty or another site’s | Open the address as it was printed, and not with `localhost` |
+| wrong-host. The preview is at http://127.0.0.1 … | Open the address as it was printed, and not with `localhost` |
 | The project has no ID yet | Run `npm run check` once, and commit `wiblet.json` |
 | This project was made with Wiblet 0.3, and this is 0.2 | The Wiblet that takes the site is older than the project, or newer. It goes on. If something isn’t known there, bring that Wiblet up to date |
 

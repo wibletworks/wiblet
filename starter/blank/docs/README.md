@@ -1,6 +1,6 @@
 # Build a site
 
-All you need to build a whole site with this project, for you and for a coding agent. Read the pages in order and you have built a small one: each adds to the files of the page before.
+All you need to build a whole site with this project, for you and for a coding agent. Read the pages in order and you have built a small one: each adds to the files of the page before. The second begins with three small files that its examples need.
 
 1. [Start](1-start.md): install, name it, see it, change it, check it.
 2. [Pages](2-pages.md): pages, the layout, styles, fonts, pictures and films.

@@ -18,7 +18,7 @@ git push -u origin main
 
 ## Bring it in
 
-Someone who looks after the Wiblet does this once. [How to set one up](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md) is in Wiblet’s own guide. One Wiblet has one site, so it has to be one that has none yet. In the folder of that Wiblet:
+Someone who looks after the Wiblet does this once. [How to set one up](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md) is in Wiblet’s own guide. One Wiblet has one site, so it has to be one that has none yet, and that someone has claimed already. In the folder of that Wiblet:
 
 ```sh
 git clone <the address of your repository> projects/lighthouse
@@ -43,12 +43,15 @@ docker compose exec wiblet wiblet update projects/lighthouse
 **This changes nothing yet.** It says what would be new and what would go, and gives the command that does it.
 
 - **What people wrote stays.** Your words never go over theirs.
-- **Keep an ID, and everything under it stays,** also when you change the label or move the field. A new ID is a new field: it starts with your words on the pages in your list, and empty on those that people made. What was under the old ID no longer shows.
+- **Keep an ID, and everything under it stays,** also when you change the label or move the field on its page. A new ID is a new field: it starts with your words on the pages in your list, and empty on those that people made. What was under the old ID no longer shows.
 - **A field that you take out** leaves the form. What was in it isn’t lost, and comes back with the field.
 - **A page or a field that you add** comes with what you start it with.
+- **A page that you add is in no menu.** Someone puts it there under **Menus** in Wiblet. What you write in `menu(…)` is only for a new site.
+- **A page can’t just go, or get another ID.** The update is refused as long as a page in Wiblet has that design, and the check here can’t know of it. In Wiblet someone gives the page another template first. Or they take it off the site, and you keep its code.
+- **Another picture needs another ID** in `wiblet.json`. The update is refused if the file under an ID is a new one, because it would change wherever people use it.
 - **Visitors see the change when someone publishes it.**
-- **To go back,** update from an earlier commit.
+- **To go back,** update from an earlier commit. If you added a page since, that is a page that goes, as above.
 
 ## Which Wiblet it is for
 
-`package.json` names the version of the `wiblet` tools. If the Wiblet that takes the site is another one, it says so in a sentence and goes on. To work with a newer one, put its version in the address there, run `npm install`, and then the check.
+`package.json` names the version of the `wiblet` tools. If the Wiblet that takes the site is another one, it says so in a sentence and goes on. To work with a newer one, put its version in the address there, in both places, run `npm install`, and then the check.

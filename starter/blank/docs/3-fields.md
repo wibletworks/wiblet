@@ -100,7 +100,7 @@ In a picture’s `crop`, `x` and `y` say which point to keep in sight, in per ce
 | In `details` or `design`, and a menu | The same | Nothing else |
 | A page, a collection, a field of an entry | Small letters, digits and `-` | Nothing else. **Two collections can’t both have `about`:** call one `bio` |
 
-The check says so when two meet.
+**The check says so for fields, and for two pages.** It says nothing if a page, a menu or a collection has the ID of something else, so give each one of its own.
 
 ## What the whole site has once
 
@@ -110,7 +110,7 @@ The check says so when two meet.
 
 ## Menus
 
-`menu('main', 'Main menu', links)` prints a link for each item, with `aria-current="page"` on the page that is open. People change the items in Wiblet. An item that it starts with is a page from `template/site.tsx`, `{ label: 'Come and see', entry: visit }`, or `{ label: 'The harbour', href: 'https://harbour.example' }`.
+`menu('main', 'Main menu', links)` prints a link for each item, with `aria-current="page"` on the page that is open. People change the items in Wiblet. An item that it starts with is a page from `template/site.tsx`, `{ label: 'Come and see', entry: visit }`, or `{ label: 'The harbour', href: 'https://harbour.example' }`. **That is only for a new site.** Once the site is in Wiblet, a page that you add goes into the menu there.
 
 For your own markup:
 

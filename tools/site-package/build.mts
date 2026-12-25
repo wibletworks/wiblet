@@ -76,7 +76,8 @@ export async function pack(to: string): Promise<string> {
     bring('@types/react', join(server, 'package.json'));
 
     let commit = '';
-    try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* Not a checkout. */ }
+    const git = (...words: string[]) => execFileSync('git', words, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    try { if (!git('status', '--porcelain')) commit = git('rev-parse', 'HEAD'); } catch { /* Not a checkout. */ }
     writeFileSync(join(out, 'package.json'), `${JSON.stringify({
       name: 'wiblet', version, description: 'Preview and check a website for Wiblet while you build it.', license: 'AGPL-3.0-only AND MIT', type: 'module',
       repository: { type: 'git', url: 'git+https://github.com/wibletworks/wiblet.git', directory: 'tools/site-package' }, ...(commit ? { gitHead: commit } : {}),
