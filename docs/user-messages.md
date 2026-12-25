@@ -373,16 +373,31 @@ Only owners of a site have this screen.
 | --- | --- | --- |
 | **… may have been let in** | The server didn’t give a clear answer. If the agent was made, its token is lost | Look in the list. If it is there, end it, then try again |
 | **… may still have access** | Ending it got no clear answer | End it again. That is safe. If the list then shows it as ended, the message says so |
-| **Can’t read what is on the site** or **Can’t read the single entries** | The server didn’t answer | **Try again**, or choose the whole site |
+| **Can’t read what is on the site** or **Can’t read the single entries** | The server didn’t answer | **Try again**. Don’t give an agent a wider reach just because this list didn’t open |
+| **Give the agent a name, so you can recognise it later.** | No name was written | Put one under **Name of the agent** |
+| **Tick at least one part or entry it may work on, or choose the whole site.** | Nothing is selected under **Where it may work** | Tick only what the agent needs |
+| **That is more than 500 single entries. Tick whole parts in their place.** | A grant can name at most 500 separate entries | Give it fewer entries or, if it should work on everything in that collection, tick the collection under **Whole parts** |
+| **Only with changing drafts** or **Tick a whole part that it can add to**, under **Also add new entries and pages** | Adding is not offered with **Only read** or without access to a whole part where a new entry could be made | If it should add drafts, choose **Read and change drafts** and include the part it should add to. Tick **Also add new entries and pages** |
+| **There is nothing of the kind where it may work** or **Can’t read what that is now**, under **Also what only owners see** | There is nothing private in the chosen reach, or the server didn’t tell this screen what there is | Nothing in the first case. In the second, read the list again before choosing |
 | **… has ended already**, under **More time** | One that has ended can’t go on | Let it in again, with a new token |
+| **You can’t do that now. Nothing was changed.**, under **More time** | The request to change its expiry was refused | Ask another site owner if you need to extend it |
+| **No clear answer came back. Trying again is safe.**, under **More time** | The server hasn’t confirmed the new expiry | Try **Change when it ends** again |
+| **… now ends … It keeps its token.** | The expiry changed. Its token and reach are the same | Nothing |
 | **Can’t read the list of agents** | The server didn’t answer. What you see may be out of date | **Try again** |
 | **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
-| **The name needs a letter or a number, on one line** | Nothing was made | Change the name |
+| **That wasn’t accepted, and nothing was made. The name needs a letter or a number, on one line.** | The request was refused because of its name | Change the name |
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Look again at what you ticked |
 | **For that, also tick “Also what only owners see”** | You ticked something that is kept to the owners | Tick that too, or leave it out |
 | **… parts whose name can’t be read now** under an agent | The server didn’t say what they are called | Nothing. It is asked again while the list is open |
 | **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](user-guide.md#put-one-away) |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+| **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |
+| **Couldn’t copy. It is selected, so copy it yourself.** | The browser didn’t let Wiblet put the token or setup text on the clipboard | Copy the selection yourself. Keep the token private; it is only shown once |
+| **You can’t see who did what now.** | The audit list is no longer open to you | Ask another site owner |
+| **Can’t read who did what** | The audit list didn’t arrive. If there is a list, it may be out of date | **Try again** |
+| **… sent a change to an older draft, so it wasn’t saved**, **… used an operation ID again for something else, so it wasn’t saved**, or **… sent something that can’t be saved** in **Who did what** | The agent attempted a stale, different or invalid change. That attempt didn’t take effect | Ask the agent to reread the draft and correct its request, not to overwrite someone’s work |
+| **… wasn’t allowed to do that** or **… named a draft that can’t exist** | The agent’s request was refused | Check the allowed reach or the draft’s address. Leave rights as they are unless you meant to change them |
+| **… had added as many entries as an agent may in a day** | The agent has reached its limit of 100 new entries in 24 hours | Wait before asking it to add more, or make a new entry yourself |
 
 ## People
 
