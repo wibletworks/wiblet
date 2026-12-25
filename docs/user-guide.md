@@ -62,20 +62,20 @@ You can type a title, a description or another text right on the page. Click it,
 
 Click a date, a picture or something you choose from a list, and its field comes up beside it. Change it there. Press Escape or click anywhere else when you’ve finished. On a phone it comes up from the bottom of the screen.
 
-- Everything else you can do with a field is behind the three dots at its right end, such as **More for Opens**. It also says what visitors have now.
+- Everything else you can do with a field is behind the three dots at its right end (called **More for Opens**, for example, by a screen reader). It also says what visitors have now.
 - To take back a change, choose **Undo my change** there. It is there until you reload or leave the exhibition. If someone else has changed the field since, you choose between the two values first. **Description** doesn’t have it.
-- For more room, open **More for this exhibition** at the top. **Hide fields** leaves only the page. **Put the fields first** gives them the room, and **Put the page first** gives it back.
+- For more room, open the three dots at the top, called **More for this exhibition** by a screen reader. **Hide fields** leaves only the page. **Put the fields first** gives them the room, and **Put the page first** gives it back.
 - Some have no page yet. The place of the page then says why, and what to do, such as **Fill in Opens**. The page comes there once that is saved. On a small screen, a sign beside the title says the same.
 - To follow links on the page, choose **Browse** above it. **Edit** makes a click choose fields again.
 - If you leave before a change is saved, Wiblet waits and then moves on by itself. If it can’t save, choose **Stay here** or **Leave anyway**.
 
 ## See it on a phone
 
-In the row above the page, change **Desktop** to **Phone**, the two small screens at the right. This shows your draft as a phone would, and changes nothing. On a small screen the page already looks like that.
+In the row above the page, choose the phone-shaped button in place of the computer-shaped one. Their accessible names are **Phone** and **Desktop**. This shows your draft as a phone would, and changes nothing. On a small screen the page already looks like that.
 
 ## See it as a visitor
 
-Open an exhibition or a page. In the row above the page, choose the sign with four corners, **Full screen preview**. To begin at the front page, choose **Pages** and then **Full screen preview**. The site opens in a tab of its own and has all of it. Its links and the browser’s Back button work. Only a small bubble lies over it, at the bottom right.
+Open an exhibition or a page. In the row above an exhibition, choose the sign with four corners. Its accessible name is **Full screen preview, in a new tab**. Above a page of its own, the same button also says **Full screen preview**. To begin at the front page, choose **Pages** and then **Full screen preview**. The site opens in a tab of its own and has all of it. Its links and the browser’s Back button work. Only a small bubble lies over it, at the bottom right.
 
 It is your draft, and the page follows it. What you type in the first tab shows here at each letter. What a colleague changes shows about two seconds after it is saved. The page stays where you have scrolled to, so you can keep it on a second screen or beside the editor.
 
