@@ -1,4 +1,4 @@
-import { check, publicPages, seen, type Drawable, type Template } from '../checking.ts';
+import { check, pagesAs, publicPages, seen, type Drawable, type Template, type View } from '../checking.ts';
 import { drawAll, vanishing, type Content, type Drawn, type SiteDesign } from '../releases/drawing.ts';
 import { worthALook } from '../worth.ts';
 
@@ -19,6 +19,7 @@ export const works: { [work: string]: Work } = {
   },
   check: ([site], { p, real }: { p: Drawable; real: boolean }) => ({ value: check({ ...p, template: site as unknown as Template }, real) }),
   public: ([site], { p }: { p: Drawable }) => ({ value: publicPages({ ...p, template: site as unknown as Template }) }),
+  view: ([site], { p, as }: { p: Drawable; as: View }) => ({ value: pagesAs({ ...p, template: site as unknown as Template }, as) }),
   worth: ([site], { p, manifest }: { p: Drawable; manifest: string }) => ({ value: worthALook({ ...p, template: site as unknown as Template }, { manifest }) }),
   seen: ([site], given: Parameters<typeof seen>[1]) => ({ value: seen(site as unknown as Template, given) }),
 

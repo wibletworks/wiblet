@@ -19,7 +19,7 @@ cp -R starter/site projects/lighthouse
 pnpm wiblet preview projects/lighthouse
 ```
 
-Open the address it prints. The page follows each time you save. Then, in `projects/lighthouse/wiblet.json`, give your site its own `"id"` and `"name"`. **The ID is for good** once the site is imported, and the starter’s own is refused.
+Open the address it prints. The page follows each time you save, and the bar at its foot also shows it as an editor has it, and before anything is written. Then, in `projects/lighthouse/wiblet.json`, give your site its own `"id"` and `"name"`. **The ID is for good** once the site is imported, and the starter’s own is refused.
 
 [With Docker instead of Node](../projects/gallery/README.md#with-docker-instead-of-node), use `PROJECT=projects/lighthouse docker compose up preview`.
 
