@@ -58,7 +58,7 @@ These files end up in a site, so [they are under the MIT licence](../../apps/ser
 
 Section 13 of the licence says that whoever **changes** Wiblet must make the changed version prominently offer its exact source, free of charge, to everyone who uses it remotely over a network. Running Wiblet unchanged doesn’t call for that.
 
-**Built, 25/12/2026.** Every screen for someone who isn’t signed in, and the corner under **Sign out** for everyone who is, show **Source code** and **AGPL-3.0 licence**. The sign-in page has it because whoever is there already uses the program over the network. One setting, `WIBLET_SOURCE`, leads the link to a host’s own version. [How to set it](../setup.md#if-you-change-wiblet).
+**Built, 25/12/2026.** Every screen for someone who isn’t signed in, and the corner under **Sign out** for everyone who is, show **Source code** and **AGPL-3.0 licence**. The sign-in page has it because whoever is there already uses the program over the network. One setting, `WIBLET_SOURCE`, leads the link to a host’s own version. [How to set it](../setup.md#if-you-change-wiblet). While someone has [the sidebar collapsed](../../apps/admin/ui-guide.md#a-screen), which starts with their own press, both are behind its three dots.
 
 - **It never claims more than it knows.** Without the setting it leads to this repository: to the exact commit if an unchanged checkout can show which that is, and otherwise to the front page, saying that this copy may differ. A Docker image holds no Git history, so it always says that.
 - **It makes the offer easy. It can’t make it true.** Nothing checks what is at a host’s address, or that they changed it along with the code. A host who changes Wiblet and sets nothing still offers the wrong source, and the page says that it may be.
@@ -67,7 +67,7 @@ Section 13 of the licence says that whoever **changes** Wiblet must make the cha
 **Not covered, and open for the legal review:**
 
 - **A visitor to a published site.** That site is files from a small server of Wiblet’s, and whole copies and private stages come from the same one. Once [the Bridge](07-bridge.md) answers forms and live data for visitors, the case that they use Wiblet remotely is stronger. A link on the published site changes what its owner designed, so it isn’t there. Decide this before a form is open to visitors.
-- **Whether it is prominent enough.** That is the licence’s word. The link is small text at the foot of the sign-in card and under **Sign out**, which on a phone is behind **Menu**.
+- **Whether it is prominent enough.** That is the licence’s word. The link is small text at the foot of the sign-in card and under **Sign out**, which on a phone is behind **Menu**, and on a computer behind three dots for whoever collapsed the sidebar.
 - **A program that uses Wiblet for someone,** through [MCP](../../apps/server/src/mcp/README.md) or HTTP. Its answers say nothing of the source. Whoever lent it access has the admin, but the person behind the program may be someone else.
 - **A site’s own code.** An imported template runs inside the admin. Whether a host’s offer has to include it is part of the wider question about combined works.
 - **The words themselves.** They name the licence and link to its text. They aren’t the full set of notices that section 0 calls “Appropriate Legal Notices”.
