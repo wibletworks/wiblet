@@ -5,7 +5,7 @@ import { accessOf, type DraftSession, type SessionState } from '../draft-session
 import { fieldNote, settleNotes, type FieldNotes } from '../field-note.ts';
 import type { DecisionsProps } from './Decisions.tsx';
 import type { FieldSheetProps } from './FieldSheet.tsx';
-import { FieldToolsContext } from './field-tools.ts';
+import { FieldToolsContext, type FieldTools } from './field-tools.ts';
 import { Notice } from './parts.tsx';
 
 const noLists: ChoiceState = {};
@@ -34,8 +34,8 @@ export interface EditedFields {
  * Everything about changing the fields of one draft that isn’t about where they are on screen: what they may hold, the sign beside each,
  * who is in which, and what has to be decided. `root` holds them all. With another session it begins anew.
  */
-export function useFields({ session, choices, schema: given, all, root }: { session: DraftSession; choices: ChoiceLists | undefined; schema: RecordSchema; /** All of the entry’s fields, where `schema` has only some. */ all?: Field[] | undefined; root: RefObject<HTMLElement | null> }): EditedFields {
-  const { warn } = useContext(FieldToolsContext);
+export function useFields({ session, choices, schema: given, all, tools, root }: { session: DraftSession; choices: ChoiceLists | undefined; schema: RecordSchema; /** All of the entry’s fields, where `schema` has only some. */ all?: Field[] | undefined; /** What the host knows of the rest of the site, for a screen that gives it to what it draws and so isn’t inside it. */ tools?: FieldTools | undefined; root: RefObject<HTMLElement | null> }): EditedFields {
+  const around = useContext(FieldToolsContext), { warn } = tools ?? around;
   const lists = useSyncExternalStore((choices ?? none).subscribe, (choices ?? none).get, (choices ?? none).get);
   const schema = useMemo(() => withChoices(given, lists), [given, lists]);
   const state = useSyncExternalStore(session.subscribe, session.get, session.get);
@@ -103,4 +103,15 @@ export function useFields({ session, choices, schema: given, all, root }: { sess
       {refusedUndo !== null && <Notice actions={<button type="button" className="wb-button" onClick={() => setRefusedUndo(null)}>OK</button>}><strong>Nothing was undone.</strong> {label([refusedUndo])} may include someone else’s words. Change it by hand instead.</Notice>}
       {Object.entries(gone).map(([name, kept]) => <Notice key={name} actions={<button type="button" className="wb-button" onClick={() => setGone(({ [name]: _, ...rest }) => rest)}>OK</button>}><strong>This site no longer has {name}.</strong> {kept ? 'What you wrote there goes to the draft, and the other value is in its history.' : 'What wasn’t saved there has been dropped.'}</Notice>)}</> : null,
   };
+}
+
+/** Tells which field someone comes to in a sheet beside the page, so that the page can follow. It waits for a press to finish, so that a click lands where it was aimed. `onDown` goes on what holds the sheet. */
+export function useComing(enter: (id: string) => void): { onDown(): void; onCurrent(id: string): void } {
+  const press = useRef<{ down: boolean; next: string | null }>({ down: false, next: null });
+  useEffect(() => {
+    const up = () => setTimeout(() => { const { next } = press.current; press.current = { down: false, next: null }; if (next) enter(next); });
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    return () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  }, [enter]);
+  return { onDown: () => { press.current = { down: true, next: null }; }, onCurrent: id => { if (press.current.down) press.current.next = id; else enter(id); } };
 }
