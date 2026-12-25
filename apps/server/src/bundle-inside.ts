@@ -3,6 +3,7 @@ import { readFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Message, OnLoadArgs, Plugin } from 'esbuild';
 import type { Asked, Bundled } from './bundle.ts';
+import { LARGEST_FILE } from './embedded.ts';
 import { BROUGHT, LARGEST_CODE, ordinary, ownFiles, placed, readOwn } from './own-files.ts';
 import { forReact, reactOptions } from './react/bundle.ts';
 import { inReact, OWN } from './react/name.ts';
@@ -28,13 +29,15 @@ const own = (plugins: Plugin[]): Plugin => ({ name: 'own', async setup(b) {
     if (a.namespace !== 'file') return run(a);
     const file = placed(dir, a.path);
     if (file === 'outside' || !file?.isFile() || !ordinary(dir, a.path)) return { errors: [STRANGE] };
-    if (!BROUGHT.test(a.path) && file.size > LARGEST_CODE) return { errors: [{ text: `${relative(dir, a.path)} is larger than 5 MB.`, detail: 'a page design is made from it each time. Leave out what the pages don’t need.' }] };
+    const asset = BROUGHT.test(a.path);
+    if (file.size > (asset ? LARGEST_FILE : LARGEST_CODE)) return { errors: [{ text: `${relative(dir, a.path)} is larger than ${asset ? 1 : 5} MB.`, detail: 'a page design is made from it each time. Leave out what the pages don’t need.' }] };
     read.add(relative(dir, a.path));
     const loaded = await run(a);
     if (loaded?.contents === undefined || !loaded.loader || !/^[jt]sx?$/.test(loaded.loader)) return loaded;
     // Only the final map directive counts. WASM cannot open this inert name.
     // Preserve the source verbatim so quoted text and line numbers stay intact.
     const source = typeof loaded.contents === 'string' ? loaded.contents : Buffer.from(loaded.contents).toString('utf8');
+    if (!source.includes('sourceMappingURL')) return loaded;
     return { ...loaded, contents: source + '\n//# sourceMappingURL=wiblet-ignored-map\n' };
   }) };
   b.onResolve({ filter: /.*/ }, ({ kind }) => kind === 'entry-point' ? { path: join(dir, entry) } : undefined);
@@ -51,6 +54,17 @@ try {
   const lost = unused(dir, metafile!, react);
   if (lost.length) throw { errors: lost };
   const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text, map = JSON.parse(file('.js.map')) as { sources: (string | null)[] };
+  // esbuild writes URI-escaped paths. Decode once, without turning a file
+  // name into a new path, and use only the spelling we actually read.
+  map.sources = map.sources.map(name => {
+    if (name === null) return '';
+    try {
+      const parts = name.split('/').map(decodeURIComponent);
+      if (parts.some(part => !part || part === '.' || part === '..' || part.includes('/') || part.includes('\\'))) return '';
+      const file = parts.join('/');
+      return read.has(file) ? file : '';
+    } catch { return ''; }
+  });
   // A file can bring a map of its own, which can name any other. Only what was read here has lines to show.
   say({ code: file('.js'), map, sources: Object.fromEntries(map.sources.filter((name): name is string => name !== null && !name.startsWith(`${OWN}:`) && read.has(name) && !/\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(name)).map(name => [name, readOwn(dir, join(dir, name)).toString('utf8')])) });
 } catch (error) {

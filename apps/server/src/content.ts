@@ -234,9 +234,11 @@ function readContent(at: string, now: Now): Read {
   function closest(path: string): string {
     if (guesses++ >= 20) return '';
     const folder = dirname(path), entry = placed(dir, folder);
-    if (folder !== dir && (entry === 'outside' || !entry?.isDirectory() || !inside(dir, folder))) return '';
+    if (entry === 'outside' || entry === null) return '';
+    if (!entry) return ' That folder isn’t here.';
+    if (!entry.isDirectory() || (folder !== dir && !inside(dir, folder))) return '';
     let names: string[];
-    try { names = readdirSync(dirname(path)); } catch { return ' That folder isn’t here.'; }
+    try { names = readdirSync(dirname(path)); } catch { return ''; }
     const wanted = basename(path), [best] = names.filter(n => Math.abs(n.length - wanted.length) <= 3).slice(0, 3000).map(n => ({ n, far: distance(n, wanted) })).sort((a, b) => a.far - b.far);
     return best && best.far <= 3 ? ` The closest file there is ${short(best.n, 100)}.` : '';
   }

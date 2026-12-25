@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -125,6 +125,14 @@ test('a file that stops the bundler, or a path that has it look everywhere, hold
   writeFileSync(site, was); assert.equal((await sound(at)).id, 'ninefold-yard');
 });
 
+test('the picture limit also applies when the manifest names a picture as the template', async t => {
+  const at = copy(t), file = join(at, 'template/entry.gif');
+  change(at, 'wiblet.json', 'template/site.ts', 'template/entry.gif');
+  writeFileSync(file, 'GIF89a');
+  truncateSync(file, 1_000_006);
+  assert.match((await wrong(at))[0]!.says, /entry\.gif is larger than 1 MB/);
+});
+
 test('a style sheet with names of its own, and a file that is asked for as words, go in as before', async t => {
   const at = copy(t), was = readFileSync(join(at, 'template/site.ts'), 'utf8');
   writeFileSync(join(at, 'template/a.module.css'), '.wide { width: 9em }'); writeFileSync(join(at, 'template/note.md'), '# Words');
@@ -140,6 +148,35 @@ test('a manifest must be a regular file before opening it', { skip: process.plat
   assert.ifError(run.error);
   assert.equal(run.status, 1);
   assert.match(run.stdout + run.stderr, /manifest isn’t a regular file/);
+});
+
+test('a very long missing manifest name needs no spelling comparison', t => {
+  const at = copy(t);
+  change(at, 'wiblet.json', 'template/site.ts', 'template/' + 'x'.repeat(12_000));
+  const result = spawnSync(process.execPath, ['apps/server/src/wiblet.ts', 'check', at], { cwd: root, encoding: 'utf8', timeout: 10_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout + result.stderr, /isn’t a file here/);
+});
+
+test('the end of an unfinished source is where the author left it', async t => {
+  const at = copy(t);
+  change(at, 'wiblet.json', 'template/site.ts', 'template/x.js');
+  writeFileSync(join(at, 'template/x.js'), 'export const a = 1;\nexport const f = () => {');
+  const [error] = await wrong(at);
+  assert.deepEqual([error?.file, error?.line, error?.column], ['template/x.js', 2, 25]);
+});
+
+test('a source name quoted in a map still points at the actual file and line', async t => {
+  const at = copy(t), entry = join(at, 'template/site.ts'), was = readFileSync(entry, 'utf8');
+  mkdirSync(join(at, 'template/(group)'));
+  for (const name of ['[slug].js', 'é.js', 'a#b.js', '(group)/x.js', '100%.js', '%2e%2e.js']) {
+    const file = 'template/' + name, source = '  missingFunction();';
+    writeFileSync(join(at, file), '// first line\n' + source);
+    writeFileSync(entry, `import './${name}';\n${was}`);
+    const [error] = await wrong(at);
+    assert.deepEqual([error?.file, error?.line, error?.column, error?.source], [file, 2, 3, source]);
+  }
 });
 
 test('plain, React and CSS inputs keep outside maps out of the trace', async t => {
