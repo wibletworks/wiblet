@@ -46,8 +46,6 @@ export interface Project {
   address: string;
   /** Its own fields, for a server that can’t say which there are. An installation always can. */
   schema?: RecordSchema;
-  /** Its project says nothing of entries, so its own collection isn’t shown while there are none. */
-  none?: true;
   /** The site’s own code, behind its wall, to draw every page with everything that is on the site. */
   code?: SiteCode;
   /** Only for the local example, whose pages are drawn by code of the admin’s own, each from one entry alone. */
@@ -214,9 +212,9 @@ const NOTHING: Collection[] = [], UNREAD: SiteContent = { mark: '', entries: {},
 const noPages: PreviewAdapter = { pages: () => [], render: () => Promise.reject(new Error('It has no page')), showing: async () => [] };
 
 /** A collection as the screens use it. `id` is null for the site’s own. */
-interface Kind { id: string | null; label: string; plural: string; mayAdd: boolean; schema: RecordSchema; /** One of the parts every site can have, with a screen of its own. */ part?: Collection['part'] | undefined; /** The site’s code shows it by itself, so it is published by itself. */ drawn?: true }
+interface Kind { id: string | null; label: string; plural: string; mayAdd: boolean; schema: RecordSchema; /** One of the parts every site can have, with a screen of its own. */ part?: Collection['part'] | undefined; /** The site’s code shows it by itself, so it is published by itself. */ drawn?: true; /** Nobody hears of it: connection.ts. */ unused?: true }
 /** What a field may hold is asked for each entry. The project’s own options stand only where the server has no list. */
-export const kindOf = (c: Collection, own?: RecordSchema): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, part: c.part, ...(c.drawn ? { drawn: true as const } : {}), schema: { label: c.label, plural: c.plural, titleField: c.part === 'details' || c.part === 'design' ? '' : c.nameField ?? '', // There is one, and it goes by what it is.
+export const kindOf = (c: Collection, own?: RecordSchema): Kind => ({ id: c.main ? null : c.id, label: c.label, plural: c.plural, mayAdd: c.mayAdd, part: c.part, ...(c.drawn ? { drawn: true as const } : {}), ...(c.unused ? { unused: true as const } : {}), schema: { label: c.label, plural: c.plural, titleField: c.part === 'details' || c.part === 'design' ? '' : c.nameField ?? '', // There is one, and it goes by what it is.
   fields: c.fields.map(({ target: _, owner: __, shared: ___, ...f }) => {
     const mine = own?.fields.find(o => o.id === f.id);
     return (f.type === 'choice' || f.type === 'image' || f.type === 'document' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;
@@ -225,16 +223,15 @@ export const kindOf = (c: Collection, own?: RecordSchema): Kind => ({ id: c.main
 export function Workbench({ person, link, onSignOut, onNamed, project, screens: given = [] }: Inside & { project: Project; screens?: Screen[] }) {
   /** Undefined until it has been read once, null when the server can’t say which collections there are. */
   const [collected, setStructure] = useState<Structure | null | undefined>(undefined);
-  /** The site’s own collection. Undefined until it has been read once, null when the server has only its one draft. */
-  const [entries, setEntries] = useState<Entry[] | null | undefined>(undefined);
   /** With what the site’s code shows of each. */
-  const none = project.none && entries?.length === 0;
-  const structure = useMemo(() => collected && { ...collected, collections: drawnOn(collected.collections, project.code?.draws).map(c => c.main && none ? { ...c, unused: true as const } : c), ...(collected.away ? { away: drawnOn(collected.away, project.code?.draws) } : {}) }, [collected, project.code, none]);
+  const structure = useMemo(() => collected && { ...collected, collections: drawnOn(collected.collections, project.code?.draws), ...(collected.away ? { away: drawnOn(collected.away, project.code?.draws) } : {}) }, [collected, project.code]);
   const { kinds, main } = useMemo(() => {
     const kinds = (structure?.collections ?? []).map(c => kindOf(c, project.schema)), own = project.schema;
     const main: Kind | null = kinds.find(k => k.id === null) ?? (own ? { id: null, label: own.label, plural: own.plural ?? `${own.label}s`, mayAdd: !structure, schema: own } : null);
     return { kinds: main ? [main, ...kinds.filter(k => k.id !== null)] : kinds, main };
   }, [structure, project]);
+  /** The site’s own collection. Undefined until it has been read once, null when the server has only its one draft. */
+  const [entries, setEntries] = useState<Entry[] | null | undefined>(undefined);
   /** The others, by their ID. */
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const site = useSite(link, !!project.code), { content } = site.state, late = useSyncExternalStore(site.store.pictures.subscribe, site.store.pictures.count);
@@ -422,7 +419,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const reviewing = route?.at === 'review';
   const sections: ShellProps['sections'] = !known ? [] : set ? settingsList(person.name || person.email, at('settings').filter(x => x.href !== ACCOUNT), shown?.id, from.current || (screens.some(x => x.href === HOME) ? HOME : LIST)) : [
     { items: [...screens.filter(x => x.href === HOME).map(item), ...(prepares && main ? [{ label: 'Changes', href: CHANGES, icon: 'review' as const, count: changes?.size, current: reviewing }] : [])] },
-    { label: 'Content', items: [...parts.content, ...kinds.filter(k => !k.part && !(k.id === null && none)).map((k): NavItem => ({ label: k.plural, href: addressOf(idOf(k)), icon: 'entries', current: !screen && !route && kind?.id === k.id })), ...at('content')] },
+    { label: 'Content', items: [...parts.content, ...kinds.filter(k => !k.part && !k.unused).map((k): NavItem => ({ label: k.plural, href: addressOf(idOf(k)), icon: 'entries', current: !screen && !route && kind?.id === k.id })), ...at('content')] },
     { label: 'Site', items: [...parts.site, ...at('site'), ...(place && main ? [{ label: 'Releases', href: '#/releases', icon: 'release' as const, current: !!route && !reviewing }] : [])] },
   ];
   /** What someone may set, beginning with their own account, which everyone has. */

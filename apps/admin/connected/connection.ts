@@ -131,7 +131,7 @@ export interface Collection {
   id: string; label: string; plural: string;
   /** The one the site’s project brought, whose entries have pages. */
   main?: true;
-  /** Only for that one: the project says nothing of entries, so nobody hears of it while there are none. `workbench.tsx` puts it here. */
+  /** Only for that one: the project says nothing of entries, so nobody hears of it while there are none, and nobody can make the first. */
   unused?: true;
   /** It is one of the parts every site can have, such as its pages. */
   part?: Part;
@@ -197,7 +197,7 @@ const siteContent = (v: unknown): v is SiteContent => plain(v) && typeof v.mark 
 /** What an installation holds. */
 export interface Installation {
   owner: boolean;
-  site: { id: string; name: string; digest: string; /** What its code asks for of collections that an owner makes. */ draws?: DrawnCollection[]; /** Its project says nothing of entries. */ none?: true } | null;
+  site: { id: string; name: string; digest: string; /** What its code asks for of collections that an owner makes. */ draws?: DrawnCollection[] } | null;
   /** Only for the owner: how many entries each collection has, whoever can open them, and the plugins. */
   collections?: { id: string; label: string; plural: string; entries: number; /** It was put away. */ away?: true }[];
   plugins?: { id: string; name: string; version: string }[];
@@ -303,7 +303,7 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       await stillUs();
       const site = plain(said) ? said.site : undefined;
       if (plain(said) && typeof said.owner === 'boolean' && typeof said.tool === 'string' && (!said.owner || (Array.isArray(said.collections) && Array.isArray(said.plugins)))
-        && (site === null || (plain(site) && ['id', 'name', 'digest'].every(k => typeof site[k] === 'string') && (site.none === undefined || site.none === true) && (site.draws === undefined || (Array.isArray(site.draws) && site.draws.every(isDrawn)))))) return said as unknown as Installation;
+        && (site === null || (plain(site) && ['id', 'name', 'digest'].every(k => typeof site[k] === 'string') && (site.draws === undefined || (Array.isArray(site.draws) && site.draws.every(isDrawn)))))) return said as unknown as Installation;
       throw new Error('Unexpected installation answer');
     },
     async signIns(before) {

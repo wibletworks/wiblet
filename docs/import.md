@@ -61,7 +61,7 @@ Put it under `projects/`, where the container can read it. It holds `content.jso
 | --- | --- |
 | `site` | The site’s ID, so that a file never lands in the wrong installation |
 | `from` | What this entry is called where it comes from, such as `post/118`. Each has its own, and it never changes: a repeat knows the entry by it |
-| `collection` | The collection’s ID. Leave it out for the one that the site’s project brought |
+| `collection` | The collection’s ID. Leave it out for the one that the site’s project brought. If [the project says nothing of entries](reference/project-files.md#schema), there is none, so name one |
 | `fields` | The values by field ID. Leave out what is empty. Every entry needs the field it goes by, such as its title, in 200 characters at most |
 
 | Field | Its value |

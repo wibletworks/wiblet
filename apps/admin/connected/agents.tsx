@@ -52,7 +52,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     try { const now = await access.list(); if (mine === turn.current) { setSeen(now); setUnread(false); } return now; }
     catch { if (mine === turn.current) setUnread(true); return null; }
   }, [access]);
-  const readKinds = useCallback(() => link.structure().then(s => { setAway(s?.away ?? []); setKinds(s?.collections ?? []); }, () => setKinds(was => was ?? null)), [link]);
+  const readKinds = useCallback(() => link.structure().then(s => { setAway(s?.away ?? []); setKinds((s?.collections ?? []).filter(c => !c.unused)); }, () => setKinds(was => was ?? null)), [link]);
   useEffect(() => { document.getElementById('wb-main')?.focus(); void readKinds(); }, [readKinds]);
   useEffect(() => {
     const look = () => { if (document.visibilityState === 'visible') { void read(); setLooks(n => n + 1); } };

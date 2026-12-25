@@ -135,6 +135,8 @@ All but the first two rows have `isError: true`. For a call that changes somethi
 | `page_path` | `/find-us` | [As for any address](../../../../docs/reference/project-files.md#addresses). `null` takes the page off the site, once that is published |
 | `page_template` | The ID of one of `templates`, such as `words` | What the new template doesn't show stays in the draft |
 
+**A site whose project says nothing of entries** has no collection of its own in the answer, and `core_entry_create_v1` refuses one there: no page would show it. Pages can still be added, and what goes into collections once an owner has made one. An agent can't make a collection.
+
 **The site's own parts are collections too.** `core_site_read_v1` marks them with `part`:
 
 | `part` | Holds | Can an agent add to it? |
