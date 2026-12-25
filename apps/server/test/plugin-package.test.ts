@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inspectPlugin } from '../src/plugin-package.ts';
+import { inspectPlugin, inspectPlugins } from '../src/plugin-package.ts';
 
 const guide = readFileSync(new URL('../../../docs/architecture/02a-plugin-system.md', import.meta.url), 'utf8');
 const forms = JSON.parse(guide.split('```json\n')[1]!.split('```')[0]!);
@@ -87,4 +87,34 @@ test('never follow links or exceed the file, total, entry and depth limits', asy
   await assert.rejects(inspectPlugin(large), /4 MiB/);
   for (let i = 0; i < 256; i++) writeFileSync(join(many, String(i)), '');
   await assert.rejects(inspectPlugin(many), /256/);
+});
+
+const need = (id: string, version = '1.0.0', publisher = 'wiblet-works') => ({ publisher, id, version });
+
+test('a shared dependency comes first, once, regardless of folder order', async () => {
+  const folders = [fixture({ needs: [need('messages'), need('answers')] }),
+    fixture({ id: 'messages', needs: [need('answers')] }), fixture({ id: 'answers' })];
+  const sorted = await inspectPlugins(folders);
+  assert.deepEqual(sorted.map(item => item.id), ['answers', 'messages', 'forms']);
+  assert.deepEqual(await inspectPlugins(folders.reverse()), sorted);
+  await assert.rejects(inspectPlugins(Array(33).fill('absent')), /at most 32/);
+});
+
+test('identify the missing link, wrong publisher or version, or cycle', async () => {
+  const first = fixture({ needs: [need('messages')] });
+  const second = fixture({ id: 'messages', needs: [need('text')] });
+  await assert.rejects(inspectPlugins([first, second]), /forms -> messages needs wiblet-works\/text@1.0.0, which is missing/);
+  await assert.rejects(inspectPlugins([first, second, fixture(need('text', '2.0.0'))]), /needs wiblet-works\/text@1.0.0, but found wiblet-works\/text@2.0.0/);
+  await assert.rejects(inspectPlugins([first, second, fixture(need('text', '1.0.0', 'other'))]), /but found other\/text@1.0.0/);
+  await assert.rejects(inspectPlugins([first, second, fixture({ id: 'text', needs: [need('forms')] })]), /cycle: forms -> messages -> text -> forms/);
+  await assert.rejects(inspectPlugins([fixture({ needs: [need('forms')] })]), /cycle: forms -> forms/);
+  await assert.rejects(inspectPlugins([fixture({ needs: [need('a'), need('a')] })]), /forms lists a twice/);
+});
+
+test('one ID must pick out one publisher, version and digest in the proposed set', async () => {
+  const a = fixture();
+  await assert.rejects(inspectPlugins([a, fixture({ publisher: 'other' })]), /forms has two publishers/);
+  await assert.rejects(inspectPlugins([a, fixture({ version: '2.0.0' })]), /forms has two versions/);
+  await assert.rejects(inspectPlugins([a, fixture({ name: 'Changed' })]), /forms 1.0.0 has different bytes/);
+  await assert.rejects(inspectPlugins([a, a]), /supplied twice/);
 });

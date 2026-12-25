@@ -78,6 +78,10 @@ These limits are provisional for Forms.
 - Up to 64 KiB for UTF-8 `plugin.json`, 1 MiB per file and 4 MiB in all. Two different, nonempty UTF-8 Markdown guides are required. Unrecognised top-level declarations are refused.
 - The digest covers the exact bytes, including the manifest, guides and unused files. Sort relative paths with `/` separators in ASCII order. Encode the list of pairs `[path, lowercase SHA-256 hex of bytes]` as compact UTF-8 JSON, then take its SHA-256 in lowercase hex. Empty folders do not count towards this digest.
 
+For one proposed set, call `inspectPlugins(folders)` with at most 32 folders. It returns each package once, dependencies first. Give one folder per ID. Two publishers or versions for an ID, or different bytes for one version, stop inspection. This compares just the folders supplied. Checking against earlier releases will require the destination’s own history.
+
+In this provisional check, a dependency in `needs` looks like `{"publisher":"wiblet-works","id":"messages","version":"1.0.0"}`. Use an exact three-part numeric version. Version ranges remain undecided. If a dependency is missing or incompatible, follow the chain in the error and supply the named publisher and version. For a cycle, remove the circular requirement in the source package and inspect the corrected set again.
+
 Run `node --test apps/server/test/plugin-package.test.ts` from the root with Node 24. The [tests](../../apps/server/test/plugin-package.test.ts) make the example in a temporary folder and remove it afterwards. On refusal, correct the folder and inspect again. There is nothing to undo.
 
 The intended path is ordinary publish to each stage’s independent Bridge. This helper has no CLI, installation, activation or stage state. The lifecycle below is still a proposal.
