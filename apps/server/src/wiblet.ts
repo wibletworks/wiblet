@@ -17,6 +17,8 @@ import { preview } from './preview.ts';
 import { build } from './project.ts';
 import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setRunner, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
 import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
+import { originCommands } from './origin/commands.ts';
+import { cameFrom, origins, type Here as OriginHere } from './origin/origin.ts';
 import { serve } from './serve.ts';
 import { sourceHere } from './source.ts';
 import { endSessions } from './sessions.ts';
@@ -86,6 +88,12 @@ async function ready(): Promise<Here> {
   return found;
 }
 
+/** Where the site can come from. In a container the programs that fetch, keep keys and make folders are others, each at a socket. */
+const PROJECT = fileURLToPath(new URL('../../../', import.meta.url));
+const originHere = (dir: string, state: Installation): OriginHere => ({ installation: state.id, database: state.database, dir, builds: folders(dir).builds, projects: join(PROJECT, 'projects'), place: CONTAINED ? process.env.WIBLET_PLACE : PROJECT,
+  // The place for a key that is lent has a short name, because a socket’s can’t be long.
+  ...(CONTAINED ? {} : { env: { WIBLET_SECRETS: join(dir, 'keys'), WIBLET_AGENTS: `/tmp/wiblet-${process.getuid?.() ?? 0}-${state.id.slice(0, 8)}`, WIBLET_GIT_NEARBY: process.env.WIBLET_GIT_NEARBY ?? '', WIBLET_GIT_CA: process.env.WIBLET_GIT_CA ?? '' } }) });
+
 /** What the site calls one of its entries, and several, inside a sentence. */
 const called = ({ label, plural = `${label}s` }: Pick<RecordSchema, 'label' | 'plural'>) => ({ one: lower(label), several: lower(plural), a: a(label) });
 const counted = (n: number, one: string, several = `${one}s`) => `${n} ${n === 1 ? one : several}`;
@@ -125,12 +133,12 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     const source = sourceHere(), limits = limitsFrom(process.env.DOCUMENT_MB, process.env.DOCUMENTS_MB), { dir, state, stopDatabase } = await ready(), admin = adminPool(state.database);
     const documents = await openMedia(mediaIn(dir), state.id, admin, limits).finally(() => admin.end());
     if (documents.trouble) console.error(`${documents.trouble} None can be added or opened until then. Everything else goes on. ${TOOL} documents says more.`);
-    const running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`, documents.store ?? undefined), intake: { folder: join(dir, 'intake') }, documents, ...bridged(dir, state.id) });
+    const origin = origins(originHere(dir, state)), running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), origins: origin, source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`, documents.store ?? undefined), intake: { folder: join(dir, 'intake') }, documents, ...bridged(dir, state.id) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
       if (stopping) return; stopping = true;
-      void running.stop().then(stopDatabase).then(() => process.exit(0), () => { console.error('The database may still be running.'); process.exit(1); });
+      void origin.end().then(() => running.stop()).then(stopDatabase).then(() => process.exit(0), () => { console.error('The database may still be running.'); process.exit(1); });
     });
   } },
   claim: { needs: [0, 0], how: 'claim', async run() {
@@ -141,15 +149,16 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
       + `\nThat page has to say it is installation ${nameOf(state)}. If it doesn’t, another program has port ${PORT}. docs/setup.md says what to do, under “If another page answers”.`);
   } },
   import: { needs: [1, 1], how: 'import <project folder>', async run(at) {
-    const { state } = await ready(), { project: p, already } = await importSite(state.database, at!);
+    const { dir, state } = await ready(), { project: p, already } = await importSite(state.database, at!); if (!already) await cameFrom(originHere(dir, state), at!, true);
     const kinds = [...new Set(p.targets.map(t => t.kind))].filter(k => k !== 'asset'), lists = kinds.map(kind => `${kind} (${p.targets.filter(t => t.kind === kind).length})`), { one, several } = called(p.schema);
     console.log(already ? `${p.name} is here already, from these same files. Nothing was changed.`
       : `${p.name} is imported${p.schema.none && !p.targets.length ? '' : `: ${p.schema.none ? '' : `${counted(p.schema.fields.length, 'field')}, `}${counted(p.targets.filter(t => t.kind === 'asset').length, 'picture')}${lists.length ? ` and what its fields can choose from: ${lists.join(', ')}` : ''}`}.`
         + `${p.schema.parts?.collections ? `\nIts pages also show ${p.schema.parts.collections.map(c => `${c.plural} (${c.id})`).join(' and ')}, once the owner has made ${p.schema.parts.collections.length > 1 ? 'those collections' : 'that collection'} under Collections and fields. The ID in brackets is made from what one is called there.` : ''}\n${p.schema.none ? `Its pages are there to edit, at http://127.0.0.1:${PORT}/workbench/.` : `It has no ${several} yet, because fixtures aren’t imported. The owner can create the first ${one} at http://127.0.0.1:${PORT}/workbench/.`}`);
     aside(at!);
   } },
+  ...originCommands({ here: async () => { const { dir, state } = await ready(); return originHere(dir, state); }, tool: TOOL, quoted }),
   update: { needs: [1, 2], how: 'update <project folder> [the code it gave you]', async run(at, agreed) {
-    const { dir, state } = await ready(), said = await updateSite(state.database, at!, { agreed, builds: folders(dir).builds }), { name } = said.project;
+    const { dir, state } = await ready(), said = await updateSite(state.database, at!, { agreed, builds: folders(dir).builds }), { name } = said.project; if (!('plan' in said)) await cameFrom(originHere(dir, state), at!);
     aside(at!);
     if (!('plan' in said)) return console.log(said.status === 'already' ? `${name} is here already, from these same files. Nothing was changed.`
       : `${name} is updated, and everything people made here is kept. A page that is open in a browser has it within a few seconds.`);

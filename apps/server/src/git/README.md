@@ -2,9 +2,9 @@
 
 For whoever changes how Wiblet reaches a repository. [The first launch](../../../../docs/architecture/22a-first-launch.md) has the design and its reasons.
 
-**Not in use yet.** [`../origin/`](../origin/origin.ts) asks them, and keeps where a site comes from. With Docker each has its container. Nothing in Wiblet asks them yet.
+[`../origin/`](../origin/origin.ts) asks them: it keeps where a site comes from, and is behind the first launch, **Settings → Source** and the commands `new`, `connect`, `pull`, `keys`, `trust` and `forget`.
 
-Three programs answer the admin, each at a socket of its own in Docker. With Node each is started for one question. None has a port.
+Three programs answer it, each at a socket of its own in Docker. With Node each is started for one question. None has a port.
 
 | Program | Is asked for | Never has |
 | --- | --- | --- |

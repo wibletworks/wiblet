@@ -220,7 +220,7 @@ export const look = css`:root{--accent:${design.colour('accent', '#7a3b1d')}}`;
 
 ## 6. Bring it into your site
 
-This is for a site that was imported already. A new one starts with `wiblet import`. [Which way you type these](setup.md#import-a-site) depends on how Wiblet runs: with Docker it is `docker compose exec wiblet wiblet update …`.
+This is for a site that was imported already. A new one [comes in through the browser](setup.md#choose-your-site) or with `wiblet import`. If yours has a repository that Wiblet knows, commit, push, and use `wiblet pull` in place of `wiblet update` below. [Which way you type these](setup.md#import-a-site) depends on how Wiblet runs: with Docker it is `docker compose exec wiblet wiblet update …`.
 
 Keep the project’s earlier files, in version control or as a copy. Then see what it would do. Nothing changes yet:
 

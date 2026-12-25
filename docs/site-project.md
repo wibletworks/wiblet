@@ -41,7 +41,7 @@ Both sides keep to this: the developer package when it checks, and Wiblet when i
 
 ## After the import
 
-What people write in Wiblet stays there, and never goes back into the repository. When the developer pushes more, someone brings it in with [an update](setup.md#update-a-site). It says what would change, and does it on their yes. What a field starts with in the code no longer counts by then, because those words belong to its editors.
+What people write in Wiblet stays there, and never goes back into the repository. When the developer pushes more, an owner chooses **Settings → Source → Look for changes**, or someone runs [`wiblet pull`](reference/commands.md#wiblet-pull-code) or [`wiblet update`](setup.md#update-a-site). It says what would change, and does it on their yes. What a field starts with in the code no longer counts by then, because those words belong to its editors.
 
 ## Which Wiblet it was made with
 

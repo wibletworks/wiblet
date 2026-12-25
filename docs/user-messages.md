@@ -2,7 +2,7 @@
 
 Look up what your screen says. [Use Wiblet](user-guide.md) has the steps. Names such as Tides, Kit and Test site are from the invented example. **…** stands for a name or a title.
 
-[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Media](#media) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Keys](#keys) · [Your account](#your-account)
+[Editing](#editing) · [Writing a description together](#writing-a-description-together) · [Bringing in a site](#bringing-in-a-site) · [Home](#home) · [Pages](#pages) · [Full screen preview](#full-screen-preview) · [The list, and signing in](#the-list-and-signing-in) · [Sending and publishing](#sending-and-publishing) · [Earlier releases](#earlier-releases) · [Media](#media) · [Collections and fields](#collections-and-fields) · [Agents](#agents) · [People](#people) · [A link you were given](#a-link-you-were-given) · [General](#general) · [Keys](#keys) · [Your account](#your-account)
 
 ## Editing
 
@@ -52,6 +52,56 @@ One word beside the title says how the draft stands. Anything about one field is
 | **… changed this while you had it open** in the sign beside it | Someone saved a change, and you had nothing unsaved in it. A screen reader says so too if you are in the text | Nothing |
 | **Undo is off here…** in the sign, or **Nothing was undone** when you try | The text may include someone else’s words. The browser’s undo would put back the whole text as it was, without theirs. **Redo** is off too. Both stay off until you open the exhibition again. Before anyone else’s words arrive, undo works on your own typing | Change it by hand |
 | **Description has two values** | You both changed the same words | As for [any field](#editing) |
+
+## Bringing in a site
+
+An owner sees these before there is a site, and under **Settings → Source**. [Choose your site](setup.md#choose-your-site) has the steps.
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| **It needs a key**, or **This repository is private, or isn’t there** | The server doesn’t show it to everyone, and doesn’t say which of the two it is | Check the address. Then [add a key you have, or make one](setup.md#a-private-repository) |
+| **… doesn’t take this key** | The server doesn’t know it. Your key is kept here | Look whether its public half is there, and whole. Then try it again |
+| **… knows this key, but not for this repository** | It opens something else on that server | Add the public half to this repository too, or use another key |
+| **Wiblet hasn’t met … before** | Nobody agreed to this server yet | [Compare its fingerprints](setup.md#from-git) |
+| **… was added, but didn’t open the repository** | The site still comes in with the key before it | Put its public half there, then choose **Try it, and use it** |
+| **This isn’t a Wiblet site**, **Is this the right server?**, **This isn’t the server you agreed to**, **There is nothing in this repository yet**, **… is inside the network that Wiblet runs in**, **What answers there isn’t …**, **Checking this site took too much time or memory**, **The part of Wiblet that … doesn’t answer**, **The Git on this computer is too old** | | [What to do for each](setup.md#from-git) |
+| **There is a name or a password in that address**, **Only addresses that start with https://, git@ or ssh:// can be used**, **That isn’t the address of a repository** | Wiblet can’t use what was typed. Nothing was sent | Copy the address from the repository’s own page |
+| **There is no repository at that address** | The server has none there | Check the address |
+| **That branch isn’t there**, **There is no site in the folder … any more**, **… at the top of this repository any more** | It was renamed, moved or deleted | Choose another. Once a site is in, whoever runs Wiblet names it with [`wiblet connect`](reference/commands.md#wiblet-connect-address-branch-folder) |
+| **… doesn’t answer** | Nothing answers at that address, or this computer is offline | Check the address and the network, then try again |
+| **… says that this repository is somewhere else now** | It was renamed or moved | Copy its address again, from its own page |
+| **… can’t show that it is who it says** | This computer doesn’t trust its certificate | Ask whoever runs Wiblet to [name it](setup.md#from-git) |
+| **… isn’t the server you said yes to, or it has new keys** | Nothing was sent to it | Ask the people who run it. If they changed its keys, choose **Forget**, look again and compare |
+| **This repository is too large**, **It took longer than two minutes** | [How much fits](reference/limits.md#a-site-from-git) | Give the site a repository of its own, without what its pages don’t need |
+| **That isn’t a whole private key** | Part of it is missing, or there is more than one | Paste all of it, from the line with BEGIN to the line with END, or choose its file |
+| **That is the public half of a key** | Wiblet needs the other half | Choose the file whose name doesn’t end in `.pub` |
+| **That is a key in PuTTY’s own form**, **Wiblet can’t use a key of this kind** | | [What can be used](setup.md#a-private-repository) |
+| **This key has a passphrase**, **That passphrase doesn’t open the key** | | Type the one that the key was made with |
+| **This key can’t be opened any more** | Its secret is gone, as after only the database was put back | Add the key again, or make a new one |
+| **There is a folder called … already** | A new site never goes into one that is there | Choose another name |
+| **Give it a name, on one line of up to 100 characters** | It has none, or one that is too long | Type another |
+| **Wiblet can’t write in the projects folder** | | [Choose your site](setup.md#choose-your-site) says how |
+| **The folder couldn’t be made** | Only with Node: there is no Git here, or one before 2.28. Or the disk is full | Install Git or bring it up to date, or make room on the disk. Then try again |
+| **No site is in the projects folder**, **There is still none** | No folder there has a `wiblet.json` | Put your site’s folder in `projects/`, then choose **Look again** |
+| **Its folder isn’t there any more** | Someone moved it | Put it back and choose **Look again**, or go back and choose its new folder |
+| **The site here is …, and this is another project** | One installation has one site, and this holds another one | Choose **Go back to that**, or have whoever runs Wiblet name the right one |
+| **Nothing came in from there yet** | Someone named another repository, branch or folder for this site | Look for changes there, or choose **Go back to that** |
+| **The site comes in with this key** | So it can’t be removed | Use another key for it first |
+| **The server showed something else in the meantime** | It isn’t what you compared | Compare again |
+| **Someone agreed to … already** | Another owner did, or you in another window | If its keys are new, choose **Forget** first |
+| **… things to put right first** | The site has faults, so nothing came in. Each has its file and line | Send them to whoever builds the site. **Check again** once they are mended |
+| **It has changed since you looked, so nothing was brought in** | Someone wrote in the site’s files, or in this Wiblet, while you were looking | What it shows now is new. Look at it, then choose **Bring it in**, or **Bring them in**, again. If nothing is shown, look again first |
+| **Another repository was chosen in the meantime** | Someone did that in another window or in a terminal | Look at which one it is now, then go on |
+| **Your password, once more** | It has been over ten minutes since you gave it, and this step has to be sure that it’s you | Type it. The step then goes on by itself |
+| **That isn’t your password** | | Type it again |
+| **That was wrong too often** | Five wrong passwords in five minutes | Wait five minutes |
+| **Something else is being done for this site right now** | One thing at a time | Wait a moment, and try again |
+| **That isn’t there any more** | Someone removed it meanwhile | Look again |
+| **This Wiblet has a site already, and keeps it** | Someone brought one in meanwhile | Reload the page |
+| **Someone brought in a site meanwhile. … is there, and Wiblet doesn’t use it** | Your new folder was made, but another site came in first. One installation has one site | Keep the folder for another installation, or delete it |
+| **It couldn’t be read from …**, **The key couldn’t be used** | Something else stopped it | Try again |
+| **Can’t read where your site comes from**, **Can’t read where this site comes from** | The server didn’t answer. Nothing was changed | **Try again** |
+| **Something in Wiblet stopped**, **The server didn’t answer, so this may not have been done** | Nothing came in, or nobody knows yet | Look at what it shows now, then try again |
 
 ## Home
 

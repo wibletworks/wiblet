@@ -11,20 +11,16 @@ An installation starts empty: no people, site, content or plugins. You claim it 
 This is the shortest way to try Wiblet, and is meant for a Mac with Docker Desktop too. You need a recent Docker Compose, about 1 GB of disk and nothing else. In a terminal, in a copy of this repository:
 
 ```sh
-docker compose build   # once, with a network: two pinned images and the locked packages
-docker compose up -d   # from now on nothing needs a network
+docker compose build   # once, with a network: three images and the locked packages
+docker compose up -d   # from now on only a site from Git needs a network
 docker compose exec wiblet wiblet claim   # prints a code
 ```
 
-Open <http://127.0.0.1:4320/workbench/>, type the code and choose your name, email address and password. Then bring in the invented site:
+Open <http://127.0.0.1:4320/workbench/>, type the code and choose your name, email address and password. Wiblet then asks [where your site comes from](#choose-your-site). To look around first, press **Try the example**, an invented gallery, and then **Bring it in**.
 
-```sh
-docker compose exec wiblet wiblet import projects/gallery
-```
+To make a collection yourself and see it on the page, bring in `projects/quarry-steps` instead, [with a command](#import-a-site). It has no artists, and its pages are [ready to show one](../projects/quarry-steps/README.md). An installation keeps the site it was given first.
 
-To make a collection yourself and see it on the page, bring in `projects/quarry-steps` instead. It has no artists, and its pages are [ready to show one](../projects/quarry-steps/README.md). An installation keeps the site it was given first.
-
-Go back to the browser and create an exhibition. [Use Wiblet](user-guide.md) is the guide for whoever edits. The sections below explain each step. They write commands as `wiblet …`: type `docker compose exec wiblet wiblet …`. `localhost` is refused, and no other computer can reach it.
+Then create an exhibition. [Use Wiblet](user-guide.md) is the guide for whoever edits. The sections below explain each step. They write commands as `wiblet …`: type `docker compose exec wiblet wiblet …`. `localhost` is refused, and no other computer can reach it.
 
 | To | Run |
 | --- | --- |
@@ -90,11 +86,11 @@ Published sites don’t show the link. Whether anything there needs one is [stil
 
 ## Claim it
 
-1. The page says **Claim this installation**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`, and which installation it is for. The page names the same one.
-2. Type the code, your name, an email address and a password of at least 16 characters. Capitals, spaces and dashes in the code don’t matter. No mail is sent, so the address can be invented.
-3. Choose **Claim it**. You are signed in as the owner, on **General**, the first of the settings.
+1. The page says **Welcome to Wiblet**. In a terminal, in the same folder, run the command it shows, which is `wiblet claim`. It prints a code such as `7KQ2-M9XD-4TRA`, and which installation it is for. The page names the same one.
+2. Type the code and choose **Go on**. Capitals, spaces and dashes in it don’t matter.
+3. Give your name, an email address and a password of at least 16 characters, and choose **Claim it**. No mail is sent, so the address can be invented. You are signed in as the owner, and [choose your site](#choose-your-site) next.
 
-**This installation**, there, lists what is in it: the site, how much of each kind, and the plugins. Nothing can install a plugin yet, so that list stays empty. Under that is the command for what comes next: bringing in a site, and then turning on publishing. Last is who signed in and out. Only an owner sees this screen. If the server doesn’t answer, what was last read stays, and a notice says that it may be out of date.
+Once there is a site, **This installation**, under **Settings → General**, lists what is in it: the site, how much of each kind, and the plugins. Nothing can install a plugin yet, so that list stays empty. Under that is the command that turns on publishing. Last is who signed in and out. Only an owner sees this screen. If the server doesn’t answer, what was last read stays, and a notice says that it may be out of date.
 
 | It says | Do this |
 | --- | --- |
@@ -128,9 +124,83 @@ Running `wiblet claim` again gives a new code, if the first has ended meanwhile.
 
 **Nobody can reset your password.** You claimed Wiblet, so keep yours somewhere safe. For anyone else, an owner [makes a new sign-in link](user-guide.md#change-it-or-end-it). If you lose yours, and there is nothing in the installation you need, delete it and start again: `docker compose down --volumes`, or, with Node, [the commands above](#start-it-with-node).
 
+## Choose your site
+
+Wiblet looks after one site, and keeps the first that you bring in. You see it before it comes in, and nothing goes online by this. You can close the browser at any step and go on later.
+
+| Choose | For |
+| --- | --- |
+| **Start a new site** | An empty one to build on. You name it. Wiblet makes a folder for it in `projects/`, with a page in it, and a Git repository of its own. The screen says where the folder is, also with Docker, if you ran `docker compose up` in Wiblet’s own folder. It is yours, on your own computer: open it in your editor |
+| **Bring one in from Git** | A repository at GitHub, GitLab, Bitbucket, Codeberg or a server of your own, public or [private](#a-private-repository) |
+| **Use a folder that is here** | A site that you put in `projects/` yourself |
+| **Try the example** | An invented gallery. This copy of Wiblet is then only for trying things out |
+
+**To build a site that you started here,** open its folder in your editor. To see each change as you save it, run `PROJECT=projects/<its folder> docker compose up preview`, or `pnpm wiblet preview projects/<its folder>` with Node. What you change is in Wiblet once you choose **Settings → Source → Look for changes** and **Bring them in**. [What goes in the folder](site-project.md).
+
+Starting a new site needs no internet: Wiblet makes, checks and brings it in by itself. Only `npm install` in its folder does, for a developer who wants [the preview and the check there](site-project.md#for-a-developer), and that works once Wiblet’s developer tools are published.
+
+**No repository after all?** Every step of Git, up to the page that shows your site, has **Skip, start a new site**. It needs no network and no account. A key that you added stays, and you can [connect a repository later](#connect-a-repository-later).
+
+Before a site comes in, Wiblet checks all of it and draws its first page. If something is wrong, you see the file, the line and what to do, and nothing comes in. To draw it, Wiblet runs the site’s own page code, in a closed room without a network or anything of yours. Once it is in, that code [draws what everyone sees](#import-a-site), so only bring in a site from someone you trust. The entries that you see on those pages, such as exhibitions, are examples from the site’s folder. They stay there, and people add their own.
+
+If it says that **Wiblet can’t write in the projects folder**, run `ls -ld projects` in Wiblet’s folder. Whoever owns that folder has to be able to write in it: `chmod u+w projects`. With Node, the owner also has to be the person who starts Wiblet.
+
+### From Git
+
+Copy the address from the repository’s own page, and choose **Look for it**. With several branches, or several sites in one repository, you choose which. Wiblet takes the files of the newest commit and no more. It runs nothing in the repository but the pages, installs no packages, and leaves out links, submodules, Git LFS, files over 5 MB and files with a name that it can’t use, such as one with a colon. It lists each. [How much fits](reference/limits.md#a-site-from-git).
+
+| It says | Do this |
+| --- | --- |
+| **This isn’t a Wiblet site** | There is no `wiblet.json` in it. Often it is another branch or another repository. If it can tell, it also says what it looks like instead. Wiblet can’t run a project made for something else: start a new site for it |
+| **There is nothing in this repository yet** | Push your site to it, then look again |
+| **… is inside the network that Wiblet runs in** | Wiblet asks only servers that anyone can reach, unless you name one of your own. Put `WIBLET_GIT_NEARBY=git.home.example` in the file `.env` beside `compose.yaml` and run `docker compose up -d`. With Node, put it before the command. For several servers put spaces between them, with quotes around them all. A port can follow a name, as in `git.home.example:8443` |
+| **Is this the right server?** | Only for a server that Wiblet doesn’t know. Compare the fingerprint with what the people who run it give out, and say yes only if it is the same. You are asked once |
+| **This isn’t the server you agreed to** | It shows another key than before. Nothing was sent to it. Ask the people who run it. If they changed it, choose **Forget this server**, and compare what it shows now. Once you have a site, **Forget** is under **Settings → Source** |
+| **What answers there isn’t github.com, or it has new keys** | Also for GitLab, Bitbucket and Codeberg, whose keys Wiblet knows. Nothing was sent. Try from another network. If it stays so, look for a newer Wiblet, which would know new keys |
+| **Checking this site took too much time or memory** | The site was too large to look at, or was made to be. The rest of Wiblet isn’t held up by it. Look for very large files in it, or for many of them |
+| It was made with a newer Wiblet, or an older one | It says which. If something in the site isn’t known here, [bring Wiblet up to date](#start-it-with-docker) first |
+| **The part of Wiblet that reads repositories doesn’t answer** | `docker compose up -d` starts it again. `docker compose logs fetch keys` says more |
+| **The part of Wiblet that makes folders doesn’t answer** | The same, and `docker compose logs make` |
+| **The Git on this computer is too old** | Only with Node. An address that starts with `https://` needs Git 2.37 or newer |
+
+A server of your own with a certificate of its own needs `WIBLET_GIT_CA`: a file with your authority’s certificate. With Docker, the container `fetch` has to see that file, so put this in a file `compose.override.yaml` beside `compose.yaml`, with your own file’s name:
+
+```yaml
+services:
+  fetch:
+    volumes: ["./certs/our-authority.crt:/certs/our-authority.crt:ro"]
+```
+
+Then put `WIBLET_GIT_CA=/certs/our-authority.crt` in `.env`, and run `docker compose up -d`. Everyone has to be able to read that file: `chmod 644 certs/our-authority.crt`.
+
+### A private repository
+
+Use the address that starts with `git@` or `ssh://`. Wiblet then asks for a key:
+
+- **Add a key you have,** if you have one that opens the repository already. Paste its private half or choose its file, such as `~/.ssh/id_ed25519`, and give its passphrase if it has one. That folder is hidden: on a Mac, press Command-Shift-. in the window where you choose the file. Wiblet can then reach whatever that key reaches.
+- **Make a new key,** for this one repository. **The safer choice.** Wiblet shows its public half. Put that among the repository’s deploy keys, for reading only. The screen has the steps for each host.
+
+Wiblet tries a key that you add at once. With one that it made, put the public half there first, then choose **Try it**. If the server doesn’t take it, it says so. If it does, you see the site’s first page: look at it, and choose **Bring it in**.
+
+**A key is used only for the repository that you chose it for.** For another one on the same server you can pick it from the list.
+
+**Nobody can see a private half again,** you included. It is sealed in the database, and what opens it is kept apart from it: on a volume of its own (`wiblet_keys`), or with Node in `.wiblet-local/installation/keys/`. So neither a copy of the database nor that volume opens a key by itself. If one of the two is lost, add the key again. Anyone who can use Docker on this computer can get at both. Before you look for a repository, add or make a key, trust a server or bring in a site, Wiblet asks for your password once more, unless you gave it in the last ten minutes.
+
+Not supported: a password or token over `https://`, keys on a device such as a YubiKey, certificates, and PuTTY’s own format. PuTTYgen can export one that works, under **Conversions**.
+
+### Connect a repository later
+
+**Settings → Source** says where your site comes from, and lists your keys and the servers you agreed to. **Look for changes** fetches the newest commit and shows what would change. Nothing changes until you choose **Bring them in**, and visitors see it only once someone publishes. What people wrote stays.
+
+If Wiblet doesn’t know the server, or you chose **Forget**, **Changes there** shows its fingerprints. Compare them, and choose **Yes, it’s the same**.
+
+For a site that started here or came from a folder, [push its folder to a repository](../starter/blank/docs/6-into-wiblet.md#push-it), then run `wiblet connect <address>`. Before that, Wiblet looks for changes in the site’s folder in `projects/`. A site from a folder that isn’t directly in `projects/` has no **Look for changes**. Connect a repository, or move the folder there and run `wiblet update projects/<its folder>` once.
+
+**If you name the wrong repository,** or the wrong branch or folder in it, nothing is lost. If the repository can’t be read, the site keeps the one it had. If it can, even if that branch or folder isn’t there, or if it only needs a key or a yes to its server, Wiblet goes to the new one. It remembers the one before until something came in from the new one: **Go back to that** under **Source**, or `wiblet connect back`, takes it back. [The same as commands](reference/commands.md#wiblet-connect-address-branch-folder).
+
 ## Import a site
 
-Nothing is imported for you. There is an invented site to try in [`projects/gallery`](../projects/gallery/README.md), and its guide shows how to preview, check and change it first. With the installation claimed:
+**This is the way with a command,** for a folder and for scripts. The browser [does the same](#choose-your-site). There is an invented site to try in [`projects/gallery`](../projects/gallery/README.md), and its guide shows how to preview, check and change it first. With the installation claimed:
 
 ```sh
 wiblet import projects/gallery
@@ -143,9 +213,9 @@ The folder has to be in this copy of the repository, under `projects/`, because 
 This runs the project’s own `check`, then stores its name, fields, artists, pictures and page template, all or none. The server can keep running. You become the site’s owner, with the right to create exhibitions and use every artist and picture in it.
 
 - **There are no exhibitions yet,** or whatever the site calls its entries: the commands and the screens use its own word. The project’s fixtures are for trying its pages, so they stay behind. An exhibition’s history starts with a person’s own edit.
-- **The site’s code draws what everyone sees from then on.** It runs [behind a wall](architecture/07c-compiler.md#the-two-walls), on the server and in the browser of whoever is signed in, and can’t do what they can. It still decides what is on the pages that visitors get. That is why only this command can import, and never a web request. Import only a project from someone you trust with your site.
+- **The site’s code draws what everyone sees from then on.** It runs [behind a wall](architecture/07c-compiler.md#the-two-walls), on the server and in the browser of whoever is signed in, and can’t do what they can. It still decides what is on the pages that visitors get. In the browser only an owner can bring one in, and is asked for their password if they gave it over ten minutes ago. Whoever can type commands on this computer can too. Bring in only a project from someone you trust with your site.
 - **Git leaves out a site of your own in `projects/`,** so `git add` here doesn’t take it into this repository. Docker still finds it there. If you had already added yours, `git rm -r -f --cached projects/<its folder>` takes it out and keeps the files. If you had committed it too, run `git commit -m "Take my site out"` next. Earlier commits still hold it, so don’t push them anywhere public.
-- **Nothing keeps an earlier version of your site for you.** Give its folder a repository of its own: run `git init` in it, then `git add -A` and `git commit -m "What changed"` each time something works. Without one, `git clean -fdx` in this repository deletes it.
+- **Nothing keeps an earlier version of your site for you.** One that you started here has a repository already. Give any other folder one of its own: run `git init` in it, then `git add -A` and `git commit -m "What changed"` each time something works. Without one, `git clean -fdx` in this repository deletes it.
 - **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
 
 Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would. A site without entries of its own has none of this: begin with **Pages**.
@@ -163,6 +233,8 @@ Go back to the browser. Within a few seconds the site’s name is at the top lef
 **Have content already?** [Bring it in from a file](import.md), many entries and their pictures at once, as drafts.
 
 ## Update a site
+
+**Is your site in `projects/`, or [connected to a repository](#connect-a-repository-later)?** You can also use **Settings → Source → Look for changes**, or [`wiblet pull`](reference/commands.md#wiblet-pull-code). They do what is here, and say the same. For the gallery there is only the command.
 
 Changed the page template, the fields or the pictures of a site you imported? Bring that in without losing anything people made. Start with the project’s own `preview` and `check`, as [its guide](../projects/gallery/README.md#fixture--preview--check--build) shows. A field that you added needs a key in every fixture, and one that you took out has to go from them all. Then, for a site that was imported from `projects/quarry-steps`:
 
@@ -381,7 +453,7 @@ An inventory is only a list. Stop writers and databases for a consistent offline
 
 ## If a volume is missing
 
-With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows, and `wiblet_published-dev` and `wiblet_published-production` hold the same for [the other stages](#three-stages). Those that begin with `wiblet_bridge-` are [the Bridge’s](#if-a-bridge-is-lost), and The ones with `wiblet_link-` hold nothing to keep. Nothing stops without them, but then [nothing more can be published](#publish-to-a-test-site). `wiblet_media` holds [the documents](#documents): without it nobody can open or add one, and everything else goes on. Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
+With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows, and `wiblet_published-dev` and `wiblet_published-production` hold the same for [the other stages](#three-stages). Those that begin with `wiblet_bridge-` are [the Bridge’s](#if-a-bridge-is-lost), and The ones with `wiblet_link-` hold nothing to keep. Nothing stops without them, but then [nothing more can be published](#publish-to-a-test-site). `wiblet_keys` holds what opens [your SSH keys](#a-private-repository): without it, add each key again. `wiblet_agents` and those with `wiblet_ask-` hold nothing to keep. `wiblet_media` holds [the documents](#documents): without it nobody can open or add one, and everything else goes on. Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
 
 | `docker compose logs prepare` says | What happened |
 | --- | --- |
@@ -467,7 +539,7 @@ Then run `docker compose up -d --no-deps live-production` on a running installat
 
 **Only this computer’s operator can get a code.** The command uses the database administrator’s password. What answers requests can’t make a code or read one: the database keeps its SHA-256 and answers only whether a try is right. The person, their ownership and the spent code are stored together or not at all, so two claims at once make one owner. What was typed is not logged.
 
-**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. **It can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. The container of each site gets one volume, which it can only read, and no secrets of Wiblet’s. `draw` runs the site’s own code when pages are drawn for publishing. It has no network at all, and one volume with nothing but the socket that Wiblet asks on. So no stage can read what another shows. That volume holds [the key](../internal/publishing/README.md#who-may-look) that opens that one stage. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It, the sites, the database and [the Bridge](../apps/bridge/README.md)’s containers can reach the same programs on this computer. Only a stage’s database listens on its records network. Its Keeper and Live are the only other members. The admin shares a separate front network with each page server for publication checks.
+**What the containers can do.** Wiblet runs as an ordinary user with no extra rights and no access to Docker. It can’t reach the internet: connections and name lookups from inside fail. Only `fetch` can, which reads a repository when an owner asks. It has no key, no secret, no part of your site and no way to the other containers. `keys` opens an SSH key and lends it to `fetch` for one fetch, and has no network. `make` makes the folder of a new site in `projects/`, as whoever that folder belongs to. It has no network either, and nothing from outside reaches it. **Wiblet itself can reach programs on this computer that listen beyond `127.0.0.1`,** such as a file share or a development server open to your network. Docker has no setting that closes this and still lets your browser in. A firewall on the computer can. Only `127.0.0.1` leads in, and the database has no port at all. The container of each site gets one volume, which it can only read, and no secrets of Wiblet’s. `draw` runs the site’s own code when pages are drawn for publishing. It has no network at all, and one volume with nothing but the socket that Wiblet asks on. So no stage can read what another shows. That volume holds [the key](../internal/publishing/README.md#who-may-look) that opens that one stage. `docker compose up preview` runs a project’s code in a container of its own, which has no secrets and can’t reach the other containers. It, the sites, the database and [the Bridge](../apps/bridge/README.md)’s containers can reach the same programs on this computer. Only a stage’s database listens on its records network. Its Keeper and Live are the only other members. The admin shares a separate front network with each page server for publication checks.
 
 ## What was tried, and what wasn’t
 

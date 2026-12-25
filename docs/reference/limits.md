@@ -60,6 +60,20 @@ There is no limit to the number of entries. [Publishing](#publishing) sets one.
 | A code from `wiblet claim` | 15 minutes, five wrong tries, one use |
 | An invitation, or a new sign-in link | 7 days, one use |
 
+## A site from Git
+
+| What | Limit |
+| --- | --- |
+| Files of the site | 2,000, with 40 MB in all |
+| One of them | 5 MB. A larger one is left out, and named |
+| Files in the whole repository | 20,000 |
+| Folders with a `wiblet.json` that are listed | 100, the nearest first. `wiblet connect` takes any other |
+| Reaching the server | 15 seconds. Over SSH it is asked for its keys first, which can take 30 |
+| Getting the files | Two minutes, and 256 MB once they are unpacked |
+| Checking them | Three minutes, and 320 MB of memory |
+| The name of a new site, or of a key | One line of 100 characters |
+| Your password, once more | When you last gave it over ten minutes ago. After five wrong tries, wait five minutes |
+
 ## Agents
 
 | What | Limit |

@@ -1,6 +1,6 @@
 # 22a · The first launch, and a site from Git
 
-Design, 25/12/2026. **Built so far: [`fetch`, `keys` and `make`](../../apps/server/src/git/README.md), and the first step under [Order of work](#order-of-work).** So are [the screens](../../apps/admin/README.md#the-first-launch), and [what makes, checks and brings in a site](../../apps/server/src/origin/origin.ts), with its tables. Nothing starts or opens any of it yet. **Everything else on this page is a plan, also where it says “is”:** no command or container of it is here. The owner asked for “an onboarding experience for the first app launch, starting a new website project, initialising it, or importing from a git repo etc (support adding SSH keys for private stuff)”, and added: “you can add a SSH key that has auth to a private repo on github or something”, and later that Git can be skipped, and that a repository is checked for being “actually compatible with wiblet”. Extends [22](22-installation.md#from-clean-host-to-a-working-site), [21](21-source.md) and [23](23-security.md).
+Design, 25/12/2026. **Built, but for the plugins that a site needs, and the last step under [Order of work](#order-of-work).** [What is where](../../apps/server/src/git/README.md). The owner asked for “an onboarding experience for the first app launch, starting a new website project, initialising it, or importing from a git repo etc (support adding SSH keys for private stuff)”, and added: “you can add a SSH key that has auth to a private repo on github or something”, and later that Git can be skipped, and that a repository is checked for being “actually compatible with wiblet”. Extends [22](22-installation.md#from-clean-host-to-a-working-site), [21](21-source.md) and [23](23-security.md).
 
 **You open Wiblet, make it yours, choose where your site comes from, and see its first page. Nobody has to know a command but the one that proves you are at the computer.**
 
@@ -28,7 +28,7 @@ This is the first time that Wiblet reaches the internet, takes code from outside
 - **It shows once.** An installation that has a site, however it came there, never shows it.
 - **The Wiblets keep company** where it is calm: the press and its workers on the welcome, one of them at a new site, at a fetch and at the end. None where a key, a password or something wrong is on the screen.
 - **An installation keeps the site it was given first,** as before. So the example says, before it is brought in, that this Wiblet will then be for trying things out.
-- **A project’s site is to be brought in from the browser too.** Today only a terminal can. [What makes that all right](#bringing-in-from-the-browser) is below.
+- **A project’s site can be brought in from the browser now.** Until here only a terminal could. [What makes that all right](#bringing-in-from-the-browser) is below.
 
 ## Who may do what
 
@@ -99,7 +99,7 @@ For HTTPS the usual certificates count.
 | What they do | Paste the private key or choose its file, and its passphrase if it has one | Copy the public half into the repository’s deploy keys, read only |
 | Reaches | Whatever that key reaches, and the screen says so | This one repository, if they add it there. **Safer** |
 
-Both have a name, and can be used again for another repository **on the same server**, but only when someone picks it there. **A key that was chosen for one repository is never tried on another by itself,** because a deploy key opens only one, and a server learns which keys it is shown. Each is tried on the repository at once. Only owners see or change any of this.
+Both have a name, and can be used again for another repository **on the same server**, but only when someone picks it there. **A key that was chosen for one repository is never tried on another by itself,** because a deploy key opens only one, and a server learns which keys it is shown. One that is added is tried on the repository at once, and one that was made once its public half is there. Only owners see or change any of this.
 
 **The private half is never in one place that opens it.** `keys` makes the key, or takes theirs with its passphrase. It seals both with AES-256-GCM, with a secret made for this one key, and keeps that secret on a volume of its own. The admin gets the sealed text and keeps it in its database. To fetch, it hands the sealed text back. `keys` then opens an SSH agent with that key, at a socket that only `fetch` can reach, and closes it when the fetch is over, or after two and a half minutes.
 
@@ -155,18 +155,18 @@ It takes nothing from a request but a choice, an address and names. A folder is 
 | `wiblet connect <address> [branch] [folder]` | Tries it, and keeps it as where this site comes from. Without anything, says what is kept |
 | `wiblet connect back` | Goes back to the source before, until something came in from the new one |
 | `wiblet trust <server> <fingerprint>` | Says yes to a server that Wiblet doesn’t know |
-| `wiblet forget <server>` | Takes that yes back |
+| `wiblet forget [server]` | Takes that yes back, or lists who was agreed to |
 | `wiblet keys` | Lists them: name, public half, fingerprint, server, when it was last used |
 | `wiblet keys make <name>`, `keys add <name>`, `keys use <name>`, `keys remove <name>` | `add` reads the private key from the terminal or from what is piped in, and asks for its passphrase without showing it |
 | `wiblet pull [the code it gave you]` | Fetches, checks and shows. With the code, brings it in: the first time as `import`, then as `update` |
 
-They use the same records as the screens, so someone can start in one and go on in the other.
+They use the same records as the screens, so someone can start in one and go on in the other. **Three things need a command:** another repository, branch or folder once a site is in, making the folder of another site then, and a folder beyond the first 100. They are rare.
 
 ## What an agent may do
 
 There are two kinds, and [a guide for each](../agents.md).
 
-**A coding agent with a terminal** is to have the commands above. `pull` without a code looks and changes nothing, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. **It never handles a private key, and never says yes to a server.** So `connect` shows what a server gave as its fingerprint, and leaves it to a person to put in the one from the people who run it. These are rules for the agent, not walls: it can do [what that account can](#keys), and that includes opening the keys that are kept here. What `connect` and `pull` quote from a repository comes after a line that says whose words those are. Each piece is cut, no list has more than 20 of them but the folders to choose from and a plan, which is shown whole, and they are without characters that a terminal obeys.
+**A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. **It never handles a private key, and never says yes to a server.** So `connect` shows what a server gave as its fingerprint, and leaves it to a person to put in the one from the people who run it. These are rules for the agent, not walls: it can do [what that account can](#keys), and that includes opening the keys that are kept here. What `connect` and `pull` quote from a repository comes after a line that says whose words those are. Long pieces are cut, but for the names of files, and for a branch or folder in a command to copy. No list has more than 20 of them but the folders to choose from and a plan, which is shown whole, and they are without characters that a terminal obeys.
 
 **An agent that an owner let in** works on the words of a site through `core_` tools, with a key of its own. None of this is among them, and no key that is out gets any of it:
 
@@ -175,7 +175,7 @@ There are two kinds, and [a guide for each](../agents.md).
 | Reading where the site comes from | The address of a private repository, the names of keys and of servers are an owner’s to know. A tool that looks for changes would say what it has to |
 | Choosing a site: new, from Git, a folder or the example, and skipping | There is no site yet, and an agent’s key is for a site |
 | Adding, making, using or removing an SSH key, saying yes to a server or taking that back | These give a right to something outside. Only people give rights and hold keys |
-| Naming another repository, branch or folder, going back to the one before, bringing in a site or a newer version | It decides what code runs for everyone, as an approval does. An owner does that, with their password |
+| Naming another repository, branch or folder, going back to the one before, bringing in a site or a newer version | It decides what code runs for everyone, as an approval does. An owner does that. Naming another repository and bringing anything in take their password. Another branch or folder of the same one, and going back, change nothing until something is brought in |
 | **Look for changes** | It changes nothing in Wiblet, so an agent could. But it uses a private key at someone else’s server, draws new code, and answers with a stranger’s words. No key that is out may gain that quietly. So it is to come as a piece of its own, with a switch that an owner turns on for one agent, and with those words marked as content |
 
 ## Records
@@ -190,8 +190,8 @@ In the `installation` schema, added beside what is there. None of the server’s
 
 ## Order of work
 
-1. A project’s check reads nothing outside its folder. Found while designing this: a source map inside a file could name any file of the admin’s. **Done.**
-2. `fetch` and `keys`, tried against a made-up private repository on a local SSH server. **The programs are here. Their containers, which are the walls, come with what starts them.**
+1. A project’s check reads nothing outside its folder. Found while designing this: a source map inside a file could name any file of the admin’s.
+2. `fetch` and `keys`, with their walls, tried against a made-up private repository on a local SSH server.
 3. The records, and the commands.
 4. `make`, once the empty site project is on `main`.
 5. The screens, once the site’s code is behind the wall in the browser.
