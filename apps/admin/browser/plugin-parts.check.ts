@@ -47,8 +47,8 @@ test('one that is opened lies over the list, the next is a press away, and closi
 test('one that was dealt with stays where it is until the list is opened again', async () => {
   const { page, row, button, close } = await open('', `${F}/all?open=s14`); await button('Mark handled').click();
   await page.getByRole('status').getByText('Marta Linden is handled.').waitFor(); assert.match(await row('Marta Linden').innerText(), /Handled/); await button('Open it again').waitFor();
-  await page.getByRole('link', { name: /^Open 4/ }).click().catch(() => {}); await page.getByRole('navigation', { name: 'Which submissions' }).getByRole('link', { name: /^Handled/ }).click(); await row('Marta Linden').waitFor();
-  await page.getByRole('navigation', { name: 'Which submissions' }).getByRole('link', { name: /^New/ }).click(); assert.equal(await row('Marta Linden').count(), 0); await close();
+  await page.getByRole('navigation', { name: 'Which submissions' }).getByRole('link', { name: /^Handled/ }).click(); await row('Marta Linden').waitFor();
+  await page.getByRole('navigation', { name: 'Which submissions' }).getByRole('link', { name: /^New/ }).click(); await row('Marta Linden').waitFor({ state: 'detached' }); await close();
 });
 
 test('what can be done with several comes over the foot, is said aloud and moves nothing', async () => {

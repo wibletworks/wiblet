@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { addressOf, hasMenu, onStage, viewOf, type Navigation, type Offer, type Place, type Route, type Stage } from '../plugin-navigation.ts';
+import { addressOf, hasMenu, nearest, onStage, viewOf, type Navigation, type Offer, type Place, type Route, type Stage } from '../plugin-navigation.ts';
 import { Icon } from './icons.tsx';
 import { Empty, Waiting } from './parts.tsx';
 
@@ -16,39 +16,50 @@ const StagePick = ({ of, at, onPick, quiet }: { of: Stage[]; at: Stage; onPick(s
 
 const Second = createContext<{ name: string; here: string; menu: boolean; open: boolean; toggle(): void; button: React.RefObject<HTMLButtonElement | null>; alone: React.ReactNode } | null>(null);
 
+interface MenuProps {
+  nav: Navigation | null | undefined; at: Route; /** What the plugin is called in the sidebar, for as long as `nav` isn’t there to say it. */ name: string;
+  /** `instead` puts the address in the place of the one that is there, so that Back doesn’t lead to where nothing is. */ onGo(address: string, instead?: boolean): void; /** Asks the server once more. */ onAgain(): void; /** Open at first, where it opens over the screen. */ start?: boolean;
+  /** Draws the screen, for where someone is and the page there. Without a page it is the settings of all. */ children(at: Route, place: Place | null): React.ReactNode;
+}
+
 /**
  * A plugin’s screens, with its own menu on the sheet beside them. The sidebar stays as it is, so going to a plugin and back moves nothing there.
  * Where there is little room, and on a phone, the menu opens over the screen from a button with the name of what is chosen in it. One page about one thing has no
  * menu: `PluginHead` then has the stage and the settings.
  *
  * `nav` is undefined while the server is asked, and null when there is nothing for this person or no answer. The names and numbers of another stage or
- * another person are never kept meanwhile, so give the `Navigation` that belongs to `at` or none. The place of the menu stays, with the choice of a stage in it.
+ * another person are never kept meanwhile, and a menu that isn’t the one of `at` counts as none yet. The place of the menu stays, with the choice of a stage in it.
+ *
+ * `who` is whatever changes when the person, their session or what they were granted does. All that was typed or remembered here goes with it.
  */
-export function WithMenu({ nav, at, name, onGo, onAgain, start = false, children }: {
-  nav: Navigation | null | undefined; at: Route; /** What the plugin is called in the sidebar, for as long as `nav` isn’t there to say it. */ name: string;
-  onGo(address: string): void; /** Asks the server once more. */ onAgain(): void; /** Open at first, where it opens over the screen. */ start?: boolean;
-  /** Draws the screen, for where someone is and the page there. Without a page it is the settings of all. */ children(at: Route, place: Place | null): React.ReactNode;
-}) {
+export const WithMenu = ({ who, ...rest }: MenuProps & { who: string }) => <Menu key={`${rest.at.plugin} ${who}`} {...rest} />;
+function Menu({ nav: given, at, name, onGo, onAgain, start = false, children }: MenuProps) {
+  // Never one plugin’s or one stage’s names under another’s address, whoever gives them.
+  const nav = given && (given.plugin !== at.plugin || given.stage !== at.stage) ? undefined : given;
   const [open, setOpen] = useState(start), [text, setText] = useState(''), button = useRef<HTMLButtonElement>(null), side = useRef<HTMLElement>(null), past = useRef<HTMLDivElement>(null);
   useEffect(() => { if (open) (side.current?.querySelector<HTMLElement>('[aria-current]') ?? side.current?.querySelector<HTMLElement>('div a'))?.focus(); }, [open]);
-  // Words that were looked for on one stage say nothing on another.
-  useEffect(() => setText(''), [at.plugin, at.stage]);
-  const last = useRef({ plugin: '', name, stages: [] as Stage[] });
-  useEffect(() => { if (nav !== undefined) last.current = nav && hasMenu(nav) ? { plugin: at.plugin, name: nav.name, stages: nav.stages } : { plugin: '', name, stages: [] }; }, [nav]);
-  const go = (stage: Stage) => onGo(onStage(at, stage)), called = nav?.name ?? name;
+  // Words that were looked for in one answer say nothing in another: they go with the stage, and when there is no menu any more.
+  useEffect(() => setText(''), [at.stage, !nav]);
+  /** The stages, for as long as another one is read. */
+  const last = useRef<Stage[] | null>(null);
+  useEffect(() => { if (nav !== undefined) last.current = nav && hasMenu(nav) ? nav.stages : null; }, [nav]);
+  /** The address someone went to by choosing a stage, until it is known what they have there. */
+  const [chose, setChose] = useState<string | null>(null), view = nav ? viewOf(nav, at) : null, lost = nav && !view && chose === addressOf(at) ? nearest(nav, at) : null;
+  useEffect(() => { if (nav === undefined || chose !== addressOf(at)) return; setChose(null); if (lost) onGo(lost, true); }, [nav, lost, chose]);
+  const go = (stage: Stage) => { const to = onStage(at, stage); setChose(to); onGo(to); }, called = nav?.name ?? name;
   /** The menu and what is beside it. It is one piece of the page whatever is in it, so the keyboard stays on the stage that someone just chose. */
   const beside = (here: string, stages: Stage[], inside: React.ReactNode, foot: React.ReactNode, screen: React.ReactNode) => <Second.Provider value={{ name: called, here, menu: true, open, toggle: () => setOpen(o => !o), button, alone: null }}><div className="wb-two" data-open={open ? '' : undefined}>
     <nav id="wb-second" ref={side} className="wb-second" aria-label={called} onKeyDown={e => { if (e.key === 'Escape' && open && !e.defaultPrevented) { e.preventDefault(); setOpen(false); button.current?.focus(); } }} onClick={e => { if ((e.target as Element).closest('li a')) setOpen(false); }}>
       <a className="wb-skip" href="#wb-second-past" onClick={e => { e.preventDefault(); past.current?.focus(); }}>Skip the menu of {called}</a>
       <header><h2>{called}</h2><StagePick quiet of={stages} at={at.stage} onPick={go} /></header><div>{inside}</div>{foot}</nav>
     <div ref={past} id="wb-second-past" tabIndex={-1} className="wb-two-in">{screen}</div></div></Second.Provider>;
-  if (nav === null) return <NothingHere name={called} href={addressOf({ plugin: at.plugin })} onAgain={onAgain} />;
-  if (nav === undefined) {
+  if (nav === null) return <NothingHere name={called} stage={at.stage} onAgain={onAgain} />;
+  if (nav === undefined || lost) {
     const reading = <div className="wb-body"><Waiting label={`Reading ${called}…`} rows={4} /></div>;
-    return last.current.plugin === at.plugin ? beside(called, last.current.stages, null, null, <><PluginHead title="" />{reading}</>) : <><div className="wb-bar"><h1 className="wb-vh">{called}</h1></div>{reading}</>;
+    return last.current ? beside(called, last.current, null, null, <><PluginHead title="" />{reading}</>) : <><div className="wb-bar"><h1 className="wb-vh">{called}</h1></div>{reading}</>;
   }
-  const all = nav.groups.flatMap(g => g.items), long = all.length > LONG, view = viewOf(nav, at), chosen = (p: Place) => p === view?.place;
-  const screen = view ? children(view.at, view.place) : <NothingHere name={called} href={addressOf({ plugin: at.plugin, stage: at.stage })} />;
+  const all = nav.groups.flatMap(g => g.items), long = all.length > LONG, chosen = (p: Place) => p === view?.place;
+  const screen = view ? children(view.at, view.place) : <NothingHere name={called} stage={at.stage} href={addressOf({ plugin: at.plugin, stage: at.stage })} />;
   const settings = nav.settings ? { href: addressOf({ plugin: at.plugin, settings: true, stage: at.stage }), current: at.settings && !at.page } : null;
   const here = settings?.current ? 'Settings' : all.find(chosen)?.label ?? called;
   if (!hasMenu(nav)) return <Second.Provider value={{ name: called, here, menu: false, open, toggle: () => {}, button, alone: nav.stages.length > 1 || settings && !settings.current ? <><StagePick of={nav.stages} at={at.stage} onPick={go} />{settings && !settings.current && <a className="wb-button" href={settings.href} aria-label={`Settings of ${called}`}><Icon name="settings" /><span className="wb-wide">Settings</span></a>}</> : null }}>{screen}</Second.Provider>;
@@ -73,6 +84,9 @@ export function PluginHead({ title, crumb, state, actions }: { title: string; cr
 export const Offers = ({ of, onDo }: { of: Offer[]; onDo(offer: Offer): void }) => <>{of.map(o =>
   <button key={o.id} type="button" className="wb-button" aria-disabled={o.why ? true : undefined} aria-label={o.why && `${o.label}. ${o.why}`} title={o.why} onClick={() => { if (!o.why) onDo(o); }}>{o.label}</button>)}</>;
 
-/** For what is gone, was never there or isn’t this person’s, and for no answer. It doesn’t say which, because that would tell someone what there is. */
-export const NothingHere = ({ name, href, onAgain }: { name: string; /** Where one begins in it. */ href?: string; onAgain?(): void }) => <><PluginHead title={name} /><div className="wb-body"><Empty whole spot="search" title="There is nothing here for you" action={<>
-  {onAgain && <button type="button" className="wb-button" onClick={onAgain}>Try again</button>}{href && <a className="wb-button" href={href}>Go to the start</a>}</>}>It may be gone, or on another stage. If you expected something, ask an owner of this site.</Empty></div></>;
+/**
+ * For what is gone, was never there or isn’t this person’s, and for no answer. It doesn’t say which, because that would tell someone what there is. Plain words
+ * and one thing to do, as for anything that someone may not see: the way to where one begins, or to ask once more where there is no menu to go on in.
+ */
+export const NothingHere = ({ name, stage, href, onAgain }: { name: string; stage: Stage; /** Where one begins in it, on this stage. */ href?: string; onAgain?(): void }) => <><PluginHead title={name} /><div className="wb-body"><Empty title="There is nothing here for you"
+  action={href ? <a className="wb-button" href={href}>Go to the start</a> : onAgain && <button type="button" className="wb-button" onClick={onAgain}>Try again</button>}>{stage === 'production' ? 'It may be gone, or on another stage.' : `This is ${STAGE_NAMES[stage]}. What you look for may be on another stage, or gone.`} If you expected something, ask an owner of this site.</Empty></div></>;
