@@ -80,6 +80,8 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 
 `check` reads the manifest and the fields, finds everything the fixtures name, and draws every page for an editor and for visitors: with the fixtures, empty, with fields hidden, and for visitors without each field in turn. It compares the two, and follows links between pages. **It doesn’t check** types, looks, accessibility, performance or browsers.
 
+Import errors use the project path you gave to `check`, even when a parent folder has another name on disk, as `/var` does on a Mac. Links inside the project still can’t bring in files from outside it.
+
 ### Worth a look
 
 Some mistakes stop nothing, and words go missing without a sign. `check` lists them after what is sound, each with its line. They never stop an import or an update.

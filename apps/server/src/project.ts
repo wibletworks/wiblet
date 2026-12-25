@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Message } from 'esbuild';
 import { bundled } from './bundle.ts';
@@ -192,7 +192,8 @@ export async function load(at: string): Promise<Project> {
     if (!fields.some(f => f.id === s.titleField && f.type === 'text')) wrong('"titleField" doesn’t name a text field.', 'name the field that holds the title.', 'titleField');
   }
   // Compiled before the parts are read, because they can be in there. What is wrong with the code is told after what is wrong here.
-  const made = entry ? await compile(dir, at, entry, { titleField: String(plain(s) ? s.titleField : ''), fields, ready }).catch((error: unknown) => { if (error instanceof Broken) return error; throw error; }) : undefined;
+  // esbuild resolves directory aliases (including /var on macOS). Compare its paths under that same root, but report the spelling the developer used.
+  const made = entry ? await compile(realpathSync(dir), at, entry, { titleField: String(plain(s) ? s.titleField : ''), fields, ready }).catch((error: unknown) => { if (error instanceof Broken) return error; throw error; }) : undefined;
   let given: unknown = m.parts;
   if (made && !(made instanceof Broken) && made.parts !== undefined) {
     if (m.parts === undefined) for (const f of [...fields, ...ready]) if (RESERVED.includes(f.id)) wrong(`${f.id} is a field of Wiblet’s own.`, 'give yours another ID.', f.id);
