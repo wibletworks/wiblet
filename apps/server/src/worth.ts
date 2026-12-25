@@ -72,7 +72,9 @@ const REFUSED: { [what in Refused['what']]: (name: string, path: string) => { sa
   picture: (name, path) => ({ says: `${path} has a picture from another site, ${name}, and visitors wouldn’t see it.`, fix: 'copy the file into the project, import it in your code, and use what the import gives as its address.' }),
   font: (name, path) => ({ says: `${path} has a font from another site, ${name}, and visitors would get another one.`, fix: 'copy the file into the project, import it in your code, and use what the import gives as its address.' }),
   'style sheet': (name, path) => ({ says: `${path} asks for a style sheet, ${name}, and a browser wouldn’t load it.`, fix: 'copy it into the project, import it as words, and print those in a <style>.' }),
-  'film or sound': (name, path) => ({ says: `${path} has ${name}>, and nothing would play.`, fix: 'link to where it can be played. A page can’t have a film or a sound in it yet.' }),
+  'film or sound': (name, path) => ({ says: `${path} has ${name}>, and nothing would play.`, fix: name === '<video'
+    ? 'use a video field for a film on YouTube or Vimeo. For any other film, link to where it can be played.'
+    : 'link to where the sound can be played.' }),
   form: (_, path) => ({ says: `${path} has a form, and sending it does nothing.`, fix: 'give an address to write to, such as a mailto: link. A page can’t have a form yet.' }),
   script: (name, path) => ({ says: `${path} has ${name}, and nothing would happen.`, fix: 'take it out. Pages can’t have scripts yet. <details> opens and closes without one.' }),
 };

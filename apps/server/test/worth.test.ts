@@ -224,8 +224,15 @@ test('what the published site would refuse is told, as it looks right in the pre
     ['<img src="https://pictures.example/a.jpg" alt="">', '/ has a picture from another site, https://pictures.example/a.jpg, and visitors wouldn’t see it.'],
     ['<p style="background:url(//pictures.example/b.png)">x</p>', '/ has a picture from another site, //pictures.example/b.png, and visitors wouldn’t see it.'],
     ['<form action="/send"><input name="a"></form>', '/ has a form, and sending it does nothing.'], ['<button onclick="go()">x</button>', '/ has onclick, and nothing would happen.'],
-    ['<video src="/a.mp4"></video>', '/ has <video>, and nothing would play.'], ['<link rel="stylesheet" href="https://styles.example/a.css">', '/ asks for a style sheet, https://styles.example/a.css, and a browser wouldn’t load it.'],
+    ['<link rel="stylesheet" href="https://styles.example/a.css">', '/ asks for a style sheet, https://styles.example/a.css, and a browser wouldn’t load it.'],
   ] as const) { const all = await odd(html); assert.deepEqual(all.map(x => [x.where, x.says]), [[`site.ts:${line("main = part('h1', 'lead'")}`, says]]); assert.ok(all[0]!.fix); }
+  for (const [tag, fix] of [
+    ['video', 'use a video field for a film on YouTube or Vimeo. For any other film, link to where it can be played.'],
+    ['audio', 'link to where the sound can be played.'],
+  ] as const) {
+    const all = await odd(`<${tag} src="/sample.${tag === 'video' ? 'mp4' : 'mp3'}"></${tag}>`);
+    assert.deepEqual(all.map(x => [x.where, x.says, x.fix]), [[`site.ts:${line("main = part('h1', 'lead'")}`, `/ has <${tag}>, and nothing would play.`, fix]]);
+  }
   assert.deepEqual(await odd('<div onload-note="x" onclick[="x" onclickable="x">x</div>'), []);
   assert.deepEqual((await odd('<div onclick[="x" onpointerdown="go()">x</div><form></form>')).map(x => x.says).sort(),
     ['/ has a form, and sending it does nothing.', '/ has onpointerdown, and nothing would happen.']);
