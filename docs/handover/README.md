@@ -30,7 +30,7 @@ For whoever picks up Wiblet next, a person or an agent, with no memory of what c
 
 **On `main` already:** fields written in a page’s code (73), the Collections and fields page (75), full screen fields (70), agents for the whole site (79), a finder for silent mistakes (82), the Bridge’s live side (78), the server’s wall around a site’s code (84), Put away (85), a store for large files (86), the AGPL-3.0 licence (81), a link to Wiblet’s source in the admin (89), the references and the guide for coding agents (92).
 
-Pages for any collection (88) and this handover (95) are in too.
+Pages for any collection (88) and this handover (95) are in too. 96 waits only for green checks: it was reviewed twice, and 88, which it needed, is in.
 
 **Still open.** [How far each one is](status.md), with its commit, its checks and what fails, is newer than this table.
 
