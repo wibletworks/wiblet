@@ -29,7 +29,7 @@ Then create an exhibition. [Use Wiblet](user-guide.md) is the guide for whoever 
 | See what it says | `docker compose logs wiblet` |
 | Sign someone out of every browser. They can sign in again | `docker compose exec wiblet wiblet end-sessions <their email>` |
 | Use another port | `PORT=4400 docker compose up -d`, with `PORT=4400` each time you run `up`. `SITE_PORT` does the same for the [test site](#publish-to-a-test-site) |
-| Update the whole installation after checking compatibility above | Back up first. `docker compose build`, then `docker compose up -d` can replace **every enabled stage**, including Production. For one stage use [its own commands](#operate-one-stage). If you set [`WIBLET_SOURCE`](#if-you-change-wiblet), change it too. Save your work first: coming from before 25 December 2026, everyone signs in once more |
+| Update the whole installation after checking compatibility above | [Make a copy first](#make-a-copy-before-the-update). `docker compose build`, then `docker compose up -d` can replace **every enabled stage**, including Production. For one stage use [its own commands](#operate-one-stage). If you set [`WIBLET_SOURCE`](#if-you-change-wiblet), change it too. Save your work first: coming from before 25 December 2026, everyone signs in once more |
 | Say where your own version’s source is | [`WIBLET_SOURCE` in `.env`](#if-you-change-wiblet), then `docker compose up -d` |
 | Delete it for good, with all its content | `docker compose down --volumes`. If you added [stages](#three-stages), leave their line in `.env` until after, or their sites and volumes stay |
 
@@ -451,6 +451,93 @@ Compare every service and mount with the model. Inspect each actual named volume
 
 An inventory is only a list. Stop writers and databases for a consistent offline copy. Include admin data and private files, each stage’s records, private keys, Keeper, seed, delivery folder and pairing, plus any legacy shared volumes. Preserve file ownership and permissions. Keep the backup independently protected. Verify restoration on an isolated copy before changing the installation. No supported automated backup or shared-server conversion exists yet.
 
+## Go back after an update
+
+An update adds volumes and changes the database. To go back you need a copy of everything from before it, and the volumes that it added have to be empty again. Wiblet has no command for this yet, so it is by hand. **It was tried on Linux with bash, [not on a Mac and not with three stages](#what-was-tried-and-what-wasnt).** It is for Docker with the project name `wiblet`. A volume of another name, or a folder that you mounted, you copy yourself.
+
+Run one block at a time, in Wiblet’s folder, all in the same terminal. **Stop at a line that begins with `FAILED`, and at any error.** A copy holds the passwords, and together with them your SSH keys can be opened. Keep it private, and let no agent read it.
+
+### Make a copy before the update
+
+Do this before `git pull`, because the copy notes which version it is from. If you pulled already but built nothing, run `git switch --detach 'main@{1}'` first, with the quotes. Check with `git log -1` that it is the version you had. The first block stops Wiblet and prints the name of the copy. **Write that name down.**
+
+```sh
+B="$HOME/wiblet-before-$(date +%Y%m%d-%H%M%S)"
+T="$(basename "$B")"
+docker compose stop && mkdir -m 700 "$B" && echo "This copy is $B"
+```
+
+```sh
+git rev-parse HEAD > "$B/version"
+docker volume ls -q | grep '^wiblet_' > "$B/volumes"
+docker compose config --images | sort -u | grep '^wiblet-local' > "$B/images"
+if [ -f .env ]; then cp -p .env "$B/env"; fi
+while read -r i; do docker image tag "$i" "${i%%:*}:$T" || echo "FAILED $i"; done < "$B/images"
+while read -r v; do
+  docker run --rm --network none --user root --entrypoint tar -v "$v":/v:ro -v "$B":/back "wiblet-local-app:$T" -czf "/back/$v.tgz" -C /v . </dev/null && tar -tzf "$B/$v.tgz" > /dev/null && echo "kept $v" || echo "FAILED $v"
+done < "$B/volumes"
+```
+
+Every volume has to come back as `kept`. If one doesn’t, don’t update: `docker compose up -d` starts Wiblet as it was. Your site’s folder in `projects/` isn’t in the copy. Keep it in [a repository of its own](#import-a-site).
+
+Then update, a line at a time. If Git isn’t on `main`, as after going back once, run `git switch main` first.
+
+```sh
+git pull --ff-only
+docker compose build
+docker compose up -d
+```
+
+### Go back
+
+**This takes back everything that anyone did in Wiblet since the copy.** It first makes a second copy, of how things are now, so that nothing is lost. These blocks can’t put that one back. Keep this page open in your browser, because the earlier version’s own guide may not have it. Put the name of your first copy in the first line. If you need a new terminal on the way, set `B`, `T` and `A` there again, `A` to the name that this prints.
+
+```sh
+B="$HOME/wiblet-before-20261226-093000"
+T="$(basename "$B")"
+A="$HOME/wiblet-after-$(date +%Y%m%d-%H%M%S)"
+[ -s "$B/volumes" ] && docker compose down && mkdir -m 700 "$A" && echo "The second copy is $A" || echo "FAILED, look at $B"
+```
+
+```sh
+git rev-parse HEAD > "$A/version"
+docker volume ls -q | grep '^wiblet_' > "$A/volumes"
+if [ -f .env ]; then cp -p .env "$A/env"; fi
+while read -r v; do
+  docker run --rm --network none --user root --entrypoint tar -v "$v":/v:ro -v "$A":/back "wiblet-local-app:$T" -czf "/back/$v.tgz" -C /v . </dev/null && tar -tzf "$A/$v.tgz" > /dev/null && echo "kept $v" || echo "FAILED $v"
+done < "$A/volumes"
+while read -r v; do tar -tzf "$B/$v.tgz" > /dev/null || echo "FAILED $v"; done < "$B/volumes"
+```
+
+**Go on only if both copies are whole,** without a `FAILED`. The next block puts back the version, its settings and its images:
+
+```sh
+if [ -s "$A/version" ] && git checkout --detach "$(cat "$B/version")"; then
+  rm -f .env
+  if [ -f "$B/env" ]; then cp -p "$B/env" .env; fi
+  while read -r i; do docker image tag "${i%%:*}:$T" "$i" || echo "FAILED $i"; done < "$B/images"
+else echo "FAILED, nothing was put back"; fi
+```
+
+This one puts back every volume from the first copy, and empties the ones that the update added:
+
+```sh
+[ -s "$A/volumes" ] && [ -s "$B/volumes" ] && docker compose down && sort -u "$A/volumes" "$B/volumes" | while read -r v; do
+  if [ -f "$B/$v.tgz" ]; then fill="tar -xzf /back/$v.tgz -C /v"; else fill=true; fi
+  docker run --rm --network none --user root --entrypoint sh -v "$v":/v -v "$B":/back:ro "wiblet-local-app:$T" -c "find /v -mindepth 1 -delete && $fill" </dev/null && echo "done $v" || echo "FAILED $v"
+done || echo "FAILED, nothing was emptied. Look at the error, or set B, T and A again"
+```
+
+**Every volume has to come back as `done`.** If one doesn’t, don’t start Wiblet. Put right what it says and run that block again. Both copies stay as they are.
+
+**Everyone’s access comes back as it was in the copy, too,** from the moment Wiblet starts. An agent that you ended since then can come in again with its old token, so stop any program that has one. So can a person whose access you took away, and with an old password. A key that you removed is back. Start Wiblet, look at **Agents**, **People**, **Source** and who may see each site before anyone else uses it, and end again what you had ended:
+
+```sh
+docker compose up -d --no-build
+```
+
+Keep both copies until you are sure, and the images that are called after the first one. `docker image prune -a` would delete them. To update again, begin with a new copy.
+
 ## If a volume is missing
 
 With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_database` its content. They belong together. A third, `wiblet_published`, holds what the test site shows, and `wiblet_published-dev` and `wiblet_published-production` hold the same for [the other stages](#three-stages). Those that begin with `wiblet_bridge-` are [the Bridge’s](#if-a-bridge-is-lost), and The ones with `wiblet_link-` hold nothing to keep. Nothing stops without them, but then [nothing more can be published](#publish-to-a-test-site). `wiblet_keys` holds what opens [your SSH keys](#a-private-repository): without it, add each key again. `wiblet_agents` and those with `wiblet_ask-` hold nothing to keep. `wiblet_media` holds [the documents](#documents): without it nobody can open or add one, and everything else goes on. Before the database starts, `prepare` compares them and stops if something is wrong. It never puts an empty one in place of one that is missing.
@@ -462,7 +549,7 @@ With Docker, `wiblet_private` holds an installation’s secrets and `wiblet_data
 | `… belongs to another installation than the private files` | The two come from different copies |
 | `… has something else in it` | It has files, but not Wiblet’s mark. Another program uses this volume, or someone put files there |
 
-Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes them all. **There is no backup command yet,** and nothing here has been tested as one.
+Put the right volume back, then run `docker compose up -d`. If you have no copy and want to start again with nothing, `docker compose down --volumes` deletes them all. **There is no backup command yet.** [A copy by hand](#go-back-after-an-update) was tried on Linux only.
 
 A first start that was cut short carries on at the next `up`. A half-written `installation.…` or `password.…` file may stay on the volume, and does nothing. If PostgreSQL had not finished making its files, they are set aside on the volume as `unfinished-…` and made again. The starting server and the commands take turns at setting up the database, so you can run `wiblet claim` straight after `up`. If one has waited a minute for its turn, it says so and stops.
 
@@ -494,6 +581,7 @@ Beside each site runs a [live side](../apps/bridge/README.md), for forms and oth
 | `doesn’t run` | With Docker, `docker compose up -d`. For Development and Production it needs [the line in `.env`](#three-stages). With Node it runs beside `pnpm wiblet site`, for the stages that are served |
 | `is being set up`, or `can’t be used just now` | It says why. If its database doesn’t answer, wait a moment. A damaged file has to come from a copy. If it stays, look at `docker compose ps` and `docker compose logs keeper bridge-db` |
 | `has lost its database`, `isn’t the one that was paired with this Wiblet`, or `isn’t paired with this Wiblet` | One of its volumes, or `wiblet_private`, is missing, empty or from another day. For Test they are `wiblet_records-test`, `wiblet_keeper-test`, `wiblet_seed-test` and `wiblet_bridge-test`. Substitute `dev` or `production` for other stages. Check `docker compose logs prepare prepare-test` too. A refusal can stop a whole-project start. Use the scoped commands for healthy stages. Put back the ones that belong together with `wiblet_private`. **There is no other way yet.** It comes before the first form |
+| `shared, missing or mismatched Bridge`, in `docker compose logs prepare-test`, after you put an earlier version back and updated again | The volumes that the later version had added weren’t emptied. Nothing is lost, so delete nothing. [Go back](#go-back) once more with every block there, and then update |
 | `waits for you` | This installation’s own database was put back from an earlier copy. Look under **People** at who may do what, because an earlier copy can let someone in again. Then run the command it shows |
 
 ## Keys for services
@@ -576,6 +664,7 @@ On the same computer a container on Docker’s ordinary network did reach that p
 
 - **[The same check runs for every pull request](../CONTRIBUTING.md#pull-request-enforcement),** after a plain `docker compose build`, on Linux with x86-64 and with ARM.
 - **It also updates the site** while a page is open: a new label arrives without a reload, and what was typed stays. By hand, an installation made with an earlier copy of Wiblet took the newer one and then an update, on Linux. An update killed half-way there changed nothing.
+- **[Going back after an update](#go-back-after-an-update)** was done by hand on 26/12/2026, on Linux x86-64 in bash with an invented site, by running the blocks there. Only the images were built another way, because Debian’s packages couldn’t be had. From the version of 25 December and from the one just before this, every row, page and file of the earlier copy came back the same, and the next update ran. Not on a Mac, not with three stages.
 - **On a Mac** it was [run once by its owner](evidence/g1a/README.md#the-owners-run-on-a-mac), with OrbStack, before the fixes that came of it.
 - **Not tried:** Docker Desktop, an unplugged computer, Podman, a restart of the computer, a full disk, or a person who has never seen this guide.
-- **Not built:** HTTPS, use from another computer, backup and restore, updates that change the database, a new password for whoever claimed Wiblet, sending mail, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.
+- **Not built:** HTTPS, use from another computer, a command for backup and restore, a new password for whoever claimed Wiblet, sending mail, replacing a site by a different project, installing plugins, a published command line, and publishing anywhere but the test site. The [delivery plan](roadmap.md) says what comes next.
