@@ -126,6 +126,8 @@ export async function load(at: string): Promise<Project> {
     if (type === 'long-text') { only(f, common, about); return { ...base, type }; }
     if (type === 'date') { only(f, part ? common : [...common, 'notBefore'], about); return { ...base, type, ...(typeof f.notBefore === 'string' ? { notBefore: f.notBefore } : {}) }; }
     if (type === 'image') { only(f, common, about); links.push({ field: id, kind: 'asset' }); return { ...base, type, options: [] }; }
+    if (type === 'document') { only(f, common, about); links.push({ field: id, kind: '_file' }); return { ...base, type, options: [] }; }
+    if (type === 'video') { only(f, common, about); return { ...base, type }; }
     if (type === 'choice') {
       only(f, [...common, 'records'], about);
       if (typeof f.records !== 'string' || !plain(m.records) || !Object.hasOwn(m.records, f.records)) wrong(`The field ${id} doesn’t say which records it chooses from.`, `set "records" to a list in this file’s "records"${plain(m.records) ? `: ${Object.keys(m.records).join(', ')}` : ''}.`, id);
@@ -139,7 +141,7 @@ export async function load(at: string): Promise<Project> {
       if (!good.length || good.length !== of.length || new Set(good.map(o => o.value)).size !== good.length) wrong(`The field ${id} needs a list of its options, each once.`, 'write "of": [{ "value": "round", "label": "Round corners" }, … ], with letters, digits, _ and - in each value.', id);
       return { ...base, type, of: good };
     }
-    wrong(`The field ${id} has no type Wiblet knows.`, part ? 'use text, long-text, date, choice, image, option or colour.' : 'use text, long-text, date, choice or image.', id);
+    wrong(`The field ${id} has no type Wiblet knows.`, part ? 'use text, long-text, date, choice, image, document, video, option or colour.' : 'use text, long-text, date, choice, image, document or video.', id);
     return undefined;
   };
   if (!plain(s) || !Array.isArray(s.fields) || !s.fields.length || !isWords(s.label)) wrong('The schema needs a "label", a "titleField" and at least one field.', 'see "schema" in projects/gallery/wiblet.json.', 'schema');

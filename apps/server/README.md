@@ -221,6 +221,8 @@ An outage is never a `401`, because that would clear someone's work. A body that
 
 `test/documents.test.ts`, `test/document-library.test.ts` and `test/media.test.ts` try these. `browser/documents.check.ts` adds, names, opens and removes some in Chromium.
 
+**On a page** a document is a link with the kind `_file`, so the drafts, copies and stages treat it as they do a picture. `pin` in [`src/releases/gateway.ts`](src/releases/gateway.ts) keeps its name, ending, size and SHA-256 in the copy, and refuses one whose file can’t be read, with its name. The file itself goes to the delivery folder before the switch, outside any transaction, because that can take minutes. `releases.large_files` says which releases need which, so the daily look leaves those alone. `test/page-documents.test.ts` follows one from Media to a visitor, out of the library, back with an earlier release and across to Production. `browser/media-fields.check.ts` does it in Chromium with a film beside it.
+
 #### An SVG
 
 An SVG can hold scripts, ask for files elsewhere and draw one part a billion times. `drawing` in [`src/svg.ts`](src/svg.ts) reads the file strictly and **writes a new one** from what is on its own short lists of parts, attributes and style functions. So what it didn’t understand can’t get through, whatever a browser would make of it. It needs no package: a cleaner made for web pages would need a whole browser’s document on the server.

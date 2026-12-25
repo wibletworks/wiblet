@@ -74,7 +74,7 @@ test('adding a field says what each kind is for and what stays for good, and a r
   const { page, close, press, dialog, said, notice, focus, whole } = await open('/artist');
   await press('Add a field'); await dialog.getByText('or put it away.').waitFor();
   assert.deepEqual(await dialog.getByRole('radio').evaluateAll((all: any[]) => all.map(r => [r.getAttribute('aria-label'), document.getElementById(r.getAttribute('aria-describedby'))!.textContent])),
-    [['One line of text', 'A name, place or price.'], ['Longer text', 'Sentences and paragraphs.'], ['A date', 'One day, from a calendar.'], ['A link', 'An entry of a collection.'], ['A picture', 'One picture, with a description of its own.']]);
+    [['One line of text', 'A name, place or price.'], ['Longer text', 'Sentences and paragraphs.'], ['A date', 'One day, from a calendar.'], ['A link', 'An entry of a collection.'], ['A document', 'A PDF or another file.'], ['A film', 'One on YouTube or Vimeo.'], ['A picture', 'One picture, with a description of its own.']]);
   await dialog.getByText('Visitors won’t see it. Only an artist’s name goes to the site, where exhibitions link to it.').waitFor();
   // Refused twice, for no name and for one that is taken. The words have their own room.
   assert.deepEqual(await moved(page, async () => { await press('Add the field'); await dialog.getByRole('alert').getByText('Give this a name.').waitFor(); }), []);

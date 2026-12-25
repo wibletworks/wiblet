@@ -1,3 +1,4 @@
+import { isFilm, pageOf } from '../../../internal/publishing/players.ts';
 import type { Field, Json } from './contracts.ts';
 import { namedBy, type ChoiceList } from './choice-lists.ts';
 import { formatDate } from './dates.ts';
@@ -21,6 +22,8 @@ export function showValue(field: Field, value: Json | undefined): string {
     const framed = crop ? `, framed ${crop.x}% across and ${crop.y}% down at ${crop.zoom}% zoom` : v.crop === undefined ? '' : ', framed in a way we can’t show';
     return `${v.asset ? field.options.find(o => o.value === v.asset)?.label ?? 'An image we can’t show' : 'No image'}, ${v.alt ? `described as “${v.alt}”` : 'with no description'}${framed}`;
   }
+  if (field.type === 'document') { const { file, words } = value as { file?: string; words?: string }, name = field.options.find(o => o.value === file)?.label; return `${file ? name ?? 'A document we can’t show' : 'No document'}${words ? `, as “${words}”` : ''}`; }
+  if (field.type === 'video') return isFilm(value) ? `${value.title.trim() || 'A film without a title'} (${pageOf(value).replace('https://www.', '').replace('https://', '')})` : 'A film we can’t show';
   if (field.type === 'option') return field.of.find(o => o.value === value)?.label ?? 'A choice we can’t show';
   if (field.type === 'menu') return Array.isArray(value) && value.length ? value.map(i => String(Object(i).label)).join(', ') : 'Empty';
   return String(value);

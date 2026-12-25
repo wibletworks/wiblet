@@ -1,3 +1,4 @@
+import { KINDS, sized } from '../../../internal/files/kinds.ts';
 import type { Connection } from './connection.ts';
 import type { Corrected, PictureUse } from './picture-connection.ts';
 
@@ -20,12 +21,11 @@ export interface Documents {
   remove(id: string): Promise<Removed>;
 }
 
+export { KINDS, sized };
 const AT = '/api/documents';
 /** The address of the file itself, for a link. */
 export const fileOf = (id: string) => `${AT}/${encodeURIComponent(id)}/file`;
-export const sized = (bytes: number, round = Math.round) => bytes >= 1e6 ? `${round(bytes / 1e5) / 10} MB` : `${Math.max(1, round(bytes / 1000))} kB`;
-/** What the server takes, by the ending of the file, and what people call it. The server looks inside, whatever it is called. */
-export const KINDS: { [ending: string]: string } = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', odt: 'Text (ODT)', ods: 'Spreadsheet (ODS)', odp: 'Slides (ODP)' };
+/** The server looks inside, whatever the file is called. */
 export const isDocument = (file: { name: string; type?: string }) => file.type === 'application/pdf' || /\.(pdf|do[ct][xm]?|xl[st][xmb]?|p[po][tms][xm]?|od[tsp]|rtf|pages|numbers|key)$/i.test(file.name);
 
 const plain = (v: unknown): v is { [k: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);

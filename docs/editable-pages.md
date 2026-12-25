@@ -148,6 +148,19 @@ export const about = words.page('about', '/about', 'About us', { body: 'We began
 
 A page with a design of its own can be chosen for a new page too, under its title, and such a page begins empty. `{ template: 'front', label: 'Front page', help: '…' }` after its HTML gives that another ID and name.
 
+### A document or a film
+
+```ts
+export const loans = page('loans', '/loans', 'Loans', html`<h1>${title}</h1>
+  <p>${document('loan-form', { words: 'Ask for a loan', attributes: 'class="button"' })}</p>
+  <div class="film">${video('tour', { from: 'vimeo', id: '76979871', title: 'Round the yard' })}</div>`);
+```
+
+- **`document` prints a link,** such as `<a href="…">Ask for a loan (PDF, 240 kB)</a>`. `words` is what it says until someone writes other words, and without either it has the document’s name. It starts empty, because documents are added in **Media** and not with your code. ``.unlessEmpty(link => html`<p>${link}</p>`)`` leaves its paragraph out until there is one.
+- **For your own link,** use `.as((d, now) => …)`. `now.look('loan-form', d.file)` gives its `label`, its `src`, and its kind and size as `about`.
+- **`video` prints a frame** with the film’s title and a link to play it, 16 to 9 and as wide as what it stands in. The player comes only when a visitor presses that, so the page asks nothing of YouTube or Vimeo. What it starts with is the last part of the film’s address, and a title.
+- **Wiblet makes that frame, and lets only that page show the player.** The rules that the site sends with every page still refuse any other frame, and `check` refuses one that you write.
+
 ## 5. The menu and the phone number
 
 What is on every page goes in the same way, once for the whole site: `details.text` and its like for what owners say of themselves, `design.colour` for the look, and `menu`. This part can wait, or be left out. The example had no phone number, so this adds one. In `template/pages.ts`:
@@ -269,7 +282,7 @@ Print it where you print a page that is kept. In `template/site.ts`:
 
 - **`title` and `address`** are the entry’s own in there: its name, and where its page is. The address is made from the name, in small letters, digits and hyphens. A name mostly in other letters, such as Japanese, gets the entry’s ID instead. `{ address: works.text('code') }` after the page’s HTML makes it from a field instead, and ``{ head: html`…` }`` is for its `<head>`. Print that with `show(request.entry, 'head')`, as for a page that is kept.
 - **The words after an ID are an example here,** for `check` and `preview`. A page never begins with them, because these entries belong to whoever wrote them.
-- **There are** `text`, `longText`, `date`, `picture` and `choice`, and no `option` or `colour`. A picture takes no example: `works.picture('photo', { attributes: 'class="wide"' })`.
+- **There are** `text`, `longText`, `date`, `picture`, `document`, `video` and `choice`, and no `option` or `colour`. [A document and a film](#a-document-or-a-film) print as they do on a page of the site’s own, and take no example. A picture takes no example: `works.picture('photo', { attributes: 'class="wide"' })`.
 - **A choice says which collection it leads to:** `works.choice('made-by', 'artist')` prints the artist’s name. Its value is the ID of that entry. If your code asks for artists too, that makes a link to the artist’s page:
 
   ```ts

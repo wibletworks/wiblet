@@ -393,7 +393,7 @@ BEGIN
     IF f ->> 'id' = ANY (ids) OR drafts.id_used(place, f ->> 'id') THEN RETURN format('Something on this site has the ID %s already, so the site’s code has to use another one.', f ->> 'id'); END IF;
     IF drafts.label_issue(f -> 'label') IS NOT NULL THEN RETURN format('%s: %s', f ->> 'id', drafts.label_issue(f -> 'label')); END IF;
     IF lower(f ->> 'label') = ANY (called) THEN RETURN format('Something here is called %s already.', f ->> 'label'); END IF;
-    IF jsonb_typeof(f -> 'type') IS DISTINCT FROM 'string' OR f ->> 'type' NOT IN ('text', 'long-text', 'date', 'choice', 'image') THEN RETURN format('%s: Choose what this holds.', f ->> 'id'); END IF;
+    IF jsonb_typeof(f -> 'type') IS DISTINCT FROM 'string' OR f ->> 'type' NOT IN ('text', 'long-text', 'date', 'choice', 'image', 'document', 'video') THEN RETURN format('%s: Choose what this holds.', f ->> 'id'); END IF;
     IF (f ->> 'type' = 'choice') <> (f ? 'target') OR f ? 'target' AND f ->> 'target' IS DISTINCT FROM what AND NOT drafts.can_target(place, f ->> 'target') THEN RETURN format('%s: Choose what this links to.', f ->> 'id'); END IF;
     ids := ids || (f ->> 'id'); called := called || lower(f ->> 'label');
   END LOOP;
@@ -409,7 +409,7 @@ $fn$;
 CREATE OR REPLACE FUNCTION drafts.new_field(place text, what text, fid text, type text, target text, everyone boolean)
 RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  leads text := CASE WHEN type = 'image' THEN 'asset' ELSE target END;
+  leads text := CASE WHEN type = 'image' THEN 'asset' WHEN type = 'document' THEN '_file' ELSE target END;
 BEGIN
   INSERT INTO drafts.collection_fields (site, id, collection, owner, type, target, shared) VALUES (place, fid, what, 'site', type, leads, everyone);
   IF leads IS NOT NULL THEN INSERT INTO drafts.link_fields (site, field, kind) VALUES (place, fid, leads); END IF;
@@ -570,7 +570,7 @@ BEGIN
     RETURN jsonb_build_object('status', 'saved', 'collection', what, 'revision', about.revision + 1);
   END IF;
 
-  IF asked ->> 'type' NOT IN ('text', 'long-text', 'date', 'choice', 'image') OR jsonb_typeof(asked -> 'type') <> 'string' THEN
+  IF asked ->> 'type' NOT IN ('text', 'long-text', 'date', 'choice', 'image', 'document', 'video') OR jsonb_typeof(asked -> 'type') <> 'string' THEN
     RETURN '{"status": "invalid", "issues": {"type": "Choose what this holds."}}'; END IF;
   IF (asked ->> 'type' = 'choice') <> drafts.can_target(place, asked ->> 'target') OR asked ->> 'type' <> 'choice' AND asked ? 'target' THEN
     RETURN '{"status": "invalid", "issues": {"target": "Choose what this links to."}}'; END IF;
@@ -644,7 +644,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog,
       'ready', CASE WHEN me.owns THEN (SELECT jsonb_agg(r.value ORDER BY r.nth) FROM jsonb_array_elements(k.definition -> 'ready') WITH ORDINALITY r(value, nth)
         WHERE NOT EXISTS (SELECT FROM drafts.collection_fields f WHERE f.site = place AND f.id = r.value ->> 'id')) END,
       'at', k.definition #> '{putAway,at}', 'entries', CASE WHEN k.definition ? 'putAway' THEN (SELECT count(*) FROM drafts.entry_collections e WHERE e.site = place AND e.collection = k.id) END,
-      'away', CASE WHEN me.owns THEN (SELECT jsonb_agg((a.value - '{by,before}'::text[]) || jsonb_strip_nulls(jsonb_build_object('target', f.target, 'owner', f.owner, 'shared', f.shared)) ORDER BY a.nth)
+      'away', CASE WHEN me.owns THEN (SELECT jsonb_agg((a.value - '{by,before}'::text[]) || jsonb_strip_nulls(jsonb_build_object('target', nullif(f.target, '_file'), 'owner', f.owner, 'shared', f.shared)) ORDER BY a.nth)
         FROM jsonb_array_elements(k.definition -> 'away') WITH ORDINALITY a(value, nth) JOIN drafts.collection_fields f ON f.site = place AND f.id = a.value ->> 'id') END,
       'fields', (SELECT jsonb_agg(CASE WHEN EXISTS (SELECT FROM fields o WHERE o.id = d.value ->> 'notBefore') THEN d.value ELSE d.value - 'notBefore' END || jsonb_strip_nulls(jsonb_build_object('target', CASE WHEN EXISTS (SELECT FROM fields t WHERE t.collection = f.target) THEN f.target END,
           'owner', CASE WHEN me.owns THEN f.owner END, 'shared', CASE WHEN me.owns THEN f.shared END)) ORDER BY d.nth)

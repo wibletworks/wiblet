@@ -9,7 +9,7 @@ import { Stop } from './installation.ts';
 import { Broken, check, seen, sound, type Problem, type Project } from './project.ts';
 import { templateDesign } from './releases/design.ts';
 import { keptAfter, planEntries, planParts, type HeldPart } from './update-parts.ts';
-import { alike, clean, few, filled, lower, nameIn, short, TYPES } from './update-words.ts';
+import { alike, clean, few, filled, lower, nameIn, OWN_KINDS, short, TYPES } from './update-words.ts';
 
 /** What is on the installation, as far as a newer version of its project touches it. */
 export interface Now {
@@ -84,7 +84,7 @@ export function planUpdate(now: Now, given: Project): Plan {
     } else if (has.owner === 'site') {
       const here = has.collection === now.collection;
       no(`${f.id} is a field that an owner added in the admin${here ? '' : ' to another collection'}${now.away.some(x => x.id === f.id) ? ' and put away' : ''}, so the project can’t bring one with that ID.`,
-        here && (f.type !== 'image') ? `keep it under "ready", where the page design can use it, or give the project’s field another ID.` : 'give the project’s field another ID.');
+        here && ['text', 'long-text', 'date', 'choice'].includes(f.type) ? `keep it under "ready", where the page design can use it, or give the project’s field another ID.` : 'give the project’s field another ID.');
     } else if (has.collection !== now.collection) no(`${f.id} is a field of ${Object.values(now.parts).find(x => x.collection === has.collection)?.label ?? has.collection} on this site, so ${several} can’t have one with that ID.`, 'give the field another ID. Each is used once on a site.');
     else if (!was || (has.target !== target(f.id)) || !alike(was.type, f.type)) {
       const kind = (type: string, list: string | null) => type === 'choice' ? `a choice from ${list}` : TYPES[type]!;
@@ -145,8 +145,8 @@ export function planUpdate(now: Now, given: Project): Plan {
   if (now.label !== schema.label || now.plural !== plural) names.push(`${now.plural} are now called ${plural}, and one of them ${lower(schema.label)}.`);
   for (const c of now.others) if (!c.away && [schema.label, plural].some(w => [c.label, c.plural].some(x => x.toLowerCase() === w.toLowerCase()))) no(`The project calls its entries ${plural}, and an owner made a collection called ${c.plural}.`, 'give one of them another name.');
   const added = p.targets.filter(t => !now.targets.some(x => x.kind === t.kind && x.id === t.id)), kinds = new Set(now.targets.map(t => t.kind));
-  for (const kind of new Set([...added.map(t => t.kind), ...p.links.map(l => l.kind)])) if (kind !== 'asset' && !kinds.has(kind) && (now.others.some(c => c.id === kind) || kind === now.collection || now.known[kind]?.owner === 'site')) no(`The list ${kind} has the ID of something an owner made on this site.`, 'give the list another name. Each ID is used once on a site.');
-    else if (kind !== 'asset' && !kinds.has(kind) && now.past[kind] && !now.known[kind] && !schema.fields.some(f => f.id === kind)) no(`The list ${kind} has the ID of a field that an earlier version was ready for. Nobody could go back to that version.`, 'give the list another name.');
+  for (const kind of new Set([...added.map(t => t.kind), ...p.links.map(l => l.kind)])) if (!OWN_KINDS.includes(kind) && !kinds.has(kind) && (now.others.some(c => c.id === kind) || kind === now.collection || now.known[kind]?.owner === 'site')) no(`The list ${kind} has the ID of something an owner made on this site.`, 'give the list another name. Each ID is used once on a site.');
+    else if (!OWN_KINDS.includes(kind) && !kinds.has(kind) && now.past[kind] && !now.known[kind] && !schema.fields.some(f => f.id === kind)) no(`The list ${kind} has the ID of a field that an earlier version was ready for. Nobody could go back to that version.`, 'give the list another name.');
   for (const t of p.targets) {
     const was = now.targets.find(x => x.kind === t.kind && x.id === t.id), what = t.kind === 'asset' ? `The picture ${t.id}` : `${t.id}, in ${t.kind},`;
     if (!was) continue;

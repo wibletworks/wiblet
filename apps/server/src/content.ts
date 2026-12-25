@@ -10,6 +10,7 @@ import { Broken, inside, LARGEST, NOT_LINKED, PICTURES, readJson, type Problem }
 import { distance } from './checking.ts';
 import { isCrop, isDay, isWords, plain } from './shapes.ts';
 import { drawing, SVG_REASONS } from './svg.ts';
+import { filmAt, isFilm } from '../../../internal/publishing/players.ts';
 import { clean, few, short, TYPES } from './update-words.ts';
 import { addTargets, type Plan } from './update.ts';
 
@@ -162,6 +163,13 @@ function readContent(at: string, now: Now): Read {
       if (!f) { no(`${kind.plural} have no field “${short(id, 60)}”.`, `use one of ${kind.fields.map(x => x.id).join(', ')}, or leave it out.`); continue; }
       if (v === null || v === '') continue;
       if (f.type === 'image') { const image = pictureOf(v, no); if (image) { body[id] = image; if (!image.alt) note('Pictures with no "alt", the words for people who can’t see them', named); } continue; }
+      if (f.type === 'document') { no('is a document, and those don’t come from a file of content.', 'leave it out. Add the document in Media, and choose it in the entry afterwards.'); continue; }
+      if (f.type === 'video') {
+        const { address, title = '', ...more } = Object(v) as { address?: unknown; title?: unknown }, found = typeof address === 'string' ? filmAt(address) : 'It has no address.';
+        if (typeof found === 'string' || typeof title !== 'string' || Object.keys(more).length || !isFilm({ ...found, title: title.trim() })) no('isn’t a film.', `write { "address": "https://www.youtube.com/watch?v=…", "title": <what it is> }, with one on YouTube or Vimeo.${typeof found === 'string' && typeof address === 'string' ? ` ${found}` : ''}`);
+        else { body[id] = { ...found, title: title.trim() }; if (!title.trim()) note('Films with no "title", which visitors get in their place', named); }
+        continue;
+      }
       if (typeof v !== 'string') { no('isn’t text.', f.type === 'choice' ? 'write the "from" or the name of what it links to, in quotes.' : 'put it in quotes.'); continue; }
       if (unstorable(v)) { no('has a character that can’t be stored.', 'remove it. Exports with a broken character often have it at the end of a shortened text.'); continue; }
       if (f.type === 'date') {
@@ -310,7 +318,7 @@ async function store(client: PoolClient, now: Now, { rows, pictures }: Read): Pr
   }
   // Each is its author’s first edit, checked like any save.
   for (const r of fresh) {
-    const body = Object.fromEntries(Object.entries(r.body).map(([f, v]) => [f, typeof v === 'object' && v !== null && 'from' in v ? ids.get(String(v.from))! : v]));
+    const body = Object.fromEntries(Object.entries(r.body).map(([f, v]) => [f, typeof v === 'object' && v !== null && 'from' in v && !('id' in v) ? ids.get(String(v.from))! : v]));
     const { rows: [{ said }] } = await client.query('SELECT save_draft($1, $2, $3, $4, 0, (SELECT d.body FROM load_draft($1, $2, $3) d) || $5::jsonb) AS said', [now.id, ids.get(r.from), now.owner, 'content', JSON.stringify(body)]);
     if (said !== '1') throw new Stop(`${short(r.title, 60)} (${short(r.from, 60)}) could not be stored: ${said}. Nothing was changed.`);
   }
@@ -326,7 +334,7 @@ export async function describeContent(s: DatabaseSettings): Promise<string> {
       const now = await look(client);
       return [`"site": "${now.id}"`, ...now.collections.filter(c => !c.away).map(c => `${c.plural}: ${c.main ? 'leave "collection" out' : `"collection": "${c.id}"`}\n${c.fields.map(f => {
         const to = c.links[f.id], of = now.collections.find(x => x.id === to), list = to === undefined || of ? undefined : now.targets.get(to) ?? new Map();
-        return `  ${f.id}: ${f.label}, ${f.type === 'choice' ? list ? list.size ? `one of ${few([...list.keys()], 20)}` : 'nothing yet, because its list is empty' : `the "from" or the name of one of the ${lower(of?.plural ?? 'entries')}` : f.type === 'image' ? '{ "file", "alt" }' : f.type === 'date' ? 'a date such as "2027-03-06"' : TYPES[f.type]}${f.id === c.titleField ? '. Every entry needs it' : ''}`;
+        return `  ${f.id}: ${f.label}, ${f.type === 'choice' ? list ? list.size ? `one of ${few([...list.keys()], 20)}` : 'nothing yet, because its list is empty' : `the "from" or the name of one of the ${lower(of?.plural ?? 'entries')}` : f.type === 'image' ? '{ "file", "alt" }' : f.type === 'video' ? 'a film on YouTube or Vimeo, as { "address", "title" }' : f.type === 'document' ? 'a document, which is added in Media and not here' : f.type === 'date' ? 'a date such as "2027-03-06"' : TYPES[f.type]}${f.id === c.titleField ? '. Every entry needs it' : ''}`;
       }).join('\n')}`)].map(x => x.split('\n').map(l => `${/^ */.exec(l)![0]}${short(l.trim(), 1000)}`).join('\n')).join('\n\n');
     } finally { client.release(true); }
   } finally { await admin.end(); }

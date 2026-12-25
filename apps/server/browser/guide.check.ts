@@ -57,6 +57,7 @@ const ELSEWHERE: { [words: string]: string } = {
   'Where you left off': 'apps/admin/browser/pages.check.ts',
   'In the site’s code': 'apps/admin/browser/pages.check.ts',
   ...Object.fromEntries(['Look at it', 'Remove from Media', 'Remove document', 'This can’t be undone.'].map(words => [words, 'apps/server/browser/documents.check.ts'])),
+  ...Object.fromEntries(['Choose or add a document', 'What the link says', 'Title, which visitors see before it plays', 'Look at it on YouTube'].map(words => [words, 'apps/server/browser/media-fields.check.ts'])),
   'New page': 'apps/admin/browser/pages.check.ts',
   'Menus': 'apps/admin/browser/pages.check.ts',
   'Site details': 'apps/admin/browser/pages.check.ts',

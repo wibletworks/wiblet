@@ -1,5 +1,7 @@
 // Read and save for one signed-in actor on one site. The shapes match DraftGateway in
 // apps/admin/src/contracts.ts, where `readOnly` is optional. They are separate copies, so change both together.
+import { aboutFile } from '../files/kinds.ts';
+
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type Body = { [fieldId: string]: Json };
 export interface SaveRequest { draftId: string; operationId: string; baseRevision: number; body: Body }
@@ -19,7 +21,7 @@ export type ReadResult =
   | { status: 'ok'; draft: Draft }
   | { status: 'missing' } | { status: 'denied' };
 /** One thing a link field can hold, as in the admin's contracts.ts. `value` goes in the draft, as `asset` for an image. Its bytes are `picture`’s to give. */
-export interface Choice { value: string; label: string }
+export interface Choice { value: string; label: string; /** What a document is and how large. */ about?: string }
 /** `src` is a `data:` URL. It never changes under one ID. */
 export interface Picture { id: string; label: string; src: string }
 export type ChoicesResult =
@@ -73,7 +75,7 @@ export function draftGateway(host: Host, actor: string, site: string) {
             AND NOT EXISTS (SELECT FROM collection_fields WHERE site = $1 AND id = $4 AND owner = 'site')) -- one an owner added is as unknown as any other where it is out of sight
           FROM link_choices($1, $2, $3)`, [site, draftId, actor, fieldId]);
         const { list, link } = found === undefined ? { list: null, link: true } : JSON.parse(found);
-        return list ? { status: 'ok', choices: list } : { status: link ? 'denied' : 'unlisted' };
+        return list ? { status: 'ok', choices: (list as { value: string; label: string; type?: string; bytes?: number }[]).map(({ type, bytes, ...c }) => type && bytes ? { ...c, about: aboutFile(type, bytes) } : c) } : { status: link ? 'denied' : 'unlisted' };
       });
     },
     /** One picture that this actor may use, or null. One answer for a picture that is not theirs and for none. */

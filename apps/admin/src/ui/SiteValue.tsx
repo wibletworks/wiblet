@@ -3,13 +3,14 @@ import type { Field, MenuItem } from '../contracts.ts';
 import { isAddress, isColour, itemFault, itemIssue, itemsOf, MOST_ITEMS, tidyAddress, tidyColour } from '../pages.ts';
 import { FieldToolsContext, type ControlProps, type FieldTools } from './field-tools.ts';
 import { Icon } from './icons.tsx';
+import { FilmValue } from './MediaValue.tsx';
 import { Caution } from './parts.tsx';
 
 /** Whether a field has a control here. The fields of an entry of the site’s own have theirs in the sheet. */
-export const hasSiteValue = (field: Field, tools: FieldTools) => !!tools.controls[field.id] || ['address', 'option', 'colour', 'menu'].includes(field.type);
+export const hasSiteValue = (field: Field, tools: FieldTools) => !!tools.controls[field.id] || ['address', 'option', 'colour', 'menu', 'video'].includes(field.type);
 export function SiteValue(p: ControlProps) {
   const Own = useContext(FieldToolsContext).controls[p.field.id];
-  return Own ? <Own {...p} /> : p.field.type === 'option' ? <OptionValue {...p} field={p.field} /> : p.field.type === 'colour' ? <ColourValue {...p} /> : p.field.type === 'menu' ? <MenuValue {...p} /> : <AddressValue {...p} />;
+  return Own ? <Own {...p} /> : p.field.type === 'option' ? <OptionValue {...p} field={p.field} /> : p.field.type === 'colour' ? <ColourValue {...p} /> : p.field.type === 'menu' ? <MenuValue {...p} /> : p.field.type === 'video' ? <FilmValue {...p} /> : <AddressValue {...p} />;
 }
 
 /** Text that becomes a value once it is right. It is kept as it was typed until then, and never saved half-typed. Why it isn’t right goes to the sign beside the field. */

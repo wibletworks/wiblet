@@ -3,6 +3,12 @@
 SELECT set_config('lock_timeout', '8s', true);
 SELECT pg_advisory_xact_lock(hashtextextended('wiblet persistence setup', 0));
 
+-- Whether this person has a document in their library: they may use it, and nobody deleted it.
+CREATE OR REPLACE FUNCTION drafts.may_document(place text, target text, who text)
+RETURNS boolean LANGUAGE sql VOLATILE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT drafts.may_link(place, '_file', target, who) AND NOT drafts.link_ended(place, '_file', target);
+$fn$;
+
 -- How many bytes all documents of this installation take, each file once. One that was taken out counts for as long as a release has it.
 CREATE OR REPLACE FUNCTION drafts.document_bytes()
 RETURNS bigint LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -19,7 +25,7 @@ DECLARE
     AND NOT EXISTS (SELECT FROM drafts.document_ends x WHERE x.site = d.site AND x.id = d.id AND x.at < clock_timestamp() - interval '1 day'));
 BEGIN
   -- Publishing is set up later than this, and not everywhere.
-  IF to_regclass('releases.files') IS NOT NULL THEN kept := kept || ARRAY(SELECT f.hash FROM releases.files f WHERE f.hash = ANY (hashes) AND f.hash <> ALL (kept)); END IF;
+  IF to_regclass('releases.large_files') IS NOT NULL THEN kept := kept || ARRAY(SELECT f.hash FROM releases.large_files f WHERE f.hash = ANY (hashes) AND f.hash <> ALL (kept)); END IF;
   RETURN kept;
 END;
 $fn$;
@@ -46,7 +52,7 @@ BEGIN
   SELECT d.id, d.sha256, t.label INTO prior FROM drafts.documents d JOIN drafts.link_targets t ON t.site = d.site AND t.kind = d.kind AND t.id = d.id
     WHERE d.site = place AND d.actor = who AND d.operation = attempt;
   IF FOUND THEN
-    IF NOT drafts.may_link(place, '_file', prior.id, who) THEN RETURN 'denied'; END IF;
+    IF NOT drafts.may_document(place, prior.id, who) THEN RETURN 'denied'; END IF;
     RETURN CASE WHEN prior.sha256 = hash AND prior.label = named THEN 'again ' || prior.id ELSE 'mismatch' END;
   END IF;
   -- One at a time from here, or two could each find room for one.
@@ -78,7 +84,7 @@ $fn$;
 -- Whether this person may take it out: an owner, or whoever added it and may still add some.
 CREATE OR REPLACE FUNCTION drafts.may_remove_document(place text, target text, who text)
 RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT drafts.may_add_pictures(place, who) AND drafts.may_link(place, '_file', target, who) AND (EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who) OR EXISTS (SELECT FROM drafts.documents d WHERE d.site = place AND d.id = target AND d.actor = who));
+  SELECT drafts.may_add_pictures(place, who) AND drafts.may_document(place, target, who) AND (EXISTS (SELECT FROM drafts.site_owners o WHERE o.site = place AND o.actor = who) OR EXISTS (SELECT FROM drafts.documents d WHERE d.site = place AND d.id = target AND d.actor = who));
 $fn$;
 
 -- Every document this person may use, and where the drafts they can read use it. Whoever may take one out
@@ -86,7 +92,7 @@ $fn$;
 CREATE OR REPLACE FUNCTION drafts.list_documents(place text, who text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
-  RETURN (WITH mine AS MATERIALIZED (SELECT d.* FROM drafts.documents d WHERE d.site = place AND drafts.may_link(place, '_file', d.id, who)),
+  RETURN (WITH mine AS MATERIALIZED (SELECT d.* FROM drafts.documents d WHERE d.site = place AND drafts.may_document(place, d.id, who)),
     held AS MATERIALIZED (SELECT m.name, e.collection, l.field, drafts.linked('_file', d.body -> l.field) AS file, coalesce(c.name_field, 'title') AS called, coalesce(l.field = ANY (drafts.away_fields(place, e.collection)), false) AS away
       FROM drafts.link_fields l CROSS JOIN drafts.site_drafts m CROSS JOIN LATERAL drafts.read_draft(m.draft) d LEFT JOIN drafts.entry_collections e ON e.site = place AND e.name = m.name LEFT JOIN drafts.collections c ON c.site = place AND c.id = e.collection
       WHERE l.site = place AND l.kind = '_file' AND m.site = place AND EXISTS (SELECT FROM mine) AND drafts.linked('_file', d.body -> l.field) IS NOT NULL),
@@ -104,7 +110,7 @@ $fn$;
 -- Where its bytes are and what to call a download, or null if there is none that this person may see.
 CREATE OR REPLACE FUNCTION drafts.find_document(place text, target text, who text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT jsonb_build_object('label', drafts.target_label(place, '_file', d.id), 'type', d.type, 'bytes', d.bytes, 'sha256', d.sha256) FROM drafts.documents d WHERE d.site = place AND d.id = target AND drafts.may_link(place, '_file', target, who);
+  SELECT jsonb_build_object('label', drafts.target_label(place, '_file', d.id), 'type', d.type, 'bytes', d.bytes, 'sha256', d.sha256) FROM drafts.documents d WHERE d.site = place AND d.id = target AND drafts.may_document(place, target, who);
 $fn$;
 
 -- Corrects its name. `base` is the revision it was read at. Gives {status, and revision or issues}, as correct_picture does.
@@ -114,11 +120,11 @@ DECLARE
   latest bigint;
   issue text := drafts.line_issue(to_jsonb(named), 200, true);
 BEGIN
-  IF NOT drafts.hold_picture_right(place, who) OR NOT drafts.may_link(place, '_file', target, who) THEN RETURN '{"status": "denied"}'; END IF;
+  IF NOT drafts.hold_picture_right(place, who) OR NOT drafts.may_document(place, target, who) THEN RETURN '{"status": "denied"}'; END IF;
   IF base IS NULL THEN RETURN '{"status": "invalid"}'; END IF;
   IF issue IS NOT NULL THEN RETURN jsonb_build_object('status', 'invalid', 'issues', jsonb_build_object('label', issue)); END IF;
   PERFORM 1 FROM drafts.link_targets t WHERE t.site = place AND t.kind = '_file' AND t.id = target FOR NO KEY UPDATE;
-  IF NOT drafts.may_link(place, '_file', target, who) THEN RETURN '{"status": "denied"}'; END IF;
+  IF NOT drafts.may_document(place, target, who) THEN RETURN '{"status": "denied"}'; END IF;
   latest := (SELECT coalesce(max(n.revision), 0) FROM drafts.document_names n WHERE n.site = place AND n.id = target);
   IF drafts.target_label(place, '_file', target) <> named THEN
     IF latest <> base THEN RETURN '{"status": "stale"}'; END IF;

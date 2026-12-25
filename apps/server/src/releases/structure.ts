@@ -64,7 +64,7 @@ export async function structureOf(value: Value, site: string, otherwise: RecordS
     'closed', (SELECT coalesce(json_agg(id), '[]') FROM collection_fields WHERE site = $1 AND NOT shared),
     'apart', (SELECT coalesce(json_agg(id), '[]') FROM collections WHERE site = $1 AND seen_by = 'owners'))`, [site]))!) as { links: Structure['links']; collections: Stored[]; entries: { [recordId: string]: string }; menus: { [id: string]: string | null }; closed: string[]; apart: string[] };
   // The Workbench’s lists come from the server one draft at a time, so a stored field has none.
-  const plain = (fields: Field[]) => fields.map(f => f.type === 'choice' || f.type === 'image' ? { ...f, options: [] } : f);
+  const plain = (fields: Field[]) => fields.map(f => f.type === 'choice' || f.type === 'image' || f.type === 'document' ? { ...f, options: [] } : f);
   const kindOf = ({ id, revision, nameField, definition: { label, plural, fields, putAway } }: Stored): Kind => ({ id, revision, ...(putAway ? { gone: true as const } : {}), schema: { label, ...(plural ? { plural } : {}), titleField: nameField, fields: plain(fields) } });
   const kinds = Object.fromEntries(collections.filter(c => !c.part).map((c): [string, Kind] => [c.id, kindOf(c)]));
   const parts = Object.fromEntries(collections.filter(c => c.part).map((c): [string, PartKind] => [c.id, { ...kindOf(c), part: c.part!, retired: plain(c.definition.retired ?? []), templates: c.definition.templates ?? [] }]));
@@ -77,7 +77,7 @@ export async function structureOf(value: Value, site: string, otherwise: RecordS
   const inside = <T>(of: { [id: string]: T }, id: string) => Object.hasOwn(entries, id) ? of[entries[id]!] : undefined;
   const linked = (id: string) => inside(kinds, id), part = (id: string) => inside(parts, id), titleField = (id: string) => (linked(id) ?? part(id))?.schema.titleField ?? schema.titleField;
   const hidden = new Set(closed), asks: Structure['asks'] = (design, id) => design && Object.hasOwn(design, id) && !apart.includes(id) ? design[id]!.fields : undefined, its = (k: Kind) => asks(asked, k.id);
-  const asset = (v: Json | undefined) => v && typeof v === 'object' && !Array.isArray(v) ? v.asset : null, idIn = (v: Json | undefined) => typeof v === 'string' && v ? [v] : [];
+  const inside_ = (v: Json | undefined, key: string) => v && typeof v === 'object' && !Array.isArray(v) ? v[key] : null, idIn = (v: Json | undefined) => typeof v === 'string' && v ? [v] : [];
   return {
     schema, retired, away, kinds, parts, links, linked, part, titleField, drawn: id => { const k = linked(id); return !!k && !!its(k); }, closed: id => hidden.has(id), asks, gone: id => lost.has(id), field: id => fields.get(id), label: id => fields.get(id)?.label ?? id,
     counted(id, ...bodies) {
@@ -87,7 +87,7 @@ export async function structureOf(value: Value, site: string, otherwise: RecordS
       return p.part === 'pages' ? pageFields(p.schema.fields, p.templates, bodies.map(b => b?.[PAGE.template]).find(t => t)) : p.schema.fields.filter(f => f.id !== MENU.name);
     },
     targets: (field, v) => fields.get(field)?.type === 'menu' ? (Array.isArray(v) ? v : []).flatMap(i => idIn(Object(i).entry)).map(id => ({ kind: Object.hasOwn(entries, id) ? entries[id]! : own!, id }))
-      : links[field] ? idIn(links[field] === 'asset' ? asset(v) : v).map(id => ({ kind: links[field]!, id })) : [],
+      : links[field] ? idIn(links[field] === 'asset' ? inside_(v, 'asset') : links[field] === '_file' ? inside_(v, 'file') : v).map(id => ({ kind: links[field]!, id })) : [],
     title: (id, ...bodies) => (id === DETAILS || id === DESIGN) && part(id)?.schema.label || (bodies.map(b => b?.[titleField(id)]).find((t): t is string => typeof t === 'string' && t.trim() !== '') ?? menus[id] ?? (linked(id) ?? part(id))?.schema.label ?? id),
     revisions: ids => Object.fromEntries([...(own === undefined ? [] : [kinds[own]!]), ...ids.flatMap(id => linked(id) ?? part(id) ?? [])].map(k => [k.id, k.revision])),
   };

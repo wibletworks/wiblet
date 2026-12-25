@@ -30,9 +30,10 @@ export const readSite = (host: Host, actor: string, site: string, have: string |
       SELECT m.name, m.collection, d.revision, (SELECT coalesce(jsonb_object_agg(f.key, f.value), '{}') FROM jsonb_each(d.body) f WHERE f.key = ANY (m.fields) AND f.key <> ALL (g.fields)) AS body
       FROM may m JOIN gone g ON g.id = m.collection JOIN site_drafts s ON s.site = $1 AND s.name = m.name CROSS JOIN LATERAL read_draft(s.draft) d WHERE cardinality(m.fields) > 0
     ), used AS (
-      SELECT DISTINCT l.field, t.id, target_label($1, t.kind, t.id) AS label FROM held h JOIN link_fields l ON l.site = $1 AND h.body ? l.field CROSS JOIN LATERAL linked(l.kind, h.body -> l.field) x(id) JOIN link_targets t ON t.site = $1 AND t.kind = l.kind AND t.id = x.id
+      SELECT DISTINCT l.field, t.kind, t.id, target_label($1, t.kind, t.id) AS label FROM held h JOIN link_fields l ON l.site = $1 AND h.body ? l.field CROSS JOIN LATERAL linked(l.kind, h.body -> l.field) x(id) JOIN link_targets t ON t.site = $1 AND t.kind = l.kind AND t.id = x.id
     )
     SELECT json_build_object('entries', (SELECT coalesce(json_object_agg(h.name, json_build_object('collection', h.collection, 'revision', h.revision, 'body', h.body) ORDER BY h.name), '{}') FROM held h),
       'names', (SELECT coalesce(json_object_agg(f.field, f.ids ORDER BY f.field), '{}') FROM (SELECT field, json_object_agg(id, label ORDER BY id) AS ids FROM used GROUP BY field) f),
+      'files', (SELECT json_object_agg(d.id, json_build_object('type', d.type, 'bytes', d.bytes)) FROM documents d WHERE d.site = $1 AND d.id IN (SELECT id FROM used WHERE kind = '_file')),
       'mayChange', (SELECT coalesce(json_agg(h.name ORDER BY h.name), '[]') FROM held h WHERE EXISTS (SELECT FROM draft_grants s WHERE s.site = $1 AND s.name = h.name AND s.actor = $2 AND s.action = 'save' AND (s.expires_at IS NULL OR s.expires_at > clock_timestamp()))))`, [site, actor]))!) } as WholeRead;
 });

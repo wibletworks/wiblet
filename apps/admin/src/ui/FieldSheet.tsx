@@ -8,6 +8,7 @@ import { same } from '../json.ts';
 import { MENU } from '../site.ts';
 import { showValue } from '../values.ts';
 import { DateField } from './DateField.tsx';
+import { DocumentValue } from './MediaValue.tsx';
 import { ImageValue, type LeftPictures } from './ImageValue.tsx';
 import { LongText } from './LongText.tsx';
 import { FieldToolsContext } from './field-tools.ts';
@@ -112,6 +113,8 @@ function Cell({ field, hidden, ...p }: FieldSheetProps & { field: Field; hidden:
         </select>
       ) : field.type === 'image' ? (
         <ImageValue left={p.leftPictures[field.id] ??= {}} field={field} value={value} missing={missing} locked={locked} common={common} alt={note?.alt && noteId} set={set} />
+      ) : field.type === 'document' ? (
+        <DocumentValue {...{ field, value, missing, locked, common, set }} />
       ) : field.type === 'long-text' ? (
         <LongText fieldId={field.id} value={value} locked={locked} session={session} arrival={state.arrivals[field.id]} onRefuse={() => p.onRefuse(field.id)} common={common} />
       ) : (

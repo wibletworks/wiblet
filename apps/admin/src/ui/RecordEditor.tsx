@@ -101,7 +101,7 @@ export function RecordEditor(p: RecordEditorProps) {
     if (!known.length) return;
     const part = to.part && known.includes(to.part) ? to.part : known[0]!;
     const kind = (id: string) => schema.fields.find(f => f.id === id)!.type;
-    if (room !== 'compact' && draftShown && ['date', 'choice', 'image'].includes(kind(part))) {
+    if (room !== 'compact' && draftShown && ['date', 'choice', 'image', 'document', 'video'].includes(kind(part))) {
       setPointing({ fieldIds: known, part }); setEverything(true); go(part);
       return setAbove(kind(part) === 'date' ? known.filter(id => kind(id) === 'date') : [part]);
     }
