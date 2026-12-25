@@ -92,12 +92,13 @@ for (const size of SIZES) test(`at ${size.width}px, a collection that no page sh
   const shown = await open('#/in/venue/hall', size); await shown.page.getByRole('button', { name: 'Publishing' }).click(); await shown.page.getByRole('dialog', { name: 'How a venue is published' }).getByText(/This venue is used in Paper weather\./).waitFor(); await shot(shown.page, 'venue-publishing', size); await shown.page.keyboard.press('Escape'); await shown.close();
 });
 
-for (const size of SIZES) test(`at ${size.width}px, what needs a look has a sign and a list of its own`, async () => {
+for (const size of SIZES) test(`at ${size.width}px, what needs a look has a sign, a list of its own and a place on Home`, async () => {
   Object.assign(site.content.entries[light]!.body, { closes: '2020-01-01' }); site.content.entries[long]!.body.cover = { asset: Object.keys(site.pictures)[0]!, alt: '' };
   const { page, go, row, are, close } = await open('#/exhibitions', size), sign = row('Second-hand light').getByRole('button', { name: 'Second-hand light needs attention' }), of = page.getByRole('navigation', { name: 'Which exhibitions' });
   await sign.waitFor(); await sign.click(); await page.getByRole('tooltip').getByText(/^Closes is before Opens\./).waitFor(); assert.equal(await page.evaluate('location.hash'), '#/exhibitions', 'the sign doesn’t open the entry'); await shot(page, 'needs-a-look', size); await page.keyboard.press('Escape');
   await of.getByRole('link', { name: 'Needs a look 2' }).click(); await are('Everything', 'Second-hand'); assert.equal(await page.evaluate('location.hash'), '#/exhibitions/~attention');
   await of.getByRole('link', { name: 'To publish 3' }).click(); await are('Everything', 'Paper', 'Second-hand');
+  await go('#/home'); await page.getByText('Closes is before Opens.').waitFor(); await page.getByText('Cover image has no description.').waitFor(); await page.getByText(/^No page of the site shows portfolios\.$/).waitFor(); await shot(page, 'home', size); await page.getByRole('link', { name: /^Portfolios No page/ }).click(); await page.getByRole('heading', { name: 'Portfolios', level: 1 }).waitFor();
   await close();
 });
 
