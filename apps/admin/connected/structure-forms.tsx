@@ -12,7 +12,7 @@ export const HOLDS = {
   'long-text': { label: 'Longer text', help: 'Sentences and paragraphs.', icon: 'lines' },
   date: { label: 'A date', help: 'One day, from a calendar.', icon: 'calendar' },
   choice: { label: 'A link', help: 'An entry of a collection.', icon: 'link' },
-  document: { label: 'A document', help: 'A PDF or another file.', icon: 'page' },
+  document: { label: 'A document', help: 'A PDF or another file.', icon: 'document' },
   video: { label: 'A film', help: 'One on YouTube or Vimeo.', icon: 'film' },
   image: { label: 'A picture', help: 'One picture, with a description of its own.', icon: 'picture' },
 } as const satisfies { [type: string]: { label: string; help: string; icon: IconName } };

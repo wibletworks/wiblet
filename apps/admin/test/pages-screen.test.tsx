@@ -48,7 +48,7 @@ test('someone who may not add pages gets no button for it, and an address that i
 test('the list on the left has the site’s parts, each once, and marks the one that is open', () => {
   const entries = (collection: string) => Object.keys(content.entries).filter(id => content.entries[id]!.collection === collection).map(id => ({ id })), address = (id: string) => `#to/${id}`;
   const { content: written, site } = siteItems(collections, entries, address, 'design');
-  assert.deepEqual([...written, ...site].map(i => [i.label, i.href, i.icon, !!i.current]), [['Pages', '#/pages', 'page', false], ['Menus', '#/menus', 'menu', false], ['Site details', '#to/site_details', 'details', false], ['Design', '#to/site_design', 'design', true]]);
+  assert.deepEqual([...written, ...site].map(i => [i.label, i.href, i.icon, !!i.current]), [['Pages', '#/pages', 'pages', false], ['Menus', '#/menus', 'menu', false], ['Site details', '#to/site_details', 'details', false], ['Design', '#to/site_design', 'design', true]]);
   assert.deepEqual(siteItems(collections, () => [], address, undefined).site, [], 'someone who can see none of them has no place for them');
 });
 

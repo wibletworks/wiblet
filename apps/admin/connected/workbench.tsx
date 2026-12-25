@@ -282,7 +282,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const store = shown?.session ?? nothing;
   const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get), unsaved = !!state?.unsaved.length;
   // A collection that went out of sight while something typed in it isn’t saved keeps them there, until it is or they go elsewhere.
-  const wanted = unsaved && hash === shown?.id ? hash : !hash && screens.some(s => s.href === HOME) ? HOME : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
+  const wanted = unsaved && hash === shown?.id ? hash : (!hash || hash === '#/') && screens.some(s => s.href === HOME) ? HOME : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
   const open = useRef<{ session: DraftSession; choices: ChoiceLists; /** Stops telling this person’s other tabs what is typed here. */ quiet?(): void } | null>(null);
   const shut = () => { open.current?.quiet?.(); open.current?.session.close(); open.current?.choices.close(); open.current = null; };
@@ -394,9 +394,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   useEffect(() => { if (known && !set && !toSettings) from.current = full; }, [full, known, set, toSettings]);
   const reviewing = route?.at === 'review';
   const sections: ShellProps['sections'] = !known ? [] : set ? settingsList(person.name || person.email, at('settings').filter(x => x.href !== ACCOUNT), shown?.id, from.current || (screens.some(x => x.href === HOME) ? HOME : LIST)) : [
-    { items: [...screens.filter(x => x.href === HOME).map(item), ...(prepares && main ? [{ label: 'Changes', href: CHANGES, icon: 'publish' as const, count: changes?.size, current: reviewing }] : [])] },
+    { items: [...screens.filter(x => x.href === HOME).map(item), ...(prepares && main ? [{ label: 'Changes', href: CHANGES, icon: 'review' as const, count: changes?.size, current: reviewing }] : [])] },
     { label: 'Content', items: [...parts.content, ...kinds.filter(k => !k.part).map((k): NavItem => ({ label: k.plural, href: addressOf(idOf(k)), icon: 'entries', current: !screen && !route && kind?.id === k.id })), ...at('content')] },
-    { label: 'Site', items: [...parts.site, ...at('site'), ...(place && main ? [{ label: 'Releases', href: '#/releases', icon: 'history' as const, current: !!route && !reviewing }] : [])] },
+    { label: 'Site', items: [...parts.site, ...at('site'), ...(place && main ? [{ label: 'Releases', href: '#/releases', icon: 'release' as const, current: !!route && !reviewing }] : [])] },
   ];
   /** What someone may set, beginning with their own account, which everyone has. */
   const foot: NavItem[] = !set && (known || !toSettings) ? [{ label: 'Settings', href: ACCOUNT, icon: 'settings' }, { label: person.name || person.email, name: `${person.name || person.email}, your account`, href: ACCOUNT, icon: 'person' }] : [];

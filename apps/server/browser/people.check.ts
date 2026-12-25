@@ -62,6 +62,7 @@ const linkOf = async (page: any) => { const link = await page.getByRole('textbox
 
 test('the owner sees what a job permits, then makes a link that is shown once, and nothing moves meanwhile', async () => {
   owner = await visit(); await enter(owner, ada); await heading(owner, 'Home'); await nav(owner, 'Exhibitions').click();
+  await heading(owner, 'Exhibitions'); await owner.getByRole('link', { name: 'Wiblet, home', exact: true }).click(); await heading(owner, 'Home'); await nav(owner, 'Exhibitions').click();
   await press(owner, 'New exhibition'); await fill(owner, 'Title of the new exhibition', 'Salt paper'); await press(owner, 'Create exhibition'); await owner.locator('.wb-bar h1').getByText('Salt paper', { exact: true }).waitFor();
   await setting(owner, 'People'); await heading(owner, 'Who has access', 2); await row(owner, 'Kit Example').getByText('Other access', { exact: true }).waitFor(); await heading(owner, 'What was changed here', 2);
   await row(owner, 'Ada Example (you)').getByRole('link').click(); await heading(owner, 'Ada Example'); await owner.getByText('You can’t change your own access.', { exact: false }).waitFor();

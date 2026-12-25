@@ -21,6 +21,7 @@ import { askReleases, LARGEST_COPY, mayBeLarge, RELEASES } from './releases/http
 import { askRunner } from './releases/reports.ts';
 import { readSite } from './site.ts';
 import { UPSTREAM, type Source } from './source.ts';
+import { BRAND_HEAD, brandFile } from '../../admin/src/brand/files.ts';
 
 export interface ServerSettings {
   port: number;
@@ -68,7 +69,7 @@ const escaped = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeA
 /** The source is in the page itself, so that every screen can show it at once, also when the server no longer answers. */
 const pageWith = ({ is, address, version = '' }: Source) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title>`
   + `<meta name="wiblet-source" content="${escaped(address)}" data-is="${is}" data-version="${escaped(version)}">`
-  + `<link rel="stylesheet" href="/workbench/app.css"><link rel="icon" href="data:,"></head><body><div id="root"></div><script type="module" src="/workbench/app.js"></script></body></html>`;
+  + `<link rel="stylesheet" href="/workbench/app.css">${BRAND_HEAD}</head><body><div id="root"></div><script type="module" src="/workbench/app.js"></script></body></html>`;
 // The preview is an inline frame with its own inline script and stricter policy. It inherits this one, so
 // inline script has to be allowed here. Nothing can be loaded from or sent to another origin.
 const POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
@@ -142,6 +143,9 @@ export async function serve(settings: ServerSettings) {
     if (path.startsWith('/api/') && from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
     if (req.method !== 'GET' && req.headers.origin !== origin) throw new Refused(403, 'wrong-origin');
 
+    const mark = req.method === 'GET' ? brandFile(path) : undefined; // Also for someone who isn’t in: the sign-in screen has it.
+    if (mark) return send(200, mark.type, mark.bytes, { 'cache-control': 'private, max-age=3600' });
+
     if (!settings.site) switch (route) {
       case 'GET /api/setup': return reply({ ...await isClaimed(accounts) ? { claimed: true } : { claimed: false, command: `${tool} claim` }, installation: settings.installation });
       case 'POST /api/claim': {
@@ -175,7 +179,7 @@ export async function serve(settings: ServerSettings) {
     }
     switch (route) {
       case 'GET /': return send(302, 'text/plain', '', { location: '/workbench/' });
-      case 'GET /workbench/': return workbench ? send(200, 'text/html; charset=utf-8', page) : send(503, 'text/plain; charset=utf-8', 'This checkout has no connected Workbench yet. The API is running.');
+      case 'GET /workbench/': return workbench ? send(200, 'text/html; charset=utf-8', page, { 'content-security-policy': `${POLICY}; manifest-src 'self'` }) : send(503, 'text/plain; charset=utf-8', 'This checkout has no connected Workbench yet. The API is running.');
       case 'GET /workbench/app.js': case 'GET /workbench/app.css': {
         const file = workbench?.[path.endsWith('.js') ? 'js' : 'css'];
         if (!file) throw new Refused(404, 'not-found');

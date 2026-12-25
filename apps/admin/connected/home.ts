@@ -23,7 +23,7 @@ export function needsOf({ all, content, collections, copies, several, owns, addr
     const by = `${c.preparedBy} made it${several ? ` for ${c.place.label}` : ''}, with ${c.changes === 1 ? '1 change' : `${c.changes} changes`}.`, href = `#/releases/${c.candidateId}`;
     return c.approved ? c.place.may.includes('publish') ? [{ title: `Copy ${c.candidateId} can be published`, detail: by, href, icon: 'publish', tone: 'draft', status: 'Waiting' }] : []
       // Whoever worked on it may have to leave it to someone else. The server knows.
-      : c.mayApprove ? [{ title: `Copy ${c.candidateId} waits for your approval`, detail: by, href, icon: 'publish', tone: 'draft', status: 'Waiting' }] : [];
+      : c.mayApprove ? [{ title: `Copy ${c.candidateId} waits for your approval`, detail: by, href, icon: 'review', tone: 'draft', status: 'Waiting' }] : [];
   });
   const may = (id: string) => !content.mayChange || content.mayChange.includes(id), first = (says: string) => /^.*?\.(?=\s|$)/.exec(says)?.[0] ?? says;
   if (!edits) return waits; // Someone who only reads can’t put the rest right.
