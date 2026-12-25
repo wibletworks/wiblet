@@ -8,3 +8,8 @@ node_modules/
 coverage/
 dist/
 .wiblet-local/
+# A site of your own, and its content, stay out of this repository. Add no other folder here: Git would write it over a
+# site of that name without asking. A new example goes somewhere else.
+/projects/*
+!/projects/gallery/
+!/projects/quarry-steps/
