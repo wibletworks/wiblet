@@ -71,7 +71,7 @@ export function PluginHead({ title, crumb, state, actions }: { title: string; cr
 
 /** What can be done with all that a page shows, a button for each operation the server offers. One that can’t be used now keeps its place and says why. */
 export const Offers = ({ of, onDo }: { of: Offer[]; onDo(offer: Offer): void }) => <>{of.map(o =>
-  <button key={o.id} type="button" className="wb-button" aria-disabled={o.why ? true : undefined} title={o.why} onClick={() => { if (!o.why) onDo(o); }}>{o.label}{o.why && <span className="wb-vh">. {o.why}</span>}</button>)}</>;
+  <button key={o.id} type="button" className="wb-button" aria-disabled={o.why ? true : undefined} aria-label={o.why && `${o.label}. ${o.why}`} title={o.why} onClick={() => { if (!o.why) onDo(o); }}>{o.label}</button>)}</>;
 
 /** For what is gone, was never there or isn’t this person’s, and for no answer. It doesn’t say which, because that would tell someone what there is. */
 export const NothingHere = ({ name, href, onAgain }: { name: string; /** Where one begins in it. */ href?: string; onAgain?(): void }) => <><PluginHead title={name} /><div className="wb-body"><Empty whole spot="search" title="There is nothing here for you" action={<>

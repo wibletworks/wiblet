@@ -59,7 +59,7 @@ test('another stage has nothing of this one while it is read, and the keyboard s
   await pick.focus(); await pick.selectOption('test'); assert.equal(hash(), '#/plugins/rooms/one/t2?stage=test');
   assert.equal(await menu.locator('li').count(), 0, 'no name and no number is left'); assert.doesNotMatch(await page.locator('main').innerText(), /Print studio|999/); assert.equal(await pick.evaluate((e: Element) => e === document.activeElement), true);
   await reply(); await title('Print studio'); assert.equal(await menu.locator('li span').allTextContents().then((t: string[]) => t.join()), '5', 'what has none there has no number'); assert.equal(await pick.evaluate((e: Element) => e === document.activeElement), true);
-  await menu.getByRole('link', { name: 'All bookings 5' }).click(); assert.equal(hash(), '#/plugins/rooms/all?stage=test', 'the stage stays');
+  await menu.getByRole('link', { name: 'All bookings 5' }).click(); assert.equal(hash(), '#/plugins/rooms/all?stage=test', 'the stage stays'); await title('All bookings');
   await pick.selectOption('production'); assert.equal(hash(), '#/plugins/rooms/all');
   await close();
 });
