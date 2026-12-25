@@ -65,12 +65,13 @@ Every branch is on GitHub. Nothing is only on someone’s computer. `docs/setup-
 
 ## ChatGPT dot — G3 and integration
 
-**25/12/2026, 13:34 UTC.** This is the dot’s separate progress record; the earlier entries are the previous handover, not current checks. Git and GitHub still decide which commit is current. Our latest observed `origin/main` is `27c3bf5` (#116, brand pieces). Four earlier pull requests are merged: #103 (SVG in Media, `3ce694fe`), #108 (documents, `55a23180`), #109 (page documents/films, `9e553c5d`) and #110 (large releases, `0d0cf65d`).
+**25/12/2026, 14:43 UTC.** Main was `11456bde` after #121. It included the branding in #116, #118 and #120, plus #103 (SVG in Media), #108 (documents), #109 (documents and films on pages) and #110 (large releases). Check Git and GitHub for later merges.
 
 ### Coordination and next merges
 
-- Our #111–115 are held at their older heads (the observed remote integration refs for React pages `11883a07`, project checks `43715e0e`, browser wall `490fa490`, independent stage Bridges `fe814496` and upgrade rehearsal `5ce50998`): do not merge them on earlier checks. Claude’s shared compiler #117 is frozen for review at `b16869c4`; the branding merge also needs to be included. Reconcile both with our independently reviewed stricter guards, trusted local type opt-in and inline map diagnostic, then test the exact resulting heads.
-- Agreed order (not a record of completed merges): Claude’s #118 and #120 first, then #117, our #111–115, Claude’s #119, then Git import and first launch. Claude owns branding, starters, guides and Git import; dot owns G3 and its integration. Keep separate work/notes sections; do not overwrite the other lane’s decisions.
+- Review the compiler in #123 (`3bbf440c`), then React in #124 (`c9e08675`), project checks in #125 (`046924ec`), the browser wall in #126 (`d12a1a4a`), the upgrade rehearsal in #114 (`6b4cfb8a`) and independent stage Bridges in #115 (`e2e51560`). The earlier #111–113 heads predate the compiler corrections. Check each resulting tree and CI before proceeding.
+- Claude owns branding, starters, guides and Git import. Dot owns G3 and its integration. Keep the two records separate.
+- The predicted stage tree was `cd543609`. On top of it the local G3 rehearsal tree `eff7e1bf` passed 599 admin tests, 126 service-free checks, 24 archive and transition guard checks, 12 Forms example checks and 13 guide tests. The guides built. The migration tests used the original archive pins `8aad161` and `82d39190`. This run did not start Docker, exercise PostgreSQL, run a browser or activate a plugin.
 
 ### Independent local checks, not release acceptance
 
