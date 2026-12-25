@@ -86,7 +86,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
           {foot.length > 0 && <div className="wb-last">{list(foot)}</div>}</nav>
         <div ref={self} className="wb-self"><div className="wb-person">{who}</div>
           {collapsed && <><button type="button" className="wb-square" popoverTarget={out} aria-label={behind} data-tip={behind}><Icon name="more" /></button>
-            <div ref={box} id={out} popover="auto" className="wb-person wb-account" onToggle={e => { if (e.newState === 'open') setTipped(null); }} onBlur={e => { if (e.relatedTarget && !self.current?.contains(e.relatedTarget)) e.currentTarget.hidePopover(); }}>{who}</div></>}</div>
+            <div ref={box} id={out} popover="auto" className="wb-person wb-account" onBeforeToggle={e => { if (e.newState === 'open') setTipped(null); }} onBlur={e => { if (e.relatedTarget && !self.current?.contains(e.relatedTarget)) e.currentTarget.hidePopover(); }}>{who}</div></>}</div>
         <button ref={fold} type="button" className="wb-fold" aria-keyshortcuts="[" data-tip={does} data-press="[" onClick={turn}><Icon name="sidebar" /><span className="wb-place"><span>{does}</span></span><kbd aria-hidden="true">[</kbd></button>
         {collapsed && tipped && <SideTip key={`${tipped.getAttribute('href')} ${tipped.dataset.tip}`} at={tipped} onShut={() => setTipped(null)} />}
       </aside>
