@@ -10,6 +10,7 @@ export const FILES = ['.gitignore', 'AGENTS.md', 'CLAUDE.md', 'LICENSE', 'README
   'package.json', ...['layout.tsx', 'pages/home.tsx', 'pages/not-found.tsx', 'site.css', 'site.tsx'].map(name => `template/${name}`), 'tsconfig.json', 'wiblet.json'];
 /** Copies these files and nothing else. None may be a link, or lie behind one: what it leads to could be anything. */
 export function copyListed(from: string, to: string, files: readonly string[]): void {
+  if (!lstatSync(from, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${from} isn’t an ordinary folder, so nothing was copied.`);
   for (const file of files) for (let at = file; at !== '.'; at = dirname(at)) {
     const is = lstatSync(join(from, at), { throwIfNoEntry: false });
     if (!(at === file ? is?.isFile() : is?.isDirectory())) throw new Error(`${join(from, at)} isn’t an ordinary ${at === file ? 'file' : 'folder'}, so nothing was copied.`);
@@ -20,6 +21,7 @@ export function copyListed(from: string, to: string, files: readonly string[]): 
 /** `wiblet` is where npm finds the developer package, if that isn’t the file on this repository’s releases: another file, address or version. */
 export function copyOut(to: string, wiblet?: string, blank = BLANK): void {
   if (existsSync(to) && readdirSync(to).some(name => name !== '.git')) throw new Error(`${to} has something in it. Name a new folder, or a repository with no files yet. Nothing was changed.`);
+  if ((JSON.parse(readFileSync(join(blank, 'wiblet.json'), 'utf8')) as { id?: unknown }).id !== '') throw new Error('The empty project has an ID, which every site made from it would share. Put wiblet.json and package.json back as they are in Git. Nothing was copied.');
   copyListed(blank, to, FILES);
   if (wiblet === undefined) return;
   const file = join(to, 'package.json'), text = readFileSync(file, 'utf8'), next = text.replace(/("wiblet": )"[^"]*"/, (_, key: string) => key + JSON.stringify(wiblet));

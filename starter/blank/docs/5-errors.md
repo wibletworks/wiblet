@@ -23,8 +23,8 @@
 | / links to /visti, which isn’t a page | Correct the link, or add the page to the list in `template/site.tsx` |
 | / has a script, a frame or a `<base>` | Take it out. A film is [a field](2-pages.md#films-and-files). Link to a map |
 | There is a page for each entry, under /events, and wiblet.json says nothing of what an entry is | `entryPages` doesn’t say which collection it is of: `entryPages('/events', Event, { of: events })` |
-| about stands for two things | Two collections have the same ID for something. [Which can be the same](3-fields.md#ids) |
-| lead is something else on this site already | A collection has the ID of a field. Give one another ID. [Which can be the same](3-fields.md#ids) |
+| about stands for two things | Two collections have the same ID for a field, or a field of an entry has the ID of a collection. [Which can be the same](3-fields.md#ids) |
+| lead is something else on this site already | A field of a page has the ID of a field of an entry, or of a collection. Give one another ID. [Which can be the same](3-fields.md#ids) |
 | lostHeading is a field of pages, and this isn’t on one | “Page not found” and the layout have no fields of their own. Use `details.text(…)` |
 | / isn’t the same page for an editor and for visitors | Something in it follows chance or the clock, such as `Math.random()`. Take that out |
 | The manifest can’t have “colour” | There is a key in `wiblet.json` that Wiblet doesn’t know. Take it out |
@@ -51,7 +51,7 @@ A wrong type, such as `<p tabIndex="no">`, is told with its line. It stops no im
 | It says | What to do |
 | --- | --- |
 | Wiblet needs Node 22.15 or newer | Install a newer [Node](https://nodejs.org) |
-| `wiblet: command not found` | Run `npm install` in this folder |
+| `wiblet: command not found` | Run `npm install` in this folder. **Never `npx wiblet` or `npm install wiblet`:** that would fetch whatever someone else has put on npm under that name |
 | wrong-host. The preview is at http://127.0.0.1 … | Open the address as it was printed, and not with `localhost` |
 | The project has no ID yet | Run `npm run check` once, and commit `wiblet.json` |
 | This project was made with Wiblet 0.3, and this is 0.2 | The Wiblet that takes the site is older than the project, or newer. It goes on. If something isn’t known there, bring that Wiblet up to date |

@@ -47,12 +47,12 @@ docker compose exec wiblet wiblet update projects/lighthouse
 - **A field that you take out** leaves the form. What was in it isn’t lost, and comes back with the field.
 - **A page or a field that you add** comes with what you start it with.
 - **A page that you add is in no menu.** Someone puts it there under **Menus** in Wiblet. What you write in `menu(…)` is only for a new site.
-- **A page can’t just go, or get another ID.** Each `page(…)` is a template too, and the update is refused as long as a page in Wiblet uses it. The check here can’t know of that. In Wiblet someone gives the page another template first. Or they take it off the site, and you keep its code.
-- **One made with `words.page(…)` isn’t refused, and doesn’t go either.** It stays on the site until someone takes it off there. With another ID you get a second one, without an address.
+- **A page can’t just go, or get another ID.** Each `page(…)` and each `template(…)` is a template, and the update is refused as long as a page in Wiblet uses it. The check here can’t know of that. In Wiblet someone gives the page another template first. Or they take it off the site, and you keep its code.
+- **If you take out only a `words.page(…)`, and keep its `template(…)`,** nothing is refused, and the page doesn’t go either. It stays on the site until someone takes it off there. With another ID you get a second one, without an address.
 - **Another picture, or another label for it, needs another ID** in `wiblet.json`. The update refuses it under the same ID, because it would change wherever people use it. People then choose the new one where they want it. The same goes for what is in a list under `records`.
-- **A field can’t become another kind.** Give the new one an ID of its own. [All that an update refuses](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md#update-a-site).
+- **A field can’t become another kind,** but for `text` and `longText`. One of those can become the other under the same ID, and its words stay. From `longText` to `text` only while nobody has a line break in it. For any other kind, give the new one an ID of its own. [More that an update refuses](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md#update-a-site).
 - **Visitors see the change when someone publishes it.**
-- **To go back,** update from an earlier commit. If you added a page with `page(…)` since, that is a page that goes, as above.
+- **To go back,** update from an earlier commit. If you added a `page(…)` or a `template(…)` since, and a page in Wiblet uses it, that is refused as above.
 
 ## Which Wiblet it is for
 
