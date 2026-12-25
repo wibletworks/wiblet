@@ -120,6 +120,21 @@ export const draw = (p: Loaded, whole: Whole, path: string, records: Records, pu
 /** Every page of the fixtures and of what the project starts with, as visitors would get it. */
 export const publicPages = (p: Loaded) => { const whole = wholeOf(p.template, p.schema.parts, p.fixtures, p.kept, sampleEntries(p.schema.parts)); return whole.pages.map(({ path, label }) => ({ path, label, html: draw(p, whole, path, p.fixtures, 'public').html })); };
 
+/** Who a developer looks at the pages as. `empty` is what an editor has before anything is written. */
+export type View = 'visitors' | 'editor' | 'empty';
+/** The same pages for each of them, and what stands in for a page that isn’t there: the project’s own, or nothing if it has none or it stops.
+ * The check draws one entry with nothing in it. Here all of them have nothing, and a page that stops says so. */
+export function pagesAs(p: Loaded, as: View): { pages: { path: string; html?: string; stopped?: string }[]; lost?: string } {
+  const nothing = Object.fromEntries(Object.entries(p.fixtures).map(([id, body]) => [id, Object.fromEntries(Object.keys(body).map(f => [f, null]))]));
+  const records = as === 'empty' ? nothing : p.fixtures, purpose = as === 'visitors' ? 'public' : 'preview', stopped = (error: unknown) => String(Object(error).message ?? error);
+  const held = sampleEntries(p.schema.parts, as === 'empty' ? as : undefined); let whole: Whole;
+  try { whole = wholeOf(p.template, p.schema.parts, records, as === 'empty' ? emptied(p.kept) : p.kept, held); }
+  catch (error) { if (as === 'visitors') throw error; return { pages: pagesAs(p, 'visitors').pages.map(({ path }) => ({ path, stopped: stopped(error) })) }; }
+  const pages = whole.pages.map(({ path }) => { try { return { path, html: draw(p, whole, path, records, purpose).html }; } catch (error) { return { path, stopped: stopped(error) }; } });
+  try { const { html } = draw(p, whole, '/not-found', records, purpose); if (typeof html === 'string' && /<body[\s>]/.test(html)) return { pages, lost: html }; } catch { /* It has none. */ }
+  return { pages };
+}
+
 /** The template, told of what it reads of a collection that the code never asks for. That would be empty for ever, and nothing else would say so. */
 function watched({ template, schema: { parts } }: Loaded): Template {
   const collections = parts?.collections, left = (Object(template.parts) as { leftOut?: { says: string; fix: string; stack?: string | undefined }[] }).leftOut;

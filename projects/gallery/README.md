@@ -23,7 +23,7 @@ With Node 24, you need this repository after `pnpm install --frozen-lockfile --i
 pnpm wiblet preview projects/gallery
 ```
 
-1. **Preview.** Open the address it prints. Pages are drawn from `fixtures.json` by the real template, as visitors would get them.
+1. **Preview.** Open the address it prints. Pages are drawn from `fixtures.json` by the real template, as visitors would get them. The bar at the foot also shows them **as an editor** has them, with a line round each part they can press, and **before anything is written**. An address that isn’t there shows your own “Page not found”, as the published site does.
 2. **Fixture.** Change the `title` of `paper-weather` in `fixtures.json` and save. The page follows within a second. Keep one record with long and empty values, as `a-very-long-title-about-bowls` is.
 3. **Component.** Change `Three rooms round a yard.` in `template/site.ts`, or a colour in `template/components/page.ts`.
 4. **Check.** In another terminal, run `pnpm wiblet check projects/gallery`. It ends with status `1` if anything is wrong.
