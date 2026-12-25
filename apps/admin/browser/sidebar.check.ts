@@ -34,7 +34,7 @@ const SIGNS = `JSON.stringify([...document.querySelectorAll('.wb-brand,.wb-side 
 
 test('the sidebar becomes icons when someone asks, no icon moves, and the work gets the room', async () => {
   for (const colorScheme of ['light', 'dark']) {
-    const { page, turn, width, close } = await open({ colorScheme });
+    const { page, turn, width, close } = await open({ colorScheme, viewport: { width: 1280, height: 960 } });
     const before = await page.evaluate(SIGNS), sheet = await page.locator('main').boundingBox(); assert.equal(await width(), 232); await shot(page, `sidebar-wide-${colorScheme}`);
     await turn('Collapse').click(); await page.mouse.move(900, 500); assert.equal(await width(), 52); await shot(page, `sidebar-icons-${colorScheme}`);
     assert.equal(await page.evaluate(SIGNS), before, 'each sign is where it was');
@@ -63,7 +63,7 @@ test('each name is in a tip for a pointer and the keyboard, and always there for
   assert.equal(await page.getByRole('heading', { name: 'Content', exact: true }).count(), 1);
   assert.deepEqual(await moved(page, async () => { await place('Events').hover(); await tip.getByText('Events', { exact: true }).waitFor(); }), [], 'a tip lies over the rest'); assert.equal(await width(), 52, 'pointing doesnâ€™t open it'); await shot(page, 'sidebar-tip');
   const [at, of] = [await tip.boundingBox(), await place('Events').boundingBox()]; assert.ok(at.x >= of.x + of.width && Math.abs(at.y + at.height / 2 - of.y - of.height / 2) <= 1, 'beside its icon');
-  const long = 'Venues and other places that people go to by bus'; await place(long).hover(); await tip.getByText(long).waitFor(); assert.equal(await tip.evaluate((e: Element) => e.scrollWidth <= e.clientWidth), true, 'a long one has all its words on it');
+  const long = 'Venues and other places that people go to by bus'; await place(long).hover(); await tip.getByText(long).waitFor(); assert.equal(await tip.evaluate((e: Element) => { const words = document.createRange(), box = e.getBoundingClientRect(); words.selectNodeContents(e); const r = words.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom; }), true, 'a long one has all its words on it');
   await place('Events').hover(); await tip.getByText('Events', { exact: true }).waitFor(); await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 8 }); assert.equal(await tip.count(), 1, 'it can be pointed at');
   await page.mouse.move(900, 500, { steps: 4 }); await tip.waitFor({ state: 'detached' });
   await page.getByRole('link', { name: 'Skip to the work area' }).focus(); await page.keyboard.press('Tab'); await tip.getByText('Ninefold Yard').waitFor(); assert.equal(await tip.textContent(), 'Ninefold YardOn this computer');
@@ -95,7 +95,7 @@ test('it is as this person left it from the first thing drawn, and nobody elseâ€
 test('signing out and the source are one press further', async () => {
   const { page, turn, close } = await open(), more = page.getByRole('button', { name: 'Sign out and source code', exact: true }), leave = page.getByRole('button', { name: 'Sign out', exact: true });
   assert.equal(await more.count(), 0); await turn('Collapse').click(); assert.equal(await leave.count(), 0);
-  await more.focus(); await page.locator('.wb-tip').waitFor(); await page.keyboard.press('Enter'); await leave.waitFor(); assert.equal(await page.locator('.wb-tip').count(), 0, 'its tip makes way');
+  await page.keyboard.press('Shift+Tab'); await page.locator('.wb-tip').getByText('Sign out and source code').waitFor(); await page.keyboard.press('Enter'); await leave.waitFor(); assert.equal(await page.locator('.wb-tip').count(), 0, 'its tip makes way');
   await page.keyboard.press('Escape'); assert.equal(await leave.count(), 0, 'one press closes it'); await page.keyboard.press('Enter'); await leave.waitFor(); await page.getByText('jo@example.test').last().waitFor(); assert.equal(await page.getByRole('link', { name: 'Source code', exact: true }).count(), 1); await shot(page, 'sidebar-out');
   const box = await page.locator('.wb-account').boundingBox(); assert.ok(box.x >= 52 && box.y >= 0 && box.y + box.height <= 800);
   await page.keyboard.press('Tab'); assert.equal(await page.evaluate("document.activeElement.textContent"), 'Sign out', 'next for the keyboard');
