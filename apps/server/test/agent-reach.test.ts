@@ -433,3 +433,14 @@ test('a save says what keeps the draft from being published, and only that', asy
   assert.deepEqual(Object.keys((await bot.put('menu_main', { menu_items: [{ label: 'Nowhere', href: '' }] })).look ?? {}), ['menu_items']); await bot.put('menu_main', { menu_items: [{ label: 'Visit', entry: 'visit' }] });
   await bot.end();
 });
+
+test('it hears what to send in place of a name, and when a revision was never there', async () => {
+  const bot = await agent(ALL), at = (await bot.read({ draftId: id.dusk })).json.revision, choose = { [id.artist]: 'Nothing that you can choose here has this ID. Send an ID from `choices` in the draft’s schema, never a name.' };
+  assert.deepEqual((await bot.put(id.dusk, { [id.artist]: 'Iris Calloway' })).issues, choose); assert.deepEqual((await bot.put(id.dusk, { [id.artist]: id.ulla })).issues, choose, 'the same for one that is out of its reach');
+  assert.deepEqual((await bot.add({ collection: 'exhibition', operationId: op(), title: 'Not made', fields: { [id.artist]: 'Iris Calloway' } })).json.issues, choose);
+  const save = async (baseRevision: number) => (await bot.save({ draftId: id.dusk, operationId: op(), baseRevision, fields: { summary: 'x' } })).json;
+  const ahead = await save(at + 7); assert.equal(ahead.status, 'stale'); assert.match(ahead.next, /never had that revision/); assert.doesNotMatch(ahead.next, /Someone changed/);
+  await edit(id.dusk, { summary: 'Someone’s.' }); assert.match((await save(at)).next, /Someone changed the draft/);
+  assert.deepEqual((await post(owner, `/api/entries/${id.dusk}/draft`, { draftId: id.dusk, operationId: op(), baseRevision: at + 1, body: { ...(await draft(id.dusk)).body, [id.artist]: 'x' } })).json.issues, { [id.artist]: 'This isn’t available to you. Choose another.' }, 'a person hears what they did');
+  await bot.end();
+});

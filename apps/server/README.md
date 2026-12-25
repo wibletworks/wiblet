@@ -459,6 +459,8 @@ A draft can be unfinished, so a save isn’t refused for that. `look` names it, 
 
 It is there for a date before the one it has to follow, a picture without a choice or a description, a film without a title, and a menu item without a name or somewhere to go. It is about the draft as it is now, whoever wrote it, in what this agent may read. Without `look` none of these is wrong. Something else can still be in the way, which **Changes** tells a person. `draft/set-field` doesn’t give it.
 
+A wrong choice is refused in words for a program: send an ID from `choices`, never a name. They are the same whether there is such a thing or not. `stale` with a revision that the draft never had says that, and not that someone changed it.
+
 ### Reading
 
 An agent that was lent single fields can ask `schema` about its draft, and nothing else. It needs the revision from the person. One with a reach reads the draft with `entry`, which gives both.

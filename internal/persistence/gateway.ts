@@ -116,6 +116,8 @@ export function draftGateway(host: Host, actor: string, site: string) {
 }
 
 export const TAKEN = 'Another page has this address. Choose another.';
+/** One answer for what is out of reach, on another site or not there. */
+export const NOT_THEIRS = 'This isn’t available to you. Choose another.';
 /** What a value of each type has to be, for someone whose value wasn't. */
 const SHAPES: { [type: string]: string } = {
   date: 'This has to be a real date, such as 2027-03-06.', address: 'This has to be an address on this site, such as /about.', option: 'This isn’t one of the choices. Choose another.',
@@ -125,7 +127,7 @@ const SHAPES: { [type: string]: string } = {
 function settled(reply: string | undefined): SaveResult {
   if (reply === 'denied' || reply === 'stale' || reply === 'mismatch' || reply === 'invalid') return { status: reply };
   // The field is one the actor sent. Say nothing of whether its target exists.
-  if (reply?.startsWith('link ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(5), 'This isn’t available to you. Choose another.']]) };
+  if (reply?.startsWith('link ')) return { status: 'invalid', issues: Object.fromEntries([[reply.slice(5), NOT_THEIRS]]) };
   const [, type, field] = /^type (\S+) (.+)$/s.exec(reply ?? '') ?? [];
   if (field) return { status: 'invalid', issues: Object.fromEntries([[field, SHAPES[type!] ?? 'This has to be text.']]) };
   // It says nothing of which page, because this actor may not see it.

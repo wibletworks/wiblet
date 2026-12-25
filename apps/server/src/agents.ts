@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
-import { draftGateway, type Host, type Json, type SaveResult, type SetFieldRequest, type SetFieldsRequest } from '../../../internal/persistence/gateway.ts';
+import { draftGateway, NOT_THEIRS, type Host, type Json, type SaveResult, type SetFieldRequest, type SetFieldsRequest } from '../../../internal/persistence/gateway.ts';
 import { draftsHost } from './database.ts';
 import { entriesOf } from './entries.ts';
 import { isDate } from '../../admin/src/dates.ts';
@@ -90,6 +90,10 @@ const READING = 'You were let in to read, not to change anything. Stop, and tell
 const PICTURE = 'A picture is {"asset": its ID, "alt": text}, and may have "crop": {"x", "y", "zoom"} with whole numbers.';
 /** The same for one that isn’t there and one that is out of reach. */
 export const STRANGE = 'There is no such field here that you can set.';
+/** Said for a name too, which is what an agent sends most. It never says whether there is such a thing. */
+const CHOOSE = 'Nothing that you can choose here has this ID. Send an ID from `choices` in the draft’s schema, never a name.';
+const inItsWords = (issues: { [part: string]: string }) => Object.fromEntries(Object.entries(issues).map(([part, says]) => [part, says === NOT_THEIRS ? CHOOSE : says]));
+const AHEAD = 'Not saved. This draft never had that revision, so it isn’t one that you read. Read it now, look at what is there, and decide again. Then save with the revision that it gives and a new operationId.';
 const SHAPE = 'Nothing was done. Send exactly the parts this takes, each of its own kind.';
 
 /**
@@ -169,7 +173,12 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
         if (seen.status === 'ok' && odd.length) return { ...said, issues: Object.fromEntries(odd.map(f => [f, STRANGE])), mayChange: seen.mayChange, next: 'Not saved. Correct what `issues` names. `mayChange` lists the fields that you can set in this draft.' };
       }
       if (said.status === 'saved') return { ...said, ...await look(String(given.draftId)) };
-      return { ...said, ...advice(said, may!) };
+      if (said.status === 'stale') {
+        // It says that someone else changed it only if that can be so.
+        const seen = await ask<{ revision: number }>(true, 'SELECT agent_entry($1, $2, $3)', [site, String(given.draftId), agent]);
+        if (seen.status === 'ok' && (given.baseRevision as number) > seen.revision) return { ...said, next: AHEAD };
+      }
+      return { ...said, ...(said.status === 'invalid' && said.issues ? { issues: inItsWords(said.issues) } : {}), ...advice(said, may!) };
     },
     /** Makes an entry of a collection as a draft, with its title and perhaps more. The same request again gives the same one. */
     async create(sent: unknown): Promise<Told<{ status: 'created'; draftId: string; revision: number; look?: Look } | { status: 'mismatch' | 'limit' | 'invalid'; issues?: { [part: string]: string }; next: string }>> {
@@ -184,7 +193,7 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
         if (Number(await value('SELECT agent_made($1, $2, $3)', [site, agent, usable(operationId) ?? ''])) >= MOST) { full = true; throw new Full(); }
         kept = false;
         return run((statement, values) => { if (statement.startsWith('SELECT save_draft')) kept = true; return value(statement, values); });
-      }) }, agent, site).create(title, operationId, collection as string, fields, issues => { wrong = issues; }).catch(error => { if (error instanceof Full) return 'denied' as const; throw error; });
+      }) }, agent, site).create(title, operationId, collection as string, fields, issues => { wrong = inItsWords(issues); }).catch(error => { if (error instanceof Full) return 'denied' as const; throw error; });
       if (typeof made !== 'string') return { status: 'created', draftId: made.id, revision: 1, ...await look(made.id) };
       if (full) return no('limit', `Not made. You have added ${MOST} entries in the last 24 hours, which is the most. Stop, and tell the person who let you in.`);
       switch (made) {
