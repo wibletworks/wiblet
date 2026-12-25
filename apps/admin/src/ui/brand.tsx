@@ -30,3 +30,7 @@ export const WORKERS: { [idea in SpotName]?: keyof typeof CREW } = {
 };
 /** One of the six Wiblets at work, in place of the object that stands for the same idea. One to a screen, never in a dialog or a panel, and nowhere that a `Spot` may not be. */
 export const Worker = ({ name, away }: { name: keyof typeof CREW; /** Only the room is kept. */ away?: boolean }) => <Both className="wb-worker" of={[`crew/${name}-day.svg`, `crew/${name}-night.svg`]} width={Math.round(160 * CREW[name][0] / CREW[name][1])} height={160} alt="" away={away} />;
+
+/** The press and three of its workers: once, beside or above how someone makes a new installation theirs. Nothing is set across it. The brand has it at 480px or wider, so in a window narrower than that and the space beside it the Runner stands there. `wb-press` in `connected/first-launch.css` keeps the room for either. */
+export const Press = () => <picture><source srcSet={`${BRAND_AT}scenes/press-night.svg`} media="(min-width:544px) and (prefers-color-scheme:dark)" /><source srcSet={`${BRAND_AT}scenes/press-day.svg`} media="(min-width:544px)" />
+  <source srcSet={`${BRAND_AT}crew/runner-night.svg`} media="(prefers-color-scheme:dark)" /><img className="wb-press" src={`${BRAND_AT}crew/runner-day.svg`} alt="" /></picture>;

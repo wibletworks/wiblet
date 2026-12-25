@@ -4,7 +4,7 @@ import { BRAND_AT } from './at.ts';
 const TYPES: { [end: string]: string } = { svg: 'image/svg+xml', png: 'image/png', ico: 'image/x-icon' };
 const here = new URL('./', import.meta.url), MANIFEST = `${BRAND_AT}site.webmanifest`;
 
-const files = new Map<string, { type: string; bytes: Uint8Array }>(['marks', 'spots', 'crew', 'site'].flatMap(folder => readdirSync(new URL(`${folder}/`, here)).flatMap(name => {
+const files = new Map<string, { type: string; bytes: Uint8Array }>(['marks', 'spots', 'crew', 'scenes', 'site'].flatMap(folder => readdirSync(new URL(`${folder}/`, here)).flatMap(name => {
   const type = TYPES[name.split('.').pop()!];
   return type ? [[`${BRAND_AT}${folder}/${name}`, { type, bytes: readFileSync(new URL(`${folder}/${name}`, here)) }] as const] : [];
 })));
