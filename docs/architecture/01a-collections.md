@@ -14,7 +14,7 @@ Design for [G1](../roadmap.md#collections-made-in-the-admin), 24/12/2026. **Buil
 
 An agent lent an exhibition asks `core_schema_read_v1` what that draft holds and what it may choose. It gets only the fields and artists it was lent. Since 25/12/2026 [an owner can let one in to a whole collection or site](16-identity.md#agent-and-service-access). It then also reads the structure of that much, with `core_site_read_v1`.
 
-**Not in G1:** removing a collection or field, changing a type, making a field required, several links in one field, collections with their own pages, uploading pictures, and turning an imported list into a collection. Say on the form that a field’s type and what it links to can’t be changed afterwards.
+**Not in G1:** removing a collection or field, changing a type, making a field required, several links in one field, collections with their own pages, uploading pictures, and turning an imported list into a collection. Since 25/12/2026 [an owner can put a collection or field away](24c-collections-and-fields.md#putting-something-away), which keeps everything in it. Say on the form that a field’s type and what it links to can’t be changed afterwards.
 
 ## Four decisions
 

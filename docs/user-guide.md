@@ -288,7 +288,19 @@ Choose **Settings**, then **Collections and fields**. Each line is a collection,
 
 To look at a field or change it, press it. Beside the list you see **What it holds**, **What visitors see**, and in how many entries it is **Filled in**. A field that was added here has **Change its name or help**, and arrows that move it up or down. The three dots at its line have the same.
 
-To rename a collection, choose **Rename**, beside its fields. What came with the site’s project can be renamed only there. What a field holds can’t be changed, and nothing can be removed yet.
+To rename a collection, choose **Rename**, beside its fields. What came with the site’s project can be renamed only there. What a field holds can’t be changed.
+
+### Put one away
+
+A field or a collection that was added here can be put away when nobody needs it any more. Nobody can see it or fill it in any more, and everything in it is kept. Only owners still see that it is there.
+
+1. Open the field and choose **Put away**. For a whole collection, **Put away** is at the end of what stands beside its fields.
+2. A window says how many entries have something in it, and which fields elsewhere link to a collection and go along. It also says where visitors still have it. Choose **Put away** there.
+3. The site doesn’t change by itself. What visitors still have is listed under **Changes** as put away, and goes when you publish that. Until then its line says **Still on the site**.
+
+It stays in a list of its own, under **Put away**. To have it again, open it there and choose **Bring back**, or **Bring them back** for a collection. It comes back as it was. If something else has its name by now, you give it another one first. A field that went along with a collection comes back with that collection, unless its own name is taken. Then it stays in the list, and you can bring it back by itself. It shows on the site again only when that is published. Bringing back an older release can also show it again on the site, and **Changes** then offers to take it off once more.
+
+What came with the site’s project, and the field that says what an entry is called, can’t be put away. A developer can take the project’s own fields out there. Nothing can be removed for good.
 
 ## Let an agent work on your site
 

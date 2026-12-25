@@ -143,15 +143,25 @@ export interface Collection {
   fields: CollectionField[];
   /** The rest is only for someone who may change it. `ready` lists fields the page design can show once they exist. */
   owner?: 'project' | 'site'; revision?: number; seenBy?: 'everyone' | 'owners'; keptBy?: 'creators' | 'owners'; ready?: { id: string; label: string; type: Field['type'] }[];
+  /** Its fields that an owner put away. */
+  away?: AwayField[];
+  /** Only for one that is put away: since when, and how many entries it has. */
+  at?: string; entries?: number;
 }
-export interface Structure { mayChange: boolean; /** Changes when this answer does. */ mark: string; collections: Collection[] }
+/** `with` is the collection it links to, if it went away together with that one. Then it comes back with it too. */
+export interface AwayField extends CollectionField { at: string; with?: string }
+export interface Structure { mayChange: boolean; /** Changes when this answer does. */ mark: string; collections: Collection[]; /** Those an owner put away. Only for someone who may bring them back. */ away?: Collection[] }
 /** One change to it. `base` is the collection’s revision it was decided on. */
 export type StructureChange =
   | { make: 'collection'; label: string; plural: string; nameLabel: string; seenBy: 'everyone' | 'owners'; keptBy: 'creators' | 'owners' }
   | { make: 'field'; collection: string; base: number; label: string; help?: string; type: 'text' | 'long-text' | 'date' | 'choice'; target?: string; ready?: string; shared: boolean }
   | { make: 'label'; collection: string; base: number; label: string; plural?: string; field?: string; /** With a field. Left out it stays, and an empty one takes it away. */ help?: string }
   /** Every field that was added there, but for the one that names an entry. */
-  | { make: 'order'; collection: string; base: number; fields: string[] };
+  | { make: 'order'; collection: string; base: number; fields: string[] }
+  /** Out of everyone’s sight, with everything in it kept. For a collection, `links` names every field elsewhere that links to it, because those go too. */
+  | { make: 'away'; collection: string; base: number; field: string } | { make: 'away'; collection: string; base: number; links: string[] }
+  /** A name is given if it needs another one than it had. */
+  | { make: 'back'; collection: string; base: number; field?: string; label?: string; plural?: string };
 export type Changed = { status: 'saved'; collection: string; field?: string; /** The one it made. */ revision?: number } | { status: 'stale' | 'mismatch' | 'denied' | 'unknown' } | { status: 'invalid'; issues: { [part: string]: string } };
 /** An entry that links to another one, and through which field. */
 export interface Use { id: string; collection: string; field: string; title: string }
@@ -159,9 +169,10 @@ const TYPES = ['text', 'long-text', 'date', 'choice', 'image', 'address', 'optio
 const isOption = (v: unknown): v is Option => plain(v) && typeof v.value === 'string' && typeof v.label === 'string';
 const isField = (v: unknown): v is CollectionField => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && TYPES.includes(String(v.type)) && (v.type !== 'option' || (Array.isArray(v.of) && v.of.every(isOption)));
 const isTemplate = (v: unknown): v is PageTemplate => plain(v) && typeof v.id === 'string' && typeof v.label === 'string' && Array.isArray(v.fields) && v.fields.every(f => typeof f === 'string');
+const isAway = (v: unknown): v is AwayField => isField(v) && !Number.isNaN(Date.parse(String((v as AwayField).at))) && ['string', 'undefined'].includes(typeof (v as AwayField).with);
 const isCollection = (v: unknown): v is Collection => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.label === 'string' && typeof v.plural === 'string'
   && typeof v.mayAdd === 'boolean' && ['string', 'undefined'].includes(typeof v.nameField) && Array.isArray(v.fields) && v.fields.every(isField) && (v.menus === undefined || (Array.isArray(v.menus) && v.menus.every(m => typeof m === 'string')))
-  && (v.part === undefined || ['pages', 'menus', 'details', 'design'].includes(String(v.part))) && (v.part !== 'pages' || (Array.isArray(v.templates) && v.templates.every(isTemplate)));
+  && (v.away === undefined || (Array.isArray(v.away) && v.away.every(isAway))) && (v.part === undefined || ['pages', 'menus', 'details', 'design'].includes(String(v.part))) && (v.part !== 'pages' || (Array.isArray(v.templates) && v.templates.every(isTemplate)));
 
 /** Everything on the site that this person may read, to draw any page from. `names` are for pictures and for lists that came with the project. */
 export interface SiteContent { /** Changes when anything here does. */ mark: string; entries: { [id: string]: { collection: string; revision: number; body: Body } }; names: { [fieldId: string]: { [id: string]: string } }; /** The entries this person may change something in. A server that doesn’t say has none. */ mayChange?: string[] }
@@ -177,7 +188,7 @@ export interface Installation {
   owner: boolean;
   site: { id: string; name: string; digest: string } | null;
   /** Only for the owner: how many entries each collection has, whoever can open them, and the plugins. */
-  collections?: { id: string; label: string; plural: string; entries: number }[];
+  collections?: { id: string; label: string; plural: string; entries: number; /** It was put away. */ away?: true }[];
   plugins?: { id: string; name: string; version: string }[];
   /** What the operator types before a command. */
   tool: string;
@@ -293,8 +304,9 @@ export function connect(o: { person: Person; onEnd(why: Ending, left: Cleared): 
       const { status, said } = await ask('/api/schema');
       await stillUs();
       if (status === 404) return null;
-      if (!plain(said) || typeof said.mayChange !== 'boolean' || typeof said.mark !== 'string' || !Array.isArray(said.collections) || !said.collections.every(isCollection)) throw new Error('Unexpected structure answer');
-      return { mayChange: said.mayChange, mark: said.mark, collections: said.collections };
+      if (!plain(said) || typeof said.mayChange !== 'boolean' || typeof said.mark !== 'string' || !Array.isArray(said.collections) || !said.collections.every(isCollection)
+        || (said.away !== undefined && !(Array.isArray(said.away) && said.away.every(c => isCollection(c) && !Number.isNaN(Date.parse(String(c.at))) && Number.isInteger(c.entries))))) throw new Error('Unexpected structure answer');
+      return { mayChange: said.mayChange, mark: said.mark, collections: said.collections, ...(said.away ? { away: said.away as Collection[] } : {}) };
     },
     async change(operationId, change) {
       live();

@@ -100,7 +100,7 @@ BEGIN
     WITH may AS MATERIALIZED (
       SELECT m.name, m.draft, drafts.granted_fields(place, m.name, who, 'read') AS fields
         FROM drafts.entry_collections e JOIN drafts.site_drafts m ON m.site = e.site AND m.name = e.name
-        WHERE e.site = place AND e.collection = kind AND e.name IN (SELECT g.name FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read')
+        WHERE e.site = place AND e.collection = kind AND NOT drafts.is_away(place, kind) AND e.name IN (SELECT g.name FROM drafts.draft_grants g WHERE g.site = place AND g.actor = who AND g.action = 'read')
     )
     SELECT coalesce(json_object_agg(m.name, json_strip_nulls(json_build_object('at', to_char(last.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
         'by', CASE WHEN owns OR p.person = who THEN (SELECT u.name FROM identity."user" u WHERE u.id = p.person) END, 'mine', CASE WHEN p.person = who THEN true END,

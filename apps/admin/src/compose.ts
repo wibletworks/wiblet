@@ -28,7 +28,8 @@ export function carry(was: Comparison, now: Comparison, picks: ComposeInput['pic
     const key = keyOf(d), pick = picks[key], next = now.differences.find(x => keyOf(x) === key);
     if (!pick) continue;
     const followed = same(pick.value, d.draft) && !typing[key];
-    if (next && (!followed || same(next.draft, d.draft))) kept[key] = pick;
+    if (next && !d.away !== !next.away) untick.push(d); // A tick meant something else before it was put away, or brought back.
+    else if (next && (!followed || same(next.draft, d.draft))) kept[key] = pick;
     else untick.push(d);
   }
   return { picks: kept, untick };
@@ -45,7 +46,7 @@ export function compose({ comparison, picks, schema, unsettled, design = false }
   for (const d of comparison.differences) {
     const key = keyOf(d), pick = picks[key], say = (message: string) => problems.push({ key, message });
     if (!pick) { leftOut.push(d); continue; }
-    const state = unsettled[d.recordId]?.[d.fieldId];
+    const state = d.away ? undefined : unsettled[d.recordId]?.[d.fieldId]; // Whatever the draft has in it doesn’t go out.
     if (state === 'conflict') say(`Choose between the two values for ${label(d.fieldId)} first.`);
     else if (state === 'unsaved') say(`${label(d.fieldId)} isn’t saved to the draft yet.`);
     if (d.corrected && pick.decided !== d.corrected.releaseId) say(`${label(d.fieldId)} was corrected on ${place} in ${d.corrected.releaseId}, after this draft value was written. Choose which one goes out.`);
@@ -54,7 +55,7 @@ export function compose({ comparison, picks, schema, unsettled, design = false }
     const first = comparison.differences.find(x => x.kind && x.recordId === pick.value && x.live === null && !picks[keyOf(x)]);
     if (first) say(`${first.recordTitle} isn’t on ${place} yet. Tick that name too, or leave ${label(d.fieldId)} out.`);
     for (const b of comparison.blockers) if (keyOf(b) === key) say(b.message);
-    changes.push({ recordId: d.recordId, fieldId: d.fieldId, value: pick.value, ...(d.corrected && pick.decided === d.corrected.releaseId ? { replaces: pick.decided } : {}) });
+    changes.push({ recordId: d.recordId, fieldId: d.fieldId, value: pick.value, ...(d.away ? { away: true as const } : {}), ...(d.corrected && pick.decided === d.corrected.releaseId ? { replaces: pick.decided } : {}) });
     results[d.recordId] = { ...results[d.recordId], [d.fieldId]: pick.value };
   }
   for (const [recordId, body] of Object.entries(results)) {

@@ -76,3 +76,12 @@ test('a tick doesn’t outlive its difference', () => {
   assert.deepEqual(r.picks, {});
   assert.deepEqual(r.untick.map(d => d.fieldId), ['opens']);
 });
+
+test('a field that is put away meanwhile can only be taken off, so a tick from before comes off', () => {
+  const [d, ...rest] = comparison.differences, away = { ...comparison, differences: [{ ...d!, draft: null, away: true as const }, ...rest] }, key = 'tides.opens';
+  assert.equal(`${d!.recordId}.${d!.fieldId}`, key);
+  for (const value of [d!.draft, '2027-05-01']) { const r = carry(comparison, away, { [key]: { value } }, {}); assert.deepEqual([r.picks[key], r.untick.length], [undefined, 1]); }
+  assert.deepEqual(carry(away, away, { [key]: { value: null } }, {}).picks[key], { value: null });
+  assert.equal(carry(away, comparison, { [key]: { value: null } }, {}).untick.length, 1, 'nor does agreeing to that outlast its being brought back');
+  assert.deepEqual(compose({ comparison: away, picks: { [key]: { value: null } }, schema, unsettled: {} }).changes, [{ recordId: 'tides', fieldId: 'opens', value: null, away: true }]);
+});

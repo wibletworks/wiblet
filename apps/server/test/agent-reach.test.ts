@@ -126,7 +126,9 @@ test('nothing it asks for approves, publishes, changes the structure or lets any
 test('what is kept to the owners takes a word of its own', async () => {
   const bot = await agent(ALL), trusted = await agent({ ...ALL, private: true });
   const said = (await bot.site()).text + (await bot.find({})).text + (await bot.read({ draftId: id.rain })).text + (await bot.schema({ draftId: id.rain })).text;
-  for (const secret of ['Lender', 'Ulla', id.ulla, id.contacts, 'Fee', id.fee, 'Nine hundred']) assert.ok(!said.includes(secret), secret);
+  for (const secret of ['Lender', 'Ulla', id.ulla, id.contacts, 'Fee', `"${id.fee}"`, 'Nine hundred']) assert.ok(!said.includes(secret), secret);
+  // In its quotes, since a random ID can hold those letters. The one let in to them does get it, just so.
+  assert.ok((await trusted.read({ draftId: id.rain })).text.includes(`"${id.fee}"`)); assert.ok((await trusted.schema({ draftId: id.rain })).text.includes(`"${id.fee}"`));
   assert.deepEqual(await bot.titles({ words: 'hundred' }), []); assert.deepEqual(await bot.titles({ words: 'Ulla' }), []); assert.deepEqual(await bot.titles({ collection: id.contacts }), []);
   assert.equal((await bot.read({ draftId: id.ulla })).json.status, 'denied');
   const base = (await bot.read({ draftId: id.rain })).json.revision;
@@ -356,6 +358,24 @@ test('one let in to a menu alone is told which pages it can go to', async () => 
   assert.equal((await bot.put('menu_main', { [field.id]: [{ label: 'Come and see', entry: field.choices.find((c: any) => c.label === 'Visit').value }] })).status, 'saved');
   assert.equal((await bot.read({ draftId: 'visit' })).json.status, 'denied');
   await bot.end();
+});
+
+test('what an owner put away is out of an agent’s reach, and back in it when it returns', async () => {
+  const revision = async (what: string) => Number((await w.admin.query('SELECT revision FROM newest((SELECT id FROM installation.sites), $1)', [what])).rows[0].revision);
+  const whole = await agent(ALL), some = await agent({ whole: false, collections: [id.artists], saves: true, adds: true, private: false }), before_ = (await whole.site()).json, called = (await whole.read({ draftId: id.iris })).json.title;
+  await change({ make: 'away', collection: id.artists, base: await revision(id.artists), links: [id.artist] });
+  const here = (await whole.site()).json;
+  assert.ok(!here.collections.some((c: any) => c.id === id.artists)); assert.doesNotMatch(JSON.stringify(here), /away|artist/i);
+  assert.ok(!(await whole.titles()).includes(called)); assert.deepEqual([await some.titles(), (await some.site()).json.collections], [[], []]);
+  for (const bot of [whole, some]) {
+    assert.equal((await bot.read({ draftId: id.iris })).json.status, 'denied');
+    assert.equal((await bot.set({ draftId: id.iris, operationId: op(), baseRevision: 1, field: 'name', value: 'Taken' })).json.status, 'denied');
+    assert.notEqual((await bot.add({ collection: id.artists, title: 'Someone new', operationId: op() })).json.status, 'created');
+  }
+  assert.ok(!Object.hasOwn((await whole.read({ draftId: id.rain })).json.fields, id.artist));
+  await change({ make: 'back', collection: id.artists, base: await revision(id.artists) });
+  assert.deepEqual((await whole.site()).json, before_); assert.ok((await some.titles()).includes(called));
+  await whole.end(); await some.end();
 });
 
 test('starting again, as an update does, changes nothing of it', async () => {

@@ -134,10 +134,11 @@ export function ReviewChanges(p: ReviewChangesProps) {
       }
       if (first && !initial.current) return setPicks(ownWork(given, recordId, away.current));
       if (!first) outs.current = next.differences.map(keyOf); // Nothing is ticked for them now, so nothing is on a later visit either.
-      return setPicks(Object.fromEntries((first ? initial.current! : []).flatMap(i => {
-        const d = next.differences.find(x => keyOf(x) === keyOf(i));
-        return d ? [[keyOf(d), { value: i.value === undefined ? d.draft : i.value }]] : [];
-      })));
+      const asked = (first ? initial.current! : []).flatMap(i => { const d = next.differences.find(x => keyOf(x) === keyOf(i)); return d ? [{ d, value: i.value === undefined ? d.draft : i.value }] : []; });
+      // What was to go out can have been put away since. Taking it off is another wish, so it is left to them.
+      const other = asked.filter(({ d, value }) => d.away && !same(value, null)).map(({ d }) => d);
+      if (other.length) setUnticked(u => [...u, ...other]);
+      return setPicks(Object.fromEntries(asked.filter(({ d }) => !other.includes(d)).map(({ d, value }) => [keyOf(d), { value }])));
     }
     const carried = carry(before, next, now.current.picks ?? {}, now.current.typing);
     setPicks(carried.picks);
@@ -311,7 +312,7 @@ export function ReviewChanges(p: ReviewChangesProps) {
 function Bundle({ name, entry, rows, picks, given, label, disabled, onAll, caution, end, more, open, onOpen, children }: { name: string; entry?: boolean; rows: Difference[]; picks: ComposeInput['picks']; given: Parameters<typeof ready>[0]; label(d: Difference): string; disabled: boolean; onAll(on: boolean): void; caution?: React.ReactNode; /** In place of what goes out. */ end?: string | false; more?: string; open?: boolean; onOpen?(): void; children?: React.ReactNode }) {
   const going = rows.filter(d => picks[keyOf(d)]), left = rows.filter(d => !picks[keyOf(d)]), able = rows.filter(d => ready(given, d)), n = rows.length;
   const all = going.length === n || (going.length > 0 && !left.some(d => able.includes(d)));
-  const by = (rows: Difference[]) => few(rows.map(d => `${label(d)}${partners(d).length ? ` by ${few(partners(d))}` : ''}`));
+  const by = (rows: Difference[]) => few(rows.map(d => `${label(d)}${d.away ? ' (put away)' : ''}${partners(d).length ? ` by ${few(partners(d))}` : ''}`));
   const row = <TickRow name={entry ? `Everything in ${name}` : name} title={name} checked={all || (going.length > 0 && 'some')} disabled={disabled || (!going.length && !able.length)} onTick={onAll} caution={caution}
     detail={<span style={{ display: 'block', minHeight: room(1, 2) }}>{left.length > 0 && going.length > 0 && 'Left out: '}{by(left.length ? left : rows)}.</span>} {...(onOpen ? { open: !!open, onOpen } : {})}
     end={end || (left.length === 0 ? n === 1 ? '1 change goes out' : `All ${n} changes go out` : going.length ? `${going.length} of ${n} changes go out` : `${changesOf(n)}, staying in the draft`)}>{children}</TickRow>;
@@ -327,7 +328,7 @@ function Fields({ name, rows, schema, place, picks, set, disabled, problems, onT
   useLayoutEffect(() => { if (goTo.current) root.current?.querySelector<HTMLElement>(goTo.current)?.focus(); goTo.current = null; });
   // Everything about a row goes by its key: rows come and go while someone is in another one.
   const known = rows.flatMap(d => { const field = schema.fields.find(f => f.id === d.fieldId); return field ? [{ d, field, pick: picks[keyOf(d)] ?? null, at: `${id}-${keyOf(d)}` }] : []; });
-  const apart = (d: Difference, pick: Pick | null) => !!pick && !same(pick.value, d.draft), choosing = (d: Difference, pick: Pick | null) => !!pick && (!!other[keyOf(d)] || apart(d, pick));
+  const apart = (d: Difference, pick: Pick | null) => !!pick && !same(pick.value, d.draft), choosing = (d: Difference, pick: Pick | null) => !!pick && !d.away && (!!other[keyOf(d)] || apart(d, pick));
   const settle = (d: Difference, pick: Pick | null) => { setOther(o => ({ ...o, [keyOf(d)]: false })); onTyping(d, false); set(d, pick); };
   const tick = (d: Difference) => { goTo.current = `tr[data-row="${CSS.escape(keyOf(d))}"] input`; };
   // Without its tick a date goes back to the draft’s, however the tick came off.
@@ -336,9 +337,9 @@ function Fields({ name, rows, schema, place, picks, set, disabled, problems, onT
   return <div ref={root}>
     <Both label={`Changes in ${name}`} head={[place, 'Draft']} rows={known.map(({ d, field, pick, at }) => ({
       key: keyOf(d), name: field.label, caution: problems(d) || undefined, was: showValue(field, d.live),
-      now: <>{showValue(field, d.draft)}{partners(d).length > 0 && <small> with work by {few(partners(d))}</small>}{apart(d, pick) && <p>Going out: <strong>{showValue(field, pick!.value)}</strong></p>}</>,
+      now: d.away ? <>Put away{partners(d).length > 0 && <small> by {few(partners(d))}</small>}</> : <>{showValue(field, d.draft)}{partners(d).length > 0 && <small> with work by {few(partners(d))}</small>}{apart(d, pick) && <p>Going out: <strong>{showValue(field, pick!.value)}</strong></p>}</>,
       tick: { checked: !!pick, disabled, onTick: on => settle(d, on ? { value: d.draft } : null) },
-      ...(field.type === 'date' ? { more: <More label={field.label} items={[pick && choosing(d, pick) ? { label: 'Use the draft’s date', disabled, onSelect: () => { tick(d); settle(d, { ...pick, value: d.draft }); } }
+      ...(field.type === 'date' && !d.away ? { more: <More label={field.label} items={[pick && choosing(d, pick) ? { label: 'Use the draft’s date', disabled, onSelect: () => { tick(d); settle(d, { ...pick, value: d.draft }); } }
         : { label: 'Send a different date, and keep the draft’s', disabled, onSelect: () => { goTo.current = `[id="${CSS.escape(at)}-other"] input`; if (!pick) set(d, { value: d.draft }); setOther(o => ({ ...o, [keyOf(d)]: true })); } }]} /> } : {}) }))} />
     {known.map(({ d, field, pick, at }) => pick && d.corrected && <Fragment key={at}><p id={`${at}-why`}>{field.label}: {place} was corrected in {d.corrected.releaseId}, after this draft value was written.</p>
       <div className="wb-choice" role="group" aria-labelledby={`${at}-why`}>
