@@ -7,6 +7,7 @@ import { MENU, PAGE, wholeSite, type KeptPage, type Site, type SitePage } from '
 import { asFiles, embedded, type OwnFile } from './embedded.ts';
 import { withoutFilms } from '../../../internal/publishing/players.ts';
 import { emptied, partFields, SAMPLE_NAME, sampleChoice, sampleEntries, sampleOf, tried } from './parts.ts';
+import { inReact, OWN } from './react/name.ts';
 import { marked, sharing, withFilm } from './releases/drawing.ts';
 import { isWords, plain, SAMPLE_DOCUMENT, type Records } from './shapes.ts';
 
@@ -62,7 +63,9 @@ export function* origins({ at, trace }: Pick<Drawable, 'at' | 'trace'>, stack: s
   // What the room calls the code.
   for (const [, line, column] of stack.matchAll(/\bsite:\d+:(\d+):(\d+)/g)) {
     const from = map.findOrigin(Number(line), Number(column));
-    if ('fileName' in from) yield { file: join(at, from.fileName), line: from.lineNumber, column: from.columnNumber, source: trace.sources[from.fileName]?.split('\n')[from.lineNumber - 1] };
+    // Wiblet’s own files are in a project that is written in React. A message is about the project’s.
+    if (!('fileName' in from) || from.fileName.startsWith(`${OWN}:`) || !Object.hasOwn(trace.sources, from.fileName)) continue;
+    yield { file: join(at, from.fileName), line: from.lineNumber, column: from.columnNumber, source: trace.sources[from.fileName]?.split('\n')[from.lineNumber - 1] };
   }
 }
 /** The first of them, or nothing. */
@@ -72,11 +75,20 @@ export function thrown({ at, entry, trace }: Pick<Drawable, 'at' | 'entry' | 'tr
   const { message = String(error), stack = '', fix: own, cause } = Object(error) as Error & { fix?: unknown }, from = origin({ at, trace }, stack);
   if (typeof own === 'string') { const other = cause instanceof Error ? origin({ at, trace }, cause.stack ?? '') : undefined; return { ...(from ?? { file: join(at, entry) }), says: `${message.replace(/\.$/, '')}.${other ? ` The other is at ${other.file}:${other.line}.` : ''}`, fix: own }; }
   const says = `${what}: ${message}.`;
-  return from ? { ...from, says, fix: 'correct this line. A field can be missing, null or empty while someone is still writing.' } : { file: join(at, entry), says, fix: 'look for what throws this in the template.' };
+  const strange = /^(\S+) is not defined$/.exec(message)?.[1], away = /^(process|Buffer|require|module|__dirname|fetch|WebSocket|window|document|navigator|localStorage|sessionStorage)$/;
+  return from ? { ...from, says, fix: strange && away.test(strange) ? 'take it out. A page is drawn away from any browser, network and computer, from what it is given.' : strange ? `write ${strange} above this, or import it. Nothing here has that name.` : 'correct this line. A field can be missing, null or empty while someone is still writing.' } : { file: join(at, entry), says, fix: 'look for what throws this in the template.' };
 }
 
-/** The ID that an import gives the site’s own collection, as drafts.fresh_id makes it. */
-const ownId = (s: { label?: unknown }) => String(s.label).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
+/** Where the project’s own code has this address first, for a message about it. */
+export const placeIn = ({ at, trace }: Pick<Drawable, 'at' | 'trace'>, address: string): Place | undefined => {
+  const said = new RegExp(`["'\`]${address.replace(/[^\w/]/g, '\\$&')}(?=["'\`?#])`);
+  for (const [s, text] of Object.entries(trace.sources)) { const lines = text.split('\n'), n = lines.findIndex(l => said.test(l)); if (n >= 0) return { file: join(at, s), line: n + 1, source: lines[n]! }; }
+  return undefined;
+};
+
+/** Fields that a component asks for, and that no page drawn so far did anything with. For after all of them are drawn. */
+export const unusedIn = (p: Loaded): Problem[] => ((Object(p.template.parts) as { unused?: { says: string; fix: string; stack?: string }[] }).unused ?? []).map(({ says, fix, stack }) => ({ file: join(p.at, p.entry), ...origin(p, stack ?? ''), says, fix }));
+
 export function distance(a: string, b: string): number {
   let row = [...Array(b.length + 1).keys()];
   for (let i = 1; i <= a.length; i++) row = row.reduce<number[]>((next, _, j) => [...next, j ? Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + Number(a[i - 1] !== b[j - 1])) : i], []);
@@ -115,6 +127,24 @@ export function wholeOf(template: Template, parts: SiteParts | null | undefined,
 export const draw = (p: Loaded, whole: Whole, path: string, records: Records, purpose: 'preview' | 'public') => whole.template.render({ path, records, purpose, look: looksAt(p), ...whole.at(path) });
 /** Every page of the fixtures and of what the project starts with, as visitors would get it. */
 export const publicPages = (p: Loaded) => { const whole = wholeOf(p.template, p.schema.parts, p.fixtures, p.kept, sampleEntries(p.schema.parts)); return whole.pages.map(({ path, label }) => ({ path, label, html: draw(p, whole, path, p.fixtures, 'public').html })); };
+
+/** Who a developer looks at the pages as. `empty` is what an editor has before anything is written. */
+export type View = 'visitors' | 'editor' | 'empty';
+/** The same pages for each of them, and what stands in for a page that isn’t there: the project’s own, or nothing if it has none or it stops.
+ * The check draws one entry with nothing in it. Here all of them have nothing, and a page that stops says so. */
+export function pagesAs(p: Loaded, as: View): { pages: { path: string; html?: string; stopped?: string }[]; lost?: string } {
+  const nothing = Object.fromEntries(Object.entries(p.fixtures).map(([id, body]) => [id, Object.fromEntries(Object.keys(body).map(f => [f, null]))]));
+  const records = as === 'empty' ? nothing : p.fixtures, purpose = as === 'visitors' ? 'public' : 'preview', stopped = (error: unknown) => String(Object(error).message ?? error);
+  const all = sampleEntries(p.schema.parts), held = as !== 'empty' ? all : Object.fromEntries(Object.entries(all).map(([id, c]) => [id, { ...c, entries: Object.fromEntries(Object.entries(c.entries).map(([id, body]) => [id, Object.fromEntries(Object.keys(body).map(f => [f, null]))])) }]));
+  let whole: Whole;
+  try { whole = wholeOf(p.template, p.schema.parts, records, as === 'empty' ? emptied(p.kept) : p.kept, held); }
+  catch (error) { if (as === 'visitors') throw error; return { pages: pagesAs(p, 'visitors').pages.map(({ path }) => ({ path, stopped: stopped(error) })) }; }
+  const pages: { path: string; html?: string; stopped?: string }[] = whole.pages.map(({ path }) => { try { return { path, html: draw(p, whole, path, records, purpose).html }; } catch (error) { return { path, stopped: stopped(error) }; } });
+  // The address of such an entry is made from its words, and has to lead to it without them too.
+  if (as === 'empty' && p.schema.parts?.collections) for (const { path, entry } of wholeOf(p.template, p.schema.parts, p.fixtures, p.kept, all).pages) { const same = pages[whole.pages.findIndex(g => g.entry === entry)]; if (same && entry !== undefined && !pages.some(g => g.path === path)) pages.push({ ...same, path }); }
+  try { const { html } = draw(p, whole, '/not-found', records, purpose); if (typeof html === 'string' && /<body[\s>]/.test(html)) return { pages, lost: html }; } catch { /* It has none. */ }
+  return { pages };
+}
 
 /** The template, told of what it reads of a collection that the code never asks for. That would be empty for ever, and nothing else would say so. */
 function watched({ template, schema: { parts } }: Loaded): Template {
@@ -182,7 +212,7 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
   const one = (path: string, records: Records, site: Whole, purpose: 'preview' | 'public', when: string) => {
     const made = attempt(`${path} could not be drawn for ${purpose === 'preview' ? 'an editor' : 'visitors'}${when}`, () => draw(p, site, path, records, purpose));
     if (!made) return;
-    if (!plain(made) || typeof made.html !== 'string' || !Array.isArray(made.occurrences) || !/^<!doctype html>/i.test(made.html) || !/<\/head>/.test(made.html) || !/<body[\s>]/.test(made.html)) { wrong(path, 'isn’t a whole page.', 'return { html, occurrences } from render(), with html from <!doctype html> to </html>.'); return; }
+    if (!plain(made) || typeof made.html !== 'string' || !Array.isArray(made.occurrences) || !/^<!doctype html>/i.test(made.html) || !/<\/head>/.test(made.html) || !/<body[\s>]/.test(made.html)) { wrong(path, 'isn’t a whole page.', inReact(p.entry) ? 'have the layout draw <html>, with a <head> and a <body> in it.' : 'return { html, occurrences } from render(), with html from <!doctype html> to </html>.'); return; }
     if (/<(script|iframe|object|embed|base)[\s>]/i.test(withoutFilms(made.html))) wrong(path, 'has a script, a frame or a <base>.', 'remove it. The preview drops these, so an editor would see another page than visitors. A film from YouTube or Vimeo goes in a field of the type video.');
     if (purpose === 'public' && marked(made.html)) wrong(path, 'has editing marks in what visitors get.', 'add data-wb- marks only when purpose is "preview".');
     return made;
@@ -229,10 +259,11 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
       if (strange !== undefined) wrong(path, `has a part of ${String(strange)}, which isn’t an entry here.`, 'give the ID of a record, or of the page, menu, details or design as it came to the template: page.id, menu_ and the menu’s ID, site_details or site_design. Or leave "entry" out.');
       if (ids.some(id => visitors.html.includes(id))) wrong(path, 'tells visitors the ID of an editable part.', 'use occurrence IDs only when purpose is "preview".');
       for (const [, to] of visitors.html.matchAll(/<a\b[^>]*? href="(\/[^"#?]*)/g)) {
-        const c = known.has(to!) || said.has(to!) || to === samplePaper.src || p.targets.some(t => t.kind === '_file' && t.src === to) ? null : entryIn(to!);
+        const c = known.has(to!) || said.has(to!) || to === samplePaper.src || p.targets.some(t => t.kind === '_file' && t.src === to) ? null : entryIn(to!), react = inReact(p.entry);
         if (c === null || c && linked.has(c.id)) continue;
         if (c) linked.add(c.id);
-        wrong(path, `links to ${to}, which isn’t a page.`, c ? `write it with \${address} in each(…). The address of one of ${c.plural} is made from what people write.` : `correct the link, or add the page to pages()${p.template.parts === undefined ? '' : ', or to declare() if people edit it'}.`);
+        const at = placeIn(p, to!);
+        wrong(path, `links to ${to}, which isn’t a page.${at ? ` It is written at ${at.file}:${at.line}.` : ''}`, c ? `write it with ${react ? 'the path of an entry from useEntries(…)' : '\${address} in each(…)'}. The address of one of ${c.plural} is made from what people write.` : react ? 'correct the link, or add the page to the pages of site({ … }).' : `correct the link, or add the page to pages()${p.template.parts === undefined ? '' : ', or to declare() if people edit it'}.`);
       }
       // The same page for both, but for the marks. Records with gaps are left out: an editor may be told what is missing.
       const [mine, theirs] = (['preview', 'public'] as const).map(purpose => one(path, whole, filled, purpose, on));
@@ -282,7 +313,7 @@ export function check(given_: Loaded, real = false): { problems: Problem[]; page
       const [id, body] = Object.entries(given[c.id]!.entries)[0]!, more = (v: Json | undefined) => typeof v === 'string' ? `${v}!` : null, other = Object.fromEntries(Object.entries(body).map(([f, v]) => [f, f === given[c.id]!.name || f === c.address ? more(v) : null]));
       const html = (body: HeldEntries[string]['entries'][string]) => { const whole = wholeOf(p.template, parts, p.fixtures, starts, { ...given, [c.id]: { ...given[c.id]!, entries: { [id]: body } } }), page = whole.pages.find(g => g.entry === id); return page && attempt(`${page.path} could not be drawn`, () => draw(p, whole, page.path, p.fixtures, 'public').html.replace(/^.*?<\/head>/s, '')); };
       const drawn = html(body);
-      if (drawn !== undefined && drawn === html(other) && same.add(c.id)) problems.push({ ...(p.places[c.id] ?? { file }), says: `The page of each of ${c.plural} is the same, whatever is in it.`, fix: 'print the entry where render() draws a page: else if (request.entry) main = show(request.entry).' });
+      if (drawn !== undefined && drawn === html(other) && same.add(c.id)) problems.push({ ...(p.places[c.id] ?? { file }), says: `The page of each of ${c.plural} is the same, whatever is in it.`, fix: inReact(p.entry) ? 'print something of it in the component of its page, such as {entry.title}.' : 'print the entry where render() draws a page: else if (request.entry) main = show(request.entry).' });
     }
     for (const c of parts.collections) for (const f of c.fields) if (!same.has(c.id) && f.id !== c.address && looked({ ...given, [c.id]: { ...given[c.id]!, entries: Object.fromEntries(Object.entries(given[c.id]!.entries).map(([id, body]) => [id, { ...body, [f.id]: null }])) } }) === plainly && !p.sometimes.includes(`${c.id} ${f.id}`))
       problems.push({ ...(p.places[`${c.id} ${f.id}`] ?? { file }), says: `No page shows ${f.id} of ${c.id}, though the code asks for it.`, fix: `print what is in it, or take it out. If it only shows for some words, give those as the example, after the ID.` });

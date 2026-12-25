@@ -1,8 +1,10 @@
 # Ninefold Yard · an example site project
 
-A small invented gallery, kept apart from Wiblet. It has its own fields, page template, pictures and fixtures. Copy this folder to start another site. Everything and everyone in it is made up.
+A small invented gallery, kept apart from Wiblet. It has its own fields, page template, pictures and fixtures. Everything and everyone in it is made up.
 
-**This is a local prototype for [G1A](../../docs/roadmap.md).** The commands come from this repository. There is no published Wiblet command line, package or starter yet, and the shape of a project may still change.
+**To start a site of your own, [build it from the starter](../../docs/react-pages.md).** This one is in the plain way, without React, which goes on working. Copy this folder if you would rather have that.
+
+**This is a local prototype for [G1A](../../docs/roadmap.md).** The commands come from this repository. There is no published Wiblet command line or package yet, and the shape of a project may still change.
 
 | Path | What it is |
 | --- | --- |
@@ -21,7 +23,7 @@ With Node 24, you need this repository after `pnpm install --frozen-lockfile --i
 pnpm wiblet preview projects/gallery
 ```
 
-1. **Preview.** Open the address it prints. Pages are drawn from `fixtures.json` by the real template, as visitors would get them.
+1. **Preview.** Open the address it prints. Pages are drawn from `fixtures.json` by the real template, as visitors would get them. The bar at the foot also shows them **as an editor** has them, with a line round each part they can press, and **before anything is written**. An address that isn’t there shows your own “Page not found”, as the published site does.
 2. **Fixture.** Change the `title` of `paper-weather` in `fixtures.json` and save. The page follows within a second. Keep one record with long and empty values, as `a-very-long-title-about-bowls` is.
 3. **Component.** Change `Three rooms round a yard.` in `template/site.ts`, or a colour in `template/components/page.ts`.
 4. **Check.** In another terminal, run `pnpm wiblet check projects/gallery`. It ends with status `1` if anything is wrong.
@@ -62,7 +64,11 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | --- | --- |
 | `… isn’t the kind of file its name says`, or `is larger than 1 MB` | A template can import [fonts and pictures](#pictures-and-fonts), and this one can’t go out |
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
+| `… is larger than 5 MB` | It is a file of code, words or data, and a page design is made from it each time. Leave out what the pages don’t need |
 | `… is outside this project` | An import would leave that file behind. Copy it in |
+| `An import takes in a file that isn’t of this project` | Its path is put together from several strings. Write out one import for each file |
+| `Nothing here can read .xyz` | Import code, JSON, text, a style sheet, a picture or a font, under its usual ending |
+| `The project’s code couldn’t be put together` | One of its files is very large, or isn’t code at all |
 | `… is a link` | The same. Put the file itself there |
 | `… could not be drawn for an editor while it is empty` | A new record has `null` in every field. `when its fields are hidden` means the key is missing, because that person may not see it |
 | `… isn’t the same page for an editor and for visitors` | `purpose` may add marks and say what is missing. It may not change the page |

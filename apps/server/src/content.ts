@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { placed, readOwn } from './own-files.ts';
+import { readdirSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import type { PoolClient } from 'pg';
 import { lower } from '../../admin/connected/words.ts';
@@ -227,13 +228,14 @@ function readContent(at: string, now: Now): Read {
     if (!name || isAbsolute(name) || /[\p{Cc}]/u.test(name)) return refuse(`names ${said}.`, `give a path from ${CONTENT}, such as "pictures/steps.jpg".`);
     const path = join(dir, name);
     try {
-      const is = lstatSync(path, { throwIfNoEntry: false });
+      const is = placed(dir, path);
+      if (is === 'outside') return refuse(`names a file outside this folder, ${said}.`, 'copy it in.');
       if (is?.isSymbolicLink()) return refuse(`names ${said}, which is a link.`, NOT_LINKED);
       if (!is?.isFile()) return refuse(`names ${said}, which isn’t a file here.`, `add it, or correct the path.${closest(path)}`);
       if (!inside(dir, path)) return refuse(`names a file outside this folder, ${said}.`, 'copy it in.');
       if (!type) return refuse(`names ${said}, which is a kind that can’t be used.`, 'save it as JPEG, PNG or WebP, or as SVG for a drawing.');
       if (is.size > LARGEST) return refuse(`names ${said}, which is ${sized(is.size)}. A picture can be ${LARGEST / 1_000_000} MB.`, 'use a smaller copy. 1600 pixels wide is plenty for a page, and docs/import.md says how to make them all at once.');
-      const bytes = readFileSync(path), really = kindOf(bytes);
+      const bytes = readOwn(dir, path), really = kindOf(bytes);
       if (really !== type) return refuse(`names ${said}, which ${really ? `is really ${really === 'image/svg+xml' ? 'an SVG' : `a ${really.slice(6).toUpperCase()}`}` : 'isn’t a picture, or is damaged'}.`, really ? 'give it the ending of what it is.' : 'open it to see, and save it again.');
       const drawn = type === 'image/svg+xml' ? drawing(bytes) : null;
       if (typeof drawn === 'string') { const [says, fix = 'open it to see, and save it again.'] = SVG_REASONS[drawn].split(/(?<=\.) /); return refuse(`names ${said}, which can’t be used. ${says}`, fix[0]!.toLowerCase() + fix.slice(1)); }
@@ -245,8 +247,12 @@ function readContent(at: string, now: Now): Read {
   /** The likeliest file someone meant. An export can miss hundreds, so only the first few get one. */
   function closest(path: string): string {
     if (guesses++ >= 20) return '';
+    const folder = dirname(path), entry = placed(dir, folder);
+    if (entry === 'outside' || entry === null) return '';
+    if (!entry) return ' That folder isn’t here.';
+    if (!entry.isDirectory() || (folder !== dir && !inside(dir, folder))) return '';
     let names: string[];
-    try { names = readdirSync(dirname(path)); } catch { return ' That folder isn’t here.'; }
+    try { names = readdirSync(dirname(path)); } catch { return ''; }
     const wanted = basename(path), [best] = names.filter(n => Math.abs(n.length - wanted.length) <= 3).slice(0, 3000).map(n => ({ n, far: distance(n, wanted) })).sort((a, b) => a.far - b.far);
     return best && best.far <= 3 ? ` The closest file there is ${short(best.n, 100)}.` : '';
   }
@@ -289,7 +295,7 @@ export async function addContent(s: DatabaseSettings, at: string, agreed?: strin
       const held = await look(client), last = readContent(at, held);
       if (already(held, last)) return already(held, last)!;
       if (markOf(held, last) !== mark) return { site: held.name, status: 'moved', plan: planned(held, last), mark: markOf(held, last) };
-      const made = await store(client, held, last);
+      const made = await store(client, held, last, resolve(at));
       if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('the content did not commit');
       return { site: held.name, status: 'done', ...made };
     } catch (error) {
@@ -300,10 +306,10 @@ export async function addContent(s: DatabaseSettings, at: string, agreed?: strin
   } finally { await admin.end(); }
 }
 
-async function store(client: PoolClient, now: Now, { rows, pictures }: Read): Promise<Added> {
+async function store(client: PoolClient, now: Now, { rows, pictures }: Read, dir: string): Promise<Added> {
   const fresh = rows.filter(r => !now.brought.has(r.from)), ids = new Map<string, string>();
   for (const x of pictures) {
-    const bytes = readFileSync(x.file);
+    const bytes = readOwn(dir, x.file);
     if (`p-${sha256(bytes).slice(0, 32)}` !== x.id) throw new Stop(`${x.file} changed while this ran. Nothing was changed. Try again.`);
     // Of an SVG the drawing alone, as Media keeps it. The ID is of the file, so that the same one is known again.
     const drawn = x.type === 'image/svg+xml' ? drawing(bytes) : null;

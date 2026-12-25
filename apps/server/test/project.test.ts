@@ -1,16 +1,17 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { origin, thrown, type Trace } from '../src/checking.ts';
 import { asFiles, embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
-import { Broken, build, publicPages, sound, type Problem } from '../src/project.ts';
+import { Broken, build, publicPages, readJson, sound, type Problem } from '../src/project.ts';
 import { templateOf } from './template-kit.ts';
 import { templateDesign } from '../src/releases/design.ts';
 
@@ -76,6 +77,166 @@ for (const [what, from, to, says] of [
   change(at, 'template/site.ts', from, to);
   const [p] = await wrong(at);
   assert.match(p!.says, says); assert.deepEqual([p!.file, p!.line], ['template/site.ts', 1]);
+});
+
+test('nothing outside the folder is read, or shown in a message, whatever a project asks for', async t => {
+  const at = copy(t), site = join(at, 'template/site.ts'), was = readFileSync(site, 'utf8'), words = 'invented-words-of-the-host', kept = join(dirname(at), 'elsewhere.json'), { digest } = await sound(gallery);
+  mkdirSync(join(at, 'data'));
+  /** Tried with one that can be read and one that can’t, as the message about that would have its line. */
+  const each = async (what: string, run: () => Promise<Problem[]>, says?: RegExp) => { for (const text of [JSON.stringify({ words }), `{ ${words} }`]) {
+    writeFileSync(kept, text); const all = await run(); assert.ok(!JSON.stringify(all).includes(words), what);
+    if (says) { assert.equal(all.length, 1, what); assert.match(all[0]!.says, says, what); } else assert.deepEqual(all, [], what);
+  } };
+  const also = (more: string) => async () => { writeFileSync(site, `${was}\n${more}\n`); const all = await wrong(at); writeFileSync(site, was); return all; };
+  // A path made of several strings.
+  for (const start of ['../../', `../../../../../../../../../..${dirname(at)}/`, '../data/']) await each(start, also(`export const more = (name: string) => import(\`${start}\${name}.json\`);`), /isn’t of this project/);
+  symlinkSync(kept, join(at, 'data/linked.json')); await each('a link', also('export const more = (name: string) => import(`../data/${name}.json`);'), /isn’t of this project/); unlinkSync(join(at, 'data/linked.json'));
+  // Where a file says that its lines came from.
+  for (const map of ['../../elsewhere.json', kept, `file://${kept}`, '/dev/zero']) await each(map, also(`export const more = 1;\n//# sourceMappingURL=${map}`));
+  const inline = { version: 3, names: [], sources: ['../../elsewhere.json'], mappings: Array(was.split('\n').length + 3).fill('AAAA').join(';') };
+  writeFileSync(kept, words); writeFileSync(site, `${was}\nexport const more = 1;\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(inline)).toString('base64')}\n`);
+  assert.ok(!JSON.stringify(await sound(at)).includes(words)); writeFileSync(site, was);
+  // What editors and package managers keep, here and in the folder above.
+  writeFileSync(join(at, 'tsconfig.json'), '{ "extends": "../elsewhere.json", /* as an editor allows */ }'); await each('settings', () => wrong(at));
+  writeFileSync(join(at, 'tsconfig.json'), '{ "\\u0065xtends": "../elsewhere.json" }'); await each('settings, spelled another way', () => wrong(at));
+  for (const name of ['.pnp.cjs', '.pnp.js', '.pnp.data.json', 'package.json']) { symlinkSync(kept, join(at, name)); await each(name, () => wrong(at)); writeFileSync(join(dirname(at), name), `{ ${words} }`); await each(`${name} above`, () => wrong(at)); unlinkSync(join(at, name)); }
+  assert.equal((await sound(at)).digest, digest);
+  // The manifest, and what it names.
+  change(at, 'wiblet.json', '"template/site.ts"', '"../elsewher.json"'); const [p] = await wrong(at); assert.doesNotMatch(p!.fix, /elsewhere/, 'what is beside the project isn’t listed');
+  symlinkSync(dirname(at), join(at, 'aside')); change(at, 'wiblet.json', '"../elsewher.json"', '"aside/elsewher.json"'); assert.doesNotMatch((await wrong(at))[0]!.fix, /elsewhere/, 'nor through a link');
+  for (const odd of ['fixtures.json/x', `${'x'.repeat(300)}.ts`, 'a\\u0000b.ts']) { change(at, 'wiblet.json', /"template": "[^"]*"/, `"template": "${odd}"`); assert.ok((await wrong(at)).length, odd); }
+  unlinkSync(join(at, 'wiblet.json')); symlinkSync(kept, join(at, 'wiblet.json')); await each('the manifest is a link', () => wrong(at), /^This is a link/);
+});
+
+test('a file that stops the bundler, or a path that has it look everywhere, holds up nothing after it', async t => {
+  const at = copy(t), site = join(at, 'template/site.ts'), was = readFileSync(site, 'utf8');
+  writeFileSync(site, '('.repeat(1_000_000)); const [p] = await wrong(at); assert.match(p!.says, /couldn’t be put together/); assert.equal(p!.file, 'template/site.ts');
+  // The bundler would go through every folder of the computer for this one, and quote what is wrong with a package.json on the way.
+  writeFileSync(site, `${was}\nexport const more = (name: string) => import(\`../../../../../\${name}/none-\${name}.js\`);\n`); mkdirSync(join(dirname(at), 'near')); writeFileSync(join(dirname(at), 'near/package.json'), 'invented words');
+  const started = Date.now(), [q] = await wrong(at); assert.match(q!.says, /isn’t of this project/); assert.ok(Date.now() - started < 10_000);
+  writeFileSync(site, `import words from './words.txt';\n${was}\nexport { words };\n`); writeFileSync(join(at, 'template/words.txt'), 'word '.repeat(1_100_000));
+  assert.match((await wrong(at))[0]!.says, /words\.txt is larger than 5 MB/);
+  // A map in a file can use any name for where a line came from.
+  const map = { version: 3, names: [], sources: ['../constructor'], mappings: 'AAAA;'.repeat(3) };
+  writeFileSync(site, `import './odd.ts';\n${was}`); writeFileSync(join(at, 'template/odd.ts'), `throw new Error('stopped');\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}\n`);
+  assert.match((await wrong(at))[0]!.says, /stopped/);
+  writeFileSync(site, was); assert.equal((await sound(at)).id, 'ninefold-yard');
+});
+
+test('the picture limit also applies when the manifest names a picture as the template', async t => {
+  const at = copy(t), file = join(at, 'template/entry.gif');
+  change(at, 'wiblet.json', 'template/site.ts', 'template/entry.gif');
+  writeFileSync(file, 'GIF89a');
+  truncateSync(file, 1_000_006);
+  assert.match((await wrong(at))[0]!.says, /entry\.gif is larger than 1 MB/);
+});
+
+test('a style sheet with names of its own, and a file that is asked for as words, go in as before', async t => {
+  const at = copy(t), was = readFileSync(join(at, 'template/site.ts'), 'utf8');
+  writeFileSync(join(at, 'template/a.module.css'), '.wide { width: 9em }'); writeFileSync(join(at, 'template/note.md'), '# Words');
+  writeFileSync(join(at, 'template/site.ts'), `import own from './a.module.css';\nimport note from './note.md' with { type: 'text' };\n${was}\nexport const more = [own.wide, note];\n`);
+  const { code } = await sound(at); assert.match(code, /wide: "a_wide"/); assert.match(code, /"# Words"/);
+});
+
+test('a manifest must be a regular file before opening it', { skip: process.platform === 'win32' }, t => {
+  const at = copy(t), file = join(at, 'wiblet.json');
+  unlinkSync(file);
+  execFileSync('mkfifo', [file]);
+  const run = spawnSync(process.execPath, [join(root, 'apps/server/src/wiblet.ts'), 'check', at], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' });
+  assert.ifError(run.error);
+  assert.equal(run.status, 1);
+  assert.match(run.stdout + run.stderr, /manifest isn’t a regular file/);
+});
+
+test('a very long missing manifest name needs no spelling comparison', t => {
+  const at = copy(t);
+  change(at, 'wiblet.json', 'template/site.ts', 'template/' + 'x'.repeat(12_000));
+  const result = spawnSync(process.execPath, ['apps/server/src/wiblet.ts', 'check', at], { cwd: root, encoding: 'utf8', timeout: 10_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout + result.stderr, /isn’t a file here/);
+});
+
+test('the end of an unfinished source is where the author left it', async t => {
+  const at = copy(t);
+  change(at, 'wiblet.json', 'template/site.ts', 'template/x.js');
+  writeFileSync(join(at, 'template/x.js'), 'export const a = 1;\nexport const f = () => {');
+  const [error] = await wrong(at);
+  assert.deepEqual([error?.file, error?.line, error?.column], ['template/x.js', 2, 25]);
+});
+
+test('a source name quoted in a map still points at the actual file and line', async t => {
+  const at = copy(t), entry = join(at, 'template/site.ts'), was = readFileSync(entry, 'utf8');
+  mkdirSync(join(at, 'template/(group)'));
+  for (const name of ['[slug].js', 'é.js', 'a#b.js', '(group)/x.js', '100%.js', '%2e%2e.js']) {
+    const file = 'template/' + name, source = '  missingFunction();';
+    writeFileSync(join(at, file), '// first line\n' + source);
+    writeFileSync(entry, `import './${name}';\n${was}`);
+    const [error] = await wrong(at);
+    assert.deepEqual([error?.file, error?.line, error?.column, error?.source], [file, 2, 3, source]);
+  }
+});
+
+test('an inline map cannot rename a project error or replace its line', async t => {
+  const at = copy(t), file = 'template/components/dates.ts', path = join(at, file);
+  change(at, file, 'return `<p', 'retrun `<p');
+  const text = readFileSync(path, 'utf8');
+  const map = { version: 3, names: [], sources: ['../../invented-source.ts'], mappings: text.split('\n').map(() => 'AAAA').join(';') };
+  writeFileSync(path, text + '\n//# sourceMappingURL=data:application/json;base64,' + Buffer.from(JSON.stringify(map)).toString('base64') + '\n');
+  const [problem] = await wrong(at);
+  assert.deepEqual([problem?.file, problem?.line, problem?.source], [file, 13, text.split('\n')[12]]);
+  assert.match(problem!.says, /retrun is not defined/);
+});
+
+test('only recorded source names can supply a diagnostic location', () => {
+  const at = 'site', entry = 'template/site.ts', stack = 'site:0:1:1';
+  for (const name of ['../invented.ts', 'constructor', 'toString']) {
+    const trace: Trace = { sources: {}, map: { file: 'site.js', version: 3, sources: [name], sourcesContent: [null], names: [], mappings: 'AAAA', sourceRoot: '' } };
+    assert.equal(origin({ at, trace }, stack), undefined);
+    assert.equal(thrown({ at, entry, trace }, 'Stopped', { message: 'example', stack }).file, join(at, entry));
+  }
+});
+
+test('the worker preserves a quoted map marker as ordinary text', async t => {
+  const at = copy(t);
+  change(at, 'template/site.ts', /^/, 'export const marker = "# sourceMappingURL=example.map";\n');
+  const project = await sound(at);
+  assert.match(project.code, /# sourceMappingURL=example.map/);
+});
+
+test('a linked parent never supplies a spelling for a missing import or manifest file', async t => {
+  const at = copy(t), outside = join(dirname(at), 'private'), child = join(outside, 'child');
+  mkdirSync(child, { recursive: true });
+  writeFileSync(join(child, 'fixture-secret-code.ts'), 'export const example = 1;');
+  symlinkSync(outside, join(at, 'linked'), 'dir');
+  const missing = 'linked/child/fixture-secret-cod.ts';
+  change(at, 'template/site.ts', './components/cover.ts', '../' + missing);
+  const imported = await wrong(at);
+  assert.match(imported[0]!.says, /outside this project/);
+  assert.doesNotMatch(JSON.stringify(imported), /fixture-secret-code/);
+  const target = join(child, 'fixture-secret-cod.ts');
+  const states = [() => writeFileSync(target, 'export const example = 2;'), () => mkdirSync(target), () => symlinkSync(join(child, 'fixture-secret-code.ts'), target)];
+  for (const make of states) {
+    make(); assert.deepEqual(await wrong(at), imported); rmSync(target, { recursive: true });
+  }
+  change(at, 'wiblet.json', 'template/site.ts', missing);
+  for (const name of [missing, '../private/child/fixture-secret-cod.ts']) {
+    if (name !== missing) change(at, 'wiblet.json', missing, name);
+    const manifest = await wrong(at);
+    assert.match(manifest[0]!.says, /The template names a file outside this project/);
+    assert.doesNotMatch(JSON.stringify(manifest), /fixture-secret-code/);
+    for (const make of states) {
+      make(); assert.deepEqual(await wrong(at), manifest); rmSync(target, { recursive: true });
+    }
+  }
+});
+
+test('a linked content manifest gives no line from the target', t => {
+  const at = copy(t), file = join(dirname(at), 'private.json');
+  writeFileSync(file, '{ synthetic-private-line }');
+  symlinkSync(file, join(at, 'content.json'));
+  assert.throws(() => readJson(at, at, 'content.json'), error =>
+    error instanceof Broken && /This is a link/.test(error.message) && !error.message.includes('synthetic-private-line'));
 });
 
 test('a project cannot reach outside its folder, by path or by link', async t => {
@@ -313,6 +474,24 @@ test('the preview follows changes, keeps the last good page when one breaks it, 
   await after(v);
   const mended = await get('/exhibitions/paper-weather');
   assert.doesNotMatch(mended.text, /Out of date/); assert.match(mended.text, /Lower loft/); assert.match(told.at(-1)!, /^Mended\./);
+});
+
+test('the preview shows the pages as an editor has them, with nothing in them, and the project’s own page for an address that isn’t there', async t => {
+  const at = join(root, 'starter/site'), shown = await preview(at, { port: 0, tell() {} }); t.after(() => shown.stop());
+  const get = async (path: string) => { const r = await fetch(`${shown.origin}${path}`), text = await r.text(); return { status: r.status, text, body: text.replace(/<div id="wiblet-bar".*?<\/div>/s, '') }; };
+  const visitors = await get('/'); assert.doesNotMatch(visitors.body, /data-wb-|outline:2px dashed/); assert.match(visitors.text, /<b>as visitors<\/b>/);
+  const lost = await get('/nowhere/<b>'); assert.equal(lost.status, 404); assert.match(lost.body, /<h1>There is no page here<\/h1>/); assert.match(lost.text, /There is no page \/nowhere\/(%3Cb%3E|&#60;b&#62;)\./);
+  const editor = await get('/about?as=editor'); assert.match(editor.text, /<b>as an editor<\/b>/); assert.match(editor.body, /outline:2px dashed/); assert.match(editor.body, /data-wb-occurrence="body:about"/);
+  assert.match((await get('/')).body, /data-wb-occurrence="heading:home"[^>]*>Make something/, 'and it stays while someone follows links');
+  assert.match((await get('/?as=empty')).body, /No opening line yet/); assert.match((await get('/?as=__proto__')).text, /<b>before anything is written<\/b>/);
+  assert.doesNotMatch((await get('/?as=visitors')).body, /No opening line yet|data-wb-/);
+});
+
+test('a page that stops when nothing is written says so in the preview, which goes on', async t => {
+  const at = copy(t); change(at, 'template/site.ts', 'const { path, records } = request,', 'Object.values(request.records).sort((a, b) => (a.title as string).localeCompare(b.title as string)); const { path, records } = request,');
+  const shown = await preview(at, { port: 0, tell() {} }); t.after(() => shown.stop());
+  const empty = await fetch(`${shown.origin}/?as=empty`); assert.equal(empty.status, 500); assert.match(await empty.text(), /This page stops.*before anything is written: .*localeCompare/s);
+  assert.equal((await fetch(`${shown.origin}/?as=visitors`)).status, 200);
 });
 
 test('a preview of a project that never worked says why, and shows it once it does', async t => {

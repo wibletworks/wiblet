@@ -1,9 +1,10 @@
 import { join } from 'node:path';
-import { a } from '../../admin/connected/words.ts';
+import { a, lower } from '../../admin/connected/words.ts';
 import type { Field, Json } from '../../admin/src/contracts.ts';
 import { DESIGN, DETAILS, MENU, MENUS, PAGE, partOf, type Site } from '../../admin/src/site.ts';
-import { distance, draw, origins, wholeOf, type Drawable, type Loaded, type Problem } from './checking.ts';
+import { distance, draw, origins, placeIn, unusedIn, wholeOf, type Drawable, type Loaded, type Problem } from './checking.ts';
 import { partFields, sampleEntries, sampleOf, tried } from './parts.ts';
+import { inReact } from './react/name.ts';
 import type { Body, Records } from './shapes.ts';
 
 // What is allowed in a template and probably wrong: words that go missing without a sign. `check` lists it under “Worth a look”.
@@ -66,16 +67,16 @@ const AROUND: { [type: string]: [key: string, called: string] | undefined } = { 
 /** One thing that people write on this site: a field of an entry, of a page or of the details, a page’s title, or a menu. */
 interface Written { id: string; called: string; entry: string | null; type: Field['type'] | 'menu'; value: Json }
 
-/** `code` is the template as it runs, and `manifest` the words of wiblet.json. */
-export function worthALook(p: Loaded, { code, manifest }: { code: string; manifest: string }): Problem[] {
-  const problems: Problem[] = [], { parts, ready = [] } = p.schema, main = join(p.at, p.entry);
+/** `manifest` is the words of wiblet.json. */
+export function worthALook(p: Loaded, { manifest }: { manifest: string }): Problem[] {
+  const problems: Problem[] = [], react = inReact(p.entry), { parts, ready = [] } = p.schema, main = join(p.at, p.entry);
   const written = (id: string) => Object.hasOwn(p.places, id) ? p.places[id] : undefined;
   const sample = (f: Field) => sampleOf(f, p.links.find(l => l.field === f.id)?.kind, p.targets);
   const starts = tried(parts, p.kept, sample, true), first = Object.keys(p.fixtures)[0]!;
   const fieldOf = (id: string) => partFields(parts).find(f => f.id === id) as { of?: { value: string }[] } | undefined;
   /** Entries of the other collections that the code asks for. What it asks for there, `check` looks at itself. */
   const others = sampleEntries(parts, 'full');
-  const siteOf = (records: Records, kept: Records) => quiet(() => wholeOf(p.template, parts, records, kept, others));
+  const siteOf = (records: Records, kept: Records, those = others) => quiet(() => wholeOf(p.template, parts, records, kept, those));
   /** The first of these places, and the others in words. */
   const at = (id: string, traces: Iterable<string>): { place: Place; also: string } => { const [place = { file: main }, ...more] = placesOf(p, id, traces); return { place, also: more.length ? ` It is also read at ${listed(more.slice(0, 5).map(m => `${m.file === place.file ? 'line ' : `${m.file}:`}${m.line}`))}.` : '' }; };
 
@@ -121,9 +122,10 @@ export function worthALook(p: Loaded, { code, manifest }: { code: string; manife
   /** Two entries with something in every field. What only one of them brings is its own page. */
   const two: Records = Object.fromEntries(firstTwo.map(id => [id, full1])), one: Records = { [firstTwo[1]]: full1 };
   const put = (records: Records, kept: Records, w: Written, value: Json): [Records, Records] => w.entry === null ? [Object.fromEntries(Object.entries(records).map(([id, b]) => [id, { ...b, [w.id]: value }])), kept] : [records, { ...kept, [w.entry]: { ...kept[w.entry], [w.id]: value } }];
-  const pageOf = (records: Records, kept: Records, purpose: 'preview' | 'public' = 'public') => { const site = siteOf(records, kept), made = new Map<string, Drawn | undefined>(); return { pages: site?.pages ?? [], of: (path: string) => { if (!made.has(path)) made.set(path, site && site.pages.some(g => g.path === path) ? quiet(() => { const d: Drawn = draw(p, site, path, records, purpose); return typeof d.html === 'string' && Array.isArray(d.occurrences) ? d : undefined; }) : undefined); return made.get(path); } }; };
+  const pageOf = (records: Records, kept: Records, purpose: 'preview' | 'public' = 'public', those = others) => { const site = siteOf(records, kept, those), made = new Map<string, Drawn | undefined>(); return { pages: site?.pages ?? [], of: (path: string) => { if (!made.has(path)) made.set(path, site && site.pages.some(g => g.path === path) ? quiet(() => { const d: Drawn = draw(p, site, path, records, purpose); return typeof d.html === 'string' && Array.isArray(d.occurrences) ? d : undefined; }) : undefined); return made.get(path); } }; };
   /** What a developer calls it: a menu’s own ID, and not that of the list in it. */
   const idOf = (w: Written) => w.type === 'menu' ? w.entry!.slice(MENUS.length) : w.id;
+  const code = Object.entries(p.trace.sources).filter(([s]) => !/(^|\/)wiblet\.json$/.test(s)).map(([, text]) => text).join('\n');
   /** Whether the template’s code has this ID anywhere, as a word of its own or a key: in a table of what to show, for one. */
   const named = (id: string) => new RegExp(`['"\`]${id}['"\`]|[{,]\\s*${id}\\s*[:,}]`).test(code);
   /** Where wiblet.json has it, among the fields. A picture or a list further up can have the same ID. */
@@ -158,7 +160,9 @@ export function worthALook(p: Loaded, { code, manifest }: { code: string; manife
 
     // Whether anything is different without it. `check` asks that of a page’s own fields, and of those the design is ready for.
     if (!page && !meant.has(idOf(w)) && !ready.some(r => r.id === w.id)) {
-      const other: Json[] = w.type === 'option' ? (fieldOf(w.id)?.of ?? []).map(o => o.value) : w.type === 'colour' ? ['#010203', null] : [w.type === 'menu' ? [] : null];
+      const other: Json[] = w.type === 'option' ? (fieldOf(w.id)?.of ?? []).map(o => o.value) : w.type === 'colour' ? ['#010203', null] : w.type === 'menu' ? [[]]
+        // A setting of the design can go on with what it started with when there is nothing in it.
+        : w.entry !== null && partOf(w.entry) === 'design' ? [null, w.type === 'image' ? { asset: 'another-one', alt: 'Another' } : 'Wordsofmine'] : [null];
       const differs = (records: Records, kept: Records, was = pageOf(records, kept)) => other.some(v => { const now = pageOf(...put(records, kept, w, v)), paths = new Set([...was.pages, ...now.pages].map(g => g.path)); return [...paths].some(path => was.of(path)?.html !== now.of(path)?.html); });
       // With what the project came with, with everything there is, and with nothing beside it.
       const shows = differs(p.fixtures, p.kept, asIs) || differs(two, starts, everything) || w.entry === null && differs(Object.fromEntries(firstTwo.map(id => [id, { ...nothing, [w.id]: w.value }])), starts);
@@ -182,7 +186,7 @@ export function worthALook(p: Loaded, { code, manifest }: { code: string; manife
     // A list of every page has their titles, and nobody would mark those.
     if (bare.length && !(w.id === PAGE.title && now.pages.some(g => g.entry !== w.entry && reads(g.path)))) {
       told.add(keyOf(w)); const { place, also } = readAt(w, bare.slice(0, 1));
-      unmarked.push({ ...place, says: `Nobody can press ${called(w)} on ${bare[0]} to change it.${bare.length > 1 ? ` The same on ${bare.length - 1} more.` : ''}${also}`, fix: 'mark the part that shows it, for "preview" only. See “What a template does” in projects/gallery/README.md.' });
+      unmarked.push({ ...place, says: `Nobody can press ${called(w)} on ${bare[0]} to change it.${bare.length > 1 ? ` The same on ${bare.length - 1} more.` : ''}${also}`, fix: react ? w.type === 'menu' ? 'print the menu itself. To write its links your own way, use {nav.as(links => …)}.' : `print the field itself, ${w.id === PAGE.title ? '{title}' : w.entry === null ? `{entry.${({ 'long-text': 'longText', image: 'picture' } as { [type: string]: string })[w.type] ?? w.type}('${w.id}')}` : `{${/^[\w$]+$/.test(w.id) ? w.id : 'field'}}`}, and not its words from \`…\`, String(…) or .value. For other words use {field.as(words => …)}.` : 'mark the part that shows it, for "preview" only. See “What a template does” in projects/gallery/README.md.' });
     }
   }
 
@@ -194,17 +198,45 @@ export function worthALook(p: Loaded, { code, manifest }: { code: string; manife
     for (const purpose of ['public', 'preview'] as const) {
       const site = pageOf(records, kept, purpose);
       for (const { path } of site.pages) {
-        const names = namesIn(site.of(path)?.html ?? '');
+        const html = site.of(path)?.html ?? '', names = namesIn(html), styles = [...html.matchAll(/<style[^>]*>([^]*?)<\/style>|\sstyle=("[^"]*"|'[^']*')/gi)].map(m => m[1] ?? m[2]).join('\n');
         typed.forEach((w, n) => {
-          if (!names.has(`wb-${n}`) || found.has(keyOf(w))) return;
+          const inStyle = new RegExp(`wb-${n}(?!\\d)`).test(styles); if (!names.has(`wb-${n}`) && !inStyle || found.has(keyOf(w))) return;
           found.add(keyOf(w)); const { place, also } = readAt(w, [path]);
-          unsafe.push({ ...place, says: `${cap(AROUND[w.type] ? `${AROUND[w.type]![1]} ${called(w)}` : called(w))} goes into ${path} as it is. A <, " or ' that someone writes there can break the page.${also}`, fix: 'put it through the function that makes text safe, which is text(…) in the examples, and write quotes round an attribute.' });
+          unsafe.push({ ...place, says: `${cap(AROUND[w.type] ? `${AROUND[w.type]![1]} ${called(w)}` : called(w))} goes into ${inStyle ? `a style on ${path}` : path} as it is. ${inStyle ? 'A ; or a }' : 'A <, " or \''} that someone writes there can break the page.${also}`, fix: inStyle ? `let only a colour, a number or plain words into a style${react ? ': design.text(…) and the others of design do that by themselves' : ''}.` : react ? 'print it without dangerouslySetInnerHTML. React makes it safe.' : 'put it through the function that makes text safe, which is text(…) in the examples, and write quotes round an attribute.' });
         });
       }
     }
   }
-  problems.push(...never, ...unsafe, ...unmarked);
+  // The same two for what the code asks for of a collection made in the admin, and for the name that every entry has.
+  const asks = (parts?.collections ?? []).flatMap(c => [{ c, id: others[c.id]!.name, type: 'text', name: true, called: `The name of ${a(c.label)}` }, ...c.fields.filter(f => ['text', 'long-text', 'image'].includes(f.type)).map(f => ({ c, id: f.id, type: f.type as string, name: false, called: `${f.label} (${f.id}) of ${a(c.label)}` }))]);
+  const holding = (these: typeof asks, words: (n: number) => string) => { const all = structuredClone(others); for (const q of these) { const [body] = Object.values(all[q.c.id]!.entries); body![q.id] = q.type === 'image' ? { ...body![q.id] as object, alt: words(asks.indexOf(q)) } : words(asks.indexOf(q)); } return all; };
+  const placeOf = (q: typeof asks[number]): Place => (q.name ? undefined : written(`${q.c.id} ${q.id}`)) ?? written(q.c.id) ?? { file: main };
+  // A name is tried by itself, as it makes the address too.
+  for (const quote of ['"', "'"]) for (const { path, of } of [false, true].map(name => pageOf(p.fixtures, starts, 'public', holding(asks.filter(q => q.name === name), n => `Sample${quote} wb-${n}=${quote}<wb-${n}>`))).flatMap(site => site.pages.map(g => ({ path: g.path, of: site.of })))) {
+    const names = namesIn(of(path)?.html ?? ''); asks.forEach((q, n) => { if (!names.has(`wb-${n}`) || found.has(`${q.c.id} ${q.id}`)) return; found.add(`${q.c.id} ${q.id}`);
+      unsafe.push({ ...placeOf(q), says: `${q.type === 'image' ? `The description of ${q.called}` : q.called} goes into ${path} as it is. A <, " or ' that someone writes there can break the page.`, fix: react ? 'print it without dangerouslySetInnerHTML. React makes it safe.' : 'print the field itself, without raw(…). Then it is made safe.' }); });
+  }
+  for (const q of asks) if (q.type !== 'image') {
+    const those = holding([q], () => 'Wordsofmine'), id = Object.keys(those[q.c.id]!.entries)[0]!, now = pageOf(p.fixtures, starts, 'public', those), edits = pageOf(p.fixtures, starts, 'preview', those);
+    const reads = now.pages.filter(g => seen(now.of(g.path)?.html ?? '').includes('Wordsofmine')), marks = (path: string) => !!edits.of(path)?.occurrences.some(o => o.fieldIds?.includes(q.id)), bare = reads.find(g => g.entry === id && !marks(g.path)) ?? (reads.some(g => marks(g.path)) ? undefined : reads[0]);
+    if (bare) unmarked.push({ ...placeOf(q), says: `Nobody can press ${q.called.replace(/^The name/, 'the name')} on ${bare.path} to change it.`, fix: react ? `print the field itself, {entry.${q.name ? 'title' : `${q.type === 'text' ? 'text' : 'longText'}('${q.id}')`}}, and not its words from \`…\`, String(…) or .value.` : `print the field itself, \${${q.name ? 'title' : `….${q.type === 'text' ? 'text' : 'longText'}('${q.id}')`}}, and not what is in “values”.` });
+  }
+  // An address on the site that nothing is at. A page has its pictures and fonts in it until it is published.
+  const lost: Problem[] = [], ours = new Set(p.targets.map(t => t.src));
+  for (const { path } of asIs.pages) for (const [, to] of (asIs.of(path)?.html ?? '').matchAll(/<(?:img|source|video|audio|image)\b[^>]*? (?:src|href)="(\/[^/"][^"]*)"/g)) if (!ours.has(to) && !lost.some(l => l.says.startsWith(`${to} `))) lost.push({ ...placeIn(p, to!) ?? { file: main }, says: `${to} is a picture or a film on ${path}, and nothing is at that address.`, fix: 'import the file in your code, and use what the import gives as its address.' });
+  // `check` follows the links between the pages. It leaves out what a menu goes to, as people write that, and the page for an unknown address.
+  const pages = new Set([...asIs.pages, ...everything.pages].map(g => g.path)), dead = (href: string) => /^\/(?!\/)/.test(href) && !pages.has(href.replace(/[?#].*/s, ''));
+  for (const [id, body] of Object.entries(p.kept)) if (partOf(id) === 'menus') for (const { label, href } of (body[MENU.items] ?? []) as { label: string; href?: string }[]) if (href && dead(href)) lost.push({ ...placeIn(p, href) ?? written(id.slice(MENUS.length)) ?? { file: main }, says: `The menu ${id.slice(MENUS.length)} starts with ${label}, which goes to ${href}, and that isn’t a page.`, fix: 'correct the address, or put the page itself in the menu.' });
+  const nowhere = quiet(() => draw(p, wholeOf(p.template, parts, p.fixtures, p.kept, others), NOWHERE, p.fixtures, 'public').html) ?? '', menus = new Set(lost.flatMap(l => / goes to (\S+), and that/.exec(l.says)?.[1] ?? []));
+  for (const [, href] of nowhere.matchAll(/<a\b[^>]*? href="([^"]*)"/g)) if (dead(href!) && !menus.has(href!) && !lost.some(l => l.says.includes(` ${href},`))) lost.push({ ...placeIn(p, href!) ?? { file: main }, says: `The page for an address that isn’t there links to ${href}, which isn’t a page either.`, fix: 'correct the link.' });
+  problems.push(...never, ...unusedIn(p).filter(u => !never.some(n => n.line === u.line && n.file === u.file)), ...unsafe, ...unmarked, ...lost);
 
+  // `check` tries one entry with nothing in it. Two are compared where a list is put in order.
+  if (Object.keys(p.fixtures).length) for (const { path } of siteOf(Object.fromEntries(firstTwo.map(id => [id, nothing])), p.kept)?.pages ?? []) {
+    const records = Object.fromEntries(firstTwo.map(id => [id, nothing]));
+    try { draw(p, wholeOf(p.template, parts, records, p.kept, others), path, records, 'preview'); }
+    catch (error) { const { message = String(error), stack = '' } = Object(error) as Error; const [place = { file: main }] = placesOf(p, path, [stack]); problems.push({ ...place, says: `${path} stops when two ${lower(p.schema.plural ?? `${p.schema.label}s`)} have nothing in them yet: ${message}.`, fix: 'correct this line. Any field can be empty while someone is still writing.' }); break; }
+  }
   // A release asks for this page too, and gives visitors a plain one if it stops.
   try { draw(p, wholeOf(p.template, parts, p.fixtures, p.kept, others), NOWHERE, p.fixtures, 'public'); }
   catch (error) { const { message = String(error), stack = '' } = Object(error) as Error; const [place = { file: main }] = placesOf(p, NOWHERE, [stack]); problems.push({ ...place, says: `The page for an address that isn’t there could not be drawn: ${message}. Visitors get a plain one instead.`, fix: 'correct this line. No record and no page belongs to that address.' }); }

@@ -4,10 +4,13 @@ What is refused for its size, number or age, and where you meet it. [What a site
 
 ## Pictures and files
 
+The bundler checks the size before reading each file, including the template named in `wiblet.json`. Naming a picture or font there keeps its 1 MB limit.
+
 | What | Limit |
 | --- | --- |
 | A picture in a project, in a file of content or imported by the code | 1 MB, which is 1,000,000 bytes |
 | A font imported by the code | 1 MB |
+| Any other file imported by the code, such as code, a style sheet, JSON or text | 5 MB |
 | A picture that someone adds under **Media** | PNG, JPEG or WebP. The browser makes it at most 2400 pixels long and 1 MB first, so the original can be larger |
 | Its name and its credit | 200 characters each |
 | Its suggested description | 500 characters |
@@ -55,6 +58,10 @@ There is no limit to the number of entries. [Publishing](#publishing) sets one.
 | Single entries it may be given | 500. Give it a whole part for more |
 | A list of entries | 50 at a time |
 | Requests that wait | 20 for each agent. It does one at a time, and the server does two for all agents |
+
+## Visitor forms in the Bridge rehearsal
+
+The [test form](../../apps/bridge/README.md#taking-something-once) still accepts submissions after sixty in a minute. It marks the later ones for review. The threshold is approximate because submissions arriving together can only count those already saved. Visitor forms are still in testing.
 
 ## One of each
 

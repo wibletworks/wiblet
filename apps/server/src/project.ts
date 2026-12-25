@@ -1,17 +1,20 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { build as bundle, type Message, type Plugin } from 'esbuild';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import type { Message } from 'esbuild';
+import { bundled } from './bundle.ts';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
-import { distance, origin, thrown, type check as checking, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace } from './checking.ts';
-import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
+import { distance, origin, thrown, type check as checking, type pagesAs as viewing, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace, type View } from './checking.ts';
+import { inside, near, NOT_LINKED, placed, readOwn } from './own-files.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
-import { inspect } from './pictures.ts';
+import { type forReact, neverAsked } from './react/bundle.ts';
+import { inReact } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
-export type { Problem };
+export { inside, NOT_LINKED };
+export type { Problem, View };
 export class Broken extends Stop {
   problems: Problem[];
   /** `also` is one more thing to know, after them. */
@@ -24,6 +27,8 @@ export interface Project extends Drawable {
   name: string;
   /** `places`, asked for one. */
   written(id: string): Place | undefined;
+  /** What is written in the code of a project in React and never comes on a page. The check stops at it. */
+  loose: (Problem & { perhaps: boolean })[];
   /** The template and its own files as one JavaScript module. It never runs in this program. */
   code: string;
   /** Of everything an import would take. Fixtures aren't part of it. */
@@ -38,7 +43,10 @@ const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value
 export function readJson(dir: string, at: string, name: string, missing?: string) {
   const file = join(at, name);
   let text: string;
-  try { text = readFileSync(join(dir, name), 'utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
+  const path = join(dir, name), entry = placed(dir, path);
+  if (entry === 'outside' || entry?.isSymbolicLink()) throw new Broken([{ file, says: 'This is a link or an outside path.', fix: NOT_LINKED }]);
+  if (entry && !entry.isFile()) throw new Broken([{ file, says: 'The manifest isn’t a regular file.', fix: 'put the JSON file itself here.' }]);
+  try { text = readOwn(dir, path).toString('utf8').replace(/^\ufeff/, ''); } // Some programs start a file with a mark that isn’t JSON.
   catch { throw new Broken([{ file, says: 'There is no such file.', fix: missing ?? (name === 'wiblet.json' ? 'name the folder that holds the project’s wiblet.json.' : `create it, or correct its name in ${join(at, 'wiblet.json')}.`) }]); }
   const problems: Problem[] = [];
   /** `about` is an ID, a value or a key in the file. The last thing with that ID, or else its first appearance, is where to look. */
@@ -80,8 +88,10 @@ export async function load(at: string): Promise<Project> {
   const own = (value: unknown, what: string): string | null => {
     if (typeof value !== 'string' || !value || isAbsolute(value)) { wrong(`${what} needs a file in this project.`, 'give its path from wiblet.json, such as "template/site.ts".', typeof value === 'string' ? value : undefined); return null; }
     const file = join(dir, value);
-    if (isLink(file)) wrong(`${what} names ${value}, which is a link.`, NOT_LINKED, value);
-    else if (!existsSync(file) || !lstatSync(file).isFile()) wrong(`${what} names ${value}, which isn’t a file here.`, `create it, or correct the path.${near(dir, file)}`, value);
+    const entry = placed(dir, file);
+    if (entry === 'outside') wrong(`${what} names a file outside this project or through a linked folder.`, 'copy it into the project.', value);
+    else if (entry?.isSymbolicLink()) wrong(`${what} names ${value}, which is a link.`, NOT_LINKED, value);
+    else if (!entry?.isFile()) wrong(`${what} names ${value}, which isn’t a file here.`, `create it, or correct the path.${near(dir, file)}`, value);
     else if (!inside(dir, file)) wrong(`${what} names a file outside this project.`, 'copy it into the project.', value);
     else return value;
     return null;
@@ -99,8 +109,10 @@ export async function load(at: string): Promise<Project> {
       if (kind !== 'asset') { targets.push({ kind, id: t.id, label: t.label }); continue; }
       const file = own(t.file, `The picture ${t.id}`), type = file && PICTURES[extname(file).toLowerCase()];
       if (!file) continue;
-      const bytes = readFileSync(join(dir, file));
-      if (!type || bytes.length > LARGEST) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
+      const path = join(dir, file), picture = placed(dir, path);
+      const fits = picture !== 'outside' && picture?.isFile() && picture.size <= LARGEST;
+      const bytes = fits ? readOwn(dir, path) : Buffer.alloc(0);
+      if (!type || !fits) wrong(`The picture ${t.id} can’t be used.`, 'use an SVG, PNG, JPEG or WebP file of at most 1 MB.', file);
       else targets.push({ kind, id: t.id, label: t.label, src: `data:${type};base64,${bytes.toString('base64')}` });
     }
   };
@@ -116,7 +128,7 @@ export async function load(at: string): Promise<Project> {
   const readField = (f: unknown, part = false): Field | undefined => {
     if (!plain(f) || typeof f.id !== 'string' || !/^[a-z][a-zA-Z0-9_-]{0,62}$/.test(f.id) || !isWords(f.label)) { wrong('Every field needs an "id" and a "label".', 'start the ID with a lower-case letter, then use letters, digits, _ and -.', plain(f) && typeof f.id === 'string' ? f.id : 'fields'); return undefined; }
     const { id, label, help, type } = f as { id: string; label: string; help?: unknown; type: unknown };
-    if (taken.has(id)) wrong(`Two fields have the ID ${id}.`, 'give each its own. A field keeps its ID when its label or place changes.', id);
+    if (taken.has(id)) wrong(`Two fields have the ID ${id}.`, `give each its own.${part ? ` Those of an entry, in wiblet.json, count too.` : ''} A field keeps its ID when its label or place changes.`, id);
     else if ((m.parts !== undefined || code) && RESERVED.includes(id)) wrong(`${id} is a field of Wiblet’s own.`, 'give yours another ID.', id);
     else if (part && (id === 'asset' || plain(m.records) && Object.hasOwn(m.records, id))) wrong(`A field can’t have the ID ${id}, which is that of a list here.`, 'choose another. Each ID is used once on a site.', id);
     taken.add(id);
@@ -168,7 +180,7 @@ export async function load(at: string): Promise<Project> {
     if (!fields.some(f => f.id === s.titleField && f.type === 'text')) wrong('"titleField" doesn’t name a text field.', 'name the field that holds the title.', 'titleField');
   }
   // Compiled before the parts are read, because they can be in there. What is wrong with the code is told after what is wrong here.
-  const made = entry ? await compile(dir, at, entry).catch((error: unknown) => { if (error instanceof Broken) return error; throw error; }) : undefined;
+  const made = entry ? await compile(dir, at, entry, { titleField: String(plain(s) ? s.titleField : ''), fields, ready }).catch((error: unknown) => { if (error instanceof Broken) return error; throw error; }) : undefined;
   let given: unknown = m.parts;
   if (made && !(made instanceof Broken) && made.parts !== undefined) {
     if (m.parts === undefined) for (const f of [...fields, ...ready]) if (RESERVED.includes(f.id)) wrong(`${f.id} is a field of Wiblet’s own.`, 'give yours another ID.', f.id);
@@ -178,7 +190,7 @@ export async function load(at: string): Promise<Project> {
     for (const part of Object.keys(code.parts)) if (Object.hasOwn(here, part)) wrong(`"${part}" is in wiblet.json and in the template’s code.`, `take it out of "parts" in wiblet.json. With the same IDs in the code, everything people wrote stays where it is.`);
     given = { ...here, ...code.parts };
   }
-  const parts = given === undefined ? undefined : readParts(given, { wrong, only, field: f => readField(f, true), kind: id => links.find(l => l.field === id)?.kind, targets, taken: [...fields, ...ready].map(f => f.id).concat(ownId(Object(s) as { label?: unknown }), links.map(l => l.kind)) });
+  const parts = given === undefined ? undefined : readParts(given, { wrong, only, field: f => readField(f, true), kind: id => links.find(l => l.field === id)?.kind, targets, taken: [...fields, ...ready].map(f => f.id).concat(ownId(Object(s) as { label?: unknown }), links.map(l => l.kind)), inCode: Boolean(code) });
   stop();
   // Left out when absent, so a project without it keeps the digest it was imported under.
   const { label, plural, titleField } = s as { label: string; plural?: string; titleField: string };
@@ -186,7 +198,7 @@ export async function load(at: string): Promise<Project> {
   const fixtures = readFixtures(dir, at, fixtureFile!, schema, links, targets);
   if (made instanceof Broken) throw made;
   const { code: bundled, trace } = made!, places = code?.places ?? {}, id = m.id as string, name = m.name as string;
-  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
+  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], loose: inReact(entry!) ? loose(made!, { at, entry: entry! }, [...schema.fields, ...schema.ready ?? []].map(f => f.id)) : [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
 }
 
 /** The ID that an import gives the site’s own collection, as drafts.fresh_id makes it. */
@@ -220,66 +232,20 @@ function readFixtures(dir: string, at: string, name: string, schema: RecordSchem
   if (problems.length) throw new Broken(problems);
   return value as Records;
 }
-export const inside = (dir: string, file: string) => { const root = realpathSync(dir) + sep; return realpathSync(file).startsWith(root); };
-const isLink = (file: string) => lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
-export const NOT_LINKED = 'put the file itself there. A link isn’t followed, because an import would leave what it points to behind.';
-
-/** The likeliest file someone meant, in the folder they named. */
-function near(dir: string, file: string): string {
-  const folder = dirname(file);
-  if (!existsSync(folder)) return ` There is no folder ${relative(dir, folder) || '.'}.`;
-  const [best] = readdirSync(folder).map(n => ({ n, far: distance(n, basename(file)) })).sort((a, b) => a.far - b.far);
-  return best && best.far <= 3 ? ` The closest file there is ${best.n}.` : '';
-}
-
-/** Files a template can import beside code: a font, or a picture that belongs to no record. */
-const BROUGHT = /\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i;
-function typeOf(file: string, bytes: Buffer): string | undefined {
-  const end = extname(file).slice(1).toLowerCase(), named = Object.entries(ENDINGS).find(([, e]) => e === (end === 'jpeg' ? 'jpg' : end))?.[0], font = fontType(bytes);
-  if (named?.startsWith('font/') || font) return font === named ? font : undefined;
-  const seen = inspect(bytes), is = typeof seen === 'object' ? seen.type : seen === 'svg' ? 'image/svg+xml' : bytes.toString('latin1', 0, 4) === 'GIF8' ? 'image/gif' : undefined;
-  return is === named ? is : undefined;
-}
-
-/** Imports reach this project's own files and nothing else: no packages, no addresses, nothing outside its folder. */
-const ownFiles = (dir: string, at: string): Plugin => ({
-  name: 'own-files',
-  setup(b) {
-    b.onResolve({ filter: /.*/ }, ({ path, importer, resolveDir, kind }) => {
-      if (kind === 'entry-point') return;
-      const refuse = (text: string, fix: string) => ({ errors: [{ text, detail: fix }] });
-      if (!/^\.\.?\//.test(path)) return refuse(`${path} isn’t a file of this project.`, 'a template can only use its own files, with a path that starts with ./ or ../. Nothing is installed or downloaded for it. Copy what you need into the project.');
-      const file = resolve(resolveDir, path), found = existsSync(file) && lstatSync(file).isFile();
-      if (isLink(file)) return refuse(`${path} is a link.`, NOT_LINKED);
-      if (!found) return refuse(`There is no ${path} beside ${relative(dir, importer)}.`, `correct the import, or create ${join(at, relative(dir, file))}.${near(dir, file)}`);
-      if (!inside(dir, file)) return refuse(`${path} is outside this project.`, 'copy it into the project. An import would leave it behind.');
-      if (BROUGHT.test(file)) {
-        const bytes = readFileSync(file);
-        if (bytes.length > LARGEST_FILE) return refuse(`${path} is larger than 1 MB.`, 'make it smaller. Every page is drawn with it. For a font, WOFF2 with only the letters that you need is the smallest.');
-        if (!typeOf(file, bytes)) return refuse(`${path} isn’t the kind of file its name says.`, 'save it again as that kind, or give it the right ending.');
-      }
-      return { path: file };
-    });
-    // The template gets its address. That is the file itself while someone edits, and a file of its own on the published site.
-    b.onLoad({ filter: BROUGHT }, ({ path }) => { const bytes = readFileSync(path); return { contents: `export default "data:${typeOf(path, bytes)};base64,${bytes.toString('base64')}"`, loader: 'js' }; });
-  },
-});
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
-async function compile(dir: string, at: string, entry: string): Promise<{ code: string; trace: Trace; parts: unknown }> {
+async function compile(dir: string, at: string, entry: string, collection: Parameters<typeof forReact>[1]): Promise<{ code: string; trace: Trace; parts: unknown }> {
   const problem = ({ text, location, detail }: Message): Problem => ({
     file: location ? join(at, location.file) : join(at, entry), line: location?.line, column: location ? location.column + 1 : undefined, source: location?.lineText, says: text.replace(/([^.])$/, '$1.'),
     fix: typeof detail === 'string' && detail ? detail : 'correct this line. Nothing after it was checked.',
   });
   let code: string, trace: Trace;
   try {
-    const { outputFiles } = await bundle({ absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [ownFiles(dir, at)] });
-    const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
-    code = file('.js');
-    const map = JSON.parse(file('.js.map')) as Trace['map'] & { sources: string[] };
-    // So that a message can show the line. Fonts and pictures have none.
-    trace = { map, sources: Object.fromEntries(map.sources.filter(name => name !== null && !BROUGHT.test(name)).map(name => [name, readFileSync(join(dir, name!), 'utf8')])) };
+    // The lines are for messages. Fonts and pictures have none.
+    const made = await bundled(dir, { at, entry, collection });
+    code = made.code; trace = { map: made.map as Trace['map'], sources: made.sources };
   } catch (error) {
     const { errors } = error as { errors?: Message[] };
+    if (error instanceof NoAnswer) throw new Broken([{ file: join(at, entry), says: `The project’s code couldn’t be put together: ${error.message}.`, fix: 'look for a file that is very large, or that isn’t code.' }]);
     throw errors?.length ? new Broken(errors.map(problem)) : error;
   }
   const stopped = (error: unknown) => error instanceof NoAnswer ? new Broken([{ file: join(at, entry), says: `The template didn’t finish loading: ${error.message}.`, fix: ENDLESS }]) : new Broken([thrown({ at, entry, trace }, 'The template stopped while loading', error)]);
@@ -290,6 +256,8 @@ async function compile(dir: string, at: string, entry: string): Promise<{ code: 
   if (!is.pages || !is.render) throw new Broken([{ file: join(at, entry), says: 'The template doesn’t export both pages and render.', fix: 'export two functions with those names. See projects/gallery/README.md.' }]);
   return { code, trace, parts: is.parts };
 }
+const loose = ({ code, trace, parts }: { code: string; trace: Trace; parts: unknown }, { at, entry }: Pick<Project, 'at' | 'entry'>, own: string[]): Project['loose'] =>
+  neverAsked(code, parts, own).map(({ line, column, perhaps = false, says, fix }) => ({ perhaps, file: join(at, entry), ...origin({ at, trace }, `site:0:${line}:${column}`), says, fix }));
 /** Asks the room for something that is drawn. A project of any size may take its time: nobody waits for it but whoever typed the command. */
 async function drawn<T>(p: Drawable & { code: string }, work: string, more: object = {}, seconds = LONGEST): Promise<T> {
   const { at, entry, trace, schema, links, targets, fixtures, kept, places, sometimes, held } = p;
@@ -300,10 +268,15 @@ async function drawn<T>(p: Drawable & { code: string }, work: string, more: obje
 }
 /** Every page of the fixtures and of what the project starts with, as visitors would get it. */
 export const publicPages = (p: Project, seconds?: number) => drawn<{ path: string; label: string; html: string }[]>(p, 'public', {}, seconds);
+/** `pagesAs` in checking.ts. */
+export const pagesAs = (p: Project, as: View, seconds?: number) => drawn<ReturnType<typeof viewing>>(p, 'view', { as }, seconds);
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
-export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).catch(error => { if (error instanceof Broken) return []; throw error; });
+export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readOwn(resolve(p.at), join(resolve(p.at), 'wiblet.json')).toString('utf8') }).then(all => [...all, ...p.loose.filter(l => l.perhaps).map(({ perhaps: _, ...l }) => l)]).catch(error => { if (error instanceof Broken) return []; throw error; });
 /** `check` in checking.ts. */
-export const check = (p: Project, real = false, seconds?: number) => drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
+export async function check(p: Project, real = false, seconds?: number): Promise<ReturnType<typeof checking>> {
+  const { problems, ...more } = await drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
+  return { problems: real ? problems : [...problems, ...p.loose.filter(l => !l.perhaps && !problems.some(q => q.says === l.says)).map(({ perhaps: _, ...l }) => l)], ...more };
+}
 /** `seen` in checking.ts, for any template that was bundled once. */
 export const seen = async (code: string, given: Parameters<typeof seeing>[1]) => (await ask<Seen[]>('seen', [code], given, LONGEST)).value;
 /** Loads it and refuses anything `check` finds. */

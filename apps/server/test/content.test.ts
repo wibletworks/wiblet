@@ -56,6 +56,28 @@ before(async () => {
 });
 after(async () => { await on?.stop(); stopDatabase(); rmSync(work, { recursive: true, force: true }); });
 
+test('a missing folder inside the content folder gets a hint', async () => {
+  const at = folder([{ from: 'absent', fields: { title: 'Sample', cover: { file: 'absent/picture.png' } } }]);
+  await assert.rejects(add(at), /That folder isn’t here/);
+  writeFileSync(join(at, 'absent'), 'a file');
+  await assert.rejects(add(at), (error: Error) => error.message.includes('absent/picture.png') && !error.message.includes('That folder isn’t here'));
+});
+
+test('content pictures never suggest or classify a file outside the folder', async () => {
+  const outside = join(work, 'outside-pictures'), target = join(outside, 'elsewher.png');
+  mkdirSync(outside); writeFileSync(join(outside, 'elsewhere.png'), 'invented');
+  for (const file of ['../outside-pictures/elsewher.png', 'linked/elsewher.png']) {
+    const at = folder([{ from: 'external-picture', fields: { title: 'Sample', cover: { file } } }]);
+    symlinkSync(outside, join(at, 'linked'), 'dir');
+    const refusal = () => add(at).then(() => assert.fail('it was taken'), e => (e as Broken).message);
+    const message = await refusal();
+    assert.match(message, /a file outside this folder/); assert.doesNotMatch(message, /elsewhere.png|That folder isn’t here/);
+    for (const make of [() => writeFileSync(target, 'invented'), () => mkdirSync(target), () => symlinkSync(join(outside, 'elsewhere.png'), target)]) {
+      make(); assert.equal(await refusal(), message); rmSync(target, { recursive: true });
+    }
+  }
+});
+
 test('the example comes in as drafts by the owner, once, and nothing is published', async () => {
   const before = await rows(), first = shown(await add(example));
   assert.equal(first.status, 'shown');

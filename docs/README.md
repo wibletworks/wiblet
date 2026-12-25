@@ -16,12 +16,13 @@ For people who look after a site’s words and pictures. You need no technical k
 
 For developers. You own the pages. Editors fill in the fields you allow.
 
-1. [Set up Wiblet](setup.md), then [make a site project](../projects/gallery/README.md) from the example gallery, preview it, import it and [publish it to a test site](setup.md#publish-to-a-test-site).
+1. [Build a site](react-pages.md): copy the starter, write its pages in React, check them and bring them into Wiblet.
 2. [Run the local example](../apps/server/README.md#run-it) if you want to change Wiblet itself. The same guide lists the HTTP requests.
-3. [Let people edit the site’s own pages](editable-pages.md), its menu and its phone number, when they are still written in your template.
-4. [Bring in content you already have](import.md), such as from WordPress: many entries with pictures from one file.
-5. [Change a site that is in use](change-a-site.md): add a field, look at what an update would do, and bring it in.
-6. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
+3. [Write a site without React](../projects/gallery/README.md), from the example gallery.
+4. [Let people edit the site’s own pages](editable-pages.md), its menu and its phone number, when they are still written in a template without React.
+5. [Bring in content you already have](import.md), such as from WordPress: many entries with pictures from one file.
+6. [Change a site that is in use](change-a-site.md): add a field, look at what an update would do, and bring it in.
+7. Go deeper into [the admin](../apps/admin/README.md), [publishing](../internal/publishing/README.md) or [storage](../internal/persistence/README.md).
 
 ## Connect an agent
 

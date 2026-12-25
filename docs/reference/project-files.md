@@ -11,7 +11,11 @@ Everything Wiblet reads in a site’s folder, with every key, every kind of fiel
 | The fixtures, such as `fixtures.json` | [Invented entries](#the-fixtures) to try the pages with. They never reach a site |
 | Pictures and fonts | Files that the other three name, [wherever you like](#pictures-fonts-and-other-files) |
 
-**The folder has to be complete.** Nothing outside it can be used, no link to a file elsewhere is followed, and nothing is installed or downloaded for it. A `README.md`, `.git` or other file beside these is left alone.
+**Where a message gets its lines.** The isolated bundler receives the project’s own files. It can’t open an outside source map named in a comment. It ignores inline maps supplied by project code so they can’t rename the file or change the line shown for an error. Messages use lines from project files that the worker read. Quoted text that looks like a map directive stays as written. A file name with accents or brackets appears as written in the project. A syntax error at the end of an ordinary file points to its actual end.
+
+Wiblet suggests spellings only inside the project. A missing picture folder inside the content folder gets a hint. To keep checks responsive, Wiblet can skip suggestions for long names or large folders.
+
+**The folder has to be complete.** Use a regular file for `wiblet.json` and ordinary folders for every part of each file path. Wiblet rejects linked folders before looking up a file or suggesting a spelling. Nothing outside it can be used, no link to a file elsewhere is followed, and nothing is installed or downloaded for it. A `README.md`, `.git` or other file beside these is left alone. A `tsconfig.json` is for your editor and changes nothing about how the template is read. `wiblet.json` can’t be a link, and an import has to name one whole file.
 
 ## `wiblet.json`
 

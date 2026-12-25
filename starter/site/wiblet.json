@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "my-site",
+  "name": "Tin Roof Workshops",
+  "template": "template/site.tsx",
+  "fixtures": "fixtures.json",
+  "schema": {
+    "label": "Workshop",
+    "plural": "Workshops",
+    "titleField": "title",
+    "fields": [
+      { "id": "title", "label": "Title", "type": "text", "display": "title" },
+      { "id": "day", "label": "Day", "type": "date" },
+      { "id": "cover", "label": "Picture", "type": "image" },
+      { "id": "summary", "label": "Description", "type": "long-text" }
+    ]
+  },
+  "pictures": [
+    { "id": "roof", "label": "The workshop’s roof", "file": "pictures/roof.svg" },
+    { "id": "bowls", "label": "Three bowls", "file": "pictures/bowls.svg" }
+  ]
+}

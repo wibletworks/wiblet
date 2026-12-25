@@ -1,0 +1,17 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #fbfaf7; color: #26302d; font: 1.125rem/1.6 system-ui, sans-serif }
+header, main, footer { max-width: 44rem; margin: 0 auto; padding: 1.25rem }
+header { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-content: space-between; align-items: baseline }
+nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem }
+a { color: var(--accent) }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+nav [aria-current] { text-decoration-thickness: 3px }
+.name { color: inherit; font-weight: 700; text-decoration: none }
+.skip { position: absolute; left: -99rem }
+.skip:focus { left: 1rem; top: 1rem; z-index: 1; padding: .5rem 1rem; background: #fbfaf7 }
+h1 { font-size: clamp(1.9rem, 6vw, 3rem); line-height: 1.15; overflow-wrap: anywhere }
+.lead { font-size: 1.35rem }
+img { display: block; max-width: 100%; height: auto }
+.workshops { padding: 0; list-style: none }
+.workshops li { padding: .75rem 0; border-top: 1px solid #d9d5ca }
+footer { border-top: 1px solid #d9d5ca }
