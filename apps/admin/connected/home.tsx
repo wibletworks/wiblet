@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Empty, Notice, Notices, PageHead, PreviewFrame, Row, Rows, Status, Waiting, type PreviewAdapter, type PreviewSource } from '../src/index.ts';
 import type { Person } from './connection.ts';
+import { FirstVisit, stepsOf, useFirstVisit } from './first-visit.tsx';
 import { ICONS, needsOf, recentOf, type Copy } from './home.ts';
 import { standing, whole, type Site } from './pages.tsx';
 import type { Answered, Changes } from './release-area.tsx';
@@ -13,7 +14,7 @@ export const HOME = '#/home';
 const FEW = 8, nothing = () => {};
 
 export interface HomeProps extends Site {
-  person: Person; releases: Releases; owns: boolean;
+  person: Person; releases: Releases; owns: boolean; /** What the site is called. */ name: string; /** The addresses of the settings that this person has. */ settings: string[];
   /** Where they take part, and which of those their changes go to. Undefined until that is known. `late` once that has taken too long. */ places: Place[] | undefined; place: Place | null | undefined; late: boolean;
   /** Which stage the states are about. Left out on a site with one. */ stage?: string | undefined;
   /** What visitors don’t have. Undefined while that isn’t known, or where this person can’t compare. */ changes: Changes | undefined; compared: Answered | undefined;
@@ -21,7 +22,7 @@ export interface HomeProps extends Site {
 /** Where someone begins: what can go out beside what visitors see, then what needs them, then what they had open last. */
 export function Home(p: HomeProps) {
   const { collections, state: { content, failed }, address, places, place, stage, releases, changes, compared, person, owns, late } = p, all = useMemo(() => content ? whole(p) : undefined, [p.template, collections, content]);
-  const copies = useCopies(releases, places, late), recent = useMemo(() => recentOf(person.id), [person.id]), [every, setEvery] = useState(false), lists = useRef<HTMLDivElement>(null);
+  const copies = useCopies(releases, places, late), recent = useMemo(() => recentOf(person.id), [person.id]), [every, setEvery] = useState(false), lists = useRef<HTMLDivElement>(null), visit = useFirstVisit({ person: person.id, owns, place, ready: !!content });
   // The button that showed the rest is gone, so whoever pressed it goes on at the first of those.
   useEffect(() => { if (every) lists.current?.querySelectorAll<HTMLElement>('.wb-rows a')[FEW]?.focus(); }, [every]);
   const needs = useMemo(() => content ? needsOf({ all: all ?? null, content, collections, copies: copies?.known ?? [], several: !!stage, owns, address }) : [], [all, content, collections, copies, !!stage, owns, address]);
@@ -37,10 +38,12 @@ export function Home(p: HomeProps) {
   return <><PageHead title="Home" />
     <div className="wb-body wb-home" ref={lists}>
       {place !== null && <Out key={place?.id ?? ''} several={!!stage} {...{ place, late, releases, changes, compared }} name={id => content.entries[id] ? titleOf(named, id) : undefined} />}
+      {visit.shown && <FirstVisit name={p.name} steps={stepsOf({ content, collections, recent, settings: p.settings })} kept={visit.kept} away={failed || !!unknown} onHide={visit.hide} />}
       {/* Both lists come together, so that the second never moves. */}
       {copies === undefined ? <Waiting label="Looking for what needs you…" rows={4} /> : <>
-        <Rows label="Needs you" count={needs.length || undefined}>{needs.slice(0, every ? undefined : FEW).map(n => <Row key={`${n.href} ${n.detail}`} title={n.title} detail={n.detail} icon={n.icon} href={n.href} status={<span className="wb-slot"><Status tone={n.tone}>{n.status}</Status></span>} />)}
-          {unknown ? <Row title="Can’t tell all that needs you now." detail={unknown} /> : !needs.length && <Row title="Nothing needs you now." />}</Rows>
+        {/* While there are first steps to take, it isn’t said that there is nothing to do. */}
+        {(needs.length > 0 || unknown || !visit.shown) && <Rows label="Needs you" count={needs.length || undefined}>{needs.slice(0, every ? undefined : FEW).map(n => <Row key={`${n.href} ${n.detail}`} title={n.title} detail={n.detail} icon={n.icon} href={n.href} status={<span className="wb-slot"><Status tone={n.tone}>{n.status}</Status></span>} />)}
+          {unknown ? <Row title="Can’t tell all that needs you now." detail={unknown} /> : !needs.length && <Row title="Nothing needs you now." />}</Rows>}
         {rest > 0 && <p className="wb-after"><button type="button" className="wb-button" onClick={() => setEvery(true)}>Show {rest} more</button></p>}
         {last.length > 0 && <Rows label="Where you left off">{last.map(id => <Row key={id} title={titleOf(named, id)} detail={kindOf(id)?.label} icon={ICONS[kindOf(id)?.part ?? ''] ?? 'entries'} href={address(id)} status={<span className="wb-slot" data-stages={stage && ''}>{state(id)}</span>} />)}</Rows>}</>}
     </div>

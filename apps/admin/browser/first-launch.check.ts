@@ -3,16 +3,17 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { Page } from './open.ts';
+import { stand as project, type Stand } from './example-server.ts';
 import { stand } from './first-launch-stand.ts';
 import { moved } from './still.ts';
 
-/** TRANSPORT DOUBLE. The first launch over first-launch-link.ts: each way to a site, by keyboard, and that a step’s sheet and buttons stay where they are. No server, Git or key takes part. */
+/** TRANSPORT DOUBLE. The first launch over first-launch-link.ts: each way to a site, by keyboard, and that a step’s sheet and buttons stay where they are. Then Home over example-server.ts, with a site that has just come in. No server, Git or key takes part. */
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
-let browser: any, site: Awaited<ReturnType<typeof stand>>;
-before(async () => { site = await stand(); browser = await chromium.launch(); });
-after(async () => { await browser?.close(); site?.stop(); });
+let browser: any, site: Awaited<ReturnType<typeof stand>>, inside: Stand;
+before(async () => { [site, inside] = await Promise.all([stand(), project('quarry-steps')]); browser = await chromium.launch(); });
+after(async () => { await browser?.close(); site?.stop(); inside?.stop(); });
 const WIDE = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 async function open(at: string, how: object = WIDE) {
@@ -96,4 +97,26 @@ test('Source: looking shows what would change, and it comes in only when someone
   await button('More for Old laptop').click(); await page.getByRole('button', { name: 'Remove', exact: true }).click(); const dialog = page.getByRole('dialog', { name: 'Remove Old laptop?' }); await dialog.getByRole('button', { name: 'Remove the key' }).click(); await dialog.waitFor({ state: 'detached' }); await page.getByText('Old laptop was removed.').waitFor();
   await button('More for ninefold/yard').click(); assert.equal(await page.getByRole('button', { name: 'Remove', exact: true }).isDisabled(), true, 'not the one it comes in with'); await page.keyboard.press('Escape');
   await button('Forget git.ninefold.example').click(); await page.getByText('git.ninefold.example is forgotten.').waitFor(); assert.deepEqual(await asked(), ['look', 'bring-in', 'remove-key', 'forget']); assert.deepEqual(errors, []); await close();
+});
+
+/** An owner’s first look at Home: the site came in, nobody publishes yet, and as after an import there is no exhibition. */
+const arrive = async (how: object, name = 'Ninefold Yard') => {
+  inside.begin(); Object.assign(inside, { name, owns: true, fresh: true }); for (const [id, e] of Object.entries(inside.content.entries)) if (e.collection === 'exhibition') delete inside.content.entries[id];
+  const context = await browser.newContext(how), page: Page = await context.newPage(), errors: string[] = []; page.setDefaultTimeout(5000); page.on('pageerror', (e: Error) => errors.push(e.message));
+  return { page, card: page.locator('.wb-visit'), close: async () => { assert.deepEqual(errors, []); await context.close(); } };
+};
+for (const [look, how] of Object.entries({ computer: WIDE, phone: PHONE })) test(`${look}: Home says that the site is in and what comes next, until someone puts it away`, async () => {
+  const { page, card, close } = await arrive(how); await page.goto(inside.url); await card.getByRole('heading', { name: 'Ninefold Yard is in' }).waitFor(); await page.getByRole('list', { name: /^Needs you/ }).waitFor();
+  assert.deepEqual(await card.getByRole('link').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['#/pages', '#/people', '#/installation', '#/agents']); assert.equal(await page.getByText('Nothing needs you now.').count(), 0); assert.equal(await page.locator('.wb-worker').count(), 1);
+  assert.equal(await card.getByText('Done').count(), 0); inside.content.entries.about!.revision = 2; inside.content.mark = '2'; await page.evaluate("location.hash = '#/in/pages/about'"); await page.getByRole('heading', { name: 'About the quarry', level: 1 }).waitFor(); await page.evaluate("location.hash = '#/home'"); await card.getByRole('link', { name: /^Edit a page.*Done$/ }).waitFor();
+  await card.getByRole('button', { name: 'Hide this' }).press('Enter'); await card.waitFor({ state: 'detached' }); assert.equal(await page.evaluate('document.activeElement.id'), 'wb-main', 'the keyboard stays on the screen');
+  await page.reload(); await page.getByRole('list', { name: /^Needs you/ }).waitFor(); assert.equal(await card.count(), 0, 'it stays away'); await close();
+});
+
+for (const width of [1920, 1280, 900, 768, 390, 320]) test(`${width}px: nothing moves when it is known late that nobody publishes yet`, async () => {
+  const { page, card, close } = await arrive({ viewport: { width, height: 1400 } }); let tell = () => {}; inside.held = { path: '/api/release/destinations', until: new Promise<void>(ok => { tell = ok; }) };
+  await page.goto(`${inside.url}#/home`); await page.getByText('The server didn’t say what is published.').waitFor(); await page.getByRole('list', { name: /^Needs you/ }).waitFor();
+  const lists = () => page.locator('.wb-home > .wb-group').first().evaluate((e: any) => Math.round(e.getBoundingClientRect().y)), was = await lists();
+  inside.held = null; tell(); await card.waitFor(); await page.waitForTimeout(200); assert.ok(Math.abs(await lists() - was) < 3, `${was} and ${await lists()}`);
+  assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true); assert.deepEqual(await card.evaluate((c: any) => [...c.querySelectorAll('h2, p, .wb-row, img, button')].filter(e => { const a = e.getBoundingClientRect(), b = c.getBoundingClientRect(); return a.bottom > b.bottom + 1 || a.right > b.right + 1; }).map(e => e.textContent)), []); await close();
 });
