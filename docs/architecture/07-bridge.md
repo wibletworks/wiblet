@@ -62,7 +62,7 @@ The private admin can pull pending records over an outbound authenticated connec
 
 ## Operating contract
 
-**Status words.** *Decided* means accepted in the [G0 decisions](../decisions/direction.md), which include the owner’s [25/12/2026 decision on Bridge backups](../decisions/direction.md#bridge-loss-and-operating-contract--25122026). *Proposed* means a mechanism to test that may change, including everything earlier in this guide. *Built* means code exists in this repository. *Checked* means a repeatable check passed. [What is built and checked](#what-is-built-and-checked) is the only place that says so. No Bridge implementation has been found in this repository, which is a finding from reading and searching, not a proof.
+**Status words.** *Decided* means accepted in the [G0 decisions](../decisions/direction.md), which include the owner’s [25/12/2026 decision on Bridge backups](../decisions/direction.md#bridge-loss-and-operating-contract--25122026). *Proposed* means a mechanism to test that may change, including everything earlier in this guide. *Built* means code exists in this repository. *Checked* means a repeatable check passed. [What is built and checked](#what-is-built-and-checked) is the only place that says so. When this contract was written, no Bridge implementation had been found. One part existed: [receipts](../../apps/intake/README.md), which G2 built as an experiment.
 
 ### Who runs what
 
@@ -153,12 +153,13 @@ Decided in [16](16-identity.md#website-accounts-without-admin-accounts): members
 | Secrets are made on the computer at first start, and an agent’s token is stored only as a hash | Built | [Setup](../setup.md#what-is-kept-and-who-can-read-it) and the [server guide](../../apps/server/README.md#issue-list-and-end) |
 | A missing or mismatched volume stops the start and nothing is replaced | Built, checked | [Setup](../setup.md#if-a-volume-is-missing) and its [Docker check](../setup.md#what-was-tried-and-what-wasnt) |
 | Backup and restore | Not built | [Setup](../setup.md#if-a-volume-is-missing): “There is no backup command yet” |
-| The Bridge, form intake, outbox, pull and acknowledge, pairing, scoped management API, policy expiry, key rotation, stage secret references, a member store and high availability | No implementation found, nothing checked | The guides above, and the search below |
+| Receipts kept as files before the answer, one for each attempt, fetched and marked by management, with a policy that runs out. Made-up submissions only, off unless started, unsigned and unpaired | Built, checked | [Receipts](../../apps/intake/README.md#what-was-tried), cases A to F |
+| Pairing, a scoped management API, real forms, key rotation, stage secret references, a member store and high availability | Not built | The search below |
 
-Repeat the search from the repository root. No output and exit 1 means those names are not used in these paths. It does not prove nothing is built: code can use other words, sit on another branch or live outside this tree. Output means someone has started, so read it and update this table.
+Repeat the search from the repository root. No output and exit 1 means those names are not used in these paths. It does not prove nothing is built: code can use other words, sit on another branch or live outside this tree. Output means someone has started, so read it and update this table. An earlier version of this table searched before the receipts were on `main`.
 
 ```sh
-git grep -n -i -E 'outbox|intake|pairing' -- apps internal projects tools compose.yaml Dockerfile ':!*.md'
+git grep -n -i -E 'outbox|pairing' -- apps internal projects tools compose.yaml Dockerfile ':!*.md'
 ```
 
 ## Outages
@@ -190,7 +191,7 @@ Proposed G3 check, corrected 25/12/2026. The earlier wording stopped management 
 
 Use the exact same page source on both server and file-only hosts. Verify generated actions, native submission with scripts disabled, local preview isolation, indirect component discovery, a newly enabled form on a content-only edit, missing destination and safe rollback. Then run the outage cases below. No real customer data or external sends.
 
-**Reproduce with synthetic data.** None has been run, because no Bridge implementation has been found. Use a disposable installation with the Bridge and management on separate volumes and a network with no outbound access, as in [setup](../setup.md#what-was-tried-and-what-wasnt). Stage `test`. Form `synthetic-enquiry` is designated eligible with a 120-second window. Form `synthetic-default` is not. Attempt keys are `syn-a1`, `syn-b1` and so on, and payloads read `Synthetic 001`. Email goes to the local capture inbox. Record the exact head, date, what was observed and what was not checked.
+**Reproduce with synthetic data.** None has been run on a Bridge. [The receipts](../../apps/intake/README.md#what-was-tried) passed an earlier draft of these cases. Use a disposable installation with the Bridge and management on separate volumes and a network with no outbound access, as in [setup](../setup.md#what-was-tried-and-what-wasnt). Stage `test`. Form `synthetic-enquiry` is designated eligible with a 120-second window. Form `synthetic-default` is not. Attempt keys are `syn-a1`, `syn-b1` and so on, and payloads read `Synthetic 001`. Email goes to the local capture inbox. Record the exact head, date, what was observed and what was not checked.
 
 | Case | Do | Expect |
 |---|---|---|
