@@ -9,6 +9,7 @@ import { serveSite } from '../../site/src/serve.ts';
 import { freePort } from '../src/checkout.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
+import { draftsPool } from '../src/database.ts';
 import { installedPublishing, openPublishing } from '../src/releases/installed.ts';
 import { planned, updateSite } from '../src/update.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
@@ -71,4 +72,21 @@ test('an earlier release still draws after the site changed again', async () => 
   const seen = await front(); await bring(own([["<h1>{title}</h1>\n    {lead.filled", "<h1>{title}</h1><p>{text('hint', 'Lamps are by the gate.')}</p>\n    {lead.filled"]]));
   assert.equal(await front(), seen); assert.equal((await read('home')).body.hint, 'Lamps are by the gate.');
   await publish(); assert.match(await front(), /<p>Lamps are by the gate\.<\/p>/);
+});
+
+test('a collection that its owner made has pages in React, with only what the code asks for', async () => {
+  const pool = draftsPool(state.database), me = (await on.admin.query('SELECT owner FROM installation.installation')).rows[0].owner as string;
+  const as = async (sql: string, ...values: unknown[]) => (await pool.query({ text: sql, values, rowMode: 'array' })).rows[0]![0] as string, SITE = (await on.admin.query('SELECT id FROM installation.sites')).rows[0].id as string;
+  let base = 0; const change = async (asked: object) => { const said = JSON.parse(await as('SELECT change_structure($1, $2, $3, $4::jsonb)', SITE, me, randomUUID(), JSON.stringify({ ...asked, ...(base ? { base } : {}) }))); assert.equal(said.status, 'saved', JSON.stringify(said)); base = said.revision; return said; };
+  try {
+    const text = await bring(own([['about, home,', "about, home, page('works', '/work', 'Work', () => <ul>{useEntries(works).filter(w => w.text('sold').value !== 'yes').map(w => <li key={w.id}><a href={w.path}>{w.title}</a></li>)}</ul>), entryPages('/work', Work, { of: works }),"]], "const works = collection('portfolio', { label: 'Portfolio item', plural: 'Portfolio' });\nconst Work = ({ entry }: { entry: CollectionEntry }) => <><h1>{entry.title}</h1><p>{entry.text('client')}</p></>;"));
+    assert.match(text, /New: a page for each of Portfolio, at \/work\/…\./); assert.match(text, /There is no collection with the ID portfolio here/);
+    await change({ make: 'collection', label: 'Portfolio', plural: 'Portfolio pieces', nameLabel: 'Name', seenBy: 'everyone', keptBy: 'creators' });
+    for (const label of ['Client', 'Sold', 'Notes']) await change({ make: 'field', collection: 'portfolio', label, type: 'text', shared: true });
+    const name = JSON.parse(await as('SELECT read_schema($1, $2)', SITE, me)).collections.find((c: any) => c.id === 'portfolio').nameField;
+    for (const body of [{ [name]: 'The Long Table', client: 'Kit & co', notes: 'Ring first.' }, { [name]: 'Old bench', sold: 'yes' }]) await save((await as('SELECT create_once($1, $2, $3, $4)', SITE, me, randomUUID(), 'portfolio')).split(' ')[1]!, body);
+    await publish(); const visit = async (path: string) => /<main>(.*)<\/main>/s.exec(await (await fetch(visitors.origin + path)).text())![1];
+    assert.equal(await visit('/work'), '<ul><li><a href="/work/the-long-table">The Long Table</a></li></ul>'); assert.equal(await visit('/work/the-long-table'), '<h1>The Long Table</h1><p>Kit &amp; co</p>');
+    assert.doesNotMatch((await on.admin.query('SELECT body::text FROM releases.contents')).rows.map(r => r.body).join(), /Ring first/, 'a release has nothing that no page asks for');
+  } finally { await pool.end(); }
 });
