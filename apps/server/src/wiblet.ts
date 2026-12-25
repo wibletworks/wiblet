@@ -13,8 +13,7 @@ import { establish, freshInstallation, keepInstallation, nameOf, newClaimCode, r
 import { prepare, prepareBridge } from './prepare.ts';
 import { preview } from './preview.ts';
 import { editable } from './parts.ts';
-import { build, draw, sound, told, type Project } from './project.ts';
-import { worthALook } from './worth.ts';
+import { build, sound, told, worthALook } from './project.ts';
 import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setRunner, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
 import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
 import { serve } from './serve.ts';
@@ -85,8 +84,6 @@ async function ready(): Promise<Here> {
 /** What the site calls one of its entries, and several, inside a sentence. */
 const called = ({ label, plural = `${label}s` }: Pick<RecordSchema, 'label' | 'plural'>) => ({ one: lower(label), several: lower(plural), a: a(label) });
 const counted = (n: number, one: string, several = `${one}s`) => `${n} ${n === 1 ? one : several}`;
-/** This goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
-const looked = (p: Project) => { try { return worthALook(p, (...how) => draw(p, ...how)); } catch { return []; } };
 /** For a command to copy. */
 const quoted = (at: string) => /^[\w@%+=:,./-]+$/.test(at) ? at : `'${at.replaceAll("'", `'\\''`)}'`;
 const signIn = (dir: string) => `Sign-in details: ${CONTAINED ? 'docker compose exec wiblet cat ' : ''}${join(dir, COLLEAGUE)}`;
@@ -253,7 +250,7 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => { void shown.stop().then(() => process.exit(0)); });
   } },
   check: { needs: [1, 1], how: 'check <project folder>', async run(at) {
-    const p = await sound(at!), odd = looked(p);
+    const p = await sound(at!), odd = await worthALook(p);
     console.log(`${p.name} is sound. ${p.pages.length} pages drawn for an editor and for visitors:\n${p.pages.map(g => `  ${g}`).join('\n')}\n${p.schema.ready ? `Drawn again on a site with ${p.schema.ready.map(r => r.label).join(' and ')}, which the design is ready for.\n` : ''}${editable(p)}${odd.length ? `Worth a look. ${odd.length === 1 ? 'This stops' : 'These stop'} no import or update, and ${odd.length === 1 ? 'is probably a mistake' : 'are probably mistakes'}:\n${odd.map(told).join('\n')}\n` : ''}Not checked: types, how it looks, accessibility.`);
   } },
   build: { needs: [1, 2], how: 'build <project folder> [new folder]', async run(at, to = join(at!, 'dist')) {

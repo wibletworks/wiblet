@@ -2,6 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Between, Brings, FreezeResult } from '../../admin/src/release-contracts.ts';
 import { vanishing, type Built } from '../src/releases/design.ts';
+import { vanishing as compare, type Loaded } from '../src/releases/drawing.ts';
 import { served } from '../../admin/example/fixture.ts';
 import { stagesWorld, type StagesWorld } from './stages-world.ts';
 
@@ -119,19 +120,19 @@ test('a page design that shows a field only here and there is still found out', 
   const only = (where: string) => w.redesign(code => code.replace("'public', look).html;", `'public', look).html.replace(/<p class="text"[^]*?<\\/p>/, x => ${where} ? x : '');`));
   const [some, never] = [await only("path === '/exhibitions/zz'"), await only('false')], body = (n: string) => ({ ...served.tides!, title: n, summary: 'Some words.' });
   const content = { links: {}, records: Object.fromEntries(['a', 'b', 'c', 'd', 'zz'].map(n => [n, { ...body(n), cover: null, artist: null }])) };
-  assert.deepEqual(vanishing(some, never, content, ['summary']), [{ fieldId: 'summary', recordId: 'zz' }]);
+  assert.deepEqual(await vanishing(some, never, content, ['summary']), [{ fieldId: 'summary', recordId: 'zz' }]);
   const stuck = await w.redesign(code => `${code.replace("'public', look).html;", "'public', look).html + (records.zz ? '' : stop());")}\nfunction stop(): never { throw new Error('stopped'); }\n`);
   const rest = await only("path !== '/exhibitions/zz'");
-  assert.deepEqual(vanishing(stuck, rest, content, ['summary']), [{ fieldId: 'summary', recordId: 'zz' }], 'an entry that the old design can’t draw isn’t one that shows it');
-  assert.deepEqual(vanishing(never, some, content, ['summary']), []); assert.deepEqual(vanishing(some, some, content, ['summary']), []);
+  assert.deepEqual(await vanishing(stuck, rest, content, ['summary']), [{ fieldId: 'summary', recordId: 'zz' }], 'an entry that the old design can’t draw isn’t one that shows it');
+  assert.deepEqual(await vanishing(never, some, content, ['summary']), []); assert.deepEqual(await vanishing(some, some, content, ['summary']), []);
 });
 
 test('what a page shows on itself is found without drawing the whole site for it', () => {
   let drawn = 0; const names = Array.from({ length: 60 }, (_, n) => `p${n}`);
-  const built = (shows: boolean): Built => ({ ...({} as Built), id: String(shows), design: { missing: () => '', lost: () => [], pages: (_, parts) => Object.values(parts!).map(b => ({ path: String(b.page_path), label: '' })), render: (path, _, __, parts) => { drawn++; return Object.values(parts!).filter(b => b.page_path === path).map(b => shows ? String(b.lead) : '').join(); } } satisfies Partial<Built['design']> as unknown as Built['design'] });
+  const built = (shows: boolean): Loaded => ({ id: String(shows), design: { missing: () => '', lost: () => [], pages: (_, parts) => Object.values(parts!).map(b => ({ path: String(b.page_path), label: '' })), render: (path, _, __, parts) => { drawn++; return Object.values(parts!).filter(b => b.page_path === path).map(b => shows ? String(b.lead) : '').join(); } } satisfies Partial<Loaded['design']> as unknown as Loaded['design'] });
   const content = { links: {}, records: {}, parts: Object.fromEntries(names.map(n => [n, { page_path: `/${n}`, lead: n }])) };
-  assert.deepEqual(vanishing(built(true), built(true), content, ['lead']), []); assert.ok(drawn <= 12, String(drawn));
-  assert.deepEqual(vanishing(built(true), built(false), content, ['lead']), [{ fieldId: 'lead', recordId: 'p0' }]);
+  assert.deepEqual(compare(built(true), built(true), content, ['lead']), []); assert.ok(drawn <= 12, String(drawn));
+  assert.deepEqual(compare(built(true), built(false), content, ['lead']), [{ fieldId: 'lead', recordId: 'p0' }]);
 });
 
 test('an entry taken away on Test goes from Production once its page is agreed to', async () => {
@@ -239,6 +240,13 @@ test('a page design that stops at what Production has is said so, without its ow
   const b = (await w.between('test', 'production', more))!;
   assert.deepEqual([b.wrong, b.drops, b.removes], [['The page design stopped while listing its pages. Its developer has to correct that.'], [], []]);
   assert.match(said(await w.bring('test', 'production', more)), /^The page design stopped while listing its pages\./);
+});
+
+test('a page design that never ends is stopped while the rest goes on, and nothing of the copy stays', async () => {
+  const endless = await w.redesign(code => code.replace('PageLink[] => [', "PageLink[] => { for (;;); } ; const unused = () => [")), before = await w.live('test'), asked = w.freeze('test', [], { design: endless.id }, w.as('jo', { all: { design: endless } })), from = Date.now();
+  assert.ok(await w.between('test', 'production')); assert.ok(Date.now() - from < 3000, 'someone else isn’t held up');
+  assert.match(said(await asked), /couldn’t be drawn: it took more than 6\.5 seconds/);
+  assert.deepEqual(await w.live('test'), before);
 });
 
 test('which release a third stage had is told only to who takes part there', async () => {

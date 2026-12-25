@@ -1,7 +1,7 @@
 // The synthetic gallery’s page design, in the form a release needs. The pages come from the same function as the editor’s preview.
 import type { Body, PageLink } from '../../../admin/src/contracts.ts';
 import { renderSite } from '../../../admin/example/site.ts';
-import type { Look, SiteDesign } from './design.ts';
+import type { Look, SiteDesign } from './drawing.ts';
 
 type Records = { [id: string]: Body };
 /** In the order they open, so the list doesn’t depend on how the records were stored. */

@@ -90,6 +90,17 @@ How all of this works is proposed: [the Bridge](../architecture/07a-bridge-runti
 - **What it costs:** whoever received a version under this licence keeps it for that version. Until the permission exists, a closed plugin has nothing to rely on. Adding the permission later needs the agreement of everyone who holds rights in the code by then.
 - **Revisit** when the legal review is done, before the first outside contribution is merged, and before the plugin kit is offered to anyone.
 
+## Four choices for G3 · 25/12/2026
+
+The owner was asked four things with a suggestion for each, and answered: “Yes to all four”.
+
+- **Sites are written in React with TypeScript,** and the plain way of today goes on working. They were told what it costs: Next.js or Astro sites don’t run unchanged, and most ready-made UI kits don’t fit. [What differs](../architecture/07c-compiler.md#what-isnt-like-other-react-projects).
+- **One package may be added for plugins’ own code,** `quickjs-emscripten`, which runs each plugin sealed off. It is pinned to one version and its licence is recorded. Nothing else is covered by this.
+- **Bookings with website accounts is the second plugin,** after forms.
+- **What people send with a form** is read by owners and by people they pick. It is kept for a year after it was handled, or two if nobody does. A form needs a line about privacy. No files at first.
+
+**Not asked, so still proposed:** spam kept for a month, and an enquiry form that goes on for an hour while the admin is away. Both can be changed by an owner.
+
 ## Review follow-up · proposed checks
 
 Claude reviewed the decision set. Carry forward the following safeguards: reserve an authoring-space identifier now; keep policy changes separately authorised and invalidate stale approvals rather than silently relaxing them; do not delegate owner self-approval to an agent. Enforce the digest and permissions server-side, including when a plugin owns the interface. Check in-process plugin coupling and contributor rights before relying on an exception. Rehearse startup with images cached and external connectivity disabled, with local secret generation and backups that cover collaborative state and retained releases. These are checks to perform, not completed tests.

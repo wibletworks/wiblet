@@ -58,11 +58,14 @@ test('pictures come out of their data URLs byte for byte, and other things don�
   for (const url of ['data:text/html,<script>', 'https://example.test/a.png', '']) assert.throws(() => picture(url));
 });
 
+const NONE = '<p>Nothing here</p>', named = { id: '0'.repeat(64), design: { contract: { id: 'x', fields: {} } } };
+const oneThatDraws = (html: string, missing: string) => ({ ...named, code: `export default { pages: () => [{ path: '/', label: 'Home' }], render: () => ${JSON.stringify(html)}, missing: () => ${JSON.stringify(missing)} };` });
+
 test('a picture or a font of the design goes out as a file, and one that can’t is refused, because visitors wouldn’t get that', async () => {
-  const draw = (html: string, missing = '') => assemble({ id: '0'.repeat(64), design: { contract: { id: 'x', fields: {} }, pages: () => [{ path: '/', label: 'Home' }], render: () => html, missing: () => missing } }, { records: {}, links: {} }, async () => Buffer.alloc(0));
+  const draw = (html: string, missing = NONE) => assemble(oneThatDraws(html, missing), { records: {}, links: {} }, async () => Buffer.alloc(0));
   await assert.rejects(draw('<img src="data:image/avif;base64,AAAA">'), /wrote a picture into \/ that visitors wouldn’t see/);
   await assert.rejects(draw('<style>@font-face{font-family:a;src:url(data:font/woff2,x)}</style>'), /wrote a font into \//);
-  await assert.rejects(draw('', '<img src="data:image/avif;base64,AAAA">'), /wrote a picture into its “not found” page/);
+  await assert.rejects(draw(NONE, '<img src="data:image/avif;base64,AAAA">'), /wrote a picture into its “not found” page/);
   await draw('<img src="/media/a.png"><svg><path d="M0 0"/></svg>');
   const font = Buffer.from('wOF2 and the rest'), page = `<style>@font-face{font-family:a;src:url(data:font/woff2;base64,${font.toString('base64')})}</style>`, { manifest, files } = await draw(page, page), path = `/media/${sha256(font)}.woff2`;
   assert.deepEqual(manifest.media, [{ path, type: 'font/woff2', file: sha256(font) }], 'once, however many pages have it'); assert.ok(files.get(sha256(font))!.equals(font));
@@ -70,7 +73,7 @@ test('a picture or a font of the design goes out as a file, and one that can’t
 });
 
 test('editing marks are found however a browser would read them, and words about them aren’t marks', async () => {
-  const draw = (html: string) => assemble({ id: '0'.repeat(64), design: { contract: { id: 'x', fields: {} }, pages: () => [{ path: '/', label: 'Home' }], render: () => html, missing: () => '' } }, { records: {}, links: {} }, async () => Buffer.alloc(0));
+  const draw = (html: string) => assemble(oneThatDraws(html, NONE), { records: {}, links: {} }, async () => Buffer.alloc(0));
   for (const html of ['<p data-wb-part="x">', '<p/data-wb-part="x">', '<p title="a"data-wb-part="x">', "<p title=it's data-wb-part=x>", '<p title=">" DATA-WB-PART>', '<img\n  alt=""\n  data-wb-occurrence="x">']) await assert.rejects(draw(html), /editing marks/, html);
   for (const html of ['<p title="a data-wb-part">data-wb-part="x"</p>', "<p title='/data-wb-part='>", '<p title=data-wb-part>', '&#60;p data-wb-part>']) await draw(html);
 });

@@ -1,6 +1,6 @@
 # 07c · From a site’s code to a release
 
-Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Partly there:** Wiblet already bundles a site’s template, keeps it under its digest and draws releases with it ([publishing](../../internal/publishing/README.md)). Live code, tables and a wall around the code aren’t built.
+Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Partly there:** Wiblet already bundles a site’s template, keeps it under its digest and draws releases with it ([publishing](../../internal/publishing/README.md)), and a site’s code runs behind [a wall](#the-two-walls) on the server. Live code, tables and the rest of the walls aren’t built.
 
 **Decided by the owner, 25/12/2026:** a developer builds a site as usual and knows nothing of the Bridge. Building or publishing compiles it to run there ([in their words](../decisions/direction.md#the-bridge-runs-the-published-site--25122026)). The rest here is proposed.
 
@@ -40,7 +40,7 @@ Nowhere do they write an address, a stage, a host or the word Bridge.
 | Everything is handed to `render` at once, and it can’t wait | A live part can wait. The rest still can’t, so the editor can draw it at every letter |
 | No script for visitors | Only from `'use client'`, with its weight said on the copy |
 
-**What it isn’t: a Next.js or Astro project that runs unchanged.** Both bring a server of their own, and neither can draw a page in the editor at every letter with drafts in it, which is what editing on the page rests on. An Astro or Next.js site can be moved over component by component where it uses React. [06](06-rendering.md) wanted Astro looked at first. This recommends against it as the base, for that reason, and leaves room for an adapter. **It changes what Wiblet is for a developer, so the owner decides it.**
+**What it isn’t: a Next.js or Astro project that runs unchanged.** Both bring a server of their own, and neither can draw a page in the editor at every letter with drafts in it, which is what editing on the page rests on. An Astro or Next.js site can be moved over component by component where it uses React. [06](06-rendering.md) wanted Astro looked at first. This recommends against it as the base, for that reason, and leaves room for an adapter. The owner [said yes to that](../decisions/direction.md#four-choices-for-g3--25122026) on 25/12/2026.
 
 An existing site’s project needs no change, and one page at a time can move to components.
 
@@ -69,11 +69,11 @@ One source, up to four places. The compiler splits it, and the developer’s wor
 | **Code** on the Bridge | Server functions, live parts | What it asks Live for, and was allowed |
 | **The visitor’s browser** | What says `'use client'` | What any script on that page can |
 
-### The two walls that are missing today
+### The two walls
 
-**On the server.** A release is drawn in the admin’s own server process, where a page could print the environment and call other addresses. The round on building sites found that.
+**On the server.** A release was drawn in the admin’s own server process, where a page could print the environment and call other addresses. The round on building sites found that. **Releases, comparisons and copies are now drawn behind the wall** ([how](../../internal/publishing/README.md#where-it-runs)). So is a project’s template, whenever it is checked, imported or updated.
 
-**In the browser.** The admin loads a site’s code into its own page. There it can do whatever the person can who has it open: approve, publish, give rights, or read a secret while it is typed.
+**In the browser, missing.** The admin loads a site’s code into its own page. There it can do whatever the person can who has it open: approve, publish, give rights, or read a secret while it is typed.
 
 Both have to be there before a build takes packages or a plugin’s source, because then the code isn’t only the developer’s own.
 
@@ -86,7 +86,7 @@ Both have to be there before a build takes packages or a plugin’s source, beca
 
 Using what isn’t there is an error with its file and line, already in `check`. An operator brings in a site’s code and trusts it. A plugin’s own code isn’t trusted like that and gets [a stronger wall](02a-plugin-system.md#a-plugins-own-code).
 
-**One call for a whole copy,** not one for each page: a page carries its pictures and fonts written into it, up to 1 MB each. Those are taken out on the inside, sent once and checked again outside.
+**One call for a whole copy,** not one for each page: a page carries its pictures and fonts written into it, up to 1 MB each. Those are taken out on the inside, sent once and checked again outside. The inside gets the content of that copy, which it draws, and what it answers counts only after the same checks as before: whole pages, no editing marks, no address of Wiblet’s, and files that are what their names say.
 
 - **The clock and chance** would make two drawings differ. `new Date()` and `Date.now()` give the moment the copy was made, and `Math.random()` always the same row of numbers. That moment is kept with the copy **only if the code asked for it,** so everything else still gives the same digest every time. A copy for another stage takes the first one’s, and “nothing differs from what is served now” is asked with the moment of what is served. Time zone and language are the site’s, not the browser’s. For “the next open day”, which has to change by itself, there is the live part.
 - A secret’s name in code that draws a page, a server function that reaches a browser script, and an import that nothing uses but doesn’t exist are errors too.

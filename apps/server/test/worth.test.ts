@@ -5,8 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { draw, load } from '../src/project.ts';
-import { worthALook } from '../src/worth.ts';
+import { load, worthALook } from '../src/project.ts';
 
 // A small site as a developer would write it, and the mistakes that `check` once called sound. Each was made by someone building a site.
 const MANIFEST = `{
@@ -80,8 +79,7 @@ async function said(t: TestContext, changes: { [file: string]: [string, string][
   return look(at);
 }
 async function look(at: string) {
-  const p = await load(at);
-  return worthALook(p, (...how) => draw(p, ...how)).map(({ file, line, says, fix }) => ({ where: `${file.slice(at.length + 1)}${line ? `:${line}` : ''}`, says, fix }));
+  return (await worthALook(await load(at))).map(({ file, line, says, fix }) => ({ where: `${file.slice(at.length + 1)}${line ? `:${line}` : ''}`, says, fix }));
 }
 
 test('a site with nothing wrong is left in peace, and so are both examples', async t => {

@@ -47,7 +47,7 @@ function example(t: TestContext): string {
 }
 
 test('the guide’s steps make the example’s front page editable, and visitors get the same pages', async t => {
-  const at = example(t), drawn = async () => Object.fromEntries(publicPages(await sound(at)).map(p => [p.path, p.html()])), before = await drawn();
+  const at = example(t), drawn = async () => Object.fromEntries((await publicPages(await sound(at))).map(p => [p.path, p.html])), before = await drawn();
   assert.equal(follow(at, n => n <= 4), 5); assert.deepEqual(await drawn(), before, 'nobody can tell'); assert.ok(guide.includes(editable(await sound(at)).trim()), 'and it finds what the guide says');
   assert.equal(follow(at, n => n === 5), 6); const after = await drawn();
   assert.deepEqual(Object.keys(after).sort(), Object.keys(before).sort());
@@ -65,7 +65,7 @@ const home = page('home', '/', 'Home', ${pieces.find(c => c.startsWith('html'))}
 export const site = declare(home, about, us, way);`);
   assert.match((await sound(at).then(() => '', (e: Error) => e.message)), /has description, and its page is the same without it/, 'a head that was forgotten is found');
   const file = join(at, 'template/site.ts'); writeFileSync(file, readFileSync(file, 'utf8').replace('page(path, title, main)', "page(path, title, main).replace('</title>', () => `</title>${kept ? show(kept, 'head') : ''}`)"));
-  const p = await sound(at), front = publicPages(p).find(x => x.path === '/')!.html(); assert.match(front, /<ul><li>Fri 11–6<\/li><li>Sat 10–4<\/li><\/ul>\s*<ul><li>Iris<\/li><li>Oona<\/li><\/ul>\s*<h2>Now showing<\/h2>\s*<ul><li>paper-weather/); assert.doesNotMatch(front, /class="note"/);
+  const p = await sound(at), front = (await publicPages(p)).find(x => x.path === '/')!.html; assert.match(front, /<ul><li>Fri 11–6<\/li><li>Sat 10–4<\/li><\/ul>\s*<ul><li>Iris<\/li><li>Oona<\/li><\/ul>\s*<h2>Now showing<\/h2>\s*<ul><li>paper-weather/); assert.doesNotMatch(front, /class="note"/);
   assert.match(editable(p), /Person 1 name \(person1Name\)/);
 });
 

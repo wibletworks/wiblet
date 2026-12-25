@@ -45,7 +45,7 @@ async function project(name: string) {
       assert.fail(`never healthy: ${(await compose('logs')).text}`);
     },
     // Compose leaves volumes it didn't make, and one check below puts some in place.
-    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`, `${name}_published-dev`, `${name}_published-production`, ...BRIDGE.map(v => `${name}_${v}`)); },
+    gone: async () => { await compose('--profile', 'develop', 'down', '--volumes'); await docker('volume', 'rm', '-f', `${name}_private`, `${name}_database`, `${name}_published`, `${name}_published-dev`, `${name}_published-production`, `${name}_draw`, ...BRIDGE.map(v => `${name}_${v}`)); },
   };
 }
 const main = await project('wiblet-rehearsal'), spare = await project('wiblet-rehearsal-spare');
@@ -73,7 +73,7 @@ test('one command starts it offline, and only this computer can reach it', { tim
   const secrets = [state.secret, state.database.adminPassword, state.database.identityPassword, state.database.draftsPassword];
   const kept = async (service: string, file: string) => (await main.good('exec', '-T', service, 'cat', file)).trim();
   secrets.push(await kept('keeper', '/var/lib/wiblet-bridge/keeper/password'), JSON.parse(await kept('live', '/var/lib/wiblet-bridge/live/test/database.json')).password, JSON.parse(await kept('live', '/var/lib/wiblet-bridge/live/test/bridge.json')).key.private);
-  const shown = (await docker('inspect', ...['prepare', 'db', 'wiblet', 'site', 'live', 'keeper', 'bridge-db'].map(s => `${main.name}-${s}-1`))).text + await main.good('logs');
+  const shown = (await docker('inspect', ...['prepare', 'db', 'wiblet', 'site', 'live', 'keeper', 'bridge-db', 'draw'].map(s => `${main.name}-${s}-1`))).text + await main.good('logs');
   for (const s of secrets) assert.ok(s.length >= 32 && !shown.includes(s), 'a secret is shown');
   assert.doesNotMatch(shown, /docker\.sock/);
   assert.equal((await main.inside('stat', '-c', '%a %U', '/var/lib/wiblet', '/var/lib/wiblet/state.json')).text, '700 node\n600 node\n');
@@ -235,6 +235,9 @@ test('three stages, two of them private, each in a container that has only its o
   await other.goto(main.site + path); await other.getByRole('heading', { name: 'Salt paper', level: 1 }).waitFor();
   await other.goto(new URL('/open/production', main.url).href); assert.equal(other.url(), `${main.production}/`);
 
+  // What drew all of these has no network, no secret and nothing it could change but its socket.
+  const room = await main.compose('exec', '-T', 'draw', 'sh', '-c', 'find /var/lib/wiblet /var/lib/wiblet-draw /database /var/lib/wiblet-published /var/lib/wiblet-bridge /var/lib/wiblet-links -type f -o -type s; env | grep -ci wiblet; tail -n +3 /proc/net/dev | cut -d: -f1; touch /app/x');
+  assert.match(room.text, /^\/var\/lib\/wiblet-draw\/draw\.sock\n0\n *lo\n.*Read-only file system/);
   // Each has one folder, which it can’t change, and no way to the others’.
   for (const [service, folder] of [['site', 'published/test'], ['site-dev', 'stages/dev/dev'], ['site-production', 'stages/production/production']] as const) {
     const has = await main.compose('exec', '-T', service, 'sh', '-c', `find /var/lib/wiblet /database /var/lib/wiblet-published /var/lib/wiblet-stages -name pointer.json; touch /var/lib/wiblet-${folder}/x`);

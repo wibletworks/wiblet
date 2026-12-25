@@ -3,6 +3,8 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { Broken, publicPages, sound, type Project } from './project.ts';
 
+/** In seconds. Whoever just saved a loop without an end shouldn’t wait long to read about it, and nothing newer is looked at before. */
+const PATIENCE = 60;
 export const POLICY = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 /** Asks for the version the page was drawn from, and draws it again when that changes. */
 const SCRIPT = `const bar = document.getElementById('wiblet-bar'), mine = bar.dataset.version;
@@ -16,12 +18,12 @@ export async function preview(at: string, o: { port: number; publicPort?: number
   const dir = resolve(at);
   /** The last version that passed, and what is wrong with the newest one if that didn't. */
   const run = Date.now().toString(36);
-  let good: { project: Project; pages: Map<string, () => string> } | null = null, trouble: string | null = null, version = 0, origin = '', stopped = false;
+  let good: { project: Project; pages: Map<string, string> } | null = null, trouble: string | null = null, version = 0, origin = '', stopped = false;
 
   const look = async () => {
     try {
-      const project = await sound(at);
-      good = { project, pages: new Map(publicPages(project).map(p => [p.path, p.html])) };
+      const project = await sound(at, PATIENCE);
+      good = { project, pages: new Map((await publicPages(project, PATIENCE)).map(p => [p.path, p.html])) };
       o.tell(`${trouble ? 'Mended. ' : ''}${project.name}: ${project.pages.length} pages. ${origin}${project.pages[0]}`);
       trouble = null;
     } catch (error) {
@@ -52,7 +54,7 @@ export async function preview(at: string, o: { port: number; publicPort?: number
     const bar = `<div id="wiblet-bar" data-version="${run}-${version}"${trouble ? ' data-stale role="alert"' : ''} style="${BAR};background:${trouble ? '#8a1f11' : '#1c1b17'}">${trouble
       ? `${good ? 'Out of date. This is the last version that worked.' : 'Nothing to show yet.'}\n\n${esc(trouble)}` : 'Preview of invented fixtures'}</div><script src="/_wiblet/preview.js"></script>`;
     const page = good?.pages.get(path);
-    if (page) return send(200, 'text/html', page().replace(/<body[^>]*>/, body => body + bar));
+    if (page) return send(200, 'text/html', page.replace(/<body[^>]*>/, body => body + bar));
     const links = [...good?.pages.keys() ?? []].map(p => `<li><a href="${p}">${p}</a></li>`).join('');
     send(good ? 404 : 500, 'text/html', `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Preview</title></head><body>${bar}<h1>${good ? 'No such page' : 'This project doesn’t work yet'}</h1><ul>${links}</ul></body></html>`);
   });
