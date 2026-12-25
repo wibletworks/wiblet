@@ -4,9 +4,14 @@ import { postgresOperations, type OperationDecision } from '../src/plugin-operat
 import { validatePlugins } from '../../../internal/plugin/validate.mts';
 import type { CheckedForm } from '../../../internal/plugin/operations.mts';
 
-export function fixture() {
+export function fixture(consumer = false) {
   const guide = readFileSync(new URL('../../../docs/architecture/02a-plugin-system.md', import.meta.url), 'utf8');
-  const manifest = guide.split('```json\n')[1]!.split('```')[0]!;
+  const example = guide.split('```json\n')[1]!.split('```')[0]!;
+  const manifest = consumer ? JSON.stringify({
+    ...JSON.parse(example), version: '1.1.0', settings: { office: { type: 'email', required: true } },
+    uses: [{ service: 'email.transactional', major: 1, purpose: 'submission.notice', recipient: 'office',
+      template: 'submission.notice.v1' }],
+  }) : example;
   const packages = [new Map([
     ['plugin.json', Buffer.from(manifest)], ['site/example.js', Buffer.from('throw Error()')],
     ['guides/use.md', Buffer.from('Use')], ['guides/build.md', Buffer.from('Build')],

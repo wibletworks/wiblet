@@ -4,12 +4,20 @@ import { isDeepStrictEqual } from 'node:util';
 import { escapeIdentifier as quote, type Pool, type PoolClient } from 'pg';
 import { operationEngine } from '../../../internal/plugin/operations.mts';
 import type { Decision, Destination } from '../../../internal/plugin/operation-storage.mts';
+import type { Act } from './acts.ts';
 import { STAGES, type Stage } from './folder.ts';
 
 type Plan = ReturnType<ReturnType<typeof operationEngine>['plan']>;
 type Context = Destination & { stage: Stage; layout: string };
 export type OperationDecision = Decision & { projection?: readonly string[] };
 type Review = (client: PoolClient) => Promise<OperationDecision>;
+// Host-only adapter for withNotice. The wrapper must keep the supplied transaction.
+export type NoticeAdmission = (store: Act, source: {
+  site: string; stage: Stage; name: string; consumer: Destination['pin'] & { contract: 1 };
+}) => Act;
+type Winning = {
+  attempt: Parameters<Act['run']>[1]; taken: Parameters<Act['run']>[2]; admit: NoticeAdmission | undefined;
+};
 const lifetime = 90 * 86400000;
 function check(value: unknown): asserts value {
   if (!value) throw Error('Plugin operation closed.');
@@ -125,9 +133,11 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     const saved = await physical(db, true, `INSERT INTO ${table} (${columns}) VALUES (${slots}) RETURNING _number`,
       entries.map(([, value]) => Array.isArray(value) ? JSON.stringify(value) : value));
     one(saved);
+    const ref = randomUUID();
     one(await db.query(`INSERT INTO plugin_ops.records(plugin,target,number,ref,digest,operation,initial,comparison,created)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [pin.id, p.target, saved.rows[0]._number, randomUUID(), p.digest, p.operation, p.initial, comparison, now]));
+      [pin.id, p.target, saved.rows[0]._number, ref, p.digest, p.operation, p.initial, comparison, now]));
+    return ref;
   }
 
   async function change(db: PoolClient, table: string, p: Extract<Plan, { kind: 'change' }>) {
@@ -147,8 +157,10 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     }
   }
 
-  async function run(db: PoolClient, d: OperationDecision, request: string, now: number) {
+  async function run(db: PoolClient, d: OperationDecision, request: string, now: number, winning?: Winning) {
     const p = engine.plan(d, request);
+    if (winning) check(p.kind === 'add');
+    if (p.kind === 'add' && engine.consumesNotice) check(winning);
     if (p.kind === 'page') check(isDeepStrictEqual(d.projection, p.columns));
     const table = quote(namespace) + '.' + identifier(p.target);
     await db.query('DELETE FROM plugin_ops.attempts WHERE plugin=$1 AND issued<=$2', [pin.id, now - lifetime]);
@@ -162,17 +174,103 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     const prior = await db.query('SELECT proof,issued,result,receipt FROM plugin_ops.attempts WHERE plugin=$1 AND token=$2',
       [pin.id, token]);
     if (prior.rows.length) {
+      check(!winning); // visits owns replay. A second winning receipt is inconsistent.
       const old = prior.rows[0];
       check(old.proof === proof && Number(old.issued) === issued && old.result === result);
       return { result, receipt: old.receipt as string };
     }
-    const receipt = randomUUID();
+    const receipt = winning?.taken.receipt ?? randomUUID();
     one(await db.query(`INSERT INTO plugin_ops.attempts(plugin,token,proof,issued,receipt,result)
       SELECT $1,$2,$3,$4,$5,$6 WHERE (SELECT count(*) FROM plugin_ops.attempts WHERE plugin=$1)<10000`,
       [pin.id, token, proof, issued, receipt, result]));
-    if (p.kind === 'add') await insert(db, table, p, now);
-    else await change(db, table, p);
+    let ref: string | undefined, status = 'off', job: string | null = null, policy: number | null = null;
+    if (p.kind === 'change') {
+      await change(db, table, p);
+      ref = p.ref;
+    } else if (winning && engine.consumesNotice && d.kind === 'visitor' && !d.trapped && !winning.taken.rush) {
+      status = 'unavailable';
+      if (winning.admit) {
+        const consumer = { publisher: pin.publisher, id: pin.id, version: pin.version, digest: pin.digest, contract: 1 as const };
+        let started = false;
+        const wrapped = winning.admit({
+          check: () => ({ fine: true }),
+          async run(client) {
+            check(client === db && !started);
+            started = true;
+            ref = await insert(db, table, p, now);
+          },
+        }, { site, stage, name: database, consumer });
+        // The row write closes over validated cells. Admission needs only receipt metadata.
+        await wrapped.run(db, { form: p.form, digest: p.digest, fields: {}, key: '', from: null }, { ...winning.taken });
+        check(ref);
+        // Only metadata crosses this boundary. Never load the message, addresses or credentials.
+        const marker = await db.query(`SELECT n.status,n.job,n.decision->>'generation' AS generation
+          FROM notice_trial.decisions n WHERE n.receipt=$1 AND
+          (n.status IN ('off','unavailable') OR (n.status='queued'
+            AND n.decision->>'site'=$2 AND n.decision->>'stage'=$3 AND n.decision->'consumer'=$4::jsonb
+            AND EXISTS (SELECT FROM job_trial.jobs j WHERE j.key=n.job AND j.kind='external' AND j.state='waiting')))
+          FOR SHARE`, [receipt, site, stage, consumer]);
+        one(marker);
+        status = marker.rows[0].status;
+        job = marker.rows[0].job;
+        if (status === 'queued') {
+          policy = Number(marker.rows[0].generation);
+          check(Number.isSafeInteger(policy) && policy > 0);
+        }
+      } else ref = await insert(db, table, p, now);
+    } else ref = await insert(db, table, p, now);
+    one(await db.query(`INSERT INTO plugin_ops.journal(receipt,visitor_receipt,plugin,binding,generation,candidate,
+      authority,actor,operation,ref,previous_version,notice,job,notice_generation)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [receipt, winning ? receipt : null, pin.id, binding, generation, candidate, authority(d),
+        d.kind === 'person' ? mac('actor', site, database, d.actor) : 'visitor', d.operation,
+        ref, p.kind === 'change' ? p.version : null, status, job, policy]));
     return { result, receipt };
+  }
+
+  async function inTransaction(db: PoolClient, review: Review, request: string, winning?: Winning) {
+    const decision = structuredClone(await review(db));
+    if (winning) {
+      const { attempt, taken } = winning;
+      check(decision.kind === 'visitor' && decision.key === attempt.key && decision.digest === attempt.digest &&
+        taken.form === attempt.form && typeof taken.rush === 'boolean');
+      // A previously committed row, including a receipt reload, can never enter admission.
+      one(await db.query(`SELECT receipt FROM live.attempts WHERE form=$1 AND key=$2 AND receipt=$3
+        AND act=$4 AND rush=$5 AND xmin=pg_current_xact_id()::xid FOR SHARE`,
+        [attempt.form, attempt.key, taken.receipt, decision.operation, taken.rush]));
+    }
+    const grant = authority(decision);
+    const now = await lock(db, grant);
+    const reply = await run(db, decision, request, now, winning);
+    check(isDeepStrictEqual(decision, await review(db)));
+    const end = await lock(db, grant);
+    check(end >= now && (reply.result === 'page' || decision.issued! > end - lifetime));
+    one(await db.query('UPDATE plugin_ops.current_release SET high_water=$2 WHERE plugin=$1', [pin.id, end]));
+    return reply;
+  }
+
+  /** For one independently checked attempt. visits owns BEGIN, receipt, retry and COMMIT. */
+  function visitorAct(expected: OperationDecision, review: Review, admit?: NoticeAdmission): Act {
+    const original = structuredClone(expected);
+    check(original.kind === 'visitor');
+    authority(original);
+    const request = (fields: Record<string, string>, form: string) =>
+      JSON.stringify({ operation: original.operation, input: { form, digest: original.digest, fields } });
+    return {
+      check(fields, form) {
+        try {
+          check(engine.plan(original, request(fields, form)).kind === 'add');
+          return { fine: true };
+        } catch { return { fine: false, form: [] }; }
+      },
+      async run(db, attempt, taken) {
+        await inTransaction(db, async client => {
+          const current = await review(client);
+          check(isDeepStrictEqual(current, original));
+          return current;
+        }, request(attempt.fields, attempt.form), { attempt, taken, admit });
+      },
+    };
   }
 
   async function invoke(pool: Pick<Pool, 'connect'>, review: Review, request: string) {
@@ -183,14 +281,7 @@ export function postgresOperations(destination: Context, key: Uint8Array,
       await db.query("SET LOCAL search_path=pg_catalog,pg_temp");
       await db.query("SET LOCAL lock_timeout='4s'");
       await db.query("SET LOCAL statement_timeout='5s'");
-      const decision = structuredClone(await review(db));
-      const grant = authority(decision);
-      const now = await lock(db, grant);
-      const reply = await run(db, decision, request, now);
-      check(isDeepStrictEqual(decision, await review(db)));
-      const end = await lock(db, grant);
-      check(end >= now && (reply.result === 'page' || decision.issued! > end - lifetime));
-      one(await db.query('UPDATE plugin_ops.current_release SET high_water=$2 WHERE plugin=$1', [pin.id, end]));
+      const reply = await inTransaction(db, review, request);
       committing = true;
       check((await db.query('COMMIT')).command === 'COMMIT');
       return reply;
@@ -203,5 +294,5 @@ export function postgresOperations(destination: Context, key: Uint8Array,
       return { result: committing ? 'unknown' : 'refused' } as const;
     } finally { db?.release(discard); }
   }
-  return { invoke, binding, authority, namespace };
+  return { invoke, visitorAct, binding, authority, namespace };
 }

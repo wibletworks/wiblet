@@ -25,3 +25,18 @@ CREATE TABLE plugin_ops.attempts (
   PRIMARY KEY (plugin, token)
 );
 CREATE INDEX attempts_expiry ON plugin_ops.attempts (plugin, issued);
+
+-- Operation audit, not the recovery journal of before/after images. A referenced
+-- Bridge attempt cannot expire independently of its original admission decision.
+CREATE TABLE plugin_ops.journal (
+  receipt uuid PRIMARY KEY, visitor_receipt uuid REFERENCES live.attempts(receipt) ON DELETE RESTRICT,
+  writer xid8 NOT NULL DEFAULT pg_current_xact_id(), at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  plugin text NOT NULL REFERENCES plugin_ops.current_release, binding text NOT NULL,
+  generation bigint NOT NULL CHECK (generation>0), candidate text NOT NULL, authority text NOT NULL,
+  actor text NOT NULL, operation text NOT NULL, ref uuid NOT NULL, previous_version bigint,
+  notice text NOT NULL CHECK (notice IN ('off','unavailable','queued')),
+  job text UNIQUE, notice_generation bigint,
+  CHECK (visitor_receipt IS NULL OR visitor_receipt=receipt),
+  CHECK (notice='off' OR visitor_receipt IS NOT NULL),
+  CHECK ((notice='queued')=(job IS NOT NULL) AND (notice='queued')=(notice_generation IS NOT NULL))
+);

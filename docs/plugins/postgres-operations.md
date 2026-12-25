@@ -13,6 +13,28 @@ node --test apps/bridge/test/plugin-operations.test.ts
 
 Type checking and the six [driver tests](../../apps/bridge/test/plugin-operations.test.ts) passed with Node 24.22.1. They check role selection, bound values, opaque references above the safe integer range, projection and answer restrictions, conditional changes, stale or revoked decisions, receipt replay and an uncertain commit. A test double cannot verify SQL syntax, lock behaviour, permissions or persistence.
 
+## Join a winning receipt to notification admission
+
+Use a trusted checkout containing the local Git object `dff683a840224bffcbad4a1776c788538d495b95`. The [test helper](../../apps/bridge/test/plugin-admission-kit.ts) reads fixed host modules and trial SQL from that revision with replacement objects and lazy fetch disabled. It imports the host modules from a private temporary folder under the Bridge tests and removes the folder on completion. It loads no provider package. A missing revision stops the exercise. Keep this temporary dependency out of service startup.
+
+```sh
+node --test apps/bridge/test/plugin-admission.check.ts
+```
+
+The three [joined driver tests](../../apps/bridge/test/plugin-admission.check.ts) passed on Node 24.22.1. They run the actual visitor, registry, admission and job-store functions with a scripted transaction client. An interruption before commit left no staged records. A lost reply after simulated commit returned the original receipt on retry without preparing another job. A missing provider, missing admission adapter, trap or undeclared consumer left the submission without work. A different client and a revoked final decision both failed. This test cannot establish database atomicity.
+
+### Host contract
+
+For one independently authorised submission use `visitorAct(expected, review, admit)` from the adapter as an [Act](../../apps/bridge/src/acts.ts) inside [visits](../../apps/bridge/src/visits.ts). The host binds the visitor key, exact form digest, issue time and trap result to the current request. It must provide real policy locking, age and flood checks. The exercise creates a fresh visitor driver with a synthetic open policy and no source address. It does not test sustained traffic.
+
+1. The outer transaction reserves the form key and receipt in `live.attempts`. Only the winner runs the operation. The adapter checks the current transaction ID, form, key, receipt, operation and rush flag. It uses that receipt for the plugin attempt and journal. It never commits on behalf of the visitor driver.
+2. Only a reviewed consumer declaring the optional [mail capability](declarations.md) can request admission. The test builds a distinct synthetic 1.1.0 consumer from the documented example. Forms 1.0.4 remains unchanged. An undeclared, trapped or rushed submission records off. A declared consumer without an admission wrapper records unavailable. Neither path creates a job.
+3. The host supplies a private wrapper equivalent to `(store, source) => withNotice(store, { ...source, epoch, registry, render })`. Supply the current paired epoch, separately approved registry and a pure preparation function. The wrapper receives the checked site, stage, database identity, consumer pin and receipt metadata. It receives no answers, source address or usable attempt key. The insert must use the same client exactly once. The test renderer emits only the receipt ID and purpose. No transport runs.
+4. The pinned admission adapter locks its own policy and writes a decision in `notice_trial.decisions`. A queued decision must match a waiting external job in `job_trial.jobs`, the trial outbox. The operation checks the decision's site, stage and consumer and records the job ID and notice generation. An unavailable provider still permits storage. A broken transaction, missing decision or failed authority recheck aborts the entire write. No old receipt is scanned or promoted when a provider becomes available.
+5. The caller must roll back on any error. Only the outer visitor transaction can report a committed receipt. After uncertainty reconcile the same key, form and answers through that driver. An existing receipt bypasses admission. Changed answers yield the original receipt with `other` and do not replace it. Never use a second key to retry uncertainty.
+
+The new `plugin_ops.journal` records one entry per successful mutation with the receipt, transaction ID, release generation, candidate, grant fingerprint, actor pseudonym or visitor marker, operation, row reference, prior version and notification outcome. It contains no submitted values. The visitor foreign key prevents removal of the original attempt while its audit entry exists. The plugin comparison window below does not expire Bridge receipts, journal entries or decisions. Coordinated expiry and a retention policy are still required. This is an operation audit. Recovery still needs complete before and after images and sequence state.
+
 ## Disposable PostgreSQL guard
 
 The [test-only guard](../../apps/bridge/test/plugin-operations-docker.ts) follows the recovery rehearsal at `1882ad6b` with separate resource labels. Use the reviewed Apple Silicon OrbStack installation only. The guard checks the canonical user-owned socket, OrbStack listener, CLI, daemon and architecture. It pins the socket inode and uses an explicit local host, empty CLI configuration and restricted environment. Docker and Compose overrides, proxy settings and SSH sessions stop the exercise.
@@ -28,13 +50,13 @@ node --input-type=module -e "import {localDocker, preflight} from './apps/bridge
 
 **Independent PostgreSQL 17.11 result at `176e747b75f774004d049199b93fb4f963eec395` · 1 of 1 passed.** Concurrent identical submissions produced one row and one receipt. Changed bytes were refused. Two changes at the same version had one winner. Authorised note editing, filtered export, deletion and replay after deletion passed. Four successful attempts remained. Revocation and a changed generation each blocked access.
 
-Only the driver double simulated a lost commit reply. The PostgreSQL run did not cover restart, a public Bridge receipt, notification, recovery or activation. After independent guard review with a free database test slot, run
+Only the driver double simulated a lost commit reply. The PostgreSQL run did not cover restart, a public Bridge receipt, notification, recovery or activation. **The expanded check with the visitor driver, audit and outbox has only been type checked.** It needs the same pinned Git object as the joined tests. After independent guard review with a free database test slot, run
 
 ```sh
 node --test apps/bridge/test/plugin-operations.check.ts
 ```
 
-The [disposable check](../../apps/bridge/test/plugin-operations.check.ts) creates a dedicated labelled bridge network and one labelled container with a random password, tmpfs data and one ephemeral IPv4 loopback port. It verifies resource identities before use. It uses the [documented Forms example](../architecture/02a-plugin-system.md#a-package), a fixture of Keeper's declared columns and roles, and invented grants. Expect a missing grant to refuse, two simultaneous submissions to return one receipt, only one concurrent change at the same version to succeed, a filtered export, a replay after deletion and refusals after revocation and a generation change.
+The [disposable check](../../apps/bridge/test/plugin-operations.check.ts) creates a dedicated labelled bridge network and one labelled container with a random password, tmpfs data and one ephemeral IPv4 loopback port. It verifies resource identities before use. It uses the proposed consumer based on the [documented Forms example](../architecture/02a-plugin-system.md#a-package), a fixture of Keeper's declared columns and roles, and invented grants. It checks rollback across seven tables, a single waiting job and no backlog after a missing provider. Expect a missing grant to refuse, two simultaneous submissions to return one receipt, only one concurrent change at the same version to succeed, a filtered export, a replay after deletion and refusals after revocation and a generation change.
 
 Cleanup checks the full IDs, names, labels, image, tmpfs, port and network membership before stopping and removing the exact container and its empty network. On interruption or ownership drift leave uncertain resources alone. Review the original full IDs together with `plugin-ops-<uuid>`, `plugin-ops-<uuid>-net` and the matching `org.wiblet.plugin-ops=<uuid>` label. Never remove resources by prefix or prune the host. Keep execution closed on failure.
 
@@ -61,7 +83,7 @@ The [shared planner](operations.md#plan-a-database-call) checks each declaration
 
 Keeper's layout at `dd7fd2a3` gives the scoped roles no login or members. Live cannot assume them. Only the disposable check uses its own cluster administrator to exercise role selection. Never give that account to Live or grant membership to force the check through. A reviewed execution boundary and companion table privileges are still required.
 
-The storage receipt does not acknowledge a visitor submission. Before activation reconcile it with the Bridge's existing attempt transaction, journal and eligible jobs. Recovery at `b28fb646` covers policy and attempts only. It still needs declared table data, identity sequences, companion records, key continuity, grants and their revocation history. Neither publication rollback nor an empty replacement database can substitute for recovery. No retention worker, provider dispatch or real user data belongs in this exercise.
+The standalone storage receipt does not acknowledge a visitor submission. Use the visitor transaction for all submissions. The standalone call refuses adds for declared consumers. No public route or real policy is connected. Recovery at `b28fb646` covers policy and attempts only. It still needs declared table data, identity sequences, companion records, key continuity, grants and their revocation history. Neither publication rollback nor an empty replacement database can substitute for recovery. No retention worker, provider dispatch or real user data belongs in this exercise.
 
 
 One row-version question remains open. Deleting a referenced row can clear a derived similarity link on another row through `ON DELETE SET NULL` without incrementing that other row's version. Do not rely on its version alone to detect link changes. Review the required refresh and concurrency behaviour before activation.

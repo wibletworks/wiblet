@@ -124,4 +124,10 @@ test('a note and deletion bind the old version, with the opaque mapping removed 
   assert.equal((await f.call(remove, { ref: f.ref, version: 4, key: key + 'b' })).result, 'changed');
   assert.deepEqual(f.log.find(q => q.sql.startsWith('DELETE FROM "p_'))!.args, [f.number, 4]);
   assert.deepEqual(f.log.find(q => q.sql.includes('DELETE FROM plugin_ops.records'))!.args, ['forms', 'enquiry', f.ref]);
+  const journal = f.log.filter(q => q.sql.includes('INSERT INTO plugin_ops.journal')).map(q => q.args);
+  assert.deepEqual(journal.map(row => [row[4], row[8], row[9], row[10], row[11]]),
+    [[4, 'forms.note', f.ref, 3, 'off'], [4, 'forms.delete', f.ref, 4, 'off']]);
+  assert.match(String(journal[0]![7]), /^[a-f0-9]{64}$/);
+  assert.equal(journal[0]![7], journal[1]![7]);
+  assert.doesNotMatch(JSON.stringify(journal), /reader|Called/);
 });
