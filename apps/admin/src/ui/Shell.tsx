@@ -76,7 +76,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
           {foot.length > 0 && <div className="wb-last">{list(foot)}</div>}</nav>
         <div className="wb-self"><div className="wb-person">{who}</div>
           {collapsed && <><button ref={more} type="button" className="wb-square" popoverTarget={out} aria-label="Sign out and source code" data-tip="Sign out and source code"><Icon name="more" /></button>
-            <div id={out} popover="auto" className="wb-person wb-account" onToggle={e => { if (e.newState === 'closed' && document.activeElement === document.body) more.current?.focus(); }}>{who}</div></>}</div>
+            <div id={out} popover="auto" className="wb-person wb-account" onToggle={e => { const on = document.activeElement; if (e.newState === 'closed' && (on === document.body || e.currentTarget.contains(on))) more.current?.focus(); }}>{who}</div></>}</div>
         <button type="button" className="wb-fold" aria-keyshortcuts="[" data-tip={does} data-press="[" onClick={turn}><Icon name="sidebar" /><span className="wb-place">{does}</span><kbd aria-hidden="true">[</kbd></button>
         {collapsed && tipped && <SideTip key={tipped.dataset.tip} at={tipped} onShut={() => setTipped(null)} />}
       </aside>
