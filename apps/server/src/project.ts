@@ -8,6 +8,8 @@ import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
 import { inspect } from './pictures.ts';
+import { forReact, neverAsked, reactOptions } from './react/bundle.ts';
+import { inReact, OWN } from './react/name.ts';
 import { ask, LONGEST, NoAnswer, Stopped } from './room/ask.ts';
 import { isDay, isWords, plain, unfit, type Records } from './shapes.ts';
 
@@ -24,6 +26,8 @@ export interface Project extends Drawable {
   name: string;
   /** `places`, asked for one. */
   written(id: string): Place | undefined;
+  /** What is written in the code of a project in React and never comes on a page. The check stops at it. */
+  loose: Problem[];
   /** The template and its own files as one JavaScript module. It never runs in this program. */
   code: string;
   /** Of everything an import would take. Fixtures aren't part of it. */
@@ -116,7 +120,7 @@ export async function load(at: string): Promise<Project> {
   const readField = (f: unknown, part = false): Field | undefined => {
     if (!plain(f) || typeof f.id !== 'string' || !/^[a-z][a-zA-Z0-9_-]{0,62}$/.test(f.id) || !isWords(f.label)) { wrong('Every field needs an "id" and a "label".', 'start the ID with a lower-case letter, then use letters, digits, _ and -.', plain(f) && typeof f.id === 'string' ? f.id : 'fields'); return undefined; }
     const { id, label, help, type } = f as { id: string; label: string; help?: unknown; type: unknown };
-    if (taken.has(id)) wrong(`Two fields have the ID ${id}.`, 'give each its own. A field keeps its ID when its label or place changes.', id);
+    if (taken.has(id)) wrong(`Two fields have the ID ${id}.`, `give each its own.${part ? ` Those of an entry, in wiblet.json, count too.` : ''} A field keeps its ID when its label or place changes.`, id);
     else if ((m.parts !== undefined || code) && RESERVED.includes(id)) wrong(`${id} is a field of Wiblet’s own.`, 'give yours another ID.', id);
     else if (part && (id === 'asset' || plain(m.records) && Object.hasOwn(m.records, id))) wrong(`A field can’t have the ID ${id}, which is that of a list here.`, 'choose another. Each ID is used once on a site.', id);
     taken.add(id);
@@ -166,7 +170,7 @@ export async function load(at: string): Promise<Project> {
     if (!fields.some(f => f.id === s.titleField && f.type === 'text')) wrong('"titleField" doesn’t name a text field.', 'name the field that holds the title.', 'titleField');
   }
   // Compiled before the parts are read, because they can be in there. What is wrong with the code is told after what is wrong here.
-  const made = entry ? await compile(dir, at, entry).catch((error: unknown) => { if (error instanceof Broken) return error; throw error; }) : undefined;
+  const made = entry ? await compile(dir, at, entry, { titleField: String(plain(s) ? s.titleField : ''), fields, ready }).catch((error: unknown) => { if (error instanceof Broken) return error; throw error; }) : undefined;
   let given: unknown = m.parts;
   if (made && !(made instanceof Broken) && made.parts !== undefined) {
     if (m.parts === undefined) for (const f of [...fields, ...ready]) if (RESERVED.includes(f.id)) wrong(`${f.id} is a field of Wiblet’s own.`, 'give yours another ID.', f.id);
@@ -184,7 +188,7 @@ export async function load(at: string): Promise<Project> {
   const fixtures = readFixtures(dir, at, fixtureFile!, schema, links, targets);
   if (made instanceof Broken) throw made;
   const { code: bundled, trace } = made!, places = code?.places ?? {}, id = m.id as string, name = m.name as string;
-  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
+  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], loose: inReact(entry!) ? loose(made!, { at, entry: entry! }) : [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
 }
 
 /** The ID that an import gives the site’s own collection, as drafts.fresh_id makes it. */
@@ -263,19 +267,19 @@ const ownFiles = (dir: string, at: string): Plugin => ({
   },
 });
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
-async function compile(dir: string, at: string, entry: string): Promise<{ code: string; trace: Trace; parts: unknown }> {
+async function compile(dir: string, at: string, entry: string, collection: Parameters<typeof forReact>[1]): Promise<{ code: string; trace: Trace; parts: unknown }> {
   const problem = ({ text, location, detail }: Message): Problem => ({
     file: location ? join(at, location.file) : join(at, entry), line: location?.line, column: location ? location.column + 1 : undefined, source: location?.lineText, says: text.replace(/([^.])$/, '$1.'),
     fix: typeof detail === 'string' && detail ? detail : 'correct this line. Nothing after it was checked.',
   });
   let code: string, trace: Trace;
   try {
-    const { outputFiles } = await bundle({ absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [ownFiles(dir, at)] });
+    const { outputFiles } = await bundle({ ...(inReact(entry) ? reactOptions : {}), absWorkingDir: dir, entryPoints: [`./${entry}`], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [...(inReact(entry) ? [forReact(dir, collection)] : []), ownFiles(dir, at)] });
     const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text;
     code = file('.js');
     const map = JSON.parse(file('.js.map')) as Trace['map'] & { sources: string[] };
-    // So that a message can show the line. Fonts and pictures have none.
-    trace = { map, sources: Object.fromEntries(map.sources.filter(name => name !== null && !BROUGHT.test(name)).map(name => [name, readFileSync(join(dir, name!), 'utf8')])) };
+    // So that a message can show the line. Fonts and pictures have none, and nor does what Wiblet brings to a site in React.
+    trace = { map, sources: Object.fromEntries(map.sources.filter(name => name !== null && !BROUGHT.test(name) && !name.startsWith(`${OWN}:`)).map(name => [name, readFileSync(join(dir, name!), 'utf8')])) };
   } catch (error) {
     const { errors } = error as { errors?: Message[] };
     throw errors?.length ? new Broken(errors.map(problem)) : error;
@@ -288,6 +292,8 @@ async function compile(dir: string, at: string, entry: string): Promise<{ code: 
   if (!is.pages || !is.render) throw new Broken([{ file: join(at, entry), says: 'The template doesn’t export both pages and render.', fix: 'export two functions with those names. See projects/gallery/README.md.' }]);
   return { code, trace, parts: is.parts };
 }
+const loose = ({ code, trace, parts }: { code: string; trace: Trace; parts: unknown }, { at, entry }: Pick<Project, 'at' | 'entry'>): Problem[] =>
+  neverAsked(code, parts).map(({ line, column, says, fix }) => ({ file: join(at, entry), ...origin({ at, trace }, `site:0:${line}:${column}`), says, fix }));
 /** Asks the room for something that is drawn. A project of any size may take its time: nobody waits for it but whoever typed the command. */
 async function drawn<T>(p: Drawable & { code: string }, work: string, more: object = {}, seconds = LONGEST): Promise<T> {
   const { at, entry, trace, schema, links, targets, fixtures, kept, places, sometimes, held } = p;
@@ -301,7 +307,10 @@ export const publicPages = (p: Project, seconds?: number) => drawn<{ path: strin
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
 export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readFileSync(join(resolve(p.at), 'wiblet.json'), 'utf8') }).catch(error => { if (error instanceof Broken) return []; throw error; });
 /** `check` in checking.ts. */
-export const check = (p: Project, real = false, seconds?: number) => drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
+export async function check(p: Project, real = false, seconds?: number): Promise<ReturnType<typeof checking>> {
+  const { problems, ...more } = await drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
+  return { problems: real ? problems : [...problems, ...p.loose.filter(l => !problems.some(q => q.says === l.says))], ...more };
+}
 /** `seen` in checking.ts, for any template that was bundled once. */
 export const seen = async (code: string, given: Parameters<typeof seeing>[1]) => (await ask<Seen[]>('seen', [code], given, LONGEST)).value;
 /** Loads it and refuses anything `check` finds. */

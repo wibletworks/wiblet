@@ -1,0 +1,174 @@
+import { cloneElement, createContext, createElement as h, isValidElement, useContext, type ReactNode } from 'react';
+import type { Body, MenuLink } from './contract.ts';
+import { current, here, stop, use, type Now } from './now.ts';
+
+export interface More { label?: string; help?: string }
+export interface Picture { asset: string; alt?: string; crop?: { x: number; y: number; zoom: number } }
+export type Part = 'pages' | 'details' | 'design' | 'entries';
+export interface Kind { type: string; of?: { value: string; label: string }[]; records?: string }
+
+const ELEMENT = (h('i') as unknown as { $$typeof: symbol }).$$typeof;
+const isEmpty = (value: unknown) => value === undefined || value === null || value === '' || Array.isArray(value) && !value.length;
+/** `Opening hours` for `opening-hours` and `openingHours`, and `Person 1 name` for `person1Name`. */
+export const labelOf = (id: string) => { const words = id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Za-z])(\d)/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2').replace(/[-_]+/g, ' ').trim().toLowerCase(); return words.charAt(0).toUpperCase() + words.slice(1); };
+/** What a value may bring into a style. Nothing that could end it, begin another or fetch something. */
+export const styled = (value: unknown) => { const s = String(value ?? ''); return /^[\w\s#%.,+-]*$/.test(s) ? s : ''; };
+
+/** Something that people edit, and React can draw. It is a React element, so it can stand wherever one can. */
+export abstract class Editable {
+  readonly $$typeof = ELEMENT; readonly key = null; readonly ref = null;
+  readonly type = Alone; readonly props: { of: Editable };
+  readonly id: string; readonly at: Error;
+  constructor(id: string, at: Error) { this.id = id; this.at = at; this.props = { of: this }; }
+  /** Whether this person can see it at all, whether there is anything in it, and whose it is. */
+  abstract seen(now: Now): { has: boolean; empty: boolean; entry: string; slot: string; fieldId: string };
+  abstract drawn(now: Now): ReactNode;
+  abstract missing(): string;
+  protected now(used = true): Now { const now = current(); use(now, this, used); return now ?? stop(`${this.id} is read while the template loads, and nobody has written anything in it yet.`, 'read it inside a component.', this.at); }
+  /** Whether to draw what goes round it. Visitors get nothing round an empty one, and an editor always does, to fill it in. */
+  get filled(): boolean { const now = this.now(false), { has, empty } = this.seen(now); return has && (now.purpose === 'preview' || !empty); }
+}
+
+/** One field: what Wiblet keeps of it, and what it starts with. */
+export class Field<V = string> extends Editable {
+  readonly part: Part; readonly kind: Kind; readonly start: unknown; readonly more: More;
+  constructor(part: Part, id: string, kind: Kind, start: unknown, more: More, at: Error) { super(id, at); this.part = part; this.kind = kind; this.start = start; this.more = more; }
+  protected body(now: Now): Body {
+    if (!now.knows(this)) return { [this.id]: this.start };
+    const { page, site } = now;
+    return this.part === 'details' || this.part === 'design' ? site[this.part] : !page ? {} : this.kind.type === 'page-title' ? { [this.id]: page.title } : page.values;
+  }
+  protected entry({ page }: Now): string { return this.part === 'pages' ? page?.id ?? '' : `site_${this.part}`; }
+  /** The same field, printed by you: day.as(d => inWords(d)). It is asked only when there is something in it, and can still be pressed. */
+  as(print: (value: V extends Picture ? Shown : V) => ReactNode): Field<V> { const f = Object.create(this) as Field<V> & { print: typeof print; props: { of: Editable } }; Object.defineProperties(f, { print: { value: print }, props: { value: { of: f }, enumerable: true } }); return f; }
+  protected print: ((value: never) => ReactNode) | undefined = undefined;
+  get printed(): boolean { return !!this.print; }
+  /** What `as` made of it. */
+  protected own(now: Now): ReactNode { const p = this.kind.type === 'image' ? pictureOf(this as unknown as Field<Picture>, now) : undefined; return p && 'says' in p ? now.purpose === 'preview' ? p.says : null : this.print!((p ?? this.value) as never); }
+  /** What is in it, to decide something with. Printed like this it is only words: nobody can press it on the page. */
+  get value(): V | null {
+    const now = this.now(), v = this.body(now)[this.id];
+    // What it starts with is the project’s own, and can be anything. What came later can’t.
+    if (this.part === 'design') return (this.kind.type === 'image' ? v ?? this.start : v === this.start ? v : styled(v) || this.start) as V;
+    // One of a few is always chosen. A page from before the option was there has none written.
+    if (this.kind.type === 'option' && isEmpty(v)) return (this.start ?? null) as V | null;
+    return (isEmpty(v) ? null : v) as V | null;
+  }
+  seen(now: Now) { const body = this.body(now), v = body[this.id]; return { has: Object.hasOwn(body, this.id), empty: isEmpty(v), entry: this.entry(now), slot: this.kind.type === 'page-title' ? 'page-title' : this.id, fieldId: this.id }; }
+  missing(): string { const label = this.more.label ?? labelOf(this.id); return `No ${/^.[A-Z]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)} yet`; }
+  drawn(now: Now): ReactNode {
+    if (this.print) return this.own(now);
+    const v = this.body(now)[this.id], { type } = this.kind, preview = now.purpose === 'preview';
+    if (type === 'image') return h(Img, { of: this as unknown as Field<Picture> });
+    if (type === 'choice') { const found = now.look(this.id, String(v)); return typeof found === 'string' ? preview && found : found.label; }
+    if (type === 'option') return this.kind.of?.find(o => o.value === v)?.label ?? String(v);
+    if (type === 'long-text') return String(v).split(/\r?\n/).flatMap((line, n) => n ? [h('br', { key: n }), line] : [line]);
+    return String(v);
+  }
+  /** Its words, where React wants a string: an attribute, a title or `…`. */
+  toString(): string {
+    const v = this.value;
+    if (this.print && v !== null) { const made = this.own(this.now()); if (typeof made !== 'string' && typeof made !== 'number') stop(`${this.id} is printed as an element, and only words can stand here.`, 'give as(…) something that makes words, or print it between tags.', this.at); return String(made); }
+    if (this.kind.type === 'choice' && v !== null) { const found = this.now().look(this.id, String(v)); return typeof found === 'string' ? '' : found.label; }
+    if (this.kind.type === 'image') { const p = pictureOf(this as unknown as Field<Picture>, this.now()); return p && 'src' in p ? p.src : ''; }
+    return v === null ? '' : String(v);
+  }
+}
+
+/** A field of an entry. The collection has it already. */
+export class EntryField<V = string> extends Field<V> {
+  readonly of: string; readonly values: Body;
+  constructor(of: string, values: Body, id: string, kind: Kind, label: string, at = NOWHERE) { super('entries', id, kind, undefined, { label }, at); this.of = of; this.values = values; }
+  protected override body(): Body { return this.values; }
+  protected override entry(): string { return this.of; }
+}
+const NOWHERE = new Error('here');
+
+/** What `as` gets for a picture. `style` has the crop that someone chose, if any. */
+export interface Shown { src: string; alt: string; style?: { objectPosition: string; transformOrigin: string; transform: string } }
+const pictureOf = (f: Field<Picture>, now: Now): Shown | { says: string } | undefined => {
+  const v = f.value; if (!v?.asset) return undefined;
+  const found = now.look(f.id, v.asset), c = v.crop, at = c && `${Number(c.x)}% ${Number(c.y)}%`;
+  if (typeof found === 'string' || !found.src) return { says: typeof found === 'string' ? found : 'Can’t show this picture' };
+  return { src: found.src, alt: v.alt ?? '', ...(at ? { style: { objectPosition: at, transformOrigin: at, transform: `scale(${Number(c!.zoom) / 100})` } } : {}) };
+};
+function Img({ of, mark }: { of: Field<Picture>; mark?: object }): ReactNode {
+  const now = current()!, p = pictureOf(of, now);
+  return !p ? null : 'says' in p ? now.purpose === 'preview' ? h('span', mark, p.says) : null : h('img', { ...p, ...mark });
+}
+
+/** A menu that people change. */
+export class Menu extends Editable {
+  readonly label: string; readonly start: ({ label: string; entry: string } | { label: string; href: string })[];
+  constructor(id: string, label: string, start: Menu['start'], at: Error) { super(id, at); this.label = label; this.start = start; }
+  /** The same menu, printed by you. It can still be pressed. */
+  get printed(): boolean { return !!this.#print; }
+  as(print: (links: MenuLink[]) => ReactNode): Menu { const m = new Menu(this.id, this.label, this.start, this.at); m.#print = print; return m; }
+  #print: ((links: MenuLink[]) => ReactNode) | undefined;
+  /** Each link: `label`, `href`, and `here` on the page that is open. */
+  get links(): MenuLink[] { return this.#links(this.now()); }
+  #links({ site: { menus } }: Now): MenuLink[] { return Object.hasOwn(menus, this.id) ? menus[this.id]! : []; }
+  seen(now: Now) { return { has: Object.hasOwn(now.site.menus, this.id), empty: !this.#links(now).length, entry: `menu_${this.id}`, slot: 'menu', fieldId: 'menu_items' }; }
+  missing(): string { return ''; }
+  drawn(): ReactNode { return this.#print ? this.#print(this.links) : this.links.map((l, n) => h('a', { key: n, href: l.href, ...(l.here ? { 'aria-current': 'page' } : {}) }, l.label)); }
+}
+
+/** Whether it stands in a drawing. A browser ends an <svg> at a <span> or an <img>. */
+export const InDrawing = createContext(false);
+/** A field’s words where a style has them. */
+export const forStyle = (of: Editable): string => of instanceof Field && of.part === 'design' ? String(of) : styled(of);
+/** The mark that lets an editor press it. Visitors get none. */
+export function marked(of: Editable, now: Now): { [name: string]: string } {
+  if (now.purpose !== 'preview' || !now.knows(of)) return {};
+  const { entry, slot, fieldId } = of.seen(now);
+  let id = `${slot}:${entry}`;
+  for (let n = 2; now.occurrences.some(o => o.id === id); n++) id = `${slot}-${n}:${entry}`;
+  now.occurrences.push({ id, fieldIds: [fieldId] });
+  return { 'data-wb-occurrence': id };
+}
+/** What it prints, or nothing at all for one that this person can’t see. */
+export function words(of: Editable, now: Now): { shown: boolean; words?: ReactNode } {
+  const { has, empty } = of.seen(now);
+  return !has ? { shown: false } : { shown: true, words: empty ? now.purpose === 'preview' ? of.missing() : null : of.drawn(now) };
+}
+/** Between other words it gets an element of its own, for visitors too, so that a page is the same for both. */
+function Alone({ of }: { of: Editable }): ReactNode {
+  const now = current(); if (!now) return null;
+  use(now, of, true);
+  const { shown, words: inside } = words(of, now);
+  if (!shown) return null;
+  const drawing = useContext(InDrawing), { empty } = of.seen(now), picture = of instanceof Field && of.kind.type === 'image', printed = (of instanceof Menu || of instanceof Field) && of.printed;
+  // One element of the project’s own takes the mark itself, so there is nothing round it that the page didn’t have.
+  if (printed && !empty && isValidElement(inside) && typeof inside.type === 'string') return cloneElement(inside, marked(of, now));
+  if (picture && !printed && drawing && now.reading) stop(`${of.id} is a picture inside an <svg>, and a page can’t have an <img> there.`, `print it as the drawing has it: ${of.id}.as(p => <image href={p.src} … />).`, of.at);
+  if (picture && !printed && !empty) return h(Img, { of, mark: marked(of, now) });
+  if (picture && inside === null) return null;
+  return h(drawing ? 'tspan' : 'span', marked(of, now), inside);
+}
+
+function kinds(part: Part) {
+  const make = <V = string>(made: Function, id: string, kind: Kind, start: unknown, more: More = {}) => { const f = new Field<V>(part, id, kind, start, more, here(made)); use(current(), f, false); return f; };
+  return {
+    /** One line. */
+    text: function text(id: string, start?: string, more?: More): Field { return make(text, id, { type: 'text' }, start, more); },
+    /** Several lines. */
+    longText: function longText(id: string, start?: string, more?: More): Field { return make(longText, id, { type: 'long-text' }, start, more); },
+    /** As 2027-03-06. */
+    date: function date(id: string, start?: string, more?: More): Field { return make(date, id, { type: 'date' }, start, more); },
+    /** `asset` is the ID of one under "pictures" in wiblet.json. */
+    picture: function picture(id: string, start?: Picture, more?: More): Field<Picture> { return make(picture, id, { type: 'image' }, start, more); },
+    colour: function colour(id: string, start?: string, more?: More): Field { return make(colour, id, { type: 'colour' }, start, more); },
+    /** One of a few, each with what to call it: { round: 'Round corners', square: 'Square corners' }. */
+    option: function option<const O extends { [value: string]: string }>(id: string, of: O, start?: keyof O & string, more?: More): Field<keyof O & string> { return make(option, id, { type: 'option', of: Object.entries(of).map(([value, label]) => ({ value, label })) }, start, more); },
+    /** One of a list under "records" in wiblet.json. */
+    choice: function choice(id: string, records: string, start?: string, more?: More): Field { return make(choice, id, { type: 'choice', records }, start, more); },
+  };
+}
+/** Fields of a page. Each page has its own words under the same ID. */
+export const { text, longText, date, picture, colour, option, choice } = kinds('pages');
+/** Kept once for the whole site, such as a phone number: details.text('phone', '01632 960 077'). */
+export const details = kinds('details');
+/** Settings of the site’s styles: design.colour('accent', '#7a3b1d'). */
+export const design = kinds('design');
+/** The page’s own title. Every page has one. */
+export const title: Field = new Field<string>('pages', 'page_title', { type: 'page-title' }, undefined, { label: 'Title' }, new Error('here'));
