@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { newPair } from '../../../internal/bridge/link.ts';
 import { describeCopy } from '../src/replay-plan.ts';
-import { offerInterval, resumeStaging, sourceOf, stagedPosition, stageInterval, type Staged } from './receiver.ts';
+import { advanceCursor, receiptBytes, rememberOffer, resumeCursor, offerInterval, resumeStaging, sourceOf, stagedPosition, stageInterval, type Staged } from './receiver.ts';
 
 function setup(t: TestContext) {
   const folder = mkdtempSync(join(tmpdir(), 'recovery-'));
@@ -107,4 +107,75 @@ test('independent processes cannot publish different successors in the same slot
   const tip = JSON.parse(restarted.text);
   assert.equal(tip.signature, contenders[results.findIndex(r => r.code === 0)]!.signature);
   assert.deepEqual(tip, resumeStaging(folder, peer, floor));
+});
+
+test('the Bridge persists only signed control data and resumes an unfinished offer after process restart', async t => {
+  const { folder, peer, self, next } = setup(t);
+  const cursor = setup(t).folder;
+  const packet = next(null);
+  rememberOffer(cursor, self, null, packet);
+  rememberOffer(cursor, self, null, packet);
+  assert.equal(resumeCursor(cursor, self, null).position, null);
+  const first = stageInterval(folder, peer, null, packet);
+  const accepted = advanceCursor(cursor, self, null, receiptBytes(first));
+  assert.deepEqual(accepted.position, stagedPosition(self, packet, first));
+  assert.deepEqual(advanceCursor(cursor, self, first, receiptBytes(first)), accepted);
+  const second = next(first);
+  rememberOffer(cursor, self, first, second);
+  const program = `
+    import { readFileSync } from 'node:fs';
+    import { resumeCursor } from '${new URL('./receiver.ts', import.meta.url).href}';
+    const { cursor, self, first } = JSON.parse(readFileSync(0, 'utf8'));
+    process.stdout.write(JSON.stringify(resumeCursor(cursor, self, first)));
+  `;
+  const restarted = await new Promise<string>((resolve, reject) => {
+    const worker = spawn(process.execPath, ['--input-type=module', '-e', program], { timeout: 10_000 });
+    let text = '';
+    worker.on('error', reject);
+    worker.stdout.on('data', chunk => { text += chunk; });
+    worker.on('close', code => code === 0 ? resolve(text) : reject(new Error('Restart failed')));
+    worker.stdin.end(JSON.stringify({ cursor, self, first }));
+  });
+  const state = JSON.parse(restarted);
+  assert.deepEqual(state.position, accepted.position);
+  assert.equal(state.pending.signature, second.signature);
+  assert.equal(advanceCursor(cursor, self, first, receiptBytes(first)).pending?.signature, second.signature);
+  const latest = stageInterval(folder, peer, first, second);
+  const done = advanceCursor(cursor, self, first, receiptBytes(latest));
+  assert.deepEqual(done.position, stagedPosition(self, second, latest));
+  assert.equal(done.pending, null);
+  assert.throws(() => advanceCursor(cursor, self, latest, receiptBytes(first)));
+  for (const file of readdirSync(cursor)) {
+    const data = readFileSync(join(cursor, file));
+    assert.ok(!data.includes(packet.sealed) && !data.includes(self.key.private) && !data.includes(peer.key.private));
+    assert.ok(data.length <= 4096);
+  }
+  unlinkSync(join(cursor, '001.receipt'));
+  assert.throws(() => resumeCursor(cursor, self, latest));
+});
+
+test('reject unsolicited receipts, conflicts, scope changes and noncanonical or oversized wire input', t => {
+  const { folder, self, peer, next } = setup(t);
+  const cursor = setup(t).folder;
+  const packet = next(null), rival = next(null);
+  const receipt = stageInterval(folder, peer, null, packet);
+  const other = stageInterval(setup(t).folder, peer, null, rival);
+  const bytes = receiptBytes(receipt);
+  assert.throws(() => advanceCursor(cursor, self, null, bytes));
+  rememberOffer(cursor, self, null, packet);
+  assert.throws(() => rememberOffer(cursor, self, null, rival));
+  for (const invalid of [Buffer.alloc(4097), bytes.subarray(1), Buffer.concat([bytes, Buffer.from(' ')]),
+    Buffer.from(JSON.stringify({ ...receipt, extra: 'field' })), receiptBytes(other),
+    receiptBytes({ ...receipt, receipt: other.receipt })]) {
+    assert.throws(() => advanceCursor(cursor, self, null, invalid));
+  }
+  for (const mismatch of [{ stage: 'dev' as const }, { epoch: 2 }, { generation: randomUUID() },
+    { name: randomUUID() }, { key: newPair() }, { admin: newPair().public }]) {
+    assert.throws(() => advanceCursor(cursor, { ...self, ...mismatch }, null, bytes));
+  }
+  assert.equal(resumeCursor(cursor, self, null).position, null);
+  writeFileSync(join(cursor, '.pending-' + randomUUID()), 'interrupted');
+  advanceCursor(cursor, self, null, bytes);
+  truncateSync(join(cursor, '000.receipt'), 20);
+  assert.throws(() => resumeCursor(cursor, self, null));
 });
