@@ -48,7 +48,7 @@ This local check does not install hooks or enforce remote branch protection. It 
 
 [Documentation per commit](.github/workflows/documentation.yml) runs on pull requests without path filters. It checks the actual head against its common ancestor with the target, using the checker from the target rather than the proposed one. For the initial planning PR (#1) only, the starting main revision `43967c4` lacks a checker. Require the already published policy commit `c467635` in its ancestry and check every commit after `86f1fda`. Once main advances, this exception no longer applies. Do not rebase away the rollout history.
 
-Main requires a PR, resolved discussions and a passing **Documentation per commit** check from GitHub Actions on an up-to-date branch. No force pushes, deletion or bypasses. Use merge commits to retain individual SHAs. Keep the topic series linear. GitHub requires no approval count, code-owner sign-off or last-pusher approval.
+Main requires a PR, resolved discussions and a passing **Documentation per commit** check from GitHub Actions. The branch doesn’t have to be up to date for GitHub, so join it with main and run the checks again yourself when main has moved. No force pushes, deletion or bypasses. Use merge commits to retain individual SHAs. Keep the topic series linear. GitHub requires no approval count, code-owner sign-off or last-pusher approval.
 
 Verify on GitHub before claiming enforcement: inspect effective rules on main and the matching PR run for the current head. In a disposable branch, a code-only commit must fail even after a later docs commit. An independently documented change must pass. If a check is missing, inspect the event, target, runner permissions and exact SHA; do not bypass it.
 

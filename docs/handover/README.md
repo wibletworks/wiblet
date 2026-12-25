@@ -28,7 +28,7 @@ For whoever picks up Wiblet next, a person or an agent, with no memory of what c
 
 ## The big update
 
-**On `main` already:** fields written in a page’s code (73), the Collections and fields page (75), full screen fields (70), agents for the whole site (79), a finder for silent mistakes (82), the Bridge’s live side (78), the server’s wall around a site’s code (84), Put away (85), a store for large files (86), the AGPL-3.0 licence (81).
+**On `main` already:** fields written in a page’s code (73), the Collections and fields page (75), full screen fields (70), agents for the whole site (79), a finder for silent mistakes (82), the Bridge’s live side (78), the server’s wall around a site’s code (84), Put away (85), a store for large files (86), the AGPL-3.0 licence (81), a link to Wiblet’s source in the admin (89).
 
 **Still open.** Head commits move, so read them from Git.
 
@@ -37,25 +37,26 @@ For whoever picks up Wiblet next, a person or an agent, with no memory of what c
 | 88 `build/pages-for-any-collection` | Any collection can have pages of its own | First | [Fields and collections](fields-and-collections.md) |
 | 93 `build/make-what-code-asks-for` | One button makes the collections and fields the code asks for | After 88, stacked on it | [Fields and collections](fields-and-collections.md) |
 | 92 `docs/reference-and-agents` | Reference pages, the guide for coding agents, clearer refusals for connected agents | When green | [The guides](docs.md) |
-| `docs/setup-guide`, with this handover | The setup guide corrected, and a guide to changing a site in use | After 92 | [The guides](docs.md) |
-| 91 `build/bridge-visits` | What a visitor sends is taken exactly once | When green | G3, whose note is still to come |
+| 95 `docs/handover` | This handover, the setup guide corrected, and a guide to changing a site in use | After 92 | [The guides](docs.md) |
+| 96 `build/big-releases` | A whole import goes out in one copy, and a refused copy says which limit it met | After 88, stacked on it. Its mended points want a second look | [Put away and releases](put-away-and-releases.md) |
 | 80 `build/svg-in-media` | SVG pictures | When its last review passes | Media, whose note is still to come |
-| 87 `build/page-frame` | A wall around a site’s own code in the browser | When reviewed, green and joined | G3, whose note is still to come |
-| 83 `build/starter` (on `build/react-pages`) | Pages in React, a starter, React collections | After 88 | Site building, whose note is still to come |
+| 91 `build/bridge-visits` | What a visitor sends is taken exactly once | When its browser check passes, which failed at `4514b9c` | G3, whose note is still to come |
+| 83 `build/react-pages` | Pages in React, a starter, React collections. Reviewed | After 88, whose commits it has | [Site building](site-building.md) |
+| 94 `build/check-gaps` | Eight faults in the project check. Not reviewed yet | After 83, whose commits it has | [Site building](site-building.md) |
+| 87 `build/page-frame` | A wall around a site’s own code in the browser | When reviewed, green and joined: it conflicts with `main` | G3, whose note is still to come |
+| No pull request yet: `build/documents`, `build/page-documents` | Documents in Media and on pages, and films. Unfinished | After 88 | Media, whose note is still to come |
 
 **Then, in this order:**
 
 1. The Bridge set up in the background, secrets, and the rest of G3 up to forms: G3, whose note is still to come.
-2. Large releases that are refused without a reason: Put away and releases, whose note is still to come.
-3. Faults in the project check: Site building, whose note is still to come.
-4. Documents with deleting, then YouTube and Vimeo links: Media, whose note is still to come.
-5. The guides held against what was built, and tried again by new agents: [The guides](docs.md).
-6. **Try the whole update** from an older installation that has content, people and releases: back up, update, convert a page, edit, publish through the three stages, undo. Connect a real AI model as an agent, which nobody has done yet. Fix what that shows.
-7. **Tell the owner once,** with a fresh prompt for their Mac. See [the last message](#the-last-message).
+2. Documents with deleting, then YouTube and Vimeo links: Media, whose note is still to come.
+3. The guides held against what was built, and tried again by new agents: [The guides](docs.md).
+4. **Try the whole update** from an older installation that has content, people and releases: back up, update, convert a page, edit, publish through the three stages, undo. Connect a real AI model as an agent, which nobody has done yet. Fix what that shows.
+5. **Tell the owner once,** with a fresh prompt for their Mac. See [the last message](#the-last-message).
 
 The rest of G3 follows: installing plugins with limits, a kit for plugin authors, bookings with website accounts. Then G4, a rehearsal with a first site, and G5, cutover. Neither has been started.
 
-**Leave these branches alone:** every `walk/…` is a throwaway trial. `docs/site-reference` and `fix/agent-words` are inside 92. The `build/g1…` and `build/g2-…` branches, and any other with a merged pull request, are in `main` already, some with other commit IDs. `build/react-pages` is inside `build/starter`. `build/put-away-with-wall` and `build/pages-with-site-code-wall` were joins made for testing.
+**Leave these branches alone:** every `walk/…` is a throwaway trial. `docs/site-reference` and `fix/agent-words` are older copies of 92, and `docs/setup-guide` of 95. The `build/g1…` and `build/g2-…` branches, and any other with a merged pull request, are in `main` already, some with other commit IDs. `build/starter` is the same as `build/react-pages`. `build/put-away-with-wall` and `build/pages-with-site-code-wall` were joins made for testing.
 
 ## What the owner has decided
 
@@ -108,9 +109,11 @@ Raise these when they matter.
 ## How to work on it
 
 - **One branch for each outcome,** from today’s `main`, with small commits that carry their tests and docs.
-- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, about 20 minutes. GitHub enforces only **Documentation per commit**, on a branch that is up to date with `main`. The rest is on you. Merge one at a time where files overlap.
+- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, about 20 minutes. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
 - **Several agents at once:** give each file one writer. These are the busy ones: `contracts.ts`, `shapes.ts`, `project.ts`, `update.ts`, `content.ts`, `compose.yaml`, `Dockerfile`, `prepare.ts` and `structure-forms.tsx`.
 - **Checks:** [the commands and what they need](../../CONTRIBUTING.md#run-the-checks). A few measure time and can fail on a busy computer: read the failure before you run it again.
+- **Only people pass a person’s check.** Never mark one from an automated run.
+- **Keep out of Git** the logins, state, tokens, pictures and private test output that runs leave behind.
 - **Stop** on lost data, a silent overwrite, a right that doesn’t hold, or a draft that leaks. Keep a way to repeat it before you go on.
 
 ## The last message

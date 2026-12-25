@@ -2,7 +2,7 @@
 
 ## Goal
 
-The owner's words, 25 December 2026: “make sure the user/agent documentation is all up to date with everything built and being built”, and “i want a user or their agent to have all the tools they need to build on this platform in the documentation”. And on the Bridge: “The user shouldn really need to config the bridge, it should be mroe of a background thing thats put together when the site is compiled”.
+The owner's words, 25 December 2026: “make sure the user/agent documentation is all up to date with everything built and being built”, and “i want a user or their agent to have all the tools they need to build on this platform in the documentation”. And on the Bridge: “The user shouldn’t really need to config the bridge, it should be more of a background thing that’s put together when the site is compiled”.
 
 So: every guide is true of what is on `main`, each fact has one home, a coding agent can build and change a site from a copy of the repository without a network and without reading Wiblet's source, and tests hold the references to the code. Nothing is described as working before it is merged. The guides are not on the public web: that is the owner's decision and hasn't been given.
 
@@ -13,9 +13,9 @@ So: every guide is true of what is on `main`, each fact has one home, a coding a
 | Pull request | Branch | Holds | Reviewed |
 | --- | --- | --- | --- |
 | 92 (replaces 90) | `docs/reference-and-agents` | `docs/agents.md`, the one start for coding agents. `docs/reference/` with every command, project file key, field type and limit. Clearer refusals for connected agents. Two messages in Docker. `apps/server/test/guides.test.ts` | Twice, independently. All findings mended |
-| The one after it | `docs/setup-guide` | `docs/setup.md` corrected throughout. `docs/change-a-site.md`, a new guide. The message of `wiblet publishing`. This handover | Once, independently, apart from the handover. All findings mended |
+| 95 | `docs/handover` | `docs/setup.md` corrected throughout. `docs/change-a-site.md`, a new guide. The message of `wiblet publishing`. This handover | Once, independently, apart from the handover. All findings mended |
 
-The branches `fix/agent-words`, `docs/site-reference` and `docs/references` are older copies of the same commits. Don't merge them.
+The branches `docs/setup-guide`, `fix/agent-words`, `docs/site-reference` and `docs/references` are older copies of the same commits. Don't merge them.
 
 ## Checked by running it
 
@@ -41,7 +41,7 @@ Three agents who had never seen Wiblet, with only the guides, before the React s
 
 ## Next steps
 
-1. Merge 92, then `docs/setup-guide`, each when green on an up-to-date branch.
+1. Merge 92, then 95, each when green.
 2. As 80, 88 and 83 land, correct the five guides above from the list, in one pull request for each guide.
 3. When 83 and the starter are in, build the guides round `docs/react-pages.md`: a short first guide (start, edit, check, preview, import, publish), with the plain-template way in the gallery as the second choice. Link the starter's own `AGENTS.md` to `docs/agents.md`. Add `.tsx`, pages for any collection, and SVG in Media to `docs/reference/project-files.md` and `limits.md`. Take what is no longer true from “What it can't do yet” in `docs/agents.md`.
 4. After 87, read again every sentence that says a site's code runs with the rights of whoever is signed in: `docs/setup.md`, `docs/reference/project-files.md`.

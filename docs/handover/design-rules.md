@@ -84,7 +84,7 @@ Home, Changes (with a count) · Content: Pages, then each collection by its plur
 - **Menus:** one `Card` a menu. Each item a row with a grip, its label, where it goes, and Up, Down and More.
 - **Site details:** `Card` with `SettingRow`s, saved as you type, state beside the title.
 - **Design:** settings at the left, the real page at the right. A colour is a swatch, its value and a plain sentence if text on it is hard to read.
-- **Media****:** a grid, newest first, with an order to choose. One picture's details open beside it, from below on a phone. Filters: All, No description, Not used. Search also finds one by what uses it.
+- **Media:** a grid, newest first, with an order to choose. One picture's details open beside it, from below on a phone. Filters: All, No description, Not used. Search also finds one by what uses it.
 - **People:** one row a person: name, address, what they may do in words. Taking access away is in its own card at the end.
 - **Your account:** in Settings, first, under the person's name. Name, password, where they are signed in.
 - **Settings:** has no page of its own. It opens on the first item someone may use.

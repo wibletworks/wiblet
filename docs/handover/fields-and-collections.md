@@ -25,7 +25,7 @@ Nothing is only on a disk. `build/pages-with-site-code-wall` was a stand-in for 
 1. #88: when the two checks are green, mark it ready and merge it with a **merge commit**.
 2. #93: change its base to `main`, wait for its checks, mark it ready, merge with a merge commit.
 3. If "Admin in Chromium" fails on #93, look at `apps/admin/browser/structure.check.ts` and `structure-world.ts` first.
-4. Tell whoever holds these files that they are free: after #88 `contracts.ts`, `project.ts`, `update.ts` (document and video fields, #83); after #93 `internal/persistence/structure.sql`.
+4. Tell whoever holds these files that they are free: after #88 `contracts.ts`, `project.ts`, `update.ts` (document and video fields in `build/page-documents`, and #83); after #93 `internal/persistence/structure.sql`.
 5. #83 (React pages, starter) has to join with #88. Collections in React then need the same two things that the HTML way has: naming a collection by ID, and noting which fields a page reads.
 
 ## Design in short
@@ -57,8 +57,8 @@ The design documents are `docs/architecture/01c-fields-in-code.md` and `01d-page
 - For the next agent: with some thousands of entries, adding many fields at once takes seconds.
 - For the next agent: if the code changes a collection's `path` in one release, its pages read as going and coming, not as moved.
 - For the next agent: a menu item can't choose such an entry, one entry can't be taken off the site by itself, and long lists have no second page. These limits are in 01d.
-- For The owner: long text is plain, with no links or bold. Rich text would be a piece of its own.
-- For The owner: nothing else waits on a decision here.
+- For the owner: long text is plain, with no links or bold. Rich text would be a piece of its own.
+- For the owner: nothing else waits on a decision here.
 
 ## Not tried or not proven
 
