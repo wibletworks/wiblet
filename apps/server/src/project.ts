@@ -5,7 +5,7 @@ import { build as bundle, type Message, type Plugin } from 'esbuild';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
 import { distance, origin, thrown, type check as checking, type pagesAs as viewing, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace, type View } from './checking.ts';
 import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
-import { Stop } from './installation.ts';
+import { Stop } from '../../../internal/bridge/private.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
 import { inspect } from './pictures.ts';
 import { projectPicture } from './project-picture.ts';
