@@ -37,7 +37,7 @@ If `up` says **port is already allocated** or **address already in use**, anothe
 
 ## Start it with Node
 
-To work on Wiblet itself. You need Node 24, pnpm 12.30.1, Docker Compose and the PostgreSQL image that [`compose.yaml`](../apps/server/compose.yaml) names. The first two lines are needed once. From the repository root:
+To work on Wiblet itself, or to run it without its containers. You need Node 24, pnpm 12.30.1, Docker Compose and the PostgreSQL image that [`compose.yaml`](../apps/server/compose.yaml) names. The first two lines are needed once. From the repository root:
 
 ```sh
 docker pull postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325

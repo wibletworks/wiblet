@@ -52,7 +52,7 @@ What `as` gives comes in an element of its own, so put paragraphs in a `<div>` a
 
 ## Every kind
 
-Each takes an ID, then what it starts with, then `{ label, help }`. Leave out the last two as you like. **Make the label a short name for the thing,** such as `Opening hours`: an editor sees “No opening hours yet” where it is empty. What else to say about it goes in `help`. With no start, write `undefined` before the label, but for `document`, which never has one.
+Each takes an ID, then what it starts with, then `{ label, help }`. Leave out the last two as you like. **Make the label a short name for the thing,** such as `Opening hours`: an editor sees “No opening hours yet” where it is empty. With `By car` that would be “No by car yet”, so write `Directions by car`. What else to say about it goes in `help`. With no start, write `undefined` before the label, but for `document`, which never has one.
 
 | Write | What people get | `.value` |
 | --- | --- | --- |

@@ -39,6 +39,7 @@ These stop nothing, and are probably a mistake.
 | / has a picture from another site | Visitors wouldn’t see it. Copy the file into the project and import it |
 | / has a form, and sending it does nothing | Give an address to write to, with a `mailto:` link |
 | Nobody can press Lead (lead) on / to change it | It is printed from `` `${lead}` `` or `lead.value`. Print the field itself, `{lead}`, or use `as` |
+| No page shows Motto (motto) | A field of `details` or `design` that is asked for and never drawn. Print it, or take it out. If it only decides something, such as from which day events are listed, say `on purpose` in a comment on the line above |
 | lead is asked for, and nothing is drawn or decided with it | It is compared as it is, or forgotten. Write `lead.value === 'x'`, or take it out |
 | A list of entries is on a page, and wiblet.json says nothing of what an entry is | `useEntries()` doesn’t say of which collection: `useEntries(events)` |
 

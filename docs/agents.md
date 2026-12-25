@@ -62,7 +62,7 @@ The whole way, in this copy of Wiblet. `lighthouse` stands for the folder that s
 | 9. Show the test site | `pnpm wiblet site`, in a terminal of its own | It runs already |
 | 10. People write, and [someone publishes](user-guide.md#send-a-change-for-approval) | In the browser | In the browser |
 
-Steps 2, 3, 6 with a code, 7, 8 and 10 change an installation, so [ask first](#work-safely). A later change comes in with step 6 again. [What to mind once people write in the site](change-a-site.md). If another program has a port, [set another one](reference/commands.md#ports).
+Steps 2, 3, 6 with a code, 7, 8 and 10 change an installation, so [ask first](#work-safely). A later change comes in with step 6 again, and with step 7 if it asks for a new collection or for [a new field of one](../starter/blank/docs/4-collections.md#add-a-field-later). [What to mind once people write in the site](change-a-site.md). If another program has a port, [set another one](reference/commands.md#ports).
 
 ## Work safely
 

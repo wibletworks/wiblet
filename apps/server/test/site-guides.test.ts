@@ -92,6 +92,7 @@ const WRONG: { [words: string]: readonly [file: string, text: string] } = {
   '/ has a picture': home('return <><h1>{lead}</h1><img src="https://example.test/logo.png" alt="" /></>;'),
   '/ has a form': home('return <><h1>{lead}</h1><form><button>Send</button></form></>;'),
   'Nobody can press': home('return <h1>{`${lead}`}</h1>;'),
+  'No page shows Motto': home("details.text('motto', 'Slow is fine');\n  return <h1>{lead}</h1>;", '', 'details, longText, text'),
   'lead is asked for': home("return <h1>{lead === ('x' as unknown) ? 'a' : 'b'}</h1>;"),
   'A list of entries': home('return <><h1>{lead}</h1>{useEntries().map(e => <i key={e.id}>{e.title}</i>)}</>;', '', 'longText, text, useEntries'),
 };

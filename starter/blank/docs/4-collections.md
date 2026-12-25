@@ -150,6 +150,19 @@ They work like [any other field](3-fields.md#use-a-field), with `filled`, `value
 
 After [the import](6-into-wiblet.md), an owner opens **Settings → Collections and fields**. It lists what your code asks for. **Make** beside Events shows the names and the fields, and **Make the collection** makes it, with everything in one go.
 
-**Make first what others lead to.** The host of an event is a person, so that field waits until People is there. If Events came first, or if you add a field to your code later, the same screen offers to add it.
+**Make first what others lead to.** The host of an event is a person, so that field waits until People is there. If Events came first, the same screen offers to add it later.
+
+**Who can add and correct them** an owner chooses in the same form: everyone who can create entries, or only owners. It can’t be changed later yet, so tell them which you have in mind.
+
+## Add a field later
+
+People already write in Events, and you want a level on each. A field that you add to a page of its own comes with an update. **One that you add to a collection doesn’t: an owner adds it, with one press.** Until then nobody can fill it in, and your pages draw it as empty.
+
+1. In your code, ask for it where the others are, and print it: `event.text('level', { label: 'Level', sample: 'Beginners' })`. Then run the check.
+2. [Send the change](6-into-wiblet.md#send-a-change). It says that Event has no field with the ID `level` here.
+3. An owner opens **Settings → Collections and fields → Events**. Level is there under **The site’s code asks for**. They choose **Add it**, or **Add them** for several.
+4. People fill it in, in each event, and someone publishes. What they wrote before stays.
+
+**Which kind for a level?** One line of text is the simplest, and people can write it in two ways. If it is always one of a few, make it a collection, Levels, and link to it with `event.choice('level', 'level', { label: 'Level' })`. Then people choose from a list, and a level can be renamed in one place.
 
 Next: [When something is wrong](5-errors.md).
