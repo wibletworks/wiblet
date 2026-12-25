@@ -1,29 +1,56 @@
-# Plan server access for plugin navigation
+# Check plugin navigation before showing it
 
-**Reserved for review.** No navigation declaration, package field, endpoint or grant is available here. The [current package contract](declarations.md) stays closed. Keep the approved package unchanged. A visual preview gives no access to data.
+**Offline prototype for reviewers.** The [sidecar checker](../../internal/plugin/admin-navigation-host/sidecar.mts) and [host projection](../../internal/plugin/admin-navigation-host/project.mts) exercise the design at `44c71c25e3c49fda3d4c7a9665aa63c80e4b3811`, with the stage and permission rules below. No running package loader, admin screen, HTTP endpoint or MCP tool calls them. They grant no rights. The [package contract](declarations.md) and installed packages are unchanged.
 
-The host team reserves `internal/plugin/admin-navigation-host/` for the future schema checks, operation binding, projection and tests. This is a source ownership reservation only. The admin library team owns the declaration draft and visual components. Review that draft together before choosing names, shapes, limits or a contract version. Do not implement a second declaration in a plugin or project.
+## For owners and readers
 
-## What the host must check
+Select the intended stage before asking for pages. Look for a particular instance by name, for example a calendar or form. Renaming it keeps its identity. A closed instance can still have readable records. A closed label replaces its badge. An overall count includes only records that this reader may see, including visible records on closed instances. No count means the view did not supply one. An authorized zero is distinct.
 
-| Capability awaiting the draft | Required server check |
-| --- | --- |
-| Menus, groups, tabs and headers | Resolve only authorized destinations. Omit empty containers and any label, default choice or ordering gap that would disclose a hidden destination. |
-| Items drawn from data | Read through a declared, permitted operation. Restrict instances, records and fields before deriving labels, ordering, paging or applying the visible item limit. Bound query work, returned items, nesting and response size. |
-| Counts | Require explicit aggregate access. Count only visible records for that destination under the same review. Omit a disallowed count. Show zero only for an authorized empty result. |
-| Subpage addresses | Resolve stable host-owned route identities within the correct site, stage and installation. A rename or reorder must preserve the route. Reject duplicate, ambiguous, reserved or colliding identities without silently picking a winner. |
-| Project extensions | Allow only explicitly public operations granted to this person and approved project revision. Intersect the project selection with the host projection. Never allow a project to read tables or widen access. |
+A page link can stop working after a change of access. Clear cached names, badges, routes, search text and open records on denial or when switching stage, account or grant. A hidden page and a missing page give the same unavailable result. A visible action can be temporarily unavailable. Permission to open a page never permits a change by itself.
 
-The host verifies the authenticated person, current installation and package digest, approved revision, stage and grants on every request, including a direct link. Recheck the destination independently of the menu. A hidden destination and a missing destination must be indistinguishable to the caller. Keep unauthorized identifiers, labels, counts, raw records and internal errors out of client payloads. Never send an unfiltered catalogue for the browser to trim.
+## Check a proposed package
 
-Accept only reviewed plain text and host-resolved destinations. Reject arbitrary URLs, HTML, scripts, style instructions, query text and callbacks. Refuse invalid declarations before registration. Keep privileged diagnostics separate from the reader response. Hidden data must not change visible pagination, collisions or overflow messages.
+Run the [synthetic examples](../../internal/plugin/admin-navigation-host/navigation.test.mts) with Node 24 from the repository root.
 
-## Evidence required before enabling anything
+```sh
+node --test internal/plugin/admin-navigation-host/navigation.test.mts
+```
 
-Use invented records for at least two unrelated plugin types. A form on several pages is one possible instance. The [inbox rehearsal](record-ledger-v1.md) illustrates a scoped operation and per-review paging. Its Forms-specific permissions and storage are confined to that exercise.
+Call `inspectNavigation(files, registry, dependencies, history)` in an isolated host review. The current package validator checks the proposed package set and trusted history. Its digest already covers all file paths and bytes. The host compares that result with the reviewed pin, then separately parses optional root `admin.json`. No sidecar returns null and leaves existing behavior alone. Changing a sidecar changes the digest. Supply real version history in any later integration and publish changed bytes under a new version. Never add a field to contract 1 or modify the existing Forms package in place.
 
-- Compare replies before and after adding, editing or removing inaccessible instances. Include counts, group visibility, tabs, order, route resolution and continuation behavior.
-- Exercise permitted zero counts, withheld counts, bounded expansion, collisions, invalid destinations, stale revisions, cross-stage links and revocation between menu load and selection.
-- Show that a project extension loses an item immediately when the operation ceases to be public or the person loses access. Verify that a failed projection clears prior data.
+The ordinary package validator alone does **not** validate sidecar semantics. A future installer must run both checks on the same immutable bytes before registration, quarantine the entire invalid proposal and keep the last approved installation separate. Only a maintainer sees validation errors. Do not send the declaration or operation registry to a client.
 
-These are planned checks. The next step is to reconcile the admin library draft with [declared operations](operations.md) and identify any missing host permissions before implementing a versioned contract.
+```json
+{
+  "version": 1, "icon": "entries", "place": "visitors",
+  "pages": { "all": { "title": "Guestbook", "right": "read", "read": "read" } }
+}
+```
+
+- The version 1 sidecar accepts up to 64 KiB of UTF-8 with unique keys. The place is visitors, content or site. Icons use a closed list. The draft's `form` token is provisional and needs an agreed host icon before UI integration. No file, script, arbitrary URL, HTML, frame, styles or supplied routes are accepted.
+- One optional `things` kind names one and many. It must match the independently reviewed instance registry for this site, stage, generation and pin. A table column cannot select a kind. Each instance has a stable ID, current approved name and closed flag. Reject duplicate or reserved IDs including settings, site, plugins, admin and project. Do not silently pick a winner.
+- Up to eight page templates have local keys. Supply a title of up to 40 UTF-16 units or an `each` kind for an instance name. A page can sit under one parent. A child of an instance page uses the same instance. The parent must remain visible. Roots must be in the menu exactly once, with one implicit root allowed when the menu is absent. At most three groups reference up to twelve pages, with labels up to 24 units. Subpages can be reached directly without a group.
+- Each read must match the manifest list operation and right. Counts select distinct table states. Tabs take two to six unique states or the named `aside` host filter only when supported by that read and granted separately. Aside cannot double as a state or supply a badge count. At most two actions target the same table. Each needs a host registration with the exact operation, right and version. Settings come only from declared settings plus current host access.
+- An approved project revision may supply up to eight additional static pages in a final site group under `site.plugin.page`. Every referenced operation must be public at registration and still public at use. An explicit project ceiling further restricts instances, references, counts and actions. No direct table access is available.
+
+## One projection for admin and MCP clients
+
+The prototype takes an immutable server catalogue, current installation, independently authenticated identity, fresh operation grants, compact request JSON and trusted time. Only the JSON string may come from a client. Host inputs are synthetic. A real host must check them under the same current authority as the operation, including any stricter agent restrictions. No navigation permission or implicit owner authority is added.
+
+```json
+{"v":1,"action":"menu","stage":"test","query":"","offset":0,"limit":25}
+```
+
+```json
+{"v":1,"action":"open","stage":"test","page":"one","thing":"contact"}
+```
+
+Every request includes the exact stage, using dev, test or production. No missing stage defaults to production. Static pages use a null thing. The server responds with only the current authorized stage, plugin identity, place, icon and projected groups or a fresh single item. A route uses stable plugin, page and optional instance IDs. URL formatting belongs to the host. A page returned by open is a description only.
+
+The fixture accepts up to 128 reviewed instances and 10,000 unique record references with host-supplied table, instance and state. It intersects the read grant with visible targets, references and permitted states. Each matching reference contributes once to a union count. An action on an aggregate page must cover every included target. A single non-instance plugin uses a null target. Filtering by name happens after authorization. Generated items sort by stable ID within a template. Use the returned next offset for pages of up to 25 items. Only matching visible items affect that offset. Refresh after changes. Responses are capped at 128 KiB.
+
+Both clients consume the same `NavigationReply`. It includes permitted business labels, counts, tabs, settings availability, qualified read and action IDs, exact rights, versions and availability. No hidden IDs, raw record references, grant lists or instance registry cross the boundary. The caller must reauthorize every page, record and operation through the same reviewed operation registry. Never execute an action from this reply alone.
+
+## Still required
+
+Connect the approved package validator and authenticated server registry, enforce bounds and projection in restricted storage, recheck revocation transactionally and prove parity with the actual UI and MCP tools. The [inbox rehearsal](record-ledger-v1.md) remains a separate Forms exercise. The synthetic navigation model does not fetch business records, implement Settings, render components or execute any action.
