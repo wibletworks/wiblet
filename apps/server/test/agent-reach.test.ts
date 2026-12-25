@@ -126,7 +126,9 @@ test('nothing it asks for approves, publishes, changes the structure or lets any
 test('what is kept to the owners takes a word of its own', async () => {
   const bot = await agent(ALL), trusted = await agent({ ...ALL, private: true });
   const said = (await bot.site()).text + (await bot.find({})).text + (await bot.read({ draftId: id.rain })).text + (await bot.schema({ draftId: id.rain })).text;
-  for (const secret of ['Lender', 'Ulla', id.ulla, id.contacts, 'Fee', id.fee, 'Nine hundred']) assert.ok(!said.includes(secret), secret);
+  for (const secret of ['Lender', 'Ulla', id.ulla, id.contacts, 'Fee', `"${id.fee}"`, 'Nine hundred']) assert.ok(!said.includes(secret), secret);
+  // In its quotes, since a random ID can hold those letters. The one let in to them does get it, just so.
+  assert.ok((await trusted.read({ draftId: id.rain })).text.includes(`"${id.fee}"`)); assert.ok((await trusted.schema({ draftId: id.rain })).text.includes(`"${id.fee}"`));
   assert.deepEqual(await bot.titles({ words: 'hundred' }), []); assert.deepEqual(await bot.titles({ words: 'Ulla' }), []); assert.deepEqual(await bot.titles({ collection: id.contacts }), []);
   assert.equal((await bot.read({ draftId: id.ulla })).json.status, 'denied');
   const base = (await bot.read({ draftId: id.rain })).json.revision;
