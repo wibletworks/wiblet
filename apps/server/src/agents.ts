@@ -122,7 +122,7 @@ export function agentDrafts(pool: Pool, agent: string, site: string) {
     /** The entries in its reach, by title, or those with some words in them. */
     async find(sent: unknown): Promise<Told<{ status: 'ok'; entries: object[]; more: boolean; after?: string }>> {
       const { collection = '', words = '', after, ...more } = Object(sent) as { [name: string]: unknown };
-      const from = after === undefined ? '' : markIn(after), ok = isPlain(sent) && !Object.keys(more).length && [collection, words].every(v => v === '' || usable(v)) && from !== null;
+      const from = after === undefined || after === '' ? '' : markIn(after), ok = isPlain(sent) && !Object.keys(more).length && [collection, words].every(v => v === '' || usable(v)) && from !== null;
       const said = await ask<{ entries: object[]; more: boolean; mark: string[] | null }>(ok, "SELECT CASE WHEN EXISTS (SELECT FROM agent_reaches WHERE actor = $2) THEN agent_entries($1, $2, $3, $4, nullif($5, '')::jsonb) END", [site, agent, collection, words, from].map(String));
       return said.status === 'ok' ? { status: 'ok', entries: said.entries, more: said.more, ...(said.more ? { after: Buffer.from(JSON.stringify(said.mark)).toString('base64url') } : {}) } : said;
     },

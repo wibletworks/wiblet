@@ -106,7 +106,7 @@ export async function serve(settings: ServerSettings) {
       jsonOnly(req);
       let sent: unknown;
       try { sent = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; } // Nothing usable, which is refused and recorded.
-      const said = await inTurn<unknown>(() => agentDrafts(pool, proof.agent, site)[asks](sent));
+      const said = await inTurn<unknown>(proof.agent, () => req.socket.destroyed, () => agentDrafts(pool, proof.agent, site)[asks](sent));
       if (!proof.live) throw new Refused(401, 'invalid-proof');
       return reply(said);
     }
@@ -362,17 +362,27 @@ function beforeIn(req: IncomingMessage): string | null {
   return before;
 }
 /**
- * What programs ask waits here, two at a time in all, so that people keep the rest of the database's few connections. A program can
- * ask many things at once, and a search of a large site takes a second or more. Past 50 waiting it is told to come back.
+ * What programs ask waits here, two at a time in all and one for each agent, so that people keep the rest of the database's few
+ * connections. A program can ask many things at once, and a search of a large site takes a second or more. Agents take turns, so a
+ * busy one holds up nobody but itself. Past 20 waiting it is told to come back. What nobody waits for any more isn't done.
  */
 function turns() {
-  const waiting: (() => void)[] = [];
+  const lines = new Map<string, (() => void)[]>(), busy = new Set<string>(); // each agent with something waiting, whoever is next first
   let free = 2;
-  return async <T>(run: () => Promise<T>): Promise<T> => {
-    if (free > 0) free--;
-    else if (waiting.length >= 50) throw new Refused(503, 'busy');
-    else await new Promise<void>(go => waiting.push(go));
-    try { return await run(); } finally { const next = waiting.shift(); if (next) next(); else free++; }
+  const next = () => {
+    for (const [who, line] of lines) {
+      if (!free) return;
+      if (busy.has(who)) continue;
+      const go = line.shift()!;
+      lines.delete(who); if (line.length) lines.set(who, line); // to the back
+      busy.add(who); free--; go();
+    }
+  };
+  return async <T>(who: string, isGone: () => boolean, run: () => Promise<T>): Promise<T> => {
+    const line = lines.get(who) ?? [];
+    if (line.length >= 20) throw new Refused(503, 'busy');
+    await new Promise<void>(go => { line.push(go); lines.set(who, line); next(); });
+    try { if (isGone()) throw new Refused(503, 'gone'); return await run(); } finally { busy.delete(who); free++; next(); }
   };
 }
 /** The same for what was done, which goes by a mark. */

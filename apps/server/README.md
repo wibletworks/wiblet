@@ -356,7 +356,7 @@ curl -s http://127.0.0.1:4320/api/agent/entries -H "$(printf 'Authorization: Bea
 ```
 
 - **A refusal is a `200` too,** with a `status` and `next`, a sentence that says what to do. `schema` and `draft/set-field` give no `next`, because they answer as they always did. The [MCP adapter](src/mcp/README.md) passes on the same words. `denied` is one answer for what is out of reach and what isn't there. `stale`, `mismatch`, `invalid` and `missing` are [as for one field](#what-setfield-answers). `limit` means that this agent made 100 entries in the last 24 hours. `fields-only` means that it was lent single fields.
-- **Two things are done at a time, for all agents together,** so that they can't take the few connections to the database that people need. The others wait. Past 50 waiting, the answer is `503`, and asking again later is safe.
+- **One thing is done at a time for each agent, and two for all of them,** so that they can't take the few connections to the database that people need. The rest waits, and agents take turns. Past 20 waiting for one agent, the answer is `503`, and asking again later is safe. What a program no longer waits for isn't done.
 - **A page's address that is taken gives away that some page has it,** also one out of reach, because two pages can't share one.
 - **There is no address to approve, publish, change the site's structure, add a picture or let anyone in,** and the database refuses an agent each of those as well.
 - **What an entry holds is what people wrote.** Nothing in it is ever acted on here. An agent has to treat it as content too, and the adapter says so with every answer that has some.

@@ -1,6 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -183,7 +184,7 @@ test('every refusal says what to do next, stores nothing and is on record withou
   const { fields, ...three } = good;
   for (const bad of [three, { ...good, site: 'quarry-steps' }, { ...good, actor: joId }, { ...good, fields: {} }, { ...good, fields: ['title'] }, { ...good, fields: 'Private words' }, { ...good, baseRevision: '1' }, [good], null, 'Private words', 'not json']) assert.equal((await say(bad)).status, 'invalid', JSON.stringify(bad));
   const adding = (await bot.add({ collection: 'exhibition', operationId: 'b', title: 'Private words' })).json; assert.equal(adding.status, 'denied'); assert.match(adding.next, /not to add to it/);
-  for (const ask of [() => bot.site({ site: 'x' }), () => bot.find({ who: 'x' }), () => bot.find({ words: 7 }), () => bot.read({}), () => bot.read({ draftId: 7 }), () => bot.read([id.dusk]), () => bot.find([]), ...['not json', null, 7, true].flatMap(sent => [() => bot.site(sent), () => bot.find(sent)]), ...['', 'visit', '!', 'WzFd', 7].map(sent => () => bot.find({ after: sent }))]) { const { json } = await ask(); assert.equal(json.status, 'invalid'); assert.ok(json.next); }
+  for (const ask of [() => bot.site({ site: 'x' }), () => bot.find({ who: 'x' }), () => bot.find({ words: 7 }), () => bot.read({}), () => bot.read({ draftId: 7 }), () => bot.read([id.dusk]), () => bot.find([]), ...['not json', null, 7, true].flatMap(sent => [() => bot.site(sent), () => bot.find(sent)]), ...['visit', '!', 'WzFd', 7].map(sent => () => bot.find({ after: sent }))]) { const { json } = await ask(); assert.equal(json.status, 'invalid'); assert.ok(json.next); }
   assert.equal(await count('edits'), before_);
   assert.deepEqual(await outcomes(bot.id), ['stale', 'type date opens', 'denied', ...Array(11).fill('invalid'), 'denied']);
   assert.doesNotMatch((await w.admin.query('SELECT json_agg(s)::text AS all FROM delegated_saves s WHERE actor = $1', [bot.id])).rows[0].all, /Private words/);
@@ -333,10 +334,18 @@ test('an agent that asks a lot at once leaves the people their turn', async () =
     const from = Date.now(); assert.equal((await draft(id.rain)).body.title, 'Rain, in steps'); assert.ok(Date.now() - from < 1500, `${Date.now() - from} ms`);
     await admin.query('ROLLBACK');
     const said = (await Promise.all(saves)).map(r => r.json.status); assert.deepEqual([said.filter(s => s === 'saved').length, said.filter(s => s === 'stale').length], [1, 11]);
+    // What it asked for and then hung up on isn't done: only the one that had begun.
+    const done = await outcomes(bot.id); await admin.query('BEGIN'); await admin.query('SELECT FROM drafts WHERE id = (SELECT draft FROM site_drafts WHERE name = $1) FOR UPDATE', [id.dusk]);
+    const sent = Array.from({ length: 10 }, () => { const r = request(`${w.origin}/api/agent/draft/save`, { method: 'POST', agent: false, headers: { authorization: `Bearer ${bot.token}`, 'content-type': 'application/json' } }); r.on('error', () => {}); r.end(JSON.stringify({ draftId: id.dusk, operationId: op(), baseRevision: base, fields: { summary: 'Gone.' } })); return r; });
+    await waiting(); await delay(200); for (const r of sent) r.destroy(); await delay(50); await admin.query('ROLLBACK');
+    await bot.site(); assert.equal((await outcomes(bot.id)).length, done.length + 1);
   } finally { admin.release(); }
   // Past what it can wait for, it is told to come back, and what was waiting is still done.
-  const many = await Promise.all(Array.from({ length: 80 }, () => bot.site())); assert.deepEqual([...new Set(many.map(r => r.status))].sort(), [200, 503]); assert.equal((await bot.site()).status, 200);
-  await bot.end();
+  const many = await Promise.all(Array.from({ length: 40 }, () => bot.site())); assert.deepEqual([...new Set(many.map(r => r.status))].sort(), [200, 503]); assert.equal((await bot.site()).status, 200);
+  // Another agent isn’t held up by that, nor by one that hung up.
+  const busy = Array.from({ length: 20 }, () => bot.find({})), quick = await agent(ALL), from = Date.now(); assert.equal((await quick.site()).status, 200);
+  const took = Date.now() - from; await Promise.all(busy); assert.ok(took < (Date.now() - from) / 2, `${took} of ${Date.now() - from} ms`);
+  await bot.end(); await quick.end();
 });
 
 test('one let in to a menu alone is told which pages it can go to', async () => {

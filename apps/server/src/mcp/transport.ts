@@ -12,7 +12,7 @@ interface To { port: number; token: string; publicPort?: number; timeout?: numbe
 /**
  * Sends each edit once to the Wiblet server on this computer. The address is fixed but for its port. `node:http`
  * follows no redirect, keeps no cookies and, with `agent: false`, ignores proxy settings, which could carry the token away.
- * `timeout` covers the whole call. The server gives up on a save well before the 20 seconds.
+ * `timeout` covers the whole call. The server gives up on a save well before the 20 seconds, unless this agent has a lot waiting.
  */
 export function httpSetField(to: To): SetField {
   return async ({ draftId, operationId, baseRevision, field, value }) => {
