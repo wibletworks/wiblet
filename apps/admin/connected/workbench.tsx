@@ -412,7 +412,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   </>, state ? <DraftLine state={state} served={served} beside={place?.id} /> : <span role="status" style={stage ? ONE_LINE : undefined}>{!kind ? screen?.href === MENU_LIST && changes && stage ? `Compared with ${stage}` : '' : kind.id === null && !entries ? (entries === null ? `One ${lower(kind.label)}` : kind.plural) : `${count} ${lower(count === 1 ? kind.label : kind.plural)}${listing && changes && stage ? `, compared with ${stage}` : ''}`}</span>);
 }
 /** One page’s fields: its template first, then what that template shows. At the end are any others where something waits for this person, because nowhere else could they settle it. */
-const pageSchema = (schema: RecordSchema, collections: Collection[], template: Json | undefined, waiting: string[]): RecordSchema => {
+export const pageSchema = (schema: RecordSchema, collections: Collection[], template: Json | undefined, waiting: string[]): RecordSchema => {
   const fields = pageFields(schema.fields, collections.find(c => c.part === 'pages')?.templates ?? [], template);
   return { ...schema, fields: [...fields.filter(f => f.id === PAGE.template), ...fields.filter(f => f.id !== PAGE.template), ...schema.fields.filter(f => !fields.includes(f) && waiting.includes(f.id))] };
 };

@@ -8,7 +8,7 @@ import { FieldSheet, type FieldSheetProps } from './FieldSheet.tsx';
 import { Icon } from './icons.tsx';
 import { Caution, Empty, More, Notice, PageHead, Words, type MoreItem } from './parts.tsx';
 import { PreviewFrame, whyNot, type Fit, type Pointing } from './PreviewFrame.tsx';
-import { useFields } from './use-fields.tsx';
+import { useComing, useFields } from './use-fields.tsx';
 
 /** `beside`: the page keeps 560px next to its fields. `narrow`: it switches to its phone layout. `compact`: fields come up from the bottom. */
 type Room = 'beside' | 'narrow' | 'compact';
@@ -111,13 +111,7 @@ export function RecordEditor(p: RecordEditorProps) {
     setPointing(was => was?.part === id ? was : was?.fieldIds.includes(id) ? { ...was, part: id } : { fieldIds: [id], part: id });
     setReveal(r => r + 1);
   }, []);
-  // The page follows the field someone comes to. Wait for the press to finish so the click lands where it was aimed.
-  const press = useRef<{ down: boolean; next: string | null }>({ down: false, next: null });
-  useEffect(() => {
-    const up = () => setTimeout(() => { const { next } = press.current; press.current = { down: false, next: null }; if (next) enter(next); });
-    addEventListener('pointerup', up); addEventListener('pointercancel', up);
-    return () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
-  }, [enter]);
+  const { onDown, onCurrent } = useComing(enter); // The page follows the field someone comes to.
 
   const toggle = useCallback(() => {
     if (view === 'page') { setFields(f => !f); setEverything(true); } else if (pages.length) { setView('page'); setFields(false); }
@@ -230,14 +224,14 @@ export function RecordEditor(p: RecordEditorProps) {
             {notice && <p className="wb-float" role="status">{notice.says} {notice.href && <a href={notice.href}>Open it</a>} <button type="button" onClick={() => setNotice(null)}>Close</button></p>}
           </section>}
           <section className="wb-fields" aria-label="Fields" hidden={!showSheet}
-            onPointerDownCapture={() => { press.current = { down: true, next: null }; }}>
+            onPointerDownCapture={onDown}>
             {view === 'page' && room !== 'beside' && <header>
               <h2>{group ? label(group) : 'All fields'}</h2>
               {pointing && room === 'compact' && <button type="button" className="wb-plain" onClick={() => setEverything(e => !e)}>{group ? 'All fields' : 'Only this part'}</button>}
               <button type="button" className="wb-button" onClick={leave}>Done</button>
             </header>}
             <div className="wb-scroll">
-              <FieldSheet {...sheet} only={group} elsewhere={above} onCurrent={id => { if (press.current.down) press.current.next = id; else enter(id); }} />
+              <FieldSheet {...sheet} only={group} elsewhere={above} onCurrent={onCurrent} />
             </div>
           </section>
         </div>)}
