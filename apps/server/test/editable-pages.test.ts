@@ -10,6 +10,7 @@ import { serveSite } from '../../site/src/serve.ts';
 import { freePort } from '../src/checkout.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode } from '../src/installation.ts';
+import { editable } from '../src/parts.ts';
 import { publicPages, sound } from '../src/project.ts';
 import { installedPublishing, openPublishing } from '../src/releases/installed.ts';
 import { planned, updateSite } from '../src/update.ts';
@@ -18,14 +19,20 @@ import { bare, run, stopDatabase } from './installation-kit.ts';
 // Does what docs/editable-pages.md says to a copy of the example, line for line, and then to a site that was imported from it.
 const root = fileURLToPath(new URL('../../../', import.meta.url)), guide = readFileSync(join(root, 'docs/editable-pages.md'), 'utf8');
 
-/** Every change the guide shows, with the file it names last before it, and the step it is in. */
+/** Every change the guide shows, with the file it names last before it, and the step it is in. The code after “In a new file” is that file. */
 const changes = (step: (n: number) => boolean) => guide.split(/^## /m).slice(1).flatMap(part => {
-  let file = '';
-  return !step(parseInt(part)) ? [] : [...part.matchAll(/In `([\w./-]+)`:|in `([\w./-]+)`:|```diff\n([\s\S]*?)\n```/g)].flatMap(([, one, other, diff]) => { file = one ?? other ?? file; return diff === undefined ? [] : [{ file, lines: diff.split('\n') }]; });
+  let file = '', whole = false;
+  return !step(parseInt(part)) ? [] : [...part.matchAll(/(new file, )?`([\w./-]+)`:\n|```(diff|ts)\n([\s\S]*?)\n```/g)].flatMap(([, fresh, named, kind, code]) => {
+    if (named) { file = named; whole = !!fresh; return []; }
+    if (kind === 'ts' && !whole) return [];
+    whole = false; return [{ file, lines: code!.split('\n'), fresh: kind === 'ts' }];
+  });
 });
 function follow(at: string, step: (n: number) => boolean): number {
-  const all = changes(step);
-  for (const { file, lines } of all) {
+  const all = changes(step), copies = [...guide.matchAll(/^cp (.*) projects\/gallery\/(.*)$/gm)].flatMap(([, files, to]) => files!.split(' ').map(f => [f, to!] as const));
+  assert.equal(copies.length, 2); if (step(1)) for (const [from, to] of copies) cpSync(join(root, from), join(at, to, from.split('/').at(-1)!));
+  for (const { file, lines, fresh } of all) {
+    if (fresh) { writeFileSync(join(at, file), lines.join('\n')); continue; }
     const now = readFileSync(join(at, file), 'utf8'), side = (not: string) => lines.filter(l => l[0] !== not).map(l => l.slice(1)).join('\n');
     assert.equal(now.split(side('+')).length, 2, `${file} has this once:\n${side('+')}`);
     writeFileSync(join(at, file), now.replace(side('+'), () => side('-')));
@@ -41,8 +48,8 @@ function example(t: TestContext): string {
 
 test('the guide’s steps make the example’s front page editable, and visitors get the same pages', async t => {
   const at = example(t), drawn = async () => Object.fromEntries(publicPages(await sound(at)).map(p => [p.path, p.html()])), before = await drawn();
-  assert.equal(follow(at, n => n <= 3), 5); assert.deepEqual(await drawn(), before, 'nobody can tell');
-  assert.equal(follow(at, n => n === 4), 5); const after = await drawn();
+  assert.equal(follow(at, n => n <= 4), 5); assert.deepEqual(await drawn(), before, 'nobody can tell'); assert.ok(guide.includes(editable(await sound(at)).trim()), 'and it finds what the guide says');
+  assert.equal(follow(at, n => n === 5), 6); const after = await drawn();
   assert.deepEqual(Object.keys(after).sort(), Object.keys(before).sort());
   for (const [path, html] of Object.entries(after)) assert.equal(html.replace('<span>01632 960 077</span> ', ''), before[path], path);
 });
@@ -56,7 +63,7 @@ test('a site that has pages in its code gets them to edit in Wiblet, and visitor
   await importSite(state.database, at); await openPublishing(state.database, folders, site.origin, 'solo', () => { throw new Error('nobody else takes part here'); });
   const before = await front(); assert.match(before, /<h1>Three rooms round a yard\.<\/h1>/);
 
-  follow(at, n => n <= 4);
+  follow(at, n => n <= 5);
   const look = await updateSite(state.database, at, { agreed: undefined, builds: folders.builds }); assert.ok('plan' in look); assert.match(planned(look.plan), /Visitors see no change until someone publishes one/);
   assert.equal((await updateSite(state.database, at, { agreed: look.mark, builds: folders.builds })).status, 'done');
   const { draft } = (await on.http('GET', '/api/entries/home/draft', { cookie: owner })).json; assert.deepEqual([draft.body.page_path, draft.body.lead], ['/', 'Three rooms round a yard.']); assert.equal(await front(), before);
