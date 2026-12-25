@@ -10,10 +10,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with: { persist-credentials: false }
       - run: .github/prepare.sh browser
-      - run: cd apps/admin && node --import tsx browser/plugin-looks.pictures.ts "$RUNNER_TEMP/looks"
+      - run: '[ ! -f apps/admin/browser/plugin-looks.pictures.ts ] || (cd apps/admin && node --import tsx browser/plugin-looks.pictures.ts "$RUNNER_TEMP/looks")'
       - run: mkdir -p "$RUNNER_TEMP/looks" && cd apps/admin && WIBLET_SHOTS="$RUNNER_TEMP/looks" node --import tsx --test --test-concurrency=1 browser/plugin-menu.check.ts
         if: always()
       - if: always()
         run: cd "$RUNNER_TEMP/looks" && tar cf - *.png | base64 -w 4000 | sed 's/^/PIC /'
       - if: always()
         run: pnpm --filter @wiblet-internal/admin test 2>&1 | grep -vE "^ *✔" | tail -50
+      - if: always()
+        run: node tools/docs-site/start.mts --build-only 2>&1 | tail -30
