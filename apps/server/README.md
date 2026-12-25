@@ -354,7 +354,7 @@ The answers are those of [`/api/people`](#who-has-access), and:
 - **The answer waits up to six seconds** for the stages. What takes longer goes on, and the next read shows it.
 - **`record`** puts together what each stage has on record and the changes of `uses`, fifty lines of it, the newest first. What a stage did isn’t there while that stage is away.
 
-`wiblet bridge key <stage>` shows the fingerprint of a stage’s key, asked from the stage itself, and says whether this server’s database has the same one.
+The existing stage status command can establish the installation and finish pairing. Do not reuse it as a passive fingerprint check. The [proposed sealing key check](../../docs/architecture/07b-secrets.md) remains unavailable.
 
 **What a stage goes by is what it was told last.** Turning a connection off for one that can’t be reached holds within thirty seconds, when what it knows runs out.
 

@@ -129,7 +129,7 @@ Signs that person out of every browser at once. They can sign in again. What the
 
 Shows whether each stage’s Bridge is running. Use `wiblet bridge go-on <stage>` only when [the recovery instructions](../setup.md#if-a-bridge-is-lost) call for it.
 
-Use `wiblet bridge key <stage>` to check the fingerprint of the public key Wiblet uses to seal service keys for that stage. It also reports whether Wiblet’s database has the same key. For example, `wiblet bridge key production` checks Production. See [Keys for services](../setup.md#keys-for-services) if the fingerprints differ.
+Checking the stages can finish pairing a Bridge and consume its one-time token. There is no command to verify a service key fingerprint. If you are unsure where a key will go, [stop before entering it](../setup.md#keys-for-services).
 
 ### `wiblet documents [go-on]`
 
