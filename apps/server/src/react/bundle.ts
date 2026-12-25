@@ -19,6 +19,72 @@ const RENDERER = 'cjs/react-dom-server-legacy.browser.production.js';
 interface Collection { titleField: string; fields: { id: string; label: string; type: string }[]; ready?: { id: string; label: string; type: string }[] }
 const only = ({ id, label, type }: { id: string; label: string; type: string }) => ({ id, label, type });
 
+const lineEnd = /[\r\n\u2028\u2029]/;
+const space = /\s/;
+/** Walk trivia once, consuming an entire comment, even one containing more slashes or quotes. */
+function trivia(text: string, at: number): { at: number; across: boolean } {
+  let across = false;
+  while (at < text.length) {
+    const ch = text[at]!;
+    if (space.test(ch)) { across ||= lineEnd.test(ch); at++; }
+    else if (text.startsWith('//', at)) {
+      at += 2; while (at < text.length && !lineEnd.test(text[at]!)) at++;
+    } else if (text.startsWith('/*', at)) {
+      const end = text.indexOf('*/', at + 2);
+      if (end < 0) return { at: text.length, across };
+      across ||= lineEnd.test(text.slice(at + 2, end)); at = end + 2;
+    } else break;
+  }
+  return { at, across };
+}
+/** After a line break, these tokens can still belong to the string's expression.
+ * A different string or the next statement starts after automatic semicolon insertion.
+ */
+function continues(text: string, at: number): boolean {
+  const next = text[at]!;
+  if (next === '+' || next === '-') return text[at + 1] !== next; // Postfix ++ and -- don't cross a line break.
+  if (next === '!') return text[at + 1] === '=';
+  return /[.([\x60?*/%<>=&,|^]/.test(next) ||
+    /^(?:in|instanceof|as|satisfies)(?![\p{ID_Continue}$])/u.test(text.slice(at, at + 20));
+}
+/** Only a complete string expression in the directive prologue is a directive.
+ * Don't parse comments with nested repetitions or look for words in strings elsewhere.
+ */
+export function leadingDirective(text: string): { at: number; kind: 'client' | 'server' } | undefined {
+  let at = text.startsWith('\ufeff') ? 1 : 0;
+  if (text.startsWith('#!', at)) while (at < text.length && !lineEnd.test(text[at]!)) at++;
+  for (;;) {
+    at = trivia(text, at).at;
+    const quote = text[at];
+    if (quote !== "'" && quote !== '"') return;
+    let end = at + 1;
+    for (; end < text.length; end++) {
+      const ch = text[end]!;
+      if (ch === quote) break;
+      if (ch === '\\') { if (text[end + 1] === '\r' && text[end + 2] === '\n') end++; end++; continue; }
+      if (lineEnd.test(ch)) return;
+    }
+    if (end >= text.length) return;
+    const after = trivia(text, end + 1);
+    const exhausted = after.at === text.length, semicolon = text[after.at] === ';';
+    if (!exhausted && !semicolon && (!after.across || continues(text, after.at))) return;
+    const word = text.slice(at + 1, end);
+    if (word === 'use client' || word === 'use server') return { at, kind: word === 'use client' ? 'client' : 'server' };
+    if (exhausted) return;
+    at = after.at + (semicolon ? 1 : 0);
+  }
+}
+
+function directiveLine(text: string, at: number): { line: number; column: number; lineText: string } {
+  let line = 1, start = 0;
+  for (let i = 0; i < at; i++) if (lineEnd.test(text[i]!)) {
+    if (text[i] === '\r' && text[i + 1] === '\n') i++;
+    line++; start = i + 1;
+  }
+  let end = at; while (end < text.length && !lineEnd.test(text[end]!)) end++;
+  return { line, column: at - start, lineText: text.slice(start, end) };
+}
+
 /** Gives a project `wiblet` and React, which come with Wiblet. Goes before the plugin that keeps a project to its own files. */
 export const forReact = (dir: string, collection: Collection): Plugin => ({
   name: 'react',
@@ -54,10 +120,9 @@ export const forReact = (dir: string, collection: Collection): Plugin => ({
     });
     b.onLoad({ filter: /\.[jt]sx?$/, namespace: 'file' }, ({ path }) => {
       const text = readOwn(dir, path).toString('utf8');
-      const found = /^(?:\ufeff|\s|\/\/.*|\/\*[^]*?\*\/)*(['"])use (client|server)\1/.exec(text);
+      const found = leadingDirective(text);
       if (!found) return undefined;
-      const before = text.slice(0, found[0].lastIndexOf('use ') - 1).split('\n');
-      return { errors: [{ text: `This file says “use ${found[2]}”.`, detail: found[2] === 'client' ? 'take it out, and what needs a script with it. Pages can’t have scripts yet.' : 'take it out. A site can’t have functions of its own on a server yet.', location: { file: relative(dir, path), line: before.length, column: before.at(-1)!.length, length: found[2]!.length + 6, lineText: text.split('\n')[before.length - 1]! } }] };
+      return { errors: [{ text: `This file says “use ${found.kind}”.`, detail: found.kind === 'client' ? 'take it out, and what needs a script with it. Pages can’t have scripts yet.' : 'take it out. A site can’t have functions of its own on a server yet.', location: { file: relative(dir, path), ...directiveLine(text, found.at), length: found.kind.length + 6 } }] };
     });
   },
 });

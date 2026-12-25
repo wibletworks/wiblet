@@ -74,6 +74,8 @@ Each is an error with its file and line. **React by itself drops most of them wi
 | `import './site.css'`, CSS modules | Nothing would print them. A style sheet is imported as words, and printed in `<style>` |
 | `style="…"`, a `Date` or an object among the children, something in an `<img>` | React doesn’t take them. The message says what to write |
 
+The two directives are only exact, unescaped string statements in the initial directive prologue, including after complete comments or earlier directives. A comment that talks about one, a quoted value in an expression, or a later string is not a directive. The React worker consumes each leading comment once instead of retrying its slashes; it reports the real directive’s line. [The scanner’s bounded checks](../../apps/server/test/react-bundle.test.ts) use a 40-slash comment without waiting on the worker’s general timeout.
+
 ## Limits
 
 - **A site is in React or it isn’t.** The two can’t share a site page by page: `parts` comes from one place. With the same IDs, every word stays where it is when a site moves.
