@@ -64,6 +64,8 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | --- | --- |
 | `… isn’t the kind of file its name says`, or `is larger than 1 MB` | A template can import [fonts and pictures](#pictures-and-fonts), and this one can’t go out |
 | `… is imported, and nothing prints it` | [A style sheet](#pictures-and-fonts) comes in as words. By itself the import does nothing |
+| `The picture … isn’t the kind of file that its name says, or it is damaged` | Visitors would see a gap. Open it, and save it again |
+| `… has more than one line, and its field has one` | A `text` field is one line. Give it another type, or write the words on one |
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
 | `… is outside this project` | An import would leave that file behind. Copy it in |
 | `… is a link` | The same. Put the file itself there |
