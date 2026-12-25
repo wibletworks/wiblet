@@ -8,7 +8,7 @@ import { keepPrivate } from '../../../../internal/bridge/private.ts';
 import type { Message } from '../room/frame.ts';
 import { run as answerAs, type Asked } from './wire.ts';
 
-// The one program that can open a key, and it has no network. A key is sealed with a secret of its own that stays here, and the sealed text goes to the admin,
+// The one program that can open a key, and it has no use for a network. A key is sealed with a secret of its own that stays here, and the sealed text goes to the admin,
 // so neither place opens it alone. To use one, it comes back with its sealed text and is lent: an SSH agent that signs, for as long as whoever asked holds the
 // line. No key is ever written to a file. docs/architecture/22a-first-launch.md
 
@@ -19,7 +19,9 @@ export type KeyProblem = 'bad-key' | 'bad-passphrase' | 'putty' | 'public-half' 
 export type Kept = { id: string; public: string; fingerprint: string; sealed: string };
 export type KeySaid = { problem: KeyProblem } | Kept | { agent: string } | { forgotten: true };
 
-const ID = /^[0-9a-f]{32}$/, LONGEST = 65_536, LENT = 150;
+const ID = /^[0-9a-f]{32}$/, LONGEST = 65_536;
+/** How many seconds a key is lent for at the most, and may take to open. */
+export const LIMITS = { lent: 150, open: 20 };
 class Stop extends Error { problem: KeyProblem; constructor(problem: KeyProblem) { super(problem); this.problem = problem; } }
 const no = (problem: KeyProblem): never => { throw new Stop(problem); };
 export const fingerprintOf = (half: string) => createHash('sha256').update(Buffer.from(half.split(' ')[1] ?? '', 'base64')).digest('base64').replace(/=+$/, '');
@@ -51,7 +53,7 @@ const about = (id: string, { installation, server }: For, fingerprint: string) =
 const isFor = (f: unknown): f is For => { const { installation, server } = Object(f) as Partial<For>; return typeof installation === 'string' && installation.length < 100 && typeof server === 'string' && !!server && server.length < 300; };
 
 const env = (more: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({ PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: '/nonexistent', LC_ALL: 'C', ...more });
-const printed = (command: string, args: string[], input: string, more: NodeJS.ProcessEnv, over: AbortSignal, seconds = 20) => new Promise<{ code: number | null; out: string; said: string }>(done => {
+const printed = (command: string, args: string[], input: string, more: NodeJS.ProcessEnv, over: AbortSignal, seconds = LIMITS.open) => new Promise<{ code: number | null; out: string; said: string }>(done => {
   const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env: env(more), cwd: '/', detached: true }); let out = '', said = '';
   const end = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* It has ended. */ } }, timer = setTimeout(end, seconds * 1000), ended = () => { clearTimeout(timer); over.removeEventListener('abort', end); };
   if (over.aborted) end(); over.addEventListener('abort', end, { once: true });
@@ -63,7 +65,8 @@ async function agent(at: string, key: string, passphrase: string, over: AbortSig
   const child = spawn('ssh-agent', ['-D', '-P', 'none', '-a', at], { stdio: 'ignore', env: env(), cwd: '/' }); let gone = false; child.once('error', () => { gone = true; }).once('exit', () => { gone = true; });
   try {
     for (let n = 0; !existsSync(at); n++) { if (gone || over.aborted || n > 200) no('failed'); await new Promise(ok => setTimeout(ok, 10)); }
-    const has = { SSH_AUTH_SOCK: at }, added = await printed('ssh-add', ['-q', '-t', String(LENT), '-'], key, { ...has, SSH_ASKPASS: fileURLToPath(new URL('./askpass.sh', import.meta.url)), SSH_ASKPASS_REQUIRE: 'force', DISPLAY: ':0', WIBLET_PASSPHRASE: passphrase }, over); if (over.aborted) no('failed');
+    const has = { SSH_AUTH_SOCK: at }, added = await printed('ssh-add', ['-q', '-t', String(LIMITS.lent), '-'], key, { ...has, SSH_ASKPASS: fileURLToPath(new URL('./askpass.sh', import.meta.url)), SSH_ASKPASS_REQUIRE: 'force', DISPLAY: ':0', WIBLET_PASSPHRASE: passphrase }, over); if (over.aborted) no('failed');
+    if (added.code === null) no('failed'); // It took too long. That says nothing about the passphrase.
     // It says nothing about a passphrase that it stopped asking for.
     if (added.code !== 0) no(isLocked(key) && !/invalid format/i.test(added.said) ? 'bad-passphrase' : 'bad-key');
     const [kind = '', blob = ''] = (await printed('ssh-add', ['-L'], '', has, over)).out.split('\n')[0]!.split(' ');
@@ -96,10 +99,11 @@ export async function answerKeys({ said, bytes, over }: Asked, { secrets, agents
     const { id, fingerprint, sealed } = asked as Extract<Asking, { what: 'lend' }>, file = join(secrets, id);
     if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) no('lost-key');
     let opened: [string, string]; try { opened = JSON.parse(unseal(Buffer.from(readFileSync(file, 'utf8'), 'base64url'), about(id, asked.for, fingerprint), sealed)) as [string, string]; } catch { return answer({ problem: 'lost-key' }); }
-    const name = randomBytes(16).toString('hex'), at = join(agents, name); mkdirSync(agents, { recursive: true, mode: 0o700 });
+    const name = randomBytes(8).toString('hex'), at = join(agents, name); // Short: on a Mac a socket’s whole path has 103 characters at the most.
+    mkdirSync(agents, { recursive: true, mode: 0o700 });
     // It can be in a folder that everyone on this computer shares, and someone else could have made it first.
     const room = lstatSync(agents); if (!room.isDirectory() || process.getuid && room.uid !== process.getuid() || room.mode & 0o077) no('failed');
-    const { child, public: half } = await agent(at, ...opened, over), end = () => { clearTimeout(timer); child.kill('SIGKILL'); rmSync(at, { force: true }); }, timer = setTimeout(end, LENT * 1000);
+    const { child, public: half } = await agent(at, ...opened, over), end = () => { clearTimeout(timer); child.kill('SIGKILL'); rmSync(at, { force: true }); }, timer = setTimeout(end, LIMITS.lent * 1000);
     if (over.aborted || fingerprintOf(half) !== fingerprint) { end(); return answer({ problem: 'failed' }); }
     over.addEventListener('abort', end, { once: true });
     return answer({ agent: name });
