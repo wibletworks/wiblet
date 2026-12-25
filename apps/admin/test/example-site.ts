@@ -3,14 +3,17 @@ import { fileURLToPath } from 'node:url';
 import type { Body, Field, RecordSchema, SiteParts } from '../src/contracts.ts';
 import { DESIGN, DETAILS, MENU, MENUS, PAGE } from '../src/site.ts';
 import type { Collection, CollectionField, SiteContent } from '../connected/connection.ts';
+import { gallery, quarry } from './example-template.ts';
 
 interface Manifest { id: string; name: string; template: string; schema: RecordSchema; parts?: SiteParts; pictures?: { id: string; label: string; file: string }[]; records?: { [list: string]: { id: string; label: string }[] } }
 export interface ExampleSite { id: string; name: string; template: string; collections: Collection[]; content: SiteContent; pictures: { [id: string]: { id: string; label: string; src: string } }; lists: { [field: string]: { value: string; label: string }[] } }
 
+/** What a project’s own code says that people edit, beside its wiblet.json. */
+const code: { [name: string]: { parts?: unknown } } = { 'quarry-steps': quarry, gallery };
 /** One of the projects in this repository as a site that has just been imported, for tests of the admin. Its exhibitions come from the fixtures, which a real import leaves out. */
 export function exampleSite(name: string): ExampleSite {
   const at = (file: string) => fileURLToPath(new URL(`../../../projects/${name}/${file}`, import.meta.url)), json = <T>(file: string) => JSON.parse(readFileSync(at(file), 'utf8')) as T;
-  const site = json<Manifest>('wiblet.json'), records = json<{ [id: string]: Body }>('fixtures.json'), { parts = {}, schema } = site;
+  const site = json<Manifest>('wiblet.json'), records = json<{ [id: string]: Body }>('fixtures.json'), { schema } = site, parts: SiteParts = { ...site.parts, ...code[name]?.parts as SiteParts | undefined };
   const entries: SiteContent['entries'] = {}, add = (collection: string, id: string, body: Body) => { entries[id] = { collection, revision: 1, body }; };
   const main = schema.label.toLowerCase(), empty = (fields: Field[]) => Object.fromEntries(fields.map(f => [f.id, null]));
   const lists = Object.fromEntries(schema.fields.flatMap(f => f.type === 'choice' ? [[f.id, (site.records?.[(f as unknown as { records: string }).records] ?? []).map(e => ({ value: e.id, label: e.label }))]] : []));
