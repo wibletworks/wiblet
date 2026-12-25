@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
 
-export function transactions(choice?: unknown) {
+export function transactions(choice?: unknown,
+    handle?: (sql: string, args: unknown[]) => unknown[] | undefined) {
   let committed: { sql: string; args: unknown[] }[] = [];
   async function inTurn<T>(body: (db: PoolClient) => Promise<T>) {
     const pending = [...committed];
     const db = {
       async query(sql: string, args: unknown[] = []) {
         const rows = (...data: unknown[]) => ({ rows: data, rowCount: data.length });
+        const handled = handle?.(sql, args);
+        if (handled) return rows(...handled);
         const inserted = (table: string) => pending.findLast(q => q.sql.startsWith('INSERT INTO ' + table))?.args;
         if (sql.startsWith('SELECT receipt, at')) {
           const record = pending.find(q => q.sql.startsWith('INSERT INTO live.attempts') && q.args[1] === args[1]);

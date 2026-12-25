@@ -42,6 +42,6 @@ export function fixture(consumer = false, source?: Map<string, Buffer>,
     ? { form: form.id, digest, fields: { from: 'example@example.invalid', message: 'When?' } }
     : { form: form.id, digest, fields: { message: "What's next?", day: '2028-02-29', private: 'Hidden' } };
   const page = { limit: 20, offset: 0, columns: ['state', 'message'] };
-  return { adapter, scope, visitor, person, send, page, digest, manifest };
+  return { adapter, form, scope, visitor, person, send, page, digest, manifest };
 }
 export const wire = (d: OperationDecision, input: unknown) => JSON.stringify({ operation: d.operation, input });

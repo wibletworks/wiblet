@@ -251,7 +251,8 @@ export function operationEngine(scope: Scope, packages: Parameters<typeof valida
     tx.remember(attempt, proof, 'changed');
     return { result: 'changed' } as const;
   };
-  return { schema, execute, plan, consumesNotice: Object.hasOwn(manifest, 'uses') };
+  return { schema, execute, plan, isList: (operation: string) => operations.get(operation)?.do === 'list',
+    consumesNotice: Object.hasOwn(manifest, 'uses') };
 }
 
 /** One private synthetic repository per destination and pin. No durable acknowledgement. */

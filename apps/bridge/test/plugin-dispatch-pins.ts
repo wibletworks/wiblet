@@ -19,7 +19,7 @@ const bytes = (path: string, revision = dispatcher) => git('cat-file', 'blob', r
 export { bytes as pinnedBlob };
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
-function snapshot(id: 'forms' | 'resend' | 'forms-1.1.0') {
+export function snapshot(id: 'forms' | 'resend' | 'forms-1.1.0') {
   const revision = id === 'forms-1.1.0' ? '2df1f8b989aa06e9c5345e7927cb2e8021421771' : dispatcher;
   const base = 'plugins/' + id;
   const files = new Map<string, Buffer>();

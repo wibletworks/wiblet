@@ -138,6 +138,26 @@ node --test apps/bridge/test/plugin-dispatch-cut.check.ts
 
 The combined envelope remains opaque to the supported replay planners. A successful staging acknowledgement proves retention in the exercise only. It does not verify the semantics of the queued work, restore any row or reconcile a retry. This single fixture has no complete catalog or sequence coverage, grants, historical release inventory, durable recovery keys or safe resume path. The independent scoped login at `edb14584` lacks permission to write the shared transaction metadata and outbox. Do not give the login broader privileges or split the transaction. Signed HTTP access, restricted writer integration and a separately reviewed owner verifier for pending effects remain open.
 
+## Review a scoped transaction
+
+**Independent rollback evidence at `74311898143ca10f16a39b556d39c304d8997921`.** The three-database HTTP exercise passed in 13.81 seconds. Signed management and stage checks covered a sealed Forms 1.1.0 GET and two same-key POSTs. Both performed a physical insert through a scoped login and rolled back. All five authority rows blocked competing updates. A changed generation and revoked grant refused the operation. Both responses were 503 with no receipt and no remaining submission, attempt, mapping or journal row. This verifies the rollback boundary only. The synthetic grant covered a form and digest.
+
+The independent recovery exercise at `ca1a70b36c64b9d302461e0e861922821484677b` used three actual versioned fixture adds and a fenced source. It verified owner-sealed rows, sequence, receipts, journal and outbox with a closed restore and uncertain work held. The earlier pre-claim check remains limited to opaque retention. Neither result proves restoration of a signed HTTP submission through the new scoped adapter.
+
+For the [scoped adapter check](../../apps/bridge/test/plugin-operation-scope.check.ts), use Node 24 and the local objects above. It imports the exact stage lease module at `74311898` with scripted PostgreSQL responses. It creates no database resources.
+
+```sh
+node --test apps/bridge/test/plugin-operation-scope.check.ts
+```
+
+The three service-free cases passed. They exercised the lease functions, real versioned planner, visitor receipt logic, registry, mock ticket reservation and projected read. Interruption before commit left nothing in the scripted store. Loss after commit and an exact retry produced one receipt and one ticket. Changed answers or key, an unexpected login, stale authority, an extra field, a different row number and a changed row version failed.
+
+1. Only the Test host constructs [BoundOperation](../../apps/bridge/src/plugin-operation-scope.ts). Bind the exact metadata grant, ephemeral login, approved attempt or explicit reference, number and version triples. Supply `fence` using the stage's enter and leave checks and `rows` using its scoped query on the supplied client. Neither callback receives arbitrary SQL.
+2. Use `adapter.restricted(bound).take(host, expected, review, checkedAttempt, admission)` with a trusted transaction runner, stable Bridge secret and locked policy reader. The reader must enforce real policy age and the operation mapping. The runner must confirm commit, roll back failures and discard a failed connection. A missing commit reply leaves the result uncertain. Reconcile with the original attempt and key. The adapter checks current authority even before looking up a previous receipt.
+3. For a list use `adapter.restricted(bound).invoke(pool, review, request)`. Require explicit allowed rows and the exact projection. Reject all-row grants, export, mutations, unexpected returned fields and stale versions. The stage resolves physical numbers internally. A missing lease column, including a derived similarity link on a later submission, fails closed. There is no fallback to the broad package roles or automatic attempt expiry on this path.
+
+**Still closed.** The rollback login cannot access shared metadata, receipts, registry or outbox. The scripted client models those operations. The stage owner must independently approve and inspect the narrowly scoped metadata access on that same connection before any database claim. Do not hand the login broad table rights or move part of the write to an administrator connection. The launcher remains unchanged.
+
 ## Supply trusted inputs
 
 Call `postgresOperations(destination, key, packages, forms)` in the host. Start from the [storage inputs](operations.md#wire-the-fixture). Use the physical database UUID, stage `dev`, `test` or `production`, and the prepared layout digest in `layout`. This adapter expects the database name `wiblet_<stage>`. Use a separate stable stage comparison key. Never provide a provider credential. A new key, database, package or form set needs a reviewed migration before reuse. The fixture has no migration path.

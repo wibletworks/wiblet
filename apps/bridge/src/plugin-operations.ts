@@ -4,6 +4,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { escapeIdentifier as quote, type Pool, type PoolClient } from 'pg';
 import { operationEngine } from '../../../internal/plugin/operations.mts';
 import type { Decision, Destination } from '../../../internal/plugin/operation-storage.mts';
+import { bindOperation, type Bound, type BoundOperation } from './plugin-operation-scope.ts';
+import { visits } from './visits.ts';
+import type { Attempt } from '../../../internal/bridge/visit.ts';
 import type { Act } from './acts.ts';
 import { STAGES, type Stage } from './folder.ts';
 
@@ -15,6 +18,10 @@ type Review = (client: PoolClient) => Promise<OperationDecision>;
 export type NoticeAdmission = (store: Act, source: {
   site: string; stage: Stage; name: string; consumer: Destination['pin'] & { contract: 1 };
 }) => Act;
+type IntakeHost = Pick<Parameters<typeof visits>[0], 'inTurn' | 'secret' | 'at'> & {
+  policyIn: (client: PoolClient) => Promise<(NonNullable<Awaited<ReturnType<Parameters<typeof visits>[0]['policyIn']>>> &
+    { number: number }) | null>;
+};
 type Winning = {
   attempt: Parameters<Act['run']>[1]; taken: Parameters<Act['run']>[2]; admit: NoticeAdmission | undefined;
 };
@@ -84,7 +91,7 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     return result;
   }
 
-  async function page(db: PoolClient, table: string, p: Extract<Plan, { kind: 'page' }>, d: Decision) {
+  async function page(db: PoolClient, table: string, p: Extract<Plan, { kind: 'page' }>, d: Decision, lease?: Bound) {
     check(d.kind === 'person');
     const refs = d.rows === 'all' ? null : [...d.rows];
     check(!refs || refs.length <= 10000);
@@ -94,7 +101,8 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     check(links.rows.length <= 10000);
     const byNumber = new Map(links.rows.map(row => [row.number as string, row]));
     const columns = p.columns.map(identifier).join(',');
-    const data = await physical(db, false, `SELECT _number,_version,${columns} FROM ${table}
+    const data = lease ? { rows: await lease.execute(db, { kind: 'page', target: p.target,
+      columns: p.columns, state: p.state, limit: p.limit, offset: p.offset }, byNumber) } : await physical(db, false, `SELECT _number,_version,${columns} FROM ${table}
       WHERE _number=ANY($1::bigint[]) AND ($2::text IS NULL OR state=$2)
       ORDER BY _number LIMIT $3 OFFSET $4`, [[...byNumber.keys()], p.state ?? null, p.limit, p.offset]);
     const rows = data.rows.map(row => {
@@ -118,7 +126,7 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     return reply;
   }
 
-  async function insert(db: PoolClient, table: string, p: Extract<Plan, { kind: 'add' }>, now: number) {
+  async function insert(db: PoolClient, table: string, p: Extract<Plan, { kind: 'add' }>, now: number, lease?: Bound) {
     const size = await db.query('SELECT count(*) AS total FROM plugin_ops.records WHERE plugin=$1 AND target=$2',
       [pin.id, p.target]);
     check(Number(size.rows[0].total) < 10000);
@@ -130,7 +138,8 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     const entries = Object.entries(p.cells);
     const columns = entries.map(([name]) => identifier(name)).join(',');
     const slots = entries.map((_, i) => '$' + (i + 1)).join(',');
-    const saved = await physical(db, true, `INSERT INTO ${table} (${columns}) VALUES (${slots}) RETURNING _number`,
+    const saved = lease ? { rowCount: 1, rows: await lease.execute(db,
+      { kind: 'add', target: p.target, cells: p.cells }) } : await physical(db, true, `INSERT INTO ${table} (${columns}) VALUES (${slots}) RETURNING _number`,
       entries.map(([, value]) => Array.isArray(value) ? JSON.stringify(value) : value));
     one(saved);
     const ref = randomUUID();
@@ -157,14 +166,16 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     }
   }
 
-  async function run(db: PoolClient, d: OperationDecision, request: string, now: number, winning?: Winning) {
+  async function run(db: PoolClient, d: OperationDecision, request: string, now: number, winning?: Winning, lease?: Bound) {
     const p = engine.plan(d, request);
     if (winning) check(p.kind === 'add');
     if (p.kind === 'add' && engine.consumesNotice) check(winning);
     if (p.kind === 'page') check(isDeepStrictEqual(d.projection, p.columns));
     const table = quote(namespace) + '.' + identifier(p.target);
-    await db.query('DELETE FROM plugin_ops.attempts WHERE plugin=$1 AND issued<=$2', [pin.id, now - lifetime]);
-    if (p.kind === 'page') return page(db, table, p, d);
+    if (lease) check((p.kind === 'add' && winning) ||
+      (p.kind === 'page' && !winning && engine.isList(d.operation)));
+    else await db.query('DELETE FROM plugin_ops.attempts WHERE plugin=$1 AND issued<=$2', [pin.id, now - lifetime]);
+    if (p.kind === 'page') return page(db, table, p, d, lease);
     const issued = d.issued;
     check(typeof issued === 'number' && Number.isSafeInteger(issued) && issued <= now && issued > now - lifetime);
     if (d.kind === 'person') check(p.attempt === JSON.stringify([d.actor, d.changeKey]));
@@ -197,7 +208,7 @@ export function postgresOperations(destination: Context, key: Uint8Array,
           async run(client) {
             check(client === db && !started);
             started = true;
-            ref = await insert(db, table, p, now);
+            ref = await insert(db, table, p, now, lease);
           },
         }, { site, stage, name: database, consumer });
         // The row write closes over validated cells. Admission needs only receipt metadata.
@@ -217,8 +228,8 @@ export function postgresOperations(destination: Context, key: Uint8Array,
           policy = Number(marker.rows[0].generation);
           check(Number.isSafeInteger(policy) && policy > 0);
         }
-      } else ref = await insert(db, table, p, now);
-    } else ref = await insert(db, table, p, now);
+      } else ref = await insert(db, table, p, now, lease);
+    } else ref = await insert(db, table, p, now, lease);
     one(await db.query(`INSERT INTO plugin_ops.journal(receipt,visitor_receipt,plugin,binding,generation,candidate,
       authority,actor,operation,ref,previous_version,notice,job,notice_generation)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
@@ -228,8 +239,12 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     return { result, receipt };
   }
 
-  async function inTransaction(db: PoolClient, review: Review, request: string, winning?: Winning) {
+  async function inTransaction(db: PoolClient, review: Review, request: string, winning?: Winning, lease?: Bound) {
     const decision = structuredClone(await review(db));
+    if (lease) {
+      lease.authorise(decision, authority(decision), winning?.attempt);
+      await lease.verify(db);
+    }
     if (winning) {
       const { attempt, taken } = winning;
       check(decision.kind === 'visitor' && decision.key === attempt.key && decision.digest === attempt.digest &&
@@ -241,16 +256,17 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     }
     const grant = authority(decision);
     const now = await lock(db, grant);
-    const reply = await run(db, decision, request, now, winning);
+    const reply = await run(db, decision, request, now, winning, lease);
     check(isDeepStrictEqual(decision, await review(db)));
     const end = await lock(db, grant);
     check(end >= now && (reply.result === 'page' || decision.issued! > end - lifetime));
     one(await db.query('UPDATE plugin_ops.current_release SET high_water=$2 WHERE plugin=$1', [pin.id, end]));
+    if (lease) await lease.verify(db);
     return reply;
   }
 
   /** For one independently checked attempt. visits owns BEGIN, receipt, retry and COMMIT. */
-  function visitorAct(expected: OperationDecision, review: Review, admit?: NoticeAdmission): Act {
+  function visitorAct(expected: OperationDecision, review: Review, admit?: NoticeAdmission, lease?: Bound): Act {
     const original = structuredClone(expected);
     check(original.kind === 'visitor');
     authority(original);
@@ -268,12 +284,12 @@ export function postgresOperations(destination: Context, key: Uint8Array,
           const current = await review(client);
           check(isDeepStrictEqual(current, original));
           return current;
-        }, request(attempt.fields, attempt.form), { attempt, taken, admit });
+        }, request(attempt.fields, attempt.form), { attempt, taken, admit }, lease);
       },
     };
   }
 
-  async function invoke(pool: Pick<Pool, 'connect'>, review: Review, request: string) {
+  async function invoke(pool: Pick<Pool, 'connect'>, review: Review, request: string, lease?: Bound) {
     let db: PoolClient | undefined, committing = false, discard = false;
     try {
       db = await pool.connect();
@@ -281,7 +297,7 @@ export function postgresOperations(destination: Context, key: Uint8Array,
       await db.query("SET LOCAL search_path=pg_catalog,pg_temp");
       await db.query("SET LOCAL lock_timeout='4s'");
       await db.query("SET LOCAL statement_timeout='5s'");
-      const reply = await inTransaction(db, review, request);
+      const reply = await inTransaction(db, review, request, undefined, lease);
       committing = true;
       check((await db.query('COMMIT')).command === 'COMMIT');
       return reply;
@@ -292,7 +308,39 @@ export function postgresOperations(destination: Context, key: Uint8Array,
         catch { discard = true; }
       }
       return { result: committing ? 'unknown' : 'refused' } as const;
-    } finally { db?.release(discard); }
+    } finally { db?.release(discard || !!lease); }
   }
-  return { invoke, visitorAct, binding, authority, namespace };
+  // Test host only. No connection or policy may be supplied by the request.
+  function restricted(input: BoundOperation) {
+    const lease = bindOperation(input, binding, layout);
+    async function take(host: IntakeHost, expected: OperationDecision, review: Review,
+        checked: Attempt, admit?: NoticeAdmission) {
+      const attempt = structuredClone(checked), original = structuredClone(expected);
+      lease.authorise(original, authority(original), attempt);
+      check(host.secret.length >= 32);
+      const act = visitorAct(original, review, admit, lease);
+      return visits({
+        acts: { [original.operation]: act }, secret: host.secret, at: host.at,
+        policyIn: async db => {
+          const policy = await host.policyIn(db);
+          check(policy?.number === lease.policy && policy.open[attempt.form]?.to === original.operation);
+          return policy;
+        },
+        inTurn: work => host.inTurn(async db => {
+          await lease.verify(db);
+          check(isDeepStrictEqual(original, await review(db)));
+          const reply = await work(db);
+          check(isDeepStrictEqual(original, await review(db)));
+          await lease.verify(db);
+          return reply;
+        }),
+      }).take(attempt);
+    }
+    return { take, invoke: (pool: Pick<Pool, 'connect'>, review: Review, request: string) =>
+      invoke(pool, review, request, lease) };
+  }
+  return { binding, authority, namespace, restricted,
+    invoke: (pool: Pick<Pool, 'connect'>, review: Review, request: string) => invoke(pool, review, request),
+    visitorAct: (expected: OperationDecision, review: Review, admit?: NoticeAdmission) => visitorAct(expected, review, admit),
+  };
 }
