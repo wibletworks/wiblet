@@ -18,8 +18,8 @@ Start with the Forms example linked above, unchanged. To request optional notifi
 
 ```json
 {
-  "settings": {"team": {"type": "email", "required": true}},
-  "uses": [{"service": "email.transactional", "major": 1, "purpose": "submission.notice", "recipient": "team"}]
+  "settings": {"office": {"type": "email", "required": true}},
+  "uses": [{"service": "email.transactional", "major": 1, "purpose": "submission.notice", "recipient": "office", "template": "submission.notice.v1"}]
 }
 ```
 
@@ -40,6 +40,20 @@ A separate synthetic provider package can declare the following manifest. The en
 Use the exact keys and constants shown. Each role has one service and one required email setting named by reference. Only the provider declares one required bearer secret and one destination, also by reference. The setting and secret names must differ. No defaults or literal values. Use a lowercase HTTPS DNS name with at least two labels beginning with letters and an explicit path of lowercase letters, digits, underscores or hyphens in each segment. Maximum 256 characters overall. No wildcards, port, query, fragment or credentials. This checks spelling only. A future transport must enforce approved hosts and public destinations at connection time, prevent redirects and bind each secret to the approved address.
 
 The [service binding](../architecture/14-services.md) is separate from package dependencies. No package can require a provider in `needs`. A consumer must declare at least one visitor add operation. It needs no provider for this check. This does not establish readiness to notify. No direct visitor mail operation, bulk delivery, provider code, provider site source, tables or human rights on the provider.
+
+## Compatibility with the offline examples
+
+Compared with `docs/plugins/resend-api.md` at `219de791197fa82902e8595b465a38b3632224de`, the consumer requests the same service, major, purpose, recipient and template. The manifest uses `service` where the notice uses `uses`. The exact proposed notice after an eligible stored submission is
+
+```json
+{"uses":"email.transactional","major":1,"purpose":"submission.notice","recipient":"office","template":"submission.notice.v1"}
+```
+
+Only the owner selects the office mailbox for a stage. Never take it from visitor input. The host still has to authenticate the consumer, verify the owner's approval on every attempt and bind the notice to one stored event. Keep the entry even when notification is unavailable. Retry only an explicitly retryable rate limit with the same job, generation and bytes. A lost acknowledgement needs manual reconciliation.
+
+The Resend fixture restricts the consumer to Forms. Its `provider.json` uses a dotted `mail.key` reference, repository guide paths and additional permission and route restrictions. It is incompatible with this package schema. Never silently rename the secret or drop those restrictions. Packaging needs a reviewed binding and a separate grant on each stage. No consumer receives the provider's URL or key.
+
+When moving from the earlier offline example, replace the team setting and reference with office and add the fixed template. Recheck new package bytes under a fresh version. Never edit an approved pin in place.
 
 ## Data packages
 
