@@ -88,6 +88,7 @@ How all of this works is proposed: [the Bridge](../architecture/07a-bridge-runti
 - **Not included:** the extension permission for closed plugins, and Apache-2.0 for independent public libraries. Both stay the target. Neither is granted by this.
 - **Separate:** the name, logos and artwork. [Who owns what](../../NOTICE.md).
 - **What it costs:** whoever received a version under this licence keeps it for that version. Until the permission exists, a closed plugin has nothing to rely on. Adding the permission later needs the agreement of everyone who holds rights in the code by then.
+- **Sites are free of it.** The empty site project, and the few files of Wiblet’s that are built into every site, are under the MIT licence. The owner chose that on 25/12/2026 and 26/12/2026, so that whoever makes a site owes nobody their code. [Which files, and how that is kept true](../architecture/33-licensing.md#what-a-sites-developer-gets).
 - **Revisit** when the legal review is done, before the first outside contribution is merged, and before the plugin kit is offered to anyone.
 
 ## Four choices for G3 · 25/12/2026

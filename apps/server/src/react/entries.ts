@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import SCHEMA from 'wiblet:collection';
 import type { Body, DrawnEntry } from './contract.ts';
 import { DrawnField, EntryField, labelOf, type DocumentLink, type Film, type Field, type Kind, type Picture } from './fields.ts';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // What a site’s template gets of the collections that an owner made in the admin, for the admin, `check` and a release alike. It is
 // compiled into the page design of a site whose code asks for any, so it may use nothing but what it is given.
 import type { Body, DrawnCollection, Json, PageLink } from './contracts.ts';

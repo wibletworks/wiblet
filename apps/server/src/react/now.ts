@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import type { DrawnEntry, Occurrence, Request } from './contract.ts';
 
 /** Something in the project’s code that a page goes on without. `wiblet check` tells, and nobody who looks at the site is stopped by it. */
