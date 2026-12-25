@@ -6,7 +6,7 @@
 
 As owner, choose the stage first. Give **Read enquiries** only to people who need to see visitor details. Being an editor gives no access. To let someone follow up, also give **Move enquiries and write notes**. Keep **Export enquiries** and **Delete enquiries permanently** separate. Check the choices again on each stage. Agents have no access.
 
-Before accepting anything, check the privacy explanation beside Send or its link. It must describe what happens to the details. Forms takes no files. Confirm how long each form keeps entries. The plan is one year after handling, or two years from receipt if unhandled. A shorter period of 30 days for spam is **only a proposal**. Agree that separately before using it.
+Before accepting anything, check the privacy explanation beside Send or its link. Check that every answer is covered. For example, the short form says “We use your email and question to reply to you.” Forms takes no files. Confirm how long each form keeps entries. The plan is one year after handling, or two years from receipt if unhandled. A shorter period of 30 days for spam is **only a proposal**. Agree that separately before using it.
 
 ## Work through the list
 
