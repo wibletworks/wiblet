@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { origin, thrown, type Trace } from '../src/checking.ts';
 import { asFiles, embedded } from '../src/embedded.ts';
 import { preview } from '../src/preview.ts';
 import { Broken, build, publicPages, readJson, sound, type Problem } from '../src/project.ts';
@@ -137,6 +138,33 @@ test('a manifest must be a regular file before opening it', { skip: process.plat
   assert.ifError(run.error);
   assert.equal(run.status, 1);
   assert.match(run.stdout + run.stderr, /manifest isn’t a regular file/);
+});
+
+test('an inline map cannot rename a project error or replace its line', async t => {
+  const at = copy(t), file = 'template/components/dates.ts', path = join(at, file);
+  change(at, file, 'return `<p', 'retrun `<p');
+  const text = readFileSync(path, 'utf8');
+  const map = { version: 3, names: [], sources: ['../../invented-source.ts'], mappings: text.split('\n').map(() => 'AAAA').join(';') };
+  writeFileSync(path, text + '\n//# sourceMappingURL=data:application/json;base64,' + Buffer.from(JSON.stringify(map)).toString('base64') + '\n');
+  const [problem] = await wrong(at);
+  assert.deepEqual([problem?.file, problem?.line, problem?.source], [file, 13, text.split('\n')[12]]);
+  assert.match(problem!.says, /retrun is not defined/);
+});
+
+test('only recorded source names can supply a diagnostic location', () => {
+  const at = 'site', entry = 'template/site.ts', stack = 'site:0:1:1';
+  for (const name of ['../invented.ts', 'constructor', 'toString']) {
+    const trace: Trace = { sources: {}, map: { file: 'site.js', version: 3, sources: [name], sourcesContent: [null], names: [], mappings: 'AAAA', sourceRoot: '' } };
+    assert.equal(origin({ at, trace }, stack), undefined);
+    assert.equal(thrown({ at, entry, trace }, 'Stopped', { message: 'example', stack }).file, join(at, entry));
+  }
+});
+
+test('the worker preserves a quoted map marker as ordinary text', async t => {
+  const at = copy(t);
+  change(at, 'template/site.ts', /^/, 'export const marker = "# sourceMappingURL=example.map";\n');
+  const project = await sound(at);
+  assert.match(project.code, /# sourceMappingURL=example.map/);
 });
 
 test('a linked parent never supplies a spelling for a missing import or manifest file', async t => {
