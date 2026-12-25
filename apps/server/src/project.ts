@@ -7,6 +7,7 @@ import { distance, origin, thrown, type check as checking, type pagesAs as viewi
 import { ENDINGS, fontType, LARGEST_FILE } from './embedded.ts';
 import { Stop } from './installation.ts';
 import { readParts, RESERVED, startsOf, type Reader } from './parts.ts';
+import { inspect } from './pictures.ts';
 import { projectPicture } from './project-picture.ts';
 import { styles, unused } from './styles.ts';
 import { forReact, neverAsked, reactOptions } from './react/bundle.ts';
@@ -259,7 +260,10 @@ function typeOf(file: string, bytes: Buffer): string | undefined {
   const end = extname(file).slice(1).toLowerCase(), named = Object.entries(ENDINGS).find(([, e]) => e === (end === 'jpeg' ? 'jpg' : end))?.[0], font = fontType(bytes);
   if (named?.startsWith('font/') || font) return font === named ? font : undefined;
   if (named === 'image/gif') return bytes.toString('latin1', 0, 4) === 'GIF8' ? named : undefined;
-  return named && matchesPicture(named, bytes) ? named : undefined;
+  if (named === 'image/svg+xml') return matchesPicture(named, bytes) ? named : undefined;
+  // Unlike pictures listed in the manifest, direct raster imports also have a pixel limit.
+  const seen = inspect(bytes);
+  return typeof seen === 'object' && seen.type === named ? named : undefined;
 }
 
 /** Imports reach this project's own files and nothing else: no packages, no addresses, nothing outside its folder. */

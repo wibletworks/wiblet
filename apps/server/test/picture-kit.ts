@@ -3,10 +3,11 @@ import { crc32, deflateSync } from 'node:zlib';
 
 // Invented pictures, made here byte by byte: one flat colour, or only as much of a file as says how large it is.
 const chunk = (type: string, data: Buffer) => { const body = Buffer.concat([Buffer.from(type), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4); size.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(body)); return Buffer.concat([size, body, sum]); };
-/** A PNG that any program can open. `padding` makes the file that much larger, in a part that programs skip. */
-export function png(width: number, height: number, { grey = 128, padding = 0 } = {}): Buffer {
+/** Large dimension checks omit pixel data unless includeRows is set. `padding` makes the file that much larger, in a part that programs skip. */
+export function png(width: number, height: number, { grey = 128, padding = 0, includeRows = width * height <= 1e6 } = {}): Buffer {
   const head = Buffer.alloc(13); head.writeUInt32BE(width); head.writeUInt32BE(height, 4); head[8] = 8;
-  const rows = width * height > 1e6 ? Buffer.alloc(0) : Buffer.alloc((width + 1) * height, grey).map((b, i) => i % (width + 1) ? b : 0);
+  const rows = includeRows ? Buffer.alloc((width + 1) * height, grey) : Buffer.alloc(0);
+  for (let i = 0; i < rows.length; i += width + 1) rows[i] = 0;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), ...(padding ? [chunk('tEXt', randomBytes(padding))] : []), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 const two = (n: number) => Buffer.from([n >> 8, n & 255]);
