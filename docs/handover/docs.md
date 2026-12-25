@@ -32,12 +32,15 @@ Three agents who had never seen Wiblet, with only the guides, before the React s
 2. **A site in use:** it added a field, changed a label, and made a new page with its menu line and a notice. All published, nothing lost. It read 10,500 to 16,000 words and pieced the way together from five places, so `docs/change-a-site.md` was written after it.
 3. **Through the agent connection:** it did every draft it was asked for. It had to guess that a menu is sent whole, that a search doesn't look at field names, and why a mistyped field was `denied`. All mended in 92.
 
-**The trial has not been repeated** since those changes, nor with the empty project. That is the proof this work still owes.
+**Again on 26 December, with the empty project:** a new agent with only the guides made a site in React with a collection and its pages, brought it in and published it to a test site. Then it changed a label and added a field while people were writing in it, and nothing they wrote was lost. `check` passed the first time. It still read about 22,000 words, of which some 8,000 would have done, because no guide said how to start from the empty project inside this repository, and the way to a test site was in four guides. `docs/agents.md` has the whole way in one table now, with `wiblet new` and `wiblet pull`, which came after this trial.
+
+**What it met in Wiblet itself, not mended:** `wiblet publishing` says “such as site entries” on a site that has none. `update` says that a new field is empty “in the other pages” when no other page has it, and under **Not touched** it doesn’t say that the words on pages stay.
+
 
 ## Next steps
 
-1. Repeat the trial with new agents: a new site from `starter/blank`, a change to a site in use, drafts over MCP. Give them only the `.md` files and the site's folder. Write down each place where they searched or guessed. Mend, and repeat until they manage without the source.
-2. Bring each open piece into the guides as it merges: bringing a site in from Git, the first launch, a sidebar of icons, menus for plugins. Take what is no longer true from “What it can’t do yet” in `docs/agents.md`.
+1. Repeat the trial with new agents who start from the table in `docs/agents.md`, with Docker too, and over MCP. Give them only the `.md` files and the site's folder. Write down each place where they searched or guessed, and mend it.
+2. Read the guides once more when everything open has merged. Bringing a site in from Git and the first launch came with their own changes to them. Take what is no longer true from “What it can’t do yet” in `docs/agents.md`.
 3. A tool that lists the pages which a site's own code makes is built and not offered (139). It waits for keys that an owner approves tool by tool. Then its row goes into `apps/server/src/mcp/README.md`.
 4. When the empty project and its tools are published, `docs/site-project.md` no longer says “Not public yet”.
 

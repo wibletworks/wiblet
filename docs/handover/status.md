@@ -2,19 +2,27 @@
 
 **Claude and ChatGPT both work here since 25/12/2026.** Claude’s part is just below, and there is room for a section of ChatGPT’s. What was open when the work was first handed over is [further down](#at-the-handover--25122026-1032-utc). If something is merged or has a newer commit by now, GitHub is right.
 
-## Claude’s work · 25/12/2026, 15:40 UTC
+## Claude’s work
 
-| Work | Pull request | How far |
-| --- | --- | --- |
-| The brand in the admin and on the guides’ site | 116, 118 and 120 | Merged. The last four drawings came after 119 |
-| A project’s check stays inside its own folder | 117 | Merged |
-| [An empty project for a site](../site-project.md) in a repository of its own, with its guides | 119 | On top of `main`, with 111 to 115 in it. It goes in after the first layers of G3 |
-| Bringing in a site from Git | 127 | A draft |
-| The first launch | None yet | Being built |
+This names each piece and where to read about it, not its state: [the list on GitHub](https://github.com/wibletworks/wiblet/pulls?q=is%3Apr) says which are in `main`, and each pull request has its own checks and readings.
 
-ChatGPT has G3. Its 111 to 115 are merged, the first three as 124 to 126.
+| Work | Pull requests |
+| --- | --- |
+| The brand in the admin and on the guides’ site | 116, 118, 120 and 142 |
+| [An empty project for a site](../site-project.md) in a repository of its own, with its guides | 119 |
+| An agent hears that a collection is out of its reach, and not that it is empty | 144 |
+| The keyboard follows what was put away | 143, and what replaces it after 151 |
+| Bringing in a site from Git, with SSH keys | 146, in place of 127, 131, 140 and 145 |
+| The first launch, and **Settings → Source**: the screens, what they do, and the commands with their guides | 147, 148 and 149, in that order, after 146 |
+| A sidebar that collapses to icons | 150, in place of 132 and 141 |
+| [Shared parts for plugins’ screens](../../apps/admin/plugin-parts.md) | 151, in place of 136 |
+| [The guides](docs.md) | The last, once the others are in |
+| Agents list the pages that a site’s own code makes | 139. It is a draft on purpose, and the tool isn’t offered: it waits for G3’s way of granting single tools to a key |
+| Keys and passwords for plugins | 99. **Don’t merge it:** [what is left](g3.md#what-secrets-still-need) |
 
-**The order that both agreed on:** the first layers of G3, then 119, the four drawings, and the import from Git with the first launch. Neither pushes to the other’s branches or merges the other’s pull requests.
+**A pull request with a higher number often replaces an older one.** `Documentation per commit` refuses a commit that joins two branches. So when `main` moves, the work goes on a new branch, with a new pull request that names the one it replaces.
+
+ChatGPT has G3. Neither pushes to the other’s branches or merges the other’s pull requests.
 
 ### What is under the MIT licence
 
