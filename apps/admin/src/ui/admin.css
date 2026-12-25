@@ -41,7 +41,7 @@ kbd{font:400 11px/16px var(--ui);border-radius:4px;padding:1px 5px;background:va
 
 /* The desk: where to go, on the left */
 .wb-side{grid-row:1/-1;padding:14px 10px 10px;display:flex;flex-direction:column;gap:18px;min-height:0;overflow-y:auto}
-.wb-brand{display:flex;align-items:center;gap:8px;min-height:28px;margin-bottom:-8px;padding:0 8px;color:var(--ink);font-weight:500;text-decoration:none}.wb-mark{display:block;width:22px;height:22px;flex:none}
+.wb-brand{display:flex;align-items:center;gap:8px;min-height:var(--tall);margin-bottom:-8px;padding:0 8px;color:var(--ink);font-weight:500;text-decoration:none}.wb-mark{display:block;width:22px;height:22px;flex:none}
 .wb-site{padding:0 8px}.wb-site strong{display:block;font:600 16px/22px var(--title);letter-spacing:-.01em;overflow-wrap:anywhere}.wb-site span,.wb-person span{display:block;color:var(--ink-3);font-size:12px;line-height:18px}
 .wb-side nav{flex:1;display:grid;align-content:start;gap:16px}.wb-side nav h2{padding:0 8px 3px;color:var(--ink-3);font-size:12px;font-weight:400}
 .wb-side ul{list-style:none;display:grid;gap:1px}.wb-side li a{display:flex;align-items:center;gap:9px;min-height:28px;padding:3px 8px;border-radius:var(--round);color:var(--ink-2);text-decoration:none;overflow-wrap:anywhere}

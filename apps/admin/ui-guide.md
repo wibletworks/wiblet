@@ -7,7 +7,7 @@ Follow this for every screen in the admin. It puts [Admin and preview editing](.
 ## A screen
 
 - **A desk and one sheet.** The sidebar lies on the desk. All of the work is on one sheet beside it. Don’t put a box inside a box: use space, or a single line.
-- **Wiblet’s mark stands once, at the top of the sidebar,** above the site’s name, and leads home. Someone who isn’t in yet sees the mark with the word, above the title. The tab says which site it is.
+- **Wiblet’s mark stands once, at the top of the sidebar,** above the site’s name, and leads to Home. It is as tall as any other control, so 44px on a phone. Someone who isn’t in yet sees the mark with the word, above the title. The tab says which site it is.
 - **The sidebar has places, never single entries,** each with an icon. It appears whole, once it is known what this person may use, and leaves out what they may not. A number beside a place has its room. The settings have a list of their own, with the way back first.
 - **One row across the top of the sheet.** Where you are and the title at the left, one word of state beside the title, actions at the right. On a phone, several actions have a line of their own under the title, also at the right. If a long title would be cut there, put the end of the button’s words in `wb-wide`, which a phone leaves out, with its space inside it and all the words in one `span`, and give the button all of them as its `aria-label`.
 - **One filled button a screen**, `data-main`, last in that row. Others are outlined, `wb-button`, or quiet, `data-quiet`. A button names what it does: **Publish 3**, **Delete Visit**, never OK.

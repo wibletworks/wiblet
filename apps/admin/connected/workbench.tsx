@@ -282,7 +282,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const store = shown?.session ?? nothing;
   const state = useSyncExternalStore<SessionState | null>(store.subscribe, store.get), unsaved = !!state?.unsaved.length;
   // A collection that went out of sight while something typed in it isn’t saved keeps them there, until it is or they go elsewhere.
-  const wanted = unsaved && hash === shown?.id ? hash : !hash && screens.some(s => s.href === HOME) ? HOME : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
+  const wanted = unsaved && hash === shown?.id ? hash : (!hash || hash === '#/') && screens.some(s => s.href === HOME) ? HOME : screens.some(s => isAt(s, hash)) || (inside.test(hash) && placeOf(hash)) ? hash : entries === null ? (hash === LIST ? '' : ONLY) : /^#\/exhibitions\/([\w-]{1,100})$/.exec(hash)?.[1] ?? '';
   const lists = useSyncExternalStore((shown?.choices ?? unlisted).subscribe, (shown?.choices ?? unlisted).get);
   const open = useRef<{ session: DraftSession; choices: ChoiceLists; /** Stops telling this person’s other tabs what is typed here. */ quiet?(): void } | null>(null);
   const shut = () => { open.current?.quiet?.(); open.current?.session.close(); open.current?.choices.close(); open.current = null; };
