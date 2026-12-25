@@ -84,6 +84,7 @@ function operations(data: Fields) {
   check(tables.size && ops.size && rights.size, 'operations');
   let submission = false;
   for (const [name, value] of ops) {
+    check(name.length <= 61, 'operations.name');
     const at = 'operations.' + name;
     const op = fields(value, at, ['by', 'do'], ['to', 'from', 'spam', 'same', 'of', 'in', 'columns']);
     const action = id(op.do, at + '.do');

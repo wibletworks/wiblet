@@ -41,6 +41,15 @@ test('consumer request projects to the five public notice fields without visitor
   denied({ ...forms, ...notice }, { 'uses.0.template': 'other', 'uses.0.text': 'extra', 'uses.0.templateId': 1 });
 });
 
+test('package pins and operation segments stay within build format 1', () => {
+  const name = 'x'.repeat(61), long = name + 'x';
+  const source = { ...forms, id: name, publisher: name, version: '999999.0.0' };
+  const [pin] = validatePlugins([files(source)]);
+  assert.deepEqual(Object.keys(pin!).sort(), ['digest', 'id', 'publisher', 'version']);
+  denied(forms, { id: 'site', publisher: long, version: '1.0.1000000', ['operations.' + long]: forms.operations.send });
+  denied(forms, { id: long });
+});
+
 test('service use is optional and independent of provider selection', () => {
   const consumer = files({ ...forms, ...notice });
   assert.equal(validatePlugins([consumer]).length, 1);
