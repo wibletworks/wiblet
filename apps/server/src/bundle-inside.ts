@@ -7,7 +7,7 @@ import { LARGEST_FILE } from './embedded.ts';
 import { BROUGHT, LARGEST_CODE, ordinary, ownFiles, placed, readOwn } from './own-files.ts';
 import { forReact, reactOptions } from './react/bundle.ts';
 import { inReact, OWN } from './react/name.ts';
-import { styles } from './styles.ts';
+import { styles, unused } from './styles.ts';
 import { framed, unframed } from './room/frame.ts';
 import { join, relative } from 'node:path';
 
@@ -45,12 +45,14 @@ const own = (plugins: Plugin[]): Plugin => ({ name: 'own', async setup(b) {
 } });
 try {
   const react = inReact(entry);
-  const { outputFiles, warnings } = await build({
+  const { outputFiles, warnings, metafile } = await build({
     // Settings of an editor don’t count, as they could only be read for some files and not for what they build on.
     ...(react ? reactOptions : {}), tsconfigRaw: {}, absWorkingDir: dir, entryPoints: ['site'], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8',
-    sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [own([styles(dir, react), ...(react ? [forReact(dir, collection)] : []), ownFiles(dir, at)])],
+    metafile: true, sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [own([styles(dir, react), ...(react ? [forReact(dir, collection)] : []), ownFiles(dir, at)])],
   });
   const looked = warnings.filter(w => LOOKED.test(w.text)); if (looked.length) throw { errors: looked };
+  const lost = unused(dir, metafile!, react);
+  if (lost.length) throw { errors: lost };
   const file = (end: string) => outputFiles.find(f => f.path.endsWith(end))!.text, map = JSON.parse(file('.js.map')) as { sources: (string | null)[] };
   // esbuild writes URI-escaped paths. Decode once, without turning a file
   // name into a new path, and use only the spelling we actually read.

@@ -210,7 +210,7 @@ pnpm wiblet preview <your project>
 
 `check` names the file, the line and what to write instead. Under **Worth a look** it lists what stops nothing and is probably a mistake, such as words that people can’t press because they are printed with `` `…` `` or `String(…)`. It tells you of things that React says nothing about, such as an `onClick`: **pages can’t have scripts for visitors yet,** so there is no `useState`, no `'use client'` and no package from npm. Nor can a page have a form, a film, or a picture, font or style sheet from another site: visitors’ browsers get only files of your own. [All of them, and why](architecture/01e-pages-in-react.md#what-someone-who-knows-react-would-trip-over).
 
-**When something there is as it should be,** write `{/* on purpose */}` on the line above it, and `check` leaves it out.
+**When something there is as it should be,** begin a comment on the line above it with `on purpose`, and `check` leaves it out. Between elements that is `{/* on purpose */}`. Above an attribute, or right after `return (`, it is `// on purpose`.
 
 **Ordinary `check` does not run TypeScript.** It still draws and checks the pages and writes `wiblet-env.d.ts` for a project with a regular `tsconfig.json`. The last line says `Not checked: types` when no compiler ran or it gave no usable answer.
 

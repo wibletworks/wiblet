@@ -385,7 +385,16 @@ test('a style sheet comes into a template as words, and one that nothing prints 
   const at = copy(t); writeFileSync(join(at, 'template/look.css'), 'h1{color:teal}\n'); change(at, 'template/components/page.ts', "import { text }", "import '../look.css';\nimport { text }");
   const [lost] = await wrong(at); assert.deepEqual([lost!.file, lost!.line, lost!.says], ['template/components/page.ts', 1, '../look.css is imported, and nothing prints it.']); assert.match(lost!.fix, /import style from '\.\.\/look\.css'/);
   change(at, 'template/components/page.ts', "import '../look.css';", "import look from '../look.css';"); change(at, 'template/components/page.ts', '</head>', '<style>${look}</style></head>'); assert.match((await publicPages(await sound(at)))[0]!.html, /<style>h1\{color:teal\}\n<\/style>/);
+  const code = join(at, 'template/components/page.ts'), sound_ = readFileSync(code, 'utf8');
+  for (const never of ["const a = 1; import '../look.css';", "import {} from '../look.css';", "export * from '../look.css';"]) { writeFileSync(code, `${sound_.replace("import look from '../look.css';", never).replace('${look}', '')}`); assert.deepEqual((await wrong(at)).map(p => [p.line, p.says]), [[1, '../look.css is imported, and nothing prints it.']], never); }
+  writeFileSync(code, sound_); writeFileSync(join(at, 'template/look.css'), 'p::before{content:"@import url(x)"}'); assert.deepEqual(await wrong(at), []);
   writeFileSync(join(at, 'template/look.css'), 'h1{color:teal}\n@import "other.css";'); const [more] = await wrong(at); assert.deepEqual([more!.file, more!.line, more!.says], ['template/look.css', 2, 'Styles can’t bring another file.']);
+});
+
+test('a fault in a record is told at that record, whatever its name', async t => {
+  const at = copy(t), fixtures = JSON.parse(readFileSync(join(at, 'fixtures.json'), 'utf8')), [first] = Object.keys(fixtures);
+  writeFileSync(join(at, 'fixtures.json'), JSON.stringify({ ...fixtures, title: { ...fixtures[first!], zoom: 1, room: 5 } }, null, 2)); const lines = readFileSync(join(at, 'fixtures.json'), 'utf8').split('\n'), last = (key: string) => lines.findLastIndex(l => l.startsWith(`    "${key}":`)) + 1;
+  assert.deepEqual((await wrong(at)).map(p => p.line), [last('zoom'), last('room')]);
 });
 
 test('a picture that isn’t one, and words on two lines where a field has one, are refused at their line', async t => {
@@ -395,7 +404,11 @@ test('a picture that isn’t one, and words on two lines where a field has one, 
   const found = await wrong(at), on = (key: string, of: string) => { const from = lines.findIndex(l => l.includes(`"${of}": {`)); return lines.findIndex((l, n) => n > from && l.includes(`"${key}":`)) + 1; };
   assert.deepEqual(found.map(p => [p.line, p.says]).sort(), [[on('aside', first!), `${first} has a field the schema doesn’t: aside.`], [on('extra', second!), `${second} has a field the schema doesn’t: extra.`], [on(title, second!), `The ${title} of ${second} has more than one line, and its field has one.`]].sort());
   writeFileSync(join(at, 'fixtures.json'), JSON.stringify(fixtures)); const [picture] = manifest.pictures; writeFileSync(join(at, 'fake.png'), 'words'); writeFileSync(join(at, 'wiblet.json'), JSON.stringify({ ...manifest, pictures: [{ ...picture, file: 'fake.png' }, ...manifest.pictures.slice(1)] }, null, 2));
-  assert.deepEqual((await wrong(at)).map(p => p.says), [`The picture ${picture.id} isn’t the kind of file that its name says, or it is damaged.`]);
+  assert.deepEqual((await wrong(at)).map(p => p.says), [`The picture ${picture.id} isn’t a picture, or it is damaged or cut off.`]);
+  // Whatever a browser would show goes on, whichever way it was saved.
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2"><path d="M0 0h3v2z"/></svg>', big = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'); big.writeUInt32BE(10_000, 16); big.writeUInt32BE(6_000, 20);
+  for (const good of [big, `<!-- ${'words '.repeat(1000)} -->${svg}`, svg.replace('<svg xmlns', '<x:svg xmlns:x').replace('</svg>', '</x:svg>'), Buffer.from(`\ufeff${svg}`, 'utf16le')]) { writeFileSync(join(at, 'fake.png'), good); assert.deepEqual(await wrong(at), []); }
+  for (const bad of [svg.slice(0, 40), big.subarray(0, -12)]) { writeFileSync(join(at, 'fake.png'), bad); assert.equal((await wrong(at)).length, 1); }
 });
 
 test('the letters of the example are what its own program draws', async () => assert.ok((await import(new URL('../../../projects/quarry-steps/brand/letters.mjs', import.meta.url).href) as { letters(): Buffer }).letters().equals(readFileSync(join(quarry, 'brand/letters.woff')))));

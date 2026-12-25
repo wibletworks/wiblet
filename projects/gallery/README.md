@@ -64,7 +64,7 @@ Correct the line and save. The terminal says `Mended`, and the page is current a
 | --- | --- |
 | `… isn’t the kind of file its name says`, or `is larger than 1 MB` | A template can import [fonts and pictures](#pictures-and-fonts), and this one can’t go out |
 | `… is imported, and nothing prints it` | [A style sheet](#pictures-and-fonts) comes in as words. By itself the import does nothing |
-| `The picture … isn’t the kind of file that its name says, or it is damaged` | Visitors would see a gap. Open it, and save it again |
+| `The picture … isn’t a picture, or it is damaged or cut off` | Visitors would see a gap. Open it, and save it again |
 | `… has more than one line, and its field has one` | A `text` field is one line. Give it another type, or write the words on one |
 | `… isn’t a file of this project` | Templates use their own files only, by a path starting with `./` or `../`. Packages, addresses and Node’s modules aren’t available |
 | `… is larger than 5 MB` | It is a file of code, words or data, and a page design is made from it each time. Leave out what the pages don’t need |
@@ -91,7 +91,7 @@ projects/gallery/template/site.ts:17:73: The template asks for opnes, which is n
   To fix it: write opens, or add opnes to wiblet.json.
 ```
 
-**The project is sound either way.** When one is as it should be, say so in the code: `// on purpose` at the end of its line, or a comment that begins like that on the line above. Then `check` leaves that line out.
+**The project is sound either way.** When one is as it should be, begin a comment on the line above it with `on purpose`: `// on purpose`, and in the middle of a template string `${/* on purpose */ ''}`. Then `check` leaves that line out. Mind that `//` inside a template string is words that visitors see.
 
 | It says | Why |
 | --- | --- |

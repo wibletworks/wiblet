@@ -137,8 +137,8 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   const code = Object.entries(p.trace.sources).filter(([s]) => !/(^|\/)wiblet\.json$/.test(s)).map(([, text]) => text).join('\n');
   /** Whether the template’s code has this ID anywhere, as a word of its own or a key: in a table of what to show, for one. */
   const named = (id: string) => new RegExp(`['"\`]${id}['"\`]|[{,]\\s*${id}\\s*[:,}]`).test(code);
-  /** The first line of the project’s own code that has this. */
-  const wordsIn = (what: RegExp): Place | undefined => { for (const [s, text] of Object.entries(p.trace.sources)) { const lines = text.split('\n'), n = lines.findIndex(l => what.test(l)); if (n >= 0) return { file: join(p.at, s), line: n + 1, source: lines[n]! }; } return undefined; };
+  /** The first line of the project’s own code that has the first of these that is there. One that is only a comment draws nothing. */
+  const wordsIn = (...whats: RegExp[]): Place | undefined => { for (const what of whats) for (const [s, text] of Object.entries(p.trace.sources)) { const lines = text.split('\n'), n = lines.findIndex(l => what.test(l) && !/^\s*(?:\/\/|\/?\*|\{\/\*|<!--)/.test(l)); if (n >= 0) return { file: join(p.at, s), line: n + 1, source: lines[n]! }; } return undefined; };
   /** Where wiblet.json has it, among the fields. A picture or a list further up can have the same ID. */
   const declared = (id: string): Place => {
     const inCode = written(id); if (inCode) return inCode;
@@ -244,7 +244,7 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   const away = new Set<string>();
   for (const { path } of [...asIs.pages, { path: NOWHERE }]) for (const { what, name } of refused(path === NOWHERE ? nowhere : asIs.of(path)?.html ?? '')) {
     if (away.has(`${what} ${name}`)) continue; away.add(`${what} ${name}`);
-    problems.push({ ...wordsIn(what === 'script' ? new RegExp(`\\b${name}\\s*=`, 'i') : new RegExp(`${name.replace(/[^\w<@]/g, '\\$&')}(?![\\w-])`, 'i')) ?? { file: main }, ...REFUSED[what](name, path) });
+    problems.push({ ...wordsIn(...name.startsWith('on') ? [new RegExp(`\\b${name}\\s*=`, 'i')] : [name, name.replaceAll('&', '&amp;'), ...(/\/\//.test(name) ? [name.replace(/[?#].*/s, ''), name.replace(/[?#].*/s, '').split('/').at(-1)!, name.split('/')[2]!] : [])].filter(Boolean).map(words => new RegExp(`${words.replace(/[^\w<@]/g, '\\$&')}(?![\\w-])`, 'i'))) ?? { file: main }, ...REFUSED[what](name, path) });
   }
   problems.push(...never, ...unusedIn(p).filter(u => !never.some(n => n.line === u.line && n.file === u.file)), ...unsafe, ...unmarked, ...lost);
 

@@ -30,6 +30,28 @@ export function inspect(b: Buffer): { type: 'image/png' | 'image/jpeg' | 'image/
   if (!size || size[0] < 1 || size[1] < 1) return 'damaged';
   return size[0] * size[1] > PIXELS ? 'pixels' : { type, width: size[0], height: size[1] };
 }
+/** What a picture’s own first bytes say it is, whatever its name says. */
+export function kindOf(bytes: Buffer): string | undefined {
+  if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+  if (bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
+  if (bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  // A drawing can have a declaration, comments and a document type before it, and the last can hold names of its own.
+  const text = bytes.toString('utf8').replace(/^\ufeff/, '');
+  for (let at = 0; ;) {
+    while (/\s/.test(text[at] ?? '')) at++;
+    const next = text.slice(at, at + 9), ends = next.startsWith('<?') ? '?>' : next.startsWith('<!--') ? '-->' : /^<!doctype/i.test(next) ? '>' : undefined;
+    if (!ends) return /^<svg[\s/>]/i.test(next) ? 'image/svg+xml' : undefined;
+    const bracket = ends === '>' ? text.indexOf('[', at) : -1, from = bracket >= 0 && bracket < text.indexOf('>', at) ? text.indexOf(']', bracket) : at, end = from < 0 ? -1 : text.indexOf(ends, from);
+    if (end < 0) return undefined;
+    at = end + ends.length;
+  }
+}
+/** Whether it is a picture that ends as it should. A drawing can be in another encoding, and call its parts what it likes. */
+export function whole(bytes: Buffer): boolean {
+  if (/^image\/(?:png|jpeg|webp)$/.test(kindOf(bytes) ?? '')) return inspect(bytes) !== 'damaged';
+  const text = /^(?:\xff\xfe|\xfe\xff)/.test(bytes.toString('latin1', 0, 2)) ? new TextDecoder(bytes[0] === 0xff ? 'utf-16le' : 'utf-16be').decode(bytes) : bytes.toString('utf8');
+  return /<(?:[\w-]+:)?svg[\s/>]/i.test(text) && /(?:<\/(?:[\w-]+:)?svg\s*>|\/>)\s*(?:<!--[^]*?-->\s*)*$/i.test(text);
+}
 /** Its parts follow each other, each with its length. The first has the size, and the last says that the file is whole. */
 function ofPng(b: Buffer): [number, number] | null {
   if (b.toString('latin1', 12, 16) !== 'IHDR') return null;
