@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Connection } from '../connected/connection.ts';
 import { pictureConnection, type Added, type Library, type Picture } from '../connected/picture-connection.ts';
-import { arranged, found, libraryOf, renamed, unfinished, type Show } from '../connected/picture-library.tsx';
+import { arranged, found, libraryOf, renamed, unfinished, usedIn, type Show } from '../connected/picture-library.tsx';
 import { settleWords } from '../connected/picture-words.ts';
 import { pictureRoute, PicturesScreen } from '../connected/pictures.tsx';
 import { swap } from '../connected/replace.ts';
@@ -98,6 +98,12 @@ test('search looks through name, credit and description, in any case and without
   const all = [picture(), picture({ id: 'bank', label: 'Café at dusk', credit: '', alt: '', uses: [{ id: 'tides', field: 'cover', title: '' }] })], ids = (words: string, show?: Show) => found(all, words, show).map(p => p.id);
   assert.deepEqual([ids(''), ids(' iris BOATS '), ids('cafe'), ids('tide dusk'), ids('', 'not-used'), ids('cafe', 'not-used'), ids('', 'no-description'), ids('iris', 'no-description')], [['sea', 'bank'], ['sea'], ['bank'], [], ['sea'], [], ['bank'], []]);
 });
+test('search finds a picture by what uses it, as far as this person can see its name', () => {
+  const all = [picture(), picture({ id: 'bank', uses: [{ id: 'tides', field: 'cover', title: 'Tïdes' }] }), picture({ id: 'pier', uses: [{ id: 'hidden', field: 'cover', title: '' }] })];
+  assert.deepEqual(['tides', 'tides iris', 'hidden'].map(w => found(all, w).map(p => p.id)), [['bank'], ['bank'], []]);
+  assert.deepEqual([...all, picture({ uses: [...all[1]!.uses, ...all[2]!.uses] })].map(usedIn), ['Not used', 'Used in Tïdes', 'Used in 1 place', 'Used in 2 places']);
+});
+
 test('each order puts those it can’t tell last, and leaves those that are alike by name', () => {
   const use = (id: string) => ({ id, field: 'cover', title: id }), all = [picture({ id: 'a' }), picture({ id: 'b', at: '2026-12-24T10:15:00Z', bytes: 90 }), picture({ id: 'c', uses: [use('x')] }), picture({ id: 'd', at: '2026-12-25T10:15:00Z', bytes: 40, uses: [use('x'), use('y')] })];
   assert.deepEqual((['new', 'name', 'used', 'large'] as const).map(o => arranged(all, o).map(p => p.id).join('')), ['dbac', 'abcd', 'dcab', 'bdac']);

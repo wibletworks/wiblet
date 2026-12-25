@@ -4,7 +4,7 @@ import { Caution, Empty, Filters, Icon, Notice, Notices, PageHead, Row, Rows } f
 import type { Connection } from './connection.ts';
 import type { Library, Picture, Pictures, PictureUse, Words } from './picture-connection.ts';
 import { PictureDialog, type Picked } from './picture-dialog.tsx';
-import { AddPictures, arranged, found, isOrder, MEDIA, ORDERS, Search, Thumb, under, useDrop, useLibrary, type Order, type Show, type Typed } from './picture-library.tsx';
+import { AddPictures, arranged, found, isOrder, MEDIA, ORDERS, Search, Thumb, under, usedIn, useDrop, useLibrary, type Order, type Show, type Typed } from './picture-library.tsx';
 import { ReplaceDialog, titled } from './picture-replace.tsx';
 import { PARTS, sameWords, settleWords, trimmed, wordsOf, type Part } from './picture-words.ts';
 import { when } from './when.ts';
@@ -51,7 +51,7 @@ export function PicturesScreen({ link, at, adds, place }: { link: Connection; at
   const { open, now } = under(queue), again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
   const add = <button type="button" className="wb-button" onClick={() => setAdding(true)}>Add media</button>;
   const nothing = !all.length ? <Empty title="No media yet" action={library?.mayAdd && add}>{library?.mayAdd ? 'Everything you add here can be used anywhere on the site. Choose files, or drop them on this page.' : 'There are none that you can use. An owner can give you some.'}</Empty>
-    : words.trim() ? <Empty title={`Nothing matches “${words.trim()}”`} action={<button type="button" className="wb-button" onClick={() => setWords('')}>Clear the search</button>}>Search looks in names, credits and descriptions.</Empty>
+    : words.trim() ? <Empty title={`Nothing matches “${words.trim()}”`} action={<button type="button" className="wb-button" onClick={() => setWords('')}>Clear the search</button>}>Search looks in names, credits, descriptions and the names of what uses them.</Empty>
       : show === 'no-description' ? <Empty title="Every picture has a description">There is nothing left to do here.</Empty> : <Empty title="Every picture is used">Each one is in a draft that you can see.</Empty>;
   return <>
     <PageHead title="Media" state={open ? `Adding ${now} of ${queue.length}` : state} actions={mayAdd && <button type="button" className="wb-button" data-main="" aria-disabled={!library} onClick={() => { if (library) setAdding(true); }}><Icon name="add" />Add media</button>} />
@@ -62,7 +62,7 @@ export function PicturesScreen({ link, at, adds, place }: { link: Connection; at
     <div className="wb-library" data-one={id ? '' : undefined}>
       <div className="wb-shots-in" ref={grid} {...drop}>{!library ? unread ? <Empty title="Can’t read the media" action={again}>The server didn’t answer. Nothing was changed.</Empty> : <ul className="wb-shots wb-waiting" aria-hidden="true">{Array.from({ length: 6 }, (_, n) => <li key={n}><span className="wb-tile" /><i className="wb-bone" /></li>)}</ul>
         : shown.length ? <ul className="wb-shots">{shown.map(p => <li key={p.id}><a id={`wb-picture-${p.id}`} href={`${base}/${p.id}`} aria-current={p.id === id ? 'true' : undefined}><Thumb id={p.id} pictures={pictures} /><b>{p.label}</b>{!p.alt && <span className="wb-vh">, no description</span>}
-          <small>{p.id !== id && typed.has(p.id) ? 'Your words aren’t saved' : p.uses.length ? `Used in ${p.uses.length} ${p.uses.length === 1 ? 'place' : 'places'}` : 'Not used'}</small></a><Caution id={`wb-bare-${p.id}`} about={p.label}>{!p.alt && NO_WORDS}</Caution></li>)}</ul> : nothing}</div>
+          <small>{p.id !== id && typed.has(p.id) ? 'Your words aren’t saved' : usedIn(p)}</small></a><Caution id={`wb-bare-${p.id}`} about={p.label}>{!p.alt && NO_WORDS}</Caution></li>)}</ul> : nothing}</div>
       <aside className="wb-one" aria-label="The chosen picture">{one ? <One key={id} {...{ link, pictures, typed, picture: one, place, read, base, heading: side }} mayCorrect={library!.mayAdd} onState={setState} onKept={() => setKept(n => n + 1)} />
         : <p className="wb-after">{!id || !library ? all.length ? 'Choose a picture to see where it is used and what is said about it.' : '' : <>You can’t see a picture at this address. It may not be there. <a href={base}>Close</a></>}</p>}</aside>
     </div>

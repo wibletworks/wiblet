@@ -249,6 +249,7 @@ The lines about a change or about the server go by themselves once that is over.
 | **Give the picture a name of 200 characters or fewer, on one line** | The file’s name can’t be the picture’s name | Give the file a short, plain name and add it again |
 | **You can’t add to Media now** | You may no longer create here | Ask a site administrator |
 | **That wasn’t accepted. Choose the file again** | That request had been used for something else | Choose the file again |
+| **Used in 1 place**, without a name | What uses it has no title yet, or you may not see it | Choose the picture. **Used in** opens the place |
 | **Not used** | No draft you can open has it. Others may, and a published page may | Nothing |
 | **Your words aren’t saved**, under a picture | You wrote something about it that wasn’t saved before you looked at another | Choose the picture. It is saved then, or says why not. They are lost if you reload or close the tab, or your session ends |
 | **It has no suggested description**, on the sign over a picture | Each place that uses it starts without one, and can’t go out until someone writes it there | Choose the picture and fill in **Suggested description** |

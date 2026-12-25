@@ -65,11 +65,14 @@ export function Thumb({ id, pictures }: { id: string; pictures: Pictures }) {
 /** Fewer pictures: those without a description, or those that nothing this person can see uses. */
 export type Show = 'no-description' | 'not-used';
 const fits = (p: Picture, show: Show | undefined) => show === 'no-description' ? !p.alt.trim() : show === 'not-used' ? !p.uses.length : true;
-/** Every word has to be somewhere in what is said about the picture */
+/** Every word has to be somewhere in what is said about the picture, or in the name of something that uses it. */
 export function found(pictures: Picture[], words: string, show?: Show): Picture[] {
   const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase(), wanted = plain(words).split(/\s+/).filter(Boolean);
-  return pictures.filter(p => { const said = plain(`${p.label} ${p.credit} ${p.alt}`); return fits(p, show) && wanted.every(w => said.includes(w)); });
+  return pictures.filter(p => { const said = plain([p.label, p.credit, p.alt, ...p.uses.map(u => u.title)].join(' ')); return fits(p, show) && wanted.every(w => said.includes(w)); });
 }
+/** Where it is used, in a few words. */
+export const usedIn = (p: Picture) => !p.uses.length ? 'Not used' : p.uses.length === 1 && p.uses[0]!.title ? `Used in ${p.uses[0]!.title}` : `Used in ${p.uses.length} ${p.uses.length === 1 ? 'place' : 'places'}`;
+
 export const ORDERS = { new: 'Newest first', name: 'By name', used: 'Most used first', large: 'Largest first' } as const;
 export type Order = keyof typeof ORDERS;
 export const isOrder = (v: unknown): v is Order => typeof v === 'string' && Object.hasOwn(ORDERS, v);
@@ -79,7 +82,7 @@ export function arranged(pictures: readonly Picture[], order: Order): Picture[] 
   return [...pictures].sort((a, b) => by(b) - by(a));
 }
 export const Search = ({ words, onWords }: { words: string; onWords(words: string): void }) =>
-  <input type="search" className="wb-search" aria-label="Search by name, credit or description" placeholder="Search" autoComplete="off" value={words} onChange={e => onWords(e.currentTarget.value)} />;
+  <input type="search" className="wb-search" aria-label="Search by name, credit, description or use" placeholder="Search" autoComplete="off" value={words} onChange={e => onWords(e.currentTarget.value)} />;
 export const many = (n: number) => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
 
 const STATES: { [state in Upload['state']]: [Tone, string] } = { waiting: ['none', 'Waiting'], preparing: ['busy', 'Getting it ready'], sending: ['busy', 'Sending'], added: ['ok', 'Added'], refused: ['stop', 'Not added'], unclear: ['stop', 'Not certain'] };
