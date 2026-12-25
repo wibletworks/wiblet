@@ -104,6 +104,7 @@ node --test apps/server/test/bridge-local.test.ts # beside `wiblet site`
 pnpm test:container                              # in Docker, after docker compose build
 docker compose --profile stages build             # include both additional stages
 tools/test-stage-transition.sh                    # old shared installation, refusal and return
+node --test apps/server/browser/stage.rehearsal.ts # distinct Dev image, then Production recreation
 ```
 
 | Case | What happens |
@@ -129,9 +130,15 @@ tools/test-stage-transition.sh                    # old shared installation, ref
 | Live hangs, or something else answers in its place | Pages are there as fast as before. A form says that it can’t confirm |
 | Test and Production with the same form and key (F) | Two, each in its own database |
 
-**Shared layout rehearsal.** With Node 24, Docker Compose, Git history including `8aad161` and the three current stage images, run the last command above. It builds the old code in a temporary folder and creates its own randomly named installation. It pairs three stages, inserts a synthetic receipt into each database and places a test file in each delivery volume. It stops the writers, checks that each new bootstrap refuses, starts the old database and compares the pairing and login files, delivery files, database identities, receipts and policy numbers. It then removes its own fixture. This passed locally. The records are SQL fixtures and the delivery files are synthetic markers. No approved release was migrated.
+**Shared layout rehearsal.** With Node 24, Docker Compose, Git history including `8aad161` and the three current stage images, run `tools/test-stage-transition.sh`. It builds the old code in a temporary folder and creates its own randomly named installation. It pairs three stages, inserts a synthetic receipt into each database and places a test file in each delivery volume. It stops the writers, checks that each new bootstrap refuses, starts the old database and compares the pairing and login files, delivery files, database identities, receipts and policy numbers. It then removes its own fixture. This passed locally. The records are SQL fixtures and the delivery files are synthetic markers. No approved release was migrated.
 
 A conversion still needs an offline logical dump per database, an isolated restore with fresh server credentials, checks of grants and sequences and a replay of an existing visitor request. Copying the entire PostgreSQL data directory into each stage would give each one everyone’s records and the old server login. Keep the source offline and intact until [cutover checks](../../docs/architecture/07a-bridge-runtime.md#the-database) pass.
+
+**Production recreation rehearsal.** Run `node --test apps/server/browser/stage.rehearsal.ts` from the root with Node 24, installed dependencies and Docker Compose on a POSIX host. This builds only named targets with a random project and image prefix. It activates a synthetic delivery bundle, mounts the [test act](test/trial.ts) read-only in Production Live and signs a short policy with the disposable pairing. It uses the normal HTTP form and receipt paths. No act is added to the shipped image. It does not exercise editorial approval.
+
+The first run exposed a fresh volume problem. When a stage starts before its database container has been created, the application image supplies the volume root. PostgreSQL must be able to traverse that directory. The password stays mode 600 and PostgreSQL’s own data folder mode 700. The check asserts both.
+
+After that fix, Development’s image changed from `fdb52e9f4dc8` to `610f8c422850` under a second tag. Production kept its running processes. Recreating only its four containers used the original application image `c850bc1693a4` and database image `e2b3f1720b16` with the same mounts, pairing and delivery pointer. Replaying the first submission returned the first receipt. A second submission produced one new receipt, including after a retry. The test prints the actual image IDs, mounts, pointer hash and receipts for each run. These sample prefixes identify one local run and are not release pins.
 
 Before splitting the servers, on one Linux computer with nothing to do, a Live used 36 MB, and Keeper and the database 95 MB together.
 
