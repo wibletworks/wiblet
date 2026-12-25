@@ -19,7 +19,7 @@ test('every guide has one place, and one nobody placed is still there', () => {
     assert.deepEqual(guides(root).map(guide => [guide.file, guide.reader, guide.slug, guide.plan ?? false]), [
       ['docs/README.md', 'home', '/', false],
       ['docs/user-guide.md', 'use', '/use/', false],
-      ['projects/gallery/README.md', 'build', '/build/', false],
+      ['projects/gallery/README.md', 'build', '/build/plain/', false],
       ['README.md', 'maintain', '/maintain/', false],
       ['docs/architecture/99-new.md', 'maintain', '/maintain/architecture/99-new/', true],
       ['docs/new.md', 'maintain', '/maintain/new/', false],
@@ -116,7 +116,7 @@ test('ordinary questions find the right place first', () => {
   for (const [question, place] of Object.entries({
     'how do I publish': '/use/#approve-and-publish', 'undo': '/use/#change-something', 'how do i log in': '/use/', 'go back to an earlier release': '/use/#go-back-to-an-earlier-release',
     'No answer from the server.': '/use/#if-the-connection-drops', 'phone': '/use/#see-it-on-a-phone', 'port is already allocated': '/use/setup/#start-it-with-docker', 'install wiblet': '/use/setup/',
-    'setField': '/build/server/#what-setfield-answers', 'EADDRINUSE': '/build/',
+    'setField': '/build/server/#what-setfield-answers', 'EADDRINUSE': '/build/plain/',
   })) assert.ok(pages(question).slice(0, 3).some(url => url.startsWith(place)), `${question}: ${pages(question).slice(0, 5)}`);
   assert.match(pages('publish', { near: 'build' })[0]!, /^\/build\//);
   assert.match(pages('invalid-arguments', { near: 'agents' })[0]!, /^\/agents\/#the-tool/);

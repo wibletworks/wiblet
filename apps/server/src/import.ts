@@ -2,12 +2,16 @@ import { adminPool, type DatabaseSettings } from './database.ts';
 import { Stop } from './installation.ts';
 import { sound, type Project } from './project.ts';
 
+/** What starter/site has in its wiblet.json. */
+const STARTER = 'my-site';
 /**
  * Puts a site project into an installation that has none, or changes nothing. For the operator’s terminal: from then on
  * the project's code runs in the Workbench, as whoever is signed in. Its fixtures stay behind, so there is no content yet.
  */
 export async function importSite(s: DatabaseSettings, at: string): Promise<{ project: Project; already: boolean }> {
-  const p = await sound(at), admin = adminPool(s); // Checked before the database is asked for anything.
+  const p = await sound(at);
+  if (p.id === STARTER) throw new Stop(`This still has the ID of the starter, ${STARTER}, and a site keeps its ID for good. Write one of its own in ${at}/wiblet.json, and its name. Nothing was changed.`);
+  const admin = adminPool(s); // Checked before the database is asked for anything.
   try {
     const client = await admin.connect();
     try {

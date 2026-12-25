@@ -1,8 +1,10 @@
 # Ninefold Yard · an example site project
 
-A small invented gallery, kept apart from Wiblet. It has its own fields, page template, pictures and fixtures. Copy this folder to start another site. Everything and everyone in it is made up.
+A small invented gallery, kept apart from Wiblet. It has its own fields, page template, pictures and fixtures. Everything and everyone in it is made up.
 
-**This is a local prototype for [G1A](../../docs/roadmap.md).** The commands come from this repository. There is no published Wiblet command line, package or starter yet, and the shape of a project may still change.
+**To start a site of your own, [build it from the starter](../../docs/react-pages.md).** This one is in the plain way, without React, which goes on working. Copy this folder if you would rather have that.
+
+**This is a local prototype for [G1A](../../docs/roadmap.md).** The commands come from this repository. There is no published Wiblet command line or package yet, and the shape of a project may still change.
 
 | Path | What it is |
 | --- | --- |
