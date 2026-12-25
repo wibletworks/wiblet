@@ -32,7 +32,7 @@ The recommendations below are approved as design direction, not final legal term
 
 ### The empty site project
 
-[`starter/blank`](../../starter/blank) is under the [MIT licence](../../starter/blank/LICENSE), its guides too. It was written for that folder. A few lines of its layout and styles are the same as in `starter/site`, which has the same owner.
+[`starter/blank`](../../starter/blank) is under the [MIT licence](../../starter/blank/LICENSE), its guides too. Some lines of its layout and styles are the same as in `starter/site`, and some sentences of its guides were in `docs/react-pages.md` before. Both have the same owner, who can give them under this licence too.
 
 ### What Wiblet builds into a site
 
@@ -45,10 +45,10 @@ These files end up in a site, so [they are under the MIT licence](../../apps/ser
 | In a page, round a film | `internal/publishing/film-frame.ts` |
 | Nowhere. TypeScript reads them to check a site | `apps/server/src/react/contract.ts`, `apps/server/src/react/collection.d.ts`, `apps/server/src/react/files.d.ts` |
 
-- **`apps/server/test/site-licence.test.ts` keeps the list true.** It builds a site that uses all there is, and fails when a file comes along that isn’t in the list, when one in the list takes code from outside it, or when this table misses one.
+- **`apps/server/test/site-licence.test.ts` holds the list against the code.** It builds a site that uses all there is, and fails when a file comes along that isn’t in the list, when one in the list takes code from outside it, when this table misses one, or when more than `film-frame.ts` gives is written round a film. It can’t see words that some new code writes into a page, so look out for those.
 - **A new file for sites** needs the same first line and its place in the table. Copy nothing into it that someone else has given only under the AGPL.
 - **React** is in there too, under its own MIT licence, and its notice stays in the code.
-- A page that a visitor gets has no other code of Wiblet’s. It is HTML, the site’s own styles, and its pictures and fonts.
+- A page of the site has no other code of Wiblet’s in it. It is HTML, the site’s own styles, and its pictures and fonts. What Wiblet’s own server says to a visitor, such as after a form was sent, is a page of Wiblet’s and stays under the AGPL.
 
 **Still for the [legal review](#still-open):** Wiblet runs a site’s code beside its own to draw a page, in the server and in the editor’s frame. Nothing of the two is one file there. Wiblet’s own side of that stays under the AGPL.
 

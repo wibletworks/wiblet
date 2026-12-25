@@ -40,7 +40,8 @@ export function settle(at: string, { name }: { name?: string } = {}): Settled | 
   const called = said || (/^site-[0-9a-f]{6}$/.test(id) ? UNNAMED : id[0]!.toUpperCase() + id.slice(1).replaceAll('-', ' '));
   // Only what a tool calls the folder, so it can go without. Both are ready before either is written.
   const tools = join(at, 'package.json'), its = read(tools), next = put(put(here.text, 'name', here.is.name, called), 'id', here.is.id, id), theirs = its?.is.name === 'my-site' ? put(its.text, 'name', 'my-site', id) : undefined;
-  try { writeFileSync(file, next); if (theirs !== undefined) writeFileSync(tools, theirs); }
+  try { writeFileSync(file, next); }
   catch (error) { throw new Stop(`The site’s ID can’t be written here (${String((error as Error).message).split(',')[0]}). Write "id": ${JSON.stringify(id)} into wiblet.json yourself.`); }
+  if (theirs !== undefined) try { writeFileSync(tools, theirs); } catch { /* The site doesn’t need it. */ }
   return { id, name: called };
 }
