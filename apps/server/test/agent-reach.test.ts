@@ -119,7 +119,7 @@ test('an agent let in to the whole site finds its way, reads, drafts and adds, a
 
 test('nothing it asks for approves, publishes, changes the structure or lets anyone in', async () => {
   const bot = await agent({ ...ALL, private: true }), headers = { origin: null, authorization: `Bearer ${bot.token}` };
-  for (const [method, path] of [['POST', '/api/schema'], ['GET', '/api/schema'], ['GET', '/api/site'], ['GET', '/api/agents'], ['POST', '/api/agents'], ['POST', `/api/agents/${bot.id}/renew`], ['GET', '/api/agents/activity'], ['GET', '/api/people'], ['POST', '/api/people'], ['GET', '/api/settings'], ['POST', '/api/release/freeze'], ['POST', '/api/release/approve'], ['POST', '/api/release/activate'], ['POST', '/api/release/destinations'], ['GET', '/api/pictures'], ['GET', `/api/entries/${id.rain}/draft`]] as const) {
+  for (const [method, path] of [['POST', '/api/schema'], ['GET', '/api/schema'], ['GET', '/api/site'], ['GET', '/api/agents'], ['POST', '/api/agents'], ['POST', `/api/agents/${bot.id}/renew`], ['GET', '/api/agents/activity'], ['GET', '/api/people'], ['POST', '/api/people'], ['GET', '/api/settings'], ['POST', '/api/release/freeze'], ['POST', '/api/release/approve'], ['POST', '/api/release/activate'], ['POST', '/api/release/destinations'], ['GET', '/api/tour'], ['POST', '/api/tour'], ['GET', '/api/pictures'], ['GET', `/api/entries/${id.rain}/draft`]] as const) {
     const r = await w.http(method, path, { ...headers, ...(method === 'POST' ? { body: {} } : {}) }); assert.ok([401, 403].includes(r.status), `${method} ${path} ${r.status}`);
     const own = await w.http(method, path, { authorization: `Bearer ${bot.token}`, ...(method === 'POST' ? { body: {} } : {}) }); assert.equal(own.status, 401, `${method} ${path}`);
   }
