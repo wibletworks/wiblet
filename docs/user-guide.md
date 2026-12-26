@@ -357,7 +357,7 @@ What came with the site’s project, and the field that says what an entry is ca
 
 ## Let an agent work on your site
 
-For owners of a site. An agent is a program, such as Claude Code, that works in the drafts of your site for you. It can find its way around by itself, so you can ask for things like “change our opening hours everywhere” or “draft an entry for each of these six shows”. It never has more access than you, and only people approve, publish and change the site’s structure.
+For owners of a site. An agent is a program, such as Claude Code, that works in the drafts of your site for you. It can find its way around by itself, so you can ask for things like “change our opening hours everywhere” or “draft an entry for each of these six shows”. It never has more access than you. With today’s draft tools, you still need a person to approve, publish or change the site’s structure.
 
 It works on words and pictures, and never on where the site comes from. It can’t choose or change a repository, touch an SSH key, say yes to a server or bring in a new version of the site. Those decide what runs for everyone, so they stay with you, under [Source](#where-the-site-comes-from).
 

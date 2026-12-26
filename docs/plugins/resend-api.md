@@ -77,7 +77,7 @@ The in-memory map models only the decisions. The host must record either a perma
 
 ## Before integration
 
-Keep the fixture out of application processes. Translate the declaration into the reviewed registry format and package its guides. Use the isolated engine for any plugin code. Bind one provider per site and stage. Enforce suppression, rate and purpose limits, no drafts without exact human approval, local capture defaults and immediate revocation. A key change or provider switch must advance the generation. Never fall back to another provider.
+Keep the fixture out of application processes. Translate the declaration into the reviewed registry format and package its guides. Use the isolated engine for any plugin code. Bind one provider per site and stage. Enforce suppression, rate and purpose limits, no draft delivery without the same explicit approval of the exact content, recipients, provider and stage required in the ordinary owner workflow, local capture defaults and immediate revocation. A key change or provider switch must advance the generation. Never fall back to another provider.
 
 Replace the in-memory map with the [stage worker and durable jobs](../architecture/07a-bridge-runtime.md). Atomically record an authorised intent with the business event, deduplicated by site, stage, event, purpose and recipient identity. Protect the exact payload at rest, enforce retention, persist the first attempt and reservation before dispatch and fence concurrent workers. Keep only safe status and protected reconciliation evidence. On a lost acknowledgement, restore, rollback or clone, hold unfinished work for a person. Disabling must halt dispatch without deleting entries.
 
