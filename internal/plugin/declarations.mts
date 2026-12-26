@@ -141,6 +141,14 @@ export function declarations(data: Fields) {
       return;
     }
   }
+  // An offline service offer only. Selection, consent and authority belong to the host.
+  if (provider && Array.isArray(data.provides) && data.provides[0]?.service === 'analytics.events') {
+    check(data.provides.length === 1, 'provides');
+    const offer = fields(data.provides[0], 'provides', ['service', 'major']);
+    check(offer.major === 1 && Array.isArray(data.needs) && data.needs.length === 0, 'provides');
+    check(!['settings', 'secrets', 'addresses'].some(key => Object.hasOwn(data, key)), 'provides');
+    return;
+  }
   const role = provider ? service(data.provides, 'provides', ['secret', 'sender'])
     : service(data.uses, 'uses', ['purpose', 'recipient', 'template']);
   const settings = dictionary(data.settings, 'settings', 1);
