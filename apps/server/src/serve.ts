@@ -111,12 +111,12 @@ export async function serve(settings: ServerSettings) {
   const forms = settings.testForms && installedTestForms(settings.testForms);
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
   const siteCode = settings.site ? null : await siteCodePage(build);
-  const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts), tour = ownTour(accounts);
+  const accounts = identityPool(settings.database), pool = draftsPool(settings.database), tour = ownTour(accounts);
   let strict=false;
   try {
     strict=await strictSessions(accounts,Boolean(settings.testForms || settings.seo));
   } catch(error) {await Promise.all([accounts.end(),pool.end()]); throw error;}
-  const second = strict ? { secret: settings.secret, wrong: tries() } : undefined;
+  const own = ownAccount(accounts, strict ? settings.secret : undefined), second = strict ? { secret: settings.secret, wrong: tries() } : undefined;
   const { tool = 'pnpm wiblet' } = settings, page = pageWith(settings.source ?? { is: 'unknown', address: UPSTREAM });
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
@@ -334,10 +334,10 @@ export async function serve(settings: ServerSettings) {
       case 'GET /api/account': case 'POST /api/account/name': case 'POST /api/account/password': case 'POST /api/account/sign-out-others': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
-        if (req.method === 'GET') return reply({ sessions: await own.sessions(session) });
+        if (req.method === 'GET') return reply({ sessions: await own.sessions(session), ...(strict ? { authenticator: true } : {}) });
         jsonOnly(req);
         const given = parse(await body(req)), said = path.endsWith('/name') ? await own.rename(session, given) : path.endsWith('/password') ? await own.changePassword(session, given) : await own.signOutOthers(session);
-        if (typeof said === 'string') throw new Refused({ name: 422, password: 422, current: 403, wait: 429 }[said], said);
+        if (typeof said === 'string') throw new Refused({ name: 422, password: 422, current: 403, authenticator: 409, wait: 429 }[said], said);
         return reply({ status: 'saved', ...said });
       }
       case 'GET /api/sign-ins': {

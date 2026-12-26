@@ -12,7 +12,7 @@ import { newClaimCode, type Installation } from '../src/installation.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 import { codeFor, makeStrict, nextStep, wrongCode } from './strict-kit.ts';
 
-// Joining by link where every sign-in needs an authenticator, over HTTP on the real server and PostgreSQL. Everyone is invented.
+// Joining by link, and a new password, where every sign-in needs an authenticator, over HTTP on the real server and PostgreSQL. Everyone is invented.
 const work = mkdtempSync(join(tmpdir(), 'wiblet-strict-')), entry = join(work, 'main.ts');
 writeFileSync(entry, `document.getElementById('root')!.textContent = 'entry ran';`);
 const who = (name: string) => ({ name: `${name} Example`, email: `${name.toLowerCase()}@example.test`, password: `synthetic words for ${name}` });
@@ -104,6 +104,26 @@ test('an account without any can set one up, and half a record can’t', async (
   await on.admin.query('UPDATE identity."user" SET wiblet_totp = false WHERE email = $1', [di.email]);
   await joins(di, code);
   await nextStep(on, di.email); assert.equal((await signIn(di, await codeFor(keys[di.email]!))).status, 200);
+});
+
+test('a new password needs the current one and a code, and ends the other sessions', async () => {
+  const p = { ...bo }, key = keys[p.email]!, cookies: string[] = [];
+  for (let n = 0; n < 2; n++) { await nextStep(on, p.email); const r = await signIn(p, await codeFor(key)); assert.equal(r.status, 200, r.text); cookies.push(String(r.headers['set-cookie'][0]).split(';')[0]!); }
+  const [here, there] = cookies as [string, string], status = async (cookie: string) => (await on.http('GET', '/api/account', { cookie })).status;
+  const change = async (current: string, password: string, authenticator?: unknown) => said(await post('/api/account/password', { current, password, authenticator }, here));
+  assert.equal((await on.http('GET', '/api/account', { cookie: here })).json.authenticator, true);
+  assert.deepEqual(await change(p.password, NEXT, await codeFor(key)), [409, 'authenticator'], 'the code that let them in');
+  await nextStep(on, p.email);
+  assert.deepEqual(await change('not it at all, no', NEXT, await codeFor(key)), [403, 'current']);
+  for (const code of [undefined, await wrongCode(key)]) assert.deepEqual(await change(p.password, NEXT, code), [409, 'authenticator']);
+  assert.deepEqual([await status(here), await status(there)], [200, 200]);
+  assert.deepEqual(await change(p.password, NEXT, await codeFor(key)), [200, 'saved'], 'and a wrong password didn’t use it up');
+  assert.deepEqual([await status(here), await status(there)], [200, 401]);
+  await nextStep(on, p.email); assert.equal((await signIn(p, await codeFor(key))).status, 401, 'the old one');
+  assert.equal((await signIn({ ...p, password: NEXT }, await codeFor(key))).status, 200);
+  await nextStep(on, p.email);
+  for (let n = 0; n < 5; n++) assert.deepEqual(await change(NEXT, p.password, await wrongCode(key)), [409, 'authenticator']);
+  assert.deepEqual(await change(NEXT, p.password, await codeFor(key)), [429, 'wait']);
 });
 
 test('no key or code is printed', () => { for (const key of Object.values(keys)) assert.ok(!printed.join('\n').includes(key)); });

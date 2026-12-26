@@ -11,7 +11,7 @@ import { newClaimCode, type Installation } from '../src/installation.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
 import { codeFor, makeStrict, nextStep, wrongCode } from '../test/strict-kit.ts';
 
-// Where every sign-in needs an authenticator: joining by link in the real Workbench, on the real server and PostgreSQL. Everyone is invented.
+// Where every sign-in needs an authenticator: joining by link and a new password in the real Workbench, on the real server and PostgreSQL. Everyone is invented.
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to the folder that holds node_modules/playwright, with its Chromium installed.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
@@ -54,6 +54,16 @@ test('someone invited sets up an authenticator on a phone, by keyboard, and sign
   await nextStep(on, bo.email);
   await fill('Email', bo.email); await fill('Password', bo.password); await fill('Authenticator code', await codeFor(key)); await press('Sign in');
   await heading('Home');
+});
+
+test('a new password asks for a code, and says so when it was used', async () => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`${on.origin}/workbench/#/account`); await heading('Your account');
+  await page.getByText('This one').waitFor(); await press('Change password'); const dialog = page.getByRole('dialog', { name: 'Change your password' });
+  const type = async (code: string) => { await dialog.getByLabel('Authenticator code').fill(code); await dialog.getByRole('button', { name: 'Change password' }).click(); };
+  await dialog.getByLabel('Current password').fill(bo.password); await dialog.getByLabel('New password').fill('other synthetic words');
+  await type(await codeFor(keys[bo.email]!)); await dialog.getByText('That code wasn’t accepted. Nothing was changed.').waitFor(); await fits('changing a password'); await shot('strict-password');
+  assert.equal(await dialog.getByLabel('Authenticator code').inputValue(), '');
+  await nextStep(on, bo.email); await type(await codeFor(keys[bo.email]!)); await page.getByText('Your password is changed').waitFor();
 });
 
 test('nothing went wrong unseen, and no key or code was in an address', () => {

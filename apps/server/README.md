@@ -385,12 +385,13 @@ For anyone signed in, also in the local example, and before there is a site. Not
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/account` | `{sessions: [{current, at, until, agent}]}`, newest first. `agent` is what that browser said it was |
+| `GET /api/account` | `{sessions: [{current, at, until, agent}]}`, newest first. `agent` is what that browser said it was. With strict sign-in there is `authenticator: true` too |
 | `POST /api/account/name` with `{name}` | `200` with `{status: "saved", name}`, or `422` `name` |
-| `POST /api/account/password` with `{current, password}` | `200` with `{status: "saved", ended}`, how many other sessions ended. `403` `current` if that isn’t the password they have, `422` `password` for a new one that isn’t 16 to 128 characters, `429` `wait` after five wrong tries in five minutes |
+| `POST /api/account/password` with `{current, password}` | `200` with `{status: "saved", ended}`, how many other sessions ended. `403` `current` if that isn’t the password they have, `422` `password` for a new one that isn’t 16 to 128 characters, `429` `wait` after five wrong tries in five minutes. With strict sign-in it also takes `authenticator`, a current code, and answers `409` `authenticator` for one that is missing, wrong or used |
 | `POST /api/account/sign-out-others` with `{}` | `200` with `{status: "saved", ended}` |
 
 - **The session is checked again in the transaction that stores it,** as for a save. A password that changed meanwhile isn’t overwritten: the second of two changes gets `current`.
+- **A code is used in the transaction that stores the new password.** It is asked for after the current password, so a wrong password doesn’t use it up. Wrong codes count as wrong tries. `test/strict-join.test.ts` has this.
 - **Wrong tries are counted for each person,** in memory, so a session that was left open can’t be used to guess. A restart clears them.
 - **The others end with the change,** in one transaction, and are `signed-out` in [the record](#who-signed-in-and-out). They take turns with [changes about people](#who-has-access). An open [new way in](#who-has-access) ends too, because it would undo the change.
 - **`src/account.ts`** has it, with the accounts login. `test/account.test.ts` tries it. An email address can’t be changed, and nobody can remove their own account.

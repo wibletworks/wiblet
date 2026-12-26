@@ -15,6 +15,10 @@ The key is for you alone. Don’t send it to anyone, also not to the owner who i
 
 A link for a new password, or a second invitation, doesn’t change your authenticator. It asks for the code your app shows now.
 
+## Change your password
+
+Under your name, **Change password** also asks for the code your app shows now. If you just signed in, wait for the next one. You stay signed in here, and are signed out everywhere else. Your authenticator stays the same.
+
 ## If something goes wrong
 
 | What happened | What to do |

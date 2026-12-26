@@ -1,5 +1,6 @@
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import type { Pool, PoolClient } from 'pg';
+import { consumeAuthenticator } from './authenticator.ts';
 import { PEOPLE_TURN, SignedOut } from './database.ts';
 import type { Session } from './identity.ts';
 import { isName, isPassword, transaction } from './installation.ts';
@@ -38,8 +39,8 @@ export async function signingIn(accounts: Pool, email: unknown): Promise<(token:
   });
 }
 
-/** One's own name, password and sessions. Make it once for each server: it counts wrong tries in memory. Nobody can reach anyone else's here. */
-export function ownAccount(accounts: Pool) {
+/** One's own name, password and sessions. Make it once for each server: it counts wrong tries in memory. Nobody can reach anyone else's here. `strict` is the installation's secret where every sign-in needs an authenticator. */
+export function ownAccount(accounts: Pool, strict?: string) {
   const wrong = tries();
   /** For as long as this session exists, as every other change is. Its row is held, so signing out waits. */
   const asked = <T>({ id, actor }: Session, run: (client: PoolClient) => Promise<T>, first = false) => transaction(accounts, async client => {
@@ -60,22 +61,24 @@ export function ownAccount(accounts: Pool) {
       await asked(session, client => client.query('UPDATE "user" SET name = $2, "updatedAt" = clock_timestamp() WHERE id = $1', [session.actor, name.trim()]));
       return { name: name.trim() };
     },
-    /** Needs the one they have. Every other session of theirs ends with it. */
-    async changePassword(session: Session, given: unknown): Promise<{ ended: number } | 'password' | 'current' | 'wait'> {
-      const { current, password } = Object(given) as { [name: string]: unknown }, { actor } = session;
+    /** Needs the one they have, and with `strict` a current code. Every other session of theirs ends with it. */
+    async changePassword(session: Session, given: unknown): Promise<{ ended: number } | 'password' | 'current' | 'authenticator' | 'wait'> {
+      const { current, password, authenticator } = Object(given) as { [name: string]: unknown }, { actor } = session;
       if (!isPassword(password)) return 'password';
       if (!wrong.take(actor)) return 'wait';
       const stored = (await accounts.query(`SELECT password FROM account WHERE "userId" = $1 AND "providerId" = 'credential'`, [actor])).rows[0]?.password as string | undefined;
       if (typeof current !== 'string' || current.length > 128 || !stored || !await verifyPassword({ hash: stored, password: current })) return 'current';
       const hash = await hashPassword(password);
       const said = await asked(session, async client => {
+        // First, because what this returns is committed.
+        if (strict && !await consumeAuthenticator(client, strict, actor, authenticator)) return 'authenticator' as const;
         // Not if it changed since: then what they typed isn't the current one any more.
         if (!(await client.query(`UPDATE account SET password = $2, "updatedAt" = clock_timestamp() WHERE "userId" = $1 AND "providerId" = 'credential' AND password = $3`, [actor, hash, stored])).rowCount) return 'current' as const;
         // A new way in that an owner made for them would undo this. The local example has no such links.
         if ((await client.query("SELECT to_regprocedure('installation.end_links(text)') IS NOT NULL AS has")).rows[0].has) await client.query('SELECT installation.end_links($1)', [actor]);
         return { ended: await endOthers(client, session) };
       }, true);
-      if (said !== 'current') wrong.clear(actor);
+      if (typeof said === 'object') wrong.clear(actor);
       return said;
     },
     signOutOthers: async (session: Session): Promise<{ ended: number }> => ({ ended: await asked(session, client => endOthers(client, session), true) }),

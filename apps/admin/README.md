@@ -577,7 +577,7 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 ### Your account
 
-At `#/account`, from the person’s name at the bottom left, on any server. [`connected/account.tsx`](connected/account.tsx) uses [these requests](../server/README.md#your-own-account). A name is saved on leaving its field, and shows on the left at once. A new password has a dialog, because it signs the others out. A browser is named from what it says about itself, which is enough to know one’s own and proves nothing.
+At `#/account`, from the person’s name at the bottom left, on any server. [`connected/account.tsx`](connected/account.tsx) uses [these requests](../server/README.md#your-own-account). A name is saved on leaving its field, and shows on the left at once. A new password has a dialog, because it signs the others out. With strict sign-in the dialog asks for a code as well, also if the first answer about the account never came. A browser is named from what it says about itself, which is enough to know one’s own and proves nothing.
 
 ### People
 

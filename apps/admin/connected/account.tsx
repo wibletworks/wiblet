@@ -8,14 +8,14 @@ import { when } from './when.ts';
 /** One’s own name, password and sessions, for anyone signed in. */
 export function AccountScreen({ person, link, onNamed }: { person: Person; link: Pick<Connection, 'request'>; onNamed(name: string): void }) {
   const access = useMemo(() => accountAccess(link), [link]);
-  const [seen, setSeen] = useState<SignedIn[] | null>(null), [unread, setUnread] = useState(false);
+  const [seen, setSeen] = useState<SignedIn[] | null>(null), [unread, setUnread] = useState(false), [strict, setStrict] = useState(false);
   const [name, setName] = useState(person.name), [state, setState] = useState<'' | 'Saving' | 'Saved' | 'Not saved'>(''), [wrong, setWrong] = useState(''), [unsure, setUnsure] = useState(false);
   const [asking, setAsking] = useState(false), [leaving, setLeaving] = useState(false), [done, setDone] = useState(''), [unclear, setUnclear] = useState(false);
   const turn = useRef(0), here = useRef(true), sent = useRef(person.name), saving = useRef(false), typed = useRef(name); typed.current = name;
   const read = useCallback(async () => {
-    const mine = ++turn.current, now = await access.sessions().catch(() => null);
+    const mine = ++turn.current, now = await access.read().catch(() => null);
     if (mine !== turn.current) return;
-    setUnread(!now); if (now) setSeen(now);
+    setUnread(!now); if (now) { setSeen(now.sessions); setStrict(now.authenticator); }
   }, [access]);
   useEffect(() => { here.current = true; void read(); addEventListener('focus', read); return () => { here.current = false; turn.current++; removeEventListener('focus', read); }; }, [read]);
 
@@ -58,25 +58,27 @@ export function AccountScreen({ person, link, onNamed }: { person: Person; link:
     <Notices done={done} onClose={() => setDone('')}>{unsure && <Notice actions={<button type="button" className="wb-button" onClick={() => void rename(true)}>Try again</button>}><strong>Your name may not be saved.</strong> The server didn’t give a clear answer. Trying again is safe.</Notice>}
       {unclear && <Notice actions={<button type="button" className="wb-button" onClick={() => void leaveOthers()}>Try again</button>}><strong>You may still be signed in elsewhere.</strong> The server didn’t give a clear answer. Trying again is safe.</Notice>}
       {unread && seen && <Notice actions={<button type="button" className="wb-button" onClick={() => void read()}>Try again</button>}><strong>Can’t read where you are signed in.</strong> What you see may be out of date.</Notice>}</Notices>
-    {asking && <Password {...{ access, person }} onClose={() => setAsking(false)} onDone={() => { setAsking(false); setDone('Your password is changed, and you are signed out everywhere else.'); void read(); }} />}
+    {asking && <Password {...{ access, person, strict }} onClose={() => setAsking(false)} onDone={() => { setAsking(false); setDone('Your password is changed, and you are signed out everywhere else.'); void read(); }} />}
   </>;
 }
 
 const WRONG = {
+  authenticator: 'That code wasn’t accepted. Nothing was changed. Enter the one your app shows now, or the next one.',
   current: 'That isn’t the password you have now. Nothing was changed.', password: 'Use 16 to 128 characters for the new password.', wait: 'Too many wrong tries. Wait 5 minutes, then try again.',
   unknown: 'The server didn’t give a clear answer, so this may or may not have been done. Try again. If it says that the first one is wrong, the new one is yours already.',
 };
-function Password({ access, person, onClose, onDone }: { access: AccountAccess; person: Person; onClose(): void; onDone(): void }) {
-  const [busy, setBusy] = useState(false), [wrong, setWrong] = useState<keyof typeof WRONG | ''>(''), id = useId(), here = useRef(true);
+function Password({ access, person, strict, onClose, onDone }: { access: AccountAccess; person: Person; strict: boolean; onClose(): void; onDone(): void }) {
+  const [busy, setBusy] = useState(false), [wrong, setWrong] = useState<keyof typeof WRONG | ''>(''), [asks, setAsks] = useState(false), id = useId(), here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy) return;
-    const given = new FormData(e.currentTarget);
+    const given = new FormData(e.currentTarget), code = e.currentTarget.elements.namedItem('authenticator') as HTMLInputElement | null;
+    if (code) code.value = ''; // It counts once, so it isn’t kept.
     setBusy(true); setWrong('');
-    const answer = await access.changePassword(String(given.get('current')), String(given.get('password')));
+    const answer = await access.changePassword(String(given.get('current')), String(given.get('password')), String(given.get('authenticator') ?? ''));
     if (!here.current) return;
-    setBusy(false); if (answer === 'saved') onDone(); else setWrong(answer);
+    setBusy(false); if (answer === 'saved') onDone(); else { setWrong(answer); if (answer === 'authenticator') setAsks(true); }
   };
   const marked = (part: string) => ({ 'aria-invalid': wrong === part ? true as const : undefined });
   return <Dialog title="Change your password" detail="You are then signed out everywhere but here." busy={busy} onClose={onClose}>
@@ -85,6 +87,7 @@ function Password({ access, person, onClose, onDone }: { access: AccountAccess; 
       <input type="email" autoComplete="username" value={person.email} readOnly hidden aria-label="Email" />
       <label>Current password<input name="current" type="password" autoComplete="current-password" maxLength={128} required autoFocus aria-describedby={wrong === 'current' ? `${id}-said` : undefined} {...marked('current')} /></label>
       <label>New password<input name="password" type="password" autoComplete="new-password" minLength={16} maxLength={128} aria-describedby={`${id}-length${wrong === 'password' ? ` ${id}-said` : ''}`} required {...marked('password')} /><small id={`${id}-length`}>At least 16 characters.</small></label>
+      {(strict || asks) && <label>Authenticator code<input name="authenticator" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" title="Enter six digits without spaces" aria-describedby={`${id}-code${wrong === 'authenticator' ? ` ${id}-said` : ''}`} required {...marked('authenticator')} /><small id={`${id}-code`}>The six digits that your app shows now.</small></label>}
       <Said id={`${id}-said`}>{wrong && WRONG[wrong]}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button><button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Change password', 'Changing…']} show={busy ? 1 : 0} /></button></div>
     </form></Dialog>;
