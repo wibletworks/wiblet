@@ -97,6 +97,16 @@ export async function installedTestRuntime(installation:Parameters<Start>[0],sou
     signal.throwIfAborted();
     let claimed=false;
     return {origin:management.origin,stop,signal,...(remote?{handleHttps:remote.handle}:{}),
+      // Retain public evidence only after the switch and genuine visitor witness.
+      async resumeEvidence(){
+        signal.throwIfAborted();
+        const chosen=structuredClone(await host.current());
+        if(!chosen || !('stamp' in chosen) || !chosen.stamp.active)throw Error('Active Test required');
+        const {withPackageLease}=await import('../../../internal/plugin/stage-host.mts');
+        return withPackageLease(host,chosen.stamp,async()=>structuredClone({
+          plan:supervisor.plan,anchor:await host.anchor(),stamp:chosen.stamp
+        }));
+      },
       // No implicit package changes. Each action still requires the exact
       // independently held decision. Intake precedes any visitor evidence.
       record:forms.record,intake:forms.intake,provider:forms.provider,

@@ -73,6 +73,7 @@ apps/server/src/releases/gallery.ts
 !docs/reference/build-plugin.md
 !docs/reference/limits.md
 !docs/reference/installed-manual.md
+!internal/plugin/first-intake.mts
 !internal/plugin/stage-host.mts
 !internal/plugin/stage-transition.mts
 !internal/plugin/provider-preview.mts

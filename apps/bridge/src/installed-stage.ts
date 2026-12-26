@@ -87,6 +87,16 @@ export async function installedStage(input:Source) {
     const scope={installation,site,stage:'test' as const,database,epoch,owner:actor,ownerSpki:r.ownerSpki,
       publisher:pin.publisher,id:pin.id};
     return {ports,close,store,scope:structuredClone(scope),
+      async reviewVisitor(project:InstalledIntake['project']){
+        const source=structuredClone(project);
+        const {stage,management}=await copies();
+        const evidence=await read();
+        need(same(evidence,first));
+        const {snapshot,once}=visitorBuild({stage:'test',epoch,owner:actor,admin,bridge},
+          evidence,management,stage,source);
+        await current();
+        return structuredClone({build:snapshot.digest,forms:snapshot.forms,once});
+      },
       // Only Keeper supplies current authority and the independently verified release plan.
       // Closing and withdrawing must remain possible after the acquisition channel expires.
       supervise(trusted:Omit<Host,keyof typeof ports>):Host {

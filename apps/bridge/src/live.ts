@@ -17,6 +17,7 @@ import { newSelf, reachFile, selfFile, tokenFile, type Reach, type Self, type St
 import { secretsOf, type Step } from './secrets.ts';
 import type { Way } from './gate.ts';
 import { areConnections, type Connections } from '../../../internal/bridge/need.ts';
+import {confirmTestPolicy} from './test-forms-policy.ts';
 import { visits, type Moment } from './visits.ts';
 
 // The live side of one stage. It holds what visitors do. It answers the admin it is paired with at one socket, and that stage’s pages at another.
@@ -114,6 +115,14 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
       const { epoch } = self(), { state, why, reach } = await look();
       const policy = state === 'ready' ? await inTurn(client => policyIn(client)) : null;
       return { speaks: 1, stage, epoch, name: reach?.established ? reach.name : null, state, why, policy: policy?.number ?? 0, open: policy !== null && policy.age() <= policy.seconds * 1000 };
+    },
+    async 'policy.confirmTestForms'(input:Policy,moment){
+      const pinned=testForms?.binding.policy??off?.review.policy;
+      if(stage!=='test'||!pinned)throw new Refusal('policy','No supervised Test policy.');
+      return inTurn(async client=>{
+        await client.query(`SELECT pg_advisory_xact_lock(${POLICY})`);
+        return confirmTestPolicy(client,pinned,input,moment,clock);
+      });
     },
     async 'policy.publish'({ number, fresh, open, connections = {} }: Policy, { wall, up, boot }) {
       if (!Number.isSafeInteger(number) || number < 1 || !Number.isInteger(fresh) || fresh < 1 || fresh > 300 || Object(open) !== open || Array.isArray(open) || !Object.entries(open).every(opens) || !areConnections(connections)) throw new Refusal('policy', 'That isn’t a policy this Bridge can go by.');

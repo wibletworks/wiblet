@@ -75,3 +75,88 @@ test('bearer credentials cannot start enrollment or revoke even alongside a cook
   await assert.rejects(signer.revoke(headers,b.lease),/approval unavailable/);
   await assert.rejects(signer.challenge(new Headers({origin:'https://other.invalid'}),b.spki),/approval unavailable/);
 });
+
+import {checkHistory,resumeReview,resumeStage} from '../src/test-owner-resume.ts';
+import {startResumed} from '../src/test-owner-https.ts';
+import {inspectionFingerprint} from '../../../tools/plugin-sdk/paired-off.mts';
+const native={origin:'https://127.0.0.1:47813',callback:'http://127.0.0.1/callback',clientId:'wiblet-test-desktop'};
+function prior(){
+  const old=fixture(),fresh=fixture(),d=old.decision;
+  const b={...fresh.b,installation:old.b.installation},deadline=Date.now()+40000;
+  const retained={plan:old.plan,anchor:{inventory:1,fingerprint:inspectionFingerprint(old.plan.review),
+    ask:'a'.repeat(86),answer:'b'.repeat(86)},stamp:{scope:d.scope,revision:2,active:{pin:d.pin,release:d.release,receipt:d.receipt}}};
+  const original=matchPlan(old.b,old.plan);
+  const command=decisionMessage(old.plan,old.b.lease,d,old.deadline);
+  const row={lease:old.b.lease,plan:old.sign(original),decision:command.toString(),proof:old.sign(command)};
+  return {old,fresh,b,retained,row,deadline};
+}
+test('historical switch is evidence only, fresh lease signs one exact resume',t=>{
+  const {old,fresh,b,retained,row}=prior();
+  t.mock.timers.enable({apis:['Date'],now:Date.now()+121000});
+  assert.throws(()=>matchPlan(old.b,old.plan));
+  const deadline=Date.now()+40000;
+  const review=resumeReview(b,retained,native,deadline);
+  checkHistory(review,row);
+  assert.throws(()=>oneProof(fresh.publicKey,review.message,deadline)(row.plan));
+  const take=oneProof(fresh.publicKey,review.message,deadline),proof=fresh.sign(review.message);
+  take(proof);
+  assert.throws(()=>take(proof));
+  const other=resumeReview(b,retained,{...native,clientId:'different'},deadline);
+  assert.throws(()=>oneProof(fresh.publicKey,other.message,deadline)(proof));
+});
+test('resume rejects changed scope, key reuse, receipt, release, systems and history substitution',()=>{
+  const {b,retained,row,deadline}=prior();
+  const read=()=>resumeReview(b,retained,native,deadline);
+  checkHistory(read(),row);
+  for(const edit of [{actor:'stranger'},{site:'other'},{spki:retained.plan.review.ownerSpki},{expires:Date.now()}])
+    assert.throws(()=>resumeReview({...b,...edit},retained,native,deadline));
+  assert.throws(()=>resumeReview(b,retained,{...native,origin:'https://example.org'},deadline));
+  for(const change of [(r:typeof retained)=>r.plan.systems.test=r.plan.systems.production,
+    (r:typeof retained)=>r.plan.review.bridge='other',(r:typeof retained)=>r.stamp.active.receipt.proof='0'.repeat(64),
+    (r:typeof retained)=>r.stamp.revision++,(r:typeof retained)=>r.stamp.active.release.bundle='0'.repeat(64)]){
+    const copy=structuredClone(retained);change(copy);
+    assert.throws(()=>checkHistory(resumeReview(b,copy,native,deadline),row));
+  }
+  assert.throws(()=>checkHistory(read(),{...row,lease:randomUUID()}));
+  assert.throws(()=>checkHistory(read(),{...row,proof:row.plan}));
+});
+test('withdrawal prevents stage access and serialized approval cannot start a listener',async()=>{
+  const {b,retained,deadline}=prior();
+  const review=resumeReview(b,retained,native,deadline);
+  const stage=resumeStage(review,{folder:'unopened',keeper:{}} as Parameters<typeof resumeStage>[1],AbortSignal.abort(),async()=>assert.fail());
+  await assert.rejects(stage.verify(),{name:'AbortError'});
+  await assert.rejects(startResumed({review},{} as never,{} as never),/approval unavailable/);
+});
+
+import {decisionSlot} from '../src/test-owner-signer.ts';
+test('close, replacement and terminal withdrawal require separate exact owner decisions',()=>{
+  const {plan,b,decision,deadline,publicKey,sign}=fixture();
+  const {release,...copy}=decision;
+  const installed={...copy,action:'install-off' as const,revision:0};
+  const intake={action:'open-submissions' as const,first:'1'.repeat(64),decision,candidate:'sha256:'+'e'.repeat(64),
+    policy:1,build:'e'.repeat(64),once:'v'.repeat(24),expires:deadline};
+  const close={...intake,action:'close-submissions' as const};
+  const withdraw={...copy,action:'withdraw' as const};
+  assert.equal(decisionSlot(installed,intake,close),'close-submissions');
+  assert.equal(decisionSlot(installed,intake,withdraw),'withdraw');
+  const opened=sign(decisionMessage(plan,b.lease,intake,deadline));
+  for(const action of [close,withdraw]){
+    const bytes=decisionMessage(plan,b.lease,action,deadline);
+    assert.throws(()=>oneProof(publicKey,bytes,deadline)(opened));
+    assert.doesNotThrow(()=>oneProof(publicKey,bytes,deadline)(sign(bytes)));
+  }
+  for(const changed of [{first:'2'.repeat(64)},{expires:deadline+1},{build:'f'.repeat(64)}])
+    assert.throws(()=>decisionSlot(installed,intake,{...close,...changed}));
+  assert.throws(()=>decisionSlot(installed,close,decision));
+  const newDecision={...decision,release:{generation:2,bundle:'3'.repeat(64)}};
+  const retry={...intake,first:'2'.repeat(64),decision:newDecision,candidate:'sha256:'+'f'.repeat(64),
+    replaces:{generation:release.generation,first:intake.first}};
+  assert.throws(()=>decisionSlot(installed,intake,retry));
+  assert.throws(()=>decisionSlot(installed,close,{...retry,decision}));
+  assert.throws(()=>decisionSlot(installed,close,{...retry,replaces:{generation:1,first:'wrong'}}));
+  assert.equal(decisionSlot(installed,close,retry),'retry-open');
+  assert.equal(decisionSlot(installed,retry,newDecision),'retry-switch');
+  const stop={...retry,action:'close-submissions' as const};
+  assert.equal(decisionSlot(installed,retry,stop),'retry-close');
+  assert.throws(()=>decisionSlot(installed,stop,retry));
+});
