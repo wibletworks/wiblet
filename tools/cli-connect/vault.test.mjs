@@ -87,15 +87,16 @@ test('a locked Linux keyring stops the command', { skip: process.env.WIBLET_CONN
 // The real stores. WIBLET_CONNECT_STORE says which this computer must have, so CI can't pass by skipping.
 const real = process.env.WIBLET_CONNECT_STORE;
 test('the real credential store', { skip: !real && 'set WIBLET_CONNECT_STORE' }, async t => {
-  const folder = scratch(t);
   let options = {};
+  const security = (...args) => execFileSync('/usr/bin/security', args, { stdio: 'pipe' });
+  // These run in order. The keychain has to go before the folder it is in.
+  t.after(() => { if (options.keychain) security('delete-keychain', options.keychain); });
+  const folder = scratch(t);
   if (real === 'keychain') {
     const path = join(folder, 'check.keychain-db');
-    const security = (...args) => execFileSync('/usr/bin/security', args, { stdio: 'pipe' });
     security('create-keychain', '-p', 'synthetic', path);
-    t.after(() => security('delete-keychain', path));
-    security('unlock-keychain', '-p', 'synthetic', path);
     options = { keychain: path };
+    security('unlock-keychain', '-p', 'synthetic', path);
   } else assert.equal(real, 'secret-service');
   const make = real === 'keychain' ? keychain : secretService;
   contract(make(options), join(folder, 'own'));

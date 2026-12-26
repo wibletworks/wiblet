@@ -87,7 +87,7 @@ An SDK can wrap a refusal from `session.mjs`, which then reports `unavailable`. 
 cd tools/cli-connect && node --test *.test.mjs
 ```
 
-This needs Node 24 and OpenSSL. It skips the real credential store, and the ::1 cases on a computer without IPv6. `WIBLET_CONNECT_STORE=keychain` or `secret-service` requires them all. The Keychain check makes and deletes its own keychain.
+This needs Node 24 and OpenSSL. It skips the real credential store, and the ::1 cases on a computer without IPv6. `WIBLET_CONNECT_STORE=keychain` or `secret-service` requires them all. The Keychain check makes its own keychain in a temporary folder, and deletes the keychain before the folder.
 
 `node tools/cli-connect/installed.check.mjs <the installed folder>/wiblet-connect` runs the installed command in separate processes against Wiblet’s own sign-in code over TLS, with the real store. It needs the workspace installed, and it writes to the account’s own `~/.wiblet-connect` and store. Use a throwaway account: it stops if that folder exists.
 
