@@ -31,6 +31,8 @@ const REASONS: { [reason: string]: string } = {
 };
 const FAR = { whole: false, collections: [], entries: [], saves: false, adds: false, private: false };
 const isPrivate = (c: Collection) => c.seenBy === 'owners';
+/** Everything an owner may do, now and later. The server gives it this name. */
+const OWNER = 'owner-v1';
 /** What an agent may do, as the rest of “It can …”. */
 const doing = (r: Pick<Reach, 'saves' | 'adds'>) => r.adds ? 'read, change drafts and add new ones' : r.saves ? 'read and change drafts' : 'only read';
 
@@ -93,7 +95,10 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     const more = unknown(r).length;
     return r.whole ? 'The whole site' : few([...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : []), ...r.collections.map(id => kinds?.find(c => c.id === id)).filter(c => c !== undefined).map(c => c.unused ? `${c.plural} (not on the site now)` : c.plural), ...away.filter(c => r.collections.includes(c.id)).map(c => `${c.plural} (put away)`), ...r.entries.map(e => `“${e.title || 'Untitled'}”`)], 12) || 'Nothing you can see';
   };
-  const about = (a: Agent) => a.reach ? { where: where(a.reach), can: `Can ${doing(a.reach)}${a.reach.private ? ', also in what only owners see' : ''}` }
+  const about = (a: Agent) => a.preset === OWNER ? { where: 'The whole site', can: 'Full Owner. Can do everything an owner can, publishing too' }
+    // Never less than there is: a kind that this page is too old to know may be more than its reach says.
+    : a.preset !== undefined ? { where: 'Maybe the whole site', can: 'Has a kind of access that this page doesn’t know. Load the page again to see it' }
+    : a.reach ? { where: where(a.reach), can: `Can ${doing(a.reach)}${a.reach.private ? ', also in what only owners see' : ''}` }
     : { where: a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see', can: `Can change ${a.lent.length ? 'only that' : 'single fields'}${a.choices.length ? `. May choose ${listed(a.choices)}` : ''}` };
 
   return <><PageHead title="Agents" actions={(!seen || seen.owner) && <button type="button" className="wb-button" data-main="" style={seen ? undefined : { visibility: 'hidden' }} onClick={() => { void readKinds(); setAsking(true); }}><Icon name="add" />Let an agent in</button>} /><div className="wb-body"><div className="wb-column wb-agents">
@@ -118,15 +123,17 @@ function ago(iso: string) {
   const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60_000);
   return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} minute${minutes === 1 ? '' : 's'} ago` : when(iso);
 }
+/** When it ends, or that it doesn’t. One that never would have ended has no time to say when someone ended it. */
+const ends = (a: Agent, [ended, never, end] = ['Ended', 'Never ends by itself', 'Ends']) => a.expiresAt === 'never' ? a.ended ? ended : never : `${a.ended ? ended : end} ${when(a.expiresAt)}`;
 function List({ seen, unread, ending, onEnd, onLonger, read, about }: { seen: { owner: boolean; agents: Agent[] } | null; unread: boolean; ending: string; onEnd(a: Agent): void; onLonger: ((a: Agent) => void) | undefined; read(): Promise<unknown>; about(a: Agent): { where: string; can: string } }) {
   const live = seen?.agents.filter(a => !a.ended) ?? [], over = seen?.agents.filter(a => a.ended) ?? [];
   const words = (a: Agent) => { const { where, can } = about(a); return <div><strong>{a.client}</strong><span data-far="">{where}</span><span>{can}</span>
-    <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {a.ended ? 'Ended' : 'Ends'} {when(a.expiresAt)}. {a.lastUsed ? `Last used ${ago(a.lastUsed)}` : 'Not used yet'}</span></div>; };
+    <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {ends(a)}. {a.lastUsed ? `Last used ${ago(a.lastUsed)}` : 'Not used yet'}</span></div>; };
   const again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
   return <section aria-labelledby="wb-agents-now"><h2 id="wb-agents-now" tabIndex={-1}>Agents with access</h2>
     {!seen ? unread ? <p role="alert">Can’t read the list of agents. {again}</p> : <div className="wb-card"><Waiting label="Reading the list…" rows={2} /></div>
       : live.length ? <ul className="wb-card">{live.map(a => <li key={a.id}>{words(a)}<span className="wb-agent-acts">
-        {onLonger && <button type="button" className="wb-button" data-quiet="" aria-label={`More time for ${a.client}`} onClick={() => onLonger(a)}>More time</button>}
+        {onLonger && a.expiresAt !== 'never' && <button type="button" className="wb-button" data-quiet="" aria-label={`More time for ${a.client}`} onClick={() => onLonger(a)}>More time</button>}
         <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button></span></li>)}</ul>
         : <div className="wb-card"><Empty spot={over.length ? undefined : 'people'} title="No agent has access now.">{seen.owner && 'Let one in to correct words all over the site, fill in what is missing, or draft new entries for you to look over.'}</Empty></div>}
     {over.length > 0 && <details><summary>Ended ({over.length})</summary><ul className="wb-card">{over.map(a => <li key={a.id}>{words(a)}</li>)}</ul></details>}
@@ -308,7 +315,8 @@ function WhoDidWhat({ access, agents, looks, at }: { access: AgentAccess; agents
     if (a.what === 'renewed') return `${someone} gave ${a.agent?.client} until ${a.until && when(a.until)}`;
     const who = a.agent ? `${a.agent.client}, an agent let in by ${someone},` : someone, it = a.entry && <a href={at(a.entry)}>{a.entry.title || 'Untitled'}</a>;
     return a.what === 'added' ? <>{who} added {it ?? 'an entry'}</> : a.what === 'saved' ? <>{who} saved revision {a.revision}{it && <> of {it}</>}</>
-      : a.what === 'repeated' ? <>{who} asked again about revision {a.revision}{it && <> of {it}</>}. Nothing was added</> : <>{who} {REASONS[a.reason ?? ''] ?? 'was refused'}{it && <>, in {it}</>}</>;
+      : a.what === 'repeated' ? <>{who} asked again about revision {a.revision}{it && <> of {it}</>}. Nothing was added</> : a.what === 'refused' ? <>{who} {REASONS[a.reason ?? ''] ?? 'was refused'}{it && <>, in {it}</>}</>
+        : <>{who} did something that this page doesn’t know{it && <>, in {it}</>}. Load the page again to see it</>;
   };
   const again = <button type="button" className="wb-button" onClick={() => void read(by)}>Try again</button>;
   // Two can have one name, so each says when it ended or ends.
@@ -316,7 +324,7 @@ function WhoDidWhat({ access, agents, looks, at }: { access: AgentAccess; agents
   return <section aria-labelledby="wb-agents-did"><h2 id="wb-agents-did">Who did what</h2>
     <p>What was added, changed or refused anywhere on the site. It doesn’t hold what they wrote or say which field.</p>
     <label>Show<select value={by} onChange={e => { turn.current++; paging.current = false; setSeen(null); setUnread(false); setBy(e.target.value); }}><option value="agents">All agents</option><option value="">Everyone, people too</option>
-      {agents.length > 0 && <optgroup label="One agent">{agents.map(a => <option key={a.id} value={a.id}>{a.client}{same(a) && `, ${a.ended ? 'ended' : 'ends'} ${when(a.expiresAt)}`}</option>)}</optgroup>}</select></label>
+      {agents.length > 0 && <optgroup label="One agent">{agents.map(a => <option key={a.id} value={a.id}>{a.client}{same(a) && `, ${ends(a, ['ended', 'never ends by itself', 'ends'])}`}</option>)}</optgroup>}</select></label>
     {seen === 'denied' ? <p role="alert">You can’t see who did what now.</p>
       : !seen ? unread ? <p role="alert">Can’t read who did what. {again}</p> : <div className="wb-log"><Waiting label="Reading…" rows={3} /></div>
         : seen.activity.length ? <ol className="wb-log">{seen.activity.map(a => <li key={a.id}>{a.at ? <time dateTime={a.at}>{when(a.at)}</time> : <i>Time not recorded</i>}<div>{told(a)}{a.operation && <> <code>{a.operation}</code></>}</div></li>)}</ol>

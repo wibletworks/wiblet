@@ -462,6 +462,7 @@ Only owners of a site have this screen.
 | **No clear answer came back. Trying again is safe.**, under **More time** | The server hasn’t confirmed the new expiry | Try **Change when it ends** again |
 | **… now ends … It keeps its token.** | The expiry changed. Its token and reach are the same | Nothing |
 | **Can’t read the list of agents** | The server didn’t answer. What you see may be out of date | **Try again** |
+| **… did something that this page doesn’t know**, under **Who did what** | Wiblet was updated after you opened this page | Load the page again |
 | **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
 | **That wasn’t accepted, and nothing was made. The name needs a letter or a number, on one line.** | The request was refused because of its name | Change the name |
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Look again at what you ticked |
@@ -470,6 +471,8 @@ Only owners of a site have this screen.
 | **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](user-guide.md#put-one-away) |
 | **… (not on the site now)** in where an agent may go | The site’s project says nothing of entries, so there is nothing in it | Nothing. It can again if a later version of the project has entries. End it if it shouldn’t |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+| **Never ends by itself** under an agent | Its token has no last day | End it when the work is done |
+| **Has a kind of access that this page doesn’t know** under an agent | Wiblet was updated after you opened this page. The agent may be able to do more than you see | Load the page again. If it still says so, end the agent or ask whoever looks after Wiblet |
 | **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |
 | **Couldn’t copy. It is selected, so copy it yourself.** | The browser didn’t let Wiblet put the token or setup text on the clipboard | Copy the selection yourself. Keep the token private; it is only shown once |
 | **You can’t see who did what now.** | The audit list is no longer open to you | Ask another site owner |

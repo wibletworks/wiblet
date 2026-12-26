@@ -229,6 +229,20 @@ test('an owner gives one more time, and it keeps its token', async () => {
   await close();
 });
 
+test('one that never ends, and one with a kind of access that is newer than the page, are never shown as less', async () => {
+  const preset = { ...one, reach: undefined, lent: [], choices: [] };
+  agents = [{ ...preset, id: 'a-9', client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never' }, { ...preset, id: 'a-8', client: 'From later', preset: 'owner-v7' }, { ...one, id: 'a-7', client: 'Reader', expiresAt: 'never' }, { ...preset, id: 'a-6', client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', ended: true }];
+  did = [{ id: '2', at: tomorrow, what: 'published', person: jo, agent: { id: 'a-9', client: 'Site keeper' } }, { id: '1', at: tomorrow, what: 'issued', person: jo, agent: { id: 'a-9', client: 'Site keeper' } }];
+  const { now, log, close } = await open(), row = (name: string) => now.locator('.wb-card').first().getByRole('listitem').filter({ hasText: name });
+  await row('Site keeper').getByText('Full Owner. Can do everything an owner can, publishing too').waitFor(); await row('Site keeper').getByText(/^Let in by you\. Never ends by itself\. Not used yet$/).waitFor();
+  await row('From later').getByText('Has a kind of access that this page doesn’t know.').waitFor(); assert.equal(await now.getByText('Nothing you can see').count(), 0);
+  assert.deepEqual([await now.getByRole('button', { name: 'More time for Site keeper' }).count(), await now.getByRole('button', { name: 'More time for Reader' }).count(), await now.getByRole('button', { name: 'More time for From later' }).count()], [0, 0, 1], 'nothing to give more of');
+  await now.getByRole('button', { name: 'End Site keeper' }).waitFor();
+  await log.getByText('Site keeper, an agent let in by Jo Example, did something that this page doesn’t know. Load the page again to see it').waitFor(); await log.getByText('Jo Example let in Site keeper').waitFor();
+  assert.deepEqual((await log.locator('option').allTextContents()).filter((t: string) => t.startsWith('Site keeper')), ['Site keeper, never ends by itself', 'Site keeper, ended']);
+  await close();
+});
+
 test('without a clear answer it says so, sends nothing again, and shows no token', async () => {
   for (const how of ['done, then lost', 'lost', 503, 201] as Says[]) {
     posts = []; agents = []; says = { 'POST /api/agents': how };

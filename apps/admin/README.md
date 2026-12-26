@@ -649,6 +649,7 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **Who did what** is for the whole site, newest first, with a link to each entry. It opens with agents only, because that is quick on any site, and looks again every ten seconds. **Show older** gives 100 more.
 - **The list never makes an agent’s reach look smaller than it is.** A part whose name can’t be read is counted.
 - **An agent that was lent single fields,** as all were at first, is listed with those. The screen makes no more of that kind.
+- **The list can also show a Full Owner and one that never ends,** so that a server that has them doesn’t make the whole list unreadable. The screen doesn’t offer either yet, and nothing here lets one in. A Full Owner comes with `preset` as `owner-v1`, which stands before `reach`, and one that never ends has `never` as `expiresAt` and no **More time**. Any other preset, and any act in **Who did what** that the page is too old to know, is said to be unknown, never left out or shown as less. [`test/agent-access.test.ts`](test/agent-access.test.ts) holds the reader to it.
 
 [The messages here](../../docs/user-messages.md#agents) are in the list too.
 
