@@ -120,7 +120,7 @@ main lacks some of them, so join it with main before you run a part.
 - Late runs the other 47 server files beginning with `project.test.ts`.
   Each server process keeps concurrency one and the original 60-minute job limit.
 - Node 24 must report passing cases for each entry file, a matching
-  overall total and no skips, cancellations or TODOs. The minimums are 662, 651 and
+  overall total and no skips, cancellations or TODOs. The minimums are 662, 678 and
   547 cases respectively. Every existing file also has its own minimum.
   Admin counts come from service-free runs. Server counts
   come from the serial job for PR 169, matching case titles in source
