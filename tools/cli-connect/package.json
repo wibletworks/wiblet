@@ -5,7 +5,5 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "engines": { "node": "24.x" },
-  "bin": { "wiblet-connect": "cli-connect/cli.mjs" },
-  "files": ["cli-connect", "cli-release", "developer-cli"],
   "dependencies": { "@modelcontextprotocol/client": "2.6.0" }
 }

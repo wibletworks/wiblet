@@ -23,15 +23,14 @@ This is the trusted host that [session.mjs](../developer-cli/session.mjs) asks f
 
 ## Install it and sign in
 
-You need Node 24, and a client registered for this installation. From a reviewed checkout, build the package into a new folder, then install it into another:
+You need Node 24, npm, and a client registered for this installation. From a reviewed checkout, name a folder that doesn’t exist yet:
 
 ```sh
-node tools/cli-connect/pack.mjs ../connect-package
-mkdir ../connect && cd ../connect && npm init -y
-npm install --ignore-scripts ../connect-package/wiblet-connect-rehearsal-0.0.1.tgz
+node tools/cli-connect/install.mjs ../connect
+cd ../connect
 ```
 
-The package carries [npm-shrinkwrap.json](npm-shrinkwrap.json), so npm fetches the exact MCP client and dependencies checked here, by hash. The build prints the package’s own hash. It’s unsigned: compare the hash with one from the person who reviewed it.
+[install.mjs](install.mjs) copies ten source files and runs `npm ci` with [package-lock.json](package-lock.json). npm fetches the exact MCP client and dependencies checked here, by hash, and runs no install scripts. If anything fails, the folder is removed. To update, install a newer reviewed checkout into another folder. Profiles stay. Don’t turn this into a tarball: npm ignores the lock file of a package installed from one.
 
 Copy the values from **Agents** in the Workbench into a file outside any project:
 
@@ -50,12 +49,12 @@ Copy the values from **Agents** in the Workbench into a file outside any project
 `ca` is optional: one PEM certificate authority, for an installation with a private one. Stages are `dev` and `test`. Live is refused.
 
 ```sh
-npx --no-install wiblet-connect profile add museum profile.json
-npx --no-install wiblet-connect --profile museum doctor
-npx --no-install wiblet-connect --profile museum auth login
-npx --no-install wiblet-connect --profile museum whoami
-npx --no-install wiblet-connect --profile museum mcp list
-npx --no-install wiblet-connect --profile museum auth logout
+./wiblet-connect profile add museum profile.json
+./wiblet-connect --profile museum doctor
+./wiblet-connect --profile museum auth login
+./wiblet-connect --profile museum whoami
+./wiblet-connect --profile museum mcp list
+./wiblet-connect --profile museum auth logout
 ```
 
 Every command names its profile. Nothing is read from the current folder. `profile add` never replaces a profile: to change one, sign out, delete its file in `~/.wiblet-connect/profiles` and add it again. The installation and site in a profile are what you typed. `source inspect` is the command that checks the site against the server.
@@ -88,6 +87,6 @@ cd tools/cli-connect && node --test *.test.mjs
 
 This needs Node 24 and OpenSSL. It skips the real credential store, and the ::1 cases on a computer without IPv6. `WIBLET_CONNECT_STORE=keychain` or `secret-service` requires them all. The Keychain check makes and deletes its own keychain.
 
-`node tools/cli-connect/installed.check.mjs <path to wiblet-connect>` runs the installed command in separate processes against Wiblet’s own sign-in code over TLS, with the real store. It needs the workspace installed, and it writes to the account’s own `~/.wiblet-connect` and store. Use a throwaway account: it stops if that folder exists.
+`node tools/cli-connect/installed.check.mjs <the installed folder>/wiblet-connect` runs the installed command in separate processes against Wiblet’s own sign-in code over TLS, with the real store. It needs the workspace installed, and it writes to the account’s own `~/.wiblet-connect` and store. Use a throwaway account: it stops if that folder exists.
 
 [The workflow](../../.github/workflows/cli-connect.yml) does both on Linux and macOS whenever these files or the sign-in code change. It stands in for the browser and the person. No real browser, installed Wiblet or SSH connection is part of these checks.

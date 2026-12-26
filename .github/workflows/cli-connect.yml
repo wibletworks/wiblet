@@ -37,11 +37,8 @@ jobs:
         with:
           persist-credentials: false
       - run: .github/prepare.sh
-      - name: Install the package in an empty folder
-        run: |
-          node tools/cli-connect/pack.mjs "$RUNNER_TEMP/package"
-          mkdir "$RUNNER_TEMP/connect" && cd "$RUNNER_TEMP/connect" && npm init -y
-          npm install --ignore-scripts "$RUNNER_TEMP"/package/*.tgz
+      - name: Install into a new folder
+        run: node tools/cli-connect/install.mjs "$RUNNER_TEMP/connect"
       - name: Check with the Linux Secret Service
         if: runner.os == 'Linux'
         run: |
