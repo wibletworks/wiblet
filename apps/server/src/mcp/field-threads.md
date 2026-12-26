@@ -42,6 +42,20 @@ A discussion can be given to anyone with an account who can read the field now, 
 
 In the list `detached` says that the draft was saved since, and `changed` that this field now holds something else. No earlier value is returned. The MCP result has no names, and is otherwise the same as a person’s. Agents can’t list discussions yet: they need the thread ID.
 
+## The screen
+
+`apps/admin/connected/discussions.tsx` opens over the editor of any entry, from **Discussions** in the editor’s menu (the three dots). It is there only while `GET /api/installation` answers with `"discussions": true`.
+
+- The list has the open discussions first, then the resolved ones, each with its field, how it began, when, and who was asked to take it on. **Start a discussion** takes a field and some words.
+- One discussion has everything that was said, **Reply**, **Resolve** or **Open again**, and **Ask someone to take this on** with the people who can read that field.
+- *The field has changed since this began* and *The entry was saved since this began, but not this field* come from `changed` and `detached`. No earlier value is shown.
+- Comments are plain text. Links and HTML aren’t made of them.
+- Words that weren’t sent stay when the window is closed, until the person leaves the Workbench. They aren’t stored in the browser.
+- After no clear answer the button says **Try again** and sends the same request with the same operation ID, so it can’t be done twice. After `stale` everything is read again and the words stay.
+- It reads again after each action and when the window gets the focus. It doesn’t poll, and nothing outside it says that there is a new comment.
+
+`discussion-link.ts` checks every answer before the screen uses it, and sends nothing twice by itself.
+
 ## Before installation
 
 1. Have the migration owner call `setUpThreads(admin)` after `setUp`. It is safe to repeat. It creates the event table, an index and three functions, and grants the draft login SELECT and INSERT on the table, never UPDATE or DELETE. Raw events hold comments, identities, creator, client and grant for agent actions, route and command. Review retention and erasure policy before real data.
@@ -58,5 +72,12 @@ node --test apps/server/test/mcp/field-threads.test.ts apps/server/test/draft-th
 ```
 
 The first file runs the table on disposable SQLite, with simulated locks, visibility and pool. The second uses PostgreSQL 17, the server’s limited login, real accounts, sessions and grants, and two connections. It covers two people writing at once, a request sent twice at once, a save that comes first, access or a session that ends while a request waits, a field put away and brought back, and an agent that is ended during a call. One case leaves out the turn that people’s requests share, and so depends on the draft’s lock alone. In that file only the MCP grant is a double, so it does not prove a live issuer.
+
+The screen’s checks need no server or database. The first covers its requests, the second the screen in Chromium over a transport double:
+
+```sh
+pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/discussion-link.test.ts
+WIBLET_PLAYWRIGHT=/folder/with/playwright pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/discussions.check.ts
+```
 
 Before enabling, verify a live issuer and a real stage change in an isolated reviewed installation. A filtered inbox, notifications, a list for agents, reattachment and frozen-candidate visual review remain to be built.
