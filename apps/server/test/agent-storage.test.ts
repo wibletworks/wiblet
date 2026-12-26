@@ -134,3 +134,74 @@ test('the server’s login reaches none of this except through those questions',
   }
   for (const sql of ['UPDATE agent_tokens SET hash = repeat($$a$$, 64)', 'DELETE FROM agent_tokens', 'TRUNCATE agent_tokens', 'UPDATE delegation_events SET who = $$x$$', 'DELETE FROM delegation_events']) await assert.rejects(admin.query(sql), /cannot change/, sql);
 });
+
+test('owner descendants retain the human root, parent and earliest deadline across renewal and revocation', async () => {
+  const create = async (issuer: string, hours: number, owner = true) => {
+    const client = await pool.connect();
+    const proof = hash();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('wiblet.issuing_agent', $1, true)", [issuer]);
+      const scope = { whole: true, collections: [], entries: [], private: owner, activity: owner, saves: owner, adds: owner,
+        ...(owner ? { preset: 'owner-v1' } : {}) };
+      const id = (await client.query("SELECT let_in($1,'own','Example',$2::jsonb,$3::int,$4) AS id",
+        [SITE,JSON.stringify(scope),hours,proof])).rows[0].id as string;
+      assert.match(id, uuid);
+      await client.query('COMMIT');
+      return { id, proof };
+    } finally { client.release(true); }
+  };
+  const root = await create('', 1), child = await create(root.id, 0), grandchild = await create(child.id, 0, false);
+  const visible = async (id: string) => (await admin.query(
+    'SELECT sponsor,issuer,expires_at::text AS deadline,own_until::text AS requested FROM delegations WHERE actor=$1',[id])).rows[0];
+  const chain = async (actor: string, who = 'own') => {
+    const raw = await one('SELECT held_owner_chain($1,$2,$3)', [SITE,who,actor]);
+    return raw && JSON.parse(raw);
+  };
+  const initial = await chain(child.id);
+  assert.deepEqual(initial.links.map((l: { agent: string }) => l.agent), [root.id,child.id]);
+  assert.equal(initial.links[0].expires, initial.links[1].expires);
+  assert.equal(await chain(child.id, 'own2'), null);
+  assert.equal(await chain(grandchild.id), null);
+  const before = await visible(root.id);
+  assert.deepEqual(await visible(child.id), { sponsor: 'own', issuer: root.id, deadline: before.deadline, requested: 'infinity' });
+  assert.deepEqual(await visible(grandchild.id), { sponsor: 'own', issuer: child.id, deadline: before.deadline, requested: 'infinity' });
+  await assert.rejects(create(grandchild.id, 1), /inactive issuing authority/);
+  assert.equal(await one("SELECT renew_agent($1,'own',$2,24)", [SITE,root.id]), 'renewed');
+  const after = await visible(root.id);
+  assert.notEqual(after.deadline, before.deadline);
+  assert.equal((await visible(grandchild.id)).deadline, after.deadline);
+  assert.equal(await end('own', child.id), 'ended');
+  assert.equal(await chain(child.id), null);
+  assert.equal(await proven(grandchild.proof), grandchild.id + ' ended');
+  assert.equal(await proven(root.proof), root.id + ' live');
+  assert.equal(await one("SELECT renew_agent($1,'own',$2,48)", [SITE,root.id]), 'renewed');
+  assert.equal(await proven(child.proof), child.id + ' ended');
+  await assert.rejects(create(child.id, 1), /inactive issuing authority/);
+  const next = await create(root.id, 0);
+  await end('own', root.id);
+  assert.equal(await proven(next.proof), next.id + ' ended');
+  const fresh = await create('', 0);
+  assert.equal(await proven(next.proof), next.id + ' ended');
+  assert.equal(await proven(fresh.proof), fresh.id + ' live');
+  const protectedChild = await create(fresh.id, 0, false);
+  const independent = await issue('own');
+  await admin.query("SELECT drafts.end_owner_keys($1,'own','own')", [SITE]);
+  assert.equal(await proven(fresh.proof), fresh.id + ' ended');
+  assert.equal(await proven(protectedChild.proof), protectedChild.id + ' ended');
+  assert.equal(await one('SELECT expires_at > clock_timestamp() FROM delegations WHERE actor=$1', [independent]), 't');
+  assert.equal(await chain(fresh.id), null);
+  const replacement = await create('', 0);
+  const current = await chain(replacement.id);
+  assert.equal(current.owner, initial.owner);
+  assert.notEqual(current.credentials, initial.credentials);
+  assert.equal(current.links[0].expires, 'never');
+  await admin.query("DELETE FROM site_owners WHERE site=$1 AND actor='own'", [SITE]);
+  await admin.query("INSERT INTO site_owners(site,actor) VALUES ($1,'own')", [SITE]);
+  assert.equal(await chain(replacement.id), null);
+  assert.equal(await proven(replacement.proof), replacement.id + ' ended');
+  const nextTenure = await create('', 1);
+  assert.notEqual((await chain(nextTenure.id)).owner, current.owner);
+  await end('own', nextTenure.id);
+  await end('own', independent!);
+});
