@@ -28,6 +28,7 @@ COPY internal/persistence internal/persistence
 COPY internal/publishing internal/publishing
 COPY internal/bridge internal/bridge
 COPY internal/files internal/files
+COPY internal/operations/catalogue.mts internal/operations/registration.mts internal/operations/
 COPY apps/admin/src apps/admin/src
 COPY apps/admin/connected apps/admin/connected
 COPY apps/server/src apps/server/src

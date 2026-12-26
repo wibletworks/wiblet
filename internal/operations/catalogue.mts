@@ -17,7 +17,7 @@ type Retry = 'read' | 'same-key' | 'reconcile';
 export type Binding = Readonly<{
   // Package owners are separate from the operation name. Pin the reviewed manifest.
   owner: string; id: string; major: number; revision: string;
-  kind: Kind; target: Target;
+  kind: Kind; target: Target; inputSchemaDigest?: string;
   purpose: string; input: string; output: string; errors: string;
   checks: readonly string[]; preconditions: readonly string[];
   retry: Retry; retention: string; jobs: 'none' | 'durable';
@@ -38,6 +38,19 @@ const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.m
 
 function requireThat(ok: unknown): asserts ok {
   if (!ok) throw Error('Invalid operation binding.');
+}
+// Executable bindings pin the complete public JSON schema. Text-only catalogue
+// references retain their existing fingerprints but cannot approve execution.
+export function withInputSchema(binding: Binding, schema: object): Binding {
+  const text = JSON.stringify(schema, (_key, value) => {
+    requireThat(value === null || typeof value === 'string' || typeof value === 'boolean' ||
+      Number.isFinite(value) || Array.isArray(value) || typeof value === 'object' &&
+        (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null));
+    return value;
+  });
+  const inputSchemaDigest = hash(canonical(JSON.parse(text)));
+  requireThat(binding.inputSchemaDigest === undefined || binding.inputSchemaDigest === inputSchemaDigest);
+  return Object.freeze({ ...binding, inputSchemaDigest });
 }
 const words = (v: unknown) => typeof v === 'string' && v.trim() !== '' && v.length <= 1000;
 const items = (v: unknown) => Array.isArray(v) && v.length <= 32 && v.every(words);
@@ -65,7 +78,9 @@ export function catalogue(bindings: readonly Binding[]): readonly Descriptor[] {
     requireThat(!ids.has(key) && !names.has(name)); ids.add(key); names.add(name);
     // Explicit projection, immutable lists. No extra caller metadata can become a descriptor.
     const { owner, id, major, revision, target, purpose, input, output, errors, retry, retention, jobs, preview, verify, reverse, guide } = b;
-    const described = { owner, id, major, revision, target, purpose, input, output, errors,
+    requireThat(b.inputSchemaDigest === undefined ||
+      typeof b.inputSchemaDigest === 'string' && /^[a-f0-9]{64}$/.test(b.inputSchemaDigest));
+    const described = { ...(b.inputSchemaDigest === undefined ? {} : { inputSchemaDigest: b.inputSchemaDigest }), owner, id, major, revision, target, purpose, input, output, errors,
       checks: Object.freeze([...b.checks]), preconditions: Object.freeze([...b.preconditions]),
       retry, retention, jobs, preview, verify, reverse, guide, name, effects: actualEffects };
     result.push(Object.freeze({ ...described, fingerprint: hash(canonical(described)) }));

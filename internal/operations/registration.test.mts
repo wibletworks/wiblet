@@ -75,3 +75,26 @@ test('one typed binding checks discovery, exact input, scope and expiry before c
   assert.deepEqual(await service.call(hold, 'target'), { status: 'denied' });
   assert.equal(committed, 1);
 });
+
+test('only explicit null removes the deadline, never the other scope limits', async () => {
+  const { resourceInventory } = await import('./registration.mts');
+  const scope = { installation: 'here', workspace: 'one', site: 'gallery', stage: 'test', destination: 'preview',
+    sponsor: 'owner', agent: 'reader', resource: 'article-7', restrictions: 'b'.repeat(64),
+    source: { kind: 'core', revision: 'c'.repeat(64) } } as const;
+  const active = resourceInventory([status]);
+  const requested = inventory([status]).descriptors;
+  for (const mode of ['granular','full'] as const) {
+    const saved = active.review(scope, mode, requested, null);
+    assert.ok(saved);
+    assert.equal(saved.expires, null);
+    assert.deepEqual(active.visible(scope, saved, Number.MAX_SAFE_INTEGER), requested);
+    assert.deepEqual(active.visible({ ...scope, stage: 'production' }, saved, 1), []);
+    assert.deepEqual(active.visible(scope, saved, NaN), []);
+    for (const invalid of [0, -1, NaN, Infinity, 1.5, undefined, 'never'] as unknown as number[]) {
+      assert.equal(active.review(scope, mode, requested, invalid), null);
+      assert.deepEqual(active.visible(scope, { ...saved, expires: invalid }, 1), []);
+    }
+    const { expires, ...missing } = saved;
+    assert.deepEqual(active.visible(scope, missing as typeof saved, 1), []);
+  }
+});
