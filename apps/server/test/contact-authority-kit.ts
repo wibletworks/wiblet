@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { contactTool as op } from '../../../internal/plugin/contact-contract.mts';
 import { validatePlugins } from '../../../internal/plugin/validate.mts';
 import { authenticatorSchema, enrolmentSchema } from '../src/authenticator.ts';
+import { KEEP_DAYS } from '../src/contact-ledger.ts';
 import { contactsAuthority, type ContactSource, type GrantRequest } from '../src/contact-authority.ts';
 import type { DirectoryScope } from '../src/contacts.ts';
 import { adminPool, draftsPool, identityPool } from '../src/database.ts';
@@ -42,8 +43,9 @@ export async function world() {
   const bookings: ContactSource & { hidden: Set<string> } = { source: 'bookings', instance: 'tours', hidden: new Set(), visible: (_actor, p) => !bookings.hidden.has(p.record) };
   /** A plugin that can't erase yet. */
   const shop: ContactSource = { source: 'shop', instance: 'prints', visible: () => true };
+  let keepDays: number | null = KEEP_DAYS;
   const start = (db: DatabaseSync) => {
-    const control = contactsAuthority({ db, scope, pool, sources: [bookings, shop] });
+    const control = contactsAuthority({ db, scope, pool, sources: [bookings, shop], keepDays });
     return { db, control, handle: installedContacts({ db, scope, files, authority: control.authority }) };
   };
   let now = start(new DatabaseSync(file)), copies = 0;
@@ -76,6 +78,8 @@ export async function world() {
       now.db.prepare('VACUUM INTO ?').run(copy);
       return () => { now.db.close(); now = start(new DatabaseSync(copy)); };
     },
+    /** The host starts again with this answer to how long people are kept. */
+    keep(days: number | null) { keepDays = days; now = start(now.db); },
     async stop() { now.db.close(); rmSync(root, { recursive: true }); await Promise.all([admin.end(), pool.end(), identity.end()]); },
   };
 }

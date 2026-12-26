@@ -8,10 +8,11 @@ export interface Mark { turn: number; seq: number; digest: string }
 export interface Entry { seq: number; kind: string; subject: string; digest: string }
 export interface Detachment { id: string; ref: string; participant: string[]; expected: number; evidence: string; actor: string; reviewer: string }
 
-/** What plugins/contacts/plugin.json declares for both states. Counted from the last change to the person, their tags, state or links. */
+/** What plugins/contacts/plugin.json declares for both states. A site's own answer is `keepDays`: nothing is removed because of this number alone. */
 export const KEEP_DAYS = 365;
 
-export function contactLedger(db: DatabaseSync, scope: DirectoryScope) {
+export function contactLedger(db: DatabaseSync, scope: DirectoryScope, keepDays: number | null) {
+  if (keepDays !== null && !(Number.isSafeInteger(keepDays) && keepDays > 0)) throw Error('Say for how many days Contacts keeps people, or null to remove nobody by age');
   // Without the package digest: what was ended stays ended in the next version of the package.
   const directory = JSON.stringify([scope.installation, scope.site, scope.stage, scope.instance]);
   const tenant = partition(scope);
@@ -43,7 +44,8 @@ export function contactLedger(db: DatabaseSync, scope: DirectoryScope) {
           INSERT INTO contacts_touched VALUES (NEW.tenant,NEW.ref,unixepoch()) ON CONFLICT(tenant,ref) DO UPDATE SET at=excluded.at; END;`).join('')}`);
   }
   function expired() {
-    const refs = db.prepare('SELECT DISTINCT ref FROM contacts_touched WHERE substr(tenant,1,length(?1))=?1 AND at<=unixepoch()-?2').all(every, KEEP_DAYS * 86400);
+    if (keepDays === null) return 0;
+    const refs = db.prepare('SELECT DISTINCT ref FROM contacts_touched WHERE substr(tenant,1,length(?1))=?1 AND at<=unixepoch()-?2').all(every, keepDays * 86400);
     for (const { ref } of refs) erase(String(ref));
     return refs.length;
   }

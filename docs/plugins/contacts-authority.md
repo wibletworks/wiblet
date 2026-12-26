@@ -22,7 +22,7 @@ Make the authority once at startup, with the connection that the route uses and 
 
 ```ts
 const db = new DatabaseSync(path);
-const control = contactsAuthority({ db, scope, pool, sources });
+const control = contactsAuthority({ db, scope, pool, sources, keepDays: null });
 const testContacts = installedContacts({ db, scope, files, authority: control.authority });
 ```
 
@@ -50,7 +50,9 @@ An approval lasts until 24 hours after it was asked for. It ends sooner when eit
 
 ## How long people are kept
 
-A person goes 365 days after the last change to their name, tags, state or links, as the package declares. Reading them doesn’t count. For someone who was already in the store, the time starts when this authority first opens it. It happens before each request. The host should also call `control.expire()` once a day, so that a directory nobody opens is tidied too. No plugin is asked to erase anything then.
+Nobody is removed by age until the site’s owner has decided how long people are kept. `keepDays` has no default. `null` removes nobody, and is also how to hold everything while a question is open. The package declares 365 days. That is what these checks use, and not permission to remove anyone’s real contacts. Erasing one person still works with `null`.
+
+With a number, a person goes that many days after the last change to their name, tags, state or links. A shorter time takes effect at the next request and can’t be undone. Reading them doesn’t count. For someone who was already in the store, the time starts when this authority first opens it. Removal happens before each request. The host should also call `control.expire()` once a day, so that a directory nobody opens is tidied too. No plugin is asked to erase anything then.
 
 ## Erase a person
 

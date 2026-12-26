@@ -125,6 +125,18 @@ test('people go when the declared time after their last change is over, whether 
   assert.doesNotMatch(w.bytes.toString('latin1'), /Quiet|Archived/);
 });
 
+test('nobody goes by age until the host has been told how long to keep people', async () => {
+  const ref = await add('Unhurried');
+  age(ref, KEEP_DAYS * 10);
+  w.keep(null);
+  try {
+    assert.equal(w.control.expire(), 0);
+    assert.equal((await w.call('operator', 'read', { ref })).status, 'ok');
+    for (const wrong of [0, -1, 1.5, NaN, undefined]) assert.throws(() => w.keep(wrong as number), /how many days/);
+  } finally { w.keep(KEEP_DAYS); }
+  assert.deepEqual(await w.call('operator', 'read', { ref }), { status: 'unavailable' }, 'and then it does');
+});
+
 test('someone kept under an earlier version of the package can be erased too, with the plugins they were linked to there', async () => {
   const ref = await add('Indigo'), asked: string[] = [];
   await change('link', ref, from('bookings', 'earlier'));

@@ -52,14 +52,16 @@ const partsOf = (p: Participant): Asked['participant'] => [p.source, p.instance,
 const participantOf = ([source, instance, record, slot]: Asked['participant']): Participant => ({ source, instance, record, slot });
 const LONGEST_TIMER = 2 ** 31 - 1;
 
-export function contactsAuthority({ db, scope: given, pool, sources }: {
+export function contactsAuthority({ db, scope: given, pool, sources, keepDays }: {
   /** The same connection that `installedContacts` has. */
   db: DatabaseSync; scope: DirectoryScope; pool: Pool; sources: readonly ContactSource[];
+  /** Days after the last change to a person until they are removed, as the site’s owner decided. Null removes nobody by age. */
+  keepDays: number | null;
 }) {
   if (given.stage !== 'test') throw Error('Contacts is only for a Test host');
   const { installation, site, stage, instance, digest } = given;
   const scope: Readonly<DirectoryScope> = Object.freeze({ installation, site, stage, instance, digest }), place = JSON.stringify(scope);
-  const ledger = contactLedger(db, scope);
+  const ledger = contactLedger(db, scope, keepDays);
 
   async function open(value: Value, actor: string, bound: string, purpose: GrantRequest['purpose']): Promise<Held> {
     const answer = await value('SELECT installation.hold_contacts($1, $2, $3, $4, $5)::text', [place, actor, bound, purpose, JSON.stringify(ledger.mark())]);
@@ -211,7 +213,7 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
       await asOwner(session, 'SELECT installation.withdraw_contact_link($1, $2, $3, $4)', [JSON.stringify(partsOf(participant))]);
       await catchUp(session, false);
     },
-    /** Remove everyone whose time is over, and answer how many. It also happens before each request. Call it daily, so that a quiet directory is tidied too. */
+    /** Remove everyone whose time is over, and answer how many. None when `keepDays` is null. It also happens before each request. Call it daily, so that a quiet directory is tidied too. */
     expire: () => ledger.expire(),
     grants: async (session: Session): Promise<ContactGrant[]> => JSON.parse(await asOwner(session, 'SELECT installation.read_contact_grants($1, $2, $3)::text', [])),
   };
