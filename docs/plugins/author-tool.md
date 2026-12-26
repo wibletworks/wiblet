@@ -94,3 +94,5 @@ WIBLET_PLAYWRIGHT=/path/to/tools node --test tools/plugin-author/preview.check.m
 ```
 
 The first packs the command, installs it in an empty project and tries what is right and what is refused. The second opens a preview in Chromium, in Day and Ink, at 1280, 640, 390 and 320 pixels. Nobody has tried a screen reader, Safari, Firefox or Windows.
+
+GitHub runs both, and the kit’s own tests, in [Plugin author tools](../../.github/workflows/plugin-author.yml) when a pull request changes the command, the kit, the declarations or the admin. It isn’t a required check, so look at it before a merge.
