@@ -127,7 +127,7 @@ test('ordinary plugins install, update, withdraw and are removed, off, beside Fo
     await assert.rejects(send(decided('install', 1, v1)), refused('revision'));
     await assert.rejects(send({ do: 'enable', message: good.message, signature: good.signature, files: null }), refused('package'));
     // The database works the digest out itself. A caller past the program's own check gets no further.
-    await assert.rejects(writer.query('SELECT ordinary.apply($1, $2, $3, $4)', [good.message, good.signature, ['plugin.json'], [Buffer.from('{}')]]), /package/);
+    await assert.rejects(writer.query('SELECT ordinary.apply($1, $2, $3, $4, $5)', [good.message, good.signature, owner.spki, ['plugin.json'], [Buffer.from('{}')]]), /package/);
     assert.equal(await count(), 0);
   });
 
@@ -199,6 +199,12 @@ test('ordinary plugins install, update, withdraw and are removed, off, beside Fo
     await assert.rejects(send(held), refused('binding'));
     await assert.rejects(list(), refused('binding'));
     selfFile.keep(folder, { ...self, admin: 'admin', epoch: 2 }, true);
+    // Only the key changes, and a Bridge that still has the earlier one takes nothing signed with it.
+    const old = ordinaryStage({ ...stage, ownerSpki: next.spki, scope: { ...scope, epoch: 2, owner: 'sam' } }), third = newOwner(), was = await count();
+    await rebindOrdinary(keeper, { ...binding, epoch: 2, owner: 'sam', ownerSpki: third.spki });
+    await assert.rejects(send(decided('install', 0, guestbook('1.0.0', d => { d.id = 'late'; }), { epoch: 2, owner: 'sam' }, next), old.calls), refused('binding'));
+    assert.equal(await count(), was);
+    await rebindOrdinary(keeper, { ...binding, epoch: 2, owner: 'sam', ownerSpki: next.spki });
     const now = ordinaryStage({ ...stage, ownerSpki: next.spki, scope: { ...scope, epoch: 2, owner: 'sam' } });
     assert.deepEqual((await list(now.calls)).map(p => [p.id, p.damaged]), [['guestbook', false], ['notes', false]]);
     const done = await send(decided('withdraw', 1, guestbook('1.0.0', d => { d.id = 'notes'; }), { epoch: 2, owner: 'sam' }, next), now.calls);

@@ -47,7 +47,7 @@ $fn$;
 
 -- One signed decision, whole or not at all. The caller has checked the signature, which PostgreSQL can't. Every field comes
 -- from the signed words, never from an argument beside them. A refusal has one word for the program.
-CREATE FUNCTION ordinary.apply(message text, signature text, paths text[], contents bytea[]) RETURNS jsonb
+CREATE FUNCTION ordinary.apply(message text, signature text, checked text, paths text[], contents bytea[]) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
 DECLARE
   d jsonb := message::jsonb; b ordinary.binding; was ordinary.family; known ordinary.version; prior ordinary.change;
@@ -60,7 +60,8 @@ BEGIN
   IF b.number IS NULL OR d->>'format' IS DISTINCT FROM 'wiblet-ordinary-plugin/v1' OR d->>'stage' IS DISTINCT FROM 'test'
     OR d->>'installation' IS DISTINCT FROM b.installation::text OR d->>'site' IS DISTINCT FROM b.site
     OR d->>'database' IS DISTINCT FROM b.database_id::text OR d->>'epoch' IS DISTINCT FROM b.epoch::text
-    OR d->>'owner' IS DISTINCT FROM b.owner_id THEN RAISE EXCEPTION 'binding' USING ERRCODE = 'WB001'; END IF;
+    -- `checked` is the key that the caller held the signature against. The owner may have another one since.
+    OR d->>'owner' IS DISTINCT FROM b.owner_id OR checked IS DISTINCT FROM b.owner_spki THEN RAISE EXCEPTION 'binding' USING ERRCODE = 'WB001'; END IF;
 
   -- The same decision again gets the answer it had, also after it ran out. Nothing happens twice.
   SELECT * INTO prior FROM ordinary.change c WHERE c.once = d->>'once';

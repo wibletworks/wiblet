@@ -27,7 +27,7 @@ This is source with tests. No route, screen, command or MCP tool reaches it yet.
 
 1. After Keeper’s usual setup, a trusted supervisor calls `prepareOrdinary` in [`keeper.ts`](../../apps/bridge/src/ordinary/keeper.ts). It gives the owner’s confirmed public key, the current pairing and the PostgreSQL system number, and holds them through the commit. The vault sets the password of the one new login, `ordinary_writer`. That login can call three functions and read no table. If any of this fails, nothing is left behind.
 2. `ordinaryStage` in [`host.ts`](../../apps/bridge/src/ordinary/host.ts) answers one call on the paired link, `plugin.ordinary.v1`. It takes `{ do: 'list' }`, or `{ do: 'change', message, signature, files }`. It checks the signature, the package and the pairing files.
-3. `ordinary.apply` reads every fact from the signed words, checks the lifecycle, works out the digest again from the bytes, and keeps the files, the decision and the receipt in one transaction. One stage takes at most 32 installed plugins.
+3. `ordinary.apply` refuses if the owner’s current key isn’t the one the signature was checked against. It reads every fact from the signed words, checks the lifecycle, works out the digest again from the bytes, and keeps the files, the decision and the receipt in one transaction. One stage takes at most 32 installed plugins.
 4. After a new pairing or a new owner, call `rebindOrdinary`. Installed plugins stay. Decisions for the earlier pairing stop counting, and an earlier pairing can’t return.
 
 `list` replays every signed step and checks the stored files. A plugin that fails says `damaged: true`, hides no other, and can still be withdrawn and removed. `reopen(id)` gives a checked copy of the files inside the Bridge only.

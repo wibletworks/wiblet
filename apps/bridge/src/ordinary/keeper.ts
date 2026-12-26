@@ -56,7 +56,7 @@ export const prepareOrdinary = (keeper: Keeper, binding: Binding) => inTurn(keep
   need(safe.rowCount === 1);
   await db.query(readFileSync(new URL('./ordinary.sql', import.meta.url), 'utf8'));
   await db.query(`GRANT CONNECT ON DATABASE wiblet_test TO ${LOGIN}; GRANT USAGE ON SCHEMA ordinary TO ${LOGIN};
-    GRANT EXECUTE ON FUNCTION ordinary.apply(text, text, text[], bytea[]), ordinary.record(), ordinary.files(text) TO ${LOGIN}`);
+    GRANT EXECUTE ON FUNCTION ordinary.apply(text, text, text, text[], bytea[]), ordinary.record(), ordinary.files(text) TO ${LOGIN}`);
   await make(1);
   await db.query('INSERT INTO ordinary.stage (current) VALUES (1)');
 });
