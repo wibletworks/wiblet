@@ -478,7 +478,7 @@ Only owners of a site have this screen.
 | **The old token has ended. Put this one in its place.** | You gave an agent a new token, and only that one works now | Follow the steps, so that the program uses it |
 | **The old token may still work**, or **wasn’t ended, and still works** | There is a new token, but the old one couldn’t be ended for certain | Close the window with the new token, once you have kept it. Then choose **End the old one** |
 | **… there may be a second … now** | The server didn’t give a clear answer when you asked for a new token. That didn’t end the old one | If the list has a new one that isn’t used yet, end that one. Then try again |
-| **One thing it had can’t be given now** | Something the agent could work on is put away or isn’t on the site | Nothing, if it can do without. Otherwise bring it back first |
+| **One thing it had can’t be given now** | Something the agent could work on is put away or isn’t on the site, or nothing can be added there any more | Nothing, if it can do without. Otherwise bring it back first |
 | **Can’t read what is on the site, so what it had can’t be given again yet**, or **Still reading what is on the site** | The form doesn’t know yet what the agent had, and would leave it out | Wait, or choose **Try again** above |
 | **Ends when someone ends it, or when … being an owner** under an agent | It is a Full Owner without a last day. One with a last day says that day instead. Both also end if the owner who let it in stops being one | End it when the work is done |
 | **Full Owner** or **Never expires** isn’t there when you let an agent in | The server didn’t say that it can do that. No version of Wiblet can yet | Nothing |

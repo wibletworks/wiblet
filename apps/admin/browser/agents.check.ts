@@ -289,6 +289,13 @@ test('one that someone else ended meanwhile isn’t let in again by a new token'
   await again.getByRole('button', { name: 'Make its token' }).click(); await again.getByText('Nothing was sent.').waitFor(); assert.equal(posts.length, 0); await close();
 });
 
+test('a new token that can’t add any more says so', async () => {
+  collections = COLLECTIONS.map(c => c.id === 'artists' ? { ...c, mayAdd: false } : c); agents = [{ ...one, reach: { ...NONE, collections: ['artists'], saves: true, adds: true } }];
+  const { page, now, close } = await open(), again = page.getByRole('dialog', { name: 'A new token for Example agent' });
+  await now.getByRole('button', { name: 'More for Example agent' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click();
+  await again.getByText('One thing it had can’t be given now.').waitFor(); await close();
+});
+
 test('one with less can also never expire, and gets no more by that', async () => {
   capabilities = { ownerV1: false, neverExpires: true };
   const { form, token, now, fill, make, close } = await open();

@@ -229,7 +229,8 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
   /** Single entries it had are matched by what is on the site. Until that has been read, they would be left out without a word. */
   const early = !reach.whole && !!from?.reach?.entries.length && !all;
   /** What it had and can’t be given now, such as a part that is put away. */
-  const lost = !from?.reach || reach.whole || !kinds || early ? 0 : from.reach.collections.filter(c => !kinds.some(k => k.id === c)).length + from.reach.entries.filter(e => reach.entries.includes(e.id) && !(kinds ?? []).some(k => all?.[k.id]?.some(x => x.id === e.id))).length;
+  const lost = !from?.reach || reach.whole || !kinds || early ? 0 : from.reach.collections.filter(c => !kinds.some(k => k.id === c)).length + from.reach.entries.filter(e => reach.entries.includes(e.id) && !(kinds ?? []).some(k => all?.[k.id]?.some(x => x.id === e.id))).length
+    + (from.reach.adds && reach.saves && reach.adds && !kinds.some(k => k.mayAdd && from.reach!.collections.includes(k.id)) ? 1 : 0);
   const some = asked.collections.length + asked.entries.length > 0;
   /** What was ticked and only owners see. Without the word for that, the server gives nothing of it, so it isn’t asked for. */
   const shut = asked.private ? [] : [...chosen.filter(isPrivate).map(c => c.plural), ...single.filter(e => isPrivate(e.of)).map(e => `“${e.title}”`)];
