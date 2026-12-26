@@ -101,3 +101,14 @@ test('while someone else has Test’s turn it waits no longer than any release s
   } finally { await c.query('ROLLBACK'); c.release(); }
   assert.equal(said(await w.find({ query: '' }, ada)), 'ready');
 });
+
+test('many ask at once, beside the menu that holds Forms, and nobody waits for a connection of their own', async () => {
+  // The server has five connections. A search that borrowed a second one while it held its first would stop them all.
+  const bot = await w.agent(), menu = () => w.server().http('GET', '/api/installation', { cookie: ada });
+  const said = await Promise.all(Array.from({ length: 10 }, () => [menu(), w.find({ query: '' }, ada), w.find({ query: '' }, kit)]).flat().concat(bot.post(AGENT, { query: '' })));
+  assert.deepEqual(said.map(r => r.status), said.map(() => 200));
+  const [holds, mine, theirs] = said, agents = said.at(-1)!;
+  assert.deepEqual([holds!.json.testTools.v, holds!.json.testTools.forms], [1, { revision: 'c'.repeat(64) }]);
+  said.slice(0, -1).forEach((r, i) => assert.deepEqual(r.json, [holds, mine, theirs][i % 3]!.json));
+  assert.deepEqual(names(agents), names(mine!)); assert.ok(names(theirs!).includes('approve'));
+});

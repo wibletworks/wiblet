@@ -51,6 +51,6 @@ The release gateway holds the destination. It compares the live release, generat
 node --test apps/server/test/release-commands-live.test.ts
 ```
 
-It covers what each person and agent finds over HTTP and through the MCP program, refusals, an ended agent, a new release, a role taken back, a new installation epoch and a publish in progress. It also checks that a search changes nothing.
+It covers what each person and agent finds over HTTP and through the MCP program, refusals, an ended agent, a new release, a role taken back, a new installation epoch and a publish in progress. It also sends 31 requests at once, ten of them for the menu that offers Forms, to a server with five connections. A search must never borrow a second connection while it holds one. It also checks that a search changes nothing.
 
-**Not covered:** its agent's saved permissions are a stand-in, because no public issuer for them exists yet. The restore is a new epoch, not a restored database. The remote HTTPS connection has no check of its own.
+**Not covered:** its agent's saved permissions are a stand-in, because no public issuer for them exists yet, and so is the Forms menu. The restore is a new epoch, not a restored database. The remote HTTPS connection has no check of its own.
