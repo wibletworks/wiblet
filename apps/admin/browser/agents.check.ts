@@ -247,6 +247,31 @@ test('a new token has neither less nor more than can be known of the old one', a
   assert.deepEqual(posts[0]!.body.reach, { ...whole, private: true }); await close();
 });
 
+test('one that can’t have a new token here isn’t promised one', async () => {
+  const row = { ...one, reach: { ...NONE, whole: true, saves: true } };
+  agents = [row, { ...row, id: 'a-5', client: 'From later', reach: { ...row.reach, except: ['lenders'] } }, { ...row, id: 'a-6', client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never' }];
+  const { page, now, close } = await open();
+  for (const [name, says] of [['Example agent', 'an owner can give this agent a new one'], ['From later', 'end this agent and let in another'], ['Site keeper', 'end this agent and let in another']]) {
+    await now.getByRole('button', { name: `More for ${name}` }).click(); await now.getByRole('button', { name: 'How to connect it' }).click(); const steps = page.getByRole('dialog', { name: `Connect ${name}` });
+    await steps.getByText(`If it is lost, ${says}.`).waitFor(); await steps.getByRole('button', { name: 'Close', exact: true }).click();
+  }
+  await close();
+});
+
+test('one for the whole site gets a new token though the parts can’t be read', async () => {
+  says = { '/api/schema': 503 }; agents = [{ ...one, reach: { ...NONE, whole: true, saves: true, private: true } }]; const { page, now, token, close } = await open();
+  await now.getByRole('button', { name: 'More for Example agent' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await page.getByRole('dialog', { name: 'A new token for Example agent' }).getByRole('button', { name: 'Make its token' }).click();
+  await token.waitFor(); assert.deepEqual(posts[0]!.body.reach, { ...NONE, whole: true, saves: true, private: true }); await close();
+});
+
+test('the keyboard isn’t lost when only the list says that an old token has ended', async () => {
+  says = { '/api/agents/a-1/end': 503 }; agents = [{ ...one, reach: { ...NONE, whole: true, saves: true } }]; const { page, now, token, close } = await open(), old = page.getByRole('button', { name: 'End the old one' });
+  await now.getByRole('button', { name: 'More for Example agent' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await page.getByRole('dialog', { name: 'A new token for Example agent' }).getByRole('button', { name: 'Make its token' }).click();
+  await token.getByText('The old token may still work.').waitFor(); await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
+  says = { '/api/agents/a-1/end': 'done, then lost' }; await old.focus(); await page.keyboard.press('Enter'); await old.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement?.id === 'wb-agents-now'); await close();
+});
+
 test('one with less can also never expire, and gets no more by that', async () => {
   capabilities = { ownerV1: false, neverExpires: true };
   const { form, token, now, fill, make, close } = await open();

@@ -77,7 +77,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     const now = (how: Old) => setLeft(all => ({ ...all, [agent.id]: { agent, how } }));
     now('going'); setDone(''); going.current = agent.id;
     const how = await access.end(agent.id);
-    now(how); if (how === 'ended') setDone(`The old token of ${agent.client} has ended.`); else going.current = '';
+    now(how); if (how === 'ended') setDone(`The old token of ${agent.client} has ended.`); else if (how === 'denied') going.current = '';
     await again();
   };
   // The button it was opened from goes with the old agent, and the keyboard would go with it.
@@ -133,7 +133,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   {asking && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} kinds={offered} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
   {replacing && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} from={replacing} kinds={offered} readKinds={readKinds} read={again} onClose={() => setReplacing(null)} onIssued={t => { setReplacing(null); setDone(''); setToken({ ...t, instead: replacing.id }); void retire(replacing); }} />}
   {token && <TokenOnce {...{ token, contained, unread }} old={token.instead ? became(token.instead) : undefined} agent={seen?.agents.find(a => a.id === token.id)} onDone={() => setToken(null)} />}
-  {joining && <Dialog title={`Connect ${joining.client}`} detail={`Its token was shown once, when it was made. If you kept it, these steps connect a program with it. If it is lost, ${joining.reach ? 'an owner can give this agent a new one' : 'end this agent and let in another'}.`} onClose={() => setJoining(null)}>
+  {joining && <Dialog title={`Connect ${joining.client}`} detail={`Its token was shown once, when it was made. If you kept it, these steps connect a program with it. If it is lost, ${mayRenew(joining, seen?.offers) ? 'an owner can give this agent a new one' : 'end this agent and let in another'}.`} onClose={() => setJoining(null)}>
     <Connect {...{ contained, unread }} client={joining.client} agent={seen?.agents.find(a => a.id === joining.id)} />
     <div className="wb-actions"><button type="button" className="wb-button" data-main="" onClick={() => setJoining(null)}>Close</button></div></Dialog>}</>;
 }
@@ -145,6 +145,8 @@ function ago(iso: string) {
 }
 /** When it ends, or that it doesn’t. One that never would have ended has no time to say when someone ended it. */
 const ends = (a: Agent, [ended, never, end] = ['Ended', 'Has no last day', 'Ends']) => a.expiresAt === 'never' ? a.ended ? ended : never : `${a.ended ? ended : end} ${when(a.expiresAt)}`;
+/** Whether one can have a new token here: only if the form can give all of what it had. */
+const mayRenew = (a: Agent, offers: Offers | undefined) => a.preset === undefined ? !!a.reach && !isMore(a.reach) : a.preset === OWNER && !!offers?.owner;
 function List({ seen, unread, ending, onEnd, onLonger, onJoin, onReplace, read, about }: { seen: { owner: boolean; agents: Agent[]; offers: Offers } | null; unread: boolean; ending: string; onEnd(a: Agent): void; onLonger: ((a: Agent) => void) | undefined; onJoin(a: Agent): void; onReplace: ((a: Agent) => void) | undefined; read(): Promise<unknown>; about(a: Agent): { where: string; can: string } }) {
   const live = seen?.agents.filter(a => !a.ended) ?? [], over = seen?.agents.filter(a => a.ended) ?? [];
   const words = (a: Agent) => { const { where, can } = about(a); return <div><strong>{a.client}</strong><span data-far="">{where}</span><span>{can}</span>
@@ -154,7 +156,7 @@ function List({ seen, unread, ending, onEnd, onLonger, onJoin, onReplace, read, 
     {!seen ? unread ? <p role="alert">Can’t read the list of agents. {again}</p> : <div className="wb-card"><Waiting label="Reading the list…" rows={2} /></div>
       : live.length ? <ul className="wb-card">{live.map(a => <li key={a.id}>{words(a)}<span className="wb-agent-acts">
         {onLonger && a.expiresAt !== 'never' && <button type="button" className="wb-button" data-quiet="" aria-label={`More time for ${a.client}`} onClick={() => onLonger(a)}>More time</button>}
-        <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button><More label={a.client} items={[{ label: 'How to connect it', onSelect: () => onJoin(a) }, ...(onReplace && (a.preset === undefined ? a.reach && !isMore(a.reach) : a.preset === OWNER && seen?.offers.owner) ? [{ label: 'Give it a new token', onSelect: () => onReplace(a) }] : [])]} /></span></li>)}</ul>
+        <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button><More label={a.client} items={[{ label: 'How to connect it', onSelect: () => onJoin(a) }, ...(onReplace && mayRenew(a, seen?.offers) ? [{ label: 'Give it a new token', onSelect: () => onReplace(a) }] : [])]} /></span></li>)}</ul>
         : <div className="wb-card"><Empty spot={over.length ? undefined : 'people'} title="No agent has access now.">{seen.owner && 'Let one in to correct words all over the site, fill in what is missing, or draft new entries for you to look over.'}</Empty></div>}
     {over.length > 0 && <details><summary>Ended ({over.length})</summary><ul className="wb-card">{over.map(a => <li key={a.id}>{words(a)}</li>)}</ul></details>}
   </section>;
@@ -244,7 +246,7 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
     if (from?.preset === OWNER && !full) return setProblem(`${from.client} is a Full Owner, and its new token has to be one too. To let it in for less, end it and let in another.`);
     if (gone) return; // It says so already.
     if (!full) {
-      if (early || from && !kinds) return setProblem(failed || kinds === null ? 'Can’t read what is on the site, so what it had can’t be given again yet. Choose “Try again” above.' : 'Still reading what is on the site. Try again in a moment.');
+      if (early || from && !kinds && !reach.whole) return setProblem(failed || kinds === null ? 'Can’t read what is on the site, so what it had can’t be given again yet. Choose “Try again” above.' : 'Still reading what is on the site. Try again in a moment.');
       if (!asked.whole && !some) return setProblem('Tick at least one part or entry it may work on, or choose the whole site.');
       if (shut.length) return setProblem(`Only owners see ${few(shut)}. Tick “Also what only owners see”, or leave that out.`);
       if (asked.entries.length > 500) return setProblem('That is more than 500 single entries. Tick whole parts in their place.');
