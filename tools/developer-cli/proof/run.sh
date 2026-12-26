@@ -2,7 +2,9 @@
 set -eu
 cli=$(cd "$(dirname "$0")/.." && pwd -P)
 root=$(cd "$1" && pwd -P)
+issuer=false
 case "$(git -C "$root" rev-parse HEAD)" in
+  73c2f5a6cbd27ab434fb07a92958a442071988d7|71deb77e087776d31366f3004ad2ae091acad302) issuer=true ;;
   e50ce0086b7ab42ef63316da8cbd97ce4b7482a3|fe6949b9f7a7dee9e512bc2ab83d1125ad2939d7|615c534f9fe8879c99316d63b9d7ae5f26a09976) ;;
   *) echo "Unexpected server revision" >&2; exit 1 ;;
 esac
@@ -16,6 +18,9 @@ if [ "$#" = 2 ] && [ "$2" = --health ]; then
   git -C "$root" verify-commit 90aa71b0db5d6ca61127ca29debb89e07a42f394
   git -C "$root" verify-commit 78b30123da5467043baf126d25e556a362b3d44f
   health=true
+elif "$issuer"; then
+  test "$#" = 2 && test "$2" = --issuer-check || exit 1
+  test -z "$(git -C "$root" status --porcelain)"
 else
   test "$#" = 1
   test -z "$(git -C "$root" status --porcelain)"
@@ -43,4 +48,8 @@ if "$health"; then
   cp "$cli/proof/supervised.mjs" "$cli/proof/supervisor-check.mjs" .
   node supervisor-check.mjs
   /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' "$(command -v node)" installed.mjs proof-health
+fi
+if "$issuer"; then
+  cp "$cli/proof/issuer.mjs" "$cli/proof/issuer-check.mjs" .
+  /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' "$(command -v node)" issuer-check.mjs
 fi
