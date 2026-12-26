@@ -61,6 +61,7 @@ export const others = {
   absent: (what: 'fetch' | 'keys' | 'make') => say('unavailable', what === 'make' ? 'The part of Wiblet that makes folders doesn’t answer.' : 'The part of Wiblet that reads repositories doesn’t answer.', 'Start Wiblet again. If it stays so, look at its log.'),
   used: say('taken', 'The site comes in with this key.', 'Use another for it first. Then remove this one.'),
   changed: say('changed', 'It has changed since you looked, so nothing was brought in.', 'Look at what is new, then bring it in.'),
+  unsure: say('unsure', 'The database stopped answering, so Wiblet can’t tell whether it came in.', 'Bring it in again, or look for changes. Nothing comes in twice.'),
   closed: say('closed', 'This Wiblet has a site already, and keeps it.'),
   prints: say('changed', 'The server showed something else in the meantime.', 'Compare again.'),
   gone: say('changed', 'That isn’t there any more.', 'Look again.'),

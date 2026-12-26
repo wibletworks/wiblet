@@ -7,7 +7,7 @@ export type Way = 'new' | 'git' | 'folder' | 'example';
 /** Said by the server in words that a command prints as well. `code` is for a screen that has more to offer than the words. */
 export interface Trouble {
   code: 'address' | 'unreachable' | 'inside' | 'moved' | 'unknown-server' | 'other-server' | 'needs-key' | 'refused-key' | 'no-access' | 'no-branch' | 'no-folder' | 'no-site' | 'too-large' | 'too-long' | 'busy'
-    | 'bad-key' | 'bad-passphrase' | 'key-kind' | 'lost-key' | 'name' | 'taken' | 'cannot-write' | 'broken' | 'changed' | 'closed' | 'password' | 'ask-password' | 'unavailable';
+    | 'bad-key' | 'bad-passphrase' | 'key-kind' | 'lost-key' | 'name' | 'taken' | 'cannot-write' | 'broken' | 'changed' | 'closed' | 'password' | 'ask-password' | 'unavailable' | 'unsure';
   says: string;
   /** What to do about it. */
   fix?: string;

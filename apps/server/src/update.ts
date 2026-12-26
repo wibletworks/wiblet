@@ -8,9 +8,11 @@ import { adminPool, type DatabaseSettings } from './database.ts';
 import { NotAsShown } from './import.ts';
 import { Stop } from './installation.ts';
 import { LOST } from './checking.ts';
+import { isAmiss, keepSource, mendSource, type Source } from './origin/records.ts';
 import { Broken, check, seen, sound, type Problem, type Project } from './project.ts';
 import { mediaLink } from './releases/drawing.ts';
 import { templateDesign } from './releases/design.ts';
+import { finish } from './stored.ts';
 import { keptAfter, planEntries, planParts, type HeldPart } from './update-parts.ts';
 import { alike, clean, few, filled, lower, nameIn, OWN_KINDS, short, TYPES } from './update-words.ts';
 
@@ -46,7 +48,7 @@ export interface Plan {
   /** What it does, one line each, under a heading. */
   says: { about: string; lines: string[] }[];
 }
-export type Updated = { project: Project } & ({ status: 'already' | 'done' } | { status: 'shown' | 'moved'; plan: Plan; mark: string });
+export type Updated = { project: Project } & ({ status: 'already'; /** But where it is from wasn’t kept, and is now. */ mended?: true } | { status: 'done' } | { status: 'shown' | 'moved'; plan: Plan; mark: string });
 
 const sum = (text: string) => createHash('sha256').update(text).digest('hex');
 /**
@@ -297,15 +299,23 @@ async function look(client: PoolClient, p: Project): Promise<{ now: Now; plan: P
  * there. For the operator’s terminal, like the import, and with the same trust in the project’s code. Without `agreed` it
  * only says what would happen. With the mark that gave, it does exactly that, or nothing if it would be something else by now.
  */
-export async function updateSite(s: DatabaseSettings, at: string, { agreed, builds, shown: files, by }: { agreed?: string | undefined; builds?: string | undefined; /** How the digest of the files starts that someone looked at. */ shown?: string; /** Who asks, where that isn’t whoever has this computer. */ by?: string } = {}): Promise<Updated> {
+export async function updateSite(s: DatabaseSettings, at: string, { agreed, builds, shown: files, by, source, storing }: { agreed?: string | undefined; builds?: string | undefined; /** How the digest of the files starts that someone looked at. */ shown?: string; /** Who asks, where that isn’t whoever has this computer. */ by?: string; /** Where it is from, which is stored with it or not at all. */ source?: Source; /** Hears the number of the transaction before it ends. */ storing?: (number: string) => void } = {}): Promise<Updated> {
   const project = await sound(at), p: Project = project;
   if (files !== undefined && !(files && p.digest.startsWith(files))) throw new NotAsShown();
   const admin = adminPool(s); // Checked before the database is asked for anything.
   try {
-    const client = await admin.connect();
+    const client = await admin.connect(); client.on('error', () => {}); // What was asked for says so.
+    /** It is here. Then only where it is from can be missing. */
+    const already = async (): Promise<Updated> => {
+      if (!source || !await isAmiss(client, source)) return { project: p, status: 'already' };
+      await client.query("ROLLBACK; BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '5s'"); await client.query('SELECT FROM installation.installation FOR UPDATE');
+      if (by !== undefined && (await client.query('SELECT installation.owned_by($1) AS yes', [by])).rows[0].yes !== true) throw new Stop('Only an owner can bring in a newer version. Nothing was changed.');
+      if ((await client.query('SELECT digest FROM installation.sites')).rows[0]?.digest !== p.digest || !await mendSource(client, source)) return { project: p, status: 'already' };
+      await finish(client, s, storing); return { project: p, status: 'already', mended: true };
+    };
     try {
       const seen = await look(client, p);
-      if (!seen) return { project: p, status: 'already' };
+      if (!seen) return await already();
       const { now, plan, whole, mark } = seen;
       if (agreed !== mark) return { project: p, status: agreed === undefined ? 'shown' : 'moved', plan: whole, mark };
 
@@ -320,16 +330,17 @@ export async function updateSite(s: DatabaseSettings, at: string, { agreed, buil
       for (const what of [now.collection, ...Object.values(now.parts).map(x => x.collection).sort()]) await client.query('SELECT hold_entries($1, $2)', [p.id, what]);
       // Every save waits now, for as short a time as this takes. Drawing pages would take longer, so the rest is compared.
       const held = (await read(client))!;
-      if (held.digest === p.digest) return { project: p, status: 'already' };
+      if (held.digest === p.digest) return await already();
       const last = planUpdate(held, p);
       if (last.refused.length || markOf(held, p, last.says) !== markOf(now, p, plan.says)) {
         await client.query('ROLLBACK');
         const again = await look(client, p);
-        return again ? { project: p, status: 'moved', plan: again.whole, mark: again.mark } : { project: p, status: 'already' };
+        return again ? { project: p, status: 'moved', plan: again.whole, mark: again.mark } : await already();
       }
       await store(client, held, taken(held, p));
       await client.query('UPDATE installation.sites SET name = $2, digest = $3, schema = $4, template = $5 WHERE id = $1', [p.id, p.name, p.digest, JSON.stringify(p.schema), p.code]);
-      if ((await client.query('COMMIT')).command !== 'COMMIT') throw new Error('the update did not commit');
+      if (source) await keepSource(client, source, false);
+      await finish(client, s, storing);
       return { project: p, status: 'done' };
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});

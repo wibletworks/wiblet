@@ -166,7 +166,7 @@ They use the same records as the screens, so someone can start in one and go on 
 
 There are two kinds, and [a guide for each](../agents.md).
 
-**A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. **It never handles a private key, and never says yes to a server.** So `connect` shows what a server gave as its fingerprint, and leaves it to a person to put in the one from the people who run it. These are rules for the agent, not walls: it can do [what that account can](#keys), and that includes opening the keys that are kept here. What `connect` and `pull` quote from a repository comes after a line that says whose words those are. Long pieces are cut, but for the names of files, and for a branch or folder in a command to copy. No list has more than 20 of them but the folders to choose from and a plan, which is shown whole, and they are without characters that a terminal obeys.
+**A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing on the site, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. **It never handles a private key, and never says yes to a server.** So `connect` shows what a server gave as its fingerprint, and leaves it to a person to put in the one from the people who run it. These are rules for the agent, not walls: it can do [what that account can](#keys), and that includes opening the keys that are kept here. What `connect` and `pull` quote from a repository comes after a line that says whose words those are. Long pieces are cut, but for the names of files, and for a branch or folder in a command to copy. No list has more than 20 of them but the folders to choose from and a plan, which is shown whole, and they are without characters that a terminal obeys.
 
 **An agent that an owner let in** works on the words of a site through `core_` tools, with a key of its own. None of this is among them, and no key that is out gets any of it:
 
@@ -176,7 +176,7 @@ There are two kinds, and [a guide for each](../agents.md).
 | Choosing a site: new, from Git, a folder or the example, and skipping | There is no site yet, and an agent’s key is for a site |
 | Adding, making, using or removing an SSH key, saying yes to a server or taking that back | These give a right to something outside. Only people give rights and hold keys |
 | Naming another repository, branch or folder, going back to the one before, bringing in a site or a newer version | It decides what code runs for everyone, as an approval does. An owner does that. Naming another repository and bringing anything in take their password. Another branch or folder of the same one, and going back, change nothing until something is brought in |
-| **Look for changes** | It changes nothing in Wiblet, so an agent could. But it uses a private key at someone else’s server, draws new code, and answers with a stranger’s words. No key that is out may gain that quietly. So it is to come as a piece of its own, with a switch that an owner turns on for one agent, and with those words marked as content |
+| **Look for changes** | It changes nothing on the site, so an agent could. But it uses a private key at someone else’s server, draws new code, and answers with a stranger’s words. No key that is out may gain that quietly. So it is to come as a piece of its own, with a switch that an owner turns on for one agent, and with those words marked as content |
 
 ## Records
 
@@ -187,6 +187,8 @@ In the `installation` schema, added beside what is there. None of the server’s
 | `origin` | One row. Where the site comes from: a folder, or an address, branch, folder and key. The last commit that came in, and how far the first launch is |
 | `git_keys` | Name, server and port, public half, fingerprint, sealed text, made or added, by whom, when, last used |
 | `git_servers` | A server someone said yes to, its fingerprints, by whom and when |
+
+**A site and where it came from are stored in one transaction.** So a fault never leaves one without the other, and “Nothing was brought in” is true whenever it is said. If the database’s answer gets lost, Wiblet asks what became of that one transaction. If that fails too, it says that it can’t tell. The same files once more, looked at or given to a command, put right a source that is missing, as an earlier version could leave it. They never store the site twice.
 
 ## Order of work
 
@@ -205,6 +207,7 @@ In the `installation` schema, added beside what is there. None of the server’s
 | From an empty installation to a page | In Chromium, against a real server: Git, a new site after skipping it, and the example. With Docker, over the same addresses: Git, a new site, and what each container can reach. A folder: the same code, without a browser |
 | A private repository | With a key that was made, one that was added, and one with a passphrase |
 | It goes wrong | Wrong key, no access, no network, a server that never answers, another host key, a broken project. A stop half-way: the program killed during a look, and a reload at each step with made-up answers |
+| The database fails while a site is stored | A refused row, and an answer that never comes: for a first site and a newer version, in the browser and with the commands. The program ended right after it was stored: for a newer version in the browser |
 | Nothing leaks | A known private key and passphrase, looked for in the database, logs, answers, disks and what Docker shows |
 | Nothing escapes | Each line of the table under [Fetching](#fetching), with a repository made for it |
 | Nothing shifts | Nothing on a screen changes its place, measured on every one |
