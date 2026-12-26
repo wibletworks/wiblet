@@ -1,86 +1,87 @@
 // The owner's side for ordinary plugins on a paired Test stage: look, review, and send a decision that the owner signed.
-// Trusted caller only. No route, no signing key and no way to turn a plugin on.
+// Trusted caller only. No route and no signing key.
 import { isDeepStrictEqual as same } from 'node:util';
 import type { Pool } from 'pg';
-import { peerFile } from '../../bridge/src/folder.ts';
 import type { Listed } from '../../bridge/src/ordinary/host.ts';
-import { asking, newOnce, Refusal } from '../../../internal/bridge/link.ts';
-import { CALL, decisionBytes, inspectOrdinary, LIFETIME, readDecision, signedDecision, written, type Files, type Pin, type Receipt, type Scope } from '../../../internal/plugin/ordinary.mts';
+import { newOnce, Refusal } from '../../../internal/bridge/link.ts';
+import { CARRIES, decisionBytes, inspectOrdinary, layoutOf, LIFETIME, signedDecision, written, type Files, type Pin, type Receipt, type Scope } from '../../../internal/plugin/ordinary.mts';
 import type { Session } from './identity.ts';
+import { expecting, keepFence } from '../../../internal/plugin/ordinary-fence.mts';
+import { ordinaryLink, type Paired } from './ordinary-link.ts';
 import { ownerAdmission } from './test-off-supervisor.ts';
 
-export interface Owner {
+/** `signal` is also aborted when the signer or the session is lost. */
+export interface Owner extends Paired {
   /** The approval as it was authenticated: session, owner's tenure and credential epoch. */
   session: Session; drafts: Pool; epoch: string;
-  scope: Scope; /** From the enrolled signer, never from a request. */ ownerSpki: string;
-  /** The admin's folder for this stage, and where its Bridge listens. */
-  folder: string; socket: string;
-  /** Aborted when the pairing, the signer or the session is lost. */
-  signal: AbortSignal;
+  /** From the enrolled signer, never from a request. */ ownerSpki: string;
 }
 /** What the owner is shown, and the exact words to sign. Keep it whole until there is an answer: only it can be sent again. */
-export interface Review { message: string; was: Listed | null; brings: ReturnType<typeof inspectOrdinary>['brings'] | null; files: ReturnType<typeof written> | null }
-export type Wanted = { action: 'install' | 'update'; files: Files } | { action: 'withdraw' | 'remove'; id: string };
+export interface Review { message: string; was: Listed | null; brings: ReturnType<typeof inspectOrdinary>['brings'] | null; files: ReturnType<typeof written> | null;
+  /** To turn on: the operations it will be allowed, and the ones that stay closed. */ allows?: string[]; closed?: string[] }
+export type Wanted = { action: 'install' | 'update' | 'go-back'; files: Files } | { action: 'turn-off' | 'withdraw' | 'remove'; id: string }
+  /** `files` is the admin's own copy of the package. It has to be the installed one, byte for byte. */
+  | { action: 'turn-on'; files: Files; allows: string[] };
 /** `unsure`: it may or may not have happened. Send the same review again. */
 export type Sent = { is: 'done'; receipt: Receipt } | { is: 'unsure' };
 
 const refuse = (says: string) => new Refusal('plugin-owner', says);
 
 export function ordinaryPackages(owner: Owner) {
-  const { folder, socket, signal, ownerSpki } = owner, scope = structuredClone(owner.scope);
+  const { folder, ownerSpki } = owner, scope = structuredClone(owner.scope);
   const { held, session } = ownerAdmission(owner, scope.site);
   if (scope.stage !== 'test' || session.actor !== scope.owner) throw refuse('Only this stage’s owner can change its plugins.');
-  const paired = () => {
-    const peer = peerFile.read(folder);
-    if (signal.aborted || peer?.stage !== 'test' || !peer.bridge || peer.name !== scope.database || peer.epoch !== scope.epoch) throw refuse('The pairing with Test changed.');
-    return peer;
-  };
-  /** One question while the owner's session is held, so that signing out or losing the role waits for it and is then noticed. */
-  const ask = <T>(given: object, asked = () => {}) => held.transact(async () => {
-    const peer = paired();
-    asked();
-    const got = await asking(socket, { stage: 'test', epoch: peer.epoch, key: peer.key, bridge: peer.bridge! })<T>(CALL, given, 15_000);
-    // Not a refusal: by now it may have happened.
-    if (signal.aborted || !same(peerFile.read(folder), peer)) throw new Error('the pairing with Test changed meanwhile');
-    return got;
-  });
-  const list = () => ask<Listed[]>({ do: 'list' });
+  const link = ordinaryLink(owner);
+  /** While the owner's session is held, so that signing out or losing the role waits for it and is then noticed. */
+  const seen = () => held.transact(link.seen);
+  const list = async (): Promise<Listed[]> => (await link.inTurn(seen)).look.plugins;
 
   return {
     list,
     async review(wanted: Wanted): Promise<Review> {
       const { action } = wanted;
-      let pin: Pin, brings: Review['brings'] = null, files: Review['files'] = null, was: Listed | undefined;
+      let pin: Pin, brings: Review['brings'] = null, files: Review['files'] = null, was: Listed | undefined, on: { allows: string[]; layout: string } | undefined, closed: string[] = [];
       if ('files' in wanted) {
         const copy = new Map([...wanted.files].map(([path, bytes]) => [path, Buffer.from(bytes)]));
-        ({ pin, brings } = inspectOrdinary(copy)); files = written(copy);
+        ({ pin, brings } = inspectOrdinary(copy));
         was = (await list()).find(p => p.id === pin.id);
+        if (wanted.action === 'turn-on') {
+          const { digest: layout, open } = layoutOf(copy), allows = [...new Set(wanted.allows)].sort();
+          if (was?.state !== 'off' || was.damaged || was.digest !== pin.digest || was.version !== pin.version) throw refuse('This isn’t the package that is installed and off.');
+          if (!allows.length || !allows.every(operation => open.includes(operation))) throw refuse('Choose from the operations that can be turned on.');
+          on = { allows, layout }; closed = brings.operations.map(({ name }) => name).filter(name => !allows.includes(name));
+        } else files = written(copy);
       } else {
         was = (await list()).find(p => p.id === wanted.id);
         if (!was) throw refuse('This plugin isn’t installed.');
         pin = { publisher: was.publisher, id: was.id, version: was.version, digest: was.digest };
       }
       const issued = Math.floor(Date.now() / 1000);
-      const message = decisionBytes({ ...scope, ...pin, action, revision: was?.revision ?? 0, once: newOnce(), issued, expires: issued + LIFETIME }).toString();
-      return { message, was: was ?? null, brings, files };
+      const message = decisionBytes({ ...scope, ...pin, action, revision: was?.revision ?? 0, once: newOnce(), issued, expires: issued + LIFETIME, ...on }).toString();
+      return { message, was: was ?? null, brings, files, ...on && { allows: on.allows, closed } };
     },
-    async send({ message, files }: Review, signature: string): Promise<Sent> {
-      const { publisher, id, version, digest, action, once, revision, ...rest } = signedDecision(message, signature, ownerSpki);
-      const { issued: _, expires: __, ...where } = rest;
+    send: ({ message, files }: Review, signature: string): Promise<Sent> => link.inTurn(async () => {
+      const { publisher, id, version, digest, action, once, revision, issued: _, expires: __, allows = [], layout: ___, ...where } = signedDecision(message, signature, ownerSpki);
       if (!same(where, scope)) throw refuse('That decision was for another stage or owner.');
+      const { fence } = await seen();
+      if ((CARRIES.includes(action) || action === 'turn-on') && fence.withdrawn.includes(`${id}@${version}`)) throw refuse('This version was withdrawn and can’t come back. Use a newer one.');
       for (let again = false; ; again = true) {
         let receipt: Receipt, asked = false;
-        try { receipt = await ask<Receipt>({ do: 'change', message, signature, files }, () => { asked = true; }); } catch (error) {
+        try { receipt = await held.transact(() => link.ask<Receipt>({ do: 'change', message, signature, files }, () => { asked = true; keepFence(folder, expecting(fence, message)); })); } catch (error) {
           if (!asked && !again) throw error; // Nothing was ever sent.
           const no = error instanceof Refusal ? error.refused : '';
           // The Bridge looks for an earlier answer to this same decision before it refuses for any other reason than these.
-          if (asked && no && no !== 'failed' && (!again || !['plugin-binding', 'plugin-owner', 'pairing', 'moment', 'unknown'].includes(no))) throw error;
+          if (asked && no && no !== 'failed' && (!again || !['plugin-binding', 'plugin-owner', 'plugin-restored', 'pairing', 'moment', 'unknown'].includes(no))) {
+            keepFence(folder, fence);
+            throw error;
+          }
           if (again) return { is: 'unsure' };
           continue; // The same decision can't happen twice, so this only asks for its answer.
         }
-        if (!same([receipt.publisher, receipt.id, receipt.version, receipt.digest, receipt.action, receipt.once, receipt.revision], [publisher, id, version, digest, action, once, revision + 1])) return { is: 'unsure' };
+        if (!same([receipt.publisher, receipt.id, receipt.version, receipt.digest, receipt.action, receipt.once, receipt.revision, receipt.allows], [publisher, id, version, digest, action, once, revision + 1, allows])) return { is: 'unsure' };
+        await seen().then(now => { if (now.fence.number === fence.number) keepFence(folder, fence); }).catch(() => {});
         return { is: 'done', receipt };
       }
-    },
+    }),
   };
 }
