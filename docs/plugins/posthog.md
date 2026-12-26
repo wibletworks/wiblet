@@ -6,6 +6,8 @@
 
 **A1 · Basic integration.** Consent-aware page views, server-confirmed conversion, one native page panel, stage isolation, failure handling, public operations and documentation. Validate against synthetic traffic only. Test it alongside G4 if authorised.
 
+[Run the A1 collection, admin and MCP mock](../../plugins/posthog/README.md) with synthetic data. The exercise includes SQLite replay, an isolated native panel and a private SDK build that registers two OFF copies of the same package. The signed local simulator checks consent separately. Installed owner approval, live consent, the mounted admin route and provider integration still need end-to-end proof.
+
 **A2 · Depth benchmark.** Experiments, edge variants, replay, surveys, identity mapping and richer diagnostics follow demonstrated need, provider entitlement and a privacy review. They are not prerequisites for site migration. The journey and checks below describe the complete benchmark; record A1 and A2 results separately.
 
 ### What editors see
