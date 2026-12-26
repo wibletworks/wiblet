@@ -27,10 +27,11 @@ const EVENT = new Set(`abort afterprint animationcancel animationend animationit
   rejectionhandled reset resize scroll scrollend securitypolicyviolation seeked seeking select selectionchange selectstart slotchange
   stalled storage submit suspend timeupdate toggle touchcancel touchend touchmove touchstart transitioncancel transitionend
   transitionrun transitionstart unhandledrejection unload volumechange waiting wheel`.split(/\s+/).map(name => 'on' + name));
-export function refused(html: string): Refused[] {
+/** `finds` says whether a search form that asks this address gets an answer. */
+export function refused(html: string, finds: (address: string | undefined) => boolean = () => false): Refused[] {
   const found = new Map<string, Refused>(), add = (what: Refused['what'], name: string) => found.set(`${what} ${name}`, { what, name }), away = /^(?:https?:)?\/\//i;
   asks(html, (written, font) => { if (away.test(plain(written))) add(font ? 'font' : 'picture', plain(written)); }, (tag, has) => {
-    if (tag === 'form') add('form', '<form');
+    if (tag === 'form') { if (!/^(?:get)?$/i.test(has.get('method') ?? '') || !finds(has.get('action'))) add('form', '<form'); }
     else if (/^(?:video|audio)$/.test(tag)) add('film or sound', `<${tag}`);
     else if (tag === 'link' && /(?:^|\s)stylesheet(?:\s|$)/i.test(has.get('rel') ?? '')) add('style sheet', has.get('href') ?? '<link');
     else if (tag === '@import') add('style sheet', tag);
