@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Refused } from './workspace.mjs';
 
@@ -28,7 +28,12 @@ export function writePreview(state) {
   const to = join(state.root, 'preview.html');
   if (existsSync(to) && !(lstatSync(to).isFile() && readFileSync(to, 'utf8').startsWith(MARK)))
     throw new Refused('Another file has this name.', 'preview.html', 'Move or rename it. Nothing was changed.');
-  writeFileSync(to + '.new', html);
-  renameSync(to + '.new', to);
+  // A new name each time and never an existing one: a link planted in someone's
+  // folder must not lead this write to a file elsewhere.
+  const temporary = join(state.root, '.preview-' + randomUUID());
+  try {
+    writeFileSync(temporary, html, { flag: 'wx' });
+    renameSync(temporary, to);
+  } finally { rmSync(temporary, { force: true }); }
   return to;
 }

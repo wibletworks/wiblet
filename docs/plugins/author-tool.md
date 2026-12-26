@@ -85,7 +85,7 @@ Give the whole folder to whoever reviews the plugin. They check the files, the d
 [`tools/plugin-author`](../../tools/plugin-author/README.md) puts the unchanged [plugin kit](author-kit.md) under `kit/` and adds the command. **The kit alone decides what is right.** [`hints.mjs`](../../tools/plugin-author/hints.mjs) is asked only after a refusal, so a mistake there can make a message vaguer and never lets anything through. When the kit’s rules change, change the hints and the table above.
 
 - The preview bundles [`PluginPage.tsx`](../../apps/admin/src/ui/PluginPage.tsx) and [`plugin-pages.ts`](../../apps/admin/src/plugin-pages.ts). It leaves out the brand’s drawings, because [they can’t be handed on](../../NOTICE.md). The page’s policy lets only that one script run and lets it fetch nothing.
-- No file of a package is imported or run. Links are refused, because what they lead to can change.
+- No file of a package is imported or run. Links are refused, because what they lead to can change. Every write goes to a new name inside the workspace first, so a link in someone else’s folder can’t lead it to another file.
 - The kit keeps its number, 0.4.0, and its files. This package has its own, 0.1.0. Raise it when its files change.
 
 ```sh
