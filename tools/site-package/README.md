@@ -49,7 +49,7 @@ The types of React come inside the package. pnpm keeps a package’s own depende
 1. **What is in it.** Hold [the list of its parts and their licences](../../docs/architecture/33-licensing.md#the-package-for-a-sites-developer) against the new file.
 2. **The package.** Build it from a clean copy of the commit that the tag is on, so that it names that commit. A release on GitHub in this repository, with the tag `v0.1.0` and the file `wiblet-0.1.0.tgz` attached. That is the address in [`starter/blank/package.json`](../../starter/blank/package.json), so nothing else has to change, and no account elsewhere is needed.
 3. **The project.** `pnpm site-project <folder>`, pushed to a new public repository. Mark it as a template on GitHub, so that **Use this template** works beside `git clone`.
-4. Take “not public yet” out of [the guide](../../docs/site-project.md) and [the list of guides](../../docs/README.md), and put the repository’s address there.
+4. Take “not public yet” out of [the guide](../../docs/site-project.md), [the list of guides](../../docs/README.md) and [the setup guide](../../docs/setup.md#choose-your-site), and put the repository’s address there. In `starter/blank` it is one paragraph each in [`README.md`](../../starter/blank/README.md) and [`docs/1-start.md`](../../starter/blank/docs/1-start.md), which begins with **Not yet**: take out the whole line. Take **Not done yet** out of this page, and the item about it out of [the notes on the guides](../../docs/handover/docs.md). Then copy the project out again.
 
 For each later version: raise the version in the root `package.json` and in the address in `starter/blank/package.json`, make the release, then copy the project out again.
 

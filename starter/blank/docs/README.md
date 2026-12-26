@@ -2,7 +2,7 @@
 
 All you need to build a whole site with this project, for you and for a coding agent. Read the pages in order and you have built a small one: each adds to the files of the page before. The second begins with three small files that its examples need.
 
-1. [Start](1-start.md): install, name it, see it, change it, check it.
+1. [Start](1-start.md): the ways to begin, then see it, change it, check it.
 2. [Pages](2-pages.md): pages, the layout, styles, fonts, pictures and films.
 3. [Fields](3-fields.md): what people can change. Every kind, with its options, and menus and site details.
 4. [Collections](4-collections.md): many things alike, such as events, with a page for each.

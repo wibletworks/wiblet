@@ -37,7 +37,7 @@ If `up` says **port is already allocated** or **address already in use**, anothe
 
 ## Start it with Node
 
-To work on Wiblet itself, or to run it without its containers. You need Node 24, pnpm 12.30.1, Docker Compose and the PostgreSQL image that [`compose.yaml`](../apps/server/compose.yaml) names. The first two lines are needed once. From the repository root:
+To work on Wiblet itself, or to run it without its containers. You need Node 24, pnpm 12.30.1, [Git](https://git-scm.com), Docker Compose and the PostgreSQL image that [`compose.yaml`](../apps/server/compose.yaml) names. Wiblet uses the Git of this computer: 2.28 or newer to make a site’s folder, and 2.37 to read a repository at an `https://` address. With Docker it has its own. The first two lines are needed once. From the repository root:
 
 ```sh
 docker pull postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
@@ -144,6 +144,16 @@ Starting a new site needs no internet: Wiblet makes, checks and brings it in by 
 Before a site comes in, Wiblet checks all of it and draws its first page. If something is wrong, you see the file, the line and what to do, and nothing comes in. To draw it, Wiblet runs the site’s own page code, in a closed room without a network or anything of yours. Once it is in, that code [draws what everyone sees](#import-a-site), so only bring in a site from someone you trust. The entries that you see on those pages, such as exhibitions, are examples from the site’s folder. They stay there, and people add their own.
 
 If it says that **Wiblet can’t write in the projects folder**, run `ls -ld projects` in Wiblet’s folder. Whoever owns that folder has to be able to write in it: `chmod u+w projects`. With Node, the owner also has to be the person who starts Wiblet.
+
+### Before you choose Bring it in
+
+Whichever way you chose, one screen comes last: **This is** and your site’s name. Nothing is in yet. Look there at:
+
+- **Its folder,** or the repository with the branch and the commit. The example names none.
+- **Its pages,** the first five by address, and a picture of the first one.
+- **Worth a look,** if anything in it is probably a mistake, and **Left out of it,** for files that Wiblet can’t use. It can come in as it is.
+
+**Back** leaves all as it was, and a folder that Wiblet made stays in `projects/`. **Bring it in** is the yes. It makes this the one site of this installation, for good. Home then says that it is in. Nothing is published by it. If you haven’t signed in or given your password in the last ten minutes, Wiblet asks for your password first. In a terminal, `wiblet pull` says what would come in, without the picture. It ends with a line with a code, and that line is the yes.
 
 ### From Git
 

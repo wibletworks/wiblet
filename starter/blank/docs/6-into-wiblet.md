@@ -12,23 +12,26 @@ git remote add origin <the address of your repository>
 git push -u origin main
 ```
 
+- **Did you clone a site that was there?** Then it has its address already. Leave out `git remote add`, and push as its team does.
 - **Commit `wiblet.json`.** The site’s ID is in it.
 - **There is nothing to build,** and no build result to commit. Wiblet compiles the pages itself. It installs nothing and runs no script of yours.
 - **Real files only.** Links to other files, submodules and Git LFS aren’t followed.
 
 ## Bring it in
 
-Someone who looks after the Wiblet does this once. [How to set one up](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md) is in Wiblet’s own guide. One Wiblet has one site, so it has to be one that has none yet. After they claim it, they choose **Bring one in from Git** and give the address of your repository. Wiblet runs the same check, shows the first page, and says what is wrong if there is something. Then people can sign in and change the words.
+Someone who looks after the Wiblet does this once. [How to set one up](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md) is in Wiblet’s own guide. One Wiblet has one site, so it has to be one that has none yet. After they claim it, they choose **Bring one in from Git** and give the address of your repository. Wiblet runs the same check, shows the first page, and says what is wrong if there is something. **Nothing is in until they choose Bring it in.** [What they see before that, and what it settles](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md#before-you-choose-bring-it-in). Then people can sign in and change the words.
+
+**Did that Wiblet make the folder?** Then nobody needs an address, and you can push it later or never. It shows the site from where it is, with **See its first page**. To have it look in your repository from then on, [connect it](https://github.com/wibletworks/wiblet/blob/main/docs/setup.md#connect-a-repository-later).
 
 **A private repository** needs an SSH key: one that opens it already, or one that Wiblet makes and you add to the repository’s deploy keys. The screen has the steps.
 
-**With commands,** in the folder of that Wiblet, run `docker compose exec wiblet wiblet connect <address>`. Each time it says what comes next, up to the command that brings the site in.
+**With commands,** in the folder of that Wiblet, run `docker compose exec wiblet wiblet connect <address>`. Each time it says what comes next, up to the command that brings the site in. If that Wiblet made the folder, begin with `wiblet pull` instead. Wherever it runs with Node, type `pnpm wiblet …` in place of `docker compose exec wiblet wiblet …`.
 
 **Then make the collections** that your code asks for: **Settings → Collections and fields**. Nobody sees the site until someone publishes it.
 
 ## Send a change
 
-Work on it here, run `npm run check`, commit and push. Then an owner chooses **Settings → Source → Look for changes**, or runs `docker compose exec wiblet wiblet pull`.
+Work on it here, run `npm run check`, commit and push. If the site comes from its folder in `projects/`, there is nothing to push: Wiblet takes the files as they are there. Then an owner chooses **Settings → Source → Look for changes**, or runs `docker compose exec wiblet wiblet pull`.
 
 **This changes nothing yet.** It says what would be new and what would go. **Bring them in**, or the command it gives, does it.
 

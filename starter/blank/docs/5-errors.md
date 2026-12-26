@@ -51,10 +51,13 @@ A wrong type, such as `<p tabIndex="no">`, is told with its line. It stops no im
 
 | It says | What to do |
 | --- | --- |
+| `404`, from `npm install`, with `wiblet-` and a version | The release that `package.json` names isn’t published. **Leave the address, and never take `wiblet` from npm:** that name isn’t Wiblet’s. Is there a Wiblet on this computer? Then have it [make the folder](1-start.md#if-wiblet-made-the-folder), or clone your site into its `projects/`. An agent asks before it does that. If there is no Wiblet, it stops and tells the person |
+| This site has an ID already, from `npm run name` | It has its name. Change `"name"` in `wiblet.json` instead, and leave the ID once the site is in a Wiblet |
 | Wiblet needs Node 22.15 or newer | Install a newer [Node](https://nodejs.org) |
 | `wiblet: command not found` | Run `npm install` in this folder, and then `npm run check`, as `wiblet` alone isn’t found. **Never `npx wiblet` before that, or `npm install wiblet` in another folder:** that would fetch whatever someone else has put on npm under that name |
+| address already in use | Another program has the port. Put another one before the command: `PREVIEW_PORT=4400` for that of a Wiblet, and `PORT=4400` for `npm run dev` |
 | wrong-host. The preview is at http://127.0.0.1 … | Open the address as it was printed, and not with `localhost` |
-| The project has no ID yet | Run `npm run check` once, and commit `wiblet.json` |
+| The project has no ID yet | Run `npm run check` once, which writes one. In `projects/` of a Wiblet nothing does: settle what the site is called, and write the line that the message gives into `wiblet.json`. Commit that file |
 | This project was made with Wiblet 0.3, and this is 0.2 | The Wiblet that takes the site is older than the project, or newer. It goes on. If something isn’t known there, bring that Wiblet up to date |
 
 ## Nothing complains, and it still looks wrong

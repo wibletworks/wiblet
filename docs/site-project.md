@@ -2,15 +2,16 @@
 
 For whoever starts a site, and for whoever changes how Wiblet takes one. The developer clones an empty project, works on it with nothing of Wiblet beside it, and pushes it. Wiblet brings it in from there.
 
-**Not public yet.** The empty project is [`starter/blank`](../starter/blank) in this repository. Neither its own repository nor the `wiblet` package that it installs is published, so `npm install` finds nothing yet. [How to try both](../tools/site-package/README.md) needs a copy of this repository. Until then, [make a site with `wiblet new`](agents.md#from-a-new-site-to-a-test-site), in a copy of Wiblet.
+**Not public yet.** The empty project is [`starter/blank`](../starter/blank) in this repository. Neither its own repository nor the `wiblet` package that it installs is published, so `npm install` stops with `404`. [How to try both](../tools/site-package/README.md) needs a copy of this repository. Until then, [make a site with `wiblet new`](agents.md#from-a-new-site-to-a-test-site), in a copy of Wiblet.
 
 ## For a developer
 
-Node 22.15 or newer, and nothing else: no Docker, no database and no copy of Wiblet.
+Node 22.15 or newer and Git 2.28 or newer, and nothing else: no Docker, no database and no copy of Wiblet.
 
 ```sh
 git clone <the empty project> lighthouse
 cd lighthouse
+rm -rf .git && git init -b main   # a history of your own
 npm install
 npm run dev     # the preview. It follows each save
 npm run check   # what is wrong, with its line and how to mend it
@@ -22,6 +23,7 @@ npm run check   # what is wrong, with its line and how to mend it
 
 The empty project has the name `My site` and no ID. **The first `npm run dev` or `npm run check` writes both into `wiblet.json`,** from the folder’s name: `lighthouse-studio` becomes “Lighthouse studio”. The ID also becomes the `name` in `package.json`, so commit both files. To choose the name, run `npm run name -- "Lighthouse & Sons"` before.
 
+- **A site that Wiblet made has both already,** from **Start a new site** or `wiblet new`: the folder is a copy of the same project, with its name, its ID and a Git repository with one commit. So nobody names it or runs `git init` again. [What its developer types](../starter/blank/docs/1-start.md#if-wiblet-made-the-folder).
 - Both can still be changed by hand until the site is in a Wiblet. From then on **the ID is for good.** It is how an update knows that this is the same site.
 - With no letters from a to z in the name, the folder’s name counts. If that says nothing either, such as `my-site`, the ID is `site-` and six characters by chance, so that two sites never share one.
 - **An import never makes one up.** It stops, and gives the line to add: `"id": "lighthouse"`. Otherwise the next commit would be another site.
