@@ -479,7 +479,7 @@ It reads the address from [the page the server sends](../server/README.md#claimi
 | First | **Home**, for a site with a template. For someone who may prepare a release, also **Changes**, with how many entries differ from what visitors have | |
 | **Content** | **Pages** for a server that gives [the whole site](#the-whole-site-around-one-draft), each collection by its plural, and **Media** for whoever has a field that holds one | `content` |
 | **Site** | **Menus**, **Site details** and **Design**, where the site has them, and **Releases** for anyone who may take part in publishing | `site` |
-| At the foot | **Settings**, and the person’s own name, which opens **Your account**. Under them the person’s address and **Sign out**, then **Collapse sidebar**. [How that works](ui-guide.md#a-screen) | |
+| At the foot | **Help**, also in the settings’ list, for a server that keeps [how far someone is with the tour](#the-tour-and-help). Then **Settings**, and the person’s own name, which opens **Your account**. Under them the person’s address and **Sign out**, then **Collapse sidebar**. [How that works](ui-guide.md#a-screen) | |
 | The settings, a list of their own | **Back to the site**, **Your account**, and for an owner General, Source, People, Agents, [Keys](#keys) if a stage needs or has one, and Collections and fields | `settings` |
 
 - **What someone may not use isn’t there.** The server still decides. An address typed by hand gets the screen’s own answer.
@@ -736,6 +736,23 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --import tsx browser/fi
 - **Keys** has each key’s server, fingerprint, when it was made or added, and when it was last used. More shows its public half, uses it or removes it. The one that the site comes in with can’t be removed. A key whose secret is gone says so beside its name. Adding and making one is for the server of the repository.
 - **Servers you agreed to** can be forgotten, and are asked about again the next time.
 - **A folder that the server doesn’t name** is one from outside `projects/`, or from before Wiblet kept it. The screen then has no **Look for changes**, and shows [the two commands](../../docs/setup.md#connect-a-repository-later) that give it one.
+
+### The tour and Help
+
+[22b](../../docs/architecture/22b-first-time-tour.md) says who is shown what, and why. All of it is in [`connected/tour/`](connected/tour), with its looks in `connected/tour.css`.
+
+| File | Has |
+| --- | --- |
+| `steps.ts` | `stepsFor`, which makes the steps and their words from the places this person has. It draws nothing and asks nothing |
+| `progress.ts` | How far they are. What someone does shows at once, and in one tab the last press wins. After no answer it is sent again by itself. Each press says which one it was made on, so it never undoes another tab’s. Nothing can be pressed before the server has said how far they are |
+| `tour.tsx` | The card, and the question before it. `Shell` puts it in through `tour`, before the work, so one step back with the keyboard leads to it. There is neither before the server has said all that the steps go by. `goTo` takes the keyboard to the step’s words, from Help too |
+| `help.tsx` | **Help**, at `#/help` |
+| `practice.tsx` | The page to practise on, at `#/help/practice`: `RecordEditor` with a gateway that keeps the draft in memory. Its word beside the title is `standing`, Practice, because nothing is stored |
+
+- **A new place in the sidebar isn’t in the tour by itself.** Five steps are the most. If one of the five moves or gets another name, change `steps.ts`, [the user guide](../../docs/user-guide.md#take-the-tour) and the checks with it.
+- **Say only what this person can do.** A step’s words come from their places and jobs, and never name one that they don’t have.
+- **`toured` on a `NavItem`** draws the line at its edge. It isn’t a ring, because a ring says where the keyboard is. It is only for the eye, because the card names the place.
+- **The card says how high it is** in `--tour`, and what scrolls has that much room at its foot. A new kind of area that scrolls has to be added in `tour.css`. `apps/server/browser/tour.check.ts` goes to every place with Tab and to its end, and fails for what stays covered. `Notices` stand above the card, so neither moves the other. In a window less than 500px high they lie over it.
 
 ### Check it against the real server
 

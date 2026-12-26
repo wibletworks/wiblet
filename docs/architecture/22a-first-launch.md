@@ -30,6 +30,8 @@ This is the first time that Wiblet reaches the internet, takes code from outside
 - **An installation keeps the site it was given first,** as before. So the example says, before it is brought in, that this Wiblet will then be for trying things out.
 - **A project’s site can be brought in from the browser now.** Until here only a terminal could. [What makes that all right](#bringing-in-from-the-browser) is below.
 
+**What comes after it is for each person, and not for the installation:** [the first look round](22b-first-time-tour.md), which everyone is offered who is new to the site, whoever invited them.
+
 ## Who may do what
 
 | Program | Has | Hasn’t |
