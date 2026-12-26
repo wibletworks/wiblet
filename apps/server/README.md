@@ -384,7 +384,7 @@ For anyone signed in to an installation. [What the tour is](../../docs/architect
 | Request | Answer |
 | --- | --- |
 | `GET /api/tour` | `{tour: null}` for someone who was never asked, else `{tour: {state, step}}`. `state` is `going`, `left` or `done`. `step` is `home`, `content`, `media`, `changes`, `help` or `null` |
-| `POST /api/tour` with `{state, step}` | `200` with `{status: "saved"}`, or `422` for anything else. `going` needs a step |
+| `POST /api/tour` with `{state, step}` | `200` with `{status: "saved"}`, `422` for any other state, step or key. `going` needs a step. `401`, `403`, `400`, `413` and `415` as for every request |
 
 - **`src/tour.sql`** has the one table, `installation.tours`, and the two functions that the accounts login may call. That login can’t read the table itself. When the table is first made, everyone who has an account already is put down as `left`, so that an update asks nobody.
 - **`src/tour.ts`** passes the person of the session, and checks that session in the same transaction. `test/tour.test.ts` tries it, and `browser/tour.check.ts` goes through the whole tour in Chromium as an owner, an editor, a reviewer, someone with a few entries and someone with nothing.

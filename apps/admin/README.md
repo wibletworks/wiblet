@@ -745,14 +745,14 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --import tsx browser/fi
 | --- | --- |
 | `steps.ts` | `stepsFor`, which makes the steps and their words from the places this person has. It draws nothing and asks nothing |
 | `progress.ts` | How far they are. What someone does shows at once, the newest wins, and it is sent again after no answer |
-| `tour.tsx` | The card, and the question before it. `Shell` puts it in through `tour`, before the work, so one step back with the keyboard leads to it |
+| `tour.tsx` | The card, and the question before it. `Shell` puts it in through `tour`, before the work, so one step back with the keyboard leads to it. It asks nobody before the server has said what they may do. `goTo` takes the keyboard to the step’s words, from Help too |
 | `help.tsx` | **Help**, at `#/help` |
-| `practice.tsx` | The page to practise on, at `#/help/practice`: `RecordEditor` with a gateway that keeps the draft in memory |
+| `practice.tsx` | The page to practise on, at `#/help/practice`: `RecordEditor` with a gateway that keeps the draft in memory. Its word beside the title is `standing`, Practice, because nothing is stored |
 
 - **A new place in the sidebar isn’t in the tour by itself.** Five steps are the most. If one of the five moves or gets another name, change `steps.ts`, [the user guide](../../docs/user-guide.md#take-the-tour) and the checks with it.
 - **Say only what this person can do.** A step’s words come from their places and jobs, and never name one that they don’t have.
 - **`toured` on a `NavItem`** draws the ring. It is only for the eye, because the card names the place.
-- **The card says how high it is** in `--tour`, and what scrolls has that much room at its foot. A new kind of area that scrolls has to be added in `tour.css`. `apps/server/browser/tour.check.ts` goes to every place with Tab and to its end, and fails for what stays covered.
+- **The card says how high it is** in `--tour`, and what scrolls has that much room at its foot. A new kind of area that scrolls has to be added in `tour.css`. `apps/server/browser/tour.check.ts` goes to every place with Tab and to its end, and fails for what stays covered. `Notices` stand above the card, so neither moves the other.
 
 ### Check it against the real server
 

@@ -2,12 +2,13 @@ import { Card, PageHead, SettingRow } from '../../src/index.ts';
 import { PRACTICE } from './at.ts';
 import type { Tour } from './progress.ts';
 import { ENOUGH, goOn, type Step } from './steps.ts';
+import { goTo } from './tour.tsx';
 
 /** What someone can come back to: the tour, and a page to practise on. The manual has its row here once this Wiblet comes with one. */
 export function HelpScreen({ tour, steps, why }: { tour: Tour; steps: Step[]; /** Why there is nothing to show yet. */ why?: string | undefined }) {
   const kept = tour.kept && tour.kept !== 'unknown' ? tour.kept : null, able = steps.length >= ENOUGH;
   const last = able && kept?.step && kept.state !== 'done' ? goOn(steps, kept.step) : undefined, half = last && steps.indexOf(last) > 0 ? last : undefined;
-  const go = (to: Step) => { tour.set({ state: 'going', step: to.id }); location.hash = to.href; };
+  const go = (to: Step) => goTo(tour, to);
   const says = !able ? why ?? 'It begins once somebody has shared something on this site with you.'
     : kept?.state === 'going' ? `You are at step ${steps.indexOf(last!) + 1} of ${steps.length}.`
       : half ? `You left at step ${steps.indexOf(half) + 1} of ${steps.length}, ${half.title}.` : `${steps.length} short steps through the places you can use. It changes nothing on the site.`;

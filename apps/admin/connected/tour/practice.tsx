@@ -30,7 +30,7 @@ function memory(): DraftGateway {
 export function Practice({ back }: { /** Where it leads: to the tour while that is on. */ back?: string | undefined }) {
   const [session] = useState(() => new DraftSession({ draftId: ID, gateway: memory(), merges: ['title', 'lead'] }));
   useEffect(() => { void session.open(); return () => session.close(); }, [session]);
-  return <RecordEditor recordId={ID} schema={schema} session={session} preview={preview} served={served} listing={{ label: 'Help', href: HELP }}
+  return <RecordEditor recordId={ID} schema={schema} session={session} preview={preview} served={served} listing={{ label: 'Help', href: HELP }} standing="Practice"
     actions={<a className="wb-button" href={back ?? HELP}>{back ? 'Back to the tour' : 'Done practising'}</a>} />;
 }
 export const PRACTICE_SAYS = 'A made-up page, only in this tab. Nothing here is stored, sent or published.';

@@ -74,6 +74,10 @@ async function tables(): Promise<{ [table: string]: string }> {
 const changed = (was: object, is: { [table: string]: string }) => Object.keys(is).filter(t => is[t] !== (was as { [t: string]: string })[t]);
 const focused = (page: any) => page.evaluate('document.activeElement.textContent') as Promise<string>;
 const fits = async (page: any, what: string) => assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), `${what} is wider than the screen`);
+/** Until all of the screen is there and has stopped growing. */
+async function whole(page: any) {
+  let was = ''; for (let same = 0; same < 3;) { await page.waitForTimeout(120); const is = await page.evaluate("document.querySelector('main [aria-busy=true], main .wb-waiting') ? 'waiting' + Math.random() : document.getElementById('wb-main').innerHTML.length + location.hash") as string; same = is === was ? same + 1 : 0; was = is; }
+}
 /** Everything that the keyboard reaches in the work comes clear of the panel, in both directions, and so does the end of what scrolls. */
 async function clear(page: any, what: string) {
   const under = () => page.evaluate(`(() => { const p = document.querySelector('.wb-tour').getBoundingClientRect(), it = document.activeElement, r = it.getBoundingClientRect(), main = document.getElementById('wb-main');
@@ -81,7 +85,7 @@ async function clear(page: any, what: string) {
   const seen: string[] = [];
   for (const key of ['Tab', 'Shift+Tab']) {
     if (key === 'Tab') await page.evaluate("document.getElementById('wb-main').focus()"); let now;
-    for (let n = 0; n < 90; n++) { await page.keyboard.press(key); now = await under(); if (!now.inside) break; seen.push(now.name); if (!now.frame) assert.equal(now.covered, false, `${what}: ${now.name} is under the panel after ${key}`); }
+    for (let n = 0; n < 90; n++) { await page.keyboard.press(key); now = await under(); if (!now.inside) break; seen.push(now.name); for (let t = 0; now.covered && !now.frame && t < 10; t++) /* What came meanwhile may have pushed it. */ { await page.waitForTimeout(50); await page.evaluate('(() => { const it = document.activeElement; it.blur(); it.focus(); })()'); now = await under(); } if (!now.frame) assert.equal(now.covered, false, `${what}: ${now.name} is under the panel after ${key}`); }
     if (key === 'Tab' && now!.inside === false) await page.evaluate("(() => { const all = [...document.querySelectorAll('#wb-main :is(a[href],button,input,textarea,select)')].filter(e => e.checkVisibility() && !e.disabled); all.at(-1)?.focus(); })()");
   }
   const left = await page.evaluate(`(() => { const p = document.querySelector('.wb-tour').getBoundingClientRect(), out = [];
@@ -114,11 +118,11 @@ test('an owner goes round by keyboard, and nothing is written but how far they a
     assert.equal(await focused(page), title, 'also once the place itself is there'); all.push(await step(page)); await shot(page, `owner-new-${all.length}`);
   }
   assert.deepEqual(all.map(s => [s.count, s.title, s.marked.join(), s.at]), [['1 of 5', 'Home', 'Home', '#/home'], ['2 of 5', 'Pages', 'Pages', '#/pages'], ['3 of 5', 'Media', 'Media', '#/media'], ['4 of 5', 'Publishing', 'General', '#/installation'], ['5 of 5', 'Help', 'Help', '#/help']]);
-  assert.match(all[3]!.says, /Visitors see nothing you save until publishing is turned on\. General says how\./); assert.doesNotMatch(all.map(s => s.says).join(), /Menu/, 'only where the list is behind it');
+  assert.match(all[3]!.says, /Visitors can’t see your changes until publishing is turned on\. General says how, under Publishing\./); assert.doesNotMatch(all.map(s => s.says).join(), /Menu/, 'only where the list is behind it');
   await press(page, 'Back'); await tour(page).getByRole('heading', { name: 'Publishing' }).waitFor(); await press(page, 'Next'); await tour(page).getByRole('heading', { name: 'Help' }).waitFor();
   await press(page, 'Finish'); await tour(page).waitFor({ state: 'detached' }); assert.equal(await page.evaluate('document.activeElement.id'), 'wb-main'); await soon(() => kept(ada), { state: 'done', step: null });
   assert.deepEqual(changed(was, await tables()), ['installation.tours']); assert.deepEqual([...new Set(sent.filter(p => p !== '/api/release/destinations'))].filter(p => !p.startsWith('/api/release/')), ['/api/tour']);
-  await page.reload(); await nav(page, 'Home').click(); await heading(page, 'Home'); await page.waitForTimeout(400); assert.equal(await page.locator('.wb-tour').count(), 0, 'and nobody asks again'); await page.context().close();
+  await page.reload(); await nav(page, 'Home').click(); await heading(page, 'Home'); await page.waitForTimeout(400); assert.equal(await page.locator('.wb-tour').count(), 0, 'and nobody asks again'); await nav(page, 'Help').click(); await page.getByRole('button', { name: 'Take it again', exact: true }).waitFor(); await page.context().close();
 });
 
 test('someone who says no isn’t asked again, and one who leaves goes on where they were, in another browser too', async () => {
@@ -131,26 +135,26 @@ test('someone who says no isn’t asked again, and one who leaves goes on where 
   await page.reload(); await tour(page).getByRole('heading', { name: 'Pages' }).waitFor(); assert.equal(await page.evaluate('document.activeElement.id'), 'wb-main', 'without taking the keyboard'); await page.locator('main .wb-row a').first().click(); await page.locator('.wb-editor').waitFor(); assert.equal((await step(page)).title, 'Pages');
   await page.locator('[data-field] input, [data-field] textarea').first().focus(); await page.keyboard.press('Escape'); assert.equal(await tour(page).count(), 1, 'Escape in the work isn’t for it'); await shot(page, 'owner-editing');
   await tour(page).getByRole('button', { name: 'Next' }).focus(); await page.keyboard.press('Escape'); await tour(page).waitFor({ state: 'detached' }); await soon(() => kept(ada), { state: 'left', step: 'content' }); await page.context().close();
-  page = await as(ada, COMPUTER, '#/help'); await page.getByText('You left at step 2 of 5, Pages.').waitFor(); assert.equal(await page.locator('.wb-tour').count(), 0); await shot(page, 'help-left'); await press(page, 'Carry on'); await tour(page).getByRole('heading', { name: 'Pages' }).waitFor(); assert.equal(await at(page), '#/pages'); await soon(() => kept(ada), { state: 'going', step: 'content' }); await page.context().close();
+  page = await as(ada, COMPUTER, '#/help'); await page.getByText('You left at step 2 of 5, Pages.').waitFor(); await page.getByText('A page to practise on', { exact: true }).waitFor(); await page.getByRole('button', { name: 'Start again', exact: true }).waitFor(); assert.equal(await page.locator('.wb-tour').count(), 0); await shot(page, 'help-left'); await press(page, 'Carry on'); await tour(page).getByRole('heading', { name: 'Pages' }).waitFor(); await page.waitForTimeout(350); assert.equal(await focused(page), 'Pages', 'the keyboard goes along from Help too'); assert.equal(await at(page), '#/pages'); await soon(() => kept(ada), { state: 'going', step: 'content' }); await page.context().close();
 });
 
 test('the practice page is the real editor, and nothing of it leaves the tab', async () => {
   const page = await as(ada); await tour(page).waitFor(); const was = await tables(), sent: string[] = []; await tour(page).getByRole('link', { name: 'Practise on a made-up page' }).click(); await heading(page, 'Paper boat race');
   page.on('request', (r: any) => { if (r.method() !== 'GET') sent.push(r.url()); }); const stores = 'JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])', held = await page.evaluate(stores);
   await page.getByText('A made-up page, only in this tab. Nothing here is stored, sent or published.').waitFor(); assert.equal(await tour(page).count(), 0, 'it has the screen');
-  const title = page.locator('[data-field=title] :is(input,textarea)'); await title.fill('Kite race'); await page.frameLocator('iframe').getByRole('heading', { name: 'Kite race' }).waitFor(); await page.locator('.wb-bar .wb-state').getByText('Saved', { exact: true }).waitFor(); await shot(page, 'practice');
+  const title = page.locator('[data-field=title] :is(input,textarea)'); await title.fill('Kite race'); await page.frameLocator('iframe').getByRole('heading', { name: 'Kite race' }).waitFor(); assert.equal(await page.locator('.wb-bar .wb-state').textContent(), 'Practice'); assert.equal(await page.getByText(/^(Saved|Saving|Not saved)$/).count(), 0, 'nothing says that it is stored'); await shot(page, 'practice');
   await press(page, 'More for this practice page'); await press(page, 'Show what The made-up site serves'); await page.frameLocator('iframe').getByRole('heading', { name: 'Paper boat race' }).waitFor();
   assert.deepEqual([sent, changed(was, await tables())], [[], []]); assert.equal(await page.evaluate(stores), held);
   await page.getByRole('link', { name: 'Back to the tour' }).click(); await tour(page).getByRole('heading', { name: 'Pages' }).waitFor(); assert.equal(await at(page), '#/pages');
   await go(page, '#/help/practice'); await heading(page, 'Paper boat race'); await page.context().close();
 });
 
-test('it gives way to what someone has to decide, and a lost answer is made good', async () => {
-  const page = await as(ada, COMPUTER, '#/pages'); await tour(page).waitFor(); const low = (await tour(page).boundingBox()).y;
+test('what someone has to decide stands above it and moves nothing, and a lost answer is made good', async () => {
+  const page = await as(ada, COMPUTER, '#/pages'); await tour(page).waitFor(); const box = await tour(page).boundingBox();
   await page.route('**/api/tour', (r: any) => r.abort()); await press(page, 'Next'); await tour(page).getByRole('heading', { name: 'Media' }).waitFor(); assert.deepEqual(await kept(ada), { state: 'going', step: 'content' }, 'the tour goes on without the server');
   await page.unroute('**/api/tour'); await page.evaluate("dispatchEvent(new Event('focus'))"); await soon(() => kept(ada), { state: 'going', step: 'media' });
   await page.evaluate("document.querySelector('main').insertAdjacentHTML('beforeend', '<div class=\"wb-notices\"><div class=\"wb-notice\"><p>Someone has to decide this.</p></div></div>')");
-  const high = await tour(page).boundingBox(), notice = await page.locator('.wb-notice').boundingBox(); assert.ok(high.y < low && high.y + high.height <= notice.y, 'the foot is free'); await page.context().close();
+  const notice = await page.locator('.wb-notice').boundingBox(); assert.deepEqual(await tour(page).boundingBox(), box); assert.ok(notice.y + notice.height <= box.y, 'both can be read'); await page.context().close();
 });
 
 test('with stages on, an owner, an editor, a reviewer and someone with a few entries each have their own', async () => {
@@ -167,8 +171,8 @@ test('with stages on, an owner, an editor, a reviewer and someone with a few ent
   assert.deepEqual(changed(was, await tables()).filter(t => !['identity.session', 'drafts.sign_ins'].includes(t)), ['installation.tours'], 'signing in is written, and nothing else of anyone');
   const names = (name: string) => seen[name]!.map(s => { assert.equal(s.marked.join(), s.title); return s.title; }), changes = (name: string) => seen[name]!.find(s => s.title === 'Changes' || s.title === 'Releases')?.says;
   assert.deepEqual([names('owner'), names('editor'), names('reviewer'), names('limited')], [['Home', 'Pages', 'Media', 'Changes', 'Help'], ['Home', 'Pages', 'Media', 'Changes', 'Help'], ['Home', 'Pages', 'Media', 'Releases', 'Help'], ['Home', 'Pages', 'Media', 'Help']]);
-  for (const name of ['owner', 'editor', 'reviewer']) assert.match(changes(name)!, /is for checking it first, and visitors can’t open it\. Production is what visitors see\.$/); assert.match(changes('owner')!, /publish it yourself/); assert.match(changes('editor')!, /someone else approves it/);
-  assert.match(seen.owner!.at(-1)!.says, /the people who can use this site/); for (const name of ['editor', 'reviewer', 'limited']) assert.doesNotMatch(seen[name]!.map(s => s.says).join(), /people who can use|publishing is turned on|agent/, `${name} isn’t told of what they don’t have`);
+  for (const name of ['owner', 'editor', 'reviewer']) assert.match(changes(name)!, /is a private copy for checking\. Production is the site visitors see\.$/); assert.match(changes('owner')!, /publish it yourself/); assert.match(changes('editor')!, /someone else approves it/);
+  assert.match(seen.owner!.at(-1)!.says, /People, where you invite others/); for (const name of ['editor', 'reviewer', 'limited']) assert.doesNotMatch(seen[name]!.map(s => s.says).join(), /People|publishing is turned on|agent/, `${name} isn’t told of what they don’t have`);
   const page = await as(di); await page.getByText('Nobody has shared anything on this site with you.').waitFor(); await page.waitForTimeout(400); assert.equal(await page.locator('.wb-tour').count(), 0); await nav(page, 'Help').click(); await page.getByText('It begins once somebody has shared something on this site with you.').waitFor(); await shot(page, 'nothing-help'); await page.context().close();
 });
 
@@ -178,8 +182,8 @@ test('nothing it lies over is out of reach: every place, by keyboard and scrolle
     const page = await as(ada, viewport); await tour(page).waitFor(); await heading(page, 'Home');
     const places: string[] = [...new Set(await page.evaluate("[...document.querySelectorAll('.wb-side nav a, .wb-side a[href^=\"#/\"]')].map(a => a.getAttribute('href'))") as string[])]; assert.ok(places.length >= 9, places.join());
     for (const place of [...places, '#/people', '#/structure', '#/installation', '#/keys', '#/agents']) {
-      await go(page, place); await page.waitForTimeout(400); const n = await clear(page, `${place} on a ${size}`); if (place === '#/changes') { assert.ok(n > 10, 'it went through the changes'); await shot(page, `clear-changes-${size.split(' ')[0]}`); }
-      if (place === '#/pages') { await page.locator('main .wb-row a').first().click(); await page.locator('.wb-editor').waitFor(); await page.waitForTimeout(400); await clear(page, `the editor on a ${size}`); await shot(page, `clear-editor-${size.split(' ')[0]}`); }
+      await go(page, place); if (place === '#/changes') await page.locator('main input[type=checkbox]').nth(5).waitFor(); await whole(page); const n = await clear(page, `${place} on a ${size}`); if (place === '#/changes') { assert.ok(n > 10, 'it went through the changes'); await shot(page, `clear-changes-${size.split(' ')[0]}`); }
+      if (place === '#/pages') { await page.locator('main .wb-row a').first().click(); await page.locator('.wb-editor').waitFor(); await whole(page); await clear(page, `the editor on a ${size}`); await shot(page, `clear-editor-${size.split(' ')[0]}`); }
     }
     await page.context().close();
   }));
@@ -187,7 +191,7 @@ test('nothing it lies over is out of reach: every place, by keyboard and scrolle
 
 test('on a phone it lies at the foot, leaves the work in reach, and moves nothing', async () => {
   await on.admin.query('DELETE FROM installation.tours'); const page = await as(bo, PHONE); await asks(page).waitFor(); await fits(page, 'the question'); await shot(page, 'phone-asks'); await press(page, 'Show me round');
-  assert.match((await step(page)).says, /Menu opens it\.$/);
+  assert.match((await step(page)).says, /Menu lists only what you can use\.$/);
   const button = async (name: string) => { const b = await tour(page).getByRole('button', { name, exact: true }).boundingBox(); assert.ok(b.height >= 44 && b.width >= 44, `${name} is large enough for a finger`); return b; }, first = await button('Next'); await button('Leave the tour');
   for (let n = 1; ; n++) {
     await page.waitForTimeout(200); await fits(page, `step ${n}`); await shot(page, `phone-${n}`);

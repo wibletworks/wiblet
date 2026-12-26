@@ -434,8 +434,13 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     { label: 'Content', items: [...parts.content, ...kinds.filter(k => !k.part && !k.unused).map((k): NavItem => ({ label: k.plural, href: addressOf(idOf(k)), icon: 'entries', current: !screen && !route && kind?.id === k.id })), ...at('content')] },
     { label: 'Site', items: [...parts.site, ...at('site'), ...(place && main ? [{ label: 'Releases', href: '#/releases', icon: 'release' as const, current: !!route && !reviewing }] : [])] },
   ];
+  /** What this person can do in each list. While the entries aren’t there yet, it is only known where they may add. */
+  const held = Object.fromEntries((structure?.collections ?? []).filter(c => !c.unused && (!c.part || c.part === 'pages')).map(c => {
+    const inIt = content && Object.entries(content.entries).filter(([, e]) => e.collection === c.id).map(([id]) => id);
+    return [c.part ? PAGES : c.main ? LIST : `${IN}${c.id}`, { some: inIt && inIt.length > 0, adds: c.mayAdd, changes: !!inIt?.some(id => content!.mayChange?.includes(id)) }];
+  }));
   /** Nothing, until all of it is known, and for someone who has been given nothing. */
-  const steps = tour && known && structure && main ? stepsFor({ sections: everywhere, settings: at('settings').map(x => x.href), places: places ?? [], written: Object.values(content?.entries ?? {}).some(e => e.collection === structure.collections.find(c => c.part === 'pages')?.id), edits: structure.collections.some(c => c.mayAdd) || !!content?.mayChange?.length, owns: !!structure.mayChange }) : [], toured = tour && stepOf(tour, steps);
+  const steps = tour && known && structure && main ? stepsFor({ sections: everywhere, settings: at('settings').map(x => x.href), places, lists: held, owns: !!structure.mayChange }) : [], toured = tour && stepOf(tour, steps);
   /** The place that the tour is about has a mark, except while they practise. */
   const marked = (items: NavItem[]): NavItem[] => toured && shown?.id !== PRACTICE ? items.map(i => i.href === toured.href ? { ...i, toured: true } : i) : items;
   const sections = (!known ? [] : set ? settingsList(person.name || person.email, at('settings').filter(x => x.href !== ACCOUNT), shown?.id, from.current || (screens.some(x => x.href === HOME) ? HOME : LIST)) : everywhere).map(s => ({ ...s, items: marked(s.items) }));
@@ -446,7 +451,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
       if ((unsaved || link.hasKept() || unfinished(link)) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
       shut(); forgetRecent(person.id); onSignOut();
     }}>Sign out</button><SourceCode /></>}
-    status={status} sections={sections} foot={foot} tour={tour && steps.length > 0 && <TourPanel tour={tour} steps={steps} at={shown?.id ?? ''} />}>
+    status={status} sections={sections} foot={foot} tour={tour && steps.length > 0 && <TourPanel tour={tour} steps={steps} sure={!!places && (!project.code || !!content)} at={shown?.id ?? ''} />}>
     {content}</Shell>;
   if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
   if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} places={places!} place={place} onPlace={id => { setLast(id); try { link.keep('place').store('changes', id); } catch { /* It is remembered until this page is gone. */ } }} schema={main.schema} draws={project.code?.draws} own={ownPage} address={entryAddress} title={titleOf} open={id => link.open(id, id)} frame={frame} />;

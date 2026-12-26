@@ -4,16 +4,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { Place } from '../connected/release-connection.ts';
 import { HelpScreen } from '../connected/tour/help.tsx';
 import { keptIn, progress, type Kept, type Known } from '../connected/tour/progress.ts';
-import { goOn, stepsFor, type Around } from '../connected/tour/steps.ts';
+import { goOn, stepsFor, type Around, type List } from '../connected/tour/steps.ts';
 import { TourPanel } from '../connected/tour/tour.tsx';
 
 const item = (label: string, href: string) => ({ label, href });
 const HOME = item('Home', '#/home'), PAGES = item('Pages', '#/pages'), MEDIA = item('Media', '#/media'), CHANGES = item('Changes', '#/changes'), RELEASES = item('Releases', '#/releases'), WORDS = item('Exhibitions', '#/exhibitions');
 const place = (id: string, label: string, may: string[], more: object = {}) => ({ id, label, url: 'http://127.0.0.1:1', may, ...more }) as Place;
-const TEST = place('test', 'Test', ['prepare'], { private: true }), LIVE = place('production', 'Production', ['prepare']);
+const TEST = place('test', 'Test', ['prepare', 'publish'], { private: true }), LIVE = place('production', 'Production', ['prepare']);
+const ALL: List = { some: true, adds: true, changes: true }, READS: List = { some: true, adds: false, changes: false };
 const around = (more: Partial<Around> & { top?: object[]; content?: object[]; site?: object[] } = {}): Around => {
   const { top = [HOME, CHANGES], content = [PAGES, WORDS, MEDIA], site = [RELEASES], ...rest } = more;
-  return { sections: [{ items: top }, { label: 'Content', items: content }, { label: 'Site', items: site }] as Around['sections'], settings: [], places: [TEST, LIVE], written: true, edits: true, owns: false, ...rest };
+  return { sections: [{ items: top }, { label: 'Content', items: content }, { label: 'Site', items: site }] as Around['sections'], settings: [], places: [TEST, LIVE], lists: { '#/pages': ALL, '#/exhibitions': ALL }, owns: false, ...rest };
 };
 const of = (a: Around) => stepsFor(a).map(s => `${s.id} ${s.href}`), says = (a: Around, id: string) => stepsFor(a).find(s => s.id === id)?.says ?? '';
 
@@ -29,20 +30,26 @@ test('each step is a place in this person’s own list, and there are five at mo
 test('an owner whose publishing is off is led to where it is turned on, and nobody else is', () => {
   const off = { top: [HOME], site: [], places: [] };
   assert.equal(of(around({ ...off, owns: true, settings: ['#/installation'] })).at(-2), 'changes #/installation');
-  assert.equal(of(around({ ...off, owns: true })).length, 4); assert.equal(of(around({ ...off, settings: ['#/installation'] })).length, 4);
+  assert.equal(of(around({ ...off, owns: true })).length, 4); assert.equal(of(around({ ...off, places: undefined, owns: true, settings: ['#/installation'] })).length, 4, 'not while the server hasn’t said'); assert.equal(of(around({ ...off, settings: ['#/installation'] })).length, 4);
 });
 
 test('the words fit what someone may do, and name only the stages they take part in', () => {
-  assert.match(says(around(), 'changes'), /someone else approves it\. Test is for checking it first, and visitors can’t open it\. Production is what visitors see\./);
-  assert.match(says(around({ places: [{ ...LIVE, alone: true }] }), 'changes'), /publish it yourself\. Production is what visitors see\.$/); assert.doesNotMatch(says(around({ places: [LIVE] }), 'changes'), /Test/);
+  assert.match(says(around(), 'changes'), /not published yet\. You send what is ready, and someone else approves it\. What others send waits under Releases\. Test is a private copy for checking\. Production is the site visitors see\.$/);
+  assert.doesNotMatch(says(around({ places: [LIVE] }), 'changes'), /Releases/, 'someone who only sends');
+  assert.match(says(around({ places: [{ ...TEST, alone: true }, LIVE] }), 'changes'), /You publish to Test yourself\. Someone else approves what goes to Production\./, 'approval is set for each stage');
+  assert.match(says(around({ places: [{ ...LIVE, alone: true }] }), 'changes'), /publish it yourself\. Production is the site visitors see\.$/); assert.doesNotMatch(says(around({ places: [LIVE] }), 'changes'), /Test/);
   assert.doesNotMatch(says(around({ places: [place('test', 'Test site', ['prepare'])] }), 'changes'), /Test site|visitors/, 'a single test site, of which nothing special is known');
-  const reads = around({ edits: false }); assert.match(says(reads, 'content'), /You can look at everything here, and others make the changes\./); assert.equal(stepsFor(reads).some(s => s.practice), false); assert.doesNotMatch(says(reads, 'help'), /practise/);
-  assert.match(says(around({ owns: true }), 'help'), /the people who can use this site/); assert.doesNotMatch(says(around(), 'help'), /people/);
+  const reads = around({ lists: { '#/pages': READS, '#/exhibitions': READS } }); assert.match(says(reads, 'content'), /You can look at everything here\. Others make the changes\./); assert.equal(stepsFor(reads).some(s => s.practice), false); assert.doesNotMatch(says(reads, 'help'), /practise/);
+  assert.match(says(around({ owns: true }), 'help'), /People, where you invite others/); assert.doesNotMatch(says(around(), 'help'), /People/);
 });
 
-test('where only a developer changes the pages, it goes to what can be written', () => {
-  assert.equal(of(around({ written: false }))[1], 'content #/exhibitions');
-  const only = around({ written: false, content: [PAGES, MEDIA] }); assert.match(says(only, 'content'), /only a developer can change them/); assert.equal(stepsFor(only).some(s => s.practice), false);
+test('it goes to what can be written, and says what is so of the list there', () => {
+  const some = (pages: List, words: List) => around({ lists: { '#/pages': pages, '#/exhibitions': words } });
+  assert.equal(of(some(READS, ALL))[1], 'content #/exhibitions', 'they can only read the pages'); assert.match(says(some(READS, { some: true, adds: true, changes: false }), 'content'), /^Make a new one, and write it/);
+  assert.match(says(some({ ...ALL, some: false }, { ...ALL, some: false }), 'content'), /^There are none yet\. Make the first/); assert.match(says(some({ ...READS, some: false }, { ...READS, some: false }), 'content'), /^There are none yet\. Once others have made some/);
+  assert.equal(of(some({ adds: true, changes: false }, ALL))[1], 'content #/pages', 'not known yet whether there are any');
+  assert.equal(of(some({ ...ALL, some: false }, ALL))[1], 'content #/exhibitions');
+  const only = around({ lists: { '#/pages': { ...ALL, some: false } }, content: [PAGES, MEDIA] }); assert.match(says(only, 'content'), /only a developer can change them/); assert.equal(stepsFor(only).some(s => s.practice), false);
 });
 
 test('someone goes on where they were, or at the next place that they still have', () => {
@@ -73,9 +80,9 @@ test('what was done shows at once, the newest wins, and it is sent again after n
 const words = (of: React.ReactElement) => renderToStaticMarkup(of).replace(/<[^>]*data-off.*?<\/div>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const tour = (kept: Known) => ({ kept, set() {} });
 test('it asks once, only on Home, and only where there is something to show', () => {
-  const steps = stepsFor(around()), panel = (kept: Known, at = '#/home', of = steps) => words(<TourPanel tour={tour(kept)} steps={of} at={at} />);
+  const steps = stepsFor(around()), panel = (kept: Known, at = '#/home', of = steps, sure = true) => words(<TourPanel tour={tour(kept)} steps={of} sure={sure} at={at} />);
   assert.match(panel(null), /Take a look round\? Five short steps .* Show me round Not now/);
-  for (const nothing of [panel(undefined), panel('unknown'), panel({ state: 'left', step: null }), panel({ state: 'left', step: 'media' }), panel({ state: 'done', step: null }), panel(null, '#/pages'), panel(null, '#/home', steps.slice(-2))]) assert.equal(nothing, '');
+  for (const nothing of [panel(undefined), panel('unknown'), panel({ state: 'left', step: null }), panel({ state: 'left', step: 'media' }), panel({ state: 'done', step: null }), panel(null, '#/pages'), panel(null, '#/home', steps, false), panel(null, '#/home', steps.slice(-2))]) assert.equal(nothing, '');
   assert.match(panel({ state: 'going', step: 'media' }, '#/anywhere'), /3 of 5 Media/); assert.match(panel({ state: 'going', step: 'help' }), /Finish/); assert.equal(panel({ state: 'going', step: 'media' }, '#/help/practice'), '', 'practising has the screen');
 });
 
