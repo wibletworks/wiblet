@@ -25,6 +25,7 @@ function disposableCertificate() {
 }
 
 async function run() {
+  console.log('fixture certificate');
   const tls = disposableCertificate();
   const guard = crypto.randomUUID();
   const host = '127.0.0.1';
@@ -49,6 +50,7 @@ async function run() {
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch { res.destroy(); }
   });
+  console.log('fixture loopback');
   server.listen(0, host);
   try {
     await once(server, 'listening');
@@ -77,7 +79,9 @@ async function run() {
       });
     };
     for (const mode of ['existing', 'document', 'dynamic'] as const) {
-      await exerciseClient(origin, local => { active = local; return send; }, mode);
+      // Both fields come only from fixed test literals. Never include errors, URLs or request data.
+      await exerciseClient(origin, local => { active = local; return send; }, mode,
+        stage => console.log(`fixture ${mode} ${stage}`));
       active = undefined;
     }
   } finally {
@@ -96,7 +100,7 @@ if (import.meta.main) {
       await run();
       console.log('Synthetic HTTPS client checks passed.');
     } catch {
-      console.error('Synthetic HTTPS client checks failed. Diagnostics withheld to protect OAuth data.');
+      console.error('Synthetic HTTPS client checks failed at the last reported stage.');
       process.exitCode = 1;
     }
   }
