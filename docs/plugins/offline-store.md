@@ -9,6 +9,8 @@ This is an offline rehearsal with invented data. There is no new admin button or
 3. Keep the reviewed digest independently. The operator supplies it again to install the copy off. A changed package needs fresh review. A second copy of the same bytes changes nothing. Different bytes at an installed version or another publisher for the same ID stop installation.
 4. List the store again. Expect the reviewed digest and `state: 'off'`. Keep earlier versions. There is no activation or removal operation here.
 
+For the separate [private Test version selection rehearsal](stage-transition.md), keep the earlier copy. Installing a new version leaves the existing selection in place.
+
 ## Try the synthetic example
 
 From the repository root with Node 24 on a local POSIX filesystem, run the following. This example simulates a review with a digest from its own synthetic fixture. Never automate a person's approval this way.
