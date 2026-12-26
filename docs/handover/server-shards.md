@@ -101,6 +101,9 @@ the allowed directories.
 No shared daemon, database, cached result or Mac
 allocation is needed. Keep the original commands for local full runs.
 
+The counts here are those of main `df99fd4e`, with the list as it is in
+`ci-shards.json`. Files added since then run too.
+
 - Early runs all 63 Admin files in the Admin directory with the tsx loader,
   then 59 server files sorting before `project.test.ts`, including MCP.
 - Late runs the other 47 server files beginning with `project.test.ts`.
@@ -133,8 +136,8 @@ exercise inventory, Node reporting and the aggregate shell step without Docker.
 Before you change the split, have it reviewed independently and see a whole
 hosted run pass on the exact head: both parts, the combined check, the actual
 files and the case totals. Stop on lost coverage or a failed cleanup. No serial
-run on the same source has been compared, so nothing here says what the split
-saves or costs.
+run on the same source has been compared, so the times above do not prove what the
+split saves or costs.
 
 To go back to one serial job, revert the workflow, `tools/ci-shards.*` and the
 guides that describe them together. The private copy in `project.test.ts` can
