@@ -49,10 +49,13 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   const [left, setLeft] = useState<{ [id: string]: { agent: Agent; how: Old } }>({});
   const [ending, setEnding] = useState(''), [said, setSaid] = useState<{ agent: Agent; how: 'ended' | 'denied' | 'unknown' } | null>(null), [done, setDone] = useState('');
   const turn = useRef(0), going = useRef('');
-  const read = useCallback(async () => {
+  const newest = useRef<Look | null>(null);
+  /** The list as the newest look has it. One that a later look overtook gives the later answer, so nobody acts on what the screen knows to be over. */
+  const read = useCallback((): Look => {
     const mine = ++turn.current;
-    try { const now = await access.list(); if (mine === turn.current) { setSeen(now); setUnread(false); } return now; }
-    catch { if (mine === turn.current) setUnread(true); return null; }
+    const look: Look = access.list().then(now => { if (mine === turn.current) { setSeen(now); setUnread(false); } return now; }, () => { if (mine === turn.current) setUnread(true); return null; })
+      .then(now => mine === turn.current ? now : newest.current === look ? null : newest.current);
+    return newest.current = look;
   }, [access]);
   const readKinds = useCallback(() => link.structure().then(s => { setAway(s?.away ?? []); setKinds(s?.collections ?? []); }, () => setKinds(was => was ?? null)), [link]);
   useEffect(() => { document.getElementById('wb-main')?.focus(); void readKinds(); }, [readKinds]);
@@ -187,6 +190,8 @@ const NEITHER: Offers = { owner: false, never: false };
 type Token = Extract<Issued, { status: 'issued' }> & { client: string; may: string; /** The ID of the one whose place it took. */ instead?: string };
 /** What became of a token that another took the place of. */
 type Old = 'going' | 'ended' | 'denied' | 'unknown';
+/** What a look at the list gives, or null when it can’t be read. */
+type Look = Promise<Awaited<ReturnType<AgentAccess['list']>> | null>;
 /** Every entry there is to choose from, by its collection. */
 type All = { [collection: string]: Entry[] };
 
@@ -195,7 +200,7 @@ const STILL = 'Nothing was sent just now. The words above say why.';
 /** Said with a reason that the look just before found. It goes when something is chosen or typed, because the reason may be over then. */
 const NOW = 'Nothing was sent just now, because ';
 /** With `from`, the form begins with what that one has, and what is made takes its place. Only what this owner may give now can be given again. */
-function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; offers: Offers; from?: Agent; /** That one has ended meanwhile. */ over?: boolean; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<{ agents: Agent[]; offers: Offers } | null>; onClose(): void; onIssued(token: Token): void }) {
+function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; offers: Offers; from?: Agent; /** That one has ended meanwhile. */ over?: boolean; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Look; onClose(): void; onIssued(token: Token): void }) {
   const [client, setClient] = useState(from?.client ?? ''), [reach, setReach] = useState<Reach>(from?.reach ? { ...from.reach, entries: from.reach.entries.map(e => e.id) } : { ...FAR, whole: true, saves: true }), [hours, setHours] = useState<number | 'never'>(from?.expiresAt === 'never' ? 'never' : 24), [full, setFull] = useState(from?.preset === OWNER);
   const [all, setAll] = useState<All>(), [failed, setFailed] = useState(false), [find, setFind] = useState('');
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');

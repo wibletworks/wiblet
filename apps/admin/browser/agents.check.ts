@@ -334,6 +334,16 @@ test('no longer an owner, or the old one gone from the list, is seen before anyt
   await begin(); owner = false; await again.getByRole('button', { name: 'Make its token' }).click(); await again.getByText('Nothing was sent just now, because you aren’t an owner of this site now.').waitFor(); assert.equal(posts.length, 0); await close();
 });
 
+test('of two looks at the list that cross, the newer one decides', async () => {
+  capabilities = { ownerV1: true, neverExpires: true }; const { page, form, fill, make, token, close } = await open(); await fill(); await form.getByLabel('For how long').selectOption('never');
+  let go = () => {}, asked = 0; const wait = new Promise<void>(ok => { go = ok; });
+  await page.route('**/api/agents', async (route: any) => { if (route.request().method() !== 'GET' || asked++) return route.continue(); const answer = await route.fetch(); await wait; await route.fulfill({ response: answer }); });
+  await make(); while (!asked) await page.waitForTimeout(10); await page.waitForTimeout(100);
+  capabilities = { ownerV1: true }; await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await form.getByText('The server doesn’t offer what you chose now, so its token can’t be made.').waitFor();
+  go(); await form.getByText('Nothing was sent just now, because the server doesn’t offer what you chose now.').waitFor(); assert.equal(posts.length, 0);
+  await form.getByLabel('For how long').selectOption('24'); await make(); await token.waitFor(); assert.equal(posts.length, 1); await close();
+});
+
 test('what is changed while it looks is never overtaken by what was chosen before', async () => {
   capabilities = { ownerV1: true, neverExpires: true }; const { page, form, fill, make, token, close } = await open(); await fill(); await form.getByLabel('Full Owner').check();
   let go = () => {}; const wait = new Promise<void>(ok => { go = ok; }); await page.route('**/api/agents', async (route: any) => { if (route.request().method() === 'GET') await wait; await route.continue(); });
