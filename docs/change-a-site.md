@@ -70,7 +70,7 @@ It writes commands as `wiblet …`. [What to type](reference/commands.md#how-to-
 
 Now everyone who can change exhibitions has **Price** in the form, within a few seconds and without a reload. Visitors have nothing new yet.
 
-9. **Someone fills it in and publishes,** as [the user guide](user-guide.md#send-a-change-for-approval) says. Under **Changes** the new page design stands beside the prices, and one copy can have both. Older exhibitions show no price until someone writes one.
+9. **Someone fills it in and publishes,** as [the user guide](user-guide.md#send-a-change-for-approval) says. Under **Changes** the new page design stands beside the prices, and one copy can have both. [From your code to the test site](#from-your-code-to-the-test-site) has every screen on the way. Older exhibitions show no price until someone writes one.
 
 ## In a site written in React
 
@@ -91,6 +91,42 @@ All other steps are the same, also for [a site with a repository of its own](sit
 **A field of a collection needs one step more.** After the update an owner adds it, under **Collections and fields**. Until then nobody has it in the form. [All the steps](../starter/blank/docs/4-collections.md#add-a-field-later).
 
 **Only entries that come with the project** have their fields in `wiblet.json`, as in the starter with workshops. For those, do steps 3 and 4 as they are, and print the field [with `entry`](react-pages.md#3-entries-with-fields-in-wibletjson).
+
+## From your code to the test site
+
+The same way in the browser, for an owner. It takes one line on the front page from the code to a visitor, and says at each step who can see it. Try it first on a new site that holds nothing yet: choose **Start a new site** [the first time you open Wiblet](setup.md), and it makes the folder in `projects/`. [`source-to-test.check.ts`](../apps/server/browser/source-to-test.check.ts) does all of this on a real server.
+
+You need publishing, which `wiblet publishing` turns on once, and one release on the test site already. Without them, the card in step 4 says what is missing.
+
+1. **Change the code.** In `template/pages/home.tsx`, put a line under the heading:
+
+   ```tsx
+   <h1>{heading}</h1>
+   <p>Open at low tide</p>
+   ```
+
+   Run `wiblet check` and `wiblet preview` on the folder, as in [step 6](#add-a-field). If the site comes from a repository, commit and push. *Only you have it.*
+
+2. **Look for changes.** Open **Settings → Source** and choose **Look for changes**. Under **Changes there** it lists what would change. Here that is `Different, with the same content`, with the front page’s address. *Nothing has changed on the site.*
+
+3. **Bring them in.** What people wrote stays. *Everyone who writes on the site has it now, in the drafts. Visitors don’t.*
+
+4. **Look at the pages.** That is under **On its way to visitors**, on the same screen. It opens the front page in full, with your line and what people wrote. **Edit**, in the corner, changes words right there.
+
+5. **Review and publish.** Go back to **Source**. The same card says **The newest page design isn’t on Test site yet**, and leads on. Tick **Use the new page design**. It is never ticked for you, because it can change every page. **Look at the copy before publishing** shows exactly what goes out. Then choose **Publish**. *Visitors to the test site have it once it says* **Published and checked**.
+
+6. **See it as they do.** **Source** now says **Test site has everything**, and **Open Test site** is beside it.
+
+| The card says | Do |
+| --- | --- |
+| **Nothing can be published yet** | Whoever runs this Wiblet runs `wiblet publishing`. **General** shows it |
+| **Nothing is on Test site yet** | Publish the first release. It takes the newest page design with it |
+| **Can’t compare the drafts with Test site** | Nothing. It tries again by itself. What you brought in is safe |
+| **Test site has the newest page design** | Your code is out. Words that people changed aren’t yet |
+
+With [several stages](user-guide.md#several-stages) it names the one that your changes go to first, and the button is **Review changes** if someone else has to approve. **Releases** then shows how the next stage stands beside it.
+
+If the new look is wrong, visitors get the earlier one back with [**Use only the page design**](user-guide.md#go-back-to-an-earlier-release) of the release before. Then put the code right, and go from step 1 again.
 
 ## Other changes
 
