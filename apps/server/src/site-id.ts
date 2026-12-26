@@ -14,8 +14,8 @@ const PLAIN = /^(?:(?:my|new|wiblet|web|empty|blank)-)*(?:site|website|blank|emp
 export const VALID = /^[a-z][a-z0-9-]{0,62}$/;
 /** These words as an ID, or nothing if no letter from a to z is left of them. */
 export const asId = (words: string): string => words.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 50).replace(/-+$/, '');
-/** An ID for a project that has none: from its name, or else from its folder. With nothing to go by it is `site-` and some characters by chance. */
-export const idFor = (at: string, name?: unknown): string => [typeof name === 'string' ? name : '', basename(resolve(at))].map(asId).find(id => !PLAIN.test(id)) ?? `site-${randomBytes(3).toString('hex')}`;
+/** An ID for a project that has none: from its name, or else from what its folder is called. With nothing to go by it is `site-` and some characters by chance. */
+export const idFor = (at: string, name?: unknown, folder = basename(resolve(at))): string => [typeof name === 'string' ? name : '', folder].map(asId).find(id => !PLAIN.test(id)) ?? `site-${randomBytes(3).toString('hex')}`;
 
 type Manifest = { id?: unknown; name?: unknown };
 /** A file of the project itself, and never what a link leads to. One with a second name somewhere else would be changed there too. */
@@ -33,12 +33,12 @@ export interface Settled { id: string; name: string }
 /**
  * Gives a project without an ID one, and a name if it still has none of its own, and writes both down. Changes nothing in one that
  * has an ID, which is for good once the site is imported, and nothing in one that it can’t read: `check` says what is wrong there.
- * `name` is what someone called it.
+ * `name` is what someone called it, and `folder` is the name its folder will get, if it has another for now.
  */
-export function settle(at: string, { name }: { name?: string } = {}): Settled | undefined {
+export function settle(at: string, { name, folder }: { name?: string; folder?: string } = {}): Settled | undefined {
   const dir = resolve(at), file = join(dir, 'wiblet.json'), here = read(dir, file);
   if (!here || here.is.id !== undefined && here.is.id !== '' || here.is.name !== undefined && here.is.name !== '' && !isWords(here.is.name)) return undefined;
-  const said = name?.trim() || (here.is.name === undefined || here.is.name === UNNAMED ? '' : here.is.name as string), id = idFor(at, said);
+  const said = name?.trim() || (here.is.name === undefined || here.is.name === UNNAMED ? '' : here.is.name as string), id = idFor(at, said, folder);
   const called = said || (/^site-[0-9a-f]{6}$/.test(id) ? UNNAMED : id[0]!.toUpperCase() + id.slice(1).replaceAll('-', ' '));
   // Only what a tool calls the folder, so it can go without. Both are ready before either is written.
   const tools = join(dir, 'package.json'), its = read(dir, tools), next = put(put(here.text, 'name', here.is.name, called), 'id', here.is.id, id), theirs = its?.is.name === 'my-site' ? put(its.text, 'name', 'my-site', id) : undefined;

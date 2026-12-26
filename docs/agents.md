@@ -55,7 +55,7 @@ The whole way, in this copy of Wiblet. `lighthouse` stands for the folder that s
 | --- | --- | --- |
 | 1. Start a new Wiblet | [Once, two lines before it](setup.md#start-it-with-node). Then `pnpm wiblet start`, in a terminal of its own | `docker compose build`, then `docker compose up -d` |
 | 2. Only if nobody has: the person [claims it](setup.md#claim-it) in the browser, with the code from | `pnpm wiblet claim` | `docker compose exec wiblet wiblet claim` |
-| 3. Make the site’s folder. Ask what the site is called: its ID is made from that, and is for good once it is in | `pnpm wiblet new "Lighthouse"` | `docker compose exec wiblet wiblet new "Lighthouse"` |
+| 3. Make the site’s folder. Ask what the site is called: its ID is made from that, or by chance if the name gives none, and is for good once the site is in | `pnpm wiblet new "Lighthouse"` | `docker compose exec wiblet wiblet new "Lighthouse"` |
 | 4. Write [the pages](../starter/blank/docs/2-pages.md), and look at them | `pnpm wiblet preview projects/lighthouse`, in a terminal of its own | `PROJECT=projects/lighthouse docker compose up preview`, in a terminal of its own |
 | 5. Check it, after each change | `pnpm wiblet check projects/lighthouse` | `docker compose run --rm --no-deps preview wiblet check projects/lighthouse` |
 | 6. See what would come in, and show it. It has to name the new site. After a yes, run the line with a code that it ends with | `pnpm wiblet pull` | `docker compose exec wiblet wiblet pull` |

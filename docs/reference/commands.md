@@ -57,7 +57,7 @@ Bringing a site or its content in needs [a claimed installation](../setup.md#cla
 
 ### `wiblet new <name>`
 
-Makes the folder of a new site in `projects/`, from Wiblet’s empty one: a page to build on, and a Git repository of its own with one commit. The folder’s name is made from the site’s. It says where it is. It never touches a folder that is there. Put a name of several words in quotes.
+Makes the folder of a new site in `projects/`, from Wiblet’s empty one: a page to build on, and a Git repository of its own with one commit. The folder’s name is made from the site’s, and so is the ID in `wiblet.json`, which is for good once the site is in. A name with no letters from a to z, or one that says nothing of the site, such as “My site”, gets an ID of `site-` and six characters. If the name has no letters from a to z, the folder is called `site`. The command says where the folder is. It never touches a folder that is there. Put a name of several words in quotes.
 
 ### `wiblet connect [address] [branch] [folder]`
 
