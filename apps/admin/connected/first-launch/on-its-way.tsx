@@ -47,7 +47,7 @@ export function OnItsWay({ line, when }: { line: Line; when: string }) {
   const { title, detail, go } = stepOf({ places, late, last, answer, differ: heard && heard.of === place?.id ? heard.changes.size : undefined });
   return <Card title="On its way to visitors" detail="What you bring in goes out like any other change.">
     <SettingRow title="In the drafts" detail="Every page as it is now, with what people wrote. Visitors don’t see it."><a className="wb-button" href={draftAt('/')} target="_blank" rel="noopener">Look at the pages<span className="wb-vh"> in a new tab</span></a></SettingRow>
-    {/* Room for the longest of these, and on a phone for the button under it, so that an answer moves nothing. */}
-    <div style={{ minHeight: `calc(${room(5, 10)} + 20px)` }}><SettingRow title={title} detail={detail}>{go && <a className="wb-button" href={go.href} {...(go.out ? { target: '_blank', rel: 'noreferrer' } : {})}>{go.label}{go.out && <span className="wb-vh"> in a new tab</span>}</a>}</SettingRow></div>
+    {/* Room for the longest of these, and on a phone for the button under it, so that an answer moves nothing. The button keeps its place too. */}
+    <div className="wb-next" style={{ minHeight: `calc(${room(5, 10)} + 20px)` }}><SettingRow title={title} detail={detail}>{go && <a className="wb-button" href={go.href} {...(go.out ? { target: '_blank', rel: 'noreferrer' } : {})}>{go.label}{go.out && <span className="wb-vh"> in a new tab</span>}</a>}</SettingRow></div>
   </Card>;
 }

@@ -36,7 +36,7 @@ function wipe() {
   rmSync(dir, { recursive: true, force: true });
 }
 before(async () => { wipe(); await serve('start', url); browser = await chromium.launch(); page = await (await browser.newContext({ viewport: { width: 1280, height: 1000 } })).newPage(); page.setDefaultTimeout(15_000); page.on('pageerror', (e: Error) => problems.push(e.message)); });
-after(async () => { await browser?.close(); for (const child of running.reverse()) if (child.exitCode === null) { const gone = once(child, 'close'); child.kill('SIGINT'); await gone; } try { wipe(); } finally { rmSync(folder, { recursive: true, force: true }); } });
+after(async () => { try { await browser?.close(); for (const child of running.reverse()) if (child.exitCode === null && child.signalCode === null) { const gone = once(child, 'close'); child.kill('SIGINT'); await gone; } wipe(); } finally { rmSync(folder, { recursive: true, force: true }); } });
 
 const press = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).click(), fill = (label: string, text: string) => page.getByLabel(label, { exact: true }).fill(text).catch(() => { throw new Error(`${label} could not be typed`); });
 const heading = (name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
