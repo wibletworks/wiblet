@@ -70,7 +70,7 @@ Adopt machine-checkable minimums for activation, not a subjective rating. Do not
 | Can an installed plugin add a guide? | Not to this site. Its pages, menus and search are fixed when it is built, so the hybrid needs a second, live reader for those. |
 | Can a page be private? | No. Everything built is in the files, search included, so only unrestricted core guides can be. |
 
-A native reader hasn’t been tried. Whether one reader for everything is simpler than this shell with a live one beside it is still open.
+The [private catalogue exercise](../plugins/installation-manual.md) checks exact retained packages, reviewed local guides and permission-filtered reading/search through a host-only in-memory interface. A [native reader](../../apps/server/installation-manual-reader.md) now exercises that catalogue over synthetic authenticated HTTP at same-origin `/docs`, with exact stage/provider/receipt selection, escaped text, no client index and fresh access to every topic and attachment. It does not need a Docusaurus rebuild or outside service. The admin launcher is not yet wired to it, and the host's authentication, persistent activation and grants still need to be bound to the existing installation. The production reader belongs on the admin’s own origin, shared with MCP and CLI. The visual choice and integration evidence remain open.
 
 ## Proof before adopting the reader
 

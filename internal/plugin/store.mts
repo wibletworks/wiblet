@@ -76,6 +76,18 @@ async function capture(folder: string, stored = false) {
   return { files, pin: pin! };
 }
 
+/** Read one reviewed retained package, using the same stationary capture as installation.
+ * The host supplies an exact trusted digest, never a caller-supplied path. This grants no activation.
+ */
+export async function captureStoredPackage(store: string, expected: string) {
+  requireThat(typeof expected === 'string' && digest.test(expected), 'Expected a reviewed package digest.');
+  const root = resolve(store);
+  await privateDirectory(root);
+  const snapshot = await capture(join(root, 'off-' + expected), true);
+  requireThat(snapshot.pin.digest === expected, 'Stored package digest mismatch.');
+  return snapshot;
+}
+
 /** Preview identity and digest with the same reader used on the stored copy. */
 export async function lookPlugin(source: string): Promise<Pin> {
   return (await capture(resolve(source))).pin;
