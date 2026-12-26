@@ -46,7 +46,8 @@ type Held = Pick<GrantRequest, 'operations' | 'contacts' | 'sources'> & { grant:
 
 export class ContactsPaused extends Error { constructor() { super('Contacts is paused: its store or the management database went back in time'); } }
 function need(ok: unknown): asserts ok { if (!ok) throw new Error('Unavailable'); }
-const binding = (session: Session) => createHash('sha256').update('wiblet/contacts/session/v1\0').update(session.id).digest('hex');
+/** One session without its ID: what `installedContacts` puts in the subject. */
+export const binding = (session: Session) => createHash('sha256').update('wiblet/contacts/session/v1\0').update(session.id).digest('hex');
 const partsOf = (p: Participant): Asked['participant'] => [p.source, p.instance, p.record, p.slot];
 const participantOf = ([source, instance, record, slot]: Asked['participant']): Participant => ({ source, instance, record, slot });
 const LONGEST_TIMER = 2 ** 31 - 1;
@@ -60,8 +61,8 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
   const scope: Readonly<DirectoryScope> = Object.freeze({ installation, site, stage, instance, digest }), place = JSON.stringify(scope);
   const ledger = contactLedger(db, scope);
 
-  async function open(value: Value, actor: string, purpose: GrantRequest['purpose']): Promise<Held> {
-    const answer = await value('SELECT installation.hold_contacts($1, $2, $3, $4)::text', [place, actor, purpose, JSON.stringify(ledger.mark())]);
+  async function open(value: Value, actor: string, bound: string, purpose: GrantRequest['purpose']): Promise<Held> {
+    const answer = await value('SELECT installation.hold_contacts($1, $2, $3, $4, $5)::text', [place, actor, bound, purpose, JSON.stringify(ledger.mark())]);
     need(answer);
     const held = JSON.parse(answer);
     if (held.paused) throw new ContactsPaused();
@@ -80,8 +81,8 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
 
   const authority: InstalledContactsAuthority = { async hold(value, subject, use) {
     need((['installation', 'site', 'stage', 'instance', 'digest'] as const).every(k => subject[k] === scope[k]));
-    const held = await open(value, subject.actor, 'use');
-    const approved: (Asked & { reviewer: string; expires: number })[] = JSON.parse(await value('SELECT installation.approved_contact_reviews($1, $2)::text', [place, subject.actor]) ?? '[]');
+    const held = await open(value, subject.actor, subject.binding, 'use');
+    const approved: (Asked & { reviewer: string; expires: number })[] = JSON.parse(await value('SELECT installation.approved_contact_reviews($1, $2, $3)::text', [place, subject.actor, subject.binding]) ?? '[]');
     const reviews = new Map(approved.map(({ id, participant, revision, ...r }) =>
       [id, { ...r, ...participantOf(participant), directory: scope, actor: subject.actor, contactRevision: revision }]));
     // Ending the grant waits for this transaction, so only its time can run out before the answer is delivered.
@@ -98,8 +99,8 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
       (r.action === 'link' ? person.state === 'active' && !last.linked : last.linked && last.ref === r.ref) ? person : null;
   }
   async function reviewsOf(value: Value, session: Session): Promise<OpenReview[]> {
-    const held = await open(value, session.actor, 'review'), access = accessOf(held, session.actor);
-    const answer = await value('SELECT installation.contact_reviews_for($1, $2)::text', [place, session.actor]);
+    const held = await open(value, session.actor, binding(session), 'review'), access = accessOf(held, session.actor);
+    const answer = await value('SELECT installation.contact_reviews_for($1, $2, $3)::text', [place, session.actor, binding(session)]);
     need(answer && await value('SELECT installation.record_contact_answer($1, $2, $3)', [held.grant, session.actor, binding(session)]) === 't');
     return JSON.parse(answer).flatMap((r: Asked & { actor: string; expires: string }) => {
       const participant = participantOf(r.participant), person = current(r);
@@ -162,11 +163,11 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
     },
     /** Someone who may link or detach asks for a second person's decision. The answer is the reference they later give to `link` or `detach`. */
     ask: (session: Session, { action, ref, participant: p, evidence }: ReviewRequest): Promise<string> => asPerson(session, async value => {
-      const access = accessOf(await open(value, session.actor, 'use'), session.actor);
+      const access = accessOf(await open(value, session.actor, binding(session), 'use'), session.actor);
       const slot = partsOf(p);
       const asked = { action, ref, participant: slot, evidence, revision: ledger.person(ref)?.revision ?? 0, expected: ledger.slot(slot).version };
       need(slot.every(s => /^[A-Za-z0-9_-]{1,128}$/.test(s)) && access.visible(ref) && access.sourceVisible(p) && current({ id: '', ...asked }));
-      const id = await value('SELECT installation.ask_contact_review($1, $2, $3)', [place, session.actor, JSON.stringify(asked)]);
+      const id = await value('SELECT installation.ask_contact_review($1, $2, $3, $4)', [place, session.actor, binding(session), JSON.stringify(asked)]);
       need(id);
       return id;
     }),
@@ -175,7 +176,7 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
     /** `revision` is the person's as the reviewer saw it, so nobody approves a name that changed meanwhile. */
     decide: (session: Session, id: string, approve: boolean, revision: number): Promise<void> => asPerson(session, async value => {
       need((await reviewsOf(value, session)).some(r => r.id === id && r.person.revision === revision));
-      need(await value('SELECT installation.decide_contact_review($1, $2, $3, $4)', [place, session.actor, id, String(approve)]) === 't');
+      need(await value('SELECT installation.decide_contact_review($1, $2, $3, $4, $5)', [place, session.actor, binding(session), id, String(approve)]) === 't');
     }),
     /**
      * Erase a person from Contacts, whatever state they are in, and ask each plugin with a linked record for its part. Ask again
