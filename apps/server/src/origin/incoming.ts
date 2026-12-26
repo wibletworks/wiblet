@@ -9,7 +9,8 @@ import { isName } from '../git/objects.ts';
 /** Writes them all, or nothing. Each name is looked at again, because the program they come from talks to strangers. */
 export function layOut(dir: string, names: unknown, bytes: Buffer[]): string {
   if (!Array.isArray(names) || names.length !== bytes.length || names.length > LIMITS.files || bytes.reduce((sum, b) => sum + b.length, 0) > LIMITS.bytes || !names.every(n => typeof n === 'string' && isName(n))) throw new Error('what was fetched can’t be used');
-  const at = join(dir, randomBytes(12).toString('hex')); mkdirSync(dir, { recursive: true, mode: 0o700 }); mkdirSync(at, { mode: 0o700 });
+  // Digits alone, so that no ID is suggested from this folder’s name, which says nothing of the site.
+  const at = join(dir, [...randomBytes(24)].map(b => b % 10).join('')); mkdirSync(dir, { recursive: true, mode: 0o700 }); mkdirSync(at, { mode: 0o700 });
   try { (names as string[]).forEach((name, n) => { const file = join(at, name); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); writeFileSync(file, bytes[n]!, { flag: 'wx', mode: 0o600 }); }); return at; }
   catch (error) { rmSync(at, { recursive: true, force: true }); throw error; }
 }
