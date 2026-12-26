@@ -4,20 +4,22 @@
 
 **A visitor can search a site on this computer, with synthetic data.** [How to add it, what is found and its limits](../../internal/publishing/search.md). Everything below is the G0 proposal. Private search and command discovery are separate work and share nothing with this.
 
-It differs from the proposal in one way that matters: **there is no Pagefind bundle and no script in the browser.** The pages of a site allow no scripts today, and the proposal needs one. Instead the site program makes the index from the pages of the live release and writes the results into the site’s own page.
+**This is an optional way for a site that Wiblet’s site program serves.** It doesn’t replace the static search proposed below. A site has to work on other servers too, so search in files alone is still required and still to be built.
 
-| | Built | Pagefind, as proposed |
+This way has no Pagefind bundle and no script in the browser, because the pages of a site allow no scripts today. The site program makes the index from the pages of the live release and writes the results into the site’s own page.
+
+| | Built, served | Static, still to build |
 | --- | --- | --- |
-| Without a script | Works | Needs a list of pages instead |
+| Without a script | Works | Needs a script for typing a question, and a list of pages without one |
 | Belongs to one release | Always, as it comes from the bytes that are served. Nothing is stored that could go stale | Its files have to be named, checked and kept for each release |
 | Private stage | The same check as any page | Each file of the index needs it too |
 | New package | None | One, with its client |
 | Static hosting or a CDN | **Doesn’t work.** It needs the site program | Works |
 | Cost | Memory in the site program, and the first question waits for the index | More bytes for the visitor and a longer publish |
 
-**Go back to this choice** when a site is served as files alone, when pages may have scripts, or when a real site is much larger than the [measured one](../../internal/publishing/search.md#limits). What a site’s developer writes, a form and a place for results, can stay as it is.
+**Outstanding: search in an exported site.** Pagefind, or something equal to it, has to be made from the same approved pages, be pinned to that release by its digest, and go out and come back with it. What a developer writes, a form and a place for results, can serve both. It needs a script in the browser, so its content policy has to be decided for the page with results alone, never widened for every page. Until then an exported site has no working search.
 
-**Not built:** filters and facets, spelling mistakes, words that mean the same, a choice of which collections are searched, finding a page here that search engines are kept away from, a public API or a component, replaceable providers, and a list before publishing of what will be found. The visitor path of the first proof below was tried from import to answer with management stopped, but not with two languages in React pages, over static HTTP or with a cached client.
+**Also not built:** filters and facets, spelling mistakes, words that mean the same, a choice of which collections are searched, finding a page here that search engines are kept away from, a public API or a component, replaceable providers, and a list before publishing of what will be found. The visitor path of the first proof below was tried from import to answer with management stopped, but not with two languages in React pages, over static HTTP or with a cached client.
 
 ## The proposal
 
