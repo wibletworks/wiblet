@@ -30,6 +30,7 @@ import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, u
 import { releaseConnection, type Releases } from './release-connection.ts';
 import { connect, forget, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type SiteContent, type Structure, type Use } from './connection.ts';
 import { EntryList, Publishing, type Listed, type Seen } from './entry-list.tsx';
+import { useDiscussions } from './discussions.tsx';
 import { choosingWith } from './picture-dialog.tsx';
 import { DocumentsScreen } from './documents.tsx';
 import { DOCUMENTS, MEDIA, renamed, unfinished } from './picture-library.tsx';
@@ -205,7 +206,7 @@ export const kindOf = (c: Collection, own?: RecordSchema): Kind => ({ id: c.main
     return (f.type === 'choice' || f.type === 'image' || f.type === 'document' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;
   }) } });
 
-export function Workbench({ person, link, onSignOut, onNamed, project, screens: added = [], tour }: Inside & { project: Project; screens?: Screen[]; /** How far this person is with the first look round. Left out where a server keeps nothing of it, and then there is neither a tour nor Help. */ tour?: Tour | undefined }) {
+export function Workbench({ person, link, onSignOut, onNamed, project, screens: added = [], tour, discussions = false }: Inside & { project: Project; screens?: Screen[]; /** The server keeps discussions on fields. */ discussions?: boolean; /** How far this person is with the first look round. Left out where a server keeps nothing of it, and then there is neither a tour nor Help. */ tour?: Tour | undefined }) {
   /** The owner’s settings, and the screens of plugins and tools, which go by what the server offers each person. */
   const given = added.filter(x => x.under === 'settings'), offered = added.filter(x => x.under !== 'settings');
   /** Undefined until it has been read once, null when the server can’t say which collections there are. */
@@ -393,6 +394,8 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     const listed = project.own?.pagesOf(id)[0], found = listed ? { said: listed } : !project.code || content === null || site.state.failed || away ? { said: itsOwn(all, id) } : all === undefined ? undefined : settled(all, () => itsOwn(all, id));
     return found && (found.said ?? { path: '/', label: 'The front page' });
   }, [content, project, site.state.failed, away, all]);
+  /** Not on the page for practising, which no server knows. */
+  const talk = useDiscussions(link, discussions && !!shown?.session && !!kind, record, kind?.schema.fields ?? []);
   const choosing = choosingWith(link, () => open.current?.choices, !!main?.mayAdd || !!structure?.mayChange);
   const leaving = shown !== null && shown.id !== wanted && unsaved;
   const stay = () => { history.replaceState(null, '', addressOf(shown!.id)); setHash(location.hash); document.getElementById('wb-main')?.focus(); };
@@ -449,9 +452,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     {shown?.session && kind ? <>
       {(!paged || kind.drawn) && <Uses key={`uses ${shown.id}`} link={link} entry={record} one={lower(kind.label)} addressOf={u => addressOf(idOf(kinds.find(k => k.id === u.collection) ?? main ?? kind, u.id))} />}
       {!settledOn && !overdue ? <><PageHead title={titled(kind, record, titleOf(record) ?? '')} /><p className={content ? 'wb-loading wb-waiting' : 'wb-loading'} role="status">Reading the site…</p></>
-        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={shownPreview} noPage={settledOn ? noPage : COMING} pageLater={!settledOn || away} served={served} full={whole && content ? path => kind.part === 'pages' && path === shownPreview.pages(record)[0]?.path ? draftOf(record) : draftAt(path) : undefined} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
+        : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={[...more, ...talk.items]} session={shown.session!} choices={shown.choices ?? undefined} preview={shownPreview} noPage={settledOn ? noPage : COMING} pageLater={!settledOn || away} served={served} full={whole && content ? path => kind.part === 'pages' && path === shownPreview.pages(record)[0]?.path ? draftOf(record) : draftAt(path) : undefined} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
         ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
-        {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}><span>Review<span className="wb-wide"> {place?.alone ? 'and publish' : 'changes'}</span></span></a> } : prepares && !paged && around ? { actions: <Publishing key={record} {...around} id={record} /> } : {})} /></PictureLibrary>)}</>
+        {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}><span>Review<span className="wb-wide"> {place?.alone ? 'and publish' : 'changes'}</span></span></a> } : prepares && !paged && around ? { actions: <Publishing key={record} {...around} id={record} /> } : {})} /></PictureLibrary>)}{talk.dialog}</>
       : screen && (main || offered.includes(screen) || screen.href === ACCOUNT || screen.href === HELP) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd && !kind.unused : undefined} link={link} unread={unread} onRead={() => void readList()} stage={stage} changes={changes} comparing={place === undefined ? !waited : prepares && answer?.of !== place?.id} entries={project.code && place === undefined && !waited && rows?.length ? undefined : rows} around={around} href={addressOf(idOf(kind))} show={sift} seen={seen.current[kind.id ?? ''] ??= { words: '', all: false }}
         busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
         unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onCreated={entry => {
