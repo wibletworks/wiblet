@@ -8,7 +8,7 @@ import { DrawnField, EntryField, Field, labelOf, Menu, type Kind, type More, typ
 import { hidden } from './words.ts';
 import { current, drawable, during, here, stop, use, type LeftOut, type Named, type Now } from './now.ts';
 
-export { choice, colour, date, design, details, longText, option, picture, document, video, text, title, type DocumentLink, type Film, type Field, type More, type Picture } from './fields.ts';
+export { choice, colour, componentDesign, date, design, details, longText, option, picture, document, video, text, title, type DocumentLink, type Film, type Field, type More, type Picture } from './fields.ts';
 export { collection, Entry, useEntries, type Collection, type CollectionEntry, type MoreDrawn } from './entries.ts';
 
 /** The fields of an entry, each with its type. The file wiblet-env.d.ts of a project fills it in from its wiblet.json. */
