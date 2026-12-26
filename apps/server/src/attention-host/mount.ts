@@ -4,7 +4,7 @@ import type { ResourceScope, HeldResource } from '../../../../internal/operation
 import { attentionOperations } from '../attention/operations.ts';
 import { operator, permitted, type Access, type Authorize } from '../attention/queue.ts';
 import { composeOperations, operationTools, type AuthenticatedPrincipal, type VerifiedBinding } from '../mcp/dispatch.ts';
-import { network } from '../mcp/network.ts';
+import { network, type RemoteTools } from '../mcp/network.ts';
 
 export type Grant = {
   principal: AuthenticatedPrincipal; scope: ResourceScope; saved: HeldResource<unknown>['saved']; access: Access;
@@ -56,8 +56,11 @@ export function mountReview(host: Host, session: Authorize, issue: Issuer,
     };
   }
   type Api = NonNullable<Awaited<ReturnType<typeof resolve>>>;
+  const tools: RemoteTools<Api> = { resolve,list:api => api.list(),call:(api,name,args) => api.call(name,args) };
   return {
     native:operator(host,session,clock),
-    mcp:network<Api>(origin,verify,{ resolve,list:api => api.list(),call:(api,name,args) => api.call(name,args) }),
+    /** For a host whose sign-in builds the network itself, as remoteManagement does. */
+    tools,
+    mcp:network<Api>(origin,verify,tools),
   };
 }

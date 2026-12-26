@@ -5,9 +5,12 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client, Pool } from 'pg';
 import type { Host } from '../../../internal/persistence/gateway.ts';
+import { signedInAgent } from '../attention-fixture/client.mts';
 import { openStage } from '../attention-fixture/stage.mts';
 import { rehearse } from '../attention-fixture/postgres.mts';
 import { importNotice, type NoticePin } from '../src/attention-host/bridge.ts';
+import { mountReview } from '../src/attention-host/mount.ts';
+import { attentionOperations } from '../src/attention/operations.ts';
 import { inbox, operator, type Access, type Action } from '../src/attention/queue.ts';
 import { adminPool, draftsHost } from '../src/database.ts';
 import { compose, localState, startDatabase } from '../src/local.ts';
@@ -133,6 +136,37 @@ test('a review outlives the program, and the duty owner sees it after its deadli
     const late = await inbox(host, async () => [duty], () => seen!.deadline)();
     assert.deepEqual(late?.map(item => [item.resource, item.review, item.next]), [[pin.target.resource, 'duty-owner', []]]);
   } finally { await again.end(); }
+});
+
+test('an agent that signed in asks for a review, a person decides, and withdrawing ends the agent at once', async () => {
+  const { pin } = await uncertain();
+  await load(pin);
+  const revision = 'a'.repeat(64), grant = randomUUID(), agent = randomUUID(), { target } = pin;
+  let human: Access | null = null;
+  const { client, status, refresh } = await signedInAgent(grant, sponsor => {
+    human = { ...access(pin, ['status', 'acknowledge', 'handled']), actor: sponsor, sponsor };
+    return mountReview(desk, async () => human, async (_value, binding) => {
+      const principal = { installation: target.installation, workspace: target.workspace, site: target.site, stage: target.stage, agent, sponsor, grant, client: binding.clientId };
+      const scope = { ...target, agent, sponsor, source: { kind: 'core' as const, revision }, restrictions: 'c'.repeat(64) };
+      const { inventory, modules } = attentionOperations(revision, { async hold() { throw Error('Catalogue only'); } });
+      const chosen = modules.map(m => m.descriptor).filter(d => /status|request/.test(d.id));
+      // Never expires, as an owner may save it.
+      return human && binding.creatorId === sponsor && binding.grantId === grant ? { principal, scope, saved: inventory.review(scope, 'granular', chosen, null),
+        access: { ...human, actor: agent, rights: ['status', 'request'], expires: null } } : null;
+    }, revision, 'https://management.example', async () => { throw Error('The issuer verifies'); }).tools;
+  });
+  try {
+    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), ['core_attention_request_v1', 'core_attention_status_v1']);
+    const call = async (name: string, args = {}) => (await client.callTool({ name, arguments: args })) as { isError?: boolean; structuredContent?: any };
+    assert.equal((await call('core_attention_request_v1', command(pin, 1))).structuredContent.output.phase, 'requested');
+    assert.equal((await call('core_attention_acknowledge_v1', command(pin, 2))).isError, true, 'not among what the owner chose');
+    assert.equal(await refresh(), 'AUTHORIZED');
+    assert.equal((await person(human!)('acknowledge', command(pin, 2)))?.phase, 'acknowledged');
+    assert.deepEqual((await call('core_attention_status_v1')).structuredContent.output.next, []);
+    human = null;
+    assert.equal(await status(), 401);
+    await assert.rejects(call('core_attention_status_v1'));
+  } finally { await client.close(); }
 });
 
 test('a restored stage starts no review', async () => {

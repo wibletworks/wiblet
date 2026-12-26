@@ -5,10 +5,10 @@ The [queue](../attention/README.md) records how an operator handled an uncertain
 ## Mount boundaries
 
 - Supply [importNotice](bridge.ts) with a Test transaction and a trusted current pairing. Resolve the receipt, record, release and binding aliases inside that transaction. Keep aliases stable and unique per effect. The SQL joins the [Forms receipt](../../../bridge/recovery/forms-receipt.sql), plugin operation, policy, pairing, proof, job and [send admission](../../../bridge/recovery/provider-journal.sql). It accepts a matching terminal observation only after sending. It hashes the job key in SQL. False means unavailable and carries no detail about hidden rows.
-- Give [mountReview](mount.ts) the current human session authorizer and a separate issuer for verified MCP bindings. The host must hold policy through commit and supply a monotonic epoch on every authority change, including revoke and restore. Include the current actor and sponsor intersection, exact resource, saved descriptors and expiry. A final issuer comparison covers the whole list. The private handler has no automatic grant or listener.
+- Give [mountReview](mount.ts) the current human session authorizer and a separate issuer for verified MCP bindings. The host must hold policy through commit and supply a monotonic epoch on every authority change, including revoke and restore. Where the sign-in builds the network itself, as [remoteManagement](../mcp/oauth.ts) does, hand it `tools` instead of mounting `mcp`. Include the current actor and sponsor intersection, exact resource, saved descriptors and expiry. A final issuer comparison covers the whole list. The private handler has no automatic grant or listener.
 - Use [mountAttention](../../../admin/connected/attention-mount.tsx) in an empty authenticated slot. Bind its callback through the host's session and CSRF protections to the native operator. Dispose before changing selection, session or authority. Disposing ignores late replies and cannot undo an already committed action. Refresh current status after a lost reply. The access rules live on the server.
 
-These modules leave the shared assembler and ordinary startup unchanged. A real session route, durable issuer, external OAuth transport and mounted browser proof remain pending.
+These modules leave the shared assembler and ordinary startup unchanged. A real session route, durable issuer and mounted browser proof remain pending.
 
 ## Service-free verification
 
@@ -50,3 +50,4 @@ On PostgreSQL 17.12 it shows that:
 - two people who press at once leave one decision, and the same request sent again adds nothing
 - a review outlives the program, and the duty owner sees it after its deadline
 - the [whole journey](../../attention-fixture/journey.mts) passes with a [temporary queue](../../attention-fixture/postgres.mts) for a login with the importer's rights, and its rollback leaves the queue and the job as they were
+- an agent that signs in with [the official MCP client](../../attention-fixture/client.mts) and Wiblet's own OAuth code gets the two tools its owner chose, asks for a review, is refused a third, renews, and is out at once when the owner's access ends. The issuer's storage and the network between them are in memory, and the grant comes from the test, because Wiblet has no durable issuer for this yet
