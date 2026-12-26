@@ -13,7 +13,7 @@ test('each question goes to its own address with the revision, and its answer co
   const sent: [string, RequestInit][] = [];
   const link = seoTransport({ revision: 'b'.repeat(64), withdrawn: new AbortController().signal, lost: assert.fail, refused: assert.fail, send: async (path, init) => { sent.push([path, init]); return json({ status: 'conflict' }); } });
   for (const what of ['pages', 'audit', 'inspect', 'edit', 'siteAudit'] as const) assert.deepEqual(await link[what](asked as never), { status: 'conflict' });
-  assert.deepEqual(sent.map(([path]) => path), ['/api/seo/pages', '/api/seo/audit', '/api/seo/inspect', '/api/seo/edit', '/api/seo/site-audit']);
+  assert.deepEqual(sent.map(([path]) => path), ['/api/release/seo-pages', '/api/seo/audit', '/api/seo/inspect', '/api/seo/edit', '/api/seo/site-audit']);
   for (const [, init] of sent) {
     assert.equal(new Headers(init.headers).get('x-seo-revision'), 'b'.repeat(64)); assert.equal(init.body, JSON.stringify(asked));
     assert.deepEqual([init.method, init.mode, init.credentials, init.cache, init.redirect], ['POST', 'same-origin', 'same-origin', 'no-store', 'error']);

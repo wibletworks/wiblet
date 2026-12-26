@@ -47,7 +47,7 @@ function SeoChecks({ grant, site, onRead, again: onAgain }: { grant: SeoGrant; s
   const first = useRef<Pick<AuditWindow, 'bundle' | 'policy'> | null>(null), [stop] = useState(() => new AbortController());
   useEffect(() => () => stop.abort(), [stop]);
   const actions = useMemo(() => seoTransport({ revision: grant.revision, withdrawn: stop.signal, lost: onRead, refused: () => { setOver(true); onRead(); } }), [grant.revision, stop, onRead]);
-  const selection = useMemo(() => ({ installation: grant.installation, site, workspace: 'main' as const, stage: 'test' as const, destination: 'test' as const, release: grant.release }), [grant, site]);
+  const selection = useMemo(() => ({ installation: grant.installation, site, workspace: 'main' as const, stage: 'test' as const, destination: 'test' as const, release: grant.release }), [grant.installation, grant.release, site]);
   useEffect(() => {
     let here = true; setSaid(undefined);
     actions.pages({ ...selection, limit: 20, cursor }).then(now => { if (!here) return; if (now.status === 'ok') first.current ??= { bundle: now.bundle, policy: now.policy }; setSaid(now); }, () => { if (here) setSaid(null); });
