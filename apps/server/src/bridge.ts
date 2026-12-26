@@ -1,3 +1,4 @@
+import {onlyForms} from '../../bridge/src/test-forms-policy.ts';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,6 +12,8 @@ import { connectionsOf, handOver, keyFrom, letGo, needsHere } from './secrets.ts
 
 /** The admin’s side of each stage’s Bridge. It asks. No Bridge knows how to reach the admin. */
 export interface Bridges {
+  /** Supplied only by the private Test supervisor. Does not grant access. */
+  testConfirmation?:{number:number;signal:AbortSignal;current():Promise<void>};
   /** Private, with a folder for each stage. */
   folder: string;
   /** Where each stage’s Live answers. */
@@ -114,6 +117,32 @@ export function keepBridges(pool: Pool, bridges: Bridges) {
         // Removal needs only an exact name and a paired stage. Do not refresh permissions or deliver values.
         await handOver(pool, stage, { ask, installation, needed: false, say: async () => {} }, true);
         throw new Error('the stage’s key requirements could not be read');
+      }
+      const pinned=bridges.testConfirmation;
+      if(stage==='test'&&pinned&&pinned.number===now.policy&&asked.length===0&&bridges.open){
+        const client=await pool.connect();
+        try{
+          await client.query('BEGIN');
+          const result=await client.query(`SELECT 1 FROM bridges.policies
+            WHERE stage='test' AND number=$1 AND kept=number FOR UPDATE`,[pinned.number]);
+          if(result.rowCount===1){
+            const policy={number:pinned.number,fresh,open:await open(stage,client)};
+            if(onlyForms(policy.open)){
+              pinned.signal.throwIfAborted();
+              await pinned.current();
+              pinned.signal.throwIfAborted();
+              const answer=await ask<{number:number}>('policy.confirmTestForms',policy);
+              if(answer.number!==pinned.number)throw Error('Unexpected Test policy');
+              await client.query('COMMIT');
+              return pinned.number;
+            }
+          }
+          await client.query('ROLLBACK');
+        }catch(error){
+          await client.query('ROLLBACK').catch(()=>{});
+          // A changed policy needs a new sequence. A dropped answer is uncertain.
+          if(!(error instanceof Refusal&&error.refused==='policy'))throw error;
+        }finally{client.release(true);}
       }
       const said = await counted(stage, asked);
       needed = asked.length > 0;

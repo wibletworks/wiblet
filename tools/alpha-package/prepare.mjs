@@ -17,10 +17,10 @@ const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], 
 });
 export const signedHostFile = file => git('show', host + ':' + file);
 export const modules = 'acquisition dispatch-owner intent-writer management off-dispatch off-transaction owner-channel owner-mount owner-session paired-off postgres-off reserved-receiver signed-sender stage-exchange stage-receipt'.split(' ').map(name=>'tools/plugin-sdk/'+name+'.mts');
-const runtimeTree = 'ae83d904f7957ed608232ad37818af0bb491e7a5';
+const runtimeTree = '1d9bfc7e4c8c2e531b88f4c5d596da3b13baf456';
 // Pin every non-packaging Git entry, including mode and raw pathname. The
 // original staged runtime tree need not exist in a later offline checkout.
-const runtimeDigest = '4289f309e0d22129582c7fca9e1204c9fa087bf9356c151ced57696a2795d42a';
+const runtimeDigest = '64d99a6d707c6850c7a78e8cbc07fe7e23d1f693cbecae8ffef8294bba963882';
 const packageFiles = new Set(['.dockerignore','Dockerfile','compose.yaml',
   ...['README.md','prepare.mjs','plan.test.mjs','check-runtime.mjs'].map(name=>'tools/alpha-package/'+name)]);
 export function verifyRuntime(entries) {
@@ -43,7 +43,8 @@ export const imagePlugins = Object.freeze({
   "internal/plugin/provider-preview.mts": "1ac0c2df7454881e66c02bb9be7e1fcdeb143311fed59881d866d0ca4e5b38b6",
   "internal/plugin/provider-stage.mts": "be38115bea36d0b752833f24013f2c8e60e2235c455cc65d30b6dd3a52ce148b",
   "internal/plugin/providers.mts": "575df8b656483fd3672262d352062aa3ef87ed1e48dea2ada3ef09620df3cae0",
-  "internal/plugin/stage-host.mts": "5b71f657eb016df6b74b365e1b1b989d51dab65c1558400fa08d273c0752f90e",
+  "internal/plugin/first-intake.mts": "8d3c0d0b0e71d6641648103645b610b846a8bf20b07c1faf2fac5e81a4c0efb6",
+  "internal/plugin/stage-host.mts": "1d53f06d28768a31f776bb166c66f0bf2e6be05393e56f5016cc342aa1f5f4cd",
   "internal/plugin/stage-transition.mts": "253eef9f05b2bf83a4ee1177ca437f0a85ef7fee826e03501255a364aee1c2bf",
   "internal/plugin/store.mts": "ab978506968563effa77e8cf0aac7609f03ed531f13a291cedf255e2a97282c9",
   "internal/plugin/validate.mts": "b77b919d92267df5501e20cc85ecdc52fd5915b165a2c35b8296570d64439352"
@@ -156,7 +157,7 @@ export function prepare(out) {
   const sdkVersion=JSON.parse(readFileSync(join(out,supervisorKit,'package.json'))).version;
   assert.equal(sdkVersion,'0.4.0');
   const imageOwnerSigner = {};
-  for (const file of ['apps/server/src/test-owner-signer.ts','apps/server/src/test-owner-signer.sql']) {
+  for (const file of ['apps/server/src/test-owner-resume.sql','apps/server/src/test-owner-resume.ts','apps/server/src/test-owner-signer.ts','apps/server/src/test-owner-signer.sql']) {
     const bytes=git('show',tree+':'+file);
     assert.deepEqual(readFileSync(join(root,file)),bytes,file);
     imageOwnerSigner[file]=sha(bytes);

@@ -57,16 +57,8 @@ export function postgresOperations(destination: Context, key: Uint8Array,
 
   async function lock(db: PoolClient, grant: string) {
     // All operations for one package serialize. Revocation and publication update these same rows.
-    const result = await db.query(`SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms,
-        r.high_water FROM plugin_ops.current_release r
-      JOIN live.bridge b ON b.name=r.database_id AND b.stage=r.stage
-      JOIN plugin_control.prepared p ON p.plugin=r.plugin AND p.layout=r.layout
-      JOIN plugin_ops.grants g ON g.plugin=r.plugin AND g.generation=r.generation
-      WHERE r.plugin=$1 AND r.site=$2 AND r.stage=$3 AND r.database_id=$4 AND r.generation=$5
-        AND r.candidate=$6 AND r.package=$7 AND r.schema_digest=$8 AND r.layout=$9 AND r.binding=$10
-        AND g.authority=$11 AND g.enabled AND r.enabled AND g.expires>clock_timestamp()
-        AND current_database()=$12
-      FOR UPDATE OF r FOR SHARE OF g,b,p`,
+    const result = await db.query(`SELECT now_ms,high_water FROM plugin_control.hold_release(
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [pin.id, site, stage, database, generation, candidate, pin.digest, schema, layout, binding, grant, 'wiblet_' + stage]);
     one(result);
     const now = Number(result.rows[0].now_ms);
@@ -135,7 +127,7 @@ export function postgresOperations(destination: Context, key: Uint8Array,
         taken.form === attempt.form && typeof taken.rush === 'boolean');
       // A previously committed row, including a receipt reload, can never enter admission.
       one(await db.query(`SELECT receipt FROM live.attempts WHERE form=$1 AND key=$2 AND receipt=$3
-        AND act=$4 AND rush=$5 AND xmin=pg_current_xact_id()::xid FOR SHARE`,
+        AND act=$4 AND rush=$5 AND xmin=pg_current_xact_id()::xid`,
         [attempt.form, attempt.key, taken.receipt, decision.operation, taken.rush]));
     }
     const grant = authority(decision);
@@ -144,7 +136,7 @@ export function postgresOperations(destination: Context, key: Uint8Array,
     check(isDeepStrictEqual(decision, await review(db)));
     const end = await lock(db, grant);
     check(end >= now && (decision.issued! > end - lifetime));
-    one(await db.query('UPDATE plugin_ops.current_release SET high_water=$2 WHERE plugin=$1', [pin.id, end]));
+    one(await db.query('SELECT 1 WHERE plugin_control.advance_clock($1,$2)', [pin.id, end]));
     await lease.verify(db, writer);
     return reply;
   }

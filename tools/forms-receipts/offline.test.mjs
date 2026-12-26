@@ -1,3 +1,4 @@
+import {layoutLocks} from '../../apps/bridge/src/layout-locks.ts';
 // Scripted SQL responses. The actual visitors, package inspector, provider registry,
 // Forms admission and receipt writer run unmodified. No database or transport.
 import { test } from 'node:test';
@@ -35,7 +36,8 @@ function fixture() {
         tx.attempts.set(a+b,{receipt:c,at:new Date(1000),seal:d,sealed_by:e,rush:receipt});
         return rows({at:new Date(1000)});
       }
-      if(sql.startsWith('SELECT p.generation AS registry')){
+      if(sql.includes('plugin_control.hold_receipt'))sql=layoutLocks('p_test_'+'a'.repeat(40));
+      if(sql.includes('SELECT p.generation AS registry')){
         assert.deepEqual(args.slice(0,5),[4,scope.installation,scope.site,scope.source.name,2]);
         assert.equal(tx.attempts.get(receipt+args[7]).receipt,args[5]);
         assert.match(sql,/a.xmin=pg_current_xact_id/);
