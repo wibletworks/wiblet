@@ -27,6 +27,7 @@ import { askRunner } from './releases/reports.ts';
 import { anyKeys, secretsOf } from './secrets.ts';
 import { readSite } from './site.ts';
 import { UPSTREAM, type Source } from './source.ts';
+import { ownTour } from './tour.ts';
 import { BRAND_HEAD, brandFile } from '../../admin/src/brand/files.ts';
 
 export interface ServerSettings {
@@ -89,7 +90,7 @@ class Refused extends Error { status: number; constructor(status: number, reason
 export async function serve(settings: ServerSettings) {
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
   const siteCode = settings.site ? null : await siteCodePage(build);
-  const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts);
+  const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts), tour = ownTour(accounts);
   const { tool = 'pnpm wiblet' } = settings, page = pageWith(settings.source ?? { is: 'unknown', address: UPSTREAM });
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
@@ -208,6 +209,14 @@ export async function serve(settings: ServerSettings) {
         const said = await source(session, req.method === 'POST' ? parse(await body(req)) : undefined);
         if (said === 'unreadable') throw new Refused(400, said);
         return said ? reply(said) : reply({ error: 'denied' }, 403);
+      }
+      case 'GET /api/tour': case 'POST /api/tour': {
+        const session = await identity.current(request(req).headers);
+        if (!session) throw new SignedOut();
+        if (req.method === 'GET') return reply({ tour: await tour.read(session) });
+        jsonOnly(req);
+        const now = await tour.keep(session, parse(await body(req))); if (now === 'invalid') throw new Refused(422, now);
+        return reply({ tour: now });
       }
       case 'GET /api/installation': {
         const session = await identity.current(request(req).headers);
