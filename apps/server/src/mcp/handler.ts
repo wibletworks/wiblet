@@ -85,7 +85,10 @@ export function mcpHandler(setField?: SetField, readSchema?: ReadSchema, ask?: A
           if(!result || result.status==='denied')return fail(-32602,'Unknown tool');
           const payload=result.status==='ok' && result.output && typeof result.output==='object' &&
             'status' in result.output && typeof result.output.status==='string' ? result.output as {status:string}:result;
-          return reply(told(payload,JSON.stringify(payload)));
+          const message = told(payload, JSON.stringify(payload));
+          if (params.name === 'core_test_release_commands_v1' && result.status === 'ok' && payload.status === 'ready')
+            message.isError = false;
+          return reply(message);
         }
         const result=await presentDraft(params?.name,params?.arguments,setField,readSchema,ask);
         return result ? reply(result) : fail(-32602,'Unknown tool');

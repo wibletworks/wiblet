@@ -3,6 +3,7 @@ import {testStagePaths} from './stage-paths.ts';
 export const installedPaths:Readonly<Record<string,string>>=Object.freeze({
   ...testStagePaths,
   seo_release_audit_v1:'/api/agent/seo/audit',
+  core_test_release_commands_v1:'/api/agent/test/release/commands',
   seo_release_pages_v1:'/api/agent/seo/pages',
   seo_release_opportunities_v1:'/api/agent/seo/opportunities',
   seo_metadata_inspect_v1:'/api/agent/seo/metadata/inspect',
