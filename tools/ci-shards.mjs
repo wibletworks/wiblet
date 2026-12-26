@@ -193,11 +193,11 @@ if (process.argv[1] === import.meta.filename) {
   const plan = inventory();
   const digest = createHash('sha256').update(JSON.stringify({ plan, minima })).digest('hex');
   if (job === 'early') {
-    assert.ok(run(plan.admin, true) >= 638, 'Admin coverage fell');
+    assert.ok(run(plan.admin, true) >= 656, 'Admin coverage fell');
     assert.equal(cleanSource(sha), tree);
   }
   const fixtures = reserveFixtures();
-  assert.ok(run(plan[job]) >= (job === 'early' ? 595 : 522), 'Server coverage fell');
+  assert.ok(run(plan[job]) >= (job === 'early' ? 595 : 528), 'Server coverage fell');
   assert.equal(cleanSource(sha, '.', fixtures), tree);
   appendFileSync(GITHUB_OUTPUT, 'proof=' + [job, sha, id, attempt, tree, digest].join('/') + '\n');
 }

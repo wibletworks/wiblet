@@ -73,6 +73,6 @@ pnpm test:journey                           # the real Workbench, server and Pos
 docker compose build && pnpm test:container # the Docker path
 ```
 
-CI gives each test suite 40 minutes. The admin and server checks run one after another and take 26 to 37 minutes on GitHub’s machines, and a slow one went over 40, so they have 60. The separate Docker jobs keep their 25-minute limit.
+CI gives each test suite 40 minutes. The admin and server checks run [in two parts side by side](docs/handover/server-shards.md), each with up to 60 minutes. **Admin and server** passes only when both parts did. The two whole runs so far took 16 to 24 minutes for each part. The separate Docker jobs keep their 25-minute limit.
 
 Run one database or browser suite at a time in each checkout. The journeys together need about ten minutes: don’t put a shorter limit around them. Some checks measure time and can fail on a loaded computer. Read the failure before you repeat one. Don’t delete a volume or make new logins to hide one.

@@ -27,7 +27,22 @@ The [first pilot](https://github.com/wibletworks/wiblet/actions/runs/51892770025
 finished in 20m06s against 41m59s for #169. All 1,755 cases passed, but both
 jobs rejected an unexpected output and the aggregate failed. The log omitted
 its path. The server's own private test state reproduced this failure offline.
-Acceptance still requires a successful run on the current integration tree.
+The mended pilot then passed whole twice. Times run from the first job's
+start to the last job's finish, and runner minutes add up every job.
+
+| Run | Early | Late | Whole run | Runner minutes | Joined with main |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [First](https://github.com/wibletworks/wiblet/actions/runs/51898647971) | 15m49s | 23m59s | 24m43s | 91 | `c1951a05` |
+| [Second](https://github.com/wibletworks/wiblet/actions/runs/51906060285) | 20m28s | 19m04s | 20m33s | 88 | `c1951a05` |
+
+In the second run Admin passed 650 cases, early 595 and late 528, with
+nothing skipped. Two runs show that the split works. They are too few to
+promise a time, and nobody has compared runner minutes with a serial run.
+
+**Read what a run checked out.** GitHub can show today's main as the base
+of a pull request while its run used an older join. Take the commit from
+`HEAD is now at` in the job's log and compare both parents before you count
+a green run as proof.
 
 ## Keep preview output outside the checkout
 
@@ -86,19 +101,20 @@ the allowed directories.
 No shared daemon, database, cached result or Mac
 allocation is needed. Keep the original commands for local full runs.
 
-- On the original base, early runs all 61 Admin files in the Admin directory with the tsx loader,
+- Early runs all 63 Admin files in the Admin directory with the tsx loader,
   then 59 server files sorting before `project.test.ts`, including MCP.
-- Late runs the other 46 server files beginning with `project.test.ts`.
+- Late runs the other 47 server files beginning with `project.test.ts`.
   Each server process keeps concurrency one and the original 60-minute job limit.
 - Node 24 must report passing cases for each entry file, a matching
-  overall total and no skips, cancellations or TODOs. The minimums are 638, 595 and
-  522 cases respectively. Every existing file also has its own minimum.
-  Admin counts come from the 638-case service-free run. Server counts
+  overall total and no skips, cancellations or TODOs. The minimums are 656, 595 and
+  528 cases respectively. Every existing file also has its own minimum.
+  Admin counts come from service-free runs. Server counts
   come from the serial job for PR 169, matching case titles in source
   order. The last Bridge secrets case and first two generated room cases
   were checked against their definitions to resolve ambiguous boundaries.
-  The tour in #170 adds one Admin and one late server file. Newly matched files must
-  report at least one case. Review intentional inventory or count changes.
+  The tour in #170 added 12 Admin and 6 late server cases, and the way to the
+  test site in #172 added 6 Admin cases. Newly matched files must
+  report at least one case until they are listed with their own minimum. Review intentional inventory or count changes.
 - **Admin and server** always evaluates both named dependencies. Each successful
   result must bind its partition to the event SHA, run ID and current attempt.
   The checked-out tree and partition digest must agree. A partial rerun with
@@ -121,5 +137,5 @@ Revert this candidate as a unit to restore the serial job.
 
 This candidate shares the Checks workflow with the queue pilot and native
 stage proposals. Integrate them separately, recheck the event guard on both
-shards and review the exact combined tree before any trial. No hosted
-performance result, branch enforcement or runner allocation is claimed.
+shards and review the exact combined tree before any trial. No fixed
+running time, branch enforcement or runner allocation is claimed.
