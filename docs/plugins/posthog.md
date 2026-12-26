@@ -6,6 +6,8 @@
 
 **A1 · Basic integration.** Consent-aware page views, server-confirmed conversion, one native page panel, stage isolation, failure handling, public operations and documentation. Validate against synthetic traffic only. Test it alongside G4 if authorised.
 
+[Run the A1 collection, admin and MCP mock](../../plugins/posthog/README.md) with synthetic data. The exercise includes SQLite replay, an isolated native panel and a private SDK build that registers two OFF copies of the same package. The signed local simulator checks consent separately. Installed owner approval, live consent, the mounted admin route and provider integration still need end-to-end proof.
+
 **A2 · Depth benchmark.** Experiments, edge variants, replay, surveys, identity mapping and richer diagnostics follow demonstrated need, provider entitlement and a privacy review. They are not prerequisites for site migration. The journey and checks below describe the complete benchmark; record A1 and A2 results separately.
 
 ### What editors see
@@ -50,3 +52,29 @@ Support optional identity and group mapping for signed-in sites. Reset identity 
 ### Provider references
 
 [Web SDK](https://posthog.com/docs/libraries/js) · [Feature flags](https://posthog.com/docs/feature-flags/creating-feature-flags) · [Collection controls](https://posthog.com/docs/privacy/data-collection) · [Replay privacy](https://posthog.com/docs/session-replay/privacy) · [API access](https://posthog.com/docs/api)
+
+### Test owner acquisition
+
+The [server adapter](../../apps/server/src/analytics-off.ts) prepares one local analytics offer for an already provisioned, paired Test installation. It takes a trusted acquisition snapshot, the current owner's session and credential epoch, the expected request digest and the restricted Test writer supplied by the supervisor. There is no public endpoint. Never take these inputs from a visitor, agent, package or browser request.
+
+The ordinary management intent and stage review check the current owner, signing key, destination, physical database, source pin and inventory. The owner reviews the exact acquisition message and signs it outside the adapter. One record attempt uses the existing PostgreSQL OFF writer. A spent job must match the original proof. If acknowledgement is lost, reconcile the matching job and receipt before further action. A refusal after recording management intent can leave that intent pending. Review or withdraw it through the existing owner controls.
+
+A recorded receipt proves OFF storage only. It cannot authorise a Bridge delivery, service selection, activation, analytics query or event. The Forms supervisor remains restricted to its approved package. Its existing source inventory cannot approve analytics. A separate reviewed source binding and supervisor integration are required before an installed trial.
+
+Run the [adapter tests](../../apps/server/test/analytics-off.test.ts) with the server dependencies installed and Node 24.
+
+```sh
+node --test apps/server/test/analytics-off.test.ts apps/server/test/test-off-supervisor.test.ts
+```
+
+These tests run the real owner admission, SDK, signing verification, management intent and PostgreSQL writer against database client doubles.
+
+A separate check uses two real PostgreSQL 17 servers. One has Wiblet’s own management tables and a session signed in with an authenticator. The other is a Test database made by the Keeper’s own setup, on a private socket with no network. It needs Docker with the PostgreSQL image from [Setup](../setup.md#start-it-with-node) loaded, and makes and removes its own containers.
+
+```sh
+node --test apps/server/test/analytics-off.check.ts
+```
+
+It checks that an unreviewed source, another physical database, another login, an older owner epoch, a wrong signature and an ended session keep nothing. It also checks that signing out waits for an approval in progress, that the restricted login can’t read or change anything else, and that two approvals at once leave one OFF receipt. Run on 27 December 2026, all four cases passed.
+
+The Keeper’s setup records a reviewed source for Forms only. The check adds the analytics one itself, as the database’s administrator. A supervisor that does this after a review is still missing, and so are real pairing, storage recovery and a delivery to the Bridge. Keep the frozen alpha package unchanged until its runtime inputs are reviewed again.

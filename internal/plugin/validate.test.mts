@@ -159,3 +159,20 @@ test('dependency order, exact versions and prior digest consistency per supplied
   assert.throws(() => validatePlugins([shared], pins), /different bytes/);
   assert.equal(validatePlugins([files({ ...forms, ...need, version: '2.0.0' })], pins).length, 1);
 });
+
+test('analytics is an isolated offer with no implicit rights, consumer or destination', () => {
+  const { publisher, version, contract, guides } = provider;
+  const offer = { service: 'analytics.events', major: 1 };
+  const data = { publisher, version, contract, guides, id: 'counter', name: 'Counter',
+    says: 'Count eligible events.', needs: [], provides: [offer] };
+  const [pin] = validatePlugins([files(data)]);
+  assert.equal(pin?.id, 'counter');
+  for (const key of ['site', 'tables', 'operations', 'rights', 'uses', 'settings', 'secrets', 'addresses']) {
+    assert.throws(() => validatePlugins([files({ ...data, [key]: {} })]), /Invalid plugin declaration/);
+  }
+  for (const provides of [[offer, offer], [{ ...offer, major: 2 }], [{ ...offer, sender: 'from' }]]) {
+    assert.throws(() => validatePlugins([files({ ...data, provides })]), /at provides/);
+  }
+  assert.throws(() => validatePlugins([files({ ...data, needs: [{ publisher, id: 'example', version }] })]), /at provides/);
+  assert.throws(() => validatePlugins([files({ ...forms, ...notice, uses: [offer] })]), /Invalid plugin declaration/);
+});
