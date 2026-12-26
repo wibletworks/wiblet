@@ -1,0 +1,31 @@
+--- a/internal/plugin/declarations.mts
++++ b/internal/plugin/declarations.mts
+@@ -142,4 +142,12 @@
+     }
+   }
++  // An offline service offer only. Selection, consent and authority belong to the host.
++  if (provider && Array.isArray(data.provides) && data.provides[0]?.service === 'analytics.events') {
++    check(data.provides.length === 1, 'provides');
++    const offer = fields(data.provides[0], 'provides', ['service', 'major']);
++    check(offer.major === 1 && Array.isArray(data.needs) && data.needs.length === 0, 'provides');
++    check(!['settings', 'secrets', 'addresses'].some(key => Object.hasOwn(data, key)), 'provides');
++    return;
++  }
+   const role = provider ? service(data.provides, 'provides', ['secret', 'sender'])
+     : service(data.uses, 'uses', ['purpose', 'recipient', 'template']);
+--- a/tools/plugin-sdk/index.d.mts
++++ b/tools/plugin-sdk/index.d.mts
+@@ -32,7 +32,10 @@
+     effect: 'read' | 'write' | 'disclosure' | 'destructive'; actor: 'visitor' | 'delegable';
+     approval: 'checked-visitor-attempt' | 'current-grant' | 'separate-review'; status: 'off';
+-  }[]; services: {
+-    role: 'consumer' | 'provider'; service: 'email.transactional'; major: 1; pin: Pin; status: 'off';
+-  }[] };
++  }[]; services: ({
++    major: 1; pin: Pin; status: 'off';
++  } & (
++    | { role: 'consumer' | 'provider'; service: 'email.transactional' }
++    | { role: 'provider'; service: 'analytics.events' }
++  ))[] };
+ };
+ export function planProject(packages: readonly Files[], history?: readonly Pin[]): ProjectPlan;
