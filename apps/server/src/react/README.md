@@ -61,4 +61,14 @@ Placement grid in body uses art/compact
 Observed grid on front at /
 ```
 
+Below that are the files, each with whatever a change to it can reach. The files that import it come first, then those that import one of them. Here a button is used on an artwork card, and the card on the site’s pages:
+
+```text
+Files that use each file, directly or through another:
+  components/artwork-card.tsx: site.tsx
+  components/button.tsx: components/artwork-card.tsx, site.tsx
+```
+
+The bundler finds these from the imports, so an ordinary helper needs no declaration. An import of types alone isn’t listed, because nothing of it is in a page. A file with `import(name)`, where the path is worked out while the code runs, stands under **Can’t be followed**. Look in it yourself. This list is only in the check, never in a page, an import or the site’s digest. It appears once a component is declared. At most 200 files are listed, with 20 users each, and the check says how many it left out.
+
 The check lists declarations from each library it encounters and marks placements it sees while drawing sample pages. The declared region, template and coded page path help locate a use. Entry samples and templates without a coded page do not supply a real route. Conditional code can hide additional uses. Review the imports before changing or removing a component. The report is site-supplied diagnostic text with a limit of 200 lines and 400 characters per line. The check flags omitted lines. It adds no visitor markup, agent operation or script loader.

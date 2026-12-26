@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Message } from 'esbuild';
-import { bundled } from './bundle.ts';
+import { bundled, type Bundled } from './bundle.ts';
 import type { Field, ReadyField, RecordSchema, SiteParts } from '../../admin/src/contracts.ts';
 import { distance, origin, thrown, type check as checking, type pagesAs as viewing, type Drawable, type Place, type Problem, type seen as seeing, type Seen, type Trace, type View } from './checking.ts';
 import { inside, near, NOT_LINKED, placed, readOwn } from './own-files.ts';
@@ -36,6 +36,8 @@ export interface Project extends Drawable {
   loose: (Problem & { perhaps: boolean })[];
   /** The template and its own files as one JavaScript module. It never runs in this program. */
   code: string;
+  /** Which of its own files each file takes in, and those of which that can’t be said (bundle.ts). For the developer’s own check, so no part of the digest. */
+  uses: Pick<Bundled, 'imports' | 'unknown'>;
   /** Of everything an import would take. Fixtures aren't part of it. */
   digest: string;
 }
@@ -224,8 +226,8 @@ export async function load(at: string): Promise<Project> {
   const schema: RecordSchema = { label, ...(plural === undefined ? {} : { plural }), titleField, fields, ...(ready.length ? { ready } : {}), ...(parts ? { parts } : {}), ...(bare ? { none: true as const } : {}) };
   const fixtures = bare ? NONE.fixtures : readFixtures(dir, at, fixtureFile!, schema, links, targets);
   if (made instanceof Broken) throw made;
-  const { code: bundled, trace } = made!, places = code?.places ?? {}, id = m.id as string, name = m.name as string;
-  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], loose: inReact(entry!) ? loose(made!, { at, entry: entry! }, [...schema.fields, ...schema.ready ?? []].map(f => f.id)) : [], entry: entry!, code: bundled, trace, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
+  const { code: bundled, trace, uses } = made!, places = code?.places ?? {}, id = m.id as string, name = m.name as string;
+  return { at, id, name, schema, links, targets, fixtures, kept: startsOf(parts), places, written: id => Object.hasOwn(places, id) ? places[id] : undefined, sometimes: code?.sometimes ?? [], loose: inReact(entry!) ? loose(made!, { at, entry: entry! }, [...schema.fields, ...schema.ready ?? []].map(f => f.id)) : [], entry: entry!, code: bundled, trace, uses, digest: sha256(JSON.stringify([1, id, name, schema, links, targets, bundled])) };
 }
 
 /** The ID that an import gives the site’s own collection, as drafts.fresh_id makes it. */
@@ -264,16 +266,16 @@ function matchesPicture(type: string, bytes: Buffer): boolean {
   return picture?.type === type && picture.whole;
 }
 const ENDLESS = 'look for a loop in the template that never ends, or for something that grows and grows.';
-async function compile(dir: string, at: string, entry: string, collection: Parameters<typeof forReact>[1]): Promise<{ code: string; trace: Trace; parts: unknown }> {
+async function compile(dir: string, at: string, entry: string, collection: Parameters<typeof forReact>[1]): Promise<{ code: string; trace: Trace; parts: unknown; uses: Project['uses'] }> {
   const problem = ({ text, location, detail }: Message): Problem => ({
     file: location ? join(at, location.file) : join(at, entry), line: location?.line, column: location ? location.column + 1 : undefined, source: location?.lineText, says: text.replace(/([^.])$/, '$1.'),
     fix: typeof detail === 'string' && detail ? detail : 'correct this line. Nothing after it was checked.',
   });
-  let code: string, trace: Trace;
+  let code: string, trace: Trace, uses: Project['uses'];
   try {
     // The lines are for messages. Fonts and pictures have none.
     const made = await bundled(dir, { at, entry, collection });
-    code = made.code; trace = { map: made.map as Trace['map'], sources: made.sources };
+    code = made.code; trace = { map: made.map as Trace['map'], sources: made.sources }; uses = { imports: made.imports, unknown: made.unknown };
   } catch (error) {
     const { errors } = error as { errors?: Message[] };
     if (error instanceof NoAnswer) throw new Broken([{ file: join(at, entry), says: `The project’s code couldn’t be put together: ${error.message}.`, fix: 'look for a file that is very large, or that isn’t code.' }]);
@@ -285,7 +287,7 @@ async function compile(dir: string, at: string, entry: string, collection: Param
   try { is = (await ask<typeof is>('template', [code, `${code}\n// again`], null)).value; } catch (error) { throw stopped(error); }
   if (!is.again) throw stopped(Object.assign(new Error('What people can edit isn’t the same each time the template is loaded'), { fix: 'write IDs, labels and what a field starts with as they are. They can’t depend on the time, on chance or on anything outside the project.', stack: '' }));
   if (!is.pages || !is.render) throw new Broken([{ file: join(at, entry), says: 'The template doesn’t export both pages and render.', fix: 'export two functions with those names. See projects/gallery/README.md.' }]);
-  return { code, trace, parts: is.parts };
+  return { code, trace, parts: is.parts, uses };
 }
 const loose = ({ code, trace, parts }: { code: string; trace: Trace; parts: unknown }, { at, entry }: Pick<Project, 'at' | 'entry'>, own: string[]): Project['loose'] =>
   neverAsked(code, parts, own).map(({ line, column, perhaps = false, says, fix }) => ({ perhaps, file: join(at, entry), ...origin({ at, trace }, `site:0:${line}:${column}`), says, fix }));

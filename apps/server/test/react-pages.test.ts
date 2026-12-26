@@ -1,13 +1,13 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import vm from 'node:vm';
 import { withEntries, type HeldEntries } from '../../admin/src/entry-pages.ts';
 import { PAGE, wholeSite } from '../../admin/src/site.ts';
 import type { Template } from '../src/checking.ts';
-import { checked } from '../src/checked.ts';
+import { checked, usedBy } from '../src/checked.ts';
 import { bundled } from '../src/bundle.ts';
 import { Broken, load as loaded, pagesAs, publicPages, sound as whole, worthALook, type Problem, type Project } from '../src/project.ts';
 import { withFilm } from '../src/releases/drawing.ts';
@@ -530,4 +530,25 @@ test('component catalogue bounds site diagnostics and excludes terminal controls
   const message = await checked(at);
   assert.match(message, /Placement sample196\n  Some component details were omitted\./);
   assert.doesNotMatch(message, /Variant bad|second line|longlonglong|Placement sample197/);
+});
+
+test('the check follows each file to what uses it through others, and says where an import can’t be followed', async t => {
+  const at = site(t, [['{lead.filled', '<ArtworkCard/>{lead.filled']], `import { ArtworkCard } from './components/artwork-card.tsx';`);
+  const put = (name: string, code: string) => { mkdirSync(dirname(join(at, name)), { recursive: true }); writeFileSync(join(at, name), code); };
+  put('components/button.tsx', `import type { Size } from './size.ts'; export const Button = ({ size }: { size?: Size }) => <a href="/about" data-size={size}>About</a>;`);
+  put('components/size.ts', `export type Size = 'large';`);
+  put('components/artwork-card.tsx', `import { componentDesign } from 'wiblet'; import { Button } from './button.tsx';
+    const card = componentDesign([{ id: 'frame', type: 'px', start: 2, choices: [0, 2], css: '--frame' }], [{ id: 'art', variants: { large: ['frame'] } }], [{ id: 'feature', component: 'art', variant: 'large', region: 'body' }]);
+    export const ArtworkCard = () => <article style={card('feature').style}><Button/></article>;`);
+  const report = await checked(at);
+  assert.match(report, /Files that use each file, directly or through another:\n  components\/artwork-card\.tsx: site\.tsx\n  components\/button\.tsx: components\/artwork-card\.tsx, site\.tsx\n/);
+  assert.doesNotMatch(report, /size\.ts|Can’t be followed|wiblet:/);
+  put('components/button.tsx', `export const Button = () => <a href="/about">About</a>; export const later = (name: string) => import(name);`);
+  put('components/artwork-card.tsx', readFileSync(join(at, 'components/artwork-card.tsx'), 'utf8').replace('{ Button }', '{ Button, later }').replace('export const ArtworkCard', 'export const more = later;\nexport const ArtworkCard').replace('<Button/>', '<Button/>{typeof later}'));
+  assert.match(await checked(at), /Can’t be followed: components\/button\.tsx\. An import there/);
+  assert.doesNotMatch(await checked(site(t)), /Files that use each file|Components seen/);
+});
+
+test('files that take in each other are followed once', () => {
+  assert.deepEqual([...usedBy({ imports: { 'a.ts': ['b.ts'], 'b.ts': ['a.ts', 'c.ts'], 'c.ts': [] }, unknown: [] })], [['a.ts', ['b.ts']], ['b.ts', ['a.ts']], ['c.ts', ['b.ts', 'a.ts']]]);
 });
