@@ -68,10 +68,10 @@ export interface Project {
 /**
  * One more screen beside the entries. `href` starts with `#/` and is not under `#/exhibitions` or `#/in`. It gets the entries of
  * the site’s own collection, its fields, and the address it is open at. `under` says where it is listed: beside the collections,
- * with what is the whole site’s, in the settings, which have a list of their own, or at the foot of either list.
+ * with what visitors sent, with what is the whole site’s, in the settings, which have a list of their own, or at the foot of either list.
  */
-export interface Screen { label: string; href: string; icon: IconName; under: 'content' | 'site' | 'settings' | 'foot'; /** It has addresses of its own below `href`. */ deep?: true; render(entries: Entry[], schema: RecordSchema, at: string): React.ReactNode }
-const isAt = (s: Screen, id: string | undefined) => id === s.href || !!s.deep && !!id?.startsWith(`${s.href}/`);
+export interface Screen { label: string; href: string; icon: IconName; under: 'visitors' | 'content' | 'site' | 'settings' | 'foot'; /** False for one that only its own address opens. */ listed?: boolean; /** Which other addresses are its own, for a plugin, whose addresses say more than a path. */ owns?(id: string): boolean; /** It has addresses of its own below `href`. */ deep?: true; render(entries: Entry[], schema: RecordSchema, at: string): React.ReactNode }
+const isAt = (s: Screen, id: string | undefined) => id === s.href || !!id && !!s.owns?.(id) || !!s.deep && !!id?.startsWith(`${s.href}/`);
 /** The settings’ own list. It begins with the way back. `rest` is only for who may use it. */
 export const settingsList = (name: string, rest: NavItem[], at: string | undefined, back?: string): ShellProps['sections'] => [
   { items: back ? [{ label: 'Back to the site', href: back, icon: 'previous' }] : [] },
@@ -203,7 +203,9 @@ export const kindOf = (c: Collection, own?: RecordSchema): Kind => ({ id: c.main
     return (f.type === 'choice' || f.type === 'image' || f.type === 'document' ? { ...f, options: mine && 'options' in mine ? mine.options : [] } : f) as Field;
   }) } });
 
-export function Workbench({ person, link, onSignOut, onNamed, project, screens: given = [], tour }: Inside & { project: Project; screens?: Screen[]; /** How far this person is with the first look round. Left out where a server keeps nothing of it, and then there is neither a tour nor Help. */ tour?: Tour | undefined }) {
+export function Workbench({ person, link, onSignOut, onNamed, project, screens: added = [], tour }: Inside & { project: Project; screens?: Screen[]; /** How far this person is with the first look round. Left out where a server keeps nothing of it, and then there is neither a tour nor Help. */ tour?: Tour | undefined }) {
+  /** The owner’s settings, and the screens of plugins and tools, which go by what the server offers each person. */
+  const given = added.filter(x => x.under === 'settings'), offered = added.filter(x => x.under !== 'settings');
   /** Undefined until it has been read once, null when the server can’t say which collections there are. */
   const [collected, setStructure] = useState<Structure | null | undefined>(undefined);
   /** With what the site’s code shows of each. */
@@ -234,7 +236,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** Someone who doesn’t own the site has nothing to set but their own account. A server that can’t say who owns it says so on the screen itself. */
   const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], __: RecordSchema, at: string) => <StructureScreen {...{ link, structure, at }} onRead={readList} site={project.code && { code: project.code, content }}
     count={c => (c.main ? entries ?? undefined : others[c.id])?.length} listAt={c => c.main ? LIST : `${IN}${c.id}`} people={given.find(x => x.icon === 'people')?.href} shown={{ stages: places ?? (waited ? [] : undefined), ask: releases.still }} changes={prepares ? CHANGES : undefined} /> }] : [])];
-  const screens: Screen[] = entries && structure !== undefined ? [...pages, ...pictures, ...settings,
+  const screens: Screen[] = entries && structure !== undefined ? [...pages, ...pictures, ...offered, ...settings,
     { label: 'Your account', href: ACCOUNT, icon: 'person', under: 'settings', render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> },
     ...(tour ? [{ label: 'Help', href: HELP, icon: 'help' as const, under: 'foot' as const, deep: true as const, render: () => practising ? <Practice back={toured?.href} /> : shown?.id === PRACTICE && !sure ? <><PageHead title="Help" /><div className="wb-body"><Waiting label="Reading what you may do here…" rows={2} /></div></> : <HelpScreen tour={tour} steps={steps} why={sure ? undefined : 'Reading what you may do here…'} /> }] : [])] : [];
   const [unread, setUnread] = useState(false);
@@ -398,7 +400,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
 
   /** Which list of places is beside the screen. The settings have their own. Until it is known what someone may do here, there is none: a place that comes later would push the others down. */
   const set = screen?.under === 'settings', known = structure !== undefined && entries !== undefined && (place !== undefined || waited) && (!project.code || content !== undefined || site.state.failed || waited);
-  const item = (x: Screen): NavItem => ({ label: x.label, href: x.href, icon: x.icon, current: x === screen }), at = (under: Screen['under']) => screens.filter(x => x.under === under && !pages.includes(x)).map(item);
+  const item = (x: Screen): NavItem => ({ label: x.label, href: x.href, icon: x.icon, current: x === screen }), at = (under: Screen['under']) => screens.filter(x => x.under === under && x.listed !== false && !pages.includes(x)).map(item);
   /** The places of the site’s own parts. */
   const parts = whole && content !== null ? siteItems(whole.collections, id => others[id] ?? [], siteAddress, route ? undefined : kind?.part ?? (screen?.href === PAGES ? 'pages' : screen?.href === MENU_LIST ? 'menus' : undefined)) : { content: [], site: [] };
   /** Where they were before the settings, for the way back. */
@@ -409,6 +411,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const everywhere: ShellProps['sections'] = !known ? [] : [
     { items: [...screens.filter(x => x.href === HOME).map(item), ...(prepares && main ? [{ label: 'Changes', href: CHANGES, icon: 'review' as const, count: changes?.size, current: reviewing }] : [])] },
     { label: 'Content', items: [...parts.content, ...kinds.filter(k => !k.part && !k.unused).map((k): NavItem => ({ label: k.plural, href: addressOf(idOf(k)), icon: 'entries', current: !screen && !route && kind?.id === k.id })), ...at('content')] },
+    { label: 'Visitors', items: at('visitors') },
     { label: 'Site', items: [...parts.site, ...at('site'), ...(place && main ? [{ label: 'Releases', href: '#/releases', icon: 'release' as const, current: !!route && !reviewing }] : [])] },
   ];
   /** What this person can do in each list. While the entries aren’t there yet, it is only known where they may add. */
@@ -444,7 +447,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
         : fielded(more => <PictureLibrary value={pictures.length ? choosing : null}><RecordEditor key={shown.id} recordId={record} schema={shownSchema ?? kind.schema} all={kind.schema.fields} more={more} session={shown.session!} choices={shown.choices ?? undefined} preview={shownPreview} noPage={settledOn ? noPage : COMING} pageLater={!settledOn || away} served={served} full={whole && content ? path => kind.part === 'pages' && path === shownPreview.pages(record)[0]?.path ? draftOf(record) : draftAt(path) : undefined} listing={kind.part === 'details' || kind.part === 'design' ? undefined : kind.part === 'menus' ? { label: kind.plural, href: MENU_LIST } : kind.part ? { label: 'Pages', href: PAGES } : { label: kind.plural, href: addressOf(idOf(kind)) }}
         ask={leaving && state && <Leaving state={state} schema={kind.schema} name={titled(kind, record, '')} onStay={stay} onLeave={() => move(wanted)} />}
         {...(prepares && paged ? { onReview: (field: string) => { justThis(link, record, field); location.hash = `#/review/${record}/${field}`; }, actions: <a className="wb-button" data-main={place?.alone ? '' : undefined} href={`#/review/${record}`} aria-label={place?.alone ? 'Review and publish' : 'Review changes'}><span>Review<span className="wb-wide"> {place?.alone ? 'and publish' : 'changes'}</span></span></a> } : prepares && !paged && around ? { actions: <Publishing key={record} {...around} id={record} /> } : {})} /></PictureLibrary>)}</>
-      : screen && (main || screen.href === ACCOUNT || screen.href === HELP) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd && !kind.unused : undefined} link={link} unread={unread} onRead={() => void readList()} stage={stage} changes={changes} comparing={place === undefined ? !waited : prepares && answer?.of !== place?.id} entries={project.code && place === undefined && !waited && rows?.length ? undefined : rows} around={around} href={addressOf(idOf(kind))} show={sift} seen={seen.current[kind.id ?? ''] ??= { words: '', all: false }}
+      : screen && (main || offered.includes(screen) || screen.href === ACCOUNT || screen.href === HELP) ? screen.render(entries ?? [], main?.schema ?? { label: '', titleField: '', fields: [] }, shown!.id) : kind ? <EntryList key={kind.id} kind={kind} mayAdd={entries ? kind.mayAdd && !kind.unused : undefined} link={link} unread={unread} onRead={() => void readList()} stage={stage} changes={changes} comparing={place === undefined ? !waited : prepares && answer?.of !== place?.id} entries={project.code && place === undefined && !waited && rows?.length ? undefined : rows} around={around} href={addressOf(idOf(kind))} show={sift} seen={seen.current[kind.id ?? ''] ??= { words: '', all: false }}
         busy={creating[kind.id ?? ''] ?? ''} onBusy={title => setCreating(was => ({ ...was, [kind.id ?? '']: title }))}
         unclear={unclear[kind.id ?? ''] ?? new Map()} onUnclear={change => setUnclear(was => ({ ...was, [kind.id ?? '']: change(was[kind.id ?? ''] ?? new Map()) }))} onCreated={entry => {
           asked.current++; // A list asked for before this may not have it.

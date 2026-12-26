@@ -210,6 +210,8 @@ export interface Installation {
   contained?: boolean;
   /** Something on a stage needs a key for a service. */
   secrets?: boolean;
+  /** What is there for this person on Test beside the drafts. Read with test-tools.ts, and shown to nobody before that. */
+  testTools?: unknown;
 }
 
 /** One session of someone’s that began, or that ended before its time. `person.name` is absent once they aren’t here. */

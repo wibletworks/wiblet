@@ -52,6 +52,10 @@ export interface Stand extends ExampleSite {
   away: Collection[];
   /** What their entries were called, for a list of changes. */
   called: { [id: string]: string };
+  /** What the installation says is there on Test beside the drafts: ../connected/test-tools.ts. */
+  tools: object | null;
+  /** What else is answered here, by its path, for a check that brings its own replies. */
+  on: { [path: string]: (body: any) => object };
   begin(): void;
   stop(): void;
 }
@@ -62,9 +66,9 @@ export async function stand(name: string): Promise<Stand> {
   const bundle = (entry: string, more: object) => build({ entryPoints: [entry], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning', ...more });
   const app = await bundle(`${files}../connected/installed.tsx`, {}), site = (await bundle(first.template, { plugins: [{ name: 'own-files', setup: (b: any) => b.onLoad({ filter: /\.(woff|svg)$/ }, ({ path }: { path: string }) => ({ contents: addressed(path), loader: 'js' })) }] })).outputFiles[0]!.contents;
   const behind = await siteCodePage(build);
-  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], none: false, redesigned: false, last: {}, owns: false, fresh: false, generation: 1, draws: [], change: null, away: [], called: {}, begin, stop: () => {} };
+  const here: Stand = { ...first, url: '', published: {}, stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], none: false, redesigned: false, last: {}, owns: false, fresh: false, generation: 1, draws: [], change: null, away: [], called: {}, tools: null, on: {}, begin, stop: () => {} };
   let made: Map<string, string>, asked: Map<string, number>;
-  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], none: false, redesigned: false, last: {}, owns: false, fresh: false, generation: 1, draws: [], change: null, away: [], called: {} }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
+  function begin() { Object.assign(here, structuredClone(first), { stages: {}, says: {}, posts: [], held: null, only: null, silent: null, waiting: [], none: false, redesigned: false, last: {}, owns: false, fresh: false, generation: 1, draws: [], change: null, away: [], called: {}, tools: null, on: {} }); here.published = Object.fromEntries(Object.entries(here.content.entries).map(([id, e]) => [id, structuredClone(e.body)])); made = new Map(); asked = new Map(); }
   begin();
   const touch = () => { here.content.mark = String(Number(here.content.mark) + 1); };
   const kind = (id: string) => here.collections.find(c => c.id === here.content.entries[id]?.collection), pages = here.collections.find(c => c.part === 'pages');
@@ -80,7 +84,8 @@ export async function stand(name: string): Promise<Stand> {
     if (path === '/api/setup') return [{ claimed: true }];
     /** Nobody has turned publishing on yet. */
     if (path === '/api/settings' && here.fresh) return [{ status: 'ok', destinations: [] }];
-    if (path === '/api/installation') return [{ owner: here.fresh, ...(here.fresh ? { collections: here.collections.map(({ id, label, plural }) => ({ id, label, plural, entries: listOf(id).length })), plugins: [] } : {}), site: { id: here.id, name: here.name, digest: 'example', ...(here.draws.length ? { draws: here.draws } : {}) }, tool: 'pnpm wiblet' }];
+    if (path === '/api/installation') return [{ owner: here.fresh, ...(here.fresh ? { collections: here.collections.map(({ id, label, plural }) => ({ id, label, plural, entries: listOf(id).length })), plugins: [] } : {}), site: { id: here.id, name: here.name, digest: 'example', ...(here.draws.length ? { draws: here.draws } : {}) }, tool: 'pnpm wiblet', ...(here.tools ? { testTools: here.tools } : {}) }];
+    if (method === 'POST' && here.on[path]) return [here.on[path]!(body)];
     if (path === '/api/schema' && method === 'POST') return [here.change?.(body.change, body.operationId) ?? { status: 'denied' }];
     const seen = here.none ? here.collections.map(c => c.main && !Object.values(entries).some(e => e.collection === c.id) ? { ...c, unused: true } : c) : here.collections;
     if (path === '/api/schema') return [{ mayChange: here.owns || !!here.change, mark: here.change ? JSON.stringify([here.collections, here.away]) : '1', ...(here.away.length ? { away: here.away } : {}), collections: here.owns ? seen.map(c => ({ owner: 'project', revision: 1, ...c })) : seen }];
@@ -131,7 +136,7 @@ export async function stand(name: string): Promise<Stand> {
     return [{}, 404];
   };
   const answer = async (req: IncomingMessage, res: ServerResponse) => {
-    const { pathname, searchParams } = new URL(req.url!, 'http://stand-in'), send = (type: string, body: string | Uint8Array, status = 200) => void res.writeHead(status, { 'content-type': type }).end(body), ext = /^\/a\.(js|css)$/.exec(pathname)?.[1];
+    const { pathname, searchParams } = new URL(req.url!, 'http://stand-in'), send = (type: string, body: string | Uint8Array, status = 200) => void res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' }).end(body), ext = /^\/a\.(js|css)$/.exec(pathname)?.[1];
     if (ext) return send(ext === 'js' ? 'text/javascript' : 'text/css', app.outputFiles.find(f => f.path.endsWith(`.${ext}`))!.contents);
     if (pathname === '/workbench/site/example.js') return send('text/plain', site);
     if (pathname === SITE_CODE) return void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': behind.policy }).end(behind.html);
