@@ -1,0 +1,145 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { betterAuth, type BetterAuthOptions } from 'better-auth';
+import { createAuthEndpoint } from 'better-auth/api';
+import { getOAuthProviderApi, oauthProvider, oauthProviderAuthServerMetadata, verifyOAuthQueryParams } from '@better-auth/oauth-provider';
+import { bindingFor, endpoints, network, type RemoteTools } from './network.ts';
+
+const scopes = ['mcp', 'offline_access'];
+const error = (error = 'invalid_request', status = 400) =>
+  Response.json({ error }, { status, headers: { 'cache-control': 'no-store' } });
+
+/** Use identityOptions(pool, origin, secret, false). Pass the returned options to
+ * getMigrations at setup only. Never mount the underlying Better Auth router. */
+export function oauthOptions(base: BetterAuthOptions, origin: string) {
+  const { resource } = endpoints(origin);
+  if (base.baseURL !== origin || base.basePath !== '/api/auth' || !base.secret) throw new Error('Missing identity configuration');
+  const choice = new AsyncLocalStorage<{ creatorId: string; grantId: string }>();
+  const provider = oauthProvider({
+    loginPage: '/mcp/login', consentPage: '/mcp/consent',
+    scopes, grantTypes: ['authorization_code', 'refresh_token'],
+    resources: [{ identifier: resource, allowedScopes: scopes }],
+    enforcePerClientResources: true, clientRegistrationDefaultResources: [resource],
+    allowDynamicClientRegistration: true, allowUnauthenticatedClientRegistration: true,
+    clientRegistrationDefaultScopes: scopes, clientRegistrationAllowedScopes: scopes,
+    disableJwtPlugin: true, storeTokens: 'hashed', storeClientSecret: 'encrypted',
+    accessTokenExpiresIn: 300, codeExpiresIn: 90, refreshTokenExpiresIn: 2592000, refreshTokenReuseInterval: 0,
+    postLogin: {
+      page: '/mcp/consent', shouldRedirect: () => false,
+      consentReferenceId({ user }) {
+        const selection = choice.getStore();
+        if (selection && selection.creatorId !== user.id) throw new Error('Session changed');
+        return selection?.grantId;
+      },
+    },
+    customAccessTokenClaims: ({ referenceId }) => ({ grant: referenceId }),
+  });
+  // Pathless endpoint gives the provider its adapter context without exposing introspection.
+  const local = { id: 'wiblet-mcp', endpoints: {
+    inspectMcp: createAuthEndpoint({ method: 'POST', requireHeaders: true }, async ctx => {
+      const token = ctx.headers.get('authorization')?.slice(7);
+      if (!token) throw new Error('Missing access token');
+      return await getOAuthProviderApi(ctx, provider.options).requireActiveAccessToken(token);
+    }),
+  } };
+  return { options: { ...base, plugins: [provider, local] }, choice };
+}
+
+export function remoteManagement<A>(base: BetterAuthOptions, origin: string, callbacks: readonly string[], tools: RemoteTools<A>) {
+  const { options, choice } = oauthOptions(base, origin);
+  const { resource, issuer } = endpoints(origin);
+  const allowed = new Set(callbacks.map(uri => {
+    const url = new URL(uri);
+    if (url.href !== uri || uri.includes('#') || url.username || url.password ||
+        (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname))))
+      throw new Error('Invalid configured redirect');
+    return uri;
+  }));
+  const auth = betterAuth(options);
+  const verify = (token: string) => auth.api.inspectMcp({ headers: new Headers({ authorization: 'Bearer ' + token }) });
+  const transport = network(origin, verify, tools);
+  const metadata = oauthProviderAuthServerMetadata(auth);
+
+  async function handle(req: Request): Promise<Response | null> {
+    const response = await transport(req);
+    if (response) return response;
+    const url = new URL(req.url);
+    if (url.origin !== origin) return error('invalid_request', 403);
+    if (url.pathname === '/.well-known/oauth-authorization-server/api/auth' && req.method === 'GET') {
+      const data = await (await metadata(req)).json() as Record<string, unknown>;
+      if (data.issuer !== issuer) return error('server_error', 500);
+      const keys = ['issuer', 'authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'revocation_endpoint',
+        'scopes_supported', 'response_types_supported', 'response_modes_supported', 'grant_types_supported',
+        'code_challenge_methods_supported', 'authorization_response_iss_parameter_supported'];
+      return Response.json({ ...Object.fromEntries(keys.map(key => [key, data[key]])),
+        token_endpoint_auth_methods_supported: ['none'], revocation_endpoint_auth_methods_supported: ['none'] });
+    }
+    if (!url.href.startsWith(issuer + '/oauth2/')) return null;
+    const route = url.pathname.slice('/api/auth/oauth2/'.length);
+    const headers = new Headers(req.headers);
+    headers.delete('content-length');
+    if (route === 'authorize' && req.method === 'GET') {
+      const q = url.searchParams;
+      if (!q.get('client_id') || q.get('client_id')!.includes(':') ||
+          (q.has('scope') && !q.get('scope')?.split(' ').includes('mcp')) ||
+          new Set(q.keys()).size !== q.size || q.get('resource') !== resource ||
+          !allowed.has(q.get('redirect_uri') ?? '') || q.get('code_challenge_method') !== 'S256' ||
+          !/^[\w-]{43}$/.test(q.get('code_challenge') ?? '') || q.get('response_type') !== 'code' ||
+          (q.has('prompt') && q.get('prompt') !== 'consent')) return error();
+      q.set('prompt', 'consent');
+      return auth.handler(new Request(url, { headers }));
+    }
+    if (req.method !== 'POST' || url.search) return error();
+    const mime = headers.get('content-type')?.split(';')[0]?.trim();
+    if (route === 'consent') {
+      if (headers.get('origin') !== origin || mime !== 'application/json') return error('access_denied', 403);
+      const { accept, oauth_query, grantId } = await req.json() as Record<string, unknown>;
+      if (typeof accept !== 'boolean' || typeof oauth_query !== 'string' ||
+          !await verifyOAuthQueryParams(oauth_query, base.secret!)) return error();
+      const query = new URLSearchParams(oauth_query);
+      const clientId = query.get('client_id');
+      if (!clientId || query.get('resource') !== resource || !allowed.has(query.get('redirect_uri') ?? '')) return error();
+      const forward = () => auth.handler(new Request(url, { method: 'POST', headers, body: JSON.stringify({ accept, oauth_query }) }));
+      if (!accept) return forward();
+      const session = await auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } });
+      if (!session || typeof grantId !== 'string' || !grantId) return error('access_denied', 403);
+      const binding = { creatorId: session.user.id, clientId, grantId };
+      if (!await tools.resolve(binding)) return error('access_denied', 403);
+      return choice.run(binding, forward);
+    }
+    // This deployment only supports public clients and bearer credentials.
+    if (headers.has('dpop') || headers.has('authorization')) return error();
+    headers.delete('cookie');
+    if (route === 'register' && mime === 'application/json') {
+      const { redirect_uris, token_endpoint_auth_method, client_name } = await req.json() as Record<string, unknown>;
+      if (token_endpoint_auth_method !== 'none' || !Array.isArray(redirect_uris) || !redirect_uris.length ||
+          !redirect_uris.every(uri => allowed.has(uri))) return error('invalid_redirect_uri');
+      return auth.handler(new Request(url, { method: 'POST', headers, body: JSON.stringify({
+        redirect_uris, token_endpoint_auth_method, client_name, grant_types: ['authorization_code','refresh_token'],
+        response_types: ['code'], scope: scopes.join(' '),
+      }) }));
+    }
+    if (!['token', 'revoke'].includes(route) || mime !== 'application/x-www-form-urlencoded') return error();
+    const form = new URLSearchParams(await req.text());
+    if (new Set(form.keys()).size !== form.size || !form.get('client_id')) return error();
+    if (route === 'token' && (form.get('resource') !== resource ||
+        (form.get('grant_type') === 'authorization_code' && !allowed.has(form.get('redirect_uri') ?? '')))) return error();
+    const result = await auth.handler(new Request(url, { method: 'POST', headers, body: form }));
+    if (!result.ok || route === 'revoke') return result;
+    // Check the exact resulting subject and reference before releasing any credentials.
+    const tokens = await result.json() as Record<string, unknown>;
+    const binding = typeof tokens.access_token === 'string' && bindingFor(origin, await verify(tokens.access_token));
+    if (!binding || binding.clientId !== form.get('client_id') || !await tools.resolve(binding)) return error('invalid_grant');
+    return Response.json(tokens, { headers: { 'cache-control': 'no-store', pragma: 'no-cache' } });
+  }
+  return async (req: Request) => {
+    try {
+      const result = await handle(req);
+      if (result && new URL(req.url).pathname.startsWith('/api/auth/oauth2/')) {
+        result.headers.set('cache-control', 'no-store');
+        result.headers.set('referrer-policy', 'no-referrer');
+      }
+      return result;
+    }
+    catch { return error('server_error', 500); }
+  };
+}

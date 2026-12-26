@@ -1,0 +1,125 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { betterAuth } from 'better-auth';
+import { memoryAdapter } from 'better-auth/adapters/memory';
+import { remoteManagement } from '../../src/mcp/oauth.ts';
+import { network, type RemoteTools } from '../../src/mcp/network.ts';
+
+async function fields(response: Response) {
+  const data = await response.json();
+  assert.ok(data && typeof data === 'object');
+  return data as Record<string, string>;
+}
+
+const origin = 'https://management.example';
+const callback = 'https://client.example/callback';
+const resource = origin + '/mcp';
+const issuer = origin + '/api/auth';
+const server = issuer + '/oauth2/';
+const claims = { iss: issuer, aud: resource, sub: 'owner', client_id: 'fixture', token_type: 'Bearer',
+  active: true, exp: Math.floor(Date.now()/1000)+120, grant: 'narrow', scope: 'mcp' };
+const tools: RemoteTools<string> = {
+  async resolve({ grantId }) { return grantId === 'narrow' ? grantId : null; },
+  async list() { return [{ name: 'read', inputSchema: { type: 'object' } }]; },
+  async call(authority) { return { content: [{ type: 'text', text: authority }] }; },
+};
+function rpc(token: string, method: string, params: object, version = '2025-11-25') {
+  return new Request(resource, { method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json',
+      accept: 'application/json, text/event-stream', 'mcp-protocol-version': version, 'mcp-method': method },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+}
+
+test('Only active, correctly bound credentials reach the registry', async () => {
+  for (const change of [{ iss: origin }, { aud: origin }, { exp: 0 }, { scope: 'other' }, { active: false },
+    { grant: 'other' }, { cnf: {} }, { client_id: '' }]) {
+    const response = await network(origin, async () => ({ ...claims, ...change }), tools)(rpc('fake','tools/list', {}));
+    assert.equal(response?.status, 401);
+    assert.match(response!.headers.get('www-authenticate')!, /invalid_token/);
+  }
+});
+
+test('SDK handles both protocol generations and the same scoped tools', async () => {
+  const handle = network(origin, async () => claims, tools);
+  const run = async (method: string, params: object, v?: string) => (await handle(rpc('fake', method, params, v)))!.text();
+  assert.match(await run('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'fixture', version: '1' } }), /2025-11-25/);
+  assert.match(await run('tools/list', {}), /"read"/);
+  assert.match(await run('tools/call', { name: 'read' }), /narrow/);
+  assert.match(await run('tools/call', { name: 'publish' }), /Denied/);
+  assert.equal((await handle(rpc('fake', 'tools/list', {}, '2099-12-31')))?.status, 400);
+  const v = '2026-07-28';
+  const _meta = { 'io.modelcontextprotocol/protocolVersion': v, 'io.modelcontextprotocol/clientCapabilities': {} };
+  assert.match(await run('server/discover', { _meta }, v), /"supportedVersions":\["2026-07-28"/);
+  assert.match(await run('tools/list', { _meta }, v), /"read"/);
+});
+
+test('Local OAuth provider with signed owner consent, PKCE, rotation and live grant checks', async () => {
+  const db = Object.fromEntries(['user','account','session','verification','oauthClient','oauthResource',
+    'oauthClientResource','oauthAccessToken','oauthRefreshToken','oauthConsent','oauthClientAssertion'].map(k => [k, []]));
+  const base = { database: memoryAdapter(db), baseURL: origin, basePath: '/api/auth', secret: crypto.randomUUID(),
+    emailAndPassword: { enabled: true }, telemetry: { enabled: false }, logger: { disabled: true }, onAPIError: { throw: true }, advanced: { defaultCookieAttributes: { sameSite: 'strict' as const } } };
+  const identity = betterAuth(base);
+  const user = await identity.api.signUpEmail({ body: { email: 'owner@example.org', name: 'Owner', password: crypto.randomUUID() },
+    asResponse: true });
+  const cookie = user.headers.get('set-cookie')!.split(';')[0]!;
+  const session = await identity.api.getSession({ headers: { cookie } });
+  let owner = true;
+  const handle = remoteManagement(base, origin, [callback], { ...tools, async resolve(binding) {
+    return owner && binding.creatorId === session!.user.id ? tools.resolve(binding) : null;
+  } });
+  const get = async (url: string) => (await handle(new Request(url, { headers: { cookie } })))!;
+  const post = async (path: string, body: object, form = false) => (await handle(new Request(server + path, {
+    method: 'POST', headers: { origin, cookie, 'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json' },
+    body: form ? new URLSearchParams(body as Record<string,string>) : JSON.stringify(body),
+  })))!;
+  const missing = await get(resource);
+  assert.equal(missing.status, 401);
+  assert.match(missing.headers.get('www-authenticate')!, /resource_metadata=.*oauth-protected-resource\/mcp/);
+  assert.equal((await handle(new Request(resource, { headers: { origin: 'https://other.example' } })))?.status, 403);
+  assert.equal((await fields(await get(origin + '/.well-known/oauth-protected-resource/mcp'))).resource, resource);
+  assert.equal((await fields(await get(origin + '/.well-known/oauth-authorization-server/api/auth'))).issuer, issuer);
+  assert.equal((await handle(rpc('unknown', 'tools/list', {})))?.status, 401);
+  const registration = { redirect_uris: [callback], token_endpoint_auth_method: 'none', client_name: 'Fixture' };
+  assert.equal((await post('register', { ...registration, redirect_uris: [callback + '/other'] })).status, 400);
+  const { client_id } = await fields(await post('register', registration));
+  assert.ok(client_id);
+  // RFC 7636 Appendix B test vector.
+  const code_verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+  const query = new URLSearchParams({ client_id, resource, redirect_uri: callback, response_type: 'code',
+    scope: 'mcp offline_access', state: 'fixture', code_challenge_method: 'S256',
+    code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' });
+  assert.equal((await get(server + 'authorize?' + query + '&resource=' + origin)).status, 400);
+  assert.equal((await get(server + 'authorize?' + query.toString().replace('S256', 'plain'))).status, 400);
+  const signedOut = await handle(new Request(server + 'authorize?' + query));
+  assert.equal(new URL(signedOut!.headers.get('location')!, origin).pathname, '/mcp/login');
+  const redirect = await get(server + 'authorize?' + query);
+  const consent = new URL(redirect.headers.get('location')!, origin);
+  assert.equal(consent.pathname, '/mcp/consent');
+  const approve = { oauth_query: consent.search.slice(1), accept: true, grantId: 'narrow' };
+  assert.equal((await post('consent', { ...approve, grantId: 'other' })).status, 403);
+  assert.equal((await post('consent', { ...approve, oauth_query: approve.oauth_query.replace('fixture', 'changed') })).status, 400);
+  const reply = await fields(await post('consent', approve));
+  const code = new URL(reply.url!).searchParams.get('code');
+  assert.ok(code);
+  const exchange = { grant_type: 'authorization_code', client_id, resource, code, code_verifier, redirect_uri: callback };
+  assert.equal((await post('token', { ...exchange, resource: origin }, true)).status, 400);
+  assert.equal((await post('token', { ...exchange, redirect_uri: callback + '/other' }, true)).status, 400);
+  const tokens = await fields(await post('token', exchange, true));
+  assert.ok(tokens.refresh_token && tokens.access_token);
+  assert.equal(JSON.stringify(db).includes(tokens.refresh_token), false);
+  assert.equal(JSON.stringify(db).includes(tokens.access_token), false);
+  const list = (token: string) => handle(rpc(token, 'tools/list', {}));
+  assert.equal((await list(tokens.access_token!))?.status, 200);
+  const refresh = (refresh_token: string) => post('token', { grant_type: 'refresh_token', client_id, resource, refresh_token }, true);
+  const renewed = await fields(await refresh(tokens.refresh_token));
+  assert.ok(renewed.refresh_token && renewed.refresh_token !== tokens.refresh_token);
+  assert.equal((await post('revoke', { client_id, token: renewed.access_token, token_type_hint: 'access_token' }, true)).status, 200);
+  assert.equal((await list(renewed.access_token!))?.status, 401);
+  const final = await fields(await refresh(renewed.refresh_token));
+  assert.ok(final.access_token && final.refresh_token);
+  owner = false;
+  assert.equal((await list(final.access_token))?.status, 401);
+  assert.equal((await refresh(final.refresh_token)).status, 400);
+  assert.equal((await post('token', exchange, true)).ok, false);
+});

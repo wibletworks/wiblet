@@ -1,12 +1,16 @@
 # MCP adapter
 
+**Remote connection under development.** The [network adapter](network.md) takes one management URL and uses browser sign-in and owner consent. Only in-memory checks run so far. The management server does not serve it yet.
+
+## Optional local development over stdio
+
 Lets an external agent work on a site’s drafts through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
 It can find its way around the site, search and read what is there, change drafts and add new ones. An owner of the site lets each agent in, for [the whole site or some of it](../../../../internal/persistence/README.md#how-far-an-agent-reaches), and gives it a token. Approving, publishing and changing the site’s structure are for people, so there is no tool for them.
 
 The [**Agents**](../../../../docs/user-guide.md#let-an-agent-work-on-your-site) screen, where an owner does that, also gives the settings below, with the right port. Use the same integrated checkout for both components. The server decides who is calling and what they may do. This program only carries the call.
 
-## Connect it
+### Connect it
 
 1. With Wiblet running on the same computer, have an owner issue a token.
 2. Put the token alone in a file that only your account can read. Paste it in, then press Enter and Ctrl+D, so it isn't in a command:
@@ -200,7 +204,7 @@ Every agent was let in that way at first: for some fields of one draft, and with
 node --test --test-concurrency=1 apps/server/test/mcp/*.test.ts
 ```
 
-It needs Node 24 and no packages, except for `server.test.ts`. In `handler.test.ts` and `transport.test.ts` the server is a double. They prove the protocol, what is sent and how each reply is taken, not that any access was checked.
+Use Node 24. Both `server.test.ts` and `network.test.ts` need the workspace dependencies. In `handler.test.ts` and `transport.test.ts` the server is a double. They prove the protocol, what is sent and how each reply is taken, not that any access was checked.
 
 **`server.test.ts` runs the real program against the real server and PostgreSQL,** with a token an invented owner issues. It checks:
 

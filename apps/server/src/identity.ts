@@ -16,6 +16,8 @@ export interface Identity {
 /** The server sets this from the connection and drops any copy a client sends. */
 export const CLIENT_ADDRESS = 'x-wiblet-client-address';
 
+// Share the exact session, cookie, trusted origin and adapter settings with the optional OAuth router.
+export { options as identityOptions };
 function options(pool: Pool, origin: string, secret: string, signUp: boolean) {
   return {
     database: pool,
