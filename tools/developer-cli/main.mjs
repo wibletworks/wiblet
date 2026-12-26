@@ -49,7 +49,7 @@ function matchesPin() {
       (pin === version || installed.resolved === pin) &&
       /^sha512-[A-Za-z0-9+/]{86}==$/.test(installed.integrity) &&
       lstatSync('node_modules').isDirectory() && lstatSync(root).isDirectory() &&
-      ['package.json', 'cli.mjs', 'main.mjs', 'launch.mjs', 'starter.mjs', 'install.py', 'preflight.mjs', 'inventory.mjs', 'connected.mjs'].every(file =>
+      ['package.json', 'cli.mjs', 'main.mjs', 'launch.mjs', 'starter.mjs', 'install.py', 'preflight.mjs', 'inventory.mjs', 'connected.mjs', 'oauth.mjs'].every(file =>
         bytes(join(root, file)).equals(bytes(join(import.meta.dirname, file))));
   } catch {
     return false;

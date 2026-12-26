@@ -25,7 +25,7 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   }
   function pack() {
     const [report] = JSON.parse(exec('npm', ['pack', '--json', '--pack-destination', site], 0, import.meta.dirname).stdout);
-    assert.deepEqual(report.files.map(f => f.path).sort(), ['README.md', 'cli.mjs', 'connected.mjs', 'install.py', 'inventory.mjs', 'launch.mjs', 'main.mjs', 'package.json', 'preflight.mjs', 'starter.mjs']);
+    assert.deepEqual(report.files.map(f => f.path).sort(), ['README.md', 'cli.mjs', 'connected.mjs', 'install.py', 'inventory.mjs', 'launch.mjs', 'main.mjs', 'oauth.mjs', 'package.json', 'preflight.mjs', 'starter.mjs']);
     return report;
   }
   const first = pack();
@@ -171,7 +171,7 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   const lock = JSON.parse(readFileSync(join(site, 'package-lock.json')));
   const entry = lock.packages['node_modules/' + metadata.name];
   assert.equal(entry.integrity, first.integrity);
-  for (const patch of [{ version: '0.0.11' }, { resolved: 'file:another.tgz' }, { integrity: '' }]) {
+  for (const patch of [{ version: '0.0.12' }, { resolved: 'file:another.tgz' }, { integrity: '' }]) {
     lock.packages['node_modules/' + metadata.name] = { ...entry, ...patch };
     write('package-lock.json', JSON.stringify(lock));
     assert.equal(json(launcher, ['doctor'], 2).code, 'pin_mismatch');
@@ -182,7 +182,7 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   write('package.json', '{}');
   assert.equal(json(launcher, ['doctor'], 2).code, 'pin_mismatch');
   write('package.json', JSON.stringify(manifest));
-  for (const file of ['inventory.mjs', 'connected.mjs']) {
+  for (const file of ['inventory.mjs', 'connected.mjs', 'oauth.mjs']) {
     const path = 'node_modules/' + metadata.name + '/' + file;
     const original = readFileSync(join(site, path));
     write(path, 'throw Error("never-print-me")');

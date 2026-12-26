@@ -1,6 +1,6 @@
 # Developer CLI offline rehearsal
 
-Use this private local package to check the start of a site project. The name `wiblet-dev-rehearsal`, version 0.0.10 and executable names are provisional. Nothing is published or reserved. It can sit beside the merged `wiblet` site package. Keep the existing preview and check scripts. Installation management remains with the operator CLI.
+Use this private local package to check the start of a site project. The name `wiblet-dev-rehearsal`, version 0.0.11 and executable names are provisional. Nothing is published or reserved. It can sit beside the merged `wiblet` site package. Keep the existing preview and check scripts. Installation management remains with the operator CLI.
 
 ## Choose the right command
 
@@ -27,7 +27,7 @@ Run these from the folder containing the named site's wiblet.json, using the ins
 ./node_modules/.bin/wiblet-dev auth status --json
 ```
 
-In version 0.0.10, `commands` lists runnable syntax under `local`. The `siteScripts` and `operator` arrays identify separate tools. The `held` object describes unavailable functionality. Use `help` for the topic list. A help topic such as `help export` documents a gap. Trying to run `export` returns usage error 2.
+In version 0.0.11, `commands` lists runnable syntax under `local`. The `siteScripts` and `operator` arrays identify separate tools. The `held` object describes unavailable functionality. Use `help` for the topic list. A help topic such as `help export` documents a gap. Trying to run `export` returns usage error 2.
 
 - `source status` combines the same checks as `inspect` and `config validate`. Read `project` for package wiring and `config` for validated configuration. A missing adapter is reported even if configuration passes. An unnamed blank returns `config_id` (exit 1). Use the trusted site's name script first. No Git commands run. Repository state, remote access and freshness remain `unchecked`. Use the installation Workbench for a private repository and review the fingerprint and pull plan there.
 - `auth status` reports an offline client with `signInSupported: false`. Exit 0 only means the report was produced. Identity and grants remain `unchecked`. Sign in through the installation UI. Keep passwords, keys and tokens out of arguments. The client never reads an installation session or a Git credential.
@@ -37,7 +37,7 @@ With offline workspace dependencies installed, run `node --test tools/developer-
 
 ## Private host adapter
 
-Version 0.0.10 ships `connected.mjs` for a trusted host. The standalone executables still run offline. There is no mounted sign-in flow or command-line selector for this adapter. A host imports its own pinned module and calls `await connected(args, resolve)`. Never load it from an untrusted project. The callback must authenticate one current caller for the selected installation and site on every invocation. Return null on refusal. Keep credentials inside the transport. An agent must never inherit a browser session.
+Version 0.0.11 ships `connected.mjs` for a trusted host. The standalone executables still run offline. There is no mounted sign-in flow or command-line selector for this adapter. A host imports its own pinned module and calls `await connected(args, resolve)`. Never load it from an untrusted project. The callback must authenticate one current caller for the selected installation and site on every invocation. Return null on refusal. Keep credentials inside the transport. An agent must never inherit a browser session.
 
 The result contains `code` and one newline-terminated format 1 JSON string in `stdout`. These exact argument sequences are for the host adapter only.
 
@@ -58,6 +58,22 @@ node --test tools/developer-cli/connected.test.mjs tools/developer-cli/package.t
 ```
 
 The tests use synthetic responses, the real source route with a synthetic owner check, and the ordinary MCP site tool. They intercept fetch and socket connections in the adapter tests. The operation dispatcher is simulated. No live session, database, OAuth, Bridge or export is exercised.
+
+## Installed OAuth proof
+
+For a private host, import `privateCli` from `wiblet-dev-rehearsal/oauth.mjs` in the trusted installation. Pass the argument array and one preconfigured host. The [fixture](proof/installed.mjs) runs this entry from a clean npm install. The two standalone binaries still have no login switch. Never load a host, dependency or callback from site configuration.
+
+- An agent host supplies the installation's canonical HTTPS origin, registered public client ID, exact HTTPS callback, the owner's MCP SDK, an exchange function and a browser handoff. The policy allows only the installation's pinned metadata, issuer, token and MCP endpoints. Production transport must enforce response limits, request cancellation, a trusted callback receiver and private origin policy.
+- Run one of `auth login --json`, `mcp list --json`, `docs list --json` or `doctor --target test --json` through that host. Each invocation uses a fresh authorization code with S256 PKCE, state and issuer checks. The only requested scope is mcp. Login checks discovery after authorization. It saves nothing for later commands. There is no token argument, refresh or credential cache.
+- A person host supplies a resolver for the ordinary signed-in session. Use `auth status --json` and `source status --json` there. The source route checks ownership. The agent path refuses source status without opening the browser. It never reads entire project files to infer Git state.
+
+For the offline proof, use a separate clean disposable checkout at one of the three signed server revisions in [run.sh](proof/run.sh), with its own workspace dependencies already installed using `pnpm install --offline --ignore-scripts --frozen-lockfile`. From this CLI repository root run the following with that checkout as the argument.
+
+```sh
+sh tools/developer-cli/proof/run.sh /path/to/disposable-server-checkout
+```
+
+The script verifies the server commit and clean checkout, compares two local packs, prints SHA-256, installs offline and checks an actual command's JSON. The synthetic issuer uses Better Auth in memory, the owner's MCP client and the common installed dispatcher. The browser function simulates sign-in and consent with a fixture identity and simulated MFA. No listener opens. The narrow grant lists only core_agents_list_v1. Docs is empty and Test health is denied. Separate checks exercise the manual registry and owner source route with synthetic authority. Positive OAuth diagnostics, a real browser, persistent sign-in and live installation remain unverified. Treat a permission denial as final.
 
 ## Try it without installation
 
@@ -172,10 +188,10 @@ cp starter/site/wiblet.json "$demo/"
 (
   cd "$demo" || exit 1
   echo '{"private":true,"scripts":{"diagnose":"wiblet-dev doctor"}}' > package.json
-  npm install --offline --ignore-scripts --no-audit --save-dev --save-exact ./wiblet-dev-rehearsal-0.0.10.tgz
+  npm install --offline --ignore-scripts --no-audit --save-dev --save-exact ./wiblet-dev-rehearsal-0.0.11.tgz
   npm ci --offline --ignore-scripts --no-audit
   npm run --silent diagnose -- --json
-  npm install --offline --ignore-scripts --no-audit --global --prefix "$demo/prefix" ./wiblet-dev-rehearsal-0.0.10.tgz
+  npm install --offline --ignore-scripts --no-audit --global --prefix "$demo/prefix" ./wiblet-dev-rehearsal-0.0.11.tgz
   "$demo/prefix/bin/wiblet-dev-launch" doctor --json
 )
 printf '%s\n' "$demo"
