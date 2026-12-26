@@ -19,27 +19,47 @@ export function keptIn(answer: unknown): Known {
   return { state: tour.state === 'going' && !step ? 'left' : tour.state as Kept['state'], step };
 }
 
-/** What is so on this screen, and at the server once it answers. The newest wins, so quick presses are one wish. Nothing waits for it: it is only how far someone is. */
-export function progress(ask: Ask) {
-  let now: Known, owed: Kept | null = null, busy = false, told = 0, looks = 0, latest = 0;
+/**
+ * What is so on this screen, and at the server once it answers. The last press wins, so quick ones are one wish. Nothing waits for it: it is only
+ * how far someone is. What the server hasn't had is sent again by itself, unless another tab went on meanwhile.
+ */
+export function progress(ask: Ask, first = 5000) {
+  let now: Known, owed: Kept | null = null, busy = false, told = 0, looks = 0, latest = 0, wait = first, timer: ReturnType<typeof setTimeout> | undefined, ended = false;
+  /** What the server is known to have, and what may have reached it although no answer came. */
+  let there: string | undefined, tried: string | undefined;
   const heard = new Set<() => void>(), say = (next: Known) => { if (JSON.stringify(next) !== JSON.stringify(now)) { now = next; heard.forEach(f => f()); } };
+  const later = () => { clearTimeout(timer); if (!ended) timer = setTimeout(() => void line.again(), wait); wait = Math.min(wait * 2, 60_000); };
   const send = async () => {
     if (busy) return;
     busy = true;
-    while (owed) { const sent: Kept = owed; try { await ask('/api/tour', sent); } catch { break; } if (owed === sent) owed = null; }
+    while (owed) {
+      const sent: Kept = owed; tried = JSON.stringify(sent);
+      try { await ask('/api/tour', sent); } catch { later(); break; }
+      there = tried; wait = first; if (owed === sent) owed = null;
+    }
     busy = false;
   };
-  return {
+  const line = {
     get: () => now, subscribe: (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; },
     set(next: Kept) { told++; owed = next; say(next); void send(); },
     async read() {
       // Whoever did something meanwhile is further, and so is a look that began later and answered first.
       const mine = told, look = ++looks;
-      try { const answer = keptIn(await ask('/api/tour')); if (mine === told && look > latest) { latest = look; say(answer); } } catch { if (now === undefined) say('unknown'); }
+      try { const answer = keptIn(await ask('/api/tour')); if (mine === told && look > latest) { latest = look; there = JSON.stringify(answer); say(answer); } } catch { if (now === undefined) say('unknown'); }
     },
-    /** On coming back to the window: what the server hasn’t had yet goes first, and otherwise another tab may be further. Once it is over there is nothing to ask. */
-    async again() { if (owed) return send(); if (now === null || now === 'unknown' || now?.state === 'going') return this.read(); },
+    /** On coming back to the window, and a while after no answer. Another tab may be further, and then what this one still has to send is out of date. */
+    async again() {
+      if (!owed) { if (now === null || now === 'unknown' || now?.state === 'going') await line.read(); return; }
+      if (busy) return;
+      const mine = told, had = there;
+      try {
+        const answer = keptIn(await ask('/api/tour')), is = JSON.stringify(answer); if (mine !== told) return;
+        if (had !== undefined && answer !== 'unknown' && is !== had && is !== tried) { owed = null; there = is; say(answer); } else await send();
+      } catch { later(); }
+    },
+    end() { ended = true; clearTimeout(timer); },
   };
+  return line;
 }
 export type Progress = ReturnType<typeof progress>;
 export interface Tour { kept: Known; set(next: Kept): void }
@@ -49,7 +69,7 @@ export function useTour(link: Pick<Connection, 'request'>): Tour {
   useEffect(() => {
     const off = line.subscribe(() => setKept(line.get())), back = () => void line.again();
     void line.read(); addEventListener('focus', back);
-    return () => { off(); removeEventListener('focus', back); };
+    return () => { off(); line.end(); removeEventListener('focus', back); };
   }, [line]);
   return useMemo(() => ({ kept, set: line.set }), [kept, line]);
 }

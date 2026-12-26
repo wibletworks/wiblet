@@ -12,6 +12,7 @@ One word beside the title says how the draft stands. Anything about one field is
 | --- | --- | --- |
 | **Can’t open the draft** | The server didn’t answer. It is asked again every few seconds | Wait, or choose **Try again**. Unsent work kept in this tab comes back with the draft |
 | **Saving**, **Saved** or **Not saved** beside the title | Whether everything on this screen is in the draft. A field with two values isn’t. Nor is a half-typed or impossible date, which is kept in this tab if you leave | At **Not saved**, look for a sign beside a field, or a message at the foot of the screen |
+| **Practice** beside the title | This page is made up, [to practise on](user-guide.md#take-the-tour). Nothing on it is stored | Nothing |
 | **… to fix** at the top | How many fields have something you can put right | Choose it to go to the first |
 | **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
 | **The server hasn’t said whether this reached the draft** beside a field | That save changed this field and got no answer. If you have changed it again since, it says that what is here now isn’t sent yet | Nothing. It settles when the server answers. What you see on this screen is kept |

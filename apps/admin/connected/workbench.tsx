@@ -261,7 +261,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     count={c => (c.main ? entries ?? undefined : others[c.id])?.length} listAt={c => c.main ? LIST : `${IN}${c.id}`} people={given.find(x => x.icon === 'people')?.href} shown={{ stages: places ?? (waited ? [] : undefined), ask: releases.still }} changes={prepares ? CHANGES : undefined} /> }] : [])];
   const screens: Screen[] = entries && structure !== undefined ? [...pages, ...pictures, ...settings,
     { label: 'Your account', href: ACCOUNT, icon: 'person', under: 'settings', render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> },
-    ...(tour ? [{ label: 'Help', href: HELP, icon: 'help' as const, under: 'foot' as const, deep: true as const, render: () => practising ? <Practice back={toured?.href} /> : shown?.id === PRACTICE && !sure ? <><PageHead title="Help" /><div className="wb-body"><Waiting label="Reading what you may do here…" rows={2} /></div></> : <HelpScreen tour={tour} steps={steps} /> }] : [])] : [];
+    ...(tour ? [{ label: 'Help', href: HELP, icon: 'help' as const, under: 'foot' as const, deep: true as const, render: () => practising ? <Practice back={toured?.href} /> : shown?.id === PRACTICE && !sure ? <><PageHead title="Help" /><div className="wb-body"><Waiting label="Reading what you may do here…" rows={2} /></div></> : <HelpScreen tour={tour} steps={steps} why={sure ? undefined : 'Reading what you may do here…'} /> }] : [])] : [];
   const [unread, setUnread] = useState(false);
   const asked = useRef(0), hasList = useRef(false), hasStructure = useRef(false), mark = useRef<string | null | undefined>(undefined);
   /** The title being asked for in each collection. This and the next outlive the form, so leaving the list and coming back can’t make a second one. */
@@ -437,12 +437,12 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** What this person can do in each list. While the entries aren’t there yet, it is only known where they may add. */
   const held = Object.fromEntries((structure?.collections ?? []).filter(c => !c.unused && (!c.part || c.part === 'pages')).map(c => {
     const inIt = content && Object.entries(content.entries).filter(([, e]) => e.collection === c.id).map(([id]) => id);
-    return [c.part ? PAGES : c.main ? LIST : `${IN}${c.id}`, { some: inIt && inIt.length > 0, adds: c.mayAdd, changes: !!inIt?.some(id => content!.mayChange?.includes(id)) }];
+    return [c.part ? PAGES : c.main ? LIST : `${IN}${c.id}`, { some: inIt && inIt.length > 0, adds: c.mayAdd, changes: !inIt?.length ? false : inIt.every(id => content!.mayChange?.includes(id)) || inIt.some(id => content!.mayChange?.includes(id)) && 'some' }];
   }));
-  /** Nothing, until all of it is known, and for someone who has been given nothing. */
-  const steps = tour && known && structure && main ? stepsFor({ sections: everywhere, settings: at('settings').map(x => x.href), places, lists: held, owns: !!structure.mayChange }) : [], toured = tour && stepOf(tour, steps);
-  /** The server has said all that the steps go by. */
-  const sure = !!known && !!structure && !!places && (!project.code || !!content);
+  /** The server has said all that the steps go by. Half of it would lead someone to the wrong step. */
+  const sure = known && !!structure && !!places && (!project.code || content !== undefined || site.state.failed);
+  /** Nothing until then, and for someone who has been given nothing. */
+  const steps = tour && sure && structure && main ? stepsFor({ sections: everywhere, settings: at('settings').map(x => x.href), places, lists: held, owns: !!structure.mayChange }) : [], toured = tour && stepOf(tour, steps);
   /** Only someone who can change something on the site has a page to practise on, also if they come by its address. */
   const practising = shown?.id === PRACTICE && steps.some(s => s.practice);
   /** The place that the tour is about has a mark, except while they practise. */
@@ -455,7 +455,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
       if ((unsaved || link.hasKept() || unfinished(link)) && !confirm('Some changes aren’t saved yet. Sign out and lose them?')) return;
       shut(); forgetRecent(person.id); onSignOut();
     }}>Sign out</button><SourceCode /></>}
-    status={status} sections={sections} foot={foot} tour={tour && steps.length > 0 && <TourPanel tour={tour} steps={steps} sure={sure} at={practising ? PRACTICE : shown?.id === PRACTICE ? HELP : shown?.id ?? ''} />}>
+    status={status} sections={sections} foot={foot} tour={tour && steps.length > 0 && <TourPanel tour={tour} steps={steps} at={practising ? PRACTICE : shown?.id === PRACTICE ? HELP : shown?.id ?? ''} />}>
     {content}</Shell>;
   if (route && !place) return frame(<div className="wb-list"><h1>Releases</h1><p role="status">{place === undefined ? 'Reading what you may do here…' : 'You can’t take part in publishing here. Ask a site administrator if you need to.'}</p></div>, <span>Releases</span>);
   if (route && place && main) return <ReleaseArea route={route} releases={releases} line={link} places={places!} place={place} onPlace={id => { setLast(id); try { link.keep('place').store('changes', id); } catch { /* It is remembered until this page is gone. */ } }} schema={main.schema} draws={project.code?.draws} own={ownPage} address={entryAddress} title={titleOf} open={id => link.open(id, id)} frame={frame} />;

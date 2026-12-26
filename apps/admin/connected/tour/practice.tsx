@@ -10,7 +10,7 @@ const schema: RecordSchema = { label: 'Practice page', titleField: 'title', fiel
   { id: 'title', label: 'Title', type: 'text' }, { id: 'lead', label: 'Opening words', type: 'long-text' }, { id: 'opens', label: 'Opens', type: 'date' },
 ] };
 const FIRST: Body = { title: 'Paper boat race', lead: 'Fold one at the table by the pond. The race starts when the bell rings.', opens: '2030-06-01' };
-const served: Served[] = [{ destination: { id: ID, label: 'The made-up site', url: '' }, releaseId: 'before you began', activatedAt: '2030-01-01T00:00:00Z', check: 'matched', body: FIRST }];
+const served: Served[] = [{ destination: { id: ID, label: 'Example site', url: '' }, releaseId: 'before you began', activatedAt: '2030-01-01T00:00:00Z', check: 'matched', body: FIRST }];
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const day = (iso: unknown) => { const d = new Date(`${String(iso)}T00:00:00Z`); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d); };

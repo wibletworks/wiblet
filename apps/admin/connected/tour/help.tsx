@@ -1,7 +1,7 @@
 import { Card, PageHead, SettingRow } from '../../src/index.ts';
 import { PRACTICE } from './at.ts';
 import type { Tour } from './progress.ts';
-import { ENOUGH, goOn, type Step } from './steps.ts';
+import { counted, ENOUGH, goOn, type Step } from './steps.ts';
 import { goTo } from './tour.tsx';
 
 /** What someone can come back to: the tour, and a page to practise on. The manual has its row here once this Wiblet comes with one. */
@@ -11,7 +11,7 @@ export function HelpScreen({ tour, steps, why }: { tour: Tour; steps: Step[]; /*
   const go = (to: Step) => goTo(tour, to);
   const says = !able ? why ?? (!steps.length ? 'It begins once somebody has shared something on this site with you.' : kept?.state === 'going' ? 'It goes on once you can use more of this site again.' : 'It begins once you can use more of this site.')
     : kept?.state === 'going' ? `You are at step ${steps.indexOf(last!) + 1} of ${steps.length}.`
-      : half ? `You left at step ${steps.indexOf(half) + 1} of ${steps.length}, ${half.title}.` : `${steps.length} short steps through the places you can use. It changes nothing on the site.`;
+      : half ? `You left at step ${steps.indexOf(half) + 1} of ${steps.length}, ${half.title}.` : `${counted(steps.length)[0]!.toUpperCase()}${counted(steps.length).slice(1)} short steps show you where things are. Nothing on the site changes.`;
   return <><PageHead title="Help" /><div className="wb-body"><div className="wb-column">
     <Card title="Find your way">
       <SettingRow title="The tour" detail={says}>{able && <span className="wb-actions">

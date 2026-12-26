@@ -118,11 +118,11 @@ test('an owner goes round by keyboard, and nothing is written but how far they a
     assert.equal(await focused(page), title, 'also once the place itself is there'); all.push(await step(page)); await shot(page, `owner-new-${all.length}`);
   }
   assert.deepEqual(all.map(s => [s.count, s.title, s.marked.join(), s.at]), [['1 of 5', 'Home', 'Home', '#/home'], ['2 of 5', 'Pages', 'Pages', '#/pages'], ['3 of 5', 'Media', 'Media', '#/media'], ['4 of 5', 'Publishing', 'General', '#/installation'], ['5 of 5', 'Help', 'Help', '#/help']]);
-  assert.match(all[3]!.says, /Visitors can’t see your changes until publishing is turned on\. General says how, under Publishing\./); assert.doesNotMatch(all.map(s => s.says).join(), /Menu/, 'only where the list is behind it');
+  assert.match(all[3]!.says, /Visitors can’t see your changes until publishing is turned on\. General has the command, under Publishing\. You begin with one place, Test site\./); assert.doesNotMatch(all.map(s => s.says).join(), /Menu/, 'only where the list is behind it');
   await press(page, 'Back'); await tour(page).getByRole('heading', { name: 'Publishing' }).waitFor(); await press(page, 'Next'); await tour(page).getByRole('heading', { name: 'Help' }).waitFor();
   await press(page, 'Finish'); await tour(page).waitFor({ state: 'detached' }); assert.equal(await page.evaluate('document.activeElement.id'), 'wb-main'); await soon(() => kept(ada), { state: 'done', step: null });
   assert.deepEqual(changed(was, await tables()), ['installation.tours']); assert.deepEqual([...new Set(sent.filter(p => p !== '/api/release/destinations'))].filter(p => !p.startsWith('/api/release/')), ['/api/tour']);
-  await page.reload(); await nav(page, 'Home').click(); await heading(page, 'Home'); await page.waitForTimeout(400); assert.equal(await page.locator('.wb-tour').count(), 0, 'and nobody asks again'); await nav(page, 'Help').click(); await page.getByRole('button', { name: 'Take it again', exact: true }).waitFor(); await page.context().close();
+  await page.reload(); await nav(page, 'Home').click(); await heading(page, 'Home'); await page.waitForTimeout(400); assert.equal(await page.locator('.wb-tour').count(), 0, 'and nobody asks again'); await nav(page, 'Help').click(); await page.getByRole('button', { name: 'Take it again', exact: true }).waitFor(); await page.getByRole('link', { name: 'Open it', exact: true }).click(); await page.getByRole('link', { name: 'Done practising', exact: true }).click(); await heading(page, 'Help'); await page.context().close();
 });
 
 test('someone who says no isn’t asked again, and one who leaves goes on where they were, in another browser too', async () => {
@@ -143,7 +143,7 @@ test('the practice page is the real editor, and nothing of it leaves the tab', a
   page.on('request', (r: any) => { if (r.method() !== 'GET') sent.push(r.url()); }); const stores = 'JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])', held = await page.evaluate(stores);
   await page.getByText('Nothing here is stored, sent or published.').waitFor(); assert.equal(await tour(page).count(), 0, 'it has the screen');
   const title = page.locator('[data-field=title] :is(input,textarea)'); await title.fill('Kite race'); await page.frameLocator('iframe').getByRole('heading', { name: 'Kite race' }).waitFor(); assert.equal(await page.locator('.wb-bar .wb-state').textContent(), 'Practice'); assert.equal(await page.getByText(/^(Saved|Saving|Not saved)$/).count(), 0, 'nothing says that it is stored'); await shot(page, 'practice');
-  await press(page, 'More for this practice page'); await press(page, 'Show what The made-up site serves'); await page.frameLocator('iframe').getByRole('heading', { name: 'Paper boat race' }).waitFor();
+  await press(page, 'More for this practice page'); await press(page, 'Show what Example site serves'); await page.frameLocator('iframe').getByRole('heading', { name: 'Paper boat race' }).waitFor();
   assert.deepEqual([sent, changed(was, await tables())], [[], []]); assert.equal(await page.evaluate(stores), held);
   await page.getByRole('link', { name: 'Back to the tour' }).click(); await tour(page).getByRole('heading', { name: 'Pages' }).waitFor(); assert.equal(await at(page), '#/pages');
   await go(page, '#/help/practice'); await heading(page, 'Paper boat race'); await page.context().close();
@@ -152,9 +152,12 @@ test('the practice page is the real editor, and nothing of it leaves the tab', a
 test('what someone has to decide stands above it and moves nothing, and a lost answer is made good', async () => {
   const page = await as(ada, COMPUTER, '#/pages'); await tour(page).waitFor(); const box = await tour(page).boundingBox();
   await page.route('**/api/tour', (r: any) => r.abort()); await press(page, 'Next'); await tour(page).getByRole('heading', { name: 'Media' }).waitFor(); assert.deepEqual(await kept(ada), { state: 'going', step: 'content' }, 'the tour goes on without the server');
-  await page.unroute('**/api/tour'); await page.evaluate("dispatchEvent(new Event('focus'))"); await soon(() => kept(ada), { state: 'going', step: 'media' });
-  await page.evaluate("document.querySelector('main').insertAdjacentHTML('beforeend', '<div class=\"wb-notices\"><div class=\"wb-notice\"><p>Someone has to decide this.</p></div></div>')");
-  const notice = await page.locator('.wb-notice').boundingBox(); assert.deepEqual(await tour(page).boundingBox(), box); assert.ok(notice.y + notice.height <= box.y, 'both can be read'); await page.context().close();
+  await page.unroute('**/api/tour'); await soon(() => kept(ada), { state: 'going', step: 'media' });
+  // Leaving something that isn’t saved is asked about above the card, and neither pushes the other.
+  await go(page, '#/pages'); await page.locator('main .wb-row a').first().click(); await page.locator('.wb-editor').waitFor(); await page.route('**/api/**', (r: any) => r.request().method() === 'POST' ? r.abort() : r.continue());
+  await page.locator('[data-field] input, [data-field] textarea').first().fill('Not saved yet'); await page.waitForTimeout(300); await nav(page, 'Media').click(); const asked = page.locator('.wb-notices .wb-notice').filter({ has: page.getByRole('button', { name: 'Leave anyway' }) }); await asked.waitFor(); await page.waitForTimeout(300);
+  const notice = await asked.boundingBox(); assert.deepEqual(await tour(page).boundingBox(), box); assert.ok(notice.y + notice.height <= box.y, 'both can be read'); await press(page, 'Leave anyway'); await heading(page, 'Media');
+  await page.context().close();
 });
 
 /** Its address alone doesn’t open the page to practise on, for someone whom nothing offers it to. */
@@ -173,7 +176,7 @@ test('with stages on, an owner, an editor, a reviewer and someone with a few ent
   assert.deepEqual(changed(was, await tables()).filter(t => !['identity.session', 'drafts.sign_ins'].includes(t)), ['installation.tours'], 'signing in is written, and nothing else of anyone');
   const names = (name: string) => seen[name]!.map(s => { assert.equal(s.marked.join(), s.title); return s.title; }), changes = (name: string) => seen[name]!.find(s => s.title === 'Changes' || s.title === 'Releases')?.says;
   assert.deepEqual([names('owner'), names('editor'), names('reviewer'), names('limited')], [['Home', 'Pages', 'Media', 'Changes', 'Help'], ['Home', 'Pages', 'Media', 'Changes', 'Help'], ['Home', 'Pages', 'Media', 'Releases', 'Help'], ['Home', 'Pages', 'Media', 'Help']]);
-  for (const name of ['owner', 'editor', 'reviewer']) assert.match(changes(name)!, /is a private copy for checking\. Production is the site visitors see\.$/); assert.match(changes('owner')!, /publish it yourself/); assert.match(changes('editor')!, /someone else approves it/);
+  for (const name of ['owner', 'editor', 'reviewer']) assert.match(changes(name)!, /Visitors see Production\. Development and Test site are private, for checking\.$/); assert.match(changes('owner')!, /publish it yourself/); assert.match(changes('editor')!, /someone else approves it/);
   assert.match(seen.owner!.at(-1)!.says, /People, where you invite others/); for (const name of ['editor', 'reviewer', 'limited']) assert.doesNotMatch(seen[name]!.map(s => s.says).join(), /People|publishing is turned on|agent/, `${name} isn’t told of what they don’t have`);
   const page = await as(di); await page.getByText('Nobody has shared anything on this site with you.').waitFor(); await page.waitForTimeout(400); assert.equal(await page.locator('.wb-tour').count(), 0); await nav(page, 'Help').click(); await page.getByText('It begins once somebody has shared something on this site with you.').waitFor(); await shot(page, 'nothing-help'); await cannotPractise(page);
   const reader = await as(cy); await heading(reader, 'Home'); await cannotPractise(reader); await reader.context().close(); await page.context().close();
@@ -190,6 +193,16 @@ test('nothing it lies over is out of reach: every place, by keyboard and scrolle
     }
     await page.context().close();
   }));
+});
+
+test('while the server is slow to say what someone may do, nobody is led to the wrong step', async () => {
+  await on.admin.query('DELETE FROM installation.tours'); await on.admin.query(`INSERT INTO installation.tours SELECT id, 'going', 'changes' FROM identity."user"`);
+  const page = await as(bo, COMPUTER, '#/help'); await tour(page).waitFor(); let let_ = () => {}; const held = new Promise<void>(ok => { let_ = ok; });
+  await page.route('**/api/release/destinations', async (r: any) => { await held; await r.continue().catch(() => {}); }); await page.reload(); await heading(page, 'Help'); await page.getByText('Reading what you may do here…').waitFor(); await page.waitForTimeout(600);
+  assert.equal(await page.locator('.wb-tour').count(), 0); let_(); await tour(page).getByRole('heading', { name: 'Changes' }).waitFor(); assert.equal((await step(page)).count, '4 of 5'); assert.deepEqual(await kept(bo), { state: 'going', step: 'changes' });
+  // A computer’s window at 400%, where the card has to scroll by itself.
+  await page.setViewportSize({ width: 320, height: 256 }); await page.waitForTimeout(300); const inside = async (name: string) => { const b = await tour(page).getByRole('button', { name, exact: true }); await b.scrollIntoViewIfNeeded(); const { x, y, width, height } = await b.boundingBox(); assert.ok(y >= 0 && x >= 0 && y + height <= 256 && x + width <= 320, `${name} is on the screen`); assert.equal(await page.evaluate(`document.elementFromPoint(${x + width / 2}, ${y + height / 2}).closest('button')?.closest('.wb-tour') !== undefined && !!document.elementFromPoint(${x + width / 2}, ${y + height / 2}).closest('.wb-tour')`), true, `${name} is on top`); };
+  await inside('Next'); const top = await tour(page).boundingBox(), bar = await tour(page).locator('header').boundingBox(); assert.ok(Math.abs(bar.y - top.y) < 2, 'nothing shows above its first line'); await inside('Leave the tour'); await shot(page, 'tiny'); await press(page, 'Leave the tour'); await tour(page).waitFor({ state: 'detached' }); await page.context().close();
 });
 
 test('on a phone it lies at the foot, leaves the work in reach, and moves nothing', async () => {

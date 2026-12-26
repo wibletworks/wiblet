@@ -8,7 +8,7 @@ Design, 26/12/2026. Asked for by the owner that day: a short tour for every new 
 
 1. On **Home** a card in the corner asks **Take a look round?** It asks only there, until they choose.
 2. **Show me round** begins it. **Not now** ends the question for good.
-3. Each step opens a place in the sidebar, marks it there, and says in two to five short sentences what it is for. **Back** and **Next** go through them.
+3. Each step opens a place in the sidebar, marks it there, and says in a few short sentences what it is for. **Back** and **Next** go through them.
 4. **Finish** ends it. The cross or Escape leaves it, and **Help** then offers **Carry on** at the same step, also on another computer. After the first step alone there is nothing to carry on.
 5. **Help** is at the foot of the sidebar for everyone who has one. The owner who is choosing a site has no sidebar yet, and the local example keeps no accounts’ progress, so it has no **Help**. The tour can be taken again there, and so can the page to practise on, for someone who can change something.
 
@@ -29,7 +29,7 @@ The steps are worked out from the places in the person’s own sidebar, anew eac
 - **Once publishing is on, an owner and an editor have five steps,** and a reviewer has five with **Releases** in place of **Changes**. Before that, only the owner has the fourth. Someone who has only been given a few entries has three or four.
 - **The words fit what they may do.** An owner who may publish alone reads that they publish it, and an editor that someone else approves it. Where that differs between stages, it says which is which. The stages are named only for someone who takes part there, or for an owner who can turn them on. Only an owner reads about other people.
 - **Fewer than three steps is no tour.** Someone who has been given nothing yet isn’t asked. They are asked once something is shared with them. A tour that is under way waits, at its step, if so little is left, and goes on by itself when there is enough again.
-- **Nobody is asked before all of it is known.** While the server hasn’t said where someone takes part in publishing, the step about that is left out, and nothing is said of publishing being off.
+- **Nobody is asked or led before all of it is known.** While the server hasn’t said where someone takes part in publishing, or what is on the site, there is no card. A tour that is under way comes back at its own step.
 - **People who worked here before there was a tour aren’t asked.** They have it under **Help**.
 - **Without a site** nobody is asked. **Help** says that the tour begins once a site is in.
 
@@ -43,19 +43,20 @@ One row for each person in `installation.tours`: who, `going`, `left` or `done`,
 
 A row stays when someone’s access is taken away, like their account, so nobody is asked twice if they come back.
 
-What was done last counts, and so does the newest answer: a slow one can’t bring back an earlier step.
+The last press wins. A slow answer can’t bring back an earlier step.
 
-If the server doesn’t answer, the tour goes on and what was done is sent again later. If it can’t say whether someone was asked, nobody is asked.
+If the server doesn’t answer, the tour goes on, and what was done is sent again after a while. Before that, the server is asked how far the person is: if another tab went on meanwhile, that one counts. If it can’t say whether someone was asked, nobody is asked.
 
 ## Decisions
 
 - **It asks before it begins.** Someone who comes to do one thing can do it. A tour that starts by itself is closed without being read.
-- **A card in a corner, not a dark screen with a hole in it.** It holds nobody up, takes the keyboard from nobody, and points at the sidebar with one ring, so a change to a screen can’t leave it pointing at nothing.
-- **What is under the card can always be reached.** The work gets as much more room at its foot as the card is high, a preview ends above it where they would overlap, and what someone has to decide stands above it. The card never moves by itself. Leaving it gives a preview its full height back, below what was there.
+- **A card in a corner, not a dark screen with a hole in it.** It holds nobody up, takes the keyboard from nobody, and marks one place in the sidebar with a line, so a change to a screen can’t leave it pointing at nothing.
+- **What is under the card can always be reached.** The work gets as much more room at its foot as the card is high, a preview ends above it where they would overlap, and what someone has to decide stands above it. The card never moves by itself. Leaving it gives a preview its full height back, below what was there. In a very small window, such as at 400%, the card scrolls by itself.
+- **It never keeps someone from their work, or work from being kept.** If something isn’t saved when a step leads away from it, the editor asks first, as always. The tour is at the next step by then, and goes there again with **Back** and **Next**.
 - **Everything has its place from the start.** The card is as high as its longest step, so **Next** stays under the finger.
 - **Progress is on the server.** In the browser it would be asked again on the next computer, and would stay behind for the next person on a shared one.
 - **It isn’t announced when it comes.** A screen reader finds it just before the work, as a region with a name. After a press the count, the title and the words are read out.
-- **An agent that someone let in has no tour, and can’t see or change anyone’s.** It has no sidebar to find its way in, and how far someone got is theirs alone: an owner can’t see it either. `core_site_read_v1` tells it what it may reach. What a person may do, it asks them. It has no page to practise on, because its reading tools change nothing and what it saves is a draft. The places and the stages that the tour names are in [the user guide](../user-guide.md#find-your-way), so nothing is only in the tour.
+- **An agent that someone let in has no tour, and can’t see or change anyone’s.** It has no sidebar to find its way in, and how far someone got is theirs alone: an owner can’t see it either. `core_site_read_v1` tells it what it may reach. What a person may do, it asks them. It has no page to practise on. Reading changes nothing, but what it saves is a real draft that others see, and an entry that it makes stays. So let it try things on an entry that you choose, or in a Wiblet of its own. The places and the stages that the tour names are in [the user guide](../user-guide.md#find-your-way), so nothing is only in the tour. An agent that works in a person’s own browser is that person to Wiblet, and [its guide](../agents.md) tells it to leave the card to them.
 - **The manual has its place under Help** once an installation comes with [one](20a-installation-docs.md). Until then there is no link to it.
 
 ## What has to be shown
@@ -65,6 +66,6 @@ If the server doesn’t answer, the tour goes on and what was done is sent again
 | Each role’s steps and words, stages that differ, who isn’t asked, resuming when a place is gone | `apps/admin/test/tour.test.tsx` |
 | Only one’s own progress, nothing kept that isn’t known, people from before aren’t asked | `apps/server/test/tour.test.ts` |
 | An agent’s token gets nothing | `apps/server/test/agent-reach.test.ts` |
-| An owner before and after publishing is on, an editor, a reviewer, someone with a few entries and someone with nothing, against the real server. By keyboard, on a phone, in Ink. Left, resumed and taken again. Nothing else is written, and practising sends nothing. Everything under the card can be reached, on three sizes of window | `apps/server/browser/tour.check.ts` |
+| An owner before and after publishing is on, an editor, a reviewer, someone with a few entries and someone with nothing, against the real server. By keyboard, on a phone, in Ink. Left, resumed and taken again. A slow server, two tabs, a window at 400%. Nothing else is written, and practising sends nothing. Everything under the card can be reached, on three sizes of window | `apps/server/browser/tour.check.ts` |
 
 **Not shown:** whether someone new finds their way sooner with it. That needs [people](../roadmap.md). Safari, Firefox, a real phone and a screen reader haven’t been tried.

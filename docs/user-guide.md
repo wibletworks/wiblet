@@ -25,13 +25,13 @@ A small sign beside a field means that something is missing or wasn’t accepted
 
 When you are new, a card on **Home** asks **Take a look round?** Choose **Show me round** for three to five short steps through the places you can use, or **Not now**. It asks until you choose one. If nobody has shared anything with you yet, it waits until someone has.
 
-1. Choose **Next** to go on. Each step opens its place, and a ring marks it on the left, or in **Menu** on a phone. **Back** goes to the step before.
+1. Choose **Next** to go on. Each step opens its place, and a line marks it on the left, or in **Menu** on a phone. **Back** goes to the step before.
 2. Work as usual in between, if you like. The card stays in its corner, and what is under it can be scrolled clear.
 3. Choose **Finish** at the end. To stop sooner, choose the cross, or press Escape while you are in the card.
 
 For more, choose **Help** at the bottom left, or in **Menu** on a phone. **Carry on** goes on where you left, also on another computer. **Start again** and **Take it again** go through it from the first step, and **Start the tour** is there if you haven’t yet. If you used this Wiblet before it had a tour, it doesn’t ask, and the tour is under **Help** for you too.
 
-If you can change something on the site, you can practise first. Choose **Practise on a made-up page** in the tour, or **Open it** beside **A page to practise on** under **Help**. Type, change the date and look at the preview. The word beside its title is **Practice**, and not **Saved**, because nothing of it is stored, sent or published. It is gone when you leave.
+If you can change something on the site, you can practise first. Choose **Practise on a made-up page** in the tour, or **Open it** beside **A page to practise on** under **Help**. Type, change the date and look at the preview. The word beside its title is **Practice**, and not **Saved**, because nothing of it is stored, sent or published. The card is away meanwhile. **Back to the tour**, or **Done practising**, ends it, and what you typed is gone.
 
 The tour changes nothing on the site. Wiblet keeps only how far you are with it.
 
@@ -298,7 +298,7 @@ If that release had another page design, **Use only the page design of t-1** in 
 
 ## Several stages
 
-If your site has [several stages](setup.md#three-stages), **Releases** shows them under each other: Development, Test site and Production, or those you take part in.
+If your site has [several stages](setup.md#three-stages), **Releases** shows them under each other: Development, Test site and Production, or those you take part in. Visitors see Production.
 
 - At its top is what it serves, with who published it, when, and whether its pages were checked. The button beside that opens it as visitors get it. Development and Test site are only for people who take part, so open them from here.
 - **Beside Production**, under Test site, says how many changes Production doesn’t have yet, and whether Production was corrected by itself.
