@@ -45,7 +45,9 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   const [token, setToken] = useState<Token | null>(null);
   const [looks, setLooks] = useState(0);
   const [asking, setAsking] = useState(false), [sure, setSure] = useState<Agent | null>(null), [longer, setLonger] = useState<Agent | null>(null), [joining, setJoining] = useState<Agent | null>(null), [replacing, setReplacing] = useState<Agent | null>(null);
-  const [ending, setEnding] = useState(''), [said, setSaid] = useState<{ agent: Agent; how: 'ended' | 'denied' | 'unknown'; /** A new one with its name took its place. */ replaced?: boolean } | null>(null), [done, setDone] = useState('');
+  /** Those whose place a new one took, by ID, and what became of each. Apart from `said`, so that nothing else that is done here hides an old token that still works. */
+  const [left, setLeft] = useState<{ [id: string]: { agent: Agent; how: Old } }>({});
+  const [ending, setEnding] = useState(''), [said, setSaid] = useState<{ agent: Agent; how: 'ended' | 'denied' | 'unknown' } | null>(null), [done, setDone] = useState('');
   const turn = useRef(0), going = useRef('');
   const read = useCallback(async () => {
     const mine = ++turn.current;
@@ -71,7 +73,16 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     if (how === 'denied') going.current = '';
   };
   /** Ends the one whose place a new one took. It waits for no other that is being ended, because the new one is there already. */
-  const retire = async (agent: Agent) => { setSaid(null); const how = await access.end(agent.id); await again(); setSaid({ agent, how, replaced: true }); };
+  const retire = async (agent: Agent) => {
+    const now = (how: Old) => setLeft(all => ({ ...all, [agent.id]: { agent, how } }));
+    now('going'); setDone(''); going.current = agent.id;
+    const how = await access.end(agent.id);
+    now(how); if (how === 'ended') setDone(`The old token of ${agent.client} has ended.`); else going.current = '';
+    await again();
+  };
+  // The button it was opened from goes with the old agent, and the keyboard would go with it.
+  const showing = useRef(false);
+  useEffect(() => { if (showing.current && !token && document.activeElement === document.body) document.getElementById('wb-agents-now')?.focus(); showing.current = !!token; }, [token]);
   // Its button takes the keyboard with it when it goes, which is with whichever look at the list first lacks it.
   useEffect(() => {
     if (!going.current || !seen || seen.agents.some(a => !a.ended && a.id === going.current)) return;
@@ -80,6 +91,8 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   });
   // A later look at the list can settle what the answer didn’t.
   const how = said?.how === 'unknown' && seen?.agents.some(a => a.ended && a.id === said.agent.id) ? 'ended' : said?.how;
+  /** The list can settle it here too. */
+  const became = (id: string) => left[id] && (seen?.agents.some(a => a.ended && a.id === id) ? 'ended' : left[id].how);
   const one = lower(schema.label);
   const titled = (id: string) => { const e = entries.find(e => e.id === id); return e ? e.title || `Untitled ${one}` : `${a(schema.label)} you can’t open`; };
   const words = (fields: string[]) => listed(schema.fields.filter(f => fields.includes(f.id)).map(f => f.label)) || 'Something you can’t see now';
@@ -107,17 +120,17 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     {seen && !seen.owner && <p>Only an owner of this site can let an agent in or see who did what.</p>}
     {seen?.owner && <WhoDidWhat {...{ access, looks }} agents={seen.agents} at={e => editAt(kinds?.find(c => c.id === e.collection), e.id)} />}
   </div></div>
-  <Notices done={done || (how === 'ended' ? said!.replaced ? `The old token of ${said!.agent.client} has ended. Only the new one works.` : `${said!.agent.client} has ended. Nothing it sends from now on is saved.` : '')} onClose={() => { setSaid(null); setDone(''); }}>
-    {said?.replaced && (how === 'unknown' || how === 'denied') && <Notice actions={<button type="button" className="wb-button" onClick={() => void retire(said.agent)}>End the old one</button>}>{how === 'denied' ? `The old token of ${said.agent.client} wasn’t ended, and still works.` : `The server didn’t give a clear answer, so the old token of ${said.agent.client} may still work.`}</Notice>}
-    {how === 'unknown' && !said!.replaced && <Notice>The server didn’t give a clear answer, so {said!.agent.client} may still have access. End it again to be sure.</Notice>}
-    {how === 'denied' && !said!.replaced && <Notice>You can’t end {said!.agent.client}. It still has access.</Notice>}
+  <Notices done={done || (how === 'ended' ? `${said!.agent.client} has ended. Nothing it sends from now on is saved.` : '')} onClose={() => { setSaid(null); setDone(''); }}>
+    {Object.values(left).filter(l => became(l.agent.id) !== 'ended').map(({ agent, how }) => <Notice key={agent.id} actions={<button type="button" className="wb-button" aria-disabled={how === 'going'} onClick={() => { if (how !== 'going') void retire(agent); }}><Words of={['End the old one', 'Ending…']} show={how === 'going' ? 1 : 0} /></button>}>{how === 'denied' ? `The old token of ${agent.client} wasn’t ended, and still works.` : `The old token of ${agent.client} may still work.`}</Notice>)}
+    {how === 'unknown' && <Notice>The server didn’t give a clear answer, so {said!.agent.client} may still have access. End it again to be sure.</Notice>}
+    {how === 'denied' && <Notice>You can’t end {said!.agent.client}. It still has access.</Notice>}
     {seen && unread && <Notice actions={<button type="button" className="wb-button" onClick={() => void again()}>Try again</button>}>Can’t read the list of agents. What you see may be out of date.</Notice>}</Notices>
   {sure && <Dialog title={`End ${sure.client}?`} detail="Its token stops working and can’t be used again. What it changed stays, as drafts." onClose={() => setSure(null)}><div className="wb-actions">
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
   {longer && <MoreTime agent={longer} access={access} onClose={() => { setLonger(null); void again(); }} onDone={until => { setLonger(null); setSaid(null); setDone(`${longer.client} now ends ${when(until)}. It keeps its token.`); void again(); }} />}
   {asking && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} kinds={offered} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
-  {replacing && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} from={replacing} kinds={offered} readKinds={readKinds} read={again} onClose={() => setReplacing(null)} onIssued={t => { setReplacing(null); setDone(''); setToken({ ...t, instead: true }); void retire(replacing); }} />}
-  {token && <TokenOnce {...{ token, contained, unread }} old={!token.instead ? undefined : !said?.replaced ? 'going' : how} agent={seen?.agents.find(a => a.id === token.id)} onDone={() => setToken(null)} />}
+  {replacing && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} from={replacing} kinds={offered} readKinds={readKinds} read={again} onClose={() => setReplacing(null)} onIssued={t => { setReplacing(null); setDone(''); setToken({ ...t, instead: replacing.id }); void retire(replacing); }} />}
+  {token && <TokenOnce {...{ token, contained, unread }} old={token.instead ? became(token.instead) : undefined} agent={seen?.agents.find(a => a.id === token.id)} onDone={() => setToken(null)} />}
   {joining && <Dialog title={`Connect ${joining.client}`} detail="Its token was shown once, when it was made. If you kept it, these steps connect a program with it. If it is lost, an owner can give this agent a new one." onClose={() => setJoining(null)}>
     <Connect {...{ contained, unread }} client={joining.client} agent={seen?.agents.find(a => a.id === joining.id)} />
     <div className="wb-actions"><button type="button" className="wb-button" data-main="" onClick={() => setJoining(null)}>Close</button></div></Dialog>}</>;
@@ -167,7 +180,9 @@ const Term = ({ value, onChange }: { value: number; onChange(hours: number): voi
 const lengths = TERMS.map(([hours, label]) => <option key={hours} value={hours}>{label}</option>);
 const NEITHER: Offers = { owner: false, never: false };
 
-type Token = Extract<Issued, { status: 'issued' }> & { client: string; may: string; /** It took the place of one that is being ended. */ instead?: boolean };
+type Token = Extract<Issued, { status: 'issued' }> & { client: string; may: string; /** The ID of the one whose place it took. */ instead?: string };
+/** What became of a token that another took the place of. */
+type Old = 'going' | 'ended' | 'denied' | 'unknown';
 /** Every entry there is to choose from, by its collection. */
 type All = { [collection: string]: Entry[] };
 
@@ -307,7 +322,7 @@ function Connect({ token, client, agent, unread, contained }: { token?: string; 
       <li>If every answer is <code>invalid-proof</code>, the token has ended or belongs to another Wiblet.</li></ul></details></div>;
 }
 /** The token is only in this screen’s memory. Nothing here stores it or puts it in an address. */
-function TokenOnce({ token, old, onDone, ...more }: { token: Token; /** What became of the one before it. */ old?: 'going' | 'ended' | 'denied' | 'unknown'; contained: boolean; unread: boolean; agent: Agent | undefined; onDone(): void }) {
+function TokenOnce({ token, old, onDone, ...more }: { token: Token; /** What became of the one before it. */ old?: Old; contained: boolean; unread: boolean; agent: Agent | undefined; onDone(): void }) {
   // Escape would lose it for good, so only the button closes this.
   return <Dialog title={`The token for ${token.client}`} busy onClose={onDone}>
     <p><strong>It is shown once.</strong> Copy it before you leave this page. If you lose it, you can give this agent a new one from its three dots. {token.expiresAt === 'never' ? 'Until someone ends it' : `Until ${when(token.expiresAt)}`}, any program that has it can {token.may}.</p>

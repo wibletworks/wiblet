@@ -153,7 +153,24 @@ test('a new token takes the place of a lost one, with what the agent has, and th
   posts = []; says = { '/api/agents/a-1/end': 503 }; await make(); await token.getByText('The old token may still work. You can end it after this.').waitFor();
   assert.deepEqual(posts.map(p => p.path), ['/api/agents', '/api/agents/a-1/end']); assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['artists'], entries: ['tides'], saves: true, adds: true, private: false });
   await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); says = {}; await page.getByRole('button', { name: 'End the old one' }).click();
-  await page.getByText('The old token of Label writer has ended. Only the new one works.').waitFor(); assert.deepEqual(agents.map(a => [a.id, a.ended]), [['a-2', false], ['a-1', true]]); assert.equal(await page.getByRole('button', { name: 'End the old one' }).count(), 0);
+  await page.getByText('The old token of Label writer has ended.').waitFor(); assert.deepEqual(agents.map(a => [a.id, a.ended]), [['a-2', false], ['a-1', true]]); assert.equal(await page.getByRole('button', { name: 'End the old one' }).count(), 0);
+  await close();
+});
+
+test('an old token that may still work is never forgotten, whatever else is done meanwhile', async () => {
+  agents = [{ ...one, client: 'Old hand' }, { ...one, id: 'a-5', client: 'Bystander' }]; let go = () => {};
+  const { page, now, sure, token, close } = await open(), warned = page.getByText('The old token of Old hand may still work.'), finish = () => token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
+  // Another is being ended all the while, and is answered last.
+  held = new Promise(ok => { go = ok; }); await now.getByRole('button', { name: 'End Bystander' }).click(); await sure.getByRole('button', { name: 'End it' }).click(); await page.waitForTimeout(100);
+  held = null; says = { '/api/agents/a-1/end': 503 };
+  await now.getByRole('button', { name: 'More for Old hand' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await page.getByRole('button', { name: 'Make its token' }).click();
+  await token.getByText('The old token may still work. You can end it after this.').waitFor(); go(); await now.getByText('Bystander').waitFor({ state: 'detached' }).catch(() => {}); await page.waitForTimeout(100);
+  await token.getByText('The old token may still work. You can end it after this.').waitFor(); await finish(); await warned.waitFor();
+  await now.getByRole('button', { name: 'More time for Old hand' }).first().click(); await page.getByRole('button', { name: 'Change when it ends' }).click(); await page.getByText('It keeps its token.').last().waitFor(); assert.equal(await warned.count(), 1);
+  says = {}; await page.getByRole('button', { name: 'End the old one' }).focus(); await page.keyboard.press('Enter'); await page.getByText('The old token of Old hand has ended.').waitFor(); await warned.waitFor({ state: 'detached' });
+  await now.locator('h2:focus').waitFor();
+  // And when all goes well, the keyboard has a place too.
+  await now.getByRole('button', { name: 'More for Old hand' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await page.getByRole('button', { name: 'Make its token' }).click(); await token.getByText('The old token has ended.').waitFor(); await finish(); await now.locator('h2:focus').waitFor();
   await close();
 });
 
