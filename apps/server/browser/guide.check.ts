@@ -30,7 +30,7 @@ const ELSEWHERE: { [words: string]: string } = {
   ...Object.fromEntries(['Expand sidebar', 'Sign out and source code'].map(words => [words, 'apps/admin/browser/sidebar.check.ts'])),
   'Fill in Opens': 'apps/admin/browser/pages.check.ts',
   // An installation shows someone new round, and the local copy this walks through doesn’t.
-  ...Object.fromEntries(['Help', 'Take a look round?', 'Show me round', 'Not now', 'Next', 'Back', 'Finish', 'Carry on', 'Take it again', 'Start the tour', 'Practise on a made-up page', 'A page to practise on', 'Practice', 'Back to the tour', 'Done practising'].map(words => [words, 'apps/server/browser/tour.check.ts'])),
+  ...Object.fromEntries(['Help', 'Installation manual', 'Take a look round?', 'Show me round', 'Not now', 'Next', 'Back', 'Finish', 'Carry on', 'Take it again', 'Start the tour', 'Practise on a made-up page', 'A page to practise on', 'Practice', 'Back to the tour', 'Done practising'].map(words => [words, 'apps/server/browser/tour.check.ts'])),
   'Use the new page design': 'apps/admin/browser/releases.check.ts',
   'Use only the page design of t-1': 'apps/admin/browser/releases.check.ts',
   'Not available to you': 'apps/server/browser/journey.check.ts',
@@ -313,7 +313,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
 });
 
 test('every word the guide prints in bold was on a screen', () => {
-  const guide = readFileSync(join(root, 'docs/user-guide.md'), 'utf8'), bold = new Set([...guide.matchAll(/\*\*(.+?)\*\*/g)].map(m => m[1]!)), all = [...seen];
+  const guide = readFileSync(join(root, 'docs/user-guide.md'), 'utf8'), bold = new Set([...guide.matchAll(/\*\*(.+?)\*\*/g)].flatMap(m => m[1]!.split(' → '))), all = [...seen];
   assert.ok(bold.size > 50);
   const unseen = [...bold].filter(words => !all.some(text => text === words || (PARTS.includes(words) && text.includes(words))));
   // A list of choices says Try again too, if reading its names came due while the network was off.
