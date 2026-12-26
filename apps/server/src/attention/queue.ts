@@ -12,7 +12,9 @@ export type Target = {
 export type { Action, View, Command } from '../../../../internal/operations/attention.ts';
 type Phase = View['phase'];
 export type Access = {
-  target: Target; actor: string; sponsor: string; epoch: string; expires: number;
+  target: Target; actor: string; sponsor: string; epoch: string;
+  /** `null` only for a grant that its owner saved as never expiring. A sign-in always has an end. */
+  expires: number | null;
   rights: readonly Action[];
 };
 type RecordEntry = {
@@ -97,7 +99,8 @@ function choices(row: RecordEntry, rights: readonly Action[]) {
   return next;
 }
 export function permitted(access: Access, action: Action, now: number) {
-  need(['status','request','acknowledge','handled'].includes(action) && integer(now) && integer(access.expires) && access.expires > now && [access.actor,access.sponsor].every(id => alias(id) || typeof id === 'string' && /^[A-Za-z0-9]{32}$/.test(id)) &&
+  need(['status','request','acknowledge','handled'].includes(action) && integer(now) &&
+    (access.expires === null || integer(access.expires) && access.expires > now) && [access.actor,access.sponsor].every(id => alias(id) || typeof id === 'string' && /^[A-Za-z0-9]{32}$/.test(id)) &&
     /^[1-9][0-9]{0,18}$/.test(access.epoch) && access.rights.includes('status') && access.rights.includes(action));
 }
 

@@ -173,6 +173,23 @@ test('registered tools use the same review, exact pins and current authority at 
   assert.deepEqual(await api.list(),[]);
 });
 
+test('a grant that never expires works until it is withdrawn, and a missing end is not one',async t => {
+  const { state,seed,access,call,command,audit } = setup();
+  t.after(() => state.db.close());
+  await seed();
+  access.expires = null;
+  state.now = 1_000_000_000_000;
+  assert.equal((await call('request',command(1)))?.phase,'requested');
+  for (const wrong of [undefined,0,Number.NaN,'never']) {
+    access.expires = wrong as never;
+    assert.equal(await call('status',{}),null,String(wrong));
+  }
+  access.expires = null;
+  state.enabled = false;
+  assert.equal(await call('status',{}),null);
+  assert.equal(audit().length,2);
+});
+
 test('a late timeout cannot reopen confirmation or bind one external job to a second resource',async t => {
   const { state,seed,host,job,target,source,call,audit } = setup();
   t.after(() => state.db.close());
