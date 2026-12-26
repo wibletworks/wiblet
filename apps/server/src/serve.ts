@@ -27,10 +27,13 @@ import { askRunner } from './releases/reports.ts';
 import { anyKeys, secretsOf } from './secrets.ts';
 import { readSite } from './site.ts';
 import { UPSTREAM, type Source } from './source.ts';
+import { providerSession, type ProviderHost } from './provider-settings.ts';
 import { ownTour } from './tour.ts';
 import { BRAND_HEAD, brandFile } from '../../admin/src/brand/files.ts';
 
 export interface ServerSettings {
+  /** Test policy only. Supplied by the installation holding both the stage and provider policy. */
+  emailPolicy?: ProviderHost;
   port: number;
   secret: string;
   database: ServingSettings;
@@ -155,6 +158,23 @@ export async function serve(settings: ServerSettings) {
     }
     if (path.startsWith('/api/') && from && from !== 'same-origin' && from !== 'none') throw new Refused(403, 'wrong-origin');
     if (req.method !== 'GET' && req.headers.origin !== origin) throw new Refused(403, 'wrong-origin');
+
+    if (!settings.site && req.method === 'POST' && path.startsWith('/api/plugins/email/')) {
+      if (!settings.emailPolicy || req.url !== path || req.headers.authorization !== undefined ||
+          req.headers['content-type'] !== 'application/json') throw new Refused(404, 'not-found');
+      const wire = await body(req, 192);
+      const closed = new AbortController(), cancel = () => { if (!res.writableFinished) closed.abort(); };
+      res.once('close', cancel);
+      try {
+        if (res.destroyed) return;
+        const query = new Request(request(req, wire), { signal: closed.signal });
+        const result = await providerSession(pool, identity, origin, settings.emailPolicy)(query, wire);
+        if (!res.destroyed) reply(result, 200, { 'cache-control': 'no-store' });
+      } catch {
+        if (!res.destroyed) throw new Refused(404, 'not-found');
+      } finally { res.off('close', cancel); }
+      return;
+    }
 
     const mark = req.method === 'GET' ? brandFile(path) : undefined; // Also for someone who isn’t in: the sign-in screen has it.
     if (mark) return send(200, mark.type, mark.bytes, { 'cache-control': 'private, max-age=3600' });
