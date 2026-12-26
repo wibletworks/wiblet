@@ -69,17 +69,28 @@ The independent observer recorded one successful run in 9.7 seconds, exit 0. The
 
 The restricted login authenticated to PostgreSQL over loopback with SCRAM using private descriptor 3. The temporary synthetic identities exercised the native calendar and `sample_bookings_calendar_v1` against the exact OFF package. After rollback the client was idle and all four temporary tables were absent. The observer confirmed cleanup of the process, port and scratch directory.
 
-This result covers database authentication and scoped synthetic reads. Website authentication, installed plugin execution, reservation writes, concurrent PostgreSQL writers and provider delivery remain unproved. The package stayed OFF. No real bookings, releases or external sends occurred. Any further service run needs its own allocation.
+This result covers database authentication and scoped synthetic reads. Website authentication, installed plugin execution, concurrent PostgreSQL writers and provider delivery remain unproved. The [cancellation](#cancel-on-postgresql) has its own check. The package stayed OFF. No real bookings, releases or external sends occurred. Any further service run needs its own allocation.
 
-### Separate cancellation exercise, offline only
+### Separate cancellation exercise
 
-The PostgreSQL observation above did not run this exercise. The [0.3.0 declaration](../../../internal/bookings-local/cancellation/plugin.json) adds a handle right and one move to cancelled. Its digest is `ecb81c29ef80e8f4c9d08ce9f0ed6e72ad2e022af4530641c325c8900db04d4d`. The private installer requires mode 0700. The test copies the source to a disposable directory before setting that mode. It retains identical OFF copies in separate management and stage stores. The management store also retains the earlier 0.1.0 reader.
+The [0.3.0 declaration](../../../internal/bookings-local/cancellation/plugin.json) adds a handle right and one move to cancelled. Its digest is `ecb81c29ef80e8f4c9d08ce9f0ed6e72ad2e022af4530641c325c8900db04d4d`. The private installer requires mode 0700. The test copies the source to a disposable directory before setting that mode. It retains identical OFF copies in separate management and stage stores. The management store also retains the earlier 0.1.0 reader.
 
 The [application fixture](../../../internal/bookings-local/action.mts) compares both copies and asks the shared [operation engine](../../../internal/plugin/operations.mts) to plan the exact state change. Only the fixture supplies a synthetic decision for this plan. The OFF package never becomes executable. The application checks the current staff identity, separate handling grant, scoped writer, provider prohibition, exact approval, stage, generation, record, prior state and revision. A SQL savepoint covers cancellation, approval consumption, receipt, audit attribution and one local event. Every call runs on the same dedicated client within an outer rollback. Run requests sequentially. No job, message or provider is dispatched.
 
 Run `node --test internal/bookings-local/credential.test.mts` for seven tests. The three cancellation checks passed on the SQLite dialect adapter. An authorised `sample_bookings_cancel_v1` call changed r1 from confirmed at revision 2 to cancelled at revision 3. A native retry returned the same receipt. The member and native calendar saw the new state. Member and reader credentials could not cancel. Losing the sponsor’s handling right blocked the agent even while the sponsor retained calendar access. Changing the stage copy blocked replay. Withdrawal after the change restored all three effects on both surfaces.
 
-The synthetic fixture revision is `c97d02af4005bbdcf849cf852ac3b285c4634bde47dc899d1810687e0c258228`. A future authorised slot may call `proveActionFixture(client, managementStore, stageStore)` with the exact sources above. It must check rollback and absence of the four read tables plus `booking_cancel_grant`, `booking_cancel_review` and `booking_cancel_event`. This needs independent review. The installed Bridge visitor adapter still handles Forms only. No signed activation, persistent write, real authentication or installed route is claimed.
+The synthetic fixture revision is `c97d02af4005bbdcf849cf852ac3b285c4634bde47dc899d1810687e0c258228`.
+
+#### Cancel on PostgreSQL
+
+With Docker, the pinned PostgreSQL image and the workspace installed, run `node --test internal/bookings-local/cancellation.check.mts`. It starts a PostgreSQL container of its own, signs in as a role that owns nothing, uses temporary tables only and removes the container afterwards. It is not part of the ordinary test run. All six [cancellation checks](../../../internal/bookings-local/cancellation.check.mts) passed on PostgreSQL 17:
+
+- The read and the cancellation both run, and no table is left behind.
+- A changed approval, record, revision, key or plan is denied, as are the member and reader credentials. Nothing changes.
+- When the sponsor loses the right, the account changes or a statement fails after the change, the cancellation, the spent approval and the event are all undone. The same request can then succeed once.
+- A lost connection keeps nothing.
+
+This covers one connection at a time. Two people cancelling at once, stored bookings, real sign-in and an installed route are not shown. The installed Bridge visitor adapter still handles Forms only. No signed activation is claimed.
 
 ## Rehearse five staff actions on temporary stage data
 
