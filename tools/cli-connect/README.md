@@ -89,3 +89,5 @@ cd tools/cli-connect && node --test *.test.mjs
 This needs Node 24 and OpenSSL. It skips the real credential store, and the ::1 cases on a computer without IPv6. `WIBLET_CONNECT_STORE=keychain` or `secret-service` requires them all. The Keychain check makes and deletes its own keychain.
 
 `node tools/cli-connect/installed.check.mjs <path to wiblet-connect>` runs the installed command in separate processes against Wiblet’s own sign-in code over TLS, with the real store. It needs the workspace installed, and it writes to the account’s own `~/.wiblet-connect` and store. Use a throwaway account: it stops if that folder exists.
+
+[The workflow](../../.github/workflows/cli-connect.yml) does both on Linux and macOS whenever these files or the sign-in code change. It stands in for the browser and the person. No real browser, installed Wiblet or SSH connection is part of these checks.
