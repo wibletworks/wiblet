@@ -3,7 +3,7 @@
 How the text of one release is searched. [`search.ts`](search.ts) makes an index from the pages that release serves and from nothing else, so it can’t hold a draft, a private field or an older version.
 
 ```sh
-node --test internal/publishing/search.test.ts   # Node 24, no database, no network
+node --test internal/publishing/search.test.ts internal/publishing/search-files.test.ts   # Node 24, no database, no network
 ```
 
 ## Give your site a search
@@ -40,8 +40,9 @@ In React it is the same: `<section data-wiblet-results>…</section>`. The page 
 | `data-none` | `Nothing found for “{q}”.` |
 | `data-unavailable` | `Search isn’t available just now. The rest of the site is.` |
 | `data-previous`, `data-next` | `Previous`, `Next` |
+| `data-pages` | `All pages`. Only in an exported site, over [the list for whoever has no script](#in-an-exported-site) |
 
-**Your own look:** `results-count`, `results-list`, `results-more`, `results-none` and `results-unavailable` are classes, and `<mark>` is round each word that matched. The list is an `<ol>` of links, each with a few words of the page in a `<p>`. Nothing is styled for you.
+**Your own look:** `results-count`, `results-list`, `results-more`, `results-none`, `results-unavailable` and `results-pages` are classes, and `<mark>` is round each word that matched. The list is an `<ol>` of links, each with a few words of the page in a `<p>`. Nothing is styled for you.
 
 **On another server, as files alone, it doesn’t work yet.** The box and your page are there, and nobody answers. [What is still to be built](../../docs/architecture/28-search.md#what-is-built).
 
@@ -77,6 +78,26 @@ In React it is the same: `<section data-wiblet-results>…</section>`. The page 
 | One answer | 10 results, with links to more |
 
 An invented site of 1,000 pages with 800 words each took 480 to 590 ms to index in a cloud container, and 60 to 70 MB of memory. A question then took 0.4 to 39 ms. The index is made at the first question about a release, in the same process that serves pages, and stops for them after every 50. No real site was measured.
+
+## In an exported site
+
+The files are built and tested. The export that writes them out isn’t there yet.
+
+[`search-files.ts`](search-files.ts) writes the same index as files, and [`find.js`](find.js) reads them in the visitor’s browser. The site program matches and answers with that same `find.js`, so both find the same pages in the same order and say it in the same words. A test compares the two. Keep it plain JavaScript that imports nothing, because it goes into the page as it is.
+
+| File in `/-/search/<release>/` | Holds |
+| --- | --- |
+| The first | The address, title and language of each page, and the SHA-256 of every other file |
+| One for each part of the words | Which pages have each word, how often, and whether it is in the title |
+| One for each page | Its text, for the words shown under a result |
+
+- **It belongs to one release.** Each file is named by its SHA-256, and the page with the results holds that of the first. The browser checks every file. One that is lost, changed or of another release makes search unavailable. It is never “nothing found”.
+- **Only what a question needs is fetched:** the first file, the parts with its words, and the text of the ten pages shown.
+- **Only the page with the results runs a script,** this one, allowed by its exact hash. It may ask only its own site.
+- **Without a script** the place for results ends with **All pages**, a list that opens. The script takes it out, and puts it back open if search isn’t available. It has the pages that search would find in that language, so a page that is left out of search isn’t in it either.
+- **Everything in these files is public,** as it is in the pages. They hold no draft, label or setting.
+
+An invented site of 1,000 pages with 800 words each took 0.6 seconds to write in a cloud container, and gave 1,139 files of 11 MB in all. A question took 12 to 14 of them, 200 to 275 kB, or about 100 to 120 kB if the server compresses. The script is 9 kB in the page. No real site was measured.
 
 ## If a page can’t be read
 
