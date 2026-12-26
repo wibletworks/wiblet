@@ -160,6 +160,27 @@ test('withdrawal during the browser read suppresses results and receipts',async 
   assert.equal(receipts.length,0);
 });
 
+test('parser failure still checks current visibility before returning a status',async () => {
+  for (const withdraw of [true,false]) {
+    const { tx,input,scope,snapshot,receipts } = fixture();
+    tx.parse = async () => {
+      if (withdraw) Object.assign(snapshot,{completeAccess:false});
+      throw Error('private parser detail');
+    };
+    assert.deepEqual(await service.run(tx,scope,service.decode(input)!),{status:withdraw ? 'denied' : 'incomplete'});
+    assert.equal(receipts.length,0);
+  }
+});
+test('unknown and hidden tool names have the same refusal, including malformed arguments',async () => {
+  let calls = 0;
+  const session = technicalSession({discover:async()=>undefined,call:async()=>{ calls++; return {status:'invalid'}; }});
+  const call = (name:string) => session.line(JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{}}}));
+  const hidden = await call('seo_technical_audit_v1');
+  assert.equal(hidden,await call('unknown'));
+  assert.deepEqual(JSON.parse(JSON.parse(hidden!).result.content[0].text),{status:'denied'});
+  assert.equal(calls,0);
+});
+
 // Main's seven-tool prototype does not include this registry. Exercise the actual central module on the combined tree.
 const registry = new URL('../../../internal/operations/registration.mts',import.meta.url);
 test('central registry under one synthetic hold returns identical human and MCP reports and rolls back withdrawal',
@@ -205,6 +226,7 @@ test('central registry under one synthetic hold returns identical human and MCP 
   saved = {...grant,pins:[]};
   assert.deepEqual(await list(),[]);
   assert.equal((await call()).isError,true);
+  assert.deepEqual(await call(),await rpc('tools/call',{name:'unknown',arguments:input}));
   saved = grant;
   now = 200;
   assert.deepEqual(await list(),[]);
