@@ -6,9 +6,9 @@ This opt-in server adapter implements a small part of [private search](../../../
 
 Use `core_test_release_commands_v1` on Test. The corresponding Production definition is `core_production_release_commands_v1`. No destination, account or credential goes in the request.
 
-1. Send `{"query":"approve","kind":"change"}`. An empty query lists all permitted tasks. The optional kind is `read` or `change`. Matching checks the operation name and description after case folding. Exact names come first.
+1. Send `{"query":"approve","kind":"change"}`. An empty query lists all permitted tasks. The optional kind is `read` or `change`. Matching ignores case. Every word must occur in the operation name or its description, in any order, so “copy approve” finds the task that approves a copy. An exact name comes first, then names holding every word, then the rest.
 2. Show the workspace and stage with the results. Keep the returned version in this session only. Send `{"open":"core_test_release_approve_v1","version":"<returned version>"}` to recheck a selection. An open returns only the permitted name, description and kind. Continue separately through the [ordinary release workflow](stage-operations.md) with its own rights and review.
-3. A ready empty array means no matches. If unavailable or denied, discard old suggestions. A hidden command and an unknown name give the same open result. Never repeat the search under another identity or stage.
+3. A ready empty array means no matches. Until a first approved release is live, the answer is unavailable. If unavailable or denied, discard old suggestions. A hidden command and an unknown name give the same open result. Never repeat the search under another identity or stage.
 
 For a saved filter, store only the validated output of `releaseFilter`. Do not store results, versions, receipts or rights. Reapply the filter under the recipient's current session. Treat search terms as private and share them only by explicit choice. This module provides no persistence or query logging.
 
