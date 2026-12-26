@@ -12,7 +12,7 @@ const render = (item: View | null, busy=false) => renderToStaticMarkup(
 
 test('restricted operator sees stale evidence, duty role and only the authorised review request', () => {
   const html = render(view);
-  for (const words of ['Request review','Do not send again','Duty owner','Stale','1970-01-01 00:30:00 UTC'])
+  for (const words of ['Request review','Do not send again','Duty owner','Stale','dateTime="1970-01-01T00:30:00.000Z"'])
     assert.ok(html.includes(words));
   assert.doesNotMatch(html,/Close this review|Acknowledge review/);
 });

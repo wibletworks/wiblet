@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { when } from './when.ts';
 import type { Action, Command, View } from '../../../internal/operations/attention.ts';
 
-const title = {
+export const title = {
   open:'External job needs review', requested:'Review requested', acknowledged:'Review acknowledged',
   handled:'Handled elsewhere', confirmed:'Job confirmation received',
 };
 const labels = { request:'Request review', acknowledge:'Acknowledge review', handled:'Record as handled elsewhere' };
-const time = (ms: number) => new Date(ms).toISOString().replace('T',' ').slice(0,19) + ' UTC';
+/** By this browser's clock, like every other time in the Workbench. */
+export const At = ({ ms }: { ms: number }) => <time dateTime={new Date(ms).toISOString()}>{when(new Date(ms).toISOString())}</time>;
 type Change = Exclude<Action,'status'>;
 type Props = {
   view: View | null; busy: boolean;
@@ -19,9 +21,9 @@ type Props = {
 export function AttentionCard({ view, busy, refresh, change }: Props) {
   if (!view) return <section aria-label="Test review">
     <p role="status">Review unavailable. Check the current record before taking any action.</p>
-    <button disabled={busy} type="button" onClick={refresh}>Check again</button>
+    <button className="wb-button" disabled={busy} type="button" onClick={refresh}>Check again</button>
   </section>;
-  const control = (action: Change) => <button type="button" disabled={busy}
+  const control = (action: Change) => <button className="wb-button" type="button" disabled={busy}
     onClick={() => change(action,{ resource:view.resource, version:view.version, request:crypto.randomUUID() })}>
     {labels[action]}
   </button>;
@@ -31,12 +33,12 @@ export function AttentionCard({ view, busy, refresh, change }: Props) {
       {' '}Delivery is unverified. Do not send again.</p>
     <dl>
       <dt>Test review</dt><dd>{view.resource}</dd>
-      <dt>Last evidence</dt><dd>{time(view.observed)}{view.freshness === 'stale' && ' · Stale'}</dd>
+      <dt>Last evidence</dt><dd><At ms={view.observed} />{view.freshness === 'stale' && ' · Stale'}</dd>
       <dt>Responsible role</dt><dd>{view.review === 'closed' ? 'Review closed' :
         view.review === 'duty-owner' ? 'Duty owner · Overdue' : 'Operations'}</dd>
-      {view.review !== 'closed' && <><dt>Review by</dt><dd>{time(view.deadline)}</dd></>}
+      {view.review !== 'closed' && <><dt>Review by</dt><dd><At ms={view.deadline} /></dd></>}
     </dl>
-    <button type="button" onClick={refresh} disabled={busy}>Check again</button>
+    <button className="wb-button" type="button" onClick={refresh} disabled={busy}>Check again</button>
     {view.next.includes('request') && control('request')}
     {view.next.includes('acknowledge') && control('acknowledge')}
     {view.next.includes('handled') && <details>
@@ -85,10 +87,18 @@ export function reviewSession(resource: string, run: ReadOrChange) {
 export function AttentionPanel({ resource, run, session }: { resource:string; run:ReadOrChange; session:string }) {
   const controller = useMemo(() => reviewSession(resource,run), [resource,run,session]);
   const state = useSyncExternalStore(controller.subscribe,controller.snapshot,controller.snapshot);
+  const box = useRef<HTMLDivElement>(null), pressed = useRef(false);
   useEffect(() => {
     void controller.refresh();
     return () => controller.invalidate();
   },[controller]);
-  if (state.busy) return <p role="status">Checking the Test review…</p>;
-  return <AttentionCard {...state} refresh={controller.refresh} change={controller.change} />;
+  // The button that was pressed is gone when the answer comes. Keep the keyboard and a screen reader here.
+  useEffect(() => {
+    if (pressed.current) box.current?.focus();
+    if (!state.busy) pressed.current = false;
+  },[state.busy]);
+  const press = (act: () => Promise<void>) => { pressed.current = true; void act(); };
+  return <div ref={box} tabIndex={-1}>{state.busy ? <p role="status">Checking the Test review…</p> :
+    <AttentionCard {...state} refresh={() => press(controller.refresh)}
+      change={(action,command) => press(() => controller.change(action,command))} />}</div>;
 }
