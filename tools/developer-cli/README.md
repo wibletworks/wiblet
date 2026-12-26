@@ -197,6 +197,8 @@ The packed `main.mjs` exports a command runner for a trusted installation wrappe
 
 Use `help remote` to see all seven commands. An installed host can run `remote doctor --json`, then `remote auth login --json`, `remote whoami --json` and `remote mcp list --json`. End the session locally with `remote auth logout --json`. Standard output contains one format 1 object. Host errors have stable exits for denied (3), unavailable (4) and cancelled (5). This interface does not claim an installation, create a private repository connection, pair a Bridge or download a deployment.
 
+For authenticated MCP requests, a direct HTTP 401 or 403 returns `denied` (exit 3), including after grant withdrawal. Check the selected profile and current access. Transport failures and HTTP 5xx return `unavailable` (exit 4). Neither result retries the command or prints the server response.
+
 The lower-level `session.mjs` exports `sessionCommand(args, host)`. A trusted host must supply the following inputs directly, outside the project.
 
 - Pin a canonical HTTPS origin, registered public client ID, profile, installation, workspace, site, stage (`dev` or `test`) and registered callback. Supply the installation’s locked MCP client SDK (tested with 2.6.0). Keep all network access inside an allowlisted, TLS-verifying `exchange(Request)` with bounded time and response sizes, manual redirects, no cookies and no request logging.
