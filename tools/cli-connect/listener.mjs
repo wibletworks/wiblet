@@ -6,7 +6,8 @@ const hosts = { localhost: ['127.0.0.1', '::1'], '127.0.0.1': ['127.0.0.1'], '[:
 const limit = 300_000;
 
 function bind(address, port) {
-  const server = createServer({ maxHeaderSize: 16_384, requestTimeout: 10_000, headersTimeout: 10_000 });
+  const server = createServer({ maxHeaderSize: 16_384, requestTimeout: 10_000, headersTimeout: 5_000,
+    connectionsCheckingInterval: 1_000 });
   server.maxConnections = 16;
   return new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -42,13 +43,13 @@ async function hold(addresses) {
 
 const page = text => '<!doctype html><html lang="en"><meta charset="utf-8"><title>Wiblet</title><p>' + text + '</p></html>';
 
-// The issuer's refusal carries no code, so the guard ignores it. Accept only this sign-in's own state.
-function refused(authorization, origin, callback, { method, hosts, path }) {
+// An error from the issuer carries no code, so the guard ignores it. Accept only this sign-in's own state.
+function refusal(authorization, origin, callback, { method, hosts, path }) {
   const target = new URL(callback);
-  if (method !== 'GET' || hosts.length !== 1 || hosts[0] !== target.host || !/^\/callback\?[!-~]{1,8192}$/.test(path)) return false;
+  if (method !== 'GET' || hosts.length !== 1 || hosts[0] !== target.host || !/^\/callback\?[!-~]{1,8192}$/.test(path)) return null;
   const q = new URL(target.origin + path).searchParams;
-  return new Set(q.keys()).size === q.size && q.get('error') === 'access_denied' && !q.has('code') &&
-    q.get('iss') === origin + '/api/auth' && q.get('state') === new URL(authorization).searchParams.get('state');
+  return new Set(q.keys()).size === q.size && !q.has('code') && q.get('iss') === origin + '/api/auth' &&
+    q.get('state') === new URL(authorization).searchParams.get('state') ? q.get('error') : null;
 }
 
 /** present(url, { port }) shows the address to the person. An aborted signal or a refusal gives null, never a code. */
@@ -75,15 +76,15 @@ export function reserver({ origin, present, signal, timeout = limit }) {
               const seen = { method: request.method, peer: request.socket.remoteAddress, path: request.url,
                 hosts: raw.filter((_, i) => i % 2 === 1 && raw[i - 1].toLowerCase() === 'host') };
               const accepted = settled ? null : guard(seen);
-              const no = !settled && !accepted && refused(authorization, origin, url, seen);
+              const no = settled || accepted ? null : refusal(authorization, origin, url, seen);
               const text = accepted ? 'You can close this page and go back to your terminal.'
-                : no ? 'Sign-in cancelled. You can close this page.' : 'This address is only for finishing sign-in.';
+                : no ? 'Sign-in stopped. You can close this page and go back to your terminal.' : 'This address is only for finishing sign-in.';
               response.writeHead(accepted || no ? 200 : 400, { 'content-type': 'text/html; charset=utf-8',
                 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
                 'content-security-policy': "default-src 'none'; frame-ancestors 'none'", connection: 'close' });
               if (accepted || no) settled = true;
               // Finish the page before the listener closes, but don't let a stalled browser hold the sign-in.
-              const done = () => { if (accepted) resolve(accepted); else if (no) resolve(null); };
+              const done = () => { if (accepted) resolve(accepted); else if (no === 'access_denied') resolve(null); else if (no) reject(Error('Sign-in refused')); };
               response.once('close', done);
               response.end(page(text));
               request.resume();

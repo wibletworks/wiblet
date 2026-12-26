@@ -1,4 +1,5 @@
-// Show the approval address. It holds no secret: the code only works with the verifier kept in this process.
+// Show the approval address. Others on this computer may see it in the opener's command line. It can't give them the
+// sign-in, because the code only works with the verifier kept in this process. The guide has what they could do.
 import { spawn } from 'node:child_process';
 
 const openers = { darwin: '/usr/bin/open', linux: '/usr/bin/xdg-open' };

@@ -52,6 +52,9 @@ test('a refusal, Ctrl+C and the time limit give no code and free the port', asyn
   const no = await reserver({ origin, present: (_, { port }) => get('127.0.0.1', port,
     '/callback?' + new URLSearchParams({ error: 'access_denied', state: 'expected', iss: issuer })) })('http://127.0.0.1/callback');
   assert.equal(await no.authorize(address(no.url)), null);
+  const wrong = await reserver({ origin, present: (_, { port }) => get('127.0.0.1', port,
+    '/callback?' + new URLSearchParams({ error: 'invalid_scope', state: 'expected', iss: issuer })) })('http://127.0.0.1/callback');
+  await assert.rejects(wrong.authorize(address(wrong.url)), /refused/);
   const stop = new AbortController();
   const cut = await reserver({ origin, signal: stop.signal, present: () => stop.abort() })('http://127.0.0.1/callback');
   assert.equal(await cut.authorize(address(cut.url)), null);
@@ -61,7 +64,7 @@ test('a refusal, Ctrl+C and the time limit give no code and free the port', asyn
   await assert.rejects(broken.authorize(address(broken.url)));
   const unused = await reserver({ origin, present() {} })('http://127.0.0.1/callback');
   await unused.close();
-  for (const { port } of [no, cut, late, broken, unused]) await refusedPort('127.0.0.1', port);
+  for (const { port } of [no, wrong, cut, late, broken, unused]) await refusedPort('127.0.0.1', port);
   await assert.rejects(reserver({ origin, present() {} })('http://192.0.2.1/callback'));
 });
 
