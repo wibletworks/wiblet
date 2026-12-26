@@ -15,9 +15,11 @@ This is the trusted host that [session.mjs](../developer-cli/session.mjs) asks f
 
 ## The browser and the network
 
-[listener.mjs](listener.mjs) opens the exact loopback address the client is registered with, on a free port, before the browser starts. For `localhost` it holds the port on both 127.0.0.1 and ::1. [callbackGuard](../cli-release/host.mjs) takes one answer that matches this sign-in. Anything else gets a fixed page that repeats nothing. The port closes on success, refusal, Ctrl+C, an error or after five minutes.
+[listener.mjs](listener.mjs) opens the exact loopback address the client is registered with, on a free port, before the browser starts. For `localhost` it holds the port on both 127.0.0.1 and ::1. [callbackGuard](../cli-release/host.mjs) takes one answer that matches this sign-in. Anything else gets a fixed page that repeats nothing. The port closes on success, an error from the approval page, Ctrl+C or after five minutes.
 
-[browser.mjs](browser.mjs) opens the approval address with the system’s own opener and always prints it too. The address holds no secret: its code is useless without the verifier, which stays in this process.
+[browser.mjs](browser.mjs) opens the approval address with the system’s own opener and always prints it too. The address can’t give anyone your sign-in: its code is useless without the verifier, which stays in this process.
+
+**Limit:** while the opener starts, other people on the same computer can see the address in its command line. One of them could approve it with their own Wiblet account, or end your attempt. You would then be signed in with their access. On a shared computer, use `--no-browser` and keep the terminal private.
 
 [exchange.mjs](exchange.mjs) reaches one HTTPS origin. It checks certificates against Node’s own list, plus the profile’s `ca` if there is one. It ignores proxy and certificate environment variables, never follows a redirect, drops cookies and stops after 30 seconds or 4 MiB. **Limit:** it can’t go through a company proxy.
 
@@ -71,9 +73,9 @@ There is no device code to type in: Wiblet’s sign-in service doesn’t offer t
 
 | You see | Do this |
 | --- | --- |
-| Exit 3 | The five minutes are over, you’re already signed in, or access was ended. Try `auth status`, then sign in again or look under Agents. |
+| Exit 3 | The five minutes are over, you’re already signed in, or access was ended. Look under Agents, run `auth logout`, then sign in again. |
 | Exit 4 | Run `doctor`. If it passes, check that Keychain or your keyring is unlocked and that `~/.wiblet-connect` is yours with mode 0700. |
-| Exit 5 | You or the approval page cancelled. Nothing was saved. |
+| Exit 5 | You or the approval page cancelled. After Ctrl+C late in a sign-in, use `auth status` to see whether it was saved. |
 
 `auth logout` removes the sign-in from this computer. It doesn’t end the agent’s access: do that under Agents.
 

@@ -21,16 +21,17 @@ Add --json for one JSON line on standard output.
 const exits = { usage: 2, denied: 3, unavailable: 4, cancelled: 5 };
 
 function parse(argv) {
-  const words = [], options = { json: false, browser: true };
+  const words = [], options = { json: argv.includes('--json'), browser: true };
+  let valid = argv.filter(word => word === '--json').length <= 1;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];
-    if (word === '--json' && !options.json) options.json = true;
-    else if (word === '--no-browser' && options.browser) options.browser = false;
+    if (word === '--json') continue;
+    if (word === '--no-browser' && options.browser) options.browser = false;
     else if (word === '--profile' && !options.profile && argv[i + 1] && !argv[i + 1].startsWith('-')) options.profile = argv[++i];
-    else if (word.startsWith('-') && word !== '--help') return null;
+    else if (word.startsWith('-') && word !== '--help') valid = false;
     else words.push(word);
   }
-  return { words, options };
+  return { words, options, valid };
 }
 
 function readable(command, r) {
@@ -47,8 +48,7 @@ function readable(command, r) {
 
 /** `parts` replaces what this file would otherwise set up. The installed command passes nothing. */
 export async function connect(argv, { sdk, out, say, signal, ...parts }) {
-  const parsed = parse(argv);
-  const { words = [], options = {} } = parsed ?? {};
+  const { words, options, valid } = parse(argv);
   const command = words[0] === 'profile' ? words.slice(0, 2).join(' ') : words.join(' ');
   const finish = (code, message, result) => {
     if (options.json) out(JSON.stringify(code ? { format: 1, ok: false, error: { code, message } } : { format: 1, ok: true, result }));
@@ -57,8 +57,9 @@ export async function connect(argv, { sdk, out, say, signal, ...parts }) {
     return code ? exits[code] : 0;
   };
   try {
+    if (!valid) return finish('usage', 'Run wiblet-connect --help for the commands.');
     const plain = !options.profile && options.browser;
-    if (parsed && plain && !options.json && ['', 'help', '--help'].includes(command)) { out(help); return 0; }
+    if (plain && !options.json && ['', 'help', '--help'].includes(command)) { out(help); return 0; }
     const folder = parts.folder ?? home();
     if (plain && command === 'profile add' && words.length === 4)
       return finish(null, '', profiles.add(folder, words[2], words[3]));
@@ -81,6 +82,8 @@ export async function connect(argv, { sdk, out, say, signal, ...parts }) {
       reserve: reserver({ origin: slot.origin, signal,
         present: parts.present ?? presenter({ open: options.browser, registered, say }) }),
     });
+    if (!response.ok && response.error.code === 'unavailable' && signal?.aborted)
+      return finish('cancelled', 'Interrupted. Use auth status to see whether you’re signed in.');
     if (!response.ok && response.error.code === 'unavailable' && refused)
       return finish('denied', 'Access refused. Sign out, then check this agent under Agents in the Workbench.');
     return response.ok ? finish(null, '', response.result) : finish(response.error.code, response.error.message);

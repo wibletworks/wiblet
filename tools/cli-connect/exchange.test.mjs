@@ -15,10 +15,11 @@ test('one origin, checked certificates and bounded answers', async t => {
     if (req.url === '/zip') return res.writeHead(200, { 'content-encoding': 'gzip' }).end('x');
     if (req.url === '/cut') { res.writeHead(200, { 'content-length': '10' }); res.write('x'); return res.destroy(); }
     if (req.url === '/move') return res.writeHead(302, { location: 'https://other.example/' }).end();
+    if (req.url === '/switch') return res.socket.end('HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: x\r\n\r\n');
     if (req.url === '/none') return res.writeHead(204).end();
     res.writeHead(200, { 'set-cookie': 'a=b', 'content-type': 'text/plain' }).end('ok');
   });
-  await new Promise(done => server.listen(0, 'localhost', done));
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
   t.after(() => { server.close(); server.closeAllConnections(); });
   const origin = 'https://localhost:' + server.address().port;
   const send = exchanger(origin, { ca: tls.ca, limit: 1000, timeout: 1000 });
@@ -34,7 +35,7 @@ test('one origin, checked certificates and bounded answers', async t => {
   const moved = await send(new Request(origin + '/move'));
   assert.equal(moved.status, 302);
   assert.equal(seen.at(-1).url, '/move');
-  for (const path of ['/large', '/zip', '/cut', '/hang']) await assert.rejects(send(new Request(origin + path)), path);
+  for (const path of ['/large', '/zip', '/cut', '/switch', '/hang']) await assert.rejects(send(new Request(origin + path)), path);
 
   const count = seen.length;
   await assert.rejects(exchanger(origin)(new Request(origin + '/untrusted')), /certificate/);

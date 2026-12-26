@@ -28,7 +28,10 @@ export function check(value) {
 }
 
 function load(path) {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  let fd;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch { bad('Couldn’t open the profile file. Use a regular file you can read.'); }
   try {
     const info = fstatSync(fd);
     if (!info.isFile() || info.size > 65_536) bad('Use a regular file up to 64 KiB.');

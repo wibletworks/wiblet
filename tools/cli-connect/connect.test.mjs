@@ -37,11 +37,15 @@ test('profiles are added on purpose, checked and never replaced', async t => {
   write({ ...good, ca });
   assert.equal((await run('profile', 'add', 'private-ca', file)).code, 0);
   assert.equal((await run('profile', 'add', '../bad', file)).code, 2);
-  assert.equal((await run('profile', 'add', 'gone', join(root, 'missing'))).code, 4);
+  assert.equal((await run('profile', 'add', 'gone', join(root, 'missing'))).code, 2);
 
   for (const argv of [['auth', 'login'], ['--profile'], ['--profile', 'demo'], ['--profile', 'demo', 'auth', 'login', '--device'],
     ['--profile', 'demo', 'whoami', '--no-browser'], ['--profile', 'demo', '--profile', 'demo', 'whoami'], ['--profile', 'none', 'whoami'],
     ['--profile', 'demo', 'auth', 'login', 'x']]) assert.equal((await run(...argv)).code, 2, argv.join(' '));
+  assert.equal(JSON.parse((await run('--profile', 'demo', 'auth', 'login', '--device', '--json')).out).error.code, 'usage');
+  const stop = AbortSignal.abort(), out = [];
+  assert.equal(await connect(['--profile', 'demo', 'doctor', '--json'], { folder, sdk: {}, signal: stop, out: l => out.push(l), say() {} }), 5);
+  assert.equal(JSON.parse(out[0]).error.code, 'cancelled');
   assert.match((await run()).out, /wiblet-connect --profile/);
   const status = await run('--profile', 'demo', 'auth', 'status', '--json');
   assert.deepEqual([status.code, JSON.parse(status.out).result], [0, { active: false }]);

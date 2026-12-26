@@ -37,6 +37,8 @@ export function exchanger(origin, { ca, signal, timeout = 30_000, limit = 4 * 10
         });
       });
       outgoing.on('error', reject);
+      outgoing.on('upgrade', (_, socket) => { socket.destroy(); reject(Error('Unreadable answer')); });
+      outgoing.on('close', () => reject(Error('No answer'))); // Does nothing once settled
       outgoing.end(body);
     });
   };
