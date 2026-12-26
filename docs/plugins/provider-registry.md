@@ -1,6 +1,6 @@
 # Choose an email provider for Forms
 
-**Offline preview.** This [registry](../../internal/plugin/providers.mts) models an owner’s choice for one site and stage. There is no settings screen, installed provider, queue, capture inbox or email delivery here. The [checks](../../internal/plugin/providers.test.mts) use invented packages and keep decisions in memory.
+**Offline preview.** This [registry](../../internal/plugin/providers.mts) models an owner’s choice for one site and stage. The [package preview](#review-off-packages) checks installed copies while both remain off. There is no settings screen, queue, capture inbox or email delivery here. The [checks](../../internal/plugin/providers.test.mts) use invented packages and keep decisions in memory.
 
 ## For site owners
 
@@ -65,4 +65,24 @@ Developers and agents can run this from the repository root with Node 24. No ins
 node --test internal/plugin/providers.test.mts
 ```
 
-The 38 checks passed on Node 24.22.1. They cover provider changes with the same consumer, separate stages, suppressed replays, denial after revocation and changed inputs. Exiting discards all state. Agents cannot grant permissions, select real providers or trigger delivery through this example. Durable storage, concurrent claims, recovery, package integration and live stage isolation remain untested.
+The 38 checks passed on Node 24.22.1. They cover provider changes with the same consumer, separate stages, suppressed replays, denial after revocation and changed inputs. Exiting discards all state. Agents cannot grant permissions, select real providers or trigger delivery through this example. Durable job storage, concurrent claims, recovery, activation and live stage isolation remain untested here.
+
+## Review OFF packages
+
+A match means the selected packages declare compatible roles. Both stay off. Installing a second provider changes nothing. Review a new choice separately on each stage. If a review fails, check the stage, permission and reviewed package versions before trying again. No alert is queued or sent.
+
+The [host preview](../../internal/plugin/provider-preview.mts) accepts `previewBinding(host, choices)`. Supply one stage’s [private OFF store](offline-store.md), the current installation, site, stage, database, pairing epoch and registry generation, plus two stationary file maps from the reviewed snapshots. Keep registry generation independent of release and form revisions. The choice repeats the scope and names the actor, human creator, service, major and exact consumer and provider pins. Forms itself requests only the capability.
+
+- No choice returns `off`. Multiple choices, missing or changed bytes, stale authority and incompatible roles return `unavailable` without a path or provider response.
+- A single validated choice returns `matched` with a host-only registry. Its two registrations are disabled and it carries no send grants. Keep provider references out of consumer responses.
+- The trusted host’s `hold(choice)` must authenticate that exact selection and return the scoped `email.transactional.review` right for the same actor and creator. For an agent, verify the human creator and every issuing grant against the [agent authority rules](../specification.md). Reject a missing scope. Keep `current()` false after revocation, even if the creator later regains ownership. The preview rechecks after reading the store and before returning a match. The tests simulate the authority source. This adds no agent endpoint or permission to activate a provider.
+
+Run the [focused check](../../internal/plugin/provider-preview.test.mts) with Node 24 on a local POSIX filesystem.
+
+```sh
+node --test internal/plugin/provider-preview.test.mts internal/plugin/providers.test.mts
+```
+
+The 44 checks passed on Node 24.22.1. The preview uses private temporary stores, removes them on exit and tries two synthetic providers with the same proposed Forms consumer. It adds the optional declaration to a temporary copy under a new version. The packaged Forms 1.0.4 remains unchanged and cannot match without that declaration.
+
+Before activation, authenticate the stage store and current owner or delegated authority under locks. Persist one approved choice per stage with a rising generation, conditional updates, revocation and audit. In PostgreSQL, bind the original receipt and decision to the same transaction as the enquiry and any job. Prove rollback, duplicate workers, withdrawal and restore holds independently. Recheck the exact approved route and credential availability at dispatch. The preview has no SQL or worker dependency.
