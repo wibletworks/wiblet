@@ -43,6 +43,8 @@ In React it is the same: `<section data-wiblet-results>…</section>`. The page 
 
 **Your own look:** `results-count`, `results-list`, `results-more`, `results-none` and `results-unavailable` are classes, and `<mark>` is round each word that matched. The list is an `<ol>` of links, each with a few words of the page in a `<p>`. Nothing is styled for you.
 
+**On another server, as files alone, it doesn’t work yet.** The box and your page are there, and nobody answers. [What is still to be built](../../docs/architecture/28-search.md#what-is-built).
+
 ## What is found
 
 **Each page brings its title and its own words.** The title is the first `<h1>`, or `<title>` if there is none. The words are those in `<main>`, or without a `<main>` those of the whole page but its top and bottom.
