@@ -7,7 +7,7 @@ import { contactTool as op } from '../../../internal/plugin/contact-contract.mts
 import { validatePlugins } from '../../../internal/plugin/validate.mts';
 import { authenticatorSchema, enrolmentSchema } from '../src/authenticator.ts';
 import { contactsAuthority, type ContactSource, type GrantRequest } from '../src/contact-authority.ts';
-import { contacts, type DirectoryScope } from '../src/contacts.ts';
+import type { DirectoryScope } from '../src/contacts.ts';
 import { adminPool, draftsPool, identityPool } from '../src/database.ts';
 import type { Session } from '../src/identity.ts';
 import { establish } from '../src/installation.ts';
@@ -34,7 +34,7 @@ export async function world() {
   await admin.query("INSERT INTO installation.sites(id,name,digest,schema,template) VALUES ($1,'Studio',$2,'{}','export {}')", [site, 'e'.repeat(64)]);
   await admin.query('INSERT INTO drafts.site_owners(site,actor) VALUES ($1,$2)', [site, 'owner']);
   for (const who of ['operator', 'reviewer']) await admin.query("INSERT INTO drafts.members(site,actor,jobs) VALUES ($1,$2,'{editor}')", [site, who]);
-  await admin.query(readFileSync(new URL('../src/contact-authority.sql', import.meta.url), 'utf8'));
+  for (const name of ['authority', 'reviews']) await admin.query(readFileSync(new URL(`../src/contact-${name}.sql`, import.meta.url), 'utf8'));
 
   const root = mkdtempSync(join(tmpdir(), 'contacts-authority-')), file = join(root, 'contacts.sqlite');
   const scope: DirectoryScope = { installation: installation.id, site, stage: 'test', instance: 'directory', digest: validatePlugins([files])[0]!.digest };
@@ -67,7 +67,6 @@ export async function world() {
     names: async (who: Someone) => (await send(sessions[who], { operation: op('list'), args: { query: '', state: 'active', offset: 0 } })).rows.map((r: { name: string }) => r.name),
     grant: (actor: Someone, more: Partial<GrantRequest> = {}) => now.control.grant(sessions.owner, { actor, purpose: 'use', contacts: null, hours: 1,
       operations: [...all.map(op), 'contacts_directory_read_tags_v1', 'contacts_directory_read_history_v1'], sources: [{ source: 'bookings', instance: 'tours' }], ...more }),
-    service: () => contacts(now.db, scope, files, () => null),
     /** A copy of the store as it is now. The function it answers puts that copy back in its place. */
     backUp() {
       const copy = join(root, `copy-${++copies}.sqlite`);

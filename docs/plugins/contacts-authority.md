@@ -12,10 +12,10 @@ Someone whose grant lists exact contacts can’t add people, because a new perso
 
 ## Set it up
 
-As the database administrator, after ordinary setup and strict sign-in, run [contact-authority.sql](../../apps/server/src/contact-authority.sql) once. It stops, and changes nothing, if it was run before. Ordinary setup doesn’t run it.
+As the database administrator, after ordinary setup and strict sign-in, run [contact-authority.sql](../../apps/server/src/contact-authority.sql) and then [contact-reviews.sql](../../apps/server/src/contact-reviews.sql), each once. A file that was run before stops and changes nothing. Ordinary setup runs neither.
 
 ```sh
-psql -v ON_ERROR_STOP=1 -f apps/server/src/contact-authority.sql
+psql -v ON_ERROR_STOP=1 -f apps/server/src/contact-authority.sql -f apps/server/src/contact-reviews.sql
 ```
 
 Make the authority once at startup, with the connection that the route uses and nothing else does. `scope.installation` is the full installation ID, not the short name.
@@ -35,6 +35,19 @@ await control.grant(session, { actor, purpose: 'use', operations: ['contacts_dir
   contacts: null, sources: [{ source: 'bookings', instance: 'tours' }], hours: 24 });
 ```
 
+## Have a second person review a link
+
+Linking a contact to a booking, or undoing that, needs somebody else’s decision.
+
+1. Someone who may link calls `control.ask(session, { action: 'link', ref, participant, evidence })`. `evidence` is a reference of up to 128 letters, digits, `_` or `-`. Never put the evidence itself there. Asking again after a lost answer gives the same review.
+2. Someone with a `review` grant calls `control.reviews(session)`. It shows the person’s name, the exact record and slot, the evidence reference and who asked.
+3. They call `control.decide(session, id, true, person.revision)`, or `false` to refuse. A decision is final.
+4. The first person uses the review’s ID with `contacts_directory_link_v1` or `contacts_directory_detach_v1`.
+
+Nobody decides their own request, or one from somebody whose grant they gave. So a sole owner who also gave the operator’s grant needs a third person. Wiblet doesn’t know which record is about the reviewer: keep such links separate, or ask another reviewer.
+
+An approval lasts until 24 hours after it was asked for. It ends sooner when either person’s grant ends or is replaced, when the contact’s name or state changes, or when the slot is linked or detached meanwhile. The operator then gets `not-applied` and asks again. One person can have 50 open reviews.
+
 ## What is held and recorded
 
 The route’s transaction holds the session, the grant, the owner behind it and the person’s access until the answer is delivered. Ending a grant waits for that, at most a few seconds, and nothing is answered after it. Each delivered answer is recorded with the grant, person, time and a hash of the session. No record here has a name, tag or evidence in it. The server’s own database login can call the functions but can’t read or change the tables.
@@ -43,7 +56,7 @@ The route’s transaction holds the session, the grant, the owner behind it and 
 
 The management database and the Contacts store are separate, so either can be restored alone. Both keep a count of how often the store was opened, and the management database keeps a ledger of what must not come back. Each entry is sealed to the one before it.
 
-- **The store went back.** Contacts refuses everyone. An owner calls `control.reopen(session)`. It first carries out everything in the ledger that this copy hasn’t seen. Other changes since the backup are lost: check them with the people who made them.
+- **The store went back.** Contacts refuses everyone. An owner calls `control.reopen(session)`. It first carries out everything in the ledger that this copy hasn’t seen. A link whose detachment was approved is detached again, even if nobody had carried that out yet. All open reviews and unused approvals end. Other changes since the backup are lost: check them with the people who made them.
 - **The management database went back.** If the store saw a ledger entry that is no longer there, Contacts refuses everyone and `reopen` refuses too, because nothing says which grants were ended since. Restore a newer management backup. Don’t edit either database.
 - **Both went back together.** Nothing here can show it. Before you start, compare with records kept elsewhere, and end every grant.
 
@@ -51,4 +64,4 @@ A stop between the ledger and the store needs nothing. The next request carries 
 
 ## Check it
 
-With Node 24, Docker and [the PostgreSQL image](../setup.md#start-it-with-node), run `node --test apps/server/test/contact-authority.test.ts`. It uses PostgreSQL’s real roles and locks, real session rows, a store in a file and invented people. No route, screen or real sign-in is exercised.
+With Node 24, Docker and [the PostgreSQL image](../setup.md#start-it-with-node), run `node --test --test-concurrency=1 apps/server/test/contact-authority.test.ts apps/server/test/contact-reviews.test.ts`. They use PostgreSQL’s real roles and locks, real session rows, a store in a file and invented people. No route, screen or real sign-in is exercised.
