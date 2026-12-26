@@ -1,0 +1,13 @@
+// Display beside Send before accepting entries.
+const privacy = 'We use your details to answer your enquiry. We keep it for one year after handling it or two years if unhandled.'
+
+const enquiry = form('enquiry', {
+  to: 'forms.send',
+  privacy,
+  fields: {
+    name: line('Your name'),
+    from: email('Email'),
+    message: long('Message'),
+    day: date('Which day?'),
+  },
+})
