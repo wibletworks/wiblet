@@ -1,3 +1,4 @@
+import { catalogueOf, type ComponentCatalogue } from '../../src/components.ts';
 import type { ChoiceState } from '../../src/choice-lists.ts';
 import type { Body, DrawnCollection, Occurrence, PageLink } from '../../src/contracts.ts';
 import type { Collection, SiteContent } from '../connection.ts';
@@ -66,6 +67,8 @@ export interface SiteCode {
   whole(collections: Collection[], content: SiteContent): Everything | null | undefined;
   /** The site around one entry. Undefined until it is known, and null when it can’t be. */
   around(collections: Collection[], content: SiteContent, entry: Entry): Around | null | undefined;
+  /** What it says of its components. Undefined until that is known, and null when there are none or it can’t be said. */
+  components(): ComponentCatalogue | null | undefined;
   /** Which of these pages show a field of this entry, with what is in its draft. */
   showing(given: Given, entry: Entry, fieldId: string, body: Body, paths: string[], still?: () => boolean): Promise<string[]>;
   /** One page with a draft in it. Null, with `strict`, where the site has none. */
@@ -98,6 +101,8 @@ export class WalledCode implements SiteCode {
   #useless: Error | null = null;
   /** There is no place for it, until one is there again. Then all of these ask once more. */
   #away: Error | null = null; readonly #without = new Set<Whole>(); #again: ReturnType<typeof setTimeout> | undefined;
+  /** It is the same for as long as this code is here. */
+  #components: ComponentCatalogue | null | undefined; #listing = false;
   readonly #listeners = new Set<() => void>(); #count = 0;
 
   readonly draws: DrawnCollection[] | undefined;
@@ -246,6 +251,14 @@ export class WalledCode implements SiteCode {
         this.#failed(whole, error); return null;
       }
     }
+  }
+  components(): ComponentCatalogue | null | undefined {
+    if (this.#components === undefined && !this.#listing && !this.#over) {
+      this.#listing = true;
+      // Where there was no place for it, whoever shows it asks again once there is one, as they do for the site.
+      this.#ask('components', () => ({}), { key: () => 'components' }).then(catalogueOf, error => error instanceof NoPlace ? undefined : null).then(found => { this.#listing = false; if (found === undefined || this.#over) return; this.#components = found; this.#tell(); });
+    }
+    return this.#components;
   }
   async showing(given: Given, entry: Entry, fieldId: string, body: Body, paths: string[], still?: () => boolean): Promise<string[]> {
     const all: string[] = [], whole = this.#whole(given);

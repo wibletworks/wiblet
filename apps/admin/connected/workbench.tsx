@@ -11,6 +11,7 @@ import './release-commands.css';
 import './tour.css';
 import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Shell, Waiting, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
+import { COMPONENTS, ComponentsScreen, useComponents } from './components.tsx';
 import { Welcome } from './first-launch/welcome.tsx';
 import { SignIn } from './sign-in.tsx';
 import { Door } from './door.tsx';
@@ -234,9 +235,12 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     const Shown = at === DOCUMENTS || at.startsWith(`${DOCUMENTS}/`) ? DocumentsScreen : PicturesScreen;
     return <Shown link={link} at={at} adds={!!structure.mayChange || kinds.some(k => k.mayAdd && !k.part)} place={used} />;
   } }] : [];
+  const componentsHere = useComponents(project.code, !!structure?.mayChange);
   /** Someone who doesn’t own the site has nothing to set but their own account. A server that can’t say who owns it says so on the screen itself. */
   const settings: Screen[] = [...(!structure || structure.mayChange ? given : []), ...(structure?.mayChange ? [{ label: 'Collections and fields', href: STRUCTURE, icon: 'structure' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], __: RecordSchema, at: string) => <StructureScreen {...{ link, structure, at }} onRead={readList} site={project.code && { code: project.code, content }}
-    count={c => (c.main ? entries ?? undefined : others[c.id])?.length} listAt={c => c.main ? LIST : `${IN}${c.id}`} people={given.find(x => x.icon === 'people')?.href} shown={{ stages: places ?? (waited ? [] : undefined), ask: releases.still }} changes={prepares ? CHANGES : undefined} /> }] : [])];
+    count={c => (c.main ? entries ?? undefined : others[c.id])?.length} listAt={c => c.main ? LIST : `${IN}${c.id}`} people={given.find(x => x.icon === 'people')?.href} shown={{ stages: places ?? (waited ? [] : undefined), ask: releases.still }} changes={prepares ? CHANGES : undefined} /> },
+    // Only on a site that has some. Its own address says so on any other.
+    ...(project.code && content !== null ? [{ label: 'Components', href: COMPONENTS, icon: 'code' as const, under: 'settings' as const, listed: !!componentsHere, render: () => <ComponentsScreen {...whole!} /> }] : [])] : [])];
   const screens: Screen[] = entries && structure !== undefined ? [...pages, ...pictures, ...offered, ...settings,
     { label: 'Your account', href: ACCOUNT, icon: 'person', under: 'settings', render: () => <AccountScreen person={person} link={link} onNamed={onNamed} /> },
     ...(tour ? [{ label: 'Help', href: HELP, icon: 'help' as const, under: 'foot' as const, deep: true as const, render: () => practising ? <Practice back={toured?.href} /> : shown?.id === PRACTICE && !sure ? <><PageHead title="Help" /><div className="wb-body"><Waiting label="Reading what you may do here…" rows={2} /></div></> : <HelpScreen tour={tour} steps={steps} why={sure ? undefined : 'Reading what you may do here…'} /> }] : [])] : [];
@@ -405,7 +409,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   /** The places of the site’s own parts. */
   const parts = whole && content !== null ? siteItems(whole.collections, id => others[id] ?? [], siteAddress, route ? undefined : kind?.part ?? (screen?.href === PAGES ? 'pages' : screen?.href === MENU_LIST ? 'menus' : undefined)) : { content: [], site: [] };
   /** Where they were before the settings, for the way back. */
-  const from = useRef(''), toSettings = [ACCOUNT, STRUCTURE, ...given.map(x => x.href)].some(href => hash === href || hash.startsWith(`${href}/`));
+  const from = useRef(''), toSettings = [ACCOUNT, STRUCTURE, COMPONENTS, ...given.map(x => x.href)].some(href => hash === href || hash.startsWith(`${href}/`));
   useEffect(() => { if (known && !set && !toSettings) from.current = full; }, [full, known, set, toSettings]);
   const reviewing = route?.at === 'review';
   /** The places of the site itself, which the tour goes by wherever someone is. */

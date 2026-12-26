@@ -507,6 +507,17 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get. `browser/structure.check.ts` goes through the screens over a stand-in, at 1280, 390 and 320px, with refusals, lost answers and a colleague who was quicker. The check’s site is in `browser/structure-world.ts`. The screen looks for news by itself every four seconds, and that can fall at any point in a check. So one that needs it not to know something yet holds that look back (`unread`).
 
+### Components
+
+An owner of a site whose code [declares components](../server/src/react/README.md#a-shared-frame-on-two-cards) finds **Components** in Settings, under Collections and fields. Each component has its variants, each variant the Design settings it follows, and below it the places it stands in and the pages that use that template now. A page opens in its editor, and **Open Design** leads to the settings. Nothing is changed on this screen. A site without declared components has no such entry, and `#/components` says that there are none.
+
+- **The site’s code is asked where it always runs,** [behind its wall](#where-the-sites-code-runs). `SiteCode.components()` gets lines of text from there. [`src/components.ts`](src/components.ts) reads only the four kinds of line that the compiler writes, with IDs in the form a declaration allows. Anything else is left out, and the screen says that there are more than are listed. At most 400 lines count.
+- **`componentsFor` decides what someone gets.** Without the whole site there are no page addresses, only templates and settings that person has, and always the word that there may be more. A setting they can’t see is never named. The screen is for owners, so it shows everything.
+- **A place is known from trying the code,** so one that is drawn only now and then can be missing. The screen says so. **Not seen on a page** isn’t proof that a component can go.
+- **There are no drawings of the variants yet,** and no list of components that carry pictures or films.
+
+`test/components.test.tsx` holds the rules and what each state says. [`browser/components.check.ts`](browser/components.check.ts) opens the screen at 1280 and 390 pixels, with a stand-in for the server and Quarry Steps’ code made to declare components.
+
 ### The list of a collection
 
 [`connected/entry-list.tsx`](connected/entry-list.tsx) draws it: what is so for the whole collection, then a table of its entries. [`connected/collection-list.ts`](connected/collection-list.ts) works out what stands in the table, and [`connected/trouble.ts`](connected/trouble.ts) what is wrong with an entry, both without a browser.

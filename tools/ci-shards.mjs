@@ -199,7 +199,7 @@ if (process.argv[1] === import.meta.filename) {
   const plan = inventory();
   const digest = createHash('sha256').update(JSON.stringify({ plan, minima })).digest('hex');
   if (job === 'early') {
-    assert.ok(run(plan.admin, true) >= 664, 'Admin coverage fell');
+    assert.ok(run(plan.admin, true) >= 672, 'Admin coverage fell');
     assert.equal(cleanSource(sha), tree);
   }
   const fixtures = reserveFixtures();

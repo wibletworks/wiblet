@@ -1,6 +1,7 @@
 // Everything that can be asked of the site’s own code in a browser. Each question is data and so is each answer. `SiteCode` asks, and looks at what comes
 // back before it counts, because the site’s code could have written it.
 import type { Body, Occurrence, PageLink } from '../../src/contracts.ts';
+import { componentLines } from '../../src/components.ts';
 import { PAGE, type SitePage, type WholeSite } from '../../src/site.ts';
 import { NOWHERE, type Why } from '../site-preview.ts';
 import { around, asVisitor, draw, lookIn, LeftOut, visited, type Base, type Drawable, type Named, type Round, type Seen, type Template } from './template.ts';
@@ -22,6 +23,8 @@ export interface Works {
   look: [About & { path: string; as: 'visitor' | 'editor'; album: number; pictures: Pictures }, Page<{}>];
   /** Which of these pages show a field, from one on. */
   showing: [About & { entry: Entry; fieldId: string; body: Body; paths: string[]; from: number }, { found: string[]; next: number | null }];
+  /** What the code says of its components, as it wrote it. Null for a site without any. */
+  components: [{ site?: undefined }, string[] | null];
   /** As many of these as a moment allows, in their order, and one at least. */
   facts: [About & { asked: Fact[] }, (boolean | Why | PageLink | string[] | null)[]];
 }
@@ -79,6 +82,7 @@ export function answering(code: Template, note: (about: Now) => void = () => {})
       const { asks, of } = seeing(given.album, given.pictures), see = lookIn(all, known(site).base.names, {}, of, known(site).base.files);
       return { html: as === 'visitor' ? asVisitor(all, path, see, given.of) : draw(all, path, see, 'preview', given.of).html, asks: [...asks] };
     },
+    components: () => componentLines(code.parts),
     showing: (given, { real }) => looking(real, () => round(given).showing(given.fieldId, given.body, given.paths, given.from, moment())),
     facts(given, { real, tried }) {
       const { facts } = whole(given), enough = moment(), said: Works['facts'][1] = [];
