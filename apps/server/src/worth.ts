@@ -7,6 +7,7 @@ import { refused, type Refused } from './embedded.ts';
 import { partFields, sampleEntries, sampleOf, tried } from './parts.ts';
 import { inReact } from './react/name.ts';
 import type { Body, Records } from './shapes.ts';
+import { finds } from '../../../internal/publishing/search.ts';
 
 // What is allowed in a template and probably wrong: words that go missing without a sign. `check` lists it under “Worth a look”.
 // It never stops an import or an update, so a site that works today goes on working. It draws, so it runs in the room (room/inside.ts).
@@ -75,7 +76,7 @@ const REFUSED: { [what in Refused['what']]: (name: string, path: string) => { sa
   'film or sound': (name, path) => ({ says: `${path} has ${name}>, and nothing would play.`, fix: name === '<video'
     ? 'use a video field for a film on YouTube or Vimeo. For any other film, link to where it can be played.'
     : 'link to where the sound can be played.' }),
-  form: (_, path) => ({ says: `${path} has a form, and sending it does nothing.`, fix: 'give an address to write to, such as a mailto: link. A page can’t have a form yet.' }),
+  form: (_, path) => ({ says: `${path} has a form, and sending it does nothing.`, fix: 'give an address to write to, such as a mailto: link. The only form a page can have is one that looks something up on a page of yours with data-wiblet-results.' }),
   script: (name, path) => ({ says: `${path} has ${name}, and nothing would happen.`, fix: 'take it out. Pages can’t have scripts yet. <details> opens and closes without one.' }),
 };
 /** `manifest` is the words of wiblet.json. */
@@ -249,8 +250,8 @@ export function worthALook(p: Loaded, { manifest }: { manifest: string }): Probl
   const nowhere = quiet(() => draw(p, wholeOf(p.template, parts, p.fixtures, p.kept, others), NOWHERE, p.fixtures, 'public').html) ?? '', menus = new Set(lost.flatMap(l => / goes to (\S+), and that/.exec(l.says)?.[1] ?? []));
   for (const [, href] of nowhere.matchAll(/<a\b[^>]*? href="([^"]*)"/g)) if (dead(href!) && !menus.has(href!) && !lost.some(l => l.says.includes(` ${href},`))) lost.push({ ...placeIn(p, href!) ?? { file: main }, says: `The page for an address that isn’t there links to ${href}, which isn’t a page either.`, fix: 'correct the link.' });
   // What the published site’s policy refuses. The preview refuses it too, and says so only in the browser’s own tools.
-  const away = new Set<string>();
-  for (const { path } of [...asIs.pages, { path: NOWHERE }]) for (const { what, name } of refused(path === NOWHERE ? nowhere : asIs.of(path)?.html ?? '')) {
+  const away = new Set<string>(), searched = new Set(asIs.pages.map(g => g.path).filter(path => finds(asIs.of(path)?.html ?? '')));
+  for (const { path } of [...asIs.pages, { path: NOWHERE }]) for (const { what, name } of refused(path === NOWHERE ? nowhere : asIs.of(path)?.html ?? '', address => searched.has(address || path))) {
     if (away.has(`${what} ${name}`)) continue; away.add(`${what} ${name}`);
     problems.push({ ...wordsIn(...name.startsWith('on') ? [new RegExp(`\\b${name.replace(/[^\w]/g, '\\$&')}\\s*=`, 'i')] : [name, name.replaceAll('&', '&amp;'), ...(/\/\//.test(name) ? [name.replace(/[?#].*/s, ''), name.replace(/[?#].*/s, '').split('/').at(-1)!, name.split('/')[2]!] : [])].filter(Boolean).map(words => new RegExp(`${words.replace(/[^\w<@]/g, '\\$&')}(?![\\w-])`, 'i'))) ?? { file: main }, ...REFUSED[what](name, path) });
   }

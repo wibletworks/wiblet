@@ -226,6 +226,10 @@ test('what the published site would refuse is told, as it looks right in the pre
     ['<form action="/send"><input name="a"></form>', '/ has a form, and sending it does nothing.'], ['<button onclick="go()">x</button>', '/ has onclick, and nothing would happen.'],
     ['<link rel="stylesheet" href="https://styles.example/a.css">', '/ asks for a style sheet, https://styles.example/a.css, and a browser wouldn’t load it.'],
   ] as const) { const all = await odd(html); assert.deepEqual(all.map(x => [x.where, x.says]), [[`site.ts:${line("main = part('h1', 'lead'")}`, says]]); assert.ok(all[0]!.fix); }
+  // A form that looks something up works, if it goes to a page that shows results.
+  const place = '<div data-wiblet-results></div>', box = (attributes: string) => `<form ${attributes}><input name="q"></form>`;
+  for (const html of [box('action="/"'), box('action="/" method="GET"'), box('')]) assert.deepEqual(await odd(html + place), [], html);
+  for (const html of [box('action="/"'), box('action="/" method="post"') + place, box('action="/elsewhere"') + place, box('action="https://search.example/"') + place]) assert.deepEqual((await odd(html)).map(x => x.says), ['/ has a form, and sending it does nothing.'], html);
   for (const [tag, fix] of [
     ['video', 'use a video field for a film on YouTube or Vimeo. For any other film, link to where it can be played.'],
     ['audio', 'link to where the sound can be played.'],
