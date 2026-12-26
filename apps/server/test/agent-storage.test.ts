@@ -129,10 +129,21 @@ test('the list shows an owner every agent on the site, others only what they len
 });
 
 test('the server’s login reaches none of this except through those questions', async () => {
-  for (const sql of ['SELECT * FROM site_owners', "INSERT INTO site_owners VALUES ('a','b')", 'SELECT * FROM agent_tokens', "INSERT INTO agent_tokens VALUES ('a','b')", 'DELETE FROM agent_tokens', 'SELECT * FROM delegation_events', 'DELETE FROM delegation_events', 'SELECT * FROM unproven_agents', 'UPDATE unproven_agents SET tries = 0']) {
+  for (const sql of ['SELECT * FROM site_owners', "INSERT INTO site_owners VALUES ('a','b')", 'SELECT * FROM agent_tokens', "INSERT INTO agent_tokens VALUES ('a','b')", 'DELETE FROM agent_tokens',
+    'SELECT * FROM agent_replacements', 'DELETE FROM agent_replacements', 'SELECT * FROM credential_events', 'DELETE FROM credential_events',
+    'SELECT * FROM delegation_events', 'DELETE FROM delegation_events', 'SELECT * FROM unproven_agents', 'UPDATE unproven_agents SET tries = 0']) {
     await assert.rejects(pool.query(sql), { code: '42501' }, sql);
   }
-  for (const sql of ['UPDATE agent_tokens SET hash = repeat($$a$$, 64)', 'DELETE FROM agent_tokens', 'TRUNCATE agent_tokens', 'UPDATE delegation_events SET who = $$x$$', 'DELETE FROM delegation_events']) await assert.rejects(admin.query(sql), /cannot change/, sql);
+  // RESTRICT checks the replacement foreign key before any truncate trigger fires.
+  await assert.rejects(admin.query('TRUNCATE agent_tokens'), {
+    code: '0A000', detail: /Table "agent_replacements" references "agent_tokens"/,
+  });
+  for (const sql of [
+    'UPDATE agent_tokens SET hash = repeat($$a$$, 64)', 'DELETE FROM agent_tokens', 'TRUNCATE agent_tokens CASCADE',
+    'UPDATE agent_replacements SET hash = repeat($$a$$, 64)', 'DELETE FROM agent_replacements', 'TRUNCATE agent_replacements',
+    'UPDATE credential_events SET caller = $$x$$', 'DELETE FROM credential_events', 'TRUNCATE credential_events',
+    'UPDATE delegation_events SET who = $$x$$', 'DELETE FROM delegation_events', 'TRUNCATE delegation_events',
+  ]) await assert.rejects(admin.query(sql), { code: 'P0001', message: /cannot change/ }, sql);
 });
 
 test('owner descendants retain the human root, parent and earliest deadline across renewal and revocation', async () => {

@@ -14,12 +14,12 @@ import { httpReadSchema, httpSetField, readToken } from '../../src/mcp/transport
 const TOKEN = `wiblet_agent_${'Synthetic0'.repeat(4)}abc`;
 const edit: SetFieldRequest = { draftId: 'tides', operationId: 'edit-85', baseRevision: 4, field: 'title', value: 'Low “water”' };
 const got: { method: string; url: string; headers: IncomingMessage['headers']; body: string }[] = [];
-let respond: (res: ServerResponse) => void;
+let respond: (res: ServerResponse, req: IncomingMessage) => void;
 const listen = async (on: RequestListener) => { const s = createServer(on); await new Promise<void>(ok => s.listen(0, '127.0.0.1', ok)); return { s, port: (s.address() as AddressInfo).port }; };
 const json = (value: unknown, status = 200) => (res: ServerResponse) => { res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value)); };
 const main = await listen(async (req, res) => {
   let body = ''; for await (const c of req.setEncoding('utf8')) body += c;
-  got.push({ method: req.method!, url: req.url!, headers: req.headers, body }); respond(res);
+  got.push({ method: req.method!, url: req.url!, headers: req.headers, body }); respond(res, req);
 });
 const { port } = main;
 after(() => { main.s.closeAllConnections(); main.s.close(); });
@@ -94,7 +94,12 @@ const call = (id: number) => ({ jsonrpc: '2.0', id, method: 'tools/call', params
 
 test('the program repeats a call without a change, answers what it was asked before its input ended, and never shows the token', async () => {
   got.length = 0; let tries = 0;
-  respond = res => tries++ ? json({ status: 'saved', revision: 5 })(res) : void res.destroy();
+  respond = (res, req) => {
+    if (req.url === '/api/agent/tools') return json({ status: 'ok', tools: [] })(res);
+    if (req.url !== '/api/agent/draft/set-field') return json({}, 404)(res);
+    if (tries++ === 0) res.destroy();
+    else json({ status: 'saved', revision: 5 })(res);
+  };
   // A proxy setting must not send the token anywhere else.
   let proxied = 0; const proxy = await listen((_req, res) => { proxied++; res.end(); });
   const url = `http://127.0.0.1:${proxy.port}`;
@@ -102,7 +107,14 @@ test('the program repeats a call without a change, answers what it was asked bef
   proxy.s.close();
   assert.deepEqual([ran.code, ran.err, proxied], [0, '', 0]);
   assert.deepEqual(ran.replies.slice(1).map(r => r.result.structuredContent), [{ status: 'unknown', operationId: 'edit-85' }, { status: 'saved', revision: 5, operationId: 'edit-85' }]);
-  assert.equal(got.length, 2); assert.equal(got[0]!.body, got[1]!.body);
+  assert.deepEqual(got.map(r => [r.method, r.url]), [
+    ['POST', '/api/agent/tools'], ['POST', '/api/agent/draft/set-field'], ['POST', '/api/agent/draft/set-field'],
+  ]);
+  assert.deepEqual(JSON.parse(got[0]!.body), {});
+  assert.equal(got[0]!.headers.authorization, `Bearer ${TOKEN}`);
+  assert.equal(tries, 2);
+  assert.deepEqual(JSON.parse(got[1]!.body), edit);
+  assert.equal(got[1]!.body, got[2]!.body);
   assert.ok(!ran.out.includes(TOKEN));
 });
 
