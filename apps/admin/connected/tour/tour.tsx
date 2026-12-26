@@ -10,9 +10,11 @@ const toWork = () => document.getElementById('wb-main')?.focus();
 const said = ({ list }: Step) => list && <><span className="wb-tour-beside"> {list.beside}</span><span className="wb-tour-menu"> {list.behind}</span></>;
 const first = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 
-/** Someone pressed, here or in Help. After that the keyboard goes to the step’s words, so that they are read out. */
-let pressed = false;
-export const goTo = (tour: Tour, to: Step) => { pressed = true; tour.set({ state: 'going', step: to.id }); location.hash = to.href; };
+/** When someone pressed, here or in Help. The keyboard then goes to the step’s words, so that they are read out. Later it is somewhere else for a reason. */
+let pressed = 0;
+/** The keyboard was in a card that is just going. Only one that comes in its place, in the same moment, takes it over. */
+let orphaned = false;
+export const goTo = (tour: Tour, to: Step) => { pressed = Date.now(); tour.set({ state: 'going', step: to.id }); location.hash = to.href; };
 
 /** The step that is on screen, if one is. While too little is left to show, the tour waits where it is. */
 export const stepOf = ({ kept }: Tour, steps: Step[]): Step | undefined => kept && kept !== 'unknown' && kept.state === 'going' && steps.length >= ENOUGH ? goOn(steps, kept.step) : undefined;
@@ -25,7 +27,7 @@ export function TourPanel({ tour, steps, at }: { tour: Tour; /** None until the 
   const step = stepOf(tour, steps), id = useId(), title = useRef<HTMLHeadingElement>(null), panel = useRef<HTMLElement>(null);
   const asks = !step && tour.kept === null && at === HOME && steps.length >= ENOUGH, up = step ? at !== PRACTICE /* It leads back by itself. */ : asks;
   // The keyboard isn’t taken from anyone who only opened Wiblet.
-  useEffect(() => { if (pressed && title.current) { pressed = false; title.current.focus(); } });
+  useEffect(() => { if (pressed && title.current) { if (Date.now() - pressed < 3000) title.current.focus(); pressed = 0; } });
   // The work under it gets this much room at its foot, so that all of it can be scrolled clear, however large the letters are.
   useLayoutEffect(() => {
     const it = panel.current, app = it?.parentElement; if (!it || !app) return;
@@ -33,7 +35,11 @@ export function TourPanel({ tour, steps, at }: { tour: Tour; /** None until the 
     return () => { seen.disconnect(); app.style.removeProperty('--tour'); };
   }, [up]);
   // Some screens draw everything anew, this too. Then the keyboard, if it was here, goes to the words again.
-  useLayoutEffect(() => { const it = panel.current; return () => { if (it?.contains(document.activeElement)) pressed = true; }; }, [up]);
+  useLayoutEffect(() => {
+    if (orphaned) { orphaned = false; pressed = Date.now(); }
+    const it = panel.current;
+    return () => { if (!it?.contains(document.activeElement)) return; orphaned = true; queueMicrotask(() => { if (orphaned && document.activeElement === document.body) toWork(); orphaned = false; }); };
+  }, [up]);
   const go = (to: Step) => goTo(tour, to);
   const put = (state: 'left' | 'done') => { tour.set({ state, step: state === 'left' && step ? step.id : null }); toWork(); };
   if (!up) return null;

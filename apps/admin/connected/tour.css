@@ -18,4 +18,6 @@
 .wb-app:has(>.wb-tour) .wb-editor:not([data-room=beside][data-fields]:not([data-view=sheet])) .wb-page{padding-bottom:var(--tour,260px)}
 .wb-tour-menu{display:none}
 @media (max-width:820px){.wb-app:has(>.wb-tour) main:has(.wb-notices .wb-notice) :is(.wb-body,.wb-list,.wb-scroll){padding-bottom:calc(var(--tour,260px) + 260px)}.wb-tour-menu{display:inline}.wb-tour-beside{display:none}.wb-tour .wb-link{display:flex;align-items:center;min-height:44px;margin-top:0;width:fit-content}.wb-tour~main{grid-area:1/1}.wb-tour,.wb-tour[data-asks]{width:auto;justify-self:stretch;margin:8px;grid-area:1/1}}
+/* Too low for both: what has to be decided lies over it, and a preview keeps its height. */
+@media (max-height:500px){.wb-app:has(>.wb-tour) .wb-notices{bottom:0}.wb-app:has(>.wb-tour) .wb-editor:not([data-room=beside][data-fields]:not([data-view=sheet])) .wb-page{padding-bottom:0}}
 @media (forced-colors:active){.wb-tour{border:1px solid}.wb-side a[data-toured]:not(:focus-visible){outline:2px dashed Highlight;outline-offset:-2px}}

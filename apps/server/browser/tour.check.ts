@@ -95,7 +95,7 @@ async function clear(page: any, what: string) {
   assert.deepEqual(left, [], `${what}: covered at its end`); return seen.length;
 }
 const go = (page: any, hash: string) => page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
-const soon = async (what: () => Promise<unknown>, want: unknown) => { for (let n = 0; ; n++) { const is = await what(); try { assert.deepEqual(is, want); return; } catch (e) { if (n > 40) throw e; await new Promise(r => setTimeout(r, 50)); } } };
+const soon = async (what: () => Promise<unknown>, want: unknown, tries = 40) => { for (let n = 0; ; n++) { const is = await what(); try { assert.deepEqual(is, want); return; } catch (e) { if (n > tries) throw e; await new Promise(r => setTimeout(r, 50)); } } };
 
 
 test('without a site there is Help and no tour, and setting up stays as it is', async () => {
@@ -118,7 +118,7 @@ test('an owner goes round by keyboard, and nothing is written but how far they a
     assert.equal(await focused(page), title, 'also once the place itself is there'); all.push(await step(page)); await shot(page, `owner-new-${all.length}`);
   }
   assert.deepEqual(all.map(s => [s.count, s.title, s.marked.join(), s.at]), [['1 of 5', 'Home', 'Home', '#/home'], ['2 of 5', 'Pages', 'Pages', '#/pages'], ['3 of 5', 'Media', 'Media', '#/media'], ['4 of 5', 'Publishing', 'General', '#/installation'], ['5 of 5', 'Help', 'Help', '#/help']]);
-  assert.match(all[3]!.says, /Visitors can’t see your changes until publishing is turned on\. General has the command, under Publishing\. It starts with Test site, which anyone who opens its address can see\./); assert.doesNotMatch(all.map(s => s.says).join(), /Menu/, 'only where the list is behind it');
+  assert.match(all[3]!.says, /Visitors can’t see your changes until publishing is turned on\. General has the command, under Publishing\. It starts with Test site, on the computer where Wiblet runs\. Production can be added later\. Neither puts the site on the internet\./); assert.doesNotMatch(all.map(s => s.says).join(), /Menu/, 'only where the list is behind it');
   await press(page, 'Back'); await tour(page).getByRole('heading', { name: 'Publishing' }).waitFor(); await press(page, 'Next'); await tour(page).getByRole('heading', { name: 'Help' }).waitFor();
   await press(page, 'Finish'); await tour(page).waitFor({ state: 'detached' }); assert.equal(await page.evaluate('document.activeElement.id'), 'wb-main'); await soon(() => kept(ada), { state: 'done', step: null });
   assert.deepEqual(changed(was, await tables()), ['installation.tours']); assert.deepEqual([...new Set(sent.filter(p => p !== '/api/release/destinations'))].filter(p => !p.startsWith('/api/release/')), ['/api/tour']);
@@ -149,14 +149,27 @@ test('the practice page is the real editor, and nothing of it leaves the tab', a
   await go(page, '#/help/practice'); await heading(page, 'Paper boat race'); await page.context().close();
 });
 
+test('someone whose session ends in the middle of it types on undisturbed once they are back', async () => {
+  const page = await as(ada, COMPUTER, '#/pages'); await tour(page).waitFor(); await page.locator('main .wb-row a').first().click(); await page.locator('[data-field] :is(input,textarea)').first().waitFor();
+  await tour(page).getByRole('button', { name: 'Next' }).focus(); await page.context().clearCookies(); await page.evaluate("fetch('/api/tour')"); await page.evaluate("dispatchEvent(new Event('focus'))");
+  const words = page.getByLabel('Password'); await words.waitFor({ timeout: 30_000 }); assert.equal(await tour(page).count(), 0);
+  // The server is slow to say what this person may do, so the card comes when they are already at work.
+  await page.route('**/api/release/destinations', async (r: any) => { await new Promise(ok => setTimeout(ok, 5000)); await r.continue(); });
+  await page.getByLabel('Email').fill(ada.email); await words.fill(ada.password); await press(page, 'Sign in'); const field = page.locator('[data-field] :is(input,textarea)').first(); await field.waitFor(); await field.focus();
+  await tour(page).waitFor(); await page.waitForTimeout(400); assert.equal(await field.evaluate((e: any) => e === e.ownerDocument.activeElement), true, 'the keyboard is still in the field'); await page.context().close();
+});
+
 test('what someone has to decide stands above it and moves nothing, and a lost answer is made good', async () => {
   const page = await as(ada, COMPUTER, '#/pages'); await tour(page).waitFor(); const box = await tour(page).boundingBox();
-  await page.route('**/api/tour', (r: any) => r.abort()); await press(page, 'Next'); await tour(page).getByRole('heading', { name: 'Media' }).waitFor(); assert.deepEqual(await kept(ada), { state: 'going', step: 'content' }, 'the tour goes on without the server');
-  await page.unroute('**/api/tour'); await soon(() => kept(ada), { state: 'going', step: 'media' });
+  let lost = () => {}; const none = new Promise<void>(ok => { lost = ok; }); await page.route('**/api/tour', async (r: any) => { await r.abort(); lost(); }); await press(page, 'Next'); await none; await tour(page).getByRole('heading', { name: 'Media' }).waitFor(); assert.deepEqual(await kept(ada), { state: 'going', step: 'content' }, 'the tour goes on without the server');
+  await page.unroute('**/api/tour'); await soon(() => kept(ada), { state: 'going', step: 'media' }, 240);
   // Leaving something that isn’t saved is asked about above the card, and neither pushes the other.
   await go(page, '#/pages'); await page.locator('main .wb-row a').first().click(); await page.locator('.wb-editor').waitFor(); await page.route('**/api/**', (r: any) => r.request().method() === 'POST' ? r.abort() : r.continue());
   await page.locator('[data-field] input, [data-field] textarea').first().fill('Not saved yet'); await page.waitForTimeout(300); await nav(page, 'Media').click(); const asked = page.locator('.wb-notices .wb-notice').filter({ has: page.getByRole('button', { name: 'Leave anyway' }) }); await asked.waitFor(); await page.waitForTimeout(300);
-  const notice = await asked.boundingBox(); assert.deepEqual(await tour(page).boundingBox(), box); assert.ok(notice.y + notice.height <= box.y, 'both can be read'); await press(page, 'Leave anyway'); await heading(page, 'Media');
+  const notice = await asked.boundingBox(); assert.deepEqual(await tour(page).boundingBox(), box); assert.ok(notice.y + notice.height <= box.y, 'both can be read');
+  // Where there is no room for both, what has to be decided is on top.
+  for (const [width, height] of [[844, 390], [667, 375], [568, 320], [320, 480], [320, 256], [375, 553]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(250); for (const name of ['Stay here', 'Leave anyway']) { const b = page.getByRole('button', { name, exact: true }); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); assert.equal(await page.evaluate(`document.elementFromPoint(${r.x + r.width / 2}, ${r.y + r.height / 2})?.closest('button')?.textContent`), name, `${name} can be pressed at ${width} by ${height}`); } }
+  await page.setViewportSize(COMPUTER); await press(page, 'Leave anyway'); await heading(page, 'Media');
   await page.context().close();
 });
 

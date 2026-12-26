@@ -15,7 +15,7 @@ The places you can go are on the left. On a phone they are under **Menu**. You s
 - **Content** has **Pages**, each kind of thing you write, such as **Exhibitions**, and **Media**.
 - **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.
 - **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
-- **Help** is above them. It has [the tour](#take-the-tour).
+- **Help** is above them. It has [the tour](#take-the-tour). The local example, which is only for looking at Wiblet, doesn’t have it.
 
 For more room, choose **Collapse sidebar** at the bottom left. Only the icons stay, each where it was. Point at one, or go to it with Tab, to read its name. A kind of thing you write shows its first letter, or two if several begin alike. A number stays, small, above its icon. **Sign out**, **Source code** and **AGPL-3.0 licence** are then under the three dots, which a screen reader calls **Sign out and source code**. **Expand sidebar** brings the names back. Ctrl+B does both, or ⌘B on a Mac or an iPad, except while you write in a field, have a dialog or menu open, or are in the page of a preview. It stays as you left it, for you in this browser. On a tablet without a mouse or a keyboard, expand it to read the names. A phone doesn’t have this.
 
@@ -29,7 +29,7 @@ When you are new, a card on **Home** asks **Take a look round?** Choose **Show m
 2. Work as usual in between, if you like. The card stays in its corner, and what is under it can be scrolled clear.
 3. Choose **Finish** at the end. To stop sooner, choose the cross, or press Escape while you are in the card.
 
-For more, choose **Help** at the bottom left, or in **Menu** on a phone. **Carry on** goes on where you left, also on another computer. **Start again** and **Take it again** go through it from the first step, and **Start the tour** is there if you haven’t yet. If you used this Wiblet before it had a tour, it doesn’t ask, and the tour is under **Help** for you too.
+For more, choose **Help** at the bottom left, or in **Menu** on a phone. **Carry on** goes on where you left, also on another computer. **Start again** and **Take it again** go through it from the first step, and **Start the tour** is there if you haven’t yet, or left at the first step. If you used this Wiblet before it had a tour, it doesn’t ask, and the tour is under **Help** for you too.
 
 If you can change something on the site, you can practise first. Choose **Practise on a made-up page** in the tour, or **Open it** beside **A page to practise on** under **Help**. Type, change the date and look at the preview. The word beside its title is **Practice**, and not **Saved**, because nothing of it is stored, sent or published. The card is away meanwhile. **Back to the tour**, or **Done practising**, ends it. However you leave, what you typed is gone.
 
@@ -298,7 +298,7 @@ If that release had another page design, **Use only the page design of t-1** in 
 
 ## Several stages
 
-If your site has [several stages](setup.md#three-stages), **Releases** shows them under each other: Development, Test site and Production, or those you take part in. Visitors see Production.
+If your site has [several stages](setup.md#three-stages), **Releases** shows them under each other: Development, Test site and Production, or those you take part in. Visitors see Production, unless someone made it private.
 
 - At its top is what it serves, with who published it, when, and whether its pages were checked. The button beside that opens it as visitors get it. Development and Test site are only for people who take part, unless someone let everyone in. Open them from here.
 - **Beside Production**, under Test site, says how many changes Production doesn’t have yet, and whether Production was corrected by itself.
