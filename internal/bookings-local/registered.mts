@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
-import { register, type Definitions } from '../../tools/plugin-sdk/typed-registration.mts'
+import { register, type Definitions } from './typed-registration.mts'
 import { inventory, validInput, type Proposal } from '../../docs/plugins/bookings/contract.mts'
 import { summaries, type Projection } from './pages.mts'
 import { schedule, fits, current, allowed, fields, execute, type Staff } from './stage.mts'
@@ -33,7 +33,7 @@ const definitions = {
 const ids = Object.keys(definitions) as Id[]
 const revision = createHash('sha256')
 for (const file of ['registered.mts','pages.mts','stage.mts','calendar.mts','../../docs/plugins/bookings/contract.mts',
-  '../../tools/plugin-sdk/typed-registration.mts']) {
+  './typed-registration.mts']) {
   revision.update(file).update(createHash('sha256').update(readFileSync(new URL(file, import.meta.url))).digest())
 }
 export const sourceRevision = revision.digest('hex')
