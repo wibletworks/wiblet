@@ -342,9 +342,9 @@ What came with the site’s project, and the field that says what an entry is ca
 
 ## Let an agent work on your site
 
-For owners of a site. An agent is a program, such as Claude Code, that works in the drafts of your site for you. It can find its way around by itself, so you can ask for things like “change our opening hours everywhere” or “draft an entry for each of these six shows”. It never has more access than you, and only people approve, publish and change the site’s structure, unless you make it a [Full Owner](#full-owner-and-never-expires).
+For owners of a site. An agent is a program, such as Claude Code, that works in the drafts of your site for you. It can find its way around by itself, so you can ask for things like “change our opening hours everywhere” or “draft an entry for each of these six shows”. It never has more access than you, and only people approve, publish and change the site’s structure.
 
-Otherwise it works on words and pictures, and never on where the site comes from. It can’t choose or change a repository, touch an SSH key, say yes to a server or bring in a new version of the site. Those decide what runs for everyone, so they stay with you, under [Source](#where-the-site-comes-from).
+A [Full Owner](#full-owner-and-never-expires) is the one exception: it can do what you can. Any other works on words and pictures, and never on where the site comes from. It can’t choose or change a repository, touch an SSH key, say yes to a server or bring in a new version of the site. Those decide what runs for everyone, so they stay with you, under [Source](#where-the-site-comes-from).
 
 1. Choose **Settings**, then **Agents**, then **Let an agent in**. Fill in **Name of the agent**.
 2. Choose **Where it may work**. **The whole site** includes what is made later. For **Only some of it**, tick whole parts, such as Pages, or find single entries by name.
