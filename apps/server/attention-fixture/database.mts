@@ -8,7 +8,7 @@ import { compose, localState, startDatabase } from '../src/local.ts';
 import { openStage } from './stage.mts';
 
 export const sql = (path: string) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
-const LOGINS = ['attention_importer', 'attention_desk'];
+const LOGINS = ['attention_importer', 'attention_desk', 'attention_authority'];
 
 export async function queueDatabase() {
   const state = await localState(fileURLToPath(new URL('../../../.wiblet-local/test/', import.meta.url)));
@@ -43,14 +43,16 @@ export async function queueDatabase() {
   try {
     await root(async pool => { await pool.query('CREATE DATABASE wiblet_test'); await pool.query('REVOKE ALL ON DATABASE wiblet_test FROM PUBLIC'); });
     db = new Client(at('postgres', state.database.adminPassword));
+    db.on('error', () => {}); // A check that puts an older copy back ends every connection.
     await db.connect();
     const stage = await openStage(db);
     await db.query('BEGIN; CREATE SCHEMA attention; SET LOCAL search_path=attention');
     await db.query(sql('attention/queue.sql'));
     await db.query('SET LOCAL search_path=pg_catalog,pg_temp');
     await db.query(sql('attention-host/roles.sql'));
+    await db.query(sql('attention-host/authority.sql'));
     await db.query('COMMIT');
     for (const role of LOGINS) await db.query(`GRANT CONNECT ON DATABASE wiblet_test TO ${role}; ALTER ROLE ${role} LOGIN PASSWORD '${password}'`);
-    return { db, stage, at, password, login, importer: login('attention_importer'), desk: login('attention_desk'), stop };
+    return { db, stage, at, password, login, importer: login('attention_importer'), desk: login('attention_desk'), authority: login('attention_authority'), stop };
   } catch (error) { await stop(); throw error; }
 }

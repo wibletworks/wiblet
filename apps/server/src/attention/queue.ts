@@ -23,11 +23,14 @@ type RecordEntry = {
   party: string; prior: number;
 };
 const digest = (...parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+/** What one request goes by there. */
+export const commandOf = (request: string) => digest('command',request);
 export const alias = (v: unknown): v is string => typeof v === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const integer = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0;
 function need(ok: unknown): asserts ok { if (!ok) throw Error('Review unavailable'); }
-function key(t: Target) {
+/** What a review goes by in the table. It says nothing of where the job came from. */
+export function ticketOf(t: Target) {
   need(t.stage === 'test' && alias(t.resource) && [t.installation,t.workspace,t.site,t.destination].every(
     x => typeof x === 'string' && x.length > 0 && x.length <= 256 && !/[\x00-\x1f*]/.test(x)));
   return digest(t.installation,t.workspace,t.site,t.stage,t.destination,t.resource);
@@ -55,7 +58,7 @@ async function append(value: Value, ticket: string, command: string, row: Record
 export async function observe(value: Value, target: Target, job: Job, source: {
   receipt: string; release: string; binding: string; handler: number; observed: number;
 }) {
-  const ticket = key(target);
+  const ticket = ticketOf(target);
   const { receipt,release,binding,handler,observed } = source;
   need(job.kind === 'external' && job.stage === target.stage && alias(job.name) && job.key && job.key.length <= 128 &&
     integer(job.revision) && job.revision > 0 && [receipt,release,binding].every(alias) &&
@@ -108,14 +111,14 @@ export function permitted(access: Access, action: Action, now: number) {
 // A stale decision, duplicate with a different meaning or lost write rolls back.
 export async function review(value: Value, access: Access, action: Action, input: unknown, now: number): Promise<View> {
   permitted(access,action,now);
-  const ticket = key(access.target);
+  const ticket = ticketOf(access.target);
   const command = decode(action,input);
   need(command !== undefined);
   let row = await latest(value,ticket);
   need(row && now >= row.at);
   if (command && action !== 'status') {
     need(command.resource === access.target.resource);
-    const id = digest('command',command.request);
+    const id = commandOf(command.request);
     const party = digest(access.actor,access.sponsor,access.epoch);
     const replay = await value('SELECT record FROM attention_review WHERE ticket=$1 AND command=$2',[ticket,id]);
     if (replay) {
@@ -176,7 +179,7 @@ export function inbox(host: Host, page: (value: Value) => Promise<readonly Acces
           const first = grants[0]!;
           need(access.actor === first.actor && access.sponsor === first.sponsor &&
             isDeepStrictEqual({ ...access.target, resource:'' }, { ...first.target, resource:'' }));
-          const ticket = key(access.target);
+          const ticket = ticketOf(access.target);
           need(!seen.has(ticket));
           seen.add(ticket);
           signedIn(access);
