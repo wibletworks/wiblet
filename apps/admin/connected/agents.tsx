@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import './agents.css';
+import { TestOwnerEnrolment } from './test-owner-enrolment.tsx';
 import './pages.css';
 import { Dialog, Empty, Icon, More, Notice, Notices, PageHead, room, Said, Waiting, Words, type RecordSchema } from '../src/index.ts';
 import { agentAccess, isMore, OWNER, type Act, type Agent, type AgentAccess, type Issued, type Offers, type Reach } from './agent-access.ts';
@@ -112,16 +113,17 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     const more = unknown(r).length;
     return r.whole ? 'The whole site' : few([...(more ? [`${more} part${more === 1 ? '' : 's'} whose name can’t be read now`] : []), ...r.collections.map(id => kinds?.find(c => c.id === id)).filter(c => c !== undefined).map(c => c.unused ? `${c.plural} (not on the site now)` : c.plural), ...away.filter(c => r.collections.includes(c.id)).map(c => `${c.plural} (put away)`), ...r.entries.map(e => `“${e.title || 'Untitled'}”`)], 12) || 'Nothing you can see';
   };
-  const about = (a: Agent) => a.preset === OWNER ? { where: 'The whole site', can: 'Full Owner. Can do everything an owner can, publishing too' }
+  const about = (a: Agent) => a.preset === 'test-owner' ? { where: 'Test only', can: 'Owner access through the registered Test client. No Production access.' } : a.preset === OWNER ? { where: 'The whole site', can: 'Full Owner. Can do everything an owner can, publishing too' }
     // Never less than there is: a kind that this page is too old to know may be more than its reach says.
     : a.preset !== undefined ? { where: 'Maybe the whole site', can: 'Has a kind of access that this page doesn’t know. Load the page again to see it' }
     : a.reach ? { where: where(a.reach), can: `Can ${doing(a.reach)}${a.reach.private ? ', also in what only owners see' : ''}${isMore(a.reach) ? '. This page doesn’t know all that was chosen for it' : ''}` }
     : { where: a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see', can: `Can change ${a.lent.length ? 'only that' : 'single fields'}${a.choices.length ? `. May choose ${listed(a.choices)}` : ''}` };
 
   // One that is there may do it, also if the server lets no more of them in.
-  const owners = seen?.offers.owner || seen?.agents.some(a => !a.ended && a.preset !== undefined);
+  const owners = seen?.offers.owner || seen?.agents.some(a => !a.ended && a.preset === OWNER);
   return <><PageHead title="Agents" actions={(!seen || seen.owner) && <button type="button" className="wb-button" data-main="" style={seen ? undefined : { visibility: 'hidden' }} onClick={() => { void readKinds(); setAsking(true); }}><Icon name="add" />Let an agent in</button>} /><div className="wb-body"><div className="wb-column wb-agents">
     <p style={{ minHeight: room(3, 7) }}>An agent is a program, such as Claude Code, that works in the drafts of this site. You say how far it may go. It never has more access than the person who let it in, and only people{owners && ', and an agent that an owner makes a Full Owner,'} approve, publish and change the site’s structure.</p>
+    {seen?.owner && seen.offers.testConnection && <TestOwnerEnrolment onCreated={() => void again()} />}
     <List seen={kinds === undefined ? null : seen} unread={unread} read={again} ending={ending} onEnd={setSure} onLonger={seen?.owner ? setLonger : undefined} onJoin={setJoining} onReplace={seen?.owner ? setReplacing : undefined} about={about} />
     {seen && !seen.owner && <p>Only an owner of this site can let an agent in or see who did what.</p>}
     {seen?.owner && <WhoDidWhat {...{ access, looks }} agents={seen.agents} at={e => editAt(kinds?.find(c => c.id === e.collection), e.id)} />}
@@ -154,13 +156,13 @@ const mayRenew = (a: Agent, offers: Offers | undefined) => a.preset === undefine
 function List({ seen, unread, ending, onEnd, onLonger, onJoin, onReplace, read, about }: { seen: { owner: boolean; agents: Agent[]; offers: Offers } | null; unread: boolean; ending: string; onEnd(a: Agent): void; onLonger: ((a: Agent) => void) | undefined; onJoin(a: Agent): void; onReplace: ((a: Agent) => void) | undefined; read(): Promise<unknown>; about(a: Agent): { where: string; can: string } }) {
   const live = seen?.agents.filter(a => !a.ended) ?? [], over = seen?.agents.filter(a => a.ended) ?? [];
   const words = (a: Agent) => { const { where, can } = about(a); return <div><strong>{a.client}</strong><span data-far="">{where}</span><span>{can}</span>
-    <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {a.preset === OWNER && !a.ended ? `${a.expiresAt === 'never' ? 'Ends when someone ends it' : ends(a)}, or when ${a.yours ? 'you stop' : `${a.by || 'that person'} stops`} being an owner` : ends(a)}. {a.lastUsed ? `Last used ${ago(a.lastUsed)}` : 'Not used yet'}</span></div>; };
+    <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {(a.preset === OWNER || a.preset === 'test-owner') && !a.ended ? `${a.expiresAt === 'never' ? 'Ends when someone ends it' : ends(a)}, or when ${a.yours ? 'you stop' : `${a.by || 'that person'} stops`} being an owner` : ends(a)}. {a.lastUsed ? `Last used ${ago(a.lastUsed)}` : 'Not used yet'}</span></div>; };
   const again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
   return <section aria-labelledby="wb-agents-now"><h2 id="wb-agents-now" tabIndex={-1}>Agents with access</h2>
     {!seen ? unread ? <p role="alert">Can’t read the list of agents. {again}</p> : <div className="wb-card"><Waiting label="Reading the list…" rows={2} /></div>
       : live.length ? <ul className="wb-card">{live.map(a => <li key={a.id}>{words(a)}<span className="wb-agent-acts">
-        {onLonger && a.expiresAt !== 'never' && <button type="button" className="wb-button" data-quiet="" aria-label={`More time for ${a.client}`} onClick={() => onLonger(a)}>More time</button>}
-        <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button><More label={a.client} items={[{ label: 'How to connect it', onSelect: () => onJoin(a) }, ...(onReplace && mayRenew(a, seen?.offers) ? [{ label: 'Give it a new token', onSelect: () => onReplace(a) }] : [])]} /></span></li>)}</ul>
+        {a.preset !== 'test-owner' && onLonger && a.expiresAt !== 'never' && <button type="button" className="wb-button" data-quiet="" aria-label={`More time for ${a.client}`} onClick={() => onLonger(a)}>More time</button>}
+        <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button>{a.preset !== 'test-owner' && <More label={a.client} items={[{ label: 'How to connect it', onSelect: () => onJoin(a) }, ...(onReplace && mayRenew(a, seen?.offers) ? [{ label: 'Give it a new token', onSelect: () => onReplace(a) }] : [])]} />}</span></li>)}</ul>
         : <div className="wb-card"><Empty spot={over.length ? undefined : 'people'} title="No agent has access now.">{seen.owner && 'Let one in to correct words all over the site, fill in what is missing, or draft new entries for you to look over.'}</Empty></div>}
     {over.length > 0 && <details><summary>Ended ({over.length})</summary><ul className="wb-card">{over.map(a => <li key={a.id}>{words(a)}</li>)}</ul></details>}
   </section>;

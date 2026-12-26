@@ -1,5 +1,6 @@
 // Unmounted management contract. The stage repository must hold the exact current
 // grant and row mappings until accept resolves, including the HTTP finish event.
+import { exportQuery, projectExport, type ExportGrant, type ExportPage } from './forms-export.ts';
 import type { ServerResponse } from 'node:http';
 import type { Pool } from 'pg';
 import { sessionHost, PEOPLE_TURN } from './database.ts';
@@ -27,6 +28,10 @@ type Grant = Subject & {
   detail?: { thing: string; ref: string; version: number };
 };
 export interface InstalledFormsAuthority {
+  // Separate operation. No fallback to an ordinary reader, even for a metadata export.
+  holdExport?(value:Value, subject:Readonly<Subject>, query:ReturnType<typeof exportQuery>,
+    accept:(page:ExportPage,grant:ExportGrant,current:()=>Promise<boolean>,
+      audit:()=>Promise<void>)=>Promise<void>):Promise<void>;
   // No session token, caller-selected socket, grants or columns cross this boundary.
   hold(value: Value, subject: Readonly<Subject>,
     query: Readonly<Query>, accept: (data: Projection, grant: Grant, current: () => Promise<boolean>,
@@ -97,6 +102,12 @@ export function project(q: Query, data: Projection) {
   return { ...target, projection: 'detail', rows: [{ ...one, values: { state: one.values.state, message: row.message } }] };
 }
 
+// Node also emits close after a successful finish. Keep the held read alive
+// for its audit in that case. Delivery still requires an actual finish event.
+export function formsDisconnect(res: ServerResponse, controller: AbortController) {
+  return () => { if (!res.writableFinished) controller.abort(); };
+}
+
 // Resolve only on Node's response finish. Disconnect and timeout cannot be
 // acknowledged as successful reads. No response body or actor enters an error.
 export function formsDelivery(res: ServerResponse) {
@@ -131,7 +142,9 @@ export async function installedFormsRead(pool: Pool, identity: Pick<Identity, 'c
   need(request.method === 'POST' && request.url === origin + '/api/plugins/forms/read' &&
     headers.get('origin') === origin && headers.get('content-type') === 'application/json' &&
     !headers.has('authorization') && revision && /^[a-f0-9]{64}$/.test(revision) && !signal.aborted);
-  const query = Object.freeze(queryOf(wire));
+  need(Buffer.byteLength(wire)<=2048);
+  const exporting=JSON.parse(wire)?.action==='export';
+  const query = exporting ? exportQuery(wire) : Object.freeze(queryOf(wire));
   const session: Session | null = await identity.current(headers);
   need(session?.actor && session.id && !signal.aborted);
   const binding = createHash('sha256').update('wiblet/forms/session/v1\0').update(session.id).digest('hex');
@@ -142,6 +155,27 @@ export async function installedFormsRead(pool: Pool, identity: Pick<Identity, 'c
     const scope = new AbortController();
     let used = false, finished = false;
     try {
+      if (query.action==='export') {
+        need(source.holdExport && query.revision===revision);
+        await source.holdExport(value,subject,query,async(page,grant,current,audit)=>{
+          need(!used && !scope.signal.aborted);
+          used=true;
+          const stop=AbortSignal.any([scope.signal,signal,grant.withdrawn]);
+          const expires=grant.expires;
+          const text=JSON.stringify(projectExport(subject,query,grant,page));
+          need(await current()===true && !stop.aborted && Date.now()<expires);
+          const deadline=AbortSignal.timeout(Math.min(3000,Math.max(0,expires-Date.now())));
+          const delivery=AbortSignal.any([stop,deadline]);
+          need(!delivery.aborted && Date.now()<expires);
+          await finish(text,delivery);
+          need(!delivery.aborted);
+          await audit();
+          need(!stop.aborted);
+          finished=true;
+        });
+        need(finished);
+        return;
+      }
       await source.hold(value, subject, query, async (data, grant, current, audit) => {
         need(!scope.signal.aborted && !used);
         used = true;

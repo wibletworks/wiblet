@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Field } from '../../admin/src/contracts.ts';
 import { PORTS } from '../src/checkout.ts';
+import { credentialHost } from '../src/agent-credentials.ts';
+import { unifiedDrafts } from '../src/mcp/unified-drafts.ts';
+import { listPath } from '../src/mcp/installed-paths.ts';
 import { mcpHandler } from '../src/mcp/handler.ts';
 import { load, sound } from '../src/project.ts';
 import { unfit } from '../src/shapes.ts';
@@ -42,8 +45,32 @@ test('the ports in the list of commands are the ones Wiblet uses', () => {
 const table = (text: string, heading: string) => { const from = text.indexOf(`\n${heading}\n`); assert.ok(from >= 0, `there is no ${heading}`); return /(?:^\|.*\n)+/m.exec(text.slice(from))![0].trim().split('\n').slice(2).map(row => row.slice(1, -1).split('|').map(cell => cell.trim())); };
 const ticked = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map(([, word]) => word!);
 
-test('the guide for agents has every tool, with everything each takes', async () => {
-  const { result } = JSON.parse((await mcpHandler()(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })))!) as { result: { tools: { name: string; inputSchema: { properties: object; required: string[] } }[] } };
+const discovery = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+
+test('without authority the agent guide is not a tool grant', async () => {
+  assert.deepEqual(JSON.parse((await mcpHandler()(discovery))!).result.tools, []);
+});
+
+test('the guide for agents has every authorized draft tool, with everything each takes', async () => {
+  // Exercise normal discovery for a scoped agent with all draft permissions.
+  // Only the database rows are scripted. The guide supplies no tool names.
+  const host = credentialHost({ transact: run => run(async (sql, args) => {
+    if (sql.includes('hold_agent_proof')) return args[0] === 'helper' ? 't' : 'f';
+    if (sql.includes('json_build_array(d.sponsor')) {
+      assert.deepEqual(args, ['helper', 'site']);
+      return JSON.stringify(['person', null, false]);
+    }
+    assert.match(sql, /granted_fields/);
+    assert.deepEqual(args, ['site', 'helper']);
+    return JSON.stringify({ sponsor: 'person', owner: false, reach: true, pins: null, read: true, save: true, add: true });
+  }) }, 'helper', 'wiblet_agent_' + 'x'.repeat(43));
+  const drafts = unifiedDrafts({} as Parameters<typeof unifiedDrafts>[0], host, 'site', 'helper');
+  const handle = mcpHandler(undefined, undefined, async path => {
+    assert.equal(path, listPath);
+    return { status: 200, said: { status: 'ok', tools: await drafts.list() } };
+  });
+  const { result } = JSON.parse((await handle(discovery))!) as { result: { tools: { name: string; inputSchema: { properties: object; required: string[] } }[] } };
+  assert.equal(result.tools.length, 7);
   const rows = table(guide('apps/server/src/mcp/README.md'), '## The tools');
   assert.deepEqual(rows.map(([name]) => ticked(name!)[0]).sort(), result.tools.map(t => t.name).sort());
   for (const { name, inputSchema: { properties, required } } of result.tools) {

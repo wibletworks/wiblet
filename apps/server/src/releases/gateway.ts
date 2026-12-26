@@ -1,3 +1,4 @@
+import { contributed, testOwnerSponsor } from './stage-contributors.ts';
 import { createHash } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import type { Body, Field, Json, PageLink, RecordSchema, Served } from '../../../admin/src/contracts.ts';
@@ -21,6 +22,8 @@ import { structureOf, type Kind, type Structure } from './structure.ts';
 /** What the server knows about publishing to one stage. The same for everyone. */
 export interface Publishing {
   destination: string;
+  /** Explicit opt-in for the installed Test stage only, shared by human and agent gateways. */
+  testOwnerReleases?: true;
   delivery: ReturnType<typeof writeDelivery>;
   /** Where compiled page designs are kept. */
   builds: string;
@@ -143,11 +146,15 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
 
   // ---- Who may do and see what ----
 
-  const may = async (value: Value, act: 'prepare' | 'approve' | 'publish', person = actor) => await value('SELECT releases.may($1, $2, $3, $4)', [site, at, person, act]) === 't';
+  // Preserve the authenticated actor in records, approvals, field checks and receipts.
+  const ownerStage = at === 'test' && p.testOwnerReleases === true;
+  const principal = async (value: Value, person: string) => ownerStage
+    ? await testOwnerSponsor(value, site, person) ?? person : person;
+  const may = async (value: Value, act: 'prepare' | 'approve' | 'publish', person = actor) => await value('SELECT releases.may($1, $2, $3, $4)', [site, at, await principal(value, person), act]) === 't';
   const involved = async (value: Value, person = actor) => await may(value, 'prepare', person) || await may(value, 'approve', person) || await may(value, 'publish', person);
   const policy = async (value: Value) => (await json<{ version: number; independent: boolean }>(value, "SELECT json_build_object('version', version, 'independent', independent) FROM releases.policies WHERE site = $1 AND destination = $2 ORDER BY version DESC LIMIT 1", [site, at]))!;
   /** Whether this person may do all of it, also with work of their own. `mayApprove` still decides for each copy. */
-  const alone = async (value: Value) => await may(value, 'prepare') && await may(value, 'approve') && await may(value, 'publish') && !(await policy(value)).independent && await value('SELECT releases.owns($1, $2)', [site, actor]) === 't';
+  const alone = async (value: Value) => await may(value, 'prepare') && await may(value, 'approve') && await may(value, 'publish') && !(await policy(value)).independent && await value('SELECT releases.owns($1, $2)', [site, await principal(value, actor)]) === 't';
   /** When the first of their rights that end by themselves does, because a visit may rest on it. */
   const rightsEnd = async (value: Value) => Number(await value(`SELECT extract(epoch FROM min(e)) * 1000 FROM (SELECT expires_at AS e FROM releases.grants WHERE site = $1 AND destination = $2 AND actor = $3
     UNION ALL SELECT expires_at FROM draft_grants WHERE site = $1 AND actor = $3 AND action = 'read' UNION ALL SELECT expires_at FROM link_grants WHERE site = $1 AND actor = $3) x WHERE e > clock_timestamp()`, [site, at, actor]) ?? Infinity);
@@ -252,9 +259,9 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
   /** Why this person can’t approve this copy, or true. */
   async function mayApprove(value: Value, c: Row, person = actor): Promise<true | string> {
     if (!await may(value, 'approve', person)) return 'A reviewer needs to approve this.';
-    if (!c.contributors.includes(person)) return true;
+    if (!(ownerStage ? await contributed(value, site, person, c.contributors) : c.contributors.includes(person))) return true;
     if ((await policy(value)).independent) return 'Someone who didn’t work on this change needs to approve it.';
-    return await value('SELECT releases.owns($1, $2)', [site, person]) === 't' || 'Only an owner of the site may approve their own work.';
+    return await value('SELECT releases.owns($1, $2)', [site, await principal(value, person)]) === 't' || 'Only an owner of the site may approve their own work.';
   }
 
   /** What each of these fields is now, for a screen that was opened before an owner added one. Only fields it is given values for. */
@@ -537,7 +544,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
 
       const drafts = await readDrafts(value, s), all = await differences(value, s, content, drafts, was.design);
       const records = built.id === was.design ? structuredClone(content.records) : whole(s, built, structuredClone(content.records)), names = { ...Object.fromEntries(Object.entries(start.content.entries ?? {}).flatMap(([, h]) => Object.entries(h.entries).map(([id, body]) => [id, { [h.name]: body[h.name] ?? null }]))), ...content.linked }, parts = structuredClone(content.parts ?? {}), next: Content = { records, links: {}, ...(content.entries ? { entries: structuredClone(content.entries) } : {}) };
-      const included: Part[] = [], contributors = [actor], seen = new Set<string>(), wrong: string[] = [], differing = new Map(all.map(d => [`${d.recordId}.${d.fieldId}`, d]));
+      const included: Part[] = [], contributors = ownerStage ? [actor, await principal(value, actor)] : [actor], seen = new Set<string>(), wrong: string[] = [], differing = new Map(all.map(d => [`${d.recordId}.${d.fieldId}`, d]));
       // Asked for all of them at once, and used below one by one, in the order they were sent. The first line there refuses the rest.
       const real = r.changes.filter(c => { const draft = drafts[c.recordId]?.body; return draft && Object.hasOwn(draft, c.fieldId) && s.field(c.fieldId) && !s.gone(c.fieldId); });
       // This can wait for someone who is taking a grant away, so it comes first, with all that `sees` asks for at the end. The right to save is asked for after it.
@@ -678,7 +685,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       if (!await sees(value, s, included)) throw denied();
       const drafts = await readDrafts(value, s);
       for (const i of included) i.differsFromDraft = !same(i.after, drafts[i.recordId]?.body[i.fieldId] ?? null);
-      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...await wrote(value, past.line.ancestors(nodeOf(its)), included)], heads: { ...headsOf(drafts), ...await unwritten(value, s, built, live, drafts, included) }, note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, s, next, drafts, built.id), included) });
+      return keep(value, s, { operationId: r.operationId, key, live, was, content: next, bundle, included, contributors: [actor, ...(ownerStage ? [await principal(value, actor)] : []), ...await wrote(value, past.line.ancestors(nodeOf(its)), included)], heads: { ...headsOf(drafts), ...await unwritten(value, s, built, live, drafts, included) }, note: r.note, restores: { releaseId: r.releaseId, part: r.part }, removing: r.removes, leftOut: left(await differences(value, s, next, drafts, built.id), included) });
     }));
   }
 
@@ -807,7 +814,7 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
     if (!last || last.digest !== c.digest) return { given: null };
     if (last.policy !== (await policy(value)).version) return { given: null, ended: 'The review rules changed after this was approved.' };
     // A right given back doesn’t bring back what ended with it.
-    const over = await value('SELECT EXISTS (SELECT FROM releases.ended WHERE site = $1 AND destination = $2 AND actor = $3 AND at > (SELECT at FROM releases.approvals WHERE id = $4::bigint))', [site, at, last.actor, last.id]) === 't';
+    const over = await value('SELECT EXISTS (SELECT FROM releases.ended WHERE site = $1 AND destination = $2 AND actor = $3 AND at > (SELECT at FROM releases.approvals WHERE id = $4::bigint))', [site, at, await principal(value, last.actor), last.id]) === 't';
     if (over || await mayApprove(value, c, last.actor) !== true || !await seesCopy(value, s, c, last.actor, found)) return { given: null, ended: 'The person who approved this may no longer approve it.' };
     return { given: last };
   }

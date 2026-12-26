@@ -1,6 +1,9 @@
+import { unifiedDrafts } from './mcp/unified-drafts.ts';
+import {providerSettingsRoute} from './provider-settings-route.ts';
+import type {ProviderTurn} from './provider-settings.ts';
 import { installedCall, type InstalledOperations } from './mcp/installed-routes.ts';
 import { installedSelector } from './mcp/installed-paths.ts';
-import { formsDelivery, installedFormsRead, type InstalledFormsAuthority } from './installed-forms-read.ts';
+import { formsDisconnect, formsDelivery, installedFormsRead, type InstalledFormsAuthority } from './installed-forms-read.ts';
 import { manualReader } from './local-manual.ts';
 import { installedTestForms, type TestFormsInstallation } from './forms-stage.ts';
 import { agentReply } from './agent-draft-host.ts';
@@ -16,6 +19,8 @@ import { SITE_CODE, siteCodePage } from '../../admin/connected/site-code/page.ts
 import { ownAccount, signingIn } from './account.ts';
 import { withNotice } from './site-notice.ts';
 import { activityOf, lastChangesOf, personDrafts, signInsOf } from './activity.ts';
+import { testConnection } from './mcp/owner-enrolment.ts';
+import type { Registration } from './mcp/registered-client.ts';
 import { installedAgentAccess } from './installed-agent-access.ts';
 import { agentDrafts, proveAgent } from './agents.ts';
 import { draftsPool, identityPool, PEOPLE_TURN, sessionHost, SignedOut, type ServingSettings } from './database.ts';
@@ -42,6 +47,9 @@ import { BRAND_HEAD, brandFile } from '../../admin/src/brand/files.ts';
 export interface ServerSettings {
   /** Optional authenticated package inventory. Core guides need no plugin host. */
   testForms?: TestFormsInstallation & {
+    connections?: { client: Registration; signal: AbortSignal };
+    email?:ProviderTurn;
+    stageOperations?:InstalledOperations['stageOperations'];
     reader?: InstalledFormsAuthority;
     agent?: NonNullable<InstalledOperations['forms']>['agent'];
   };
@@ -150,7 +158,8 @@ export async function serve(settings: ServerSettings) {
     const path = pathOf(req), route = `${req.method} ${path}`;
     if (manual && await manual(req,res)) return;
     const asks = req.method === 'POST' && draftAction(path);
-    const installed = !settings.site && req.method==='POST' && settings.installationId && installedSelector(path);
+    const selected = req.method==='POST' && installedSelector(path);
+    const installed = selected==='list' || (!settings.site && settings.installationId) ? selected : undefined;
     if (asks || installed) {
       // For programs. A browser names the page that sent a request, and no page may send this one.
       if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
@@ -162,12 +171,20 @@ export async function serve(settings: ServerSettings) {
       try { sent = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; } // Nothing usable, which is refused and recorded.
       const answer = await agentReply(proof.live, () => inTurn<unknown>(proof.agent, () => req.socket.destroyed,
         async () => {
-          if (asks) return agentDrafts(pool,proof.agent,site,proof.database)[asks](sent);
-          if (!proof.live || !installed || !settings.installationId) throw new Refused(401,'invalid-proof');
-          return installedCall({installation:settings.installationId,origin,identity,drafts:pool,
+          if (!proof.live) {
+            if(asks)return agentDrafts(pool,proof.agent,site,proof.database)[asks](sent);
+            throw new Refused(401,'invalid-proof');
+          }
+          const config=!settings.site && settings.installationId ? {installation:settings.installationId,origin,identity,drafts:pool,
+            stageOperations:settings.testForms?.stageOperations,
             ...(settings.seo?{seo:settings.seo}:{}),
             forms:forms && settings.testForms ? {store:settings.testForms.store,registry:forms.registry,
-              agent:settings.testForms.agent}:undefined},proof.database,site,proof.agent,installed,sent);
+              agent:settings.testForms.agent}:undefined}:undefined;
+          const api=unifiedDrafts(pool,proof.database,site,proof.agent,config);
+          if(asks)return api.raw(asks,sent);
+          if(installed==='list')return {status:'ok',tools:await api.list()};
+          if(!installed || !config)throw new Refused(401,'invalid-proof');
+          return installedCall(config,proof.database,site,proof.agent,installed,sent);
         }));
       return reply(answer.body, answer.status);
     }
@@ -186,9 +203,27 @@ export async function serve(settings: ServerSettings) {
     const mark = req.method === 'GET' ? brandFile(path) : undefined; // Also for someone who isn’t in: the sign-in screen has it.
     if (mark) return send(200, mark.type, mark.bytes, { 'cache-control': 'private, max-age=3600' });
 
-    if (!settings.site && route==='POST /api/plugins/forms/read' && settings.testForms?.reader) {
+    if (!settings.site && strict && settings.testForms?.email && req.method==='POST' && path.startsWith('/api/plugins/email/')) {
       const controller=new AbortController();
       const stop=()=>controller.abort();
+      res.once('close',stop);
+      try {
+        if (path!==req.url || req.headers.authorization!==undefined || req.headers['content-encoding']!==undefined)
+          throw new Refused(403,'denied');
+        const headers=new Headers();
+        for(const name of ['cookie','origin','content-type'])
+          if(req.headers[name]!==undefined)headers.set(name,String(req.headers[name]));
+        const payload=await bytes(req,192);
+        if(!payload || controller.signal.aborted)throw new Refused(403,'denied');
+        const result=await providerSettingsRoute(pool,identity,origin,settings.testForms.email)(
+          new Request(origin+path,{method:'POST',headers,body:new Uint8Array(payload),signal:controller.signal}));
+        if(!result)throw new Refused(404,'unknown');
+        return send(result.status,'application/json',await result.text());
+      } finally {res.off('close',stop);}
+    }
+    if (!settings.site && route==='POST /api/plugins/forms/read' && settings.testForms?.reader) {
+      const controller=new AbortController();
+      const stop=formsDisconnect(res,controller);
       res.once('close',stop);
       try {
         jsonOnly(req);
@@ -334,7 +369,26 @@ export async function serve(settings: ServerSettings) {
     if (inside && req.method === 'POST') return create(inside);
     const touched = req.method === 'GET' && /^\/api\/collections\/([\w-]{1,100})\/changes$/.exec(path);
     if (touched) return reply({ changes: await (await signedIn(req)).lastChanges(touched[1]!) });
-    if (route === 'GET /api/agents') return reply(await (await signedIn(req)).agents.list());
+    const connections = settings.testForms?.connections;
+    const scope = settings.testForms?.scope;
+    const enabled = strict && connections && !connections.signal.aborted && forms && scope &&
+      scope.stage === 'test' && scope.installation === settings.installationId && !settings.site &&
+      settings.listen === '127.0.0.1' && settings.port === 0 && settings.publicPort === undefined;
+    if (path === '/api/agents/test-connection' && enabled) {
+      if (req.url !== path || req.headers.authorization !== undefined || req.headers['x-wiblet-review'] !== 'test-owner' ||
+          (req.method !== 'POST' && req.method !== 'GET')) throw new Refused(403,'denied');
+      if (req.method === 'POST') jsonOnly(req);
+      const local = request(req,req.method === 'POST' ? await body(req,8192) : undefined);
+      local.headers.set('x-wiblet-review','test-owner');
+      const result = await testConnection(pool,identity,{ installation: scope.installation, site: scope.site,
+        workspace:'main', stage:'test' },connections.client,origin,{ registry: forms.registry,signal: connections.signal })(local);
+      if (!result) throw new Refused(403,'denied');
+      return reply(await result.json(),result.status,{'cache-control':'no-store'});
+    }
+    if (route === 'GET /api/agents') {
+      const list = await (await signedIn(req)).agents.list();
+      return reply(enabled && list.owner ? { ...list, testConnection: true } : list);
+    }
     if (route === 'POST /api/agents') {
       const { agents } = await signedIn(req);
       jsonOnly(req);

@@ -1,3 +1,5 @@
+import {formsExportOperation} from '../forms-export-operation.ts';
+import {installedTestStage,type InstalledStage} from './stage-operations.ts';
 import {guideSeal} from '../installed-manual.ts';
 import { isDeepStrictEqual as same } from 'node:util';
 import type { Pool } from 'pg';
@@ -17,12 +19,14 @@ import { composeOperations,defineOperation,type AuthenticatedPrincipal as Princi
 type Query=ReturnType<typeof queryOf>;
 type Projection=Parameters<typeof project>[1];
 export type AgentForms = {
+  exportHost?(value:Value,binding:GuideBinding):Parameters<typeof formsExportOperation>[0];
   // Inside the caller's held Test lease. Check agent, root, form, row and
   // projection together. Discovery supplies no query or response body.
   hold<T>(value:Value,p:Principal,binding:GuideBinding,query:Query|undefined,
     use:(data:Projection|undefined,current:()=>Promise<boolean>)=>Promise<T>):Promise<T>;
 };
 export type InstalledOperations={
+  stageOperations?:InstalledStage|undefined;
   installation:string; origin:string; identity:Pick<Identity,'current'>; drafts:Pool;
   seo?:SeoReview;
   forms?:{store:string;registry:GuideRegistry;agent?:AgentForms|undefined}|undefined;
@@ -126,9 +130,31 @@ export async function installedCall(settings:InstalledOperations,database:Host,s
       });
     }}});
   const modules=[...manual.modules];
+  if(settings.stageOperations)modules.push(...installedTestStage(database,settings.stageOperations,current).modules);
   if(forms) {
     modules.push(pluginOperation(database,forms,current,false));
     if(forms.agent)modules.push(pluginOperation(database,forms,current,true));
+    const exportsFor=forms.agent?.exportHost?.bind(forms.agent);
+    if(exportsFor)modules.push(formsExportOperation({
+      hold(p,d,target,use){
+        return database.transact(async value=>{
+          if(p.stage!=='test'||!await current(value,p))throw Error('Unavailable');
+          const result=await forms.registry.withCurrent(value,p.site,p.stage,async held=>{
+            const b=structuredClone(held);
+            if(b.state!=='active'||b.stage!=='test'||b.site!==p.site||!Number.isSafeInteger(b.generation)||
+              b.generation<1||!/^[a-f0-9]{64}$/.test(b.release)||b.guideSeal!==guideSeal(formsGuideReviews[1]!)||
+              !same(b.pin,formsGuideReviews[1]!.pin))throw Error('Unavailable');
+            return exportsFor(value,structuredClone(b)).hold(p,d,target,resource=>{
+              if(resource.scope.resource!==b.release)throw Error('Unavailable');
+              return use({...resource,allowed:async descriptor=>
+                await resource.allowed(descriptor)&&await current(value,p)&&same(b,held)});
+            });
+          });
+          if(result===undefined)throw Error('Unavailable');
+          return result;
+        });
+      },
+    }));
   }
   if(seo)modules.push(...installedSeo(database,seo,current));
   const api=composeOperations(modules,[])(principal);

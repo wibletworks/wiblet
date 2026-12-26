@@ -17,10 +17,10 @@ const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], 
 });
 export const signedHostFile = file => git('show', host + ':' + file);
 export const modules = 'acquisition dispatch-owner intent-writer management off-dispatch off-transaction owner-channel owner-mount owner-session paired-off postgres-off reserved-receiver signed-sender stage-exchange stage-receipt'.split(' ').map(name=>'tools/plugin-sdk/'+name+'.mts');
-const runtimeTree = '1e48d96a4b0ddcb2617d47fbb9d3b12e2ea2891f';
+const runtimeTree = '86f938916b10503a36cd5d4580e0cbaaea0bb89c';
 // Pin every non-packaging Git entry, including mode and raw pathname. The
 // original staged runtime tree need not exist in a later offline checkout.
-const runtimeDigest = 'c6a7f637a61e9f2c54ed96118b5a3eb1973c623c4d0fd4025d627adc750319ba';
+const runtimeDigest = '45a7442457dcbc0eaff1781b12a0134a617ffa8ca5f3a9197402fee3ac1e8ce5';
 const packageFiles = new Set(['.dockerignore','Dockerfile','compose.yaml',
   ...['README.md','prepare.mjs','plan.test.mjs','check-runtime.mjs'].map(name=>'tools/alpha-package/'+name)]);
 export function verifyRuntime(entries) {
@@ -34,11 +34,12 @@ export function verifyRuntime(entries) {
 // These reviewed inputs stay in the image context, outside the author kit.
 export const imagePlugins = Object.freeze({
   "internal/plugin/declarations.mts": "fd77f2fea7399a78dcf39367d3194e484a0e552e60644500d1b72fcb9f1b156c",
-  "internal/plugin/form-notice-worker.mts": "9149cbeadc671f8fca95e500b38319e3eeebd936bbec8596888a9125f9952c44",
+  "internal/plugin/form-notice-worker.mts": "c5b463977aa9be7775f4ffa813fd0928bc8dc86ce30cc58d3326c4b441972aa2",
   "internal/plugin/form-notifications.mts": "16d3a3e6651f107f4607d3b26999fbd0683d3acc7d0c929aa8d81d7859ead7da",
   "internal/plugin/installation-manual.mts": "a301c848fd98dd9daf381eaafcdf47556487dfb62671a1d56627efbc70dcbefa",
   "internal/plugin/operations.mts": "b437ba01bee19d066ceebd24e0de2a0d749112ece2f159fda30c87f5156d472c",
   "internal/plugin/project-lock.mts": "461567d9b093fd18817c4f046f1981007207a7399a7fefdfd83e8f1e518a2699",
+  "internal/plugin/provider-journal.mts": "45db772fff6c0ccea9ed7923e290d5798985fb1776d0a67aed2bad242efa33e8",
   "internal/plugin/provider-preview.mts": "1ac0c2df7454881e66c02bb9be7e1fcdeb143311fed59881d866d0ca4e5b38b6",
   "internal/plugin/provider-stage.mts": "be38115bea36d0b752833f24013f2c8e60e2235c455cc65d30b6dd3a52ce148b",
   "internal/plugin/providers.mts": "575df8b656483fd3672262d352062aa3ef87ed1e48dea2ada3ef09620df3cae0",

@@ -28,7 +28,7 @@ const PARTS = ['whole', 'collections', 'entries', 'saves', 'adds', 'private'];
 /** Whether a reach has a part that isn’t known here, and that says something. It may give more or hold back, so nobody can make the same again from what is known. */
 export const isMore = (reach: object) => Object.entries(reach).some(([part, says]) => !PARTS.includes(part) && says !== false && says !== null && !(Array.isArray(says) && !says.length));
 /** What this server says it can do for an owner. One from before it said so can do neither. */
-export interface Offers { owner: boolean; never: boolean }
+export interface Offers { testConnection?: boolean; owner: boolean; never: boolean }
 /** `unknown`: it may exist, and its token is lost. */
 export type Issued = { status: 'issued'; id: string; token: string; expiresAt: string } | { status: 'refused' | 'denied' | 'unknown' };
 export type Activity = { status: 'ok'; activity: Act[]; more: boolean } | { status: 'denied' };
@@ -76,7 +76,7 @@ export function agentAccess({ person, lost, send = (path, init) => fetch(path, i
       await stillUs(); // After a read and before a change, as for a draft.
       if (!plain(said) || typeof said.owner !== 'boolean' || !Array.isArray(said.agents) || !said.agents.every(isAgent)) throw new Error('Unexpected list answer');
       const can = plain(said.capabilities) ? said.capabilities : {};
-      return { owner: said.owner, agents: said.agents, offers: { owner: can.ownerV1 === true, never: can.neverExpires === true } };
+      return { owner: said.owner, agents: said.agents, offers: { ...(said.testConnection === true ? {testConnection:true} : {}), owner: can.ownerV1 === true, never: can.neverExpires === true } };
     },
     async issue(wish) {
       try {

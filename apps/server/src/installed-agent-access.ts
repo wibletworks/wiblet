@@ -14,6 +14,15 @@ export function installedAgentAccess(host: Host, session: Session, site: string,
       if (!management) return legacy.list();
       return management.transact(async value => {
         const list = await agentAccess({ transact: run => run(value) }, session.actor, site).list();
+        if (list.agents.some(a => Object(a).preset === 'owner-v1') &&
+            await value("SELECT to_regclass('installation.owner_enrolments')::text",[])) {
+          const ids = await value(`SELECT coalesce(json_agg(e.actor),'[]')::text
+            FROM installation.owner_enrolments e JOIN drafts.delegations d ON d.actor=e.actor
+            WHERE d.site=$1 AND e.stage='test' AND e.workspace='main'`,[site]);
+          const bound = new Set<string>(JSON.parse(ids!));
+          list.agents = list.agents.map(a => Object(a).preset === 'owner-v1' && bound.has(Object(a).id)
+            ? { ...Object(a), preset: 'test-owner' } : a);
+        }
         if (!list.owner || await value('SELECT installation.site()', []) !== site ||
             await value('SELECT identity.hold_agent_session($1,$2)', [session.id,session.actor]) !== 't' ||
             !await value('SELECT hold_credential_owner($1,$2)', [site,session.actor])) return list;

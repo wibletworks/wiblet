@@ -138,20 +138,25 @@ export function bindOperation(input: BoundOperation, binding: string, layout: st
     check(job);
     const ready = await db.query(`SELECT 1 AS ready FROM notice_trial.decisions n
       JOIN plugin_ops.journal j ON j.receipt=n.receipt AND j.job=n.job AND j.notice=n.status
+      JOIN notice_trial.forms_received f ON f.receipt=n.receipt AND f.job=n.job AND f.ref=j.ref
+        AND f.activation=j.generation AND f.release=j.candidate AND f.status=n.status
+      JOIN notice_trial.evidence e ON e.receipt=n.receipt AND e.job=n.job AND e.writer=j.writer
+      JOIN notice_trial.journal h ON h.receipt=n.receipt AND h.revision=1 AND h.state='waiting'
       JOIN job_trial.jobs q ON q.key=n.job AND q.kind='external' AND q.state='waiting'
-      JOIN dispatch_trial.notice_dispatch d ON d.job=n.job AND d.receipt=n.receipt::text
-      JOIN provider_trial.policy p ON p.site=$3 AND p.stage=$4 AND p.name=$5 AND p.epoch=$6
+      JOIN notice_trial.policy p ON p.installation=f.installation AND p.site=f.site
+        AND (p.stage,p.name,p.epoch,p.generation)=(f.stage,f.name,f.epoch,f.registry_generation)
       JOIN job_trial.binding b ON b.name=p.name AND b.stage=p.stage AND b.epoch=p.epoch
-      JOIN notice_trial.policy w ON w.site=p.site AND w.generation=p.generation
-      WHERE n.receipt=$1 AND n.job=$2 AND n.status='queued' AND b.restored_from IS NULL AND w.external
+      WHERE n.receipt=$1 AND n.job=$2 AND n.status='queued' AND b.restored_from IS NULL AND p.external
+        AND p.site=$3 AND p.stage=$4 AND p.name=$5 AND p.epoch=$6 AND current_database()='wiblet_test'
         AND j.notice_generation=p.generation AND n.decision->'generation'=to_jsonb(p.generation)
-        AND n.decision->'consumer'=$7::jsonb AND p.choice->'consumer'=$7::jsonb
-        AND n.decision->'provider'=p.choice->'provider' AND d.source=$8
-        AND q.revision=1 AND q.tries=0 AND q.scheduled=q.due AND d.created=q.scheduled
-        AND d.state='ready' AND d.revision=1 AND d.attempts=0 AND d.lease=0 AND d.due=d.created
-        AND n.xmin=pg_current_xact_id()::xid AND d.xmin=n.xmin AND q.xmin=n.xmin
-      FOR SHARE OF p,b,w`, [receipt, job, site, stage, database, epoch,
-      { ...consumer, contract: 1 }, JSON.stringify([site, stage, database, epoch])]);
+        AND n.decision->'consumer'=$7::jsonb AND p.pins->'consumer'=$7::jsonb
+        AND n.decision->'provider'=p.pins->'provider' AND e.proof->'decision'=n.decision
+        AND f.policy=$8 AND f.form=$9 AND f.definition=$10 AND f.writer=j.writer
+        AND q.revision=1 AND q.tries=0 AND q.scheduled=q.due
+        AND n.xmin=pg_current_xact_id()::xid AND f.xmin=n.xmin AND q.xmin=n.xmin
+        AND h.xmin=n.xmin AND e.xmin=n.xmin AND j.xmin=n.xmin
+      FOR SHARE OF p,b`, [receipt, job, site, stage, database, epoch,
+      { ...consumer, contract: 1 }, grant.metadata.policy, form, digest]);
     check(ready.rowCount === 1);
   }
   return { authorise, verify, execute, confirm, policy: grant.metadata.policy };

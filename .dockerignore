@@ -12,6 +12,7 @@
 !internal/plugin/operations.mts
 !internal/plugin/provider-stage.mts
 !internal/plugin/form-notice-worker.mts
+!internal/plugin/provider-journal.mts
 !internal/plugin/form-notifications.mts
 !tools/plugin-sdk/intent-writer.mts
 !tools/plugin-sdk/management.mts

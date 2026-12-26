@@ -1,11 +1,24 @@
 # Installed Test tools
 
 The installed server passes its installation ID to the agent dispatcher.
-POST /api/agent/tools lists the additional operations for a current Full Owner
-connection. The stdio client uses the same fixed selectors in installed-paths.ts.
-Existing scoped keys keep their original draft surface. Every request needs
-the existing agent proof and the current creator chain. A tool listing never
-authorizes a later call.
+POST /api/agent/tools returns the current catalogue. Disconnected stdio and
+failed discovery return an empty list. The [shared draft adapter](unified-drafts.ts)
+selects from the seven [draft contracts](draft-routes.ts) on both local HTTP
+and the supervised HTTPS path. Stdio uses its own schemas for known draft names
+and only accepts extra names from [installed selectors](installed-paths.ts).
+
+A field loan can expose schema and single-field editing. A scoped grant keeps
+its reach and any frozen operation list. The gateway checks each selected
+resource again. The installed OAuth issuer still requires a separately
+enrolled owner generation for Main and Test. Consent cannot upgrade a grant.
+This adapter does not enable the Full Owner creation control or network startup.
+
+The [dispatcher tests](../../test/mcp/unified-drafts.test.ts) use the SDK and
+registered issuer with scripted SQL and token verification. Before deployment,
+repeat discovery and all seven calls on an isolated database over actual HTTPS
+and local stdio. Verify grant withdrawal during a save rolls back, check each
+operation receipt, compare the resulting revision and confirm the published
+generation has not moved.
 
 The four core manual operations are independent of the optional package host.
 POST /api/agent/plugin/inspect requires the active Test Forms 1.1.1 package,

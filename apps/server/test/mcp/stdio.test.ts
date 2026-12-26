@@ -22,7 +22,7 @@ test('MCP stdio stays unconfigured whatever a test flag in its environment says'
   assert.deepEqual(replies[0].result, { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] });
 });
 
-test('MCP stdio lists and invokes the scalar tool with fail-closed authority', async () => {
+test('MCP stdio advertises no tools and refuses scalar edits when disconnected', async () => {
   const replies = await exchange([
     { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'fixture', version: '1' } } },
     { jsonrpc: '2.0', method: 'notifications/initialized' },
@@ -30,7 +30,7 @@ test('MCP stdio lists and invokes the scalar tool with fail-closed authority', a
     { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'core_entry_set_field_v1', arguments: { draftId: 'demo', field: 'title', value: 'Example', baseRevision: 0, operationId: 'op-1', actor: 'forged' } } },
   ]);
   assert.equal(replies[0].result.protocolVersion, '2025-03-26');
-  assert.ok(replies[1].result.tools.some((t: any) => t.name === 'core_entry_set_field_v1'));
+  assert.deepEqual(replies[1].result.tools,[]);
   assert.deepEqual(replies[2].result, { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] });
 });
 

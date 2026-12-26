@@ -3,7 +3,7 @@ import test from 'node:test';
 import { composeOperations, defineOperation, operationTools, type AuthenticatedPrincipal } from '../../src/mcp/dispatch.ts';
 import { resourceInventory, type ResourceScope } from '../../../../internal/operations/registration.mts';
 import { withInputSchema, type Binding } from '../../../../internal/operations/catalogue.mts';
-import { mcpHandler } from '../../src/mcp/handler.ts';
+import { mcpHandler,draftTools } from '../../src/mcp/handler.ts';
 
 const principal: AuthenticatedPrincipal = {
   installation: 'one', workspace: 'work', site: 'gallery', stage: 'test',
@@ -65,7 +65,7 @@ test('composition rejects collisions, legacy name reuse and descriptors without 
   assert.throws(() => composeOperations([old], [old.descriptor.name]), /collision/);
   assert.throws(() => composeOperations([{ ...old }], []), /Unknown operation/);
   assert.deepEqual(await composeOperations([], [])(principal).list(), []);
-  const response = await mcpHandler()(JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'tools/list' }));
+  const response = await mcpHandler(undefined,undefined,async()=>({status:200,said:{status:'ok',tools:[...draftTools(),...draftTools(),{name:old.descriptor.name}]}}))(JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'tools/list' }));
   const names = JSON.parse(response!).result.tools.map((t: { name: string }) => t.name);
   for (const name of ['core_site_read_v1', 'core_entries_find_v1', 'core_entry_read_v1', 'core_entry_save_v1',
     'core_entry_create_v1', 'core_schema_read_v1', 'core_entry_set_field_v1'])

@@ -26,3 +26,5 @@ Keeping bytes and preparing storage authorize no visitor traffic. A separate rev
 - Run `node --test apps/server/test/installed-management.test.ts` on Node 24. Check the normal listener defaults, ephemeral loopback selection, refusal of conflicting settings and the empty private installation case.
 - Confirm the start command selects the listener before opening storage. Check that previews, Pages, shared request handlers and legacy key scopes are unchanged.
 - Before any later activation, verify package retention, signature and receipt matching, schema drift, hidden calls, policy withdrawal during discovery and revocation before delivery. Require a separate supervised Test run with physical audit receipts and an unchanged production stage.
+
+A successful Test read holds the session and stage through response finish and the audit. Node also closes a completed response. Only an early disconnect cancels delivery. Verify the audit separately because HTTP 200 alone cannot establish that the audit committed.

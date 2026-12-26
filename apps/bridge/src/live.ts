@@ -145,16 +145,19 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
       };
       paired();
       const db=await testForms.connect();
-      try {
+      const execute=async (current:()=>Promise<void>)=>{
         await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
         await db.query("SET LOCAL search_path=pg_catalog,pg_temp");
         await db.query("SET LOCAL lock_timeout='3s'");
         await db.query("SET LOCAL transaction_timeout='8s'");
         const result=await work(db);
+        await current();
         paired();
         if ((await db.query('COMMIT')).command!=='COMMIT') throw Error('Forms commit unavailable');
         return result;
-      } finally { db.release(true); }
+      };
+      try {return await (testForms.noticeTurn ? testForms.noticeTurn(db,execute) : execute(async()=>{}));}
+      finally { db.release(true); }
     },
   });
   /** For the pages of this stage, which alone have this socket. No signature, because nobody else is in the folder. */

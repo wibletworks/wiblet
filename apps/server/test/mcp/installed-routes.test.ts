@@ -44,17 +44,17 @@ test('fixed routes require an approved package, inspection does not grant record
   assert.notEqual((await call('plugin_forms_read_v1',{})).status,'ok');
 });
 
-import {draftTools,mcpHandler} from '../../src/mcp/handler.ts';
+import {mcpHandler} from '../../src/mcp/handler.ts';
 import {draftMetadata} from '../../src/seo/installed-seo.ts';
 test('stdio uses installed selectors for discovery and current calls',async()=>{
   const {call,revoke}=setup();
   const handle=mcpHandler(undefined,undefined,async(path,input)=>({status:200,said:await call(installedSelector(path)!,input)}));
   const ask=async(method:string,params={})=>JSON.parse((await handle(JSON.stringify({jsonrpc:'2.0',id:1,method,params})))!);
-  assert.equal((await ask('tools/list')).result.tools.length,draftTools().length+4);
+  assert.equal((await ask('tools/list')).result.tools.length,4);
   const params={name:'core_docs_search_v1',arguments:{query:'recovery'}};
   assert.ok((await ask('tools/call',params)).result);
   revoke();
-  assert.equal((await ask('tools/list')).result.tools.length,draftTools().length);
+  assert.equal((await ask('tools/list')).result.tools.length,0);
   assert.equal((await ask('tools/call',params)).error.code,-32602);
 });
 test('metadata uses the approved draft and requires both writable columns',async()=>{
@@ -72,4 +72,47 @@ test('metadata uses the approved draft and requires both writable columns',async
   readOnly=[];
   assert.equal(await tx.field({...selection,path:'/b'}),undefined);
   assert.equal((await tx.field(selection))?.value,'Before');
+});
+
+import {resourceInventory} from '../../../../internal/operations/registration.mts';
+import {exportBinding} from '../../src/forms-export-operation.ts';
+import {canonical,sha256} from '../../../../internal/publishing/delivery.ts';
+import {formsPin} from '../../src/installed-forms-read.ts';
+
+test('installed Test export needs a separate host, active selection and current creator',async()=>{
+  const {settings,call,revoke}=setup();
+  const name='plugin_forms_export_v1';
+  assert.equal(installedSelector('/api/agent/forms/export'),name);
+  const revision='c'.repeat(64),ref='00000000-0000-4000-8000-000000000001';
+  const q={v:1,stage:'test',action:'export',thing:'question',revision,personal:false,offset:0,snapshot:''};
+  let selected=true;
+  settings.forms={store:'',registry:{async withCurrent(_v,site,stage,use){
+    if(!selected)return;
+    return use({site,stage,state:'active',pin:formsGuideReviews[1]!.pin,release:'a'.repeat(64),
+      guideSeal:guideSeal(formsGuideReviews[1]!),generation:1});
+  }},agent:{async hold(){throw Error('Separate read');}}};
+  assert.notEqual((await call(name,q)).status,'ok');
+  settings.forms.agent!.exportHost=(_v,b)=>({async hold(p,d,target,use){
+    const scope={...p,destination:'test',resource:b.release,restrictions:'d'.repeat(64),
+      source:{kind:'core' as const,revision:d.revision}};
+    const binding=sha256(canonical([p.installation,p.workspace,p.client,p.grant,p.agent,p.sponsor,
+      p.site,p.stage,b.release,scope.restrictions]));
+    return use({scope,saved:resourceInventory([exportBinding]).review(scope,'granular',[d],null),
+      client:p.client,grant:p.grant,allowed:async()=>true,now:Date.now,
+      transaction:target.action==='list'?undefined:{
+        grant:{...formsPin,actor:p.agent,site:b.site,stage:'test',revision,binding,operation:'forms.export',
+          major:1,enabled:true,thing:'question',read:true,export:true,personal:[],expires:Date.now()+30000,
+          withdrawn:new AbortController().signal,rows:[{ref,version:1,form:'question'}]},
+        page:{result:'page',rows:[{ref,version:1,values:{form:'question',state:'new'}}]}}});
+  }});
+  const result=await call(name,q);
+  assert.equal(result.status,'ok');
+  assert.deepEqual('output' in result && (result.output as {rows:unknown}).rows,[{ref,version:1,form:'question',state:'new'}]);
+  assert.notEqual((await call(name,{...q,thing:'enquiry'})).status,'ok');
+  assert.notEqual((await call(name,{...q,personal:true})).status,'ok');
+  selected=false;
+  assert.notEqual((await call(name,q)).status,'ok');
+  selected=true;
+  revoke();
+  assert.notEqual((await call(name,q)).status,'ok');
 });

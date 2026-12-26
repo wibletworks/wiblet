@@ -1,4 +1,4 @@
-// Synthetic Test only. Installation remains OFF. The only sink records opaque job IDs.
+// Synthetic Test only. Installation remains OFF. Capture adapters run only under the held Test lease.
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validatePlugins } from '../../../internal/plugin/validate.mts';
@@ -121,7 +121,9 @@ export function installedFormNotice(input:Inputs) {
         return holdStage(async lease=>{
           check(!started);
           started=true;
-          const worker=placementNoticeWorker({authority,clock,store,host:{transact:use=>use(value)},
+          const worker=placementNoticeWorker({authority,clock,store,
+            ...(input.capture ? {capture:input.capture} : {}),
+            ...(input.deferRate ? {deferRate:input.deferRate} : {}),host:{transact:use=>use(value)},
             async review(actual,key) {
               const registry=await resolve(actual,lease);
               if (!registry) return;

@@ -1,4 +1,4 @@
-// Host-only Test rehearsal. No provider adapter, credentials or network transport.
+// Host-only Test rehearsal. Only a pinned synchronous Test recorder. No credentials or network.
 import { isDeepStrictEqual } from 'node:util';
 import type { Host, Value } from '../persistence/gateway.ts';
 import type { storeJob } from '../../apps/bridge/src/job-store.ts';
@@ -12,7 +12,15 @@ type Authority=ReturnType<typeof formNotifications>['authority'];
 type NoticeJob={site:string; source:Source; policy:number; release:string; owner:string;
   form:string; digest:string; revision:number; route:string; epoch:number; decision:Intent};
 type Review={job:NoticeJob; registry:Registry; enabled:boolean; expires:number};
+export type TestCapture={
+  provider:Intent['provider'];
+  prepare:(intent:Intent,route:string)=>undefined|{start:()=>string|{waitSeconds:number}};
+};
 type Worker={
+  capture?:TestCapture;
+  // Only a definitive rate refusal can request this journal CAS. The host
+  // verifies original schedule, generation and attempts under the job lock.
+  deferRate?:(source:Source,sending:Job,due:number)=>Promise<Job|null>;
   clock:Parameters<typeof storeJob>[3];
   host:Host; authority:Authority;
   // Lock and reconstruct from current release, grant, receipt and approved route.
@@ -45,7 +53,7 @@ export function placementNoticeWorker(worker:Omit<Worker,'review'> & {
   review:(value:Value,job:string)=>Promise<(Review & {receipt:NoticeJob})|undefined>
 }) { return makeWorker(worker,true); }
 
-function makeWorker({host,authority,review,store,clock}:Worker,placement:boolean) {
+function makeWorker({host,authority,review,store,clock,capture,deferRate}:Worker,placement:boolean) {
   const captures:string[]=[];
   async function run(input:NoticeJob,claim:Job) {
     const job=structuredClone(input), row=structuredClone(claim);
@@ -75,6 +83,14 @@ function makeWorker({host,authority,review,store,clock}:Worker,placement:boolean
         };
         const held=await check();
         if (!held) return 'held';
+        // No fallback to recording an ID for an arbitrary provider.
+        const recorder=decision.provider.id==='recorder' && decision.provider.publisher==='example' &&
+          decision.provider.version==='1.0.0' && decision.provider.contract===1 &&
+          decision.provider.digest==='1ab3aa564963a402a63dbaa44ab97bf915ffa1e296f40ec84a03e7c1cb29e7b9';
+        const attempt=capture ? (isDeepStrictEqual(capture.provider,decision.provider)
+          ? capture.prepare(structuredClone(decision),job.route) : undefined)
+          : recorder ? {start:()=> 'accepted'} : undefined;
+        if (!attempt || !unchanged()) return 'held';
         reserved=true;
         const sending=await store({...source},{role:'worker',action:'recordSend',key,revision:row.revision,
           policy,request:placement?placementRequest(job.route):noticeJobBytes(job)});
@@ -85,10 +101,25 @@ function makeWorker({host,authority,review,store,clock}:Worker,placement:boolean
         const now=clock();
         const ready=isDeepStrictEqual(fresh,held)&&now.wall<held.expires &&
           tick(source,[sending],now,false)[0]===sending && unchanged();
-        if (ready) captures.push(key);
-        const outcome=await store({...source},{role:'worker',action:ready?'confirmed':'uncertain',
+        // recordSend must have committed separately. No await between fence and start.
+        let result:ReturnType<NonNullable<typeof attempt>['start']>='unknown';
+        if (ready) {
+          try { result=attempt.start(); } catch { result='unknown'; }
+          captures.push(key);
+        }
+        const accepted=result==='accepted';
+        if (ready && typeof result==='object' && result && deferRate && sending.tries<3 &&
+            positive(result.waitSeconds) && result.waitSeconds<=300) {
+          const due=now.wall+result.waitSeconds*1000;
+          if (positive(due) && due<held.expires && unchanged()) {
+            const waiting=await deferRate({...source},structuredClone(sending),due);
+            if (isDeepStrictEqual(waiting,{stage:source.stage,name:source.name,key,kind:'external',
+                tries:sending.tries,revision:sending.revision+1,state:'waiting',due})) return 'waiting';
+          }
+        }
+        const outcome=await store({...source},{role:'worker',action:accepted?'confirmed':'uncertain',
           key,revision:sending.revision});
-        return ready && outcome?.state==='done' && outcome.revision===sending.revision+1 &&
+        return accepted && outcome?.state==='done' && outcome.revision===sending.revision+1 &&
           outcome.key===key && outcome.stage===source.stage && outcome.name===source.name ? 'recorded':'unknown';
       });
     } catch { return reserved?'unknown':'held'; }

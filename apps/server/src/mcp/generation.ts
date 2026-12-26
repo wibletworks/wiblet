@@ -14,6 +14,7 @@ export function prepareTestIssuer(pools:Parameters<typeof prepareRegistration>[0
   return {...registration,async migrate(){
     await registration.migrate();
     await pools.writer.query(readFileSync(new URL('./owner-generations.sql',import.meta.url),'utf8'));
+    await pools.writer.query(readFileSync(new URL('./owner-enrolment.sql',import.meta.url),'utf8'));
   }};
 }
 
