@@ -12,8 +12,8 @@ const first = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 
 /** When someone pressed, here or in Help. The keyboard then goes to the step’s words, so that they are read out. Later it is somewhere else for a reason. */
 let pressed = 0;
-/** Someone went on to type meanwhile. Then the keyboard stays there. */
-const typing = () => !!document.activeElement?.matches('input, textarea, select, [contenteditable]');
+/** Someone went on to work meanwhile. Then the keyboard stays there. Of a preview, which is a document of its own, it can’t be told whether they type or only read. */
+const typing = () => !!document.activeElement?.matches('input, textarea, select, [contenteditable], iframe');
 /** The keyboard was in a card that is just going. Only one that comes in its place, in the same moment, takes it over. */
 let orphaned = false;
 export const goTo = (tour: Tour, to: Step) => { pressed = Date.now(); tour.set({ state: 'going', step: to.id }); location.hash = to.href; };
