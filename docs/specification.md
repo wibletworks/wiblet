@@ -242,6 +242,8 @@ People can hold multiple roles. For the collaborative G1 case use a separate rev
 
 **Example: “Redesign this page.”** The agent reads the page contract, design tokens, comments, current render and template usage. Using external source tools, it prepares a scoped change in a branch, runs mobile, accessibility, performance and SEO checks, and links the preview and diff back to the review. Source access and release authority are separate. No CMS shell or embedded model is needed.
 
+**Connect over the network (P5).** Give the user the management server’s HTTPS `/mcp` address. A compatible client signs in through the browser with OAuth and connects over [Streamable HTTP](architecture/13-operations.md#network-mcp-and-oauth). A private network is sufficient. Nobody needs to paste a token, start Docker, run a local command or expose management publicly to connect. Keep stdio optional for development. A connection never widens an agent’s permissions. **Never expires** describes the grant, while access credentials remain short-lived. A Full Owner grant ends when its creator loses ownership.
+
 **Developer path.** Provide a separately requested neutral starter outside the bare installation, local preview, scaffolds for templates and plugins, schema inspection, test fixtures, compatibility checks, stage comparison, deployment and recovery commands. Support structured output, stable exit codes and actionable errors. Verify that a fresh agent can complete a feature using only public documentation and scoped access.
 
 ## 8. Plugin contract
