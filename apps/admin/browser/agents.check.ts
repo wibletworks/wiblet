@@ -322,7 +322,16 @@ test('each token that may have been made is said, not only the last', async () =
 
 test('an offer that went since the last look is seen before anything is sent', async () => {
   capabilities = { ownerV1: true, neverExpires: true }; const { form, fill, make, close } = await open(); await fill(); await form.getByLabel('Full Owner').check();
-  capabilities = undefined; await make(); await form.getByText('Nothing was sent just now, because the server doesn’t offer what you chose now.').waitFor(); assert.equal(posts.length, 0); await close();
+  const why = form.getByText('Nothing was sent just now, because the server doesn’t offer what you chose now.');
+  capabilities = undefined; await make(); await why.waitFor(); assert.equal(posts.length, 0);
+  await form.getByLabel('What you choose here').check(); await why.waitFor({ state: 'detached' }); await close();
+});
+
+test('what is changed while it looks is never overtaken by what was chosen before', async () => {
+  capabilities = { ownerV1: true, neverExpires: true }; const { page, form, fill, make, token, close } = await open(); await fill(); await form.getByLabel('Full Owner').check();
+  let go = () => {}; const wait = new Promise<void>(ok => { go = ok; }); await page.route('**/api/agents', async (route: any) => { if (route.request().method() === 'GET') await wait; await route.continue(); });
+  await make(); await form.getByLabel('What you choose here').check(); go(); await form.getByText('Nothing was sent just now, because the form was changed meanwhile. Look at it, then try again.').waitFor(); assert.equal(posts.length, 0);
+  await make(); await token.waitFor(); assert.equal(posts[0]!.body.preset, undefined); await close();
 });
 
 test('why nothing was sent goes when it is no longer so', async () => {

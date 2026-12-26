@@ -192,6 +192,8 @@ type All = { [collection: string]: Entry[] };
 
 /** Said when the words above the button have the reason. It goes with them. */
 const STILL = 'Nothing was sent just now. The words above say why.';
+/** Said with a reason that the look just before found. It goes when something is chosen or typed, because the reason may be over then. */
+const NOW = 'Nothing was sent just now, because ';
 /** With `from`, the form begins with what that one has, and what is made takes its place. Only what this owner may give now can be given again. */
 function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; offers: Offers; from?: Agent; /** That one has ended meanwhile. */ over?: boolean; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<{ agents: Agent[]; offers: Offers } | null>; onClose(): void; onIssued(token: Token): void }) {
   const [client, setClient] = useState(from?.client ?? ''), [reach, setReach] = useState<Reach>(from?.reach ? { ...from.reach, entries: from.reach.entries.map(e => e.id) } : { ...FAR, whole: true, saves: true }), [hours, setHours] = useState<number | 'never'>(from?.expiresAt === 'never' ? 'never' : 24), [full, setFull] = useState(from?.preset === OWNER);
@@ -199,7 +201,7 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
   /** The name asked for each time no clear answer came back, so each may have been let in. They are said while the form is open, beside whatever is said after them, because nothing that is done here settles it. */
   const [unclear, setUnclear] = useState<string[]>([]);
-  const here = useRef(true), turn = useRef(0), id = useId();
+  const here = useRef(true), turn = useRef(0), id = useId(), touched = useRef(false);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   /** What can be chosen stays as it was when the form opened, so that nothing moves or changes by itself while someone fills it in. */
   const [had] = useState(offers);
@@ -262,13 +264,13 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
       if (shut.length) return setProblem(`Only owners see ${few(shut)}. Tick “Also what only owners see”, or leave that out.`);
       if (asked.entries.length > 500) return setProblem('That is more than 500 single entries. Tick whole parts in their place.');
     }
-    setBusy(true); setProblem('');
+    setBusy(true); setProblem(''); touched.current = false;
     if (from || full || hours === 'never') {
       // What the last look at the list said may be over: the old one ended, on purpose maybe, or the offer taken back.
       const now = await read();
       if (!here.current) return;
-      const why = !now ? 'the list of agents can’t be read now. Try again' : now.agents.some(a => a.ended && a.id === from?.id) ? `${from!.client} has ended` : full && !now.offers.owner || hours === 'never' && !now.offers.never ? 'the server doesn’t offer what you chose now' : '';
-      if (why) { setBusy(false); return setProblem(`Nothing was sent just now, because ${why}.`); }
+      const why = !now ? 'the list of agents can’t be read now. Try again' : now.agents.some(a => a.ended && a.id === from?.id) ? `${from!.client} has ended` : full && !now.offers.owner || hours === 'never' && !now.offers.never ? 'the server doesn’t offer what you chose now' : touched.current ? 'the form was changed meanwhile. Look at it, then try again' : '';
+      if (why) { setBusy(false); return setProblem(`${NOW}${why}.`); }
     }
     const said = await access.issue({ client: name, hours, ...(full ? { preset: OWNER } : { reach: asked }) });
     if (!here.current) return; // They left. The list shows it if it was made.
@@ -285,7 +287,7 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
     : from ? `No clear answer came back, so there may be a second ${unclear[0]} now. This didn’t end the old one. If the list has a new one that isn’t used yet, end that one. Then try again.`
       : `No clear answer came back, so ${unclear[0]} may have been let in. If it is in the list, end it. Then try again.`;
   return <Dialog title={from ? `A new token for ${from.client}` : 'Let an agent in'} detail={from && 'For a token that is lost, or that someone else may have seen. It begins with what this agent was let in for, and you are the one who lets it in now. Once the new token is made, Wiblet tries to end the old one, and says whether it did.' + (from.preset === undefined ? '' : ' Agents that it let in end with it, and the new one doesn’t bring them back.')} busy={busy} onClose={onClose}>
-    <form className="wb-create wb-letin" onSubmit={e => void submit(e)}><div>
+    <form className="wb-create wb-letin" onSubmit={e => void submit(e)} onChange={() => { touched.current = true; if (problem.startsWith(NOW)) setProblem(''); }}><div>
       <label>Name of the agent<input value={client} onChange={e => setClient(e.target.value)} autoComplete="off" maxLength={100} autoFocus /></label>
       {(had.owner || full) && <fieldset><legend>How much it may do</legend>
         <label className="wb-pick"><input type="radio" name={`${id}-all`} checked={!full} onChange={() => setFull(false)} /><span>What you choose here<small>It works in drafts, and people publish</small></span></label>
