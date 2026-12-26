@@ -9,7 +9,9 @@ npm run dev     # a live preview. It keeps running. Open the address it prints a
 npm run check   # what is wrong, with its line and how to mend it. It ends
 ```
 
-**Is this folder in `projects/` of a copy of Wiblet?** Then install nothing, and leave `npm` alone. Go two folders up and read `docs/agents.md`: it has the command for each of these, such as `pnpm wiblet check projects/<this folder>`. What that file says about working safely counts here too.
+**Is this folder in `projects/` of a copy of Wiblet?** Then install nothing, and leave `npm` alone. If Wiblet made it, it has its name, its ID and its Git repository. If `"id"` in `wiblet.json` is empty, ask what the site is called before you write one. Go two folders up and read `docs/agents.md`: it has the command for each of these, such as `pnpm wiblet check projects/<this folder>`. What that file says about working safely counts here too.
+
+**Does `npm install` stop with `404`?** Change nothing in `package.json`, and never take `wiblet` from npm instead. [What to do](docs/5-errors.md#it-doesnt-start).
 
 **Run `npm run check` after each change,** and mend all it says, also under “Worth a look”. If one of those is as it should be, begin a comment on the line above it with `on purpose`. [What the messages mean](docs/5-errors.md). **It ends with 1 only for what would stop an import.** So read what it says, also when it ends with 0.
 

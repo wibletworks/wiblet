@@ -1,9 +1,11 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { make } from '../src/git/make.ts';
 import { Broken, sound, worthALook } from '../src/project.ts';
 import { settle } from '../src/site-id.ts';
 import { wrongTypes } from '../src/types.ts';
@@ -42,6 +44,16 @@ test('someone who follows the guides has a sound site after each page', async t 
   assert.deepEqual(pages.slice(0, 3), [['/'], ['/', '/about', '/visit'], ['/', '/about', '/visit']]);
   assert.deepEqual((await clean(at)).schema.parts?.collections?.map(c => [c.id, c.label, c.plural, c.path, c.fields.map(f => `${f.id} ${f.type}`).sort()]), [['event', 'Event', 'Events', '/events', ['about long-text', 'cover image', 'day date', 'host choice', 'price text', 'state text']], ['person', 'Person', 'People', '/people', ['bio long-text']]]);
   follow(at, read(BLANK, 'AGENTS.md')); await clean(at);
+});
+
+test('a folder that Wiblet made is as the first page says, and its commands are those of Wiblet’s own guides', async t => {
+  const work = mkdtempSync(join(tmpdir(), 'wiblet-made-')); t.after(() => rmSync(work, { recursive: true, force: true }));
+  const made = make('Lighthouse', { from: BLANK, projects: work }), at = join(work, 'lighthouse'), git = (...words: string[]) => execFileSync('git', words, { cwd: at, encoding: 'utf8' });
+  assert.deepEqual(made, { folder: 'lighthouse', id: 'lighthouse' }); assert.equal(git('rev-list', '--count', 'HEAD'), '1\n'); assert.equal(git('status', '--short'), '');
+  assert.equal(settle(at, { name: 'Another' }), undefined, 'it can’t be named again'); await clean(at);
+  const part = guide('1-start.md').split('## If Wiblet made the folder')[1]!.split('\n## ')[0]!, commands = [...part.matchAll(/`([^`]*projects\/lighthouse[^`]*)`/g)].map(m => m[1]!), agents = read(BLANK, '../../docs/agents.md');
+  assert.equal(commands.length, 4); for (const command of commands) assert.ok(agents.includes(`\`${command}\``), command);
+  assert.doesNotMatch(part, /```sh/, 'it names nothing and starts no repository');
 });
 
 test('the table of fields has every kind there is, and each works as it is written', async t => {
