@@ -1,0 +1,87 @@
+{
+  "id": "bookings",
+  "publisher": "sample",
+  "version": "0.2.0",
+  "contract": 1,
+  "name": "Bookings calendar",
+  "says": "Inspect schedule publication state separately from private calendar records.",
+  "needs": [],
+  "guides": [
+    "use.md",
+    "build.md"
+  ],
+  "tables": {
+    "reservations": {
+      "columns": {
+        "slot": "text?",
+        "window": "text?",
+        "state": [
+          "held",
+          "confirmed",
+          "cancelled",
+          "expired"
+        ]
+      },
+      "personal": [
+        "slot",
+        "window"
+      ],
+      "list": [
+        "slot",
+        "window"
+      ],
+      "keep": [
+        {
+          "in": [
+            "held",
+            "confirmed",
+            "cancelled",
+            "expired"
+          ],
+          "days": 1
+        }
+      ]
+    },
+    "schedule": {
+      "columns": {
+        "memo": "text?",
+        "state": [
+          "draft",
+          "published",
+          "withdrawn"
+        ]
+      },
+      "personal": [
+        "memo"
+      ],
+      "list": [
+        "state"
+      ],
+      "keep": [
+        {
+          "in": [
+            "draft",
+            "published",
+            "withdrawn"
+          ],
+          "days": 1
+        }
+      ]
+    }
+  },
+  "rights": {
+    "read": "Read the approved calendar"
+  },
+  "operations": {
+    "calendar": {
+      "do": "list",
+      "of": "reservations",
+      "by": "read"
+    },
+    "schedule": {
+      "do": "list",
+      "of": "schedule",
+      "by": "read"
+    }
+  }
+}
