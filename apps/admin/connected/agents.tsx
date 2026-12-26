@@ -131,7 +131,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
   {longer && <MoreTime agent={longer} access={access} onClose={() => { setLonger(null); void again(); }} onDone={until => { setLonger(null); setSaid(null); setDone(`${longer.client} now ends ${when(until)}. It keeps its token.`); void again(); }} />}
   {asking && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} kinds={offered} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
-  {replacing && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} from={replacing} kinds={offered} readKinds={readKinds} read={again} onClose={() => setReplacing(null)} onIssued={t => { setReplacing(null); setDone(''); setToken({ ...t, instead: replacing.id }); void retire(replacing); }} />}
+  {replacing && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} from={replacing} over={!!seen?.agents.some(a => a.ended && a.id === replacing.id)} kinds={offered} readKinds={readKinds} read={again} onClose={() => setReplacing(null)} onIssued={t => { setReplacing(null); setDone(''); setToken({ ...t, instead: replacing.id }); void retire(replacing); }} />}
   {token && <TokenOnce {...{ token, contained, unread }} old={token.instead ? became(token.instead) : undefined} agent={seen?.agents.find(a => a.id === token.id)} onDone={() => setToken(null)} />}
   {joining && <Dialog title={`Connect ${joining.client}`} detail={`Its token was shown once, when it was made. If you kept it, these steps connect a program with it. If it is lost, ${mayRenew(joining, seen?.offers) ? 'an owner can give this agent a new one' : 'end this agent and let in another'}.`} onClose={() => setJoining(null)}>
     <Connect {...{ contained, unread }} client={joining.client} agent={seen?.agents.find(a => a.id === joining.id)} />
@@ -191,7 +191,7 @@ type Old = 'going' | 'ended' | 'denied' | 'unknown';
 type All = { [collection: string]: Entry[] };
 
 /** With `from`, the form begins with what that one has, and what is made takes its place. Only what this owner may give now can be given again. */
-function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; offers: Offers; from?: Agent; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<unknown>; onClose(): void; onIssued(token: Token): void }) {
+function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; offers: Offers; from?: Agent; /** That one has ended meanwhile. */ over?: boolean; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<unknown>; onClose(): void; onIssued(token: Token): void }) {
   const [client, setClient] = useState(from?.client ?? ''), [reach, setReach] = useState<Reach>(from?.reach ? { ...from.reach, entries: from.reach.entries.map(e => e.id) } : { ...FAR, whole: true, saves: true }), [hours, setHours] = useState<number | 'never'>(from?.expiresAt === 'never' ? 'never' : 24), [full, setFull] = useState(from?.preset === OWNER);
   const [all, setAll] = useState<All>(), [failed, setFailed] = useState(false), [find, setFind] = useState('');
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
@@ -204,7 +204,8 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
   /** A Full Owner’s new token can’t be one with less, because what is made here takes the old one’s place. */
   const less = from?.preset === OWNER && !full;
   /** Why no token can be made of what is chosen. It stands where the form says what the token would do, which has room for it, and leaves what came of a request in sight. */
-  const barred = less ? `${from.client} is a Full Owner, and its new token has to be one too. To let it in for less, end it and let in another.`
+  const barred = over ? `${from!.client} has ended since you opened this, so it gets no new token. If it should have access again, close this and let it in as a new agent.`
+    : less ? `${from.client} is a Full Owner, and its new token has to be one too. To let it in for less, end it and let in another.`
     : gone && `The server doesn’t offer what you chose now, so its token can’t be made. ${from?.preset === OWNER ? 'Try again later' : 'Choose something else, or try again later'}.`;
   const set = (more: Partial<Reach>) => setReach(r => ({ ...r, ...more }));
   // The site’s own collection is asked for by the address it always had. What was read before stays until the new list has come.
@@ -262,7 +263,7 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
     if (said.status === 'issued') return onIssued({ ...said, client: name, may });
     setProblem(said.status === 'refused' ? `That wasn’t accepted, and nothing was made. ${full || hours === 'never' ? 'The server may not offer what you chose now, or the name' : 'The name'} needs a letter or a number, on one line.`
       : said.status === 'denied' ? 'That was refused, and nothing was made. Something you chose may have changed, so look at it again.'
-        : from ? `No clear answer came back, so there may be a second ${name} now. The old token still works. If the list has a new one that isn’t used yet, end that one. Then try again.`
+        : from ? `No clear answer came back, so there may be a second ${name} now. This didn’t end the old one. If the list has a new one that isn’t used yet, end that one. Then try again.`
           : `No clear answer came back, so ${name} may have been let in. If it is in the list, end it. Then try again.`);
     if (said.status === 'denied') void readKinds();
     void read();

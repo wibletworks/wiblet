@@ -151,7 +151,7 @@ test('a new token takes the place of a lost one, with what the agent has, and th
   const ask = async () => { await now.getByRole('button', { name: 'More for Label writer' }).last().click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await form.getByLabel('Tides').waitFor(); }, make = () => form.getByRole('button', { name: 'Make its token' }).click();
   await ask(); assert.deepEqual([await form.getByLabel('Name of the agent').inputValue(), await form.getByLabel('Artists').isChecked(), await form.getByLabel('Tides').isChecked(), await form.getByLabel('Also add new entries and pages').isChecked()], ['Label writer', true, true, true]);
   assert.match(await form.locator('.wb-sum').innerText(), /One thing it had can’t be given now\. Its token works at /); await shot(page, 'agents-new-token');
-  says = { 'POST /api/agents': 503 }; await make(); await form.getByText('there may be a second Label writer now. The old token still works.').waitFor(); assert.ok(!posts.some(p => p.path.endsWith('/end')), 'nothing ends before there is a new one');
+  says = { 'POST /api/agents': 503 }; await make(); await form.getByText('there may be a second Label writer now. This didn’t end the old one.').waitFor(); assert.ok(!posts.some(p => p.path.endsWith('/end')), 'nothing ends before there is a new one');
   posts = []; says = { '/api/agents/a-1/end': 503 }; await make(); await token.getByText('The old token may still work. You can end it after this.').waitFor();
   assert.deepEqual(posts.map(p => p.path), ['/api/agents', '/api/agents/a-1/end']); assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['artists'], entries: ['tides'], saves: true, adds: true, private: false });
   await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); says = {}; await page.getByRole('button', { name: 'End the old one' }).click();
@@ -280,6 +280,13 @@ test('the keyboard isn’t lost when only the list says that an old token has en
   await token.getByText('The old token may still work.').waitFor(); await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
   says = { '/api/agents/a-1/end': 'done, then lost' }; await old.focus(); await page.keyboard.press('Enter'); await old.waitFor({ state: 'detached' });
   await page.waitForFunction(() => document.activeElement?.id === 'wb-agents-now'); await close();
+});
+
+test('one that someone else ended meanwhile isn’t let in again by a new token', async () => {
+  agents = [{ ...one, reach: { ...NONE, whole: true, saves: true } }]; const { page, now, close } = await open(), again = page.getByRole('dialog', { name: 'A new token for Example agent' });
+  await now.getByRole('button', { name: 'More for Example agent' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await again.waitFor();
+  agents[0].ended = true; await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await again.getByText('Example agent has ended since you opened this, so it gets no new token.').waitFor();
+  await again.getByRole('button', { name: 'Make its token' }).click(); await again.getByText('Nothing was sent.').waitFor(); assert.equal(posts.length, 0); await close();
 });
 
 test('one with less can also never expire, and gets no more by that', async () => {

@@ -477,7 +477,7 @@ Only owners of a site have this screen.
 | **… has ended, so it can’t connect** | Someone ended it, or its time is over | Let in another |
 | **The old token has ended. Put this one in its place.** | You gave an agent a new token, and only that one works now | Follow the steps, so that the program uses it |
 | **The old token may still work**, or **wasn’t ended, and still works** | There is a new token, but the old one couldn’t be ended for certain | Close the window with the new token, once you have kept it. Then choose **End the old one** |
-| **… there may be a second … now** | The server didn’t give a clear answer when you asked for a new token. The old one still works | If the list has a new one that isn’t used yet, end that one. Then try again |
+| **… there may be a second … now** | The server didn’t give a clear answer when you asked for a new token. That didn’t end the old one | If the list has a new one that isn’t used yet, end that one. Then try again |
 | **One thing it had can’t be given now** | Something the agent could work on is put away or isn’t on the site | Nothing, if it can do without. Otherwise bring it back first |
 | **Can’t read what is on the site, so what it had can’t be given again yet**, or **Still reading what is on the site** | The form doesn’t know yet what the agent had, and would leave it out | Wait, or choose **Try again** above |
 | **Ends when someone ends it, or when … being an owner** under an agent | It is a Full Owner without a last day. One with a last day says that day instead. Both also end if the owner who let it in stops being one | End it when the work is done |
@@ -485,6 +485,7 @@ Only owners of a site have this screen.
 | **The server doesn’t offer what you chose now, so its token can’t be made** | It said a moment ago that it could, and now it doesn’t. Your choice stays as it is, and nothing is made with it | Choose something else, or try again later. For a Full Owner’s new token, only later helps |
 | **Nothing was sent. The words above say why.** | You chose **Make its token** while the words above the button said why there can’t be one | Do what those words say |
 | **That wasn’t accepted, and nothing was made. The server may not offer what you chose now, …** | The request for a Full Owner, or for a token that never expires, was refused | Try again. If it is refused again, change the name or choose something else |
+| **… has ended since you opened this, so it gets no new token** | Someone ended the agent, or its time ran out, while you had the form open. Nothing is made | Find out who ended it and why. If it should have access again, let it in as a new agent |
 | **… is a Full Owner, and its new token has to be one too** | You chose something smaller for a Full Owner’s new token. Nothing is made with that, and the old token stays as it was | Choose **Full Owner** again. To let the agent in for less, end it and let in another |
 | **This page doesn’t know all that was chosen for it** under an agent | Wiblet was updated after you opened this page | Load the page again. If it still says so, that agent can’t have a new token here |
 | **Has no last day** under an agent | Time doesn’t end its token. Someone can, and it ends with the agent that let it in, if one did | End it when the work is done |
