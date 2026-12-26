@@ -128,7 +128,7 @@ test('the steps say when the agent has connected, and only once the server has s
   const { page, token, fill, make, close } = await open(), look = () => page.evaluate(() => { dispatchEvent(new Event('focus')); }), joined = token.locator('.wb-joined');
   await fill(); await make(); await joined.getByText('Label writer hasn’t connected yet. This changes by itself once it has used Wiblet.').waitFor();
   assert.deepEqual(await moved(page, async () => { says = { '/api/agents': 503 }; await look(); await joined.getByText('Can’t tell now whether Label writer has connected.').waitFor(); }), []);
-  says = {}; agents[0].lastUsed = new Date().toISOString(); assert.deepEqual(await moved(page, async () => { await look(); await joined.getByText('Label writer is connected. Last used just now.').waitFor(); }), []);
+  says = {}; agents[0].lastUsed = new Date().toISOString(); assert.deepEqual(await moved(page, async () => { await look(); await joined.getByText('Label writer has connected. Last used just now.').waitFor(); }), []);
   await shot(page, 'agents-connected');
   agents[0].ended = true; await look(); await joined.getByText('Label writer has ended, so it can’t connect.').waitFor();
   await token.getByText('If it doesn’t connect').click(); await token.getByText('It reads the token only when it starts.').waitFor(); await close();
@@ -197,8 +197,8 @@ test('a Full Owner is one choice, is never chosen by itself, and says all that i
   await ask(); assert.deepEqual([await form.getByLabel('What you choose here').isChecked(), await form.getByLabel('For how long').inputValue()], [true, '24']);
   await form.getByLabel('Name of the agent').fill('Site keeper'); await form.getByLabel('Only some of it').check(); await form.getByRole('group', { name: 'How much it may do' }).getByLabel('Full Owner').check();
   assert.deepEqual([await form.getByText('Where it may work').count(), await form.getByText('What it may do there').count()], [0, 0]);
-  const all = 'On this site, it can do everything you can as an owner, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.';
-  assert.equal(await sum.innerText(), all); await form.getByLabel('For how long').selectOption({ label: 'Never expires' }); assert.equal(await sum.innerText(), `${all} Its token has no last day, so it works until someone ends it.`); await shot(page, 'agents-full-owner');
+  const all = `On this site, at ${new URL(url).host}, it can do everything you can as an owner, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.`;
+  assert.equal(await sum.innerText(), `${all} Its token works for 24 hours.`); await form.getByLabel('For how long').selectOption({ label: 'Never expires' }); assert.equal(await sum.innerText(), `${all} Its token has no last day, so it works until someone ends it.`); await shot(page, 'agents-full-owner');
   await make(); await token.getByText('Until someone ends it, any program that has it can do everything an owner of this site can, publishing and letting others in too.').waitFor();
   const { operationId, ...body } = posts[0]!.body; assert.match(operationId, /^[0-9a-f-]{36}$/); assert.deepEqual(body, { client: 'Site keeper', preset: 'owner-v1', hours: 'never' }, 'and nothing that says how far');
   await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); await now.getByText('Ends only when someone ends it, or when you stop being an owner').waitFor(); await shot(page, 'agents-full-owner-list');
@@ -353,11 +353,12 @@ test('one that never ends, and one with a kind of access that is newer than the 
   const preset = { ...one, reach: undefined, lent: [], choices: [] };
   agents = [{ ...preset, id: 'a-9', client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never' }, { ...preset, id: 'a-8', client: 'From later', preset: 'owner-v7' }, { ...one, id: 'a-7', client: 'Reader', expiresAt: 'never' }, { ...preset, id: 'a-6', client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', ended: true }];
   did = [{ id: '2', at: tomorrow, what: 'published', person: jo, agent: { id: 'a-9', client: 'Site keeper' } }, { id: '1', at: tomorrow, what: 'issued', person: jo, agent: { id: 'a-9', client: 'Site keeper' } }];
-  const { now, log, close } = await open(), row = (name: string) => now.locator('.wb-card').first().getByRole('listitem').filter({ hasText: name });
+  const { page, now, log, sure, close } = await open(), row = (name: string) => now.locator('.wb-card').first().getByRole('listitem').filter({ hasText: name });
   await row('Site keeper').getByText('Full Owner. Can do everything an owner can, publishing too').waitFor(); await row('Site keeper').getByText(/^Let in by you\. Ends only when someone ends it, or when you stop being an owner\. Not used yet$/).waitFor();
   await row('From later').getByText('Has a kind of access that this page doesn’t know.').waitFor(); assert.equal(await now.getByText('Nothing you can see').count(), 0);
   assert.deepEqual([await now.getByRole('button', { name: 'More time for Site keeper' }).count(), await now.getByRole('button', { name: 'More time for Reader' }).count(), await now.getByRole('button', { name: 'More time for From later' }).count()], [0, 0, 1], 'nothing to give more of');
-  await now.getByRole('button', { name: 'End Site keeper' }).waitFor();
+  await page.getByText('and only people, and an agent that an owner makes a Full Owner, approve').waitFor(); // Though the server offers no more of them.
+  await now.getByRole('button', { name: 'End Site keeper' }).click(); await sure.getByText('what it published is still on the site, and whoever it let in still has access').waitFor(); await sure.getByRole('button', { name: 'Cancel' }).click();
   await log.getByText('Site keeper, an agent let in by Jo Example, did something that this page doesn’t know. Load the page again to see it').waitFor(); await log.getByText('Jo Example let in Site keeper').waitFor();
   assert.deepEqual((await log.locator('option').allTextContents()).filter((t: string) => t.startsWith('Site keeper')), ['Site keeper, never ends by itself', 'Site keeper, ended']);
   await close();
@@ -509,4 +510,20 @@ test('it fits a phone, with targets big enough to touch', async () => {
   assert.ok((await page.getByRole('button', { name: /^End/ }).first().boundingBox()).width < 160, 'a button in a card is as wide as its word');
   await make(); await token.waitFor(); await fits('the token'); await shot(page, 'agents-phone-token');
   await close();
+});
+
+test('what a Full Owner can do has its room before it is said, on a small phone too', async () => {
+  for (const width of [1280, 390, 360]) {
+    capabilities = undefined; const plain = await open({ width, height: 844 }), about = (page: any) => page.locator('.wb-agents > p').first().evaluate((e: any) => e.getBoundingClientRect().height);
+    const before = await about(plain.page); await plain.close();
+    capabilities = { ownerV1: true, neverExpires: true }; const { page, form, close } = await open({ width, height: 844 });
+    assert.equal(await about(page), before, `the first words at ${width}`);
+    await page.getByRole('button', { name: 'Let an agent in' }).click();
+    const sum = form.locator('.wb-sum'), tall = () => sum.evaluate((e: any) => e.getBoundingClientRect().height), small = await tall();
+    await form.getByText('Full Owner').first().click(); await sum.getByText('everything you can as an owner').waitFor();
+    assert.equal(await tall(), small, `the sentence at ${width}`);
+    await form.getByLabel('For how long').selectOption('never'); assert.equal(await tall(), small, `and without an end at ${width}`);
+    await sum.evaluate((e: any) => { const at = [...e.childNodes].find((n: any) => n.data === location.host); at.data = 'studio.example-gallery.test'; }); assert.equal(await tall(), small, `and at a longer address at ${width}`);
+    await close();
+  }
 });

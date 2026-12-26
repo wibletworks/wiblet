@@ -114,8 +114,10 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     : a.reach ? { where: where(a.reach), can: `Can ${doing(a.reach)}${a.reach.private ? ', also in what only owners see' : ''}${isMore(a.reach) ? '. This page doesn’t know all that was chosen for it' : ''}` }
     : { where: a.lent.length ? a.lent.map(l => `${words(l.fields)} in ${titled(l.draftId)}`).join('; ') : 'Nothing you can see', can: `Can change ${a.lent.length ? 'only that' : 'single fields'}${a.choices.length ? `. May choose ${listed(a.choices)}` : ''}` };
 
+  // One that is there may do it, also if the server lets no more of them in.
+  const owners = seen?.offers.owner || seen?.agents.some(a => !a.ended && a.preset !== undefined);
   return <><PageHead title="Agents" actions={(!seen || seen.owner) && <button type="button" className="wb-button" data-main="" style={seen ? undefined : { visibility: 'hidden' }} onClick={() => { void readKinds(); setAsking(true); }}><Icon name="add" />Let an agent in</button>} /><div className="wb-body"><div className="wb-column wb-agents">
-    <p>An agent is a program, such as Claude Code, that works in the drafts of this site. You say how far it may go. It never has more access than the person who let it in, and only people{seen?.offers.owner && ', and an agent that an owner makes a Full Owner,'} approve, publish and change the site’s structure.</p>
+    <p style={{ minHeight: room(3, 7) }}>An agent is a program, such as Claude Code, that works in the drafts of this site. You say how far it may go. It never has more access than the person who let it in, and only people{owners && ', and an agent that an owner makes a Full Owner,'} approve, publish and change the site’s structure.</p>
     <List seen={kinds === undefined ? null : seen} unread={unread} read={again} ending={ending} onEnd={setSure} onLonger={seen?.owner ? setLonger : undefined} onJoin={setJoining} onReplace={seen?.owner ? setReplacing : undefined} about={about} />
     {seen && !seen.owner && <p>Only an owner of this site can let an agent in or see who did what.</p>}
     {seen?.owner && <WhoDidWhat {...{ access, looks }} agents={seen.agents} at={e => editAt(kinds?.find(c => c.id === e.collection), e.id)} />}
@@ -125,13 +127,13 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     {how === 'unknown' && <Notice>The server didn’t give a clear answer, so {said!.agent.client} may still have access. End it again to be sure.</Notice>}
     {how === 'denied' && <Notice>You can’t end {said!.agent.client}. It still has access.</Notice>}
     {seen && unread && <Notice actions={<button type="button" className="wb-button" onClick={() => void again()}>Try again</button>}>Can’t read the list of agents. What you see may be out of date.</Notice>}</Notices>
-  {sure && <Dialog title={`End ${sure.client}?`} detail="Its token stops working and can’t be used again. What it changed stays, as drafts." onClose={() => setSure(null)}><div className="wb-actions">
+  {sure && <Dialog title={`End ${sure.client}?`} detail={sure.preset === undefined ? 'Its token stops working and can’t be used again. What it changed stays, as drafts.' : 'Its token stops working and can’t be used again. What it did stays: what it published is still on the site, and whoever it let in still has access. Look through both.'} onClose={() => setSure(null)}><div className="wb-actions">
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
   {longer && <MoreTime agent={longer} access={access} onClose={() => { setLonger(null); void again(); }} onDone={until => { setLonger(null); setSaid(null); setDone(`${longer.client} now ends ${when(until)}. It keeps its token.`); void again(); }} />}
   {asking && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} kinds={offered} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
   {replacing && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} from={replacing} kinds={offered} readKinds={readKinds} read={again} onClose={() => setReplacing(null)} onIssued={t => { setReplacing(null); setDone(''); setToken({ ...t, instead: replacing.id }); void retire(replacing); }} />}
   {token && <TokenOnce {...{ token, contained, unread }} old={token.instead ? became(token.instead) : undefined} agent={seen?.agents.find(a => a.id === token.id)} onDone={() => setToken(null)} />}
-  {joining && <Dialog title={`Connect ${joining.client}`} detail="Its token was shown once, when it was made. If you kept it, these steps connect a program with it. If it is lost, an owner can give this agent a new one." onClose={() => setJoining(null)}>
+  {joining && <Dialog title={`Connect ${joining.client}`} detail={`Its token was shown once, when it was made. If you kept it, these steps connect a program with it. If it is lost, ${joining.reach ? 'an owner can give this agent a new one' : 'end this agent and let in another'}.`} onClose={() => setJoining(null)}>
     <Connect {...{ contained, unread }} client={joining.client} agent={seen?.agents.find(a => a.id === joining.id)} />
     <div className="wb-actions"><button type="button" className="wb-button" data-main="" onClick={() => setJoining(null)}>Close</button></div></Dialog>}</>;
 }
@@ -260,7 +262,7 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
     if (said.status === 'denied') void readKinds();
     void read();
   };
-  return <Dialog title={from ? `A new token for ${from.client}` : 'Let an agent in'} detail={from && 'For a token that is lost, or that someone else may have seen. It begins with what this agent may do now. Once the new token is made, the old one ends.'} busy={busy} onClose={onClose}>
+  return <Dialog title={from ? `A new token for ${from.client}` : 'Let an agent in'} detail={from && 'For a token that is lost, or that someone else may have seen. It begins with what this agent was let in for, and you are the one who lets it in now. Once the new token is made, the old one ends.'} busy={busy} onClose={onClose}>
     <form className="wb-create wb-letin" onSubmit={e => void submit(e)}><div>
       <label>Name of the agent<input value={client} onChange={e => setClient(e.target.value)} autoComplete="off" maxLength={100} autoFocus /></label>
       {offers.owner && <fieldset><legend>How much it may do</legend>
@@ -282,7 +284,7 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
         <label className="wb-pick"><input type="checkbox" checked={adds} disabled={!reach.saves || !mayAdd} onChange={() => set({ adds: !reach.adds })} /><span>Also add new entries and pages<small>{!reach.saves ? 'Only with changing drafts' : !mayAdd ? 'Tick a whole part that it can add to' : 'As drafts, and at most 100 a day'}</small></span></label>
         <label className="wb-pick"><input type="checkbox" checked={asked.private} disabled={!keeps} onChange={() => set({ private: !reach.private })} /><span>Also what only owners see<small style={{ minHeight: room(2, 2) }}>{few(kept) || (kinds ? 'There is nothing of the kind where it may work' : kinds === null ? 'Can’t read what that is now' : '')}</small></span></label></fieldset>}
       <label>For how long<select value={term} onChange={e => setHours(e.target.value === 'never' ? 'never' : Number(e.target.value))}>{lengths}{offers.never && <option value="never">Never expires</option>}</select></label>
-      <p className="wb-sum" role="status" style={{ minHeight: room(4, 5) }}>{everything ? <>On this site, it can do everything you can as an owner, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.{forever}</> : shut.length ? <>Only owners see {few(shut)}. For that, also tick “Also what only owners see”.</> : asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.{lost > 0 && ` ${lost === 1 ? 'One thing' : `${lost} things`} it had can’t be given now.`}{forever}</> : 'Tick what it may work on.'}</p></div>
+      <p className="wb-sum" role="status" style={{ minHeight: room(6, 10) }}>{everything ? <>On this site, at {location.host}, it can do everything you can as an owner, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.{forever || ` Its token works for ${TERMS.find(([hours]) => hours === term)?.[1]}.`}</> : shut.length ? <>Only owners see {few(shut)}. For that, also tick “Also what only owners see”.</> : asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.{lost > 0 && ` ${lost === 1 ? 'One thing' : `${lost} things`} it had can’t be given now.`}{forever}</> : 'Tick what it may work on.'}</p></div>
       <Said>{problem}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
         <button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make its token', 'Making its token…']} show={busy ? 1 : 0} /></button></div>
@@ -294,7 +296,7 @@ const FIRST = 'Use Wiblet to tell me what you can see and change on my site.';
 /** Whether it has come with its token yet, from the list, which is asked for again every ten seconds. It says connected only if the server has seen it. */
 function Joined({ client, agent, unread }: { client: string; agent: Agent | undefined; unread: boolean }) {
   return <div className="wb-joined"><p role="status" style={{ minHeight: room(2, 3) }}>{agent?.ended ? `${client} has ended, so it can’t connect.`
-    : agent?.lastUsed ? <><strong>{client} is connected.</strong> Last used {ago(agent.lastUsed)}.</>
+    : agent?.lastUsed ? <><strong>{client} has connected.</strong> Last used {ago(agent.lastUsed)}.</>
       : unread ? `Can’t tell now whether ${client} has connected. It is asked again by itself.` : `${client} hasn’t connected yet. This changes by itself once it has used Wiblet.`}</p></div>;
 }
 /** The steps that connect a program, and whether it has. With `token`, the steps begin by keeping it. Without, it is taken to be in its file already. */
@@ -324,7 +326,7 @@ function Connect({ token, client, agent, unread, contained }: { token?: string; 
     <Joined {...{ client, agent, unread }} />
     <details><summary>If it doesn’t connect</summary><ul>
       <li>Start a new session of the program. It reads the token only when it starts.</li>
-      <li>If Claude Code says that wiblet is there already, it was added before. Go on with the next step.</li>
+      <li>If Claude Code says that wiblet is there already, it was added before. Go on with the next step, unless Wiblet has moved or has another port since. Then run <code>claude mcp remove --scope user wiblet</code> first.</li>
       <li>Put the token in its file again, whole and with nothing else in it.</li>
       <li>{contained ? 'Look whether Wiblet’s container is running, on the same computer as the program.' : 'Look whether Wiblet is running, on the same computer as the program, and that the two paths are your own.'}</li>
       <li>If every answer is <code>invalid-proof</code>, the token has ended or belongs to another Wiblet.</li></ul></details></div>;

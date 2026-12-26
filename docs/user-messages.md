@@ -473,7 +473,7 @@ Only owners of a site have this screen.
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
 | **… hasn’t connected yet**, under the steps | The server hasn’t seen its token. It is asked again every ten seconds | Finish the steps and ask the agent something. If it stays, open **If it doesn’t connect** |
 | **Can’t tell now whether … has connected** | The server didn’t answer | Nothing. It is asked again by itself |
-| **… is connected** | The server has seen its token | Nothing |
+| **… has connected** | The server has seen its token, at the time it says | Nothing |
 | **… has ended, so it can’t connect** | Someone ended it, or its time is over | Let in another |
 | **The old token has ended. Put this one in its place.** | You gave an agent a new token, and only that one works now | Follow the steps, so that the program uses it |
 | **The old token may still work**, or **wasn’t ended, and still works** | There is a new token, but the old one couldn’t be ended for certain | Close the window with the new token, once you have kept it. Then choose **End the old one** |
