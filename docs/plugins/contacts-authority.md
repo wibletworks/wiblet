@@ -54,7 +54,7 @@ A person goes 365 days after the last change to their name, tags, state or links
 
 ## Erase a person
 
-Archiving only puts someone away. To erase them, an owner calls `control.erase(session, ref)`. Their name, tags, history and unused approvals go at once, and each plugin with a record linked to them is asked for its part. Records detached earlier belong to somebody else and aren’t touched. Neither is one that was never linked: ask that plugin directly.
+Archiving only puts someone away. To erase them, an owner calls `control.erase(session, ref)`. Their name, tags, history and unused approvals go at once, and each plugin with a record linked to them is asked for its part. It also finds someone who is only kept under an earlier version of the package. Records detached earlier belong to somebody else and aren’t touched. Neither is one that was never linked: ask that plugin directly.
 
 The answer lists each part.
 
