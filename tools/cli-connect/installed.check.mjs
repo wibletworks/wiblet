@@ -1,6 +1,6 @@
 // The installed command, in separate processes, against Wiblet's own sign-in code over real TLS and the real
 // credential store. Everything is synthetic. It uses this account's home, so run it on a throwaway computer or CI.
-//   node tools/cli-connect/installed.check.mjs <path to wiblet-connect>
+//   node tools/cli-connect/installed.check.mjs <the installed folder>/wiblet-connect
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,7 +34,7 @@ const server = createServer(tls, async (req, res) => {
   if (req.url === '/api/auth/oauth2/token' && answer.ok) issued.push(JSON.parse(text).access_token);
   res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(text);
 });
-await new Promise(done => server.listen(0, 'localhost', done));
+await new Promise(done => server.listen(0, '127.0.0.1', done));
 const origin = 'https://localhost:' + server.address().port, clientId = 'registered';
 
 const db = Object.fromEntries(['user', 'account', 'session', 'verification', 'oauthClient', 'oauthResource', 'oauthClientResource',
