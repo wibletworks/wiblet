@@ -7,7 +7,7 @@ export type Anchor = { context: string; draftId: string; fieldId: string; thread
 export type Command = Anchor & { operationId?: string; version?: number; text?: string; assignee?: string };
 type Owner = { kind: 'human'; actor: string } |
   { kind: 'agent'; actor: string; sponsor: string; client: string; grant: string };
-type Route = { installation: string; site: string; stage: 'test' | 'production'; destination: string; workspace: 'main' };
+export type Route = { installation: string; site: string; stage: 'test' | 'production'; destination: string; workspace: 'main' };
 export type ThreadLease = Route & {
   schema: string; owner: Owner; draftId: string; fieldId: string; epoch: string;
   // Bound to the same PostgreSQL client as the issuer and policy locks.
@@ -61,12 +61,18 @@ function schema(name: string) {
 }
 
 // Migration owner only. The application role needs SELECT and INSERT, never UPDATE or DELETE.
+// `place` is the same for every discussion on one draft of one route, so they can be found without a field or thread ID.
 export function threadTable(name: string) {
-  return `CREATE TABLE ${schema(name)}.field_thread_events (
-    stream text NOT NULL, version integer NOT NULL CHECK (version BETWEEN 1 AND 256),
-    receipt text NOT NULL UNIQUE, payload text NOT NULL, recorded_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  return `CREATE TABLE IF NOT EXISTS ${schema(name)}.field_thread_events (
+    place text NOT NULL, stream text NOT NULL, version integer NOT NULL CHECK (version BETWEEN 1 AND 256),
+    receipt text NOT NULL UNIQUE, payload text NOT NULL, recorded_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (stream, version))`;
 }
+export const threadPlace = (route: Route, draftId: string) => digest(['field-threads-of-v1', threadContext(route), draftId]);
+export const threadStream = (route: Route, a: Pick<Anchor, 'draftId' | 'fieldId' | 'epoch' | 'threadId'>) => {
+  const { installation, site, stage, destination, workspace } = route;
+  return digest([{ installation, site, stage, destination, workspace }, threadResource(a), a.threadId]);
+};
 
 const denied = { status: 'denied' } as const;
 type Event = { route: Route; owner: Owner; action: Action; input: Command };
@@ -102,13 +108,13 @@ export async function fieldThread(tx: ThreadLease, action: Action, raw: unknown)
   if (lock.rows.length !== 1) return denied;
   const revision = await threadRevision(tx, owner.actor);
   if (revision === undefined || input.assignee && await threadRevision(tx, input.assignee) !== revision) return denied;
-  const stream = digest([route, threadResource(input), input.threadId]);
+  const stream = threadStream(route, input);
   const table = db + '.field_thread_events';
   const history = await tx.query(`SELECT version, receipt, payload FROM ${table} WHERE stream=$1 ORDER BY version`, [stream]);
   const events = history.rows.map((row, i) => {
     if (Number(row.version) !== i + 1 || typeof row.payload !== 'string') throw Error('Incomplete thread');
     const saved = JSON.parse(row.payload) as Event;
-    if (digest([saved.route, threadResource(saved.input), saved.input.threadId]) !== stream ||
+    if (threadStream(saved.route, saved.input) !== stream ||
         saved.input.version !== i || (i === 0) !== (saved.action === 'open') ||
         digest([stream, author(saved.owner), saved.input.operationId]) !== row.receipt)
       throw Error('Invalid thread event');
@@ -134,8 +140,8 @@ export async function fieldThread(tx: ThreadLease, action: Action, raw: unknown)
     if ((action === 'open') !== !events.length || (action === 'reopen') !== resolved || events.length >= 256)
       return { status: 'conflict' } as const;
     const version = events.length + 1;
-    await tx.query(`INSERT INTO ${table} (stream,version,receipt,payload) VALUES ($1,$2,$3,$4)`,
-      [stream, version, receipt, JSON.stringify(event)]);
+    await tx.query(`INSERT INTO ${table} (place,stream,version,receipt,payload) VALUES ($1,$2,$3,$4,$5)`,
+      [threadPlace(route, draftId), stream, version, receipt, JSON.stringify(event)]);
     return { status: 'saved', version } as const;
   };
   const result = await apply();
