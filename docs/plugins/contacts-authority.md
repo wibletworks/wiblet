@@ -44,7 +44,7 @@ Linking a contact to a booking, or undoing that, needs somebody else’s decisio
 3. They call `control.decide(session, id, true, person.revision)`, or `false` to refuse. A decision is final.
 4. The first person uses the review’s ID with `contacts_directory_link_v1` or `contacts_directory_detach_v1`.
 
-Nobody decides their own request, or one from somebody whose grant they gave. So a sole owner who also gave the operator’s grant needs a third person. Wiblet doesn’t know which record is about the reviewer: keep such links separate, or ask another reviewer.
+Nobody decides their own request, one from somebody whose grant they gave, or one from the owner who gave them theirs. So a sole owner needs two other people: one to ask and one to decide. Wiblet doesn’t know which record is about the reviewer: keep such links separate, or ask another reviewer.
 
 An approval lasts until 24 hours after it was asked for. It ends sooner when either person’s grant ends or is replaced, when the contact’s name or state changes, or when the slot is linked or detached meanwhile. The operator then gets `not-applied` and asks again. One person can have 50 open reviews.
 

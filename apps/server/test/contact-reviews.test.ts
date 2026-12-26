@@ -48,6 +48,15 @@ test('nobody decides their own request, or one from somebody they gave the grant
   await assert.rejects(w.call('reviewer', 'list', { query: '', state: 'active', offset: 0 }), /Unavailable/, 'or reading the directory');
 });
 
+test('nobody chooses who reviews their own request', async () => {
+  await w.grant('owner');
+  const ref = await add('Quinn'), id = await ask(ref, 'chosen', 'link', 'owner');
+  assert.deepEqual(await w.control.reviews(w.sessions.reviewer), [], 'the owner who asks gave this reviewer their grant');
+  await assert.rejects(decide(id), /Unavailable/);
+  const theirs = await ask(ref, 'chosen');
+  assert.deepEqual((await w.control.reviews(w.sessions.reviewer)).map(r => r.id), [theirs], 'somebody else’s is fine');
+});
+
 test('a refusal, a change since, and an ended grant on either side leave nothing linked', async () => {
   const ref = await add('Casey');
   const no = await ask(ref, 'refused'); await decide(no, false);
