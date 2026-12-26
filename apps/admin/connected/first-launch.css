@@ -70,5 +70,5 @@
   .wb-key-ways{grid-auto-flow:row;grid-auto-rows:1fr}.wb-keyfields{grid-template-columns:minmax(0,1fr);gap:12px}.wb-prints>div{grid-template-columns:minmax(0,1fr)}.wb-panel{min-height:300px}
   .wb-found{grid-template-columns:minmax(0,1fr)}.wb-first-page{order:-1;width:320px;height:240px;justify-self:center}.wb-first-page iframe{transform:scale(.25)}
 }
-/* The next step on Source. Its words get longer and shorter, and its button stays: at the top, or on a phone at the foot. There its title has room for two lines, so that the words under it stay too. The room for a warning’s sign follows the title, and nothing here has one. */
-.wb-next{display:grid}.wb-next>div>div:first-child>span>:last-child{display:none}.wb-next>div{align-items:flex-start}@media (max-width:700px){.wb-next>div{align-content:space-between}.wb-next>div>div:first-child>span{display:block;min-height:40px}}
+/* The next step on Source. Its words get longer and shorter, and its button stays: at the top, or on a phone at the foot, on a line of its own however short it is. There its title has room for two lines, so that the words under it stay too. The room for a warning’s sign follows the title, and nothing here has one. */
+.wb-next{display:grid}.wb-next>div>div:first-child>span>:last-child{display:none}.wb-next>div{align-items:flex-start}@media (max-width:699px){.wb-next>div{align-content:space-between}.wb-next>div>div:first-child{flex-basis:100%}.wb-next>div>div:first-child>span{display:block;min-height:40px}}

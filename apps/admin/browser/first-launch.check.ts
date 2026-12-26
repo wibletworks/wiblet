@@ -129,7 +129,7 @@ test('Source: what was there before can be had back, and changes that take long,
 });
 
 test('Source: once changes are in, it leads on to the drafts, the review and what comes after, and no answer moves anything', async () => {
-  for (const size of [WIDE, PHONE, { ...PHONE, viewport: { width: 360, height: 1000 } }, { ...PHONE, viewport: { width: 320, height: 1000 } }]) {
+  for (const size of [WIDE, PHONE, ...[320, 360, 412, 440, 699, 700].map(width => ({ ...PHONE, viewport: { width, height: 1000 } }))]) {
     const { page, button, errors, close } = await open('source', size), way = page.getByRole('region', { name: 'On its way to visitors' }), leads = (name: string) => way.getByRole('link', { name, exact: true }).getAttribute('href'), again = () => page.evaluate("dispatchEvent(new Event('focus'))");
     await way.getByText('Test site has everything').waitFor(); assert.equal(await leads('Look at the pages in a new tab'), '#/draft/'); assert.equal(await leads('Open Test site in a new tab'), 'http://test.ninefold.example/');
     await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await page.evaluate("window.wbLine.slow = 1500; dispatchEvent(new Event('focus')); setTimeout(() => Object.assign(window.wbLine, { design: true, differ: ['visit'] }))");
@@ -145,6 +145,11 @@ test('Source: once changes are in, it leads on to the drafts, the review and wha
     }
     await page.evaluate("Object.assign(window.wbLine, { down: false, design: true }); window.wbLine.stages()");
     assert.deepEqual(await moved(page, async () => { await again(); await way.getByText('Releases shows how Production stands beside it').waitFor(); }), []); assert.equal(await leads('Review and publish'), '#/changes/to/test');
+    // From the shortest button to the longest and back, which is where a row would wrap or not.
+    for (const [now, says] of [["{ design: false, differ: [] }", 'Test site has everything'], ["{ design: true }", 'The newest page design isn’t on Test site yet'], ["{ design: false }", 'Test site has everything']] as const) {
+      await page.evaluate(`Object.assign(window.wbLine, ${now})`); const at = () => way.locator('.wb-next .wb-control').evaluate((e: any) => { const b = e.getBoundingClientRect(); return [b.top, b.height]; }), was = await at();
+      await again(); await way.getByText(says).waitFor(); assert.deepEqual(await at(), was, `${size.viewport.width}px: ${says}`);
+    }
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true); assert.deepEqual(errors, []); await close();
   }
 });
