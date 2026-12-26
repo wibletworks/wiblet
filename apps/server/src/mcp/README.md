@@ -1,6 +1,6 @@
 # MCP adapter
 
-**Remote connection under development.** The [network adapter](network.md) takes one management URL and uses browser sign-in and owner consent. Only in-memory checks run so far. The management server does not serve it yet.
+**Remote connection under development.** The [network adapter](network.md) takes one management URL and uses browser sign-in and owner consent. The official SDK client passed a private loopback HTTPS exercise with synthetic data and programmatic consent. The management server does not serve it yet.
 
 ## Optional local development over stdio
 
