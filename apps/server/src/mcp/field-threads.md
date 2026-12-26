@@ -71,7 +71,7 @@ With Docker, from the root run
 node --test apps/server/test/mcp/field-threads.test.ts apps/server/test/draft-threads.test.ts
 ```
 
-The first file runs the table on disposable SQLite, with simulated locks, visibility and pool. The second uses PostgreSQL 17, the server’s limited login, real accounts, sessions and grants, and two connections. It covers two people writing at once, a request sent twice at once, a save that comes first, access or a session that ends while a request waits, a field put away and brought back, and an agent that is ended during a call. One case leaves out the turn that people’s requests share, and so depends on the draft’s lock alone. In that file only the MCP grant is a double, so it does not prove a live issuer.
+The first file runs the table on disposable SQLite, with simulated locks, visibility and pool. The second uses PostgreSQL 17, the server’s limited login, real accounts, sessions and grants, and two connections. It covers two people writing at once, a request sent twice at once, a save that comes first, access or a session that ends while a request waits, a field put away and brought back, an agent that is ended during a call, and a dump that is restored to another database, where a repeated request still has its receipt and access is asked again. One case leaves out the turn that people’s requests share, and so depends on the draft’s lock alone. In that file only the MCP grant is a double, so it does not prove a live issuer.
 
 The screen’s checks need no server or database. The first covers its requests, the second the screen in Chromium over a transport double:
 
