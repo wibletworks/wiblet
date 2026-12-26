@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { composeOperations, defineOperation, operationTools, type AuthenticatedPrincipal } from '../../src/mcp/dispatch.ts';
 import { resourceInventory, type ResourceScope } from '../../../../internal/operations/registration.mts';
-import type { Binding } from '../../../../internal/operations/catalogue.mts';
+import { withInputSchema, type Binding } from '../../../../internal/operations/catalogue.mts';
 import { mcpHandler } from '../../src/mcp/handler.ts';
 
 const principal: AuthenticatedPrincipal = {
@@ -24,21 +24,23 @@ const read: Binding = { ...write, id: write.verify, purpose: 'Read one record.',
 const schema = { type: 'object', additionalProperties: false, properties: {} } as const;
 type Output = { label: string; private?: string };
 
-function fixture() {
-  const state = { current: scope, active: true, revokeDuringWrite: false, creator: true, commits: 0, calls: 0, owner: false };
-  const active = resourceInventory([read, write]);
+function fixture(expires: number | null = 20) {
+  const state = { current: scope, ancestor: true, outage: '' as string, active: true, revokeDuringWrite: false, creator: true, commits: 0, calls: 0, owner: false };
+  const active = resourceInventory([read, write].map(b => withInputSchema(b, schema)));
   const make = (binding: Binding) => defineOperation<{ changes: number }, true, Output>({
     binding, inputSchema: schema,
     decode: raw => raw && typeof raw === 'object' && !Array.isArray(raw) && !Object.keys(raw).length ? true : undefined,
     async hold(_principal, descriptor, target, run) {
+      if (target.action === 'call' && state.outage === 'before') throw Error('store unavailable');
       const transaction = { changes: 0 };
       const result = await run({
         scope: state.current, grant: principal.grant, client: principal.client, transaction, now: () => 10,
-        saved: state.owner ? active.review(state.current, 'granular', [descriptor], 20) : snapshot,
-        allowed: async operation => state.active && state.creator && operation.fingerprint === descriptor.fingerprint &&
+        saved: state.owner ? active.review(state.current, 'granular', [descriptor], expires) : snapshot,
+        allowed: async operation => state.active && state.ancestor && state.creator && operation.fingerprint === descriptor.fingerprint &&
           (target.action === 'list' || target.input === true) && operation.effects.every(e => ['record-write','read'].includes(e)),
       });
       state.commits += transaction.changes;
+      if (target.action === 'call' && state.outage === 'after') throw Error('lost response');
       return result;
     },
     async run(tx) {
@@ -50,7 +52,7 @@ function fixture() {
     project: ({ label }) => ({ label }),
   });
   const old = make(read), next = make(write);
-  const snapshot = resourceInventory([read]).review(scope, 'full', [old.descriptor], 20);
+  const snapshot = resourceInventory([withInputSchema(read,schema)]).review(scope, 'full', [old.descriptor], expires);
   const bind = composeOperations([old, next], []);
   return { old, next, state, bind };
 }
@@ -140,4 +142,73 @@ test('malformed hidden and missing calls are indistinguishable, visible argument
   assert.deepEqual(await tools.call(api, old.descriptor.name, malformed), missing);
   assert.equal(state.calls, 0);
   assert.equal(state.commits, 0);
+});
+
+test('executable pins cover schema changes even when the input name and revision stay fixed', () => {
+  const { old } = fixture();
+  const reviewed = withInputSchema(read,schema);
+  const saved = resourceInventory([reviewed]).review(scope,'granular',[old.descriptor],null);
+  assert.ok(saved);
+  const reordered = withInputSchema(read,{ properties: {}, additionalProperties: false, type: 'object' });
+  assert.deepEqual(resourceInventory([reordered]).visible(scope,saved,10),[old.descriptor]);
+  const changed = { ...schema, properties: { target: { type: 'string' } }, required: ['target'] };
+  assert.deepEqual(resourceInventory([withInputSchema(read,changed)]).visible(scope,saved,10),[]);
+  assert.throws(() => withInputSchema(reviewed,changed));
+  assert.deepEqual(resourceInventory([read]).visible(scope,saved,10),[]);
+});
+
+test('permanent snapshots still stop on creator or ancestor withdrawal', async () => {
+  for (const field of ['creator','ancestor'] as const) {
+    const { bind, old, state } = fixture(null);
+    const api = bind(principal);
+    assert.equal((await api.list()).length,1);
+    state[field] = false;
+    assert.deepEqual(await api.list(),[]);
+    assert.deepEqual(await api.call(old.descriptor.name,{}),{ status: 'denied' });
+    assert.equal(state.calls,0);
+  }
+});
+
+test('an outage before execution is unavailable, losing a write response is unknown', async () => {
+  const { bind, old, next, state } = fixture(null);
+  state.owner = true;
+  const api = bind(principal);
+  state.outage = 'before';
+  assert.deepEqual(await api.call(next.descriptor.name,{}),{ status: 'unavailable' });
+  assert.equal(state.calls,0);
+  state.outage = 'after';
+  assert.deepEqual(await api.call(old.descriptor.name,{}),{ status: 'unavailable' });
+  assert.deepEqual(await api.call(next.descriptor.name,{}),{ status: 'unknown' });
+  assert.equal(state.commits,1);
+});
+
+test('a connection cannot follow a grant into another stage during list or before call', async () => {
+  const { bind, old, state } = fixture(null);
+  let stage = principal.stage, reads = 0;
+  const tools = operationTools(bind, async () => {
+    if (++reads === 3) stage = 'production';
+    return { ...principal, stage };
+  });
+  const api = await tools.resolve({ creatorId:principal.sponsor, clientId:principal.client, grantId:principal.grant });
+  assert.ok(api);
+  assert.deepEqual(await tools.list(api),[]);
+  stage = principal.stage;
+  assert.deepEqual((await tools.call(api, old.descriptor.name,{})).structuredContent,{ status:'denied' });
+  assert.equal(state.calls,0);
+});
+
+test('issuer outage before a call exposes no operation metadata and cannot reach the service', async () => {
+  const { bind, old, state } = fixture();
+  let down = false;
+  const tools = operationTools(bind, async () => {
+    if (down) throw Error('issuer is offline');
+    return principal;
+  });
+  const api = await tools.resolve({ creatorId: principal.sponsor, clientId: principal.client, grantId: principal.grant });
+  assert.ok(api);
+  down = true;
+  const refusal = await tools.call(api, old.descriptor.name, {});
+  assert.deepEqual(refusal.structuredContent, { status: 'unavailable' });
+  assert.deepEqual(await tools.call(api, 'missing', {}), refusal);
+  assert.equal(state.calls, 0);
 });

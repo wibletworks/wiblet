@@ -1,4 +1,4 @@
-import type { Binding, Descriptor } from '../../../../internal/operations/catalogue.mts';
+import { withInputSchema, type Binding, type Descriptor } from '../../../../internal/operations/catalogue.mts';
 import { registeredService, type HeldResource, type Principal, type ResourceScope } from '../../../../internal/operations/registration.mts';
 
 /** Resolved on the server for this request. No bearer token or authority flag. */
@@ -41,7 +41,7 @@ export function defineOperation<T, I, O extends Json>(options: OperationHost<T, 
       typeof schema.properties !== 'object' || Array.isArray(schema.properties) ||
       [hold, decode, run, project].some(f => typeof f !== 'function')) throw Error('Incomplete operation');
   // Only decoded input ever reaches the host. The same value selects and runs the operation.
-  const service = registeredService<T, I, O>(binding, { decode: value => value as I, run, project });
+  const service = registeredService<T, I, O>(withInputSchema(binding, schema), { decode: value => value as I, run, project });
   const { descriptor } = service;
   const operation = Object.freeze({ descriptor });
   const held = (p: AuthenticatedPrincipal, target: Target<I>) =>
@@ -110,8 +110,35 @@ export function operationTools(bind: ReturnType<typeof composeOperations>,
   return Object.freeze({
     async resolve(binding: VerifiedBinding) {
       const { creatorId, grantId, clientId } = binding;
-      const p = await resolve(Object.freeze({ creatorId, grantId, clientId }));
-      return p && p.sponsor === creatorId && p.grant === grantId && p.client === clientId ? bind(p) : null;
+      const verified = Object.freeze({ creatorId, grantId, clientId });
+      const found = await resolve(verified);
+      if (!found || found.sponsor !== creatorId || found.grant !== grantId || found.client !== clientId) return null;
+      const p = Object.freeze({ ...found });
+      const api = bind(p);
+      // A connection cannot silently move to another stage or principal.
+      let closed = false;
+      async function current() {
+        if (closed) return false;
+        const live = await resolve(verified);
+        const matches = live?.installation === p.installation && live.workspace === p.workspace &&
+          live.site === p.site && live.stage === p.stage && live.agent === p.agent &&
+          live.sponsor === creatorId && live.grant === grantId && live.client === clientId;
+        if (!matches) closed = true;
+        return !closed;
+      }
+      return Object.freeze({
+        async list() {
+          if (!await current()) return [];
+          const tools = await api.list();
+          return await current() ? tools : [];
+        },
+        async call(name: string, input: unknown) {
+          try {
+            if (!await current()) return denied;
+          } catch { return { status: 'unavailable' } as const; }
+          return api.call(name, input);
+        },
+      });
     },
     list: (api: ReturnType<typeof bind>) => api.list(),
     async call(api: ReturnType<typeof bind>, name: string, input: Record<string, unknown>) {

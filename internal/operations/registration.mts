@@ -77,16 +77,16 @@ function pinScope(scope: ResourceScope) {
 export function resourceInventory(bindings: readonly Binding[]) {
   const active = inventory(bindings);
   return Object.freeze({
-    review(scope: ResourceScope, mode: 'full' | 'granular', requested: readonly Pin[], expires: number) {
+    review(scope: ResourceScope, mode: 'full' | 'granular', requested: readonly Pin[], expires: number | null) {
       const target = pinScope(scope), pins = active.review(mode, requested);
-      return target && pins && Number.isSafeInteger(expires) && expires > 0
+      return target && pins && (expires === null || Number.isSafeInteger(expires) && expires > 0)
         ? Object.freeze({ version: 1 as const, target, mode, pins, expires }) : null;
     },
     // Resolve only a host-owned stored snapshot. The host supplies current
     // effective restrictions, source binding and time under its transaction.
-    visible(scope: ResourceScope, saved: { version: 1; target: string; pins: readonly Pin[]; expires: number } | null, now: number) {
+    visible(scope: ResourceScope, saved: { version: 1; target: string; pins: readonly Pin[]; expires: number | null } | null, now: number) {
       if (!saved || saved.version !== 1 || !Number.isSafeInteger(now) || now < 0 ||
-          !Number.isSafeInteger(saved.expires) || saved.expires <= now || !Array.isArray(saved.pins) ||
+          !Object.hasOwn(saved, 'expires') || (saved.expires !== null && (!Number.isSafeInteger(saved.expires) || saved.expires <= now)) || !Array.isArray(saved.pins) ||
           typeof saved.target !== 'string' || saved.target !== pinScope(scope)) return [];
       return active.visible(saved.pins);
     },
@@ -126,11 +126,13 @@ export function registeredService<T, Input, Output>(binding: Binding, service: {
       catch { return undefined; }
     },
     async call(hold: Hold<T>, body: unknown) {
+      let started = false;
       try {
         return await hold(async context => {
           await checked(context);
           const input = decode(body);
           if (input === undefined) return { status: 'invalid' } as const;
+          started = true;
           const result = await run(context.transaction, context.scope, input);
           const output = project(result, context.scope);
           if (output === undefined) throw Error('Invalid service projection');
@@ -139,7 +141,7 @@ export function registeredService<T, Input, Output>(binding: Binding, service: {
         });
       } catch (error) {
         if (error instanceof Closed) return { status: 'denied' } as const;
-        return { status: descriptor!.retry === 'read' ? 'unavailable' : 'unknown' } as const;
+        return { status: !started || descriptor!.retry === 'read' ? 'unavailable' : 'unknown' } as const;
       }
     },
   });

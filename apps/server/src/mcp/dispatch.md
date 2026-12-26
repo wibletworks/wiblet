@@ -36,3 +36,11 @@ The issuer projects current Full Owner rights only inside that hold. It must nev
 Run `node --test internal/operations/*.test.mts apps/server/test/mcp/dispatch.test.ts` with Node 24. The synthetic example checks a package replacement, a guessed name, a client mismatch and revocation during a write. It uses a transaction double. Real issuer, OAuth, database and signed-stage integration remain separate checks.
 
 Following the [identity rules](../../../../docs/architecture/16-identity.md), direct calls check current visibility before decoding arguments. For example, an unexpected field returns `denied` for both a hidden tool and an unknown name. Only a visible tool can return `invalid`. A valid call still checks the exact resource and effects under its own transaction.
+
+## Reviewing a schema and a connection
+
+Build the grant inventory with `withInputSchema(binding, inputSchema)` from [the catalogue](../../../../internal/operations/catalogue.mts). Use the same binding and schema in `defineOperation`. The dispatcher computes the digest again. A changed schema requires fresh review even when its name and revision are unchanged. Object member order is immaterial. The host must still revise the binding when changing decoder semantics or the result contract.
+
+An explicit null deadline removes only the time limit. The host still checks the root creator, every applicable ancestor, current stage access and individual effects under the same hold. Preserve the original lifetime and checks for legacy selections. Never convert a missing deadline into a permanent grant. A changed principal or stage closes this request binding. Resolve a new request with the verified transport identity.
+
+Hidden and missing operations still have the same refusal. After visibility succeeds, an outage before execution is unavailable. A lost response after a possible write has an unknown outcome. Reconcile it before retrying. The two runtime modules are packaged alongside the dispatcher. This adds no listener, route, rotation mechanism or default registration.
