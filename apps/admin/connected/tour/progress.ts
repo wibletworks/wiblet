@@ -43,7 +43,7 @@ export function progress(ask: Ask, first = 5000) {
       told++; wait = first; base = has;
       if (has === sent.mark) { tried.clear(); if (owed === sent) owed = null; }
       // An earlier press of this tab, of which the answer was lost, is no other tab. The last one goes on from it.
-      else if (has === null || !tried.has(has)) { owed = null; tried.clear(); say(keptIn(answer)); }
+      else if (has === null || !tried.has(has)) { owed = null; tried.clear(); say(keptIn(answer)); if (now === 'unknown') later(); }
     }
     busy = false;
   };
@@ -54,7 +54,11 @@ export function progress(ask: Ask, first = 5000) {
     async read() {
       // Whoever did something meanwhile is further, and so is a look that began later and answered first.
       const mine = told, look = ++looks;
-      try { const answer = await ask('/api/tour'); if (mine === told && look > latest) { latest = look; wait = first; base = markIn(answer); say(base === undefined ? 'unknown' : keptIn(answer)); } } catch { if (base === undefined) { say('unknown'); later(); } }
+      try {
+        const answer = await ask('/api/tour'), has = markIn(answer), is = keptIn(answer); if (has === undefined) throw new Error('It says nothing of the tour'); // That is no answer.
+        if (mine !== told || look <= latest) return;
+        latest = look; base = has; say(is); if (is === 'unknown') later(); else wait = first;
+      } catch { if (now === undefined || now === 'unknown') { say('unknown'); later(); } }
     },
     /** On coming back to the window, and a while after no answer. */
     again: () => owed ? send() : line.read(),

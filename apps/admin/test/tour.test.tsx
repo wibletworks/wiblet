@@ -105,6 +105,15 @@ test('its own earlier press, of which the answer was lost, is no other tab', asy
   const t = server(); let once = true; const same = progress(async (path, body) => { const said = await t.ask(path, body); if (body !== undefined && once) { once = false; throw new Error('the answer was lost'); } return said; }, 20); await same.read(); same.set(going('home')); await pause(60); assert.deepEqual([t.is(), same.get(), t.posts.length], [going('home'), going('home'), 1]); same.end();
 });
 
+test('an answer that can’t be read is no answer: it asks again by itself, and nothing goes from the screen', async () => {
+  for (const odd of [{}, null, 'x', { tour: 7 }, { tour: { state: 'later', step: null, mark: 'a' } }]) {
+    const s = server(); let bad = true, asked = 0; const line = progress(async (path, body) => { asked++; return bad ? odd : s.ask(path, body); }, 20);
+    await line.read(); assert.equal(line.get(), 'unknown'); await pause(150); assert.ok(asked > 2 && asked < 8, `asked ${asked} times, ever less often`); bad = false; await pause(250); assert.equal(line.get(), null, JSON.stringify(odd)); const n = asked; await pause(80); assert.equal(asked, n, 'and then no more'); line.end();
+  }
+  // In the middle of it, on coming back to the window.
+  for (const odd of [{}, 'x', { tour: 7 }]) { const s = server(going('media')); let bad = false; const line = progress(async (path, body) => bad ? odd : s.ask(path, body), 20); await line.read(); bad = true; await line.again(); assert.deepEqual(line.get(), going('media'), JSON.stringify(odd)); bad = false; line.set(going('help')); await pause(5); assert.deepEqual(s.is(), going('help')); line.end(); }
+});
+
 test('an answer that was overtaken says nothing', async () => {
   // It was on its way when someone pressed.
   const s = server(); let g = gate(), slow = false; const late = progress(async (path, body) => { const said = await s.ask(path, body); if (body === undefined && slow) await g.shut; return said; }, 60_000); await late.read(); slow = true; const reading = late.read(); late.set(going('home')); await pause(2); g.open(); await reading; assert.deepEqual(late.get(), going('home')); late.end();
