@@ -25,6 +25,7 @@ const PLACED: Guide[] = [
 
   { file: 'docs/user-guide.md', reader: 'use', slug: '/use/', label: 'Everyday tasks' },
   { file: 'docs/user-messages.md', reader: 'use', slug: '/use/messages/', label: 'What a message means' },
+  { file: 'docs/authenticator.md', reader: 'use', slug: '/use/authenticator/', label: 'Signing in with an authenticator' },
   { file: 'docs/setup.md', reader: 'use', slug: '/use/setup/', label: 'Set up Wiblet' },
   { file: 'plugins/forms/guides/use.md', reader: 'use', slug: '/use/forms/', label: 'Forms (offline preview)', preview: true },
   { file: 'docs/plugins/resend.md', reader: 'use', slug: '/use/resend/', label: 'Resend notices (offline preview)', preview: true },
