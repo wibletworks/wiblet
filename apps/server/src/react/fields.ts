@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { cloneElement, createContext, createElement as h, isValidElement, useContext, type ReactNode } from 'react';
+import { cloneElement, createContext, createElement as h, isValidElement, useContext, type CSSProperties, type ReactNode } from 'react';
 import type { Body, MenuLink } from './contract.ts';
 import { current, here, stop, use, type Now } from './now.ts';
 
@@ -202,3 +202,159 @@ export const details = kinds('details');
 export const design = kinds('design');
 /** The page’s own title. Every page has one, and on the page of an entry it is the entry’s name. */
 export const title: Field = new Field<string>('pages', 'page_title', { type: 'page-title' }, undefined, { label: 'Title' }, new Error('here'));
+
+type Setting = More & { id: string; css: string } & (
+  | { type: 'px'; choices: readonly number[]; start: number }
+  | { type: 'colour'; start: string }
+  | { type: 'alias'; target: string }
+);
+type Changes = Readonly<Record<string, number | string>>;
+interface StyledPlacement {
+  component: string;
+  variant: string;
+  style: CSSProperties & Record<`--${string}`, string>;
+  sources: Record<string, Origin>;
+}
+type Placement = {
+  id: string; component: string; variant: string; shell?: Changes; placement?: Changes;
+} & ({ region: 'shell' } | { region: 'body'; template?: Changes; page?: Changes; edit?: Readonly<Record<string, string>> });
+type Origin = 'site' | 'shell' | 'template' | 'page' | 'placement';
+
+/** Declare once per site. The returned function reads only the fields of the placement being drawn. */
+export function componentDesign(
+  settings: readonly Setting[],
+  components: readonly { id: string; variants: Readonly<Record<string, readonly string[]>> }[],
+  placements: readonly Placement[],
+) {
+  const at = here(componentDesign);
+  const fail = (why: string): never => stop(why, 'check the settings, variants and placements in componentDesign.', at);
+  const valid = (id: string) => typeof id === 'string' && /^[a-z][a-z0-9-]*$/.test(id);
+  const unique = (ids: Set<string>, id: string, kind: string) => {
+    if (!valid(id) || ids.has(id)) fail('Invalid or repeated ' + kind + ' ID: ' + id);
+    ids.add(id);
+  };
+  const ids = new Set<string>(), names = new Set<string>();
+  const catalogue: string[] = [], aliases = new Map<string, { css: string; target: string }>();
+  const tokens = new Map<string, { css: string; read: () => string; format: (v: unknown) => string; override?: (id: string) => string | undefined }>();
+  for (const s of settings) {
+    unique(ids, s.id, 'field');
+    const { css, id, label, help } = s;
+    if (typeof css !== 'string' || !/^--[a-z][a-z0-9-]*$/.test(css) || names.has(css)) fail('Invalid or repeated CSS name: ' + css);
+    names.add(css);
+    if (s.type === 'alias') {
+      aliases.set(id, { css, target: s.target });
+      catalogue.push('Alias ' + id + ' uses ' + s.target);
+      continue;
+    }
+    const { start } = s;
+    const more = { ...(label && { label }), ...(help && { help }) };
+    const bad = () => fail('Invalid value for ' + id);
+    if (s.type === 'colour') {
+      const format = (v: unknown) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : bad();
+      const field = design.colour(id, format(start), more);
+      tokens.set(id, { css, format, read: () => format(field.value) });
+    } else if (s.type === 'px') {
+      const widths = new Set(s.choices);
+      if (!widths.size || widths.size > 16 || widths.size !== s.choices.length || !widths.has(s.start)
+        || [...widths].some(n => !Number.isInteger(n) || n < 0 || n > 1024)) bad();
+      const format = (v: unknown) => typeof v === 'number' && widths.has(v) ? v + 'px' : bad();
+      const options: Record<string, string> = Object.fromEntries([...widths].map(n => ['px' + n, format(n)]));
+      const decode = (v: string | null) => v && Object.hasOwn(options, v) ? options[v]! : bad();
+      const field = design.option(id, options, 'px' + start, more);
+      tokens.set(id, { css, format, read: () => decode(field.value), override(key) {
+        const selected = option(key, { inherit: 'Use inherited value', ...options }, 'inherit').value;
+        return selected === 'inherit' ? undefined : decode(selected);
+      } });
+    } else bad();
+  }
+
+  // Resolve forward references once. Every alias shares its terminal field's kind and permitted values.
+  for (const id of aliases.keys()) {
+    const path = new Set<string>();
+    let key = id;
+    while (!tokens.has(key)) {
+      if (path.has(key)) fail('Design alias cycle at ' + key);
+      path.add(key);
+      key = (aliases.get(key) ?? fail('Unknown design setting: ' + key)).target;
+    }
+    const token = tokens.get(key)!;
+    for (const name of path) tokens.set(name, { ...token, css: aliases.get(name)!.css });
+  }
+  const variants = new Map<string, string[]>(), kinds = new Set<string>();
+  for (const c of components) {
+    unique(kinds, c.id, 'component');
+    for (const [variant, uses] of Object.entries(c.variants)) {
+      if (!valid(variant)) fail('Invalid variant ID: ' + variant);
+      if (!Array.isArray(uses) || new Set(uses).size !== uses.length || uses.some(id => !tokens.has(id))) fail('Check settings for ' + c.id + '/' + variant);
+      catalogue.push('Variant ' + c.id + '/' + variant + (uses.length ? ' uses ' + uses.join(', ') : ''));
+      variants.set(c.id + '/' + variant, [...uses]);
+    }
+  }
+  const places = new Set<string>();
+  const draws = new Map<string, () => StyledPlacement>();
+  for (const p of placements) {
+    const { component, variant, id } = p;
+    unique(places, id, 'placement');
+    if (!valid(component) || !valid(variant)) fail('Check the component and variant at ' + id);
+    const uses = variants.get(component + '/' + variant) ?? fail('Unknown component or variant at ' + id);
+    if (p.region !== 'body' && (p.region !== 'shell' || 'template' in p || 'page' in p || 'edit' in p)) fail('Check the region and page settings at ' + id);
+    const dependencies = new Set<string>();
+    for (let key of uses) {
+      while (!dependencies.has(key)) {
+        dependencies.add(key);
+        const next = aliases.get(key);
+        if (!next) break;
+        key = next.target;
+      }
+    }
+    const fixed = new Map<string, { value: string; source: Origin }>();
+    const apply = (source: Origin, changes?: Changes) => {
+      for (const [key, v] of Object.entries(changes ?? {})) {
+        if (!dependencies.has(key)) fail('Unused setting at ' + id + ': ' + key);
+        fixed.set(key, { value: tokens.get(key)!.format(v), source });
+      }
+    };
+    apply('shell', p.shell);
+    if (p.region === 'body') {
+      apply('template', p.template);
+      apply('page', p.page);
+    }
+    apply('placement', p.placement);
+    const edits = new Map(Object.entries(p.region === 'body' ? p.edit ?? {} : {}));
+    for (const [key, field] of edits) {
+      unique(ids, field, 'field');
+      if (!uses.includes(key) || !tokens.get(key)?.override || fixed.get(key)?.source === 'placement') fail('Cannot edit ' + key + ' at ' + id);
+    }
+    const controls = [...edits].map(([key, field]) => key + '=' + field);
+    catalogue.push('Placement ' + id + ' in ' + p.region + ' uses ' + component + '/' + variant + (controls.length ? ' edits ' + controls.join(', ') : ''));
+    draws.set(id, () => {
+      current()?.reading?.component(catalogue, id);
+      const style: Record<string, string> = {}, sources: Record<string, Origin> = {};
+      // Read every declared dependency even if a local value wins today. Reset must still work.
+      const values = new Map(fixed);
+      for (const key of dependencies) {
+        const token = tokens.get(key)!, field = edits.get(key);
+        if (!aliases.has(key)) {
+          const site = token.read();
+          if (!values.has(key)) values.set(key, { value: site, source: 'site' });
+        }
+        const chosen = field && token.override!(field);
+        if (chosen !== undefined) values.set(key, { value: chosen, source: 'placement' });
+      }
+      for (const key of uses) {
+        let target = key;
+        const chain: string[] = [];
+        while (!values.has(target)) {
+          chain.push(target);
+          target = aliases.get(target)!.target;
+        }
+        const resolved = values.get(target)!;
+        for (const alias of chain) values.set(alias, resolved);
+        style[tokens.get(key)!.css] = resolved.value;
+        sources[key] = resolved.source;
+      }
+      return { component, variant, style, sources };
+    });
+  }
+  return (id: string) => (draws.get(id) ?? fail('Unknown placement: ' + id))();
+}

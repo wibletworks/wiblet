@@ -1,12 +1,13 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import vm from 'node:vm';
 import { withEntries, type HeldEntries } from '../../admin/src/entry-pages.ts';
 import { PAGE, wholeSite } from '../../admin/src/site.ts';
 import type { Template } from '../src/checking.ts';
+import { checked, usedBy } from '../src/checked.ts';
 import { bundled } from '../src/bundle.ts';
 import { Broken, load as loaded, pagesAs, publicPages, sound as whole, worthALook, type Problem, type Project } from '../src/project.ts';
 import { withFilm } from '../src/releases/drawing.ts';
@@ -410,4 +411,144 @@ test('what no try could find is told, with what to do in React', async t => {
 test('the preview keeps the address of an entry when nothing is written in it', async t => {
   const p = await sound(site(t, ...withWorks())), paths = async (as: 'editor' | 'empty') => (await pagesAs(p, as)).pages.map(g => g.path), empty = await paths('empty');
   for (const path of await paths('editor')) assert.ok(empty.includes(path), path);
+});
+
+test('component design keeps explicit placement widths across site changes in preview and public pages', async t => {
+  const p = await sound(site(t, [['{lead.filled', '<Card place="feature"/><Card place="grid"/><Card place="grid"/>{lead.filled'], ['<body><nav>', '<body><Card place="banner"/><nav>']], `
+    import { componentDesign } from 'wiblet';
+    const card = componentDesign([
+      { id: 'frame', type: 'px', start: 2, choices: [0,2,6], css: '--frame' },
+      { id: 'ink', type: 'colour', start: '#123456', css: '--ink' }
+    ], [{ id: 'art', variants: { featured: ['frame','ink'], compact: ['frame'] } }], [
+      { id: 'feature', component: 'art', variant: 'featured', region: 'body', shell: {frame: 6}, template: {frame: 0}, page: {frame: 2}, edit: { frame: 'feature-frame' } },
+      { id: 'grid', component: 'art', variant: 'compact', region: 'body' },
+      { id: 'banner', component: 'art', variant: 'compact', region: 'shell', shell: {frame: 0} }
+    ]);
+    function Card({place}: {place: string}) {
+      const {style, variant, sources} = card(place);
+      return <article className={variant} data-source={sources.frame} style={style}><details><summary>Credit</summary>Lee</details></article>;
+    }`));
+  const { pages, design } = p.schema.parts!;
+  assert.ok(pages!.templates.find(t => t.id === 'front')!.fields.includes('feature-frame'));
+  assert.ok(!pages!.templates.find(t => t.id === 'plain')!.fields.includes('feature-frame'));
+  assert.equal(design!.start.frame, 'px2');
+  assert.equal(design!.start.ink, '#123456');
+  for (const purpose of ['preview', 'public'] as const) {
+    const cards = (width: string, frame = 'px6') => draw(p, '/', purpose, { 'feature-frame': width }, { site: { design: { frame, ink: '#abcdef' } } }).html;
+    const html = cards('px0');
+    assert.match(html, /data-source="shell" style="--frame:0px"/);
+    assert.match(html, /data-source="placement" style="--frame:0px;--ink:#abcdef"/);
+    assert.equal(html.match(/data-source="site" style="--frame:6px"/g)?.length, 2);
+    assert.match(cards('inherit'), /data-source="page" style="--frame:2px;/);
+    assert.match(cards('px2', 'px2'), /data-source="placement" style="--frame:2px;/);
+    assert.match(cards('px2'), /data-source="placement" style="--frame:2px;/);
+    assert.match(html, /<details><summary>Credit<\/summary>Lee<\/details>/);
+    assert.doesNotMatch(html, /<script/);
+    assert.throws(() => cards('px0;background:url(x)'), /Invalid value for frame/);
+  }
+  assert.doesNotMatch(draw(p, '/about').html, /--ink|featured/);
+});
+
+test('component design rejects invalid declarations before rendering, including unused placements', async t => {
+  const setting = { id: 'frame', type: 'px', choices: [0, 2], start: 2, css: '--frame' };
+  const place = { id: 'banner', component: 'art', variant: 'small', region: 'shell' };
+  const check = async (message: RegExp, settings: object[], places: object[], uses = ['frame']) => {
+    const declaration = JSON.stringify([settings, [{ id: 'art', variants: { small: uses } }], places]);
+    const problems = await wrong(site(t, [], `import { componentDesign } from 'wiblet'; componentDesign(...${declaration});`));
+    assert.match(problems.map(p => p.says).join(' '), message);
+  };
+  await check(/repeated CSS name/, [setting, { ...setting, id: 'other' }], []);
+  await check(/repeated field ID/, [setting, setting], []);
+  await check(/repeated placement ID/, [setting], [place, place]);
+  await check(/Check settings/, [setting], [place], ['missing']);
+  await check(/region and page settings/, [setting], [{ ...place, page: { frame: 0 } }]);
+  await check(/Invalid value for frame/, [setting], [{ ...place, placement: { frame: -1 } }]);
+  await check(/Invalid value for frame/, [{ ...setting, type: 'colour', start: 'url(x)' }], []);
+  await check(/Invalid or repeated CSS name/, [{ ...setting, css: '--a;color:red' }], []);
+});
+
+test('component catalogue follows aliases and reports synthetic uses once per placement and route', async t => {
+  const at = site(t, [['{lead.filled', '<Card/><Card/>{lead.filled'], ['<article><h1>', '<article style={art("archive").style}><h1>']], `
+    import { componentDesign } from 'wiblet';
+    const art = componentDesign([
+      { id: 'edge', type: 'alias', target: 'border', css: '--edge' },
+      { id: 'border', type: 'alias', target: 'frame', css: '--border' },
+      { id: 'frame', type: 'px', start: 2, choices: [0,2,6], css: '--frame' }
+    ], [{ id: 'art', variants: { large: ['edge'], small: ['border'], extra: ['frame'] } }], [
+      { id: 'feature', component: 'art', variant: 'large', region: 'body', edit: { edge: 'feature-edge' } },
+      { id: 'archive', component: 'art', variant: 'small', region: 'body', template: { frame: 0 } },
+      { id: 'spare', component: 'art', variant: 'extra', region: 'shell' }
+    ]);
+    function Card() {
+      const {style, sources} = art('feature');
+      return <aside style={style} data-source={sources.edge}/>;
+    }`);
+  const p = await sound(at);
+  const report = await checked(at);
+  assert.match(report, /Components seen in sample renders\. Other uses may exist\.\n/);
+  assert.match(report, /Alias edge uses border\n  Alias border uses frame/);
+  assert.match(report, /Variant art\/large uses edge/);
+  assert.match(report, /Placement feature in body uses art\/large edits edge=feature-edge/);
+  assert.match(report, /Placement spare in shell uses art\/extra/);
+  assert.equal(report.match(/Observed feature on front at \/\n/g)?.length, 1);
+  assert.match(report, /Observed archive on plain at \/about/);
+  assert.doesNotMatch(report, /Observed spare|Observed feature on plain|Observed archive on front/);
+  assert.doesNotMatch(JSON.stringify(p.schema), /componentReport|Observed feature|feature-edge.*spare/);
+  for (const purpose of ['preview', 'public'] as const) {
+    const home = (width: string) => draw(p, '/', purpose, { 'feature-edge': width }, { site: { design: { frame: 'px6' } } }).html;
+    assert.match(home('inherit'), /style="--edge:6px" data-source="site"/);
+    assert.match(home('px0'), /style="--edge:0px" data-source="placement"/);
+    assert.doesNotMatch(home('inherit'), /--frame|--border|Observed feature|componentReport/);
+    const archive = draw(p, '/about', purpose, { 'feature-edge': 'px6' }).html;
+    assert.match(archive, /style="--border:0px"/);
+    assert.doesNotMatch(archive, /--frame|--edge|Observed archive/);
+  }
+});
+
+test('component catalogue refuses cycles, dangling aliases and wrong override types before use', async t => {
+  const alias = (id: string, target: string) => ({ id, type: 'alias', css: '--' + id, target });
+  for (const [expected, settings] of [
+    [/Design alias cycle/, [alias('a', 'b'), alias('b', 'a')]],
+    [/Unknown design setting/, [alias('a', 'missing')]],
+    [/Invalid value for ink/, [alias('a', 'ink'), { id: 'ink', css: '--ink', type: 'colour', start: '#224466' }]],
+  ] as const) {
+    const problems = await wrong(site(t, [], `import { componentDesign } from 'wiblet';
+      componentDesign(${JSON.stringify(settings)}, [{id:'card', variants:{main:['a']}}],
+        [{id:'here',component:'card',variant:'main',region:'body',placement:{a:0}}]);`));
+    assert.match(problems.map(p => p.says).join(' '), expected);
+  }
+});
+
+test('component catalogue bounds site diagnostics and excludes terminal controls', async t => {
+  const at = site(t), file = join(at, 'site.tsx');
+  writeFileSync(file, readFileSync(file, 'utf8') + `
+    Object.defineProperty(parts, 'componentReport', { value: [
+      'Variant bad\\x1b[31mred', 'Observed bad\\nsecond line', 'Alias ' + 'long'.repeat(120),
+      ...Array.from({length: 210}, (_, i) => 'Placement sample' + i)
+    ] });
+  `);
+  const message = await checked(at);
+  assert.match(message, /Placement sample196\n  Some component details were omitted\./);
+  assert.doesNotMatch(message, /Variant bad|second line|longlonglong|Placement sample197/);
+});
+
+test('the check follows each file to what uses it through others, and says where an import can’t be followed', async t => {
+  const at = site(t, [['{lead.filled', '<ArtworkCard/>{lead.filled']], `import { ArtworkCard } from './components/artwork-card.tsx';`);
+  const put = (name: string, code: string) => { mkdirSync(dirname(join(at, name)), { recursive: true }); writeFileSync(join(at, name), code); };
+  put('components/button.tsx', `import type { Size } from './size.ts'; export const Button = ({ size }: { size?: Size }) => <a href="/about" data-size={size}>About</a>;`);
+  put('components/size.ts', `export type Size = 'large';`);
+  put('components/artwork-card.tsx', `import { componentDesign } from 'wiblet'; import { Button } from './button.tsx';
+    const card = componentDesign([{ id: 'frame', type: 'px', start: 2, choices: [0, 2], css: '--frame' }], [{ id: 'art', variants: { large: ['frame'] } }], [{ id: 'feature', component: 'art', variant: 'large', region: 'body' }]);
+    export const ArtworkCard = () => <article style={card('feature').style}><Button/></article>;`);
+  const report = await checked(at);
+  assert.match(report, /Files that use each file, directly or through another:\n  components\/artwork-card\.tsx: site\.tsx\n  components\/button\.tsx: components\/artwork-card\.tsx, site\.tsx\n/);
+  assert.doesNotMatch(report, /size\.ts|Can’t be followed|wiblet:/);
+  put('components/button.tsx', `export const Button = () => <a href="/about">About</a>; export const later = (name: string) => import(name);`);
+  put('components/artwork-card.tsx', readFileSync(join(at, 'components/artwork-card.tsx'), 'utf8').replace('{ Button }', '{ Button, later }').replace('export const ArtworkCard', 'export const more = later;\nexport const ArtworkCard').replace('<Button/>', '<Button/>{typeof later}'));
+  assert.match(await checked(at), /Can’t be followed: components\/button\.tsx\. An import there/);
+  assert.doesNotMatch(await checked(site(t)), /Files that use each file|Components seen/);
+});
+
+test('files that take in each other are followed once', () => {
+  assert.deepEqual([...usedBy({ imports: { 'a.ts': ['b.ts'], 'b.ts': ['a.ts', 'c.ts'], 'c.ts': [] }, unknown: [] })], [['a.ts', ['b.ts']], ['b.ts', ['a.ts']], ['c.ts', ['b.ts', 'a.ts']]]);
 });
