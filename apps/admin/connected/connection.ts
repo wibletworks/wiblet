@@ -199,6 +199,7 @@ const siteContent = (v: unknown): v is SiteContent => plain(v) && typeof v.mark 
 
 /** What an installation holds. */
 export interface Installation {
+  template?: {name:string;id:string;pin:string;ticket:string|null;expires:number;checked:number};
   owner: boolean;
   site: { id: string; name: string; digest: string; /** What its code asks for of collections that an owner makes. */ draws?: DrawnCollection[] } | null;
   /** Only for the owner: how many entries each collection has, whoever can open them, and the plugins. */

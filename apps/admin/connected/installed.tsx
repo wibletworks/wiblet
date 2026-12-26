@@ -1,6 +1,7 @@
 // An installation. Its site, with its own fields and page template, is whatever was imported into it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Empty, Shell, type RecordSchema } from '../src/index.ts';
+import { TemplateScreen } from './template-screen.tsx';
 import { AccountScreen } from './account.tsx';
 import { Agents } from './agents.tsx';
 import { ownership, type Entry, type Installation } from './connection.ts';
@@ -61,11 +62,18 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   if (!here) return <Door title="Wiblet">{old ? <><p role="alert">The server didn’t say what is on this installation.</p>
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;
   /** Only for an owner. */
+  const selected=!old&&here.owner&&here.site&&project&&here.template;
   const screens: Screen[] = here.owner ? [{ label: 'General', href: HERE, icon: 'host', under: 'settings', render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
     ...(project ? [{ label: 'Source', href: SOURCE, icon: 'code' as const, under: 'settings' as const, render: () => <SourceScreen link={from} tool={here.tool} line={link} /> }] : []),
     ...(project ? [{ label: 'People', href: '#/people', icon: 'people' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], schema: RecordSchema, at: string) => <PeopleScreen link={link} at={at} several={schema.plural ?? `${schema.label}s`} /> },
       { label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} editAt={editAt} contained={here.contained === true} /> },
       ...(here.secrets ? [{ label: 'Keys', href: '#/keys', icon: 'key' as const, under: 'settings' as const, render: () => <KeysScreen link={link} tool={here.tool} /> }] : [])] : [])] : [];
+  if(selected&&here.site){
+    const site=here.site.id;
+    screens.push({label:selected.name+' (Test)',icon:'entries',under:'content',
+      href:'#/plugins/'+selected.id+'.all?stage=test',
+      render:()=> <TemplateScreen key={selected.pin} menu={selected} site={site} person={person.id}/>});
+  }
   if (here.site && project?.code && draftRoute(hash)) return <FullScreen person={person} link={link} code={project.code} editAt={editAt} />;
   if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} tour={tour} />;
   // An owner without a site chooses one first. Their settings are at their own addresses until then.
