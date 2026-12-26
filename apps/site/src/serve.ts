@@ -7,22 +7,23 @@ import { forms } from './forms.ts';
 import { named, partOf, pour as pourInto } from '../../../internal/files/send.ts';
 import { isPlayer, PLAYERS } from '../../../internal/publishing/players.ts';
 import { readDelivery, type Large, type Page } from '../../../internal/publishing/delivery.ts';
+import { answer, asks, searcher } from '../../../internal/publishing/search.ts';
 
 // What visitors get from one stage on this computer. It only reads the delivery folder: no database, no management, no drafts. What someone sends
 // with a form goes on to the stage’s live side, at a socket. The pages never wait for that.
 
 const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
 export const PAGE = { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
-/** The same, and a frame for the players that this one page has a film from. A page can name one of those two and no other address. */
-export function pageFor({ players = [], sends }: Partial<Page>) {
-  const page = sends ? { ...PAGE, ...SENDS } : PAGE;
+/** The same, and a frame for the players that this one page has a film from. `searched` lets its search box ask this site. A page can name one of those two and no other address. */
+export function pageFor({ players = [], sends }: Partial<Page>, searched = false) {
+  const page = sends ? { ...PAGE, ...SENDS } : searched ? { ...PAGE, 'content-security-policy': SENDS['content-security-policy'] } : PAGE;
   const hosts = players.filter(isPlayer).map(p => PLAYERS[p].host);
   return hosts.length ? { ...page, 'content-security-policy': `${page['content-security-policy']}; frame-src ${hosts.join(' ')}` } : page;
 }
 // An SVG opened by itself runs nothing and asks for nothing. It shows the pictures written into it, as it does on a page.
 export const MEDIA = { ...BASE, 'content-security-policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox" };
 // A program that shows a PDF in the browser needs more than that policy allows, and it is never a page of this site.
-const PDF = { ...BASE, 'content-security-policy': "frame-ancestors 'none'" };
+export const PDF = { ...BASE, 'content-security-policy': "frame-ancestors 'none'" };
 export const HIDDEN = { 'x-robots-tag': 'noindex, nofollow' }, NEVER = { 'cache-control': 'private, no-store' }, KEEP = { 'cache-control': 'public, max-age=31536000, immutable' };
 export const refuse = { ...PAGE, ...HIDDEN, ...NEVER };
 /** A page with a form may send it here, and says to this site alone which site it was sent from. */
@@ -70,7 +71,7 @@ export async function showPages(port: number, { listen = '127.0.0.1', publicPort
 const OWN = '/-/';
 /** The folder says whether the stage is private. */
 export async function serveSite(folder: string, port: number, how: Listening = {}) {
-  const site = readDelivery(folder), entrance = door();
+  const site = readDelivery(folder), entrance = door(), indexes = searcher();
   // What follows a “?” can be a ticket.
   return showPages(port, how, (path, error) => `${path.slice(0, 200)}: ${error.message}`, async (req, path, send, origin, pour) => {
     const { method, headers, url } = req;
@@ -93,13 +94,31 @@ export async function serveSite(folder: string, port: number, how: Listening = {
     // Its name is its contents, so anyone may keep it for good, unless not everyone may see it.
     if (picture?.size !== undefined) return pourLarge(site, picture as Large, headers, { ...HIDDEN, ...(shut ? NEVER : KEEP) }, send, pour);
     if (picture) return send(200, { ...MEDIA, ...HIDDEN, 'content-type': picture.type, ...(shut ? NEVER : KEEP) }, await site.file(picture.file));
-    const from = { ...pageFor(found ?? {}), ...listed, 'x-wiblet-release': live.releaseId };
-    if (!found || shut || !stage) return send(found ? 200 : 404, { ...from, ...(shut ? NEVER : { 'cache-control': 'no-store' }) }, await site.file(found ? found.file : missing));
+    const asked = found?.finds ? asking(url!, origin) : null;
+    const { status, body } = asked ? await results(site, live.bundle, found!, asked, indexes) : { status: found ? 200 : 404, body: await site.file(found ? found.file : missing) };
+    const from = { ...pageFor(found ?? {}, searches(body, path, pages)), ...listed, 'x-wiblet-release': live.releaseId };
+    if (asked) return send(status, { ...from, ...HIDDEN, ...(shut ? NEVER : { 'cache-control': 'no-store' }) }, body);
+    if (!found || shut || !stage) return send(status, { ...from, ...(shut ? NEVER : { 'cache-control': 'no-store' }) }, body);
     // A browser may keep it, and has to ask each time. The mark names the stage as well, so what one gave is never taken for another’s.
-    const mark = `"${stage.id}-${found.file}"`, body = await site.file(found.file), kept = { ...from, 'cache-control': 'no-cache', etag: mark };
+    const mark = `"${stage.id}-${found.file}"`, kept = { ...from, 'cache-control': 'no-cache', etag: mark };
     if (headers['if-none-match']?.split(',').some(m => m.trim().replace(/^W\//, '') === mark)) return send(304, kept, '');
     send(200, kept, body);
   }, path => path.startsWith(OWN));
+}
+
+/** Whether this page may send its search box: only one that has a form to a page of this release that shows results. */
+export const searches = (body: Buffer | string, path: string, pages: readonly Page[]) => { const places = pages.filter(p => p.finds).map(p => p.path); return places.length > 0 && asks(body.toString(), path, places); };
+/** What someone looks for, or null if they only opened the page. */
+export function asking(url: string, origin: string): { q: string; page: string | null } | null {
+  const given = new URL(url, origin).searchParams, q = given.get('q');
+  return q?.trim() ? { q: q.trim(), page: given.get('page') } : null;
+}
+/** The page with results in it. A page that can’t be read makes search unavailable, and is never left out as if it didn’t match. */
+export async function results(site: ReturnType<typeof readDelivery>, bundle: string, { file, path }: Page, asked: { q: string; page: string | null }, indexes: ReturnType<typeof searcher>): Promise<{ status: number; body: string }> {
+  const html = (await site.file(file)).toString();
+  // What someone looked for is in no log.
+  const index = await indexes(bundle, await site.manifest(bundle), site.file).catch((error: Error) => { console.error(`Search isn’t available: ${error.message}`); return null; });
+  return { status: index ? 200 : 503, body: answer(html, path, index, asked) };
 }
 
 /** One large file, or the part of it that a browser asks for: a reader of PDFs shows the first page before the rest has come, and a lost download goes on. */

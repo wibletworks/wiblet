@@ -47,6 +47,8 @@ await site.since(4);   // every later switch, oldest first
 | `writer.lock is damaged` | Make sure no server is using this folder, then delete that one file |
 | `… is not what was published` or `… is damaged` | A file changed after it was written. Keep the folder and look before doing anything else. Making that release live again writes its files afresh, but not a damaged pointer |
 
+[Search in a site](search.md) reads one release from here and writes nothing. So does [the export to another server](../../apps/site/README.md#export-a-site-to-another-server), which writes to a new folder of its own.
+
 [Receipts](../../apps/intake/README.md#the-folder) are kept in a folder of their own, with the same care. [`receipts.ts`](receipts.ts) and [`receipts.sql`](receipts.sql) are theirs, and nothing about a release depends on them.
 
 **Checked** with real processes: one killed after staging, after writing the record and after the last check and just after the switch, and one paused before the switch. **Not checked:** power loss, a full disk, network drives, Windows, or two computers sharing a folder. It needs `/proc` or `ps`, hard links and flushing a folder, as on Linux and macOS. It was run on Linux only.
@@ -88,6 +90,7 @@ export default {
 - **The same content and design always give the same digest.** So list things in an order that comes from the content, as [the gallery](../../apps/server/src/releases/gallery.ts) does by opening date.
 - **`contract` names every field it uses, with its type.** If the site’s fields no longer provide one, the design and the field are both named and nothing is drawn. `required` stops a page with a gap in it, also on pages where nothing else changes. Spaces alone are a gap. `ready` is for a field the site may not have yet: nothing is wrong without it, and it is drawn once it is there. If the site has it with another type, that is named as above.
 - **`look` of a document** also has `about`, its kind and size in words. **`look.film(value)`** gives the frame for a film, from [`players.ts`](players.ts): one that holds a link and nothing else, so nothing is asked of YouTube or Vimeo until a visitor follows it. A page that has one gets `players` in the manifest, and the site lets that page alone show those players in a frame. Only the two that `PLAYERS` names can ever be there, and a frame that a design writes itself gets nothing.
+- **A page with a place for search results** gets `finds` in the manifest. [What that place is](search.md#the-mark-in-a-release).
 - **A page that still has editing marks is refused,** however a browser would read them. The same letters in someone’s text are fine. The gallery draws preview and public pages with one function, so this catches the wrong one going out.
 - **A picture or a font that a page has written into it goes out as a file,** once for all pages, under its SHA-256. One that can’t be, because of its kind, its size or how it is written, is refused: the editor shows it, so nobody would have known. [What a template can do](../../projects/gallery/README.md#pictures-and-fonts).
 - **It comes from the site’s developer, and runs [in a room of its own](#where-it-runs).** Only the finished pages reach the public site.

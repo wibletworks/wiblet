@@ -12,6 +12,7 @@ import { addressOf, marked, sharing, Unfit, type Content, type SiteDesign } from
 import type { DrawnParts } from './site-design.ts';
 import { canonical, digestOf, sha256, type Bundle, type Manifest } from '../../../../internal/publishing/delivery.ts';
 import { playersIn } from '../../../../internal/publishing/players.ts';
+import { finds } from '../../../../internal/publishing/search.ts';
 
 export { sharing, Unfit, type Content, type DesignEntries, type DesignParts, type Look, type Pinned, type SiteDesign } from './drawing.ts';
 /** Its name, what it uses, and the code itself, which never runs here. */
@@ -153,8 +154,8 @@ export async function assemble(built: Built, content: Content, bytes: (hash: str
   return { digest: digestOf(manifest), manifest, files };
 }
 
-/** Which players a visitor may bring into this page. */
-const framed = (html: Buffer | null) => { const players = html ? playersIn(html.toString()) : []; return players.length ? { players } : {}; };
+/** Which players a visitor may bring into this page, and whether it is where search results go. */
+const framed = (html: Buffer | null) => { const whole = html?.toString() ?? '', players = playersIn(whole); return { ...(finds(whole) ? { finds: true as const } : {}), ...(players.length ? { players } : {}) }; };
 
 const empty = (v: unknown) => v === undefined || v === null || v === '' || Array.isArray(v) && !v.length;
 /** Whether a design shows this field of one of the site’s own pages: the page needs an address, and a template there that has the field. */

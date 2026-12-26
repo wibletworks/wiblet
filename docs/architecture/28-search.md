@@ -1,5 +1,29 @@
 # 28 · Search, indexing and discovery
 
+## What is built
+
+**A visitor can search a site on this computer, with synthetic data.** [How to add it, what is found and its limits](../../internal/publishing/search.md). Everything below is the G0 proposal. Private search and command discovery are separate work and share nothing with this.
+
+**There are two ways, and a developer writes the same for both:** a form and a place for results. Which one answers depends on where the site is.
+
+| | Wiblet’s site program | [Exported to another server](../../apps/site/README.md#export-a-site-to-another-server) |
+| --- | --- | --- |
+| Without a script | Works | A list of the pages. Typing a question needs a script |
+| Belongs to one release | Always, as it comes from the bytes that are served. Nothing is stored that could go stale | Its files are named by their contents and by the release, and the page holds the SHA-256 of the first. The browser checks each |
+| Private stage | The same check as any page | Isn’t exported |
+| New package | None | None |
+| Static hosting or a CDN | Doesn’t work. It needs the site program | Works, as tried with one plain web server |
+| Cost | Memory in the site program, and the first question waits for the index | [More bytes for the visitor](../../internal/publishing/search.md#in-an-exported-site), and files for each release |
+| Content policy | No script anywhere | One script on the page with the results, by its exact hash, that may ask only its own site. No other page changes |
+
+**Why not Pagefind.** The proposal below asks to evaluate it, and an equal to it was accepted. The index and the matching were already there for the first way. With Pagefind the two would find different things, the page would have to allow WebAssembly, and its files would need a check of their own to belong to a release. Pagefind has what this hasn’t: filters, other forms of a word, and an index in smaller parts for very large sites. It wasn’t measured here, so take it up again if a site needs one of those.
+
+**`/-/search/<release>/` instead of `/_search/`,** because addresses that begin with `/-/` are kept for Wiblet already, and some hosts leave out folders that begin with `_`.
+
+**Also not built:** filters and facets, spelling mistakes, words that mean the same, a choice of which collections are searched, finding a page here that search engines are kept away from, a public API or a component, replaceable providers, and a list before publishing of what will be found. The visitor path of the first proof below was tried from import to answer with management stopped, and an exported site over static HTTP, with a page kept from an older release and with changed files. Two languages were tried in HTML pages only, and never in React ones.
+
+## The proposal
+
 G0 proposal, not implementation. Builds on 01, 06–09, 13, 15, 20, 25–27. Goal: a visitor can find a show with management offline; a restricted editor cannot discover its private sponsor even through suggestions. An agent can find a permitted operation without receiving permission to execute it.
 
 ## Confirmed product decisions

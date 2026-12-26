@@ -1,7 +1,8 @@
 import { door, ENTER, ticket, TICKET } from '../../../internal/publishing/access.ts';
 import { asStage, claimed, copyFolder, readCopy } from '../../../internal/publishing/copies.ts';
 import { canonical, readDelivery, sha256, type Large } from '../../../internal/publishing/delivery.ts';
-import { HIDDEN, MEDIA, NEVER, note, pageFor, pourLarge, refuse, showPages, type Listening } from './serve.ts';
+import { searcher } from '../../../internal/publishing/search.ts';
+import { asking, HIDDEN, MEDIA, NEVER, note, pageFor, pourLarge, refuse, results, searches, showPages, type Listening } from './serve.ts';
 
 // Whole pages of a copy that isn’t published, for a limited time and only for someone Wiblet let in. Like a stage’s site it only reads folders.
 
@@ -13,7 +14,7 @@ const ask = (address: string) => `<!doctype html><html lang="en"><meta charset="
 /** `folders` has the folder of each stage. `clock` is for a test. */
 export async function serveCopies(folders: { [stage: string]: string }, port: number, { clock = Date.now, ...how }: Listening & { clock?: () => number } = {}) {
   // A browser sends cookies to every port of an address, so each installation has a name of its own.
-  const cookie = `wb-copy-${sha256(canonical(folders)).slice(0, 8)}`, entrance = door(clock());
+  const cookie = `wb-copy-${sha256(canonical(folders)).slice(0, 8)}`, entrance = door(clock()), indexes = searcher(4);
   /** Tickets whose holder was asked, each with the copy it may take the place of. */
   const agreed = new Map<string, string>();
   /** One reader for each copy, because it remembers which large files it has checked. */
@@ -44,7 +45,9 @@ export async function serveCopies(folders: { [stage: string]: string }, port: nu
       const { pages, media, missing } = await here.pages.manifest(here.copy.bundle), found = pages.find(p => p.path === path), picture = found ? undefined : media.find(m => m.path === path);
       if (picture?.size !== undefined) return await pourLarge(here.pages, picture as Large, headers, { ...HIDDEN, ...NEVER }, send, pour);
       if (picture) return send(200, { ...MEDIA, ...HIDDEN, ...NEVER, 'content-type': picture.type }, await here.pages.file(picture.file));
-      send(found ? 200 : 404, { ...pageFor({ players: found?.players ?? [] }), ...HIDDEN, ...NEVER }, await here.pages.file(found ? found.file : missing));
+      const asked = found?.finds ? asking(url!, origin) : null;
+      const { status, body } = asked ? await results(here.pages, here.copy.bundle, found!, asked, indexes) : { status: found ? 200 : 404, body: await here.pages.file(found ? found.file : missing) };
+      send(status, { ...pageFor({ players: found?.players ?? [] }, searches(body, path, pages)), ...HIDDEN, ...NEVER }, body);
     } catch (error) {
       if (await find(held)) throw error;
       send(401, refuse, CLOSED); // It ended meanwhile.
