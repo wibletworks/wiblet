@@ -6,18 +6,20 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { beginRecovery } from '../src/authenticator-recovery.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
 import { codeFor, makeStrict, nextStep, wrongCode } from '../test/strict-kit.ts';
 
-// Where every sign-in needs an authenticator: joining by link and a new password in the real Workbench, on the real server and PostgreSQL. Everyone is invented.
+// Where every sign-in needs an authenticator: joining by link, a new password and replacing a lost authenticator in the real Workbench, on the real server and PostgreSQL. Everyone is invented.
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to the folder that holds node_modules/playwright, with its Chromium installed.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const file = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url)), work = mkdtempSync(join(tmpdir(), 'wiblet-strict-'));
 const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic words for ada' }, bo = { name: 'Bo Example', email: 'bo@example.test', password: 'synthetic words for bo' };
 let state: Installation, on: Running, browser: any, page: any, owner: string, used = '', keys: { [email: string]: string };
+const codes: { [what: string]: string } = {};
 const problems: string[] = [], asked: string[] = [];
 before(async () => {
   const entry = file('apps/admin/connected/installed.tsx');
@@ -66,7 +68,33 @@ test('a new password asks for a code, and says so when it was used', async () =>
   await nextStep(on, bo.email); await type(await codeFor(keys[bo.email]!)); await page.getByText('Your password is changed').waitFor();
 });
 
+test('someone who lost their authenticator replaces it with a code from the operator, and nothing else does', async () => {
+  let said = ''; await beginRecovery(state.database, bo.email, { interactive: true, ask: async () => bo.email, say: text => { said += `${text}\n`; } });
+  const code = codes.recovery = /^(?:[A-Z2-7]{4}-){5}[A-Z2-7]{4}$/m.exec(said)![0], now = 'other synthetic words', old = keys[bo.email]!;
+  page = await (await browser.newContext({ viewport: { width: 320, height: 800 } })).newPage();
+  page.setDefaultTimeout(10_000); page.on('pageerror', (e: Error) => problems.push(e.message)); page.on('request', (r: any) => asked.push(r.url()));
+  await page.goto(`${on.origin}/workbench/`); await heading('Sign in to Wiblet'); await page.getByText('Lost your authenticator?').click(); await fits('the way there'); await press('I have a recovery code');
+  await heading('Replace a lost authenticator'); await fits('asking for the code'); assert.equal(await page.locator(':focus').getAttribute('name'), 'email');
+  await fill('Email', bo.email); await fill('Password', 'not it at all, no'); await fill('Recovery code', code); await page.keyboard.press('Enter');
+  await page.getByText('Those three don’t go together').waitFor(); await fits('a refusal'); await shot('strict-recover');
+  await fill('Password', now); await fill('Recovery code', code.toLowerCase()); await page.keyboard.press('Enter');
+  await heading('Set up a new authenticator'); await fits('the new key'); await shot('strict-recover-key');
+  const key = (await page.locator('pre').innerText()).replaceAll(' ', ''); assert.notEqual(key, old);
+  assert.equal(await page.locator(':focus').getAttribute('name'), 'authenticator');
+  await fill('Authenticator code', await wrongCode(key)); await page.keyboard.press('Enter'); await page.getByText('That code wasn’t accepted. Nothing was changed.').waitFor();
+  // Its answer is lost, and it was done.
+  await page.route('**/api/recover', async (route: any) => { await route.fetch(); await route.abort(); }, { times: 1 });
+  await fill('Authenticator code', await codeFor(key)); await page.keyboard.press('Enter'); await page.getByText('this may be done').waitFor();
+  await fill('Authenticator code', await codeFor(key)); await page.keyboard.press('Enter');
+  await heading('Sign in to Wiblet'); await page.getByText('Your recovery code was used').waitFor(); keys.lost = old; keys[bo.email] = key; await nextStep(on, bo.email);
+  await fill('Email', bo.email); await fill('Password', now); await fill('Authenticator code', await codeFor(old)); await press('Sign in'); await page.getByText('Try a fresh code').waitFor();
+  await nextStep(on, bo.email); await fill('Password', now); await fill('Authenticator code', await codeFor(key)); await press('Sign in'); await heading('Home');
+  await page.goto('about:blank'); page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(); page.setDefaultTimeout(10_000);
+  await page.goto(`${on.origin}/workbench/`); await page.getByText('Lost your authenticator?').click(); await press('I have a recovery code'); await heading('Replace a lost authenticator'); await fits('a wider phone'); await shot('strict-recover-390');
+  await press('Back to sign-in'); await heading('Sign in to Wiblet');
+});
+
 test('nothing went wrong unseen, and no key or code was in an address', () => {
   assert.deepEqual(problems, []);
-  for (const key of Object.values(keys)) assert.ok(!asked.some(url => url.includes(key)));
+  for (const key of [...Object.values(keys), ...Object.values(codes)]) assert.ok(!asked.some(url => url.includes(key)));
 });

@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,6 @@ const work = mkdtempSync(join(tmpdir(), 'wiblet-recovery-')), entry = join(work,
 writeFileSync(entry, `document.getElementById('root')!.textContent = 'entry ran';`);
 const who = (name: string) => ({ name: `${name} Example`, email: `${name.toLowerCase()}@example.test`, password: `synthetic words for ${name.toLowerCase()}` }), ada = who('Ada'), bo = who('Bo');
 type Who = typeof ada;
-const sql = readFileSync(new URL('../src/authenticator-recovery.sql', import.meta.url), 'utf8');
 let state: Installation, on: Running, accounts: Pool, drafts: Pool, keys: { [email: string]: string }, visitor = 1;
 const secrets: string[] = [], printed: string[] = [];
 const post = (path: string, body: unknown, cookie?: string) => on.http('POST', path, { body, cookie });
@@ -43,8 +42,8 @@ before(async () => {
   await importSite(state.database, fileURLToPath(new URL('../../../projects/gallery', import.meta.url)));
   const owner = await on.signIn(ada), asked = await post('/api/people', { operationId: randomUUID(), change: { do: 'invite', name: bo.name, email: bo.email, jobs: ['owner'] } }, owner);
   assert.equal((await post('/api/join', { code: asked.json.link.code, password: bo.password })).status, 201);
-  await on.admin.query(sql); await on.admin.query(sql); // safe to repeat
   await assert.rejects(beginRecovery(state.database, bo.email, terminal(bo.email)), /Nobody with access/, 'without strict sign-in there is nothing to recover');
+  for (const path of ['/api/recover/read', '/api/recover']) assert.equal((await post(path, {})).status, 404, 'and no request for it');
   await on.stop(); keys = await makeStrict(state); on = await run(state, entry);
   accounts = identityPool(state.database); drafts = draftsPool(state.database);
 });
@@ -145,6 +144,17 @@ test('a sign-in under way with the old authenticator doesn’t outlast it', { ti
     await client.query('COMMIT');
     assert.equal(await recovering, 'recovered'); const r = await coming; assert.deepEqual([r.status, r.headers['set-cookie'], await live()], [401, undefined, 0]);
   } finally { client.release(); }
+  keys[bo.email] = key; await enters(bo);
+});
+
+test('the requests answer the same way, and tell nobody more', async () => {
+  const code = await begin(bo), given = { email: bo.email, password: bo.password, code };
+  const none = await post('/api/recover/read', { ...given, code: 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA' }), wrong = await post('/api/recover/read', { ...given, password: 'not it at all, no' }), empty = await post('/api/recover', null);
+  for (const r of [none, wrong, empty]) assert.deepEqual([r.status, r.json], [403, { error: 'refused' }]);
+  assert.notEqual((await on.http('POST', '/api/recover/read', { body: given, 'content-type': 'text/plain' })).status, 200);
+  const { key, setup } = (await post('/api/recover/read', given)).json; secrets.push(key);
+  const off = await post('/api/recover', { ...given, setup, authenticator: await wrongCode(key) }); assert.deepEqual([off.status, off.json], [422, { error: 'authenticator' }]);
+  const done = await post('/api/recover', { ...given, setup, authenticator: await codeFor(key) }); assert.deepEqual([done.status, done.json, done.headers['set-cookie']], [201, { status: 'recovered' }, undefined], 'and signs nobody in');
   keys[bo.email] = key; await enters(bo);
 });
 
