@@ -79,9 +79,10 @@ export function origins(here: Here) {
   const seenBy = (folder: string) => `${here.place ? `${here.place.replace(/[\\/]+$/, '')}/` : ''}projects/${folder}`;
 
   const state = async (): Promise<State> => {
-    const [row, keys, servers, site] = await Promise.all([readRow(db()), readKeys(db()), readServers(db()), siteHere(db())]);
+    const under = working, [row, keys, servers, site] = await Promise.all([readRow(db()), readKeys(db()), readServers(db()), siteHere(db())]);
     const ways: Way[] = [...await makes() ? ['new' as const] : [], 'git', 'folder', ...existsSync(join(here.projects, EXAMPLE, 'wiblet.json')) ? ['example' as const] : []];
     const { address: a } = row, named = (await db().query('SELECT id, name FROM identity."user"')).rows as { id: string; name: string }[], by = (id: string) => named.find(p => p.id === id)?.name ?? (id === TERMINAL ? 'Someone at this computer' : 'Someone'), is = now.of === chosen(row) ? now : {};
+    if (working !== under) return state(); // What was under way ended after the row was read, so the two don’t fit, and it would look as if nothing had been found.
     if (mine(now.at)) try { utimesSync(now.at, new Date(), new Date()); } catch { /* It is looked for again before it is used. */ } // `sweep` leaves what someone still looks at.
     const unmet = !!a?.ssh && !keysOf(serverOf(a)) && !servers.some(s => s.server === serverOf(a));
     const repository: Repository | undefined = a ? { address: shown(a), host: hostOf(a.host), server: serverOf(a), ssh: a.ssh, ...(a.ssh && deployKeysAt(a) ? { keysAt: deployKeysAt(a)! } : {}), ...(row.key ? { key: row.key } : {}), ...(row.branches ? { branches: row.branches } : {}), ...(row.branch ? { branch: row.branch } : {}),
