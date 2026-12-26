@@ -90,6 +90,41 @@ test('filters preserve global totals and isolate cursors to one exact selection'
     assert.equal((await run({limit:1,cursor:first.next,...change})).status,'invalid-cursor');
   }
 });
+test('identical absolute links across approved origins never imply repairs or new failures',async()=>{
+  for (const scenario of ['outbound','inbound','policy-only']) {
+    const {pair,scope,run} = fixture();
+    const html = '<a href="https://old.invalid/missing">Missing</a><a href="https://old.invalid/go">Visit</a>';
+    const file = sha256(html);
+    for (const copy of [pair.before,pair.after]) {
+      const {inventory:s,activation:a} = copy;
+      const external = scenario==='outbound' && copy===pair.after || scenario==='inbound' && copy===pair.before;
+      s.origin = external ? 'https://new.invalid' : 'https://old.invalid';
+      s.redirects = [{from:'/go',to:'/visit',status:301}];
+      s.manifest.pages = [{path:'/',label:'Home',file},{path:'/visit',label:'Visit',file:sha256('Visit')}];
+      copy.files = new Map([[file,html],[sha256('Visit'),'Visit']]);
+      a.bundle = digestOf(s.manifest);
+    }
+    if (scenario==='policy-only') {
+      pair.after.inventory.policy++;
+      pair.after.activation.approved!.policy = 'p3';
+    }
+    scope.restrictions = pairBinding(pair);
+    const result = await run({area:'links'});
+    assert.ok(result.status==='ok' && result.summary.policyChanged);
+    const codes = result.rows.map(r=>r.code).sort();
+    if (scenario==='policy-only') {
+      assert.deepEqual(codes,['link-missing','link-redirect']);
+      assert.ok(result.rows.every(r=>r.change==='persistent'));
+    } else {
+      assert.deepEqual(codes,['link-missing','link-redirect','unreachable']);
+      assert.ok(result.rows.every(r=>r.change==='unverified'));
+      assert.equal(result.summary.counts.unverified,5); // Three links plus both absent canonicals in the global summary.
+      const cleared = await run({area:'links',change:'cleared'});
+      assert.ok(cleared.status==='ok' && cleared.total===0);
+      assert.doesNotMatch(JSON.stringify(result),/old\.invalid|new\.invalid/);
+    }
+  }
+});
 test('lost Home coverage never promotes a vanished reachability finding to a fix',async()=>{
   const {run,pair,scope} = fixture();
   const m = pair.after.inventory.manifest;

@@ -66,7 +66,8 @@ export async function differences(pair:Pair, parse:Parser) {
   const a = pair.before.inventory, b = pair.after.inventory;
   const paths = (copy:Inventory) => new Set(copy.manifest.pages.map(p=>p.path));
   const before = paths(a), after = paths(b), rules = new Set(b.redirects.map(r=>r.from));
-  const policyChanged = a.access !== b.access || a.search !== b.search || a.policy !== b.policy || a.origin !== b.origin;
+  const originChanged = a.origin !== b.origin;
+  const policyChanged = a.access !== b.access || a.search !== b.search || a.policy !== b.policy || originChanged;
   const homeChanged = before.has('/') !== after.has('/');
   const rows:Difference[] = [];
   for (const key of new Set([...old.keys(),...current.keys()])) {
@@ -76,12 +77,15 @@ export async function differences(pair:Pair, parse:Parser) {
     const beforeCount = previous?.count ?? 0, afterCount = latest?.count ?? 0;
     const section = area(code);
     const gone = code.startsWith('redirect-') ? !rules.has(path) : code !== 'home-missing' && !after.has(path);
-    const change:Change = !latest && gone ? 'removed' :
+    // An unchanged absolute link may enter or leave local coverage and change the entire Home graph.
+    const changedCoverage = originChanged && section === 'links';
+    const change:Change = changedCoverage ? 'unverified' : !latest && gone ? 'removed' :
       (code === 'unreachable' && homeChanged || policyChanged && section === 'indexing') ? 'unverified' :
       !previous ? 'new' : !latest ? 'cleared' : beforeCount < afterCount ? 'worse' :
       beforeCount > afterCount ? 'improved' : 'persistent';
     rows.push({ path,code,change,priority,area:section,beforeCount,afterCount,
-      advice:change === 'removed' ? 'Confirm the removed route or rule was intentional and review incoming links.' :
+      advice:changedCoverage ? 'Review local links and reachability against each approved origin. External targets were not checked.' :
+        change === 'removed' ? 'Confirm the removed route or rule was intentional and review incoming links.' :
         change === 'cleared' ? 'Verify the change on the approved page before closing this issue.' :
         change === 'unverified' ? 'Review the changed indexing policy or Home coverage before comparing these findings.' : advice });
   }
