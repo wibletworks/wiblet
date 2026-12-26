@@ -267,7 +267,13 @@ BEGIN
   PERFORM set_config('wiblet.ending', 'owner', true);
   DELETE FROM identity.session s WHERE s."userId" = arrived;
   UPDATE drafts.invitations v SET ended_at = clock_timestamp() WHERE v.id = held.id;
-  IF held.person IS NULL THEN PERFORM installation.set_jobs(held.site, arrived, held.jobs, held.boss); END IF;
+  IF held.person IS NULL THEN
+    PERFORM installation.set_jobs(held.site, arrived, held.jobs, held.boss);
+  ELSE
+    -- Completing an owner-assisted account recovery ends creator-bound
+    -- keys. Merely requesting a link or signing out does not.
+    PERFORM drafts.end_owner_keys(held.site, arrived, held.boss);
+  END IF;
   INSERT INTO drafts.access_events (site, actor, what, about, named, jobs) VALUES (held.site, arrived, CASE WHEN held.person IS NULL THEN 'joined' ELSE 'used-link' END, arrived, held.name, nullif(held.jobs, '{}'));
 END;
 $fn$;
