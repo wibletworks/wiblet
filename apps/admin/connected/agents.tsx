@@ -190,8 +190,12 @@ type Old = 'going' | 'ended' | 'denied' | 'unknown';
 /** Every entry there is to choose from, by its collection. */
 type All = { [collection: string]: Entry[] };
 
+/** Said when the words above the button have the reason. It goes with them. */
+const STILL = 'Nothing was sent. The words above say why.';
+/** How it begins to say that a token may have been made. No other message takes its place until something is sent again. */
+const UNSURE = 'No clear answer came back';
 /** With `from`, the form begins with what that one has, and what is made takes its place. Only what this owner may give now can be given again. */
-function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; offers: Offers; from?: Agent; /** That one has ended meanwhile. */ over?: boolean; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<unknown>; onClose(): void; onIssued(token: Token): void }) {
+function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; offers: Offers; from?: Agent; /** That one has ended meanwhile. */ over?: boolean; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<{ agents: Agent[] } | null>; onClose(): void; onIssued(token: Token): void }) {
   const [client, setClient] = useState(from?.client ?? ''), [reach, setReach] = useState<Reach>(from?.reach ? { ...from.reach, entries: from.reach.entries.map(e => e.id) } : { ...FAR, whole: true, saves: true }), [hours, setHours] = useState<number | 'never'>(from?.expiresAt === 'never' ? 'never' : 24), [full, setFull] = useState(from?.preset === OWNER);
   const [all, setAll] = useState<All>(), [failed, setFailed] = useState(false), [find, setFind] = useState('');
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
@@ -206,7 +210,7 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
   /** Why no token can be made of what is chosen. It stands where the form says what the token would do, which has room for it, and leaves what came of a request in sight. */
   const barred = over ? `${from!.client} has ended since you opened this, so it gets no new token. If it should have access again, close this and let it in as a new agent.`
     : less ? `${from.client} is a Full Owner, and its new token has to be one too. To let it in for less, end it and let in another.`
-    : gone && `The server doesn’t offer what you chose now, so its token can’t be made. ${from?.preset === OWNER ? 'Try again later' : 'Choose something else, or try again later'}.`;
+    : gone && `The server doesn’t offer what you chose now, so its token can’t be made. ${from?.preset === OWNER && !offers.owner ? 'Try again later' : 'Choose something else, or try again later'}.`;
   const set = (more: Partial<Reach>) => setReach(r => ({ ...r, ...more }));
   // The site’s own collection is asked for by the address it always had. What was read before stays until the new list has come.
   const look = async () => {
@@ -251,7 +255,7 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
     if (busy) return;
     const name = client.trim();
     if (!name) return setProblem('Give the agent a name, so you can recognise it later.');
-    if (barred) return setProblem(was => was || 'Nothing was sent. The words above say why.');
+    if (barred) return setProblem(was => was.startsWith(UNSURE) ? was : STILL);
     if (!full) {
       if (early || from && !kinds && !reach.whole) return setProblem(failed || kinds === null ? 'Can’t read what is on the site, so what it had can’t be given again yet. Choose “Try again” above.' : 'Still reading what is on the site. Try again in a moment.');
       if (!asked.whole && !some) return setProblem('Tick at least one part or entry it may work on, or choose the whole site.');
@@ -259,14 +263,20 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
       if (asked.entries.length > 500) return setProblem('That is more than 500 single entries. Tick whole parts in their place.');
     }
     setBusy(true); setProblem('');
+    if (from) {
+      // It may have been ended since the last look, and on purpose. `over` then says so.
+      const now = await read();
+      if (!here.current) return;
+      if (!now || now.agents.some(a => a.ended && a.id === from.id)) { setBusy(false); return setProblem(now ? STILL : 'Can’t read the list of agents, so it isn’t known whether the old one has ended. Nothing was sent. Try again.'); }
+    }
     const said = await access.issue({ client: name, hours, ...(full ? { preset: OWNER } : { reach: asked }) });
     if (!here.current) return; // They left. The list shows it if it was made.
     setBusy(false);
     if (said.status === 'issued') return onIssued({ ...said, client: name, may });
     setProblem(said.status === 'refused' ? `That wasn’t accepted, and nothing was made. ${full || hours === 'never' ? 'The server may not offer what you chose now, or the name' : 'The name'} needs a letter or a number, on one line.`
       : said.status === 'denied' ? 'That was refused, and nothing was made. Something you chose may have changed, so look at it again.'
-        : from ? `No clear answer came back, so there may be a second ${name} now. This didn’t end the old one. If the list has a new one that isn’t used yet, end that one. Then try again.`
-          : `No clear answer came back, so ${name} may have been let in. If it is in the list, end it. Then try again.`);
+        : from ? `${UNSURE}, so there may be a second ${name} now. This didn’t end the old one. If the list has a new one that isn’t used yet, end that one. Then try again.`
+          : `${UNSURE}, so ${name} may have been let in. If it is in the list, end it. Then try again.`);
     if (said.status === 'denied') void readKinds();
     void read();
   };
@@ -293,7 +303,7 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
         <label className="wb-pick"><input type="checkbox" checked={asked.private} disabled={!keeps} onChange={() => set({ private: !reach.private })} /><span>Also what only owners see<small style={{ minHeight: room(2, 2) }}>{few(kept) || (kinds ? 'There is nothing of the kind where it may work' : kinds === null ? 'Can’t read what that is now' : '')}</small></span></label></fieldset>}
       <label>For how long<select value={hours} onChange={e => setHours(e.target.value === 'never' ? 'never' : Number(e.target.value))}>{lengths}{(had.never || hours === 'never') && <option value="never">Never expires</option>}</select></label>
       <p className="wb-sum" role="status" style={{ minHeight: room(6, 10) }}>{barred || (full ? <>It can do everything you can as an owner of this site, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.{until}</> : shut.length ? <>Only owners see {few(shut)}. For that, also tick “Also what only owners see”.</> : asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.{missing}{until}</> : `Tick what it may work on.${missing}`)}</p></div>
-      <Said>{problem}</Said>
+      <Said>{problem === STILL && !barred ? '' : problem}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
         <button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make its token', 'Making its token…']} show={busy ? 1 : 0} /></button></div>
     </form></Dialog>;

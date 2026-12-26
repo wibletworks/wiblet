@@ -303,6 +303,20 @@ test('what a new token can’t have is counted when nothing is left, and not whe
   await again.getByLabel('Only some of it').check(); await again.getByLabel('Artists').check(); await again.getByText('and add new artists. It can’t publish.').waitFor(); assert.equal(await again.getByText('can’t be given now').count(), 0); await other.close();
 });
 
+test('just before a new token is made, it looks whether the old one has ended', async () => {
+  agents = [{ ...one, reach: { ...NONE, whole: true, saves: true } }]; const { page, now, close } = await open(), again = page.getByRole('dialog', { name: 'A new token for Example agent' }), make = again.getByRole('button', { name: 'Make its token' });
+  await now.getByRole('button', { name: 'More for Example agent' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await again.waitFor();
+  says = { 'GET /api/agents': 503 }; await make.click(); await again.getByText('Can’t read the list of agents, so it isn’t known whether the old one has ended. Nothing was sent.').waitFor();
+  says = {}; agents[0].ended = true; await make.click(); await again.getByText('Example agent has ended since you opened this').waitFor(); await again.getByText('Nothing was sent. The words above say why.').waitFor(); assert.equal(posts.length, 0); await close();
+});
+
+test('why nothing was sent goes when it is no longer so', async () => {
+  capabilities = { ownerV1: true, neverExpires: false }; agents = [{ ...one, client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', reach: { ...NONE, whole: true, saves: true, adds: true, private: true, activity: true } }];
+  const { page, now, token, close } = await open(), again = page.getByRole('dialog', { name: 'A new token for Site keeper' }), make = again.getByRole('button', { name: 'Make its token' });
+  await now.getByRole('button', { name: 'More for Site keeper' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await again.getByText('its token can’t be made. Choose something else, or try again later.').waitFor();
+  await make.click(); await again.getByText('Nothing was sent.').waitFor(); await again.getByLabel('For how long').selectOption('24'); await again.getByText('Nothing was sent.').waitFor({ state: 'detached' }); await make.click(); await token.waitFor(); assert.equal(posts[0]!.body.preset, 'owner-v1'); await close();
+});
+
 test('one with less can also never expire, and gets no more by that', async () => {
   capabilities = { ownerV1: false, neverExpires: true };
   const { form, token, now, fill, make, close } = await open();
