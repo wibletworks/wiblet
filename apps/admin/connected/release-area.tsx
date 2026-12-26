@@ -6,6 +6,8 @@ import type { Line, Place, Releases } from './release-connection.ts';
 
 /** Asks again where each connection’s person takes part. */
 const asks = new WeakMap<Releases, () => void>();
+/** Reads anew where this person takes part, for whoever has seen that it changed. */
+export const askPlaces = (releases: Releases) => asks.get(releases)?.();
 /** Where this person takes part in publishing, in the order work moves through them. Undefined until known. Empty if this server doesn’t publish or they take no part. */
 export function usePlaces(releases: Releases): Place[] | undefined {
   const [places, setPlaces] = useState<Place[] | undefined>(undefined);
