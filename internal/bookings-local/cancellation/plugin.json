@@ -1,0 +1,65 @@
+{
+  "id": "bookings",
+  "publisher": "sample",
+  "version": "0.3.0",
+  "contract": 1,
+  "name": "Bookings calendar",
+  "says": "Exercise a scoped Test cancellation on synthetic reservations.",
+  "needs": [],
+  "guides": [
+    "use.md",
+    "build.md"
+  ],
+  "tables": {
+    "reservations": {
+      "columns": {
+        "slot": "text?",
+        "window": "text?",
+        "state": [
+          "held",
+          "confirmed",
+          "cancelled",
+          "expired"
+        ]
+      },
+      "personal": [
+        "slot",
+        "window"
+      ],
+      "list": [
+        "slot",
+        "window"
+      ],
+      "keep": [
+        {
+          "in": [
+            "held",
+            "confirmed",
+            "cancelled",
+            "expired"
+          ],
+          "days": 1
+        }
+      ]
+    }
+  },
+  "rights": {
+    "read": "Read the approved calendar",
+    "handle": "Cancel a selected reservation after review"
+  },
+  "operations": {
+    "calendar": {
+      "do": "list",
+      "of": "reservations",
+      "by": "read"
+    },
+    "cancel": {
+      "do": "move",
+      "by": "handle",
+      "in": "reservations",
+      "to": [
+        "cancelled"
+      ]
+    }
+  }
+}
