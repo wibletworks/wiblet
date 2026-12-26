@@ -1,0 +1,21 @@
+import { Card, PageHead, SettingRow } from '../../src/index.ts';
+import { PRACTICE } from './at.ts';
+import type { Tour } from './progress.ts';
+import { ENOUGH, goOn, type Step } from './steps.ts';
+
+/** What someone can come back to: the tour, and a page to practise on. The manual has its row here once this Wiblet comes with one. */
+export function HelpScreen({ tour, steps, why }: { tour: Tour; steps: Step[]; /** Why there is nothing to show yet. */ why?: string | undefined }) {
+  const kept = tour.kept && tour.kept !== 'unknown' ? tour.kept : null, able = steps.length >= ENOUGH;
+  const last = able && kept?.step && kept.state !== 'done' ? goOn(steps, kept.step) : undefined, half = last && steps.indexOf(last) > 0 ? last : undefined;
+  const go = (to: Step) => { tour.set({ state: 'going', step: to.id }); location.hash = to.href; };
+  const says = !able ? why ?? 'It begins once somebody has shared something on this site with you.'
+    : kept?.state === 'going' ? `You are at step ${steps.indexOf(last!) + 1} of ${steps.length}.`
+      : half ? `You left at step ${steps.indexOf(half) + 1} of ${steps.length}, ${half.title}.` : `${steps.length} short steps through the places you can use. It changes nothing on the site.`;
+  return <><PageHead title="Help" /><div className="wb-body"><div className="wb-column">
+    <Card title="Find your way">
+      <SettingRow title="The tour" detail={says}>{able && <span className="wb-actions">
+        {half && kept?.state === 'left' && <button type="button" className="wb-button" onClick={() => go(half)}>Carry on</button>}
+        <button type="button" className="wb-button" onClick={() => go(steps[0]!)}>{half || kept?.state === 'going' ? 'Start again' : kept?.state === 'done' ? 'Take it again' : 'Start the tour'}</button></span>}</SettingRow>
+      {steps.some(s => s.practice) && <SettingRow title="A page to practise on" detail="It is made up, and only in this tab. Nothing you do there is stored or sent."><a className="wb-button" href={PRACTICE}>Open it</a></SettingRow>}
+    </Card></div></div></>;
+}

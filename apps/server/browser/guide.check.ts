@@ -29,6 +29,8 @@ const ELSEWHERE: { [words: string]: string } = {
   ...Object.fromEntries(['Full screen preview', 'Full screen preview, in a new tab', 'Back to', 'Also on this page', 'Open it in the editor'].map(words => [words, 'apps/server/browser/full-screen.check.ts'])),
   ...Object.fromEntries(['Expand sidebar', 'Sign out and source code'].map(words => [words, 'apps/admin/browser/sidebar.check.ts'])),
   'Fill in Opens': 'apps/admin/browser/pages.check.ts',
+  // An installation shows someone new round, and the local copy this walks through doesn’t.
+  ...Object.fromEntries(['Help', 'Take a look round?', 'Show me round', 'Not now', 'Next', 'Back', 'Finish', 'Carry on', 'Practise on a made-up page'].map(words => [words, 'apps/server/browser/tour.check.ts'])),
   'Use the new page design': 'apps/admin/browser/releases.check.ts',
   'Use only the page design of t-1': 'apps/admin/browser/releases.check.ts',
   'Not available to you': 'apps/server/browser/journey.check.ts',

@@ -20,6 +20,20 @@ For more room, choose **Collapse sidebar** at the bottom left. Only the icons st
 
 A small sign beside a field means that something is missing or wasn’t accepted. Point at it, tap it, or go to it with Tab to read what.
 
+### Take the tour
+
+The first time you open **Home**, a card asks **Take a look round?** Choose **Show me round** for three to five short steps through the places you can use, or **Not now**. It asks only once.
+
+1. Choose **Next** to go on. Each step opens its place, and a ring marks it on the left. **Back** goes to the step before.
+2. Work as usual in between, if you like. The card stays in its corner, and what is under it can be scrolled clear.
+3. Choose **Finish** at the end. To stop sooner, choose the cross, or press Escape while you are in the card.
+
+Choose **Help**, at the bottom left, to see it again. **Carry on** goes on where you left, also on another computer. If you used this Wiblet before it had a tour, it doesn’t ask, and the tour is under **Help** for you too.
+
+**Practise on a made-up page**, in the tour or under **Help**, opens an invented page. Type, change the date and look at the preview. It is only in that tab: nothing is stored, sent or published, and it is gone when you leave.
+
+The tour changes nothing on the site. Wiblet keeps which step you are at, and nothing else about it.
+
 ## Saved isn’t published
 
 1. **Saved**, beside the exhibition’s title, means your change is kept in the draft. Only people who may open the exhibition can see it.
