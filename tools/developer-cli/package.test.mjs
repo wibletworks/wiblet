@@ -25,7 +25,7 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   }
   function pack() {
     const [report] = JSON.parse(exec('npm', ['pack', '--json', '--pack-destination', site], 0, import.meta.dirname).stdout);
-    assert.deepEqual(report.files.map(f => f.path).sort(), ['README.md', 'cli.mjs', 'install.py', 'inventory.mjs', 'launch.mjs', 'main.mjs', 'package.json', 'preflight.mjs', 'starter.mjs']);
+    assert.deepEqual(report.files.map(f => f.path).sort(), ['README.md', 'cli.mjs', 'connected.mjs', 'install.py', 'inventory.mjs', 'launch.mjs', 'main.mjs', 'package.json', 'preflight.mjs', 'starter.mjs']);
     return report;
   }
   const first = pack();
@@ -39,6 +39,16 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   exec('npm', ['install', '--global', '--prefix', global, './' + first.filename]);
   const cli = join(site, 'node_modules/.bin/wiblet-dev');
   const launcher = join(global, 'bin/wiblet-dev-launch');
+  const smoke = exec(process.execPath, ['--input-type=module', '-e', `
+    import { connected } from 'wiblet-dev-rehearsal/connected.mjs';
+    const reply = await connected(['docs', 'list', '--json'], async () => ({
+      kind: 'agent', ask: async () => { throw Error(); },
+      operations: { list: async () => [{ name: 'core_docs_search_v1' }], call: async () => { throw Error(); } },
+    }));
+    process.stdout.write(reply.stdout);
+    process.exitCode = reply.code;
+  `]);
+  assert.deepEqual(JSON.parse(smoke.stdout), { format: 1, ok: true, result: { tools: ['core_docs_search_v1'] } });
   function json(bin, args, status = 0) {
     const p = exec(bin, [...args, '--json'], status);
     assert.equal(p.stderr, '');
@@ -161,7 +171,7 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   const lock = JSON.parse(readFileSync(join(site, 'package-lock.json')));
   const entry = lock.packages['node_modules/' + metadata.name];
   assert.equal(entry.integrity, first.integrity);
-  for (const patch of [{ version: '0.0.10' }, { resolved: 'file:another.tgz' }, { integrity: '' }]) {
+  for (const patch of [{ version: '0.0.11' }, { resolved: 'file:another.tgz' }, { integrity: '' }]) {
     lock.packages['node_modules/' + metadata.name] = { ...entry, ...patch };
     write('package-lock.json', JSON.stringify(lock));
     assert.equal(json(launcher, ['doctor'], 2).code, 'pin_mismatch');
@@ -172,11 +182,13 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   write('package.json', '{}');
   assert.equal(json(launcher, ['doctor'], 2).code, 'pin_mismatch');
   write('package.json', JSON.stringify(manifest));
-  const inventoryPath = 'node_modules/' + metadata.name + '/inventory.mjs';
-  const original = readFileSync(join(site, inventoryPath));
-  write(inventoryPath, 'throw Error("never-print-me")');
-  assert.equal(json(launcher, ['commands'], 2).code, 'pin_mismatch');
-  write(inventoryPath, original);
+  for (const file of ['inventory.mjs', 'connected.mjs']) {
+    const path = 'node_modules/' + metadata.name + '/' + file;
+    const original = readFileSync(join(site, path));
+    write(path, 'throw Error("never-print-me")');
+    assert.equal(json(launcher, ['commands'], 2).code, 'pin_mismatch');
+    write(path, original);
+  }
   write('node_modules/' + metadata.name + '/main.mjs', 'throw Error("never-print-me")');
   assert.equal(json(launcher, ['doctor'], 2).code, 'pin_mismatch');
 });

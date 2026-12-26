@@ -1,6 +1,6 @@
 # Developer CLI offline rehearsal
 
-Use this private local package to check the start of a site project. The name `wiblet-dev-rehearsal`, version 0.0.9 and executable names are provisional. Nothing is published or reserved. It can sit beside the merged `wiblet` site package. Keep the existing preview and check scripts. Installation management remains with the operator CLI.
+Use this private local package to check the start of a site project. The name `wiblet-dev-rehearsal`, version 0.0.10 and executable names are provisional. Nothing is published or reserved. It can sit beside the merged `wiblet` site package. Keep the existing preview and check scripts. Installation management remains with the operator CLI.
 
 ## Choose the right command
 
@@ -27,13 +27,37 @@ Run these from the folder containing the named site's wiblet.json, using the ins
 ./node_modules/.bin/wiblet-dev auth status --json
 ```
 
-In version 0.0.9, `commands` lists runnable syntax under `local`. The `siteScripts` and `operator` arrays identify separate tools. The `held` object describes unavailable functionality. Use `help` for the topic list. A help topic such as `help export` documents a gap. Trying to run `export` returns usage error 2.
+In version 0.0.10, `commands` lists runnable syntax under `local`. The `siteScripts` and `operator` arrays identify separate tools. The `held` object describes unavailable functionality. Use `help` for the topic list. A help topic such as `help export` documents a gap. Trying to run `export` returns usage error 2.
 
 - `source status` combines the same checks as `inspect` and `config validate`. Read `project` for package wiring and `config` for validated configuration. A missing adapter is reported even if configuration passes. An unnamed blank returns `config_id` (exit 1). Use the trusted site's name script first. No Git commands run. Repository state, remote access and freshness remain `unchecked`. Use the installation Workbench for a private repository and review the fingerprint and pull plan there.
 - `auth status` reports an offline client with `signInSupported: false`. Exit 0 only means the report was produced. Identity and grants remain `unchecked`. Sign in through the installation UI. Keep passwords, keys and tokens out of arguments. The client never reads an installation session or a Git credential.
 - `help bridge` explains the local checks. Pairing and live runtime access are unavailable. The same applies to remote export and invoking core or plugin operations. No help entry authorizes an operation.
 
 With offline workspace dependencies installed, run `node --test tools/developer-cli/*.test.mjs` from the repository root. The inventory test reads the operator's command definitions and the official starter script names without invoking either. The packed binary has no server dependency.
+
+## Private host adapter
+
+Version 0.0.10 ships `connected.mjs` for a trusted host. The standalone executables still run offline. There is no mounted sign-in flow or command-line selector for this adapter. A host imports its own pinned module and calls `await connected(args, resolve)`. Never load it from an untrusted project. The callback must authenticate one current caller for the selected installation and site on every invocation. Return null on refusal. Keep credentials inside the transport. An agent must never inherit a browser session.
+
+The result contains `code` and one newline-terminated format 1 JSON string in `stdout`. These exact argument sequences are for the host adapter only.
+
+| Arguments | Evidence returned |
+| --- | --- |
+| `auth status --json` | For a person, the current session expiry from GET /api/account. For an agent, the expiry and content reach from the ordinary /api/agent/site request with an empty body. A field-only refusal stays a refusal. Whole-site content access confers no installation rights. |
+| `source status --json` | GET /api/source using the current person's session. The server checks ownership. Returns site and repository presence, source selection and busy state. No address, branch, key, folder, name or freshness claim. Agents cannot use this path. |
+| `docs list --json` and `mcp list --json` | Sorted registered operation names from the caller-filtered list. Docs selects the four known manual reads within that list. An empty list gives no evidence of unfiltered availability. |
+| `doctor --target test --json` | Calls core_diagnostics_health_v1 with an empty object only if listed. The dispatcher must check authority again. Check result.status for healthy, degraded or unknown. Exit 0 means a report was returned. |
+
+Implement `get` for a person or the ordinary MCP `ask` for an agent. Both return an HTTP status and decoded body under `said`. The optional `operations` is the already resolved, request-local dispatcher for that same caller. It must supply permission-filtered `list()` and independently authorized `call(name, input)`. Never substitute a static catalogue. Missing authority returns exit 1 with denied. Invalid or unavailable evidence returns exit 1 with unavailable. Unsupported syntax returns exit 2 before resolving. A host must bound transport time and response size, enforce scope and expiry and refuse redirects. This package does not provide that transport.
+
+Run the following checks from the repository root with workspace dependencies installed.
+
+```sh
+apps/server/node_modules/.bin/tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess --allowJs --checkJs --skipLibCheck --target es2023 --module nodenext --allowImportingTsExtensions tools/developer-cli/connected.contract.mts
+node --test tools/developer-cli/connected.test.mjs tools/developer-cli/package.test.mjs
+```
+
+The tests use synthetic responses, the real source route with a synthetic owner check, and the ordinary MCP site tool. They intercept fetch and socket connections in the adapter tests. The operation dispatcher is simulated. No live session, database, OAuth, Bridge or export is exercised.
 
 ## Try it without installation
 
@@ -148,10 +172,10 @@ cp starter/site/wiblet.json "$demo/"
 (
   cd "$demo" || exit 1
   echo '{"private":true,"scripts":{"diagnose":"wiblet-dev doctor"}}' > package.json
-  npm install --offline --ignore-scripts --no-audit --save-dev --save-exact ./wiblet-dev-rehearsal-0.0.9.tgz
+  npm install --offline --ignore-scripts --no-audit --save-dev --save-exact ./wiblet-dev-rehearsal-0.0.10.tgz
   npm ci --offline --ignore-scripts --no-audit
   npm run --silent diagnose -- --json
-  npm install --offline --ignore-scripts --no-audit --global --prefix "$demo/prefix" ./wiblet-dev-rehearsal-0.0.9.tgz
+  npm install --offline --ignore-scripts --no-audit --global --prefix "$demo/prefix" ./wiblet-dev-rehearsal-0.0.10.tgz
   "$demo/prefix/bin/wiblet-dev-launch" doctor --json
 )
 printf '%s\n' "$demo"
@@ -174,6 +198,6 @@ The script suggests a fixed list of commands and flags for both executable names
 - `siteAdapter` is `absent` when the local node_modules/wiblet folder is missing, `present` when its package declares the expected wiblet bin and lib/start.js exists as a regular unlinked file, or `unrecognized` for an incomplete or different layout. Presence says nothing about version compatibility, authenticity, npm shims or runtime behaviour. Inspection never executes those scripts or follows bin paths from package metadata. A standalone project may lack package.json. For `invalid_site_package`, check JSON and use a regular local install without linked directories or files. Use the site tool separately for actual preview and checking in a trusted project.
 - All commands accept one `--json` before or after the verb. They never prompt. Exit 0 means success. Exit 1 means starter drift, failed configuration or fixture checks, or installation failure. Exit 2 means invalid usage, unsupported installation, runtime, project input or launcher mismatch. Exit 6 means an uncertain installation outcome. Plain errors go to stderr. JSON always writes one format 1 object to stdout with ok and exactly one of result or error. A failure carries a stable code and corrective message. Unknown arguments are never echoed.
 - For `usage` check help. For `node_version` switch to Node 24. For `missing_config` change to the project root. For `invalid_config` check encoding, JSON syntax, links and permissions. For `invalid_header` check format and template. For `pin_mismatch` compare the launcher and locked release and restore the reviewed installation. The 1 MiB per-file limit applies to JSON inputs (including the lockfile), starter files and fixture HTML read for verification, and files the launcher compares byte for byte. These must be regular files without links. For the site package’s `lib/start.js`, `inspect` checks only file metadata with `lstat`. It never opens that entrypoint and imposes no size limit on it.
-- The CLI uses no network, authentication, caches or project code. Only installation needs a helper process. The commands grant no access and register no HTTP or MCP operations. Preview servers, the SDK, Bridge connections, pairing, remote writes, JSONL and releases remain outside this package. Future remote verbs require the same registered operation, granular scope, validation and receipt as the admin, HTTP and MCP. See the [comparison and delivery tests](../../docs/architecture/21a-cli-roadmap.md). Independent product and architecture, docs and MCP review remains required on the exact revision.
+- The standalone binaries use no network, authentication, caches or project code. Only installation needs a helper process. The commands grant no access and register no HTTP or MCP operations. Preview servers, the SDK, Bridge connections, pairing, remote writes, JSONL and releases remain outside this package. Future remote verbs require the same registered operation, granular scope, validation and receipt as the admin, HTTP and MCP. See the [comparison and delivery tests](../../docs/architecture/21a-cli-roadmap.md). Independent product and architecture, docs and MCP review remains required on the exact revision.
 
 The package test targets POSIX npm shims and symlinks. Bash and zsh registration and PowerShell completion were exercised on macOS. Fish output is covered by package tests only. Windows, other Node versions, provenance and live host compatibility remain unverified.

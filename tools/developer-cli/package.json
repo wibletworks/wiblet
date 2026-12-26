@@ -1,6 +1,6 @@
 {
   "name": "wiblet-dev-rehearsal",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -9,6 +9,6 @@
     "wiblet-dev": "cli.mjs",
     "wiblet-dev-launch": "launch.mjs"
   },
-  "files": ["cli.mjs", "launch.mjs", "main.mjs", "starter.mjs", "install.py", "preflight.mjs", "inventory.mjs"],
+  "files": ["cli.mjs", "launch.mjs", "main.mjs", "starter.mjs", "install.py", "preflight.mjs", "inventory.mjs", "connected.mjs"],
   "scripts": { "test": "node --test package.test.mjs", "test:preflight": "node --test preflight.test.mjs", "test:starter": "node --test starter.test.mjs" }
 }

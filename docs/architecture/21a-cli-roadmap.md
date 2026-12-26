@@ -9,6 +9,12 @@ Companion to the [command map and scripting contract](21a-developer-cli.md). Thi
 - The [SDK](15-sdk-library.md) rehearsal at `aaa69aaa` supplies generate, validatePlugins, planProject and checkRegistration. Compare real host lock and discovery with the kit, never infer a grant from a match. Personal review at `bd08a753` rehearses signed requests and owner decisions in memory. It supplies neither durable pairing nor transport. Both are separate workstreams.
 - The [private CLI rehearsal](../../tools/developer-cli/README.md) implements `commands --json`, topic help, version, doctor, inspect, starter copy and verify, config validate, build verify, offline bridge doctor and plan, static shell completion and an optional matching launcher. In 0.0.9, `source status` checks local configuration and package wiring. `auth status` reports that the client cannot sign in. Neither establishes identity, checks a private repository or grants access.
 
+### Private adapter and remaining integration
+
+The [0.0.10 host adapter](../../tools/developer-cli/README.md#private-host-adapter) projects the current session or agent content reach and owner-only source state through separate ordinary APIs. It accepts a caller-filtered operation dispatcher for docs and MCP inventory and Test health. The executable remains offline. Synthetic checks cover permission changes, denied discovery, malformed evidence and stale health. The dispatcher contract follows the diagnostics candidate at `cb18dbea`. That candidate and private OAuth are outside the #171 base.
+
+Before connecting a client, have the authentication host open the installation's approved private OAuth URL, bind the response to the requesting client and selected installation, and reject cancellation, replay and expiry. Never fall back to a pasted token or borrow a person's session for an agent. Require the source owner to expose an explicit registered agent read before adding agent source access. Coordinate personal Dev and export with their own operation owners. No pairing or release permission follows from seeing a tool name.
+
 ### Before enabling connected commands
 
 Compare the inventory with the official site scripts and operator definitions on each release. Keep unavailable features out of completion. Test a named site, a blank site and an absent project offline. A successful local check must leave grants and remote state unknown.
