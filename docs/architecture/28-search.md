@@ -1,5 +1,26 @@
 # 28 · Search, indexing and discovery
 
+## What is built
+
+**A visitor can search a site on this computer, with synthetic data.** [How to add it, what is found and its limits](../../internal/publishing/search.md). Everything below is the G0 proposal. Private search and command discovery are separate work and share nothing with this.
+
+It differs from the proposal in one way that matters: **there is no Pagefind bundle and no script in the browser.** The pages of a site allow no scripts today, and the proposal needs one. Instead the site program makes the index from the pages of the live release and writes the results into the site’s own page.
+
+| | Built | Pagefind, as proposed |
+| --- | --- | --- |
+| Without a script | Works | Needs a list of pages instead |
+| Belongs to one release | Always, as it comes from the bytes that are served. Nothing is stored that could go stale | Its files have to be named, checked and kept for each release |
+| Private stage | The same check as any page | Each file of the index needs it too |
+| New package | None | One, with its client |
+| Static hosting or a CDN | **Doesn’t work.** It needs the site program | Works |
+| Cost | Memory in the site program, and the first question waits for the index | More bytes for the visitor and a longer publish |
+
+**Go back to this choice** when a site is served as files alone, when pages may have scripts, or when a real site is much larger than the [measured one](../../internal/publishing/search.md#limits). What a site’s developer writes, a form and a place for results, can stay as it is.
+
+**Not built:** filters and facets, spelling mistakes, words that mean the same, a choice of which collections are searched, finding a page here that search engines are kept away from, a public API or a component, replaceable providers, and a list before publishing of what will be found. The visitor path of the first proof below was tried from import to answer with management stopped, but not with two languages in React pages, over static HTTP or with a cached client.
+
+## The proposal
+
 G0 proposal, not implementation. Builds on 01, 06–09, 13, 15, 20, 25–27. Goal: a visitor can find a show with management offline; a restricted editor cannot discover its private sponsor even through suggestions. An agent can find a permitted operation without receiving permission to execute it.
 
 ## Confirmed product decisions
