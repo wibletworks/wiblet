@@ -206,6 +206,7 @@ export const title: Field = new Field<string>('pages', 'page_title', { type: 'pa
 type Setting = More & { id: string; css: string } & (
   | { type: 'px'; choices: readonly number[]; start: number }
   | { type: 'colour'; start: string }
+  | { type: 'alias'; target: string }
 );
 type Changes = Readonly<Record<string, number | string>>;
 interface StyledPlacement {
@@ -233,12 +234,19 @@ export function componentDesign(
     ids.add(id);
   };
   const ids = new Set<string>(), names = new Set<string>();
+  const catalogue: string[] = [], aliases = new Map<string, { css: string; target: string }>();
   const tokens = new Map<string, { css: string; read: () => string; format: (v: unknown) => string; override?: (id: string) => string | undefined }>();
   for (const s of settings) {
     unique(ids, s.id, 'field');
-    const { css, start, id, label, help } = s;
+    const { css, id, label, help } = s;
     if (typeof css !== 'string' || !/^--[a-z][a-z0-9-]*$/.test(css) || names.has(css)) fail('Invalid or repeated CSS name: ' + css);
     names.add(css);
+    if (s.type === 'alias') {
+      aliases.set(id, { css, target: s.target });
+      catalogue.push('Alias ' + id + ' uses ' + s.target);
+      continue;
+    }
+    const { start } = s;
     const more = { ...(label && { label }), ...(help && { help }) };
     const bad = () => fail('Invalid value for ' + id);
     if (s.type === 'colour') {
@@ -260,12 +268,25 @@ export function componentDesign(
     } else bad();
   }
 
+  // Resolve forward references once. Every alias shares its terminal field's kind and permitted values.
+  for (const id of aliases.keys()) {
+    const path = new Set<string>();
+    let key = id;
+    while (!tokens.has(key)) {
+      if (path.has(key)) fail('Design alias cycle at ' + key);
+      path.add(key);
+      key = (aliases.get(key) ?? fail('Unknown design setting: ' + key)).target;
+    }
+    const token = tokens.get(key)!;
+    for (const name of path) tokens.set(name, { ...token, css: aliases.get(name)!.css });
+  }
   const variants = new Map<string, string[]>(), kinds = new Set<string>();
   for (const c of components) {
     unique(kinds, c.id, 'component');
     for (const [variant, uses] of Object.entries(c.variants)) {
       if (!valid(variant)) fail('Invalid variant ID: ' + variant);
       if (!Array.isArray(uses) || new Set(uses).size !== uses.length || uses.some(id => !tokens.has(id))) fail('Check settings for ' + c.id + '/' + variant);
+      catalogue.push('Variant ' + c.id + '/' + variant + (uses.length ? ' uses ' + uses.join(', ') : ''));
       variants.set(c.id + '/' + variant, [...uses]);
     }
   }
@@ -277,10 +298,19 @@ export function componentDesign(
     if (!valid(component) || !valid(variant)) fail('Check the component and variant at ' + id);
     const uses = variants.get(component + '/' + variant) ?? fail('Unknown component or variant at ' + id);
     if (p.region !== 'body' && (p.region !== 'shell' || 'template' in p || 'page' in p || 'edit' in p)) fail('Check the region and page settings at ' + id);
+    const dependencies = new Set<string>();
+    for (let key of uses) {
+      while (!dependencies.has(key)) {
+        dependencies.add(key);
+        const next = aliases.get(key);
+        if (!next) break;
+        key = next.target;
+      }
+    }
     const fixed = new Map<string, { value: string; source: Origin }>();
     const apply = (source: Origin, changes?: Changes) => {
       for (const [key, v] of Object.entries(changes ?? {})) {
-        if (!uses.includes(key)) fail('Unused setting at ' + id + ': ' + key);
+        if (!dependencies.has(key)) fail('Unused setting at ' + id + ': ' + key);
         fixed.set(key, { value: tokens.get(key)!.format(v), source });
       }
     };
@@ -295,13 +325,33 @@ export function componentDesign(
       unique(ids, field, 'field');
       if (!uses.includes(key) || !tokens.get(key)?.override || fixed.get(key)?.source === 'placement') fail('Cannot edit ' + key + ' at ' + id);
     }
+    const controls = [...edits].map(([key, field]) => key + '=' + field);
+    catalogue.push('Placement ' + id + ' in ' + p.region + ' uses ' + component + '/' + variant + (controls.length ? ' edits ' + controls.join(', ') : ''));
     draws.set(id, () => {
+      current()?.reading?.component(catalogue, id);
       const style: Record<string, string> = {}, sources: Record<string, Origin> = {};
-      for (const key of uses) {
-        const token = tokens.get(key)!, inherited = token.read(), given = fixed.get(key), field = edits.get(key);
+      // Read every declared dependency even if a local value wins today. Reset must still work.
+      const values = new Map(fixed);
+      for (const key of dependencies) {
+        const token = tokens.get(key)!, field = edits.get(key);
+        if (!aliases.has(key)) {
+          const site = token.read();
+          if (!values.has(key)) values.set(key, { value: site, source: 'site' });
+        }
         const chosen = field && token.override!(field);
-        style[token.css] = chosen ?? given?.value ?? inherited;
-        sources[key] = chosen !== undefined ? 'placement' : given?.source ?? 'site';
+        if (chosen !== undefined) values.set(key, { value: chosen, source: 'placement' });
+      }
+      for (const key of uses) {
+        let target = key;
+        const chain: string[] = [];
+        while (!values.has(target)) {
+          chain.push(target);
+          target = aliases.get(target)!.target;
+        }
+        const resolved = values.get(target)!;
+        for (const alias of chain) values.set(alias, resolved);
+        style[tokens.get(key)!.css] = resolved.value;
+        sources[key] = resolved.source;
       }
       return { component, variant, style, sources };
     });

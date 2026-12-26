@@ -17,7 +17,20 @@ export const works: { [work: string]: Work } = {
     // Written down, `where` would be left out: it isn’t part of what people edit.
     return { value: { pages: typeof pages === 'function', render: typeof render === 'function', ...(parts === undefined ? {} : { parts: Object(parts) === parts ? { ...JSON.parse(JSON.stringify(parts) ?? 'null'), where } : parts }), again: JSON.stringify(parts) === JSON.stringify(again!.parts) } };
   },
-  check: ([site], { p, real }: { p: Drawable; real: boolean }) => ({ value: check({ ...p, template: site as unknown as Template }, real) }),
+  check([site], { p, real, catalogue }: { p: Drawable; real: boolean; catalogue?: boolean }) {
+    const template = site as unknown as Template;
+    const value = check({ ...p, template }, real);
+    if (!catalogue || real || value.problems.length) return { value };
+    // Only a local check asks for this diagnostic. Leave it out of schemas, imports and live checks.
+    const report = Object.getOwnPropertyDescriptor(Object(template.parts), 'componentReport');
+    if (!report || report.enumerable || !Array.isArray(report.value)) return { value };
+    const componentReport: string[] = [];
+    for (let i = 0; i < Math.min(report.value.length, 201); ++i) {
+      const line: unknown = report.value[i];
+      componentReport.push(typeof line === 'string' && line.length <= 400 ? line : '');
+    }
+    return { value: { ...value, componentReport } };
+  },
   public: ([site], { p }: { p: Drawable }) => ({ value: publicPages({ ...p, template: site as unknown as Template }) }),
   view: ([site], { p, as }: { p: Drawable; as: View }) => ({ value: pagesAs({ ...p, template: site as unknown as Template }, as) }),
   worth: ([site], { p, manifest }: { p: Drawable; manifest: string }) => ({ value: worthALook({ ...p, template: site as unknown as Template }, { manifest }) }),
