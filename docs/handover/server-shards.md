@@ -1,8 +1,7 @@
 # Measure parallel server checks
 
 The first pilot used base `9c8749e5833677e8f68de4f4a11820a27ca402e0`.
-The [workflow](../../.github/workflows/checks.yml) keeps the PR trigger
-without path filters. Documentation-only PRs run the same checks.
+The [workflow](../../.github/workflows/checks.yml) now runs after merge, on dispatch and for critical or unmapped changes before merge. See [merge and release evidence](../../CONTRIBUTING.md#merge-and-release-evidence).
 Keep [independent reviews and the manual train](../../CONTRIBUTING.md#pull-request-enforcement).
 A check name in YAML does not establish a branch rule.
 

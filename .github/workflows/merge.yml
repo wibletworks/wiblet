@@ -1,0 +1,52 @@
+name: Merge
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  focus:
+    name: Focused tests on the integration commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.tests.outputs.scope }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/cache/restore@8b402f58fbc84540c8b491a91e594a4576fec3d7 # v5.0.2
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm12-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: .github/prepare.sh
+      - id: tests
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node tools/ci-focus.mjs "$BASE"
+
+  regression:
+    needs: focus
+    if: ${{ needs.focus.outputs.scope == 'full' }}
+    uses: ./.github/workflows/checks.yml
+
+  merge:
+    name: Merge evidence
+    if: ${{ always() }}
+    needs: [focus, regression]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - env:
+          FOCUS: ${{ needs.focus.result }}
+          SCOPE: ${{ needs.focus.outputs.scope }}
+          MATRIX: ${{ needs.regression.result }}
+        run: |
+          echo "Integration $GITHUB_SHA — focus $FOCUS, scope $SCOPE, regression $MATRIX" >> "$GITHUB_STEP_SUMMARY"
+          test "$FOCUS" = success && [[ "$SCOPE/$MATRIX" == focused/skipped || "$SCOPE/$MATRIX" == full/success ]]
