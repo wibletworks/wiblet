@@ -212,6 +212,8 @@ export interface Installation {
   secrets?: boolean;
   /** What is there for this person on Test beside the drafts. Read with test-tools.ts, and shown to nobody before that. */
   testTools?: unknown;
+  /** The fields of a draft can be discussed. */
+  discussions?: boolean;
 }
 
 /** One session of someone’s that began, or that ended before its time. `person.name` is absent once they aren’t here. */
