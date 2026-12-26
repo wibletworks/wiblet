@@ -71,4 +71,6 @@ If the server doesn’t answer, the tour goes on, and what was done is sent agai
 | An agent’s token gets nothing | `apps/server/test/agent-reach.test.ts` |
 | An owner before and after publishing is on, an editor, a reviewer, someone with a few entries and someone with nothing, against the real server. By keyboard, on a phone, in Ink. Left, resumed and taken again. A slow server, one that can’t read the site, and a window at 400%. Nothing else is written, and practising sends nothing. Everything under the card can be reached, on three sizes of window | `apps/server/browser/tour.check.ts` |
 
+A press shows at once, and reaches the server a little later. So a test waits until the server has the last one before it closes the window or empties what is kept. Otherwise that press can reach into the next test when the computer is busy.
+
 **Not shown:** whether someone new finds their way sooner with it. That needs [people](../roadmap.md). Safari, Firefox, a real phone and a screen reader haven’t been tried.
