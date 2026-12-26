@@ -1,0 +1,6 @@
+/* The page checks: test-seo.tsx. Space around the shared pieces, which bring none of their own. Colours by name, from ../src/ui/admin.css. */
+.wb-seo.wb-body{padding:0 0 40px}.wb-seo>:not(.wb-bar){margin-inline:24px}.wb-seo>*+*,.wb-seo :is(section,[role=region],form,ol,li)>*+*{margin-top:12px}.wb-seo h2{margin-top:32px;font-weight:600}.wb-seo>.wb-tools{flex-wrap:wrap;gap:8px 16px;padding:0}
+.wb-seo section>ol{padding:0;list-style:none}.wb-seo section>ol>li{padding:12px 0;border-top:1px solid var(--rule)}.wb-seo .wb-set{margin-top:16px}.wb-seo .wb-card>*{padding:10px 14px}.wb-seo dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px}.wb-seo dt{color:var(--ink-2)}
+.wb-seo fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;border:0;padding:0}.wb-seo legend{padding:0;margin-bottom:6px;color:var(--ink-2)}.wb-seo .wb-card>fieldset{padding:10px 14px}
+.wb-seo label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%}.wb-seo :is(input,select){height:var(--tall);max-width:100%;padding:0 8px;border:1px solid var(--edge);border-radius:var(--round);background:var(--sheet)}
+@media (max-width:700px){.wb-seo>:not(.wb-bar){margin-inline:12px}.wb-seo dl{grid-template-columns:minmax(0,1fr)}.wb-seo dd{margin-bottom:8px}}

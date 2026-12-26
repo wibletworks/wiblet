@@ -11,7 +11,7 @@ This is a synthetic rehearsal for the [page audit and metadata operations](12-re
 
 [Project mapping](../../apps/server/src/seo/test-project.ts) accepts trusted rules for dedicated record fields pinned to a reviewed design. Verify approved content hashes, address and unique manifest ownership. Bind currentSchema to a locked current schema and draft address check, including the exact route, value and mode columns. Do not infer ownership from HTML. Ambiguous or absent mappings must disable editing. The renderer must escape text and implement these exact fields. The fixture implements one description override.
 
-Supply this source and an offline browser to the existing installed Test runtime. [Owner operations](../../apps/server/src/seo/installed-seo.ts) require a server-authenticated person with matching sponsor, a current locked session, owner and release involvement, complete visibility and writable draft fields. Bind testOwnerSeo only inside that session. The [screen](../../apps/admin/connected/test-seo.tsx) consumes pages, audit, inspect and edit. Replace its token on any authority or release change. Provide the current field permission for mayEdit and refetch inventory for cursor changes. Shared HTTP and Workbench navigation registration remain pending. The installed dispatcher uses the same registered services for an eligible private Test agent. Legacy grants gain nothing.
+Supply this source and an offline browser to the existing installed Test runtime. [Owner operations](../../apps/server/src/seo/installed-seo.ts) require a server-authenticated person with matching sponsor, a current locked session, owner and release involvement, complete visibility and writable draft fields. Bind testOwnerSeo only inside that session. The [screen](../../apps/admin/connected/test-seo.tsx) consumes pages, audit, inspect, edit and siteAudit. Replace its token on any authority or release change. Provide the current field permission for mayEdit and refetch inventory for cursor changes. The Workbench lists **SEO** once the server [offers it](#what-the-server-offers). The shared HTTP addresses and that offer remain pending, so nobody sees it yet. The installed dispatcher uses the same registered services for an eligible private Test agent. Legacy grants gain nothing.
 
 Run the [rehearsal](../../apps/server/browser/test-seo.rehearsal.ts) using the offline Chromium variables in the [reader guide](12-approved-pages-store.md).
 
@@ -23,6 +23,34 @@ WIBLET_SEO_INSTALLED=1 node --test apps/server/browser/test-seo.rehearsal.ts
 The first run exercises the operations via the shared dispatcher, a real detached parser, Workbench and local delivery files. The second also exercises installedCall and its reviewed guide inventory. Both use SQL and authority doubles. Temporary Test files are removed at teardown. Database locking, real approval signatures, issuer and live HTTP authentication require separate verification.
 
 Redirect rules, robots response verification and structured-data relationship validation remain outside this report. Search traffic and inspection need a verified property. Competitor rankings, links and keyword volumes need authorized data providers. No estimates stand in for these measurements.
+
+## Open it from the Workbench
+
+Choose **SEO**, under **Site** in the sidebar, once your server offers it. It opens the page checks of the release on Test. **Next set** and **Back to the first set** go through them. You can review a title or description on every page and save only where your access covers that field.
+
+**The page checks aren’t available** means that the release or your access changed, or that there was no answer. The report is gone, and nothing on the site was changed. **Try again** starts with nothing from before. After a save without an answer, inspect the field again before you repeat it. **SEO isn’t available to you now** is what its address says to someone the server doesn’t offer it to.
+
+### What the server offers
+
+`GET /api/installation` may have a `testTools` field, whose [common rules](../plugins/workbench-forms.md#what-the-server-offers) are those of Forms. The central owner still has to add it and the five addresses below. For the page checks it has
+
+```json
+{"v": 1, "actor": "<this session’s actor>", "seo": {"revision": "<64 lowercase hexadecimal digits>", "installation": "example", "release": "t-1", "fields": [{"path": "/", "field": "description"}]}}
+```
+
+- Send it only to a session that can use all five addresses now. `fields` names what this person may edit, at most 400. It may be empty. It only decides where an editor is shown.
+- Give a new revision with a new release, session, field rule or grant. **Saving a draft must not change it**, or the report closes while someone is working in it.
+- `POST /api/seo/pages`, `audit`, `inspect`, `edit` and `site-audit` have the input of the same action of the [owner operations](../../apps/server/src/seo/installed-seo.ts) as their JSON body, and its result as the reply. The `x-seo-revision` header has the revision.
+- Reply 401 when the session is over, 403 when the revision or access isn’t current, and `cache-control: no-store` always. The [client](../../apps/admin/connected/seo-transport.ts) gives up after 20 seconds or 16 MiB, follows no redirect and never sends anything twice.
+- One failed look at the installation leaves the report open, because it is about a fixed release and each action is checked again. A changed or missing offer closes it.
+
+With `WIBLET_PLAYWRIGHT` set as in [Run the checks](../../CONTRIBUTING.md#run-the-checks), from the root run
+
+```sh
+pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/test-tools.test.ts test/seo-transport.test.ts browser/installed-tools.check.ts
+```
+
+[The check](../../apps/admin/browser/installed-tools.check.ts) opens the real Workbench over a stand-in server with invented replies. It reads a report, checks the whole site and saves a description by keyboard, changes the release, refuses a request and looks at 320 pixels. It says nothing about a real session, grant or database. Reverting the mount takes SEO out of the sidebar and changes no draft.
 
 ## Allocated PostgreSQL verification
 
