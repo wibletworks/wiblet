@@ -90,9 +90,12 @@ export function peopleAccess(link: Pick<Connection, 'request'>): PeopleAccess {
 }
 
 /** What a link is for, as whoever opens it sees it. */
-export interface LinkFor { kind: 'invitation' | 'link'; name: string; email: string; jobs: Job[]; by: string; site: string; endsAt: string }
+export interface LinkFor { kind: 'invitation' | 'link'; name: string; email: string; jobs: Job[]; by: string; site: string; endsAt: string;
+  /** Only where every sign-in needs a code. `yours`: from the app they have. Otherwise a new key for one, and what proves that the server made it. */
+  authenticator?: 'yours' | { key: string; setup: string } }
 const web: Send = (path, init) => fetch(path, init);
 const sent = (body: object): RequestInit => ({ method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const isSecond = (v: unknown) => v === undefined || v === 'yours' || plain(v) && texts(v, 'setup') && /^[A-Z2-7]{32}$/.test(String(v.key));
 /** The code in an address such as `#/join/…`. A browser keeps that part to itself, so no server or log has it. */
 export const codeIn = (hash: string) => /^#\/join\/([\w-]{20,200})$/.exec(hash)?.[1];
 export const linkTo = (origin: string, code: string) => `${origin}/workbench/#/join/${code}`;
@@ -101,15 +104,15 @@ export async function readLink(code: string, send: Send = web): Promise<LinkFor 
   const r = await send('/api/join/read', sent({ code }));
   if (r.status === 403) return null;
   const v: unknown = r.ok ? await r.json() : null;
-  if (plain(v) && texts(v, 'name', 'email', 'by', 'site') && (v.kind === 'invitation' || v.kind === 'link') && areJobs(v.jobs) && isTime(v.endsAt)) return v as unknown as LinkFor;
+  if (plain(v) && texts(v, 'name', 'email', 'by', 'site') && (v.kind === 'invitation' || v.kind === 'link') && areJobs(v.jobs) && isTime(v.endsAt) && isSecond(v.authenticator)) return v as unknown as LinkFor;
   throw new Error(`The link answered ${r.status}`);
 }
 /** Asks once. After `unknown` it may have been used, and the password may already be theirs. */
-export async function useCode(code: string, password: string, send: Send = web): Promise<'joined' | 'code' | 'password' | 'unknown'> {
+export async function useCode(code: string, password: string, send: Send = web, second: { setup?: string; authenticator?: string } = {}): Promise<'joined' | 'code' | 'password' | 'authenticator' | 'wait' | 'unknown'> {
   try {
-    const r = await send('/api/join', sent({ code, password })), v: unknown = await r.json();
+    const r = await send('/api/join', sent({ code, password, ...second })), v: unknown = await r.json();
     if (r.status === 201) return 'joined';
     const why = plain(v) ? v.error : undefined;
-    return why === 'code' && r.status === 403 || why === 'password' ? why : 'unknown';
+    return why === 'code' && r.status === 403 || why === 'password' || why === 'authenticator' || why === 'wait' ? why : 'unknown';
   } catch { return 'unknown'; }
 }

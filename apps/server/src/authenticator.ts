@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
@@ -38,6 +39,27 @@ async function stepOf(seed: unknown, code: unknown) {
   const step = Math.floor(Date.now() / 30_000);
   const valid = await createOTP(base32.decode(seed)).verify(code, { window: 0 });
   return valid && step === Math.floor(Date.now() / 30_000) ? step : null;
+}
+
+/**
+ * A new key for whoever reads a link, sealed to that link. Each reading makes another, so whoever made the link and looked
+ * first has never seen the one that is enrolled. Nothing is stored until a first code proves that it was added.
+ */
+export async function newSetup(secret: string, link: string): Promise<{ key: string; setup: string }> {
+  const key = base32.encode(randomBytes(20));
+  return { key, setup: await symmetricEncrypt({ key: secret, data: JSON.stringify({ link, seed: key }) }) };
+}
+/** The key in it, or null for anything this server didn't seal to this link. */
+export async function setupKey(secret: string, link: string, setup: unknown): Promise<unknown> {
+  if (typeof setup !== 'string' || setup.length > 1000) return null;
+  const held = await symmetricDecrypt({ key: secret, data: setup }).then(JSON.parse).catch(() => null);
+  return held?.link === link ? held.seed : null;
+}
+
+/** Whether someone has to set one up. Half a record is no reason to replace it: that person has one, and it refuses. */
+export async function needsSetup(db: Pool | PoolClient, actor: string | undefined): Promise<boolean> {
+  return actor === undefined || (await db.query(`SELECT FROM "user" u WHERE u.id = $1 AND u.wiblet_totp IS FALSE
+    AND NOT EXISTS (SELECT FROM wiblet_authenticator a WHERE a.actor = u.id)`, [actor])).rowCount === 1;
 }
 
 /** Verify before creating a person. Store the factor in the transaction that closes the owner claim. */

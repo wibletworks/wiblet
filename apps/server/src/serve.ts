@@ -16,7 +16,7 @@ import type { Pool } from 'pg';
 import { STAGES as BRIDGED } from '../../bridge/src/folder.ts';
 import type { SaveRequest } from '../../../internal/persistence/gateway.ts';
 import { SITE_CODE, siteCodePage } from '../../admin/connected/site-code/page.ts';
-import { ownAccount, signingIn } from './account.ts';
+import { ownAccount, signingIn, tries } from './account.ts';
 import { withNotice } from './site-notice.ts';
 import { activityOf, lastChangesOf, personDrafts, signInsOf } from './activity.ts';
 import { testConnection } from './mcp/owner-enrolment.ts';
@@ -111,11 +111,12 @@ export async function serve(settings: ServerSettings) {
   const forms = settings.testForms && installedTestForms(settings.testForms);
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
   const siteCode = settings.site ? null : await siteCodePage(build);
-  const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts), tour = ownTour(accounts);
+  const accounts = identityPool(settings.database), pool = draftsPool(settings.database), tour = ownTour(accounts);
   let strict=false;
   try {
     strict=await strictSessions(accounts,Boolean(settings.testForms || settings.seo));
   } catch(error) {await Promise.all([accounts.end(),pool.end()]); throw error;}
+  const own = ownAccount(accounts, strict ? settings.secret : undefined), second = strict ? { secret: settings.secret, wrong: tries() } : undefined;
   const { tool = 'pnpm wiblet' } = settings, page = pageWith(settings.source ?? { is: 'unknown', address: UPSTREAM });
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
@@ -250,8 +251,8 @@ export async function serve(settings: ServerSettings) {
       // A link that works once. Its code is only ever in a body, so it is in no address and no log.
       case 'POST /api/join/read': case 'POST /api/join': {
         jsonOnly(req);
-        const given = parse(await body(req)), said = route === 'POST /api/join' ? await useLink(accounts, settings.secret, given) : await readLink(accounts, given) ?? 'code';
-        if (said === 'code' || said === 'password') throw new Refused(said === 'code' ? 403 : 422, said);
+        const given = parse(await body(req)), said = route === 'POST /api/join' ? await useLink(accounts, settings.secret, given, second) : await readLink(accounts, given, second) ?? 'code';
+        if (typeof said === 'string' && said !== 'joined') throw new Refused({ code: 403, password: 422, authenticator: 422, wait: 429 }[said as 'code'], said);
         return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);
       }
       case 'GET /api/people': case 'GET /api/people/events': case 'GET /api/settings': case 'POST /api/people': {
@@ -333,10 +334,10 @@ export async function serve(settings: ServerSettings) {
       case 'GET /api/account': case 'POST /api/account/name': case 'POST /api/account/password': case 'POST /api/account/sign-out-others': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
-        if (req.method === 'GET') return reply({ sessions: await own.sessions(session) });
+        if (req.method === 'GET') return reply({ sessions: await own.sessions(session), ...(strict ? { authenticator: true } : {}) });
         jsonOnly(req);
         const given = parse(await body(req)), said = path.endsWith('/name') ? await own.rename(session, given) : path.endsWith('/password') ? await own.changePassword(session, given) : await own.signOutOthers(session);
-        if (typeof said === 'string') throw new Refused({ name: 422, password: 422, current: 403, wait: 429 }[said], said);
+        if (typeof said === 'string') throw new Refused({ name: 422, password: 422, current: 403, authenticator: 409, wait: 429 }[said], said);
         return reply({ status: 'saved', ...said });
       }
       case 'GET /api/sign-ins': {

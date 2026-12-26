@@ -73,5 +73,11 @@ test('a link’s code stays behind the #, and only a clear answer counts', async
   assert.deepEqual([await readLink(code, web(200, shown)), await readLink(code, web(403, { error: 'code' }))], [shown, null]);
   for (const odd of [web(503), web(200, { kind: 'invitation' }), lost]) await assert.rejects(readLink(code, odd));
   assert.deepEqual([await useCode(code, 'p', web(201, { status: 'joined' })), await useCode(code, 'p', web(403, { error: 'code' })), await useCode(code, 'p', web(422, { error: 'password' }))], ['joined', 'code', 'password']);
+  const key = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  for (const authenticator of ['yours', { key, setup: 'sealed' }]) assert.deepEqual(await readLink(code, web(200, { ...shown, authenticator })), { ...shown, authenticator });
+  for (const authenticator of ['mine', null, { key }, { key: 'javascript:', setup: 'sealed' }]) await assert.rejects(readLink(code, web(200, { ...shown, authenticator })));
+  assert.deepEqual([await useCode(code, 'p', web(422, { error: 'authenticator' })), await useCode(code, 'p', web(429, { error: 'wait' }))], ['authenticator', 'wait']);
+  let body: unknown; await useCode(code, 'p', async (_, init) => { body = JSON.parse(String(init!.body)); return web(201, {})('', {}); }, { setup: 's', authenticator: '123456' });
+  assert.deepEqual(body, { code, password: 'p', setup: 's', authenticator: '123456' });
   for (const odd of [web(503, { error: 'unavailable' }), web(200, {}), lost, web(500)]) assert.equal(await useCode(code, 'p', odd), 'unknown');
 });

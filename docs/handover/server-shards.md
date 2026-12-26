@@ -43,6 +43,17 @@ of a pull request while its run used an older join. Take the commit from
 `HEAD is now at` in the job's log and compare both parents before you count
 a green run as proof.
 
+**Refresh the base before you push again.** After main moves, GitHub can keep
+the old base on an open pull request but check out the join with the new one.
+Focused tests then stop with two different commits under `Expected values to be
+strictly equal`, before any test runs. That happened to #221. Running the job
+again sends the same old base. Set the base to main again, check that the answer
+is main's commit, then push the next real commit:
+
+```sh
+gh api -X PATCH repos/wibletworks/wiblet/pulls/<number> -f base=main -q .base.sha
+```
+
 ## Keep preview output outside the checkout
 
 In the [second late partition](https://github.com/wibletworks/wiblet/actions/runs/51895628739/job/160447003183),

@@ -3,12 +3,12 @@ import type { Connection } from './connection.ts';
 /** One place someone is signed in. `agent` is what that browser said it was. */
 export interface SignedIn { current: boolean; at: string; until: string; agent: string }
 export interface AccountAccess {
-  /** Newest first. Rejects when we can’t tell. */
-  sessions(): Promise<SignedIn[]>;
+  /** Newest first, and whether a new password needs a code from their authenticator. Rejects when we can’t tell. */
+  read(): Promise<{ sessions: SignedIn[]; authenticator: boolean }>;
   /** The rest ask once. After `unknown` it may have been done, and asking again is safe. */
   rename(name: string): Promise<{ status: 'saved'; name: string } | { status: 'name' | 'unknown' }>;
-  /** `current`: that isn’t the password they have now. `wait`: too many wrong ones. */
-  changePassword(current: string, password: string): Promise<'saved' | 'current' | 'password' | 'wait' | 'unknown'>;
+  /** `authenticator`: it needs a code, or another one. `current`: that isn’t the password they have now. `wait`: too many wrong ones. */
+  changePassword(current: string, password: string, authenticator?: string): Promise<'saved' | 'current' | 'authenticator' | 'password' | 'wait' | 'unknown'>;
   signOutOthers(): Promise<'saved' | 'unknown'>;
 }
 
@@ -22,13 +22,13 @@ export function accountAccess(link: Pick<Connection, 'request'>): AccountAccess 
     try { const v = await link.request(`/api/account/${what}`, body); return plain(v) && v.status === 'saved' ? v : 0; } catch (error) { return Number((error as { status?: unknown })?.status) || 0; }
   };
   return {
-    async sessions() {
+    async read() {
       const v = await link.request('/api/account');
-      if (!plain(v) || !Array.isArray(v.sessions) || !v.sessions.every(isSession)) throw new Error('Unexpected account answer');
-      return v.sessions;
+      if (!plain(v) || !Array.isArray(v.sessions) || !v.sessions.every(isSession) || ![undefined, true].includes(v.authenticator as undefined)) throw new Error('Unexpected account answer');
+      return { sessions: v.sessions, authenticator: v.authenticator === true };
     },
     async rename(name) { const v = await ask('name', { name }); return typeof v === 'object' && typeof v.name === 'string' ? { status: 'saved', name: v.name } : { status: v === 422 ? 'name' : 'unknown' }; },
-    async changePassword(current, password) { const v = await ask('password', { current, password }); return typeof v === 'object' ? 'saved' : v === 403 ? 'current' : v === 422 ? 'password' : v === 429 ? 'wait' : 'unknown'; },
+    async changePassword(current, password, authenticator) { const v = await ask('password', { current, password, ...(authenticator ? { authenticator } : {}) }); return typeof v === 'object' ? 'saved' : v === 403 ? 'current' : v === 409 ? 'authenticator' : v === 422 ? 'password' : v === 429 ? 'wait' : 'unknown'; },
     async signOutOthers() { return typeof await ask('sign-out-others', {}) === 'object' ? 'saved' : 'unknown'; },
   };
 }

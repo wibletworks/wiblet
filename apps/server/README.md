@@ -279,8 +279,8 @@ Only an installation answers these. An owner uses them under [**People**](../../
 | `GET /api/people/events` | `{status: "ok", more, events}`, what was done about people, newest first, in fifties. `?before=<the last id>` gives those before it. `denied` for anyone else |
 | `GET /api/settings` | `{status: "ok", destinations}` for an owner, otherwise `{status: "denied"}`. A private stage is there only for an owner with a part in it. Each destination has `id`, `label`, `url`, `private`, the `version` of its rules, `independent`, and `others`, the names of those who may approve beside the asker |
 | `POST /api/people` with `{operationId, change}` | One change. Always `200`, as for a save |
-| `POST /api/join/read` with `{code}` | What a link is for: `{kind, name, email, jobs, by, site, endsAt}`. `kind` is `invitation`, or `link` for a new way in. `403` `code` for any that doesn’t work. No session needed |
-| `POST /api/join` with `{code, password}` | `201` with `{status: "joined"}`. Then sign in as usual. `403` `code`, or `422` `password`, which doesn’t spend it |
+| `POST /api/join/read` with `{code}` | What a link is for: `{kind, name, email, jobs, by, site, endsAt}`. `kind` is `invitation`, or `link` for a new way in. `403` `code` for any that doesn’t work. No session needed. With [strict sign-in](#joining-with-an-authenticator) there is `authenticator` too |
+| `POST /api/join` with `{code, password}` | `201` with `{status: "joined"}`. Then sign in as usual. `403` `code`, or `422` `password`, which doesn’t spend it. With strict sign-in it needs [more](#joining-with-an-authenticator) |
 
 ```json
 { "operationId": "…", "change": { "do": "invite", "name": "Bo Example", "email": "bo@example.test", "jobs": ["editor", "reviewer"] } }
@@ -315,6 +315,24 @@ Only an installation answers these. An owner uses them under [**People**](../../
 - **The rule about approving guards against mistakes, not against an owner.** An owner can change it, and can make a new way in for whoever approves. Both are on record.
 - **`src/people.sql` decides** all of it, and says in which order it locks things. In short: one change about people at a time, then the other person’s sessions, so that what they have under way ends first and what they send next is refused.
 - **On a site with 1,000 more entries** a change took between 0.2 and 0.5 seconds on Linux.
+
+#### Joining with an authenticator
+
+Only where strict sign-in is already on. Nothing here turns it on, and without it neither request changes.
+
+| `authenticator` in `POST /api/join/read` | Then `POST /api/join` also takes |
+| --- | --- |
+| `{key, setup}`, for someone without one | That `setup`, and the first code of that key as `authenticator`, a string of six digits |
+| `"yours"`, for someone who has one | Its current code as `authenticator` |
+
+`422` `authenticator` means that the code or the `setup` wasn’t accepted. `429` `wait` comes after five wrong codes for one person in five minutes, over all their links. Neither spends the link or stores anything.
+
+- **Each reading makes another key,** and nothing is stored until its first code comes. So an owner who opened the link first has never seen the key that ends up in use. `setup` is the key, sealed to that link with the installation’s secret. A key that the server didn’t make isn’t taken.
+- **The account, password, authenticator, jobs and spent link are one transaction.** The code that sets it up counts as used, so the first sign-in needs the next one.
+- **No link replaces an authenticator.** Someone who was taken out and invited again keeps theirs. If its record is incomplete, the link refuses. There is no way to replace a lost one yet.
+- **A link is still a way in for whoever holds it** when the person has no authenticator, as it is for a password. Give it only to them.
+
+`test/strict-join.test.ts` tries it on PostgreSQL, and `browser/strict-sign-in.check.ts` in Chromium. To check that a used code is refused, send the same six digits again. `codeFor` may wait for the next step and give a new code, which is rightly accepted.
 
 `test/people.test.ts` checks these for an owner, a colleague, an agent and nobody, with changes, saves and new entries at the same moment, and starts from an installation that has none of these tables.
 
@@ -367,12 +385,13 @@ For anyone signed in, also in the local example, and before there is a site. Not
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/account` | `{sessions: [{current, at, until, agent}]}`, newest first. `agent` is what that browser said it was |
+| `GET /api/account` | `{sessions: [{current, at, until, agent}]}`, newest first. `agent` is what that browser said it was. With strict sign-in there is `authenticator: true` too |
 | `POST /api/account/name` with `{name}` | `200` with `{status: "saved", name}`, or `422` `name` |
-| `POST /api/account/password` with `{current, password}` | `200` with `{status: "saved", ended}`, how many other sessions ended. `403` `current` if that isn’t the password they have, `422` `password` for a new one that isn’t 16 to 128 characters, `429` `wait` after five wrong tries in five minutes |
+| `POST /api/account/password` with `{current, password}` | `200` with `{status: "saved", ended}`, how many other sessions ended. `403` `current` if that isn’t the password they have, `422` `password` for a new one that isn’t 16 to 128 characters, `429` `wait` after five wrong tries in five minutes. With strict sign-in it also takes `authenticator`, a current code, and answers `409` `authenticator` for one that is missing, wrong or used |
 | `POST /api/account/sign-out-others` with `{}` | `200` with `{status: "saved", ended}` |
 
 - **The session is checked again in the transaction that stores it,** as for a save. A password that changed meanwhile isn’t overwritten: the second of two changes gets `current`.
+- **A code is used in the transaction that stores the new password.** It is asked for after the current password, so a wrong password doesn’t use it up. Wrong codes count as wrong tries. `test/strict-join.test.ts` has this.
 - **Wrong tries are counted for each person,** in memory, so a session that was left open can’t be used to guess. A restart clears them.
 - **The others end with the change,** in one transaction, and are `signed-out` in [the record](#who-signed-in-and-out). They take turns with [changes about people](#who-has-access). An open [new way in](#who-has-access) ends too, because it would undo the change.
 - **`src/account.ts`** has it, with the accounts login. `test/account.test.ts` tries it. An email address can’t be changed, and nobody can remove their own account.

@@ -8,14 +8,14 @@ const refused = (status: number) => Object.assign(new Error('refused'), { status
 
 test('where someone is signed in is taken whole or not at all', async () => {
   const one = { current: true, at: '2026-12-24T10:00:00.000Z', until: '2026-12-24T22:00:00.000Z', agent: '' };
-  assert.deepEqual(await answers({ sessions: [one] }).sessions(), [one]);
-  for (const odd of [null, {}, { sessions: [{ ...one, at: 'soon' }] }, { sessions: [{ ...one, current: 'yes' }] }, refused(503)]) await assert.rejects(answers(odd).sessions());
+  assert.deepEqual([await answers({ sessions: [one] }).read(), await answers({ sessions: [one], authenticator: true }).read()], [{ sessions: [one], authenticator: false }, { sessions: [one], authenticator: true }]);
+  for (const odd of [null, {}, { sessions: [{ ...one, at: 'soon' }] }, { sessions: [{ ...one, current: 'yes' }] }, { sessions: [one], authenticator: 'yes' }, refused(503)]) await assert.rejects(answers(odd).read());
 });
 
 test('each change says what happened, and anything unclear may have been done', async () => {
   assert.deepEqual(await answers({ status: 'saved', name: 'Ada' }).rename(' Ada '), { status: 'saved', name: 'Ada' });
   assert.deepEqual(await answers(refused(422)).rename(''), { status: 'name' });
-  for (const [status, said] of [[403, 'current'], [422, 'password'], [429, 'wait'], [503, 'unknown']] as const) assert.equal(await answers(refused(status)).changePassword('a', 'b'), said);
+  for (const [status, said] of [[403, 'current'], [409, 'authenticator'], [422, 'password'], [429, 'wait'], [503, 'unknown']] as const) assert.equal(await answers(refused(status)).changePassword('a', 'b'), said);
   assert.deepEqual([await answers({ status: 'saved', ended: 2 }).changePassword('a', 'b'), await answers({ status: 'saved', ended: 0 }).signOutOthers()], ['saved', 'saved']);
   for (const odd of [new Error('lost'), null, {}, { status: 'fine' }]) assert.deepEqual([(await answers(odd).rename('a')).status, await answers(odd).changePassword('a', 'b'), await answers(odd).signOutOthers()], ['unknown', 'unknown', 'unknown']);
 });
