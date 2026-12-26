@@ -24,6 +24,9 @@ export interface Act {
 export const OWNER = 'owner-v1';
 /** `hours` is 'never' for one that goes on until someone ends it. With `preset` nothing else says how far it goes. */
 export type Wish = { client: string; hours: number | 'never' } & ({ reach: Reach } | { preset: typeof OWNER });
+const PARTS = ['whole', 'collections', 'entries', 'saves', 'adds', 'private'];
+/** Whether a reach has a part that isn’t known here, and that says something. It may give more or hold back, so nobody can make the same again from what is known. */
+export const isMore = (reach: object) => Object.entries(reach).some(([part, says]) => !PARTS.includes(part) && says !== false && says !== null && !(Array.isArray(says) && !says.length));
 /** What this server says it can do for an owner. One from before it said so can do neither. */
 export interface Offers { owner: boolean; never: boolean }
 /** `unknown`: it may exist, and its token is lost. */
