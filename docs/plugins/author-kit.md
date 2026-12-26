@@ -4,6 +4,8 @@ This local preview gives a developer a template and a byte-level manifest check 
 
 Follow [Build a plugin from the Guestbook template](build-a-plugin.md) to generate a local lock and prepare a handoff for review. For a plugin of your own, [make it with one command](author-tool.md).
 
+**More columns, notes, export and deletion:** [plugin kit 0.5.0](../../tools/plugin-kit/README.md) describes and previews them. It is a candidate that contains 0.4.0 unchanged. This page is about 0.4.0, which the alpha package uses.
+
 ## Build the author archive
 
 Use Node 24, npm 11 and TypeScript 5.7.3 on PATH. From the repository root with a new private output directory run
