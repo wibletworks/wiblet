@@ -83,7 +83,8 @@ const partsSql = readFileSync(new URL('../../../internal/persistence/parts.sql',
 const activitySql = readFileSync(new URL('activity.sql', import.meta.url), 'utf8');
 
 /** Safe to repeat. Creates what is missing: roles, schemas, tables and functions. No people and no content. */
-export async function setUp(s: DatabaseSettings, secret: string): Promise<void> {
+export async function setUp(s: DatabaseSettings, secret: string, oauthOrigin?: string): Promise<void> {
+  if (oauthOrigin !== undefined) (await import('./mcp/network.ts')).endpoints(oauthOrigin);
   const admin = adminPool(s), identity = identityPool(s);
   try {
     for (const [role, password] of [['wiblet_identity', s.identityPassword], ['wiblet_drafts', s.draftsPassword]] as const) {
@@ -93,7 +94,7 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
     }
     await admin.query('CREATE SCHEMA IF NOT EXISTS drafts; CREATE SCHEMA IF NOT EXISTS identity AUTHORIZATION wiblet_identity');
     await admin.query(draftSql);
-    await createIdentityTables(identity, secret);
+    await createIdentityTables(identity, secret, oauthOrigin);
     // The draft role learns only whether one session still exists. It cannot read accounts or tokens.
     await identity.query(`
       CREATE OR REPLACE FUNCTION identity.hold_session(held text, who text) RETURNS boolean

@@ -55,9 +55,18 @@ export function betterAuthIdentity(pool: Pool, origin: string, secret: string): 
   };
 }
 
+/** Setup only. The origin comes from trusted installation configuration, never an incoming request. */
+export async function identitySetupOptions(pool: Pool, secret: string, oauthOrigin?: string): Promise<BetterAuthOptions> {
+  const base = options(pool, oauthOrigin ?? 'http://127.0.0.1', secret, false);
+  if (oauthOrigin === undefined) return base;
+  const { oauthOptions } = await import('./mcp/oauth.ts');
+  return oauthOptions(base, oauthOrigin).options;
+}
+
 /** Setup only: creates Better Auth's own tables in the pool's schema. */
-export async function createIdentityTables(pool: Pool, secret: string): Promise<void> {
-  await (await getMigrations(options(pool, 'http://127.0.0.1', secret, false))).runMigrations();
+export async function createIdentityTables(pool: Pool, secret: string, oauthOrigin?: string): Promise<void> {
+  const setup = await identitySetupOptions(pool, secret, oauthOrigin);
+  await (await getMigrations(setup)).runMigrations();
 }
 
 /** Setup only: there is no sign-up over HTTP. Returns the person's stable ID, which grants name. */
