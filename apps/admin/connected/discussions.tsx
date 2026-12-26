@@ -24,6 +24,7 @@ const WRONG = { stale: 'This changed meanwhile, so nothing was sent. Look at it 
   unknown: 'The server didn’t give a clear answer, so this may or may not have been done. Trying again can’t do it twice.' };
 type Input = Omit<Asked['input'], 'operationId'>;
 /** What someone wants, whatever was read since. It then goes again with the version it had, so that the server knows it by that. */
+const ERASED = 'What was written here has been erased.';
 const alike = (a: Input, b: Input) => a.draftId === b.draftId && a.fieldId === b.fieldId && a.threadId === b.threadId && a.text === b.text && a.assignee === b.assignee;
 /** One request at a time. After no clear answer, the same one goes again. */
 function useSend(link: DiscussionLink, read: () => Promise<void>) {
@@ -83,7 +84,7 @@ function List({ link, draftId, fields, kept, all, labelOf, onRead, onOpen, onBus
     onBusy(false); if (!sent) return;
     write(''); setThreadId(crypto.randomUUID()); onOpen(keyOf({ fieldId: on, threadId }));
   };
-  const rows = (some: Discussion[]) => <ul>{some.map(d => <li key={keyOf(d)}><button type="button" onClick={() => { if (!ask.busy) onOpen(keyOf(d)); }}><b>{labelOf(d.fieldId)}</b><span>{d.text}</span>
+  const rows = (some: Discussion[]) => <ul>{some.map(d => <li key={keyOf(d)}><button type="button" onClick={() => { if (!ask.busy) onOpen(keyOf(d)); }}><b>{labelOf(d.fieldId)}</b><span>{d.text ?? ERASED}</span>
     <small>{[when(d.at), ...(d.assignee ? [`For ${d.assignee.name ?? 'someone who can’t read this field now'}`] : []), ...(d.changed ? ['The field has changed since'] : [])].join(' · ')}</small></button></li>)}</ul>;
   const open = all.discussions.filter(d => !d.resolved), over = all.discussions.filter(d => d.resolved);
   return <>
@@ -131,7 +132,7 @@ function One({ link, draftId, kept, all, one, label, onRead, onBack, onBusy, onD
     <div><h3 tabIndex={-1}>{label}</h3><small>{[one.resolved ? 'Resolved' : 'Open', one.assignee ? `For ${one.assignee.name ?? 'someone who can’t read this field now'}` : 'For nobody yet', one.changed ? 'The field has changed since this began' : one.detached ? 'The entry was saved since this began, but not this field' : ''].filter(Boolean).join(' · ')}</small></div>
     {seen === undefined ? unread ? <Failed what="this discussion" read={() => void read()} /> : <Waiting label="Reading this discussion…" rows={2} />
       : seen === null ? <p role="alert">This discussion isn’t there for you now.</p> : <>
-        <ol aria-label="What was said">{seen.said.map((s, n) => <li key={n}><small><b>{who(s)}</b> {did(s)} <time dateTime={s.at}>{when(s.at)}</time></small>{s.text !== null && <p className="wb-words-of">{s.text}</p>}</li>)}</ol>
+        <ol aria-label="What was said">{seen.said.map((s, n) => <li key={n}><small><b>{who(s)}</b> {did(s)} <time dateTime={s.at}>{when(s.at)}</time></small>{s.text !== null ? <p className="wb-words-of">{s.text}</p> : (s.action === 'open' || s.action === 'reply') && <p><i>{ERASED}</i></p>}</li>)}</ol>
         {unread && <Failed what="this discussion" read={() => void read()} />}
         <form onSubmit={e => { e.preventDefault(); void reply(); }}>
           <span className="wb-ask"><label htmlFor={`${id}-text`}>Reply</label><textarea ref={box} id={`${id}-text`} maxLength={4000} value={text} readOnly={!!ask.busy} aria-invalid={empty || undefined} aria-describedby={`${id}-said`} onChange={e => write(e.currentTarget.value)} /></span>

@@ -12,7 +12,7 @@ import { sessionThreads, type Held } from './session-threads.ts';
 /** What the server itself knows of where this draft goes. The site is the installed one, asked in each transaction. */
 export type Place = Readonly<Pick<Route, 'installation' | 'stage' | 'destination'>>;
 export interface Listed {
-  fieldId: string; threadId: string; epoch: string; revision: number; version: number; text: string; at: string;
+  fieldId: string; threadId: string; epoch: string; revision: number; version: number; /** Null once it was erased. */ text: string | null; at: string;
   resolved: boolean; /** The draft was saved since this was opened. */ detached: boolean;
   /** The field itself holds something else now than when this was opened. */ changed: boolean;
   assignee: { id: string; name: string | null } | null;
@@ -84,7 +84,7 @@ async function listed(value: Value, place: Place, site: string, draftId: string,
 const BEGINNING = 280;
 export type DraftListing = Readonly<Route & { draftId: string; actor: string; /** The draft still has a field for this agent. */ permitted(): Promise<boolean>; list(): Promise<AgentListing> }>;
 export type AgentListing = { status: 'denied' } | { status: 'ok'; context: string; revision: number; more: boolean; fields: { [id: string]: { epoch: string } };
-  discussions: { fieldId: string; threadId: string; epoch: string; revision: number; version: number; beginning: string; at: string; resolved: boolean; detached: boolean; changed: boolean; assigned: boolean }[] };
+  discussions: { fieldId: string; threadId: string; epoch: string; revision: number; version: number; /** Null once it was erased. */ beginning: string | null; at: string; resolved: boolean; detached: boolean; changed: boolean; assigned: boolean }[] };
 /**
  * As holdField, for finding the discussions on one draft. Call it in the transaction that holds the agent’s issuer. The list has what a
  * person with the same fields would find, and a field that this agent loses meanwhile ends it.
@@ -102,7 +102,7 @@ export async function holdDraft(value: Value, place: Place, actor: string, draft
     const now = await fieldsOf(value, site, draftId, actor);
     if ([...said.fields].some(([id, epoch]) => now.get(id) !== epoch)) throw Error('Thread authority changed');
     return { status: 'ok', context: said.context, revision: said.revision, more: said.more, fields: Object.fromEntries([...said.fields].map(([id, epoch]) => [id, { epoch }])),
-      discussions: said.discussions.map(({ text, assignee, ...d }) => ({ fieldId: d.fieldId, threadId: d.threadId, epoch: d.epoch, revision: d.revision, version: d.version, beginning: [...text].slice(0, BEGINNING).join(''), at: d.at, resolved: d.resolved, detached: d.detached, changed: d.changed, assigned: assignee !== null })) };
+      discussions: said.discussions.map(({ text, assignee, ...d }) => ({ fieldId: d.fieldId, threadId: d.threadId, epoch: d.epoch, revision: d.revision, version: d.version, beginning: text === null ? null : [...text].slice(0, BEGINNING).join(''), at: d.at, resolved: d.resolved, detached: d.detached, changed: d.changed, assigned: assignee !== null })) };
   } };
 }
 

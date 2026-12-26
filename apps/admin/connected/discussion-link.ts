@@ -4,7 +4,7 @@ import type { Connection } from './connection.ts';
 export interface Reader { id: string; name: string }
 /** One discussion as the list has it. Its first six parts are what it is, and go back with everything that is done to it. */
 export interface Discussion {
-  fieldId: string; threadId: string; epoch: string; /** The draft’s when it was opened, which stays. */ revision: number; version: number; text: string; at: string; resolved: boolean;
+  fieldId: string; threadId: string; epoch: string; /** The draft’s when it was opened, which stays. */ revision: number; version: number; /** How it began, or null once that was erased. */ text: string | null; at: string; resolved: boolean;
   /** The entry was saved since. */ detached: boolean; /** The field holds something else now. */ changed: boolean;
   /** `name` is null for someone who can’t read the field now. */ assignee: { id: string; name: string | null } | null;
 }
@@ -28,7 +28,7 @@ const AT = '/api/discussions', plain = (v: unknown): v is { [k: string]: unknown
 const words = (v: unknown): v is string => typeof v === 'string', count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0, yes = (v: unknown) => typeof v === 'boolean';
 const time = (v: unknown) => words(v) && !Number.isNaN(Date.parse(v)), name = (v: unknown) => v === null || words(v);
 const isReader = (v: unknown): v is Reader => plain(v) && words(v.id) && words(v.name);
-const isDiscussion = (v: unknown): v is Discussion => plain(v) && [v.fieldId, v.threadId, v.epoch, v.text].every(words) && count(v.revision) && count(v.version) && time(v.at) && [v.resolved, v.detached, v.changed].every(yes)
+const isDiscussion = (v: unknown): v is Discussion => plain(v) && [v.fieldId, v.threadId, v.epoch].every(words) && name(v.text) && count(v.revision) && count(v.version) && time(v.at) && [v.resolved, v.detached, v.changed].every(yes)
   && (v.assignee === null || plain(v.assignee) && words(v.assignee.id) && name(v.assignee.name));
 const isList = (v: unknown): v is Discussions => plain(v) && words(v.context) && count(v.revision) && yes(v.more) && plain(v.fields) && Object.values(v.fields).every(f => plain(f) && words(f.epoch) && Array.isArray(f.people) && f.people.every(isReader))
   && Array.isArray(v.discussions) && v.discussions.every(isDiscussion) && v.discussions.every(d => Object.hasOwn(v.fields as object, d.fieldId));
