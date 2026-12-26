@@ -14,7 +14,7 @@ node --test tools/deployment-export/*.test.mts tools/deployment-export/install/*
 
 Use a clone with its full history. The rehearsal reads its 81 files from Git at one old commit, so work that lands on main doesn't change its result. In a shallow clone it stops with `Git history unavailable` and downloads nothing.
 
-The [drill](install/recovery.test.mts) writes synthetic deployment bytes to exclusive mode 0600 files inside a fresh temporary directory and reads each back. Test cleanup removes that directory. Protected recovery uses buffers and ephemeral keys. An interrupted run can leave the private test directory. Inspect its ownership and contents before removing only that run's files. Do not supply a site, backup, token, URL or key. The expected results are 26 Node tests and six Python tests passing.
+The [drill](install/recovery.test.mts) writes synthetic deployment bytes to exclusive mode 0600 files inside a fresh temporary directory and reads each back. Test cleanup removes that directory. Protected recovery uses buffers and ephemeral keys. An interrupted run can leave the private test directory. Inspect its ownership and contents before removing only that run's files. Do not supply a site, backup, token, URL or key. The expected results are 26 Node tests and six Python tests passing. GitHub runs the same commands in the [Portability workflow](../../.github/workflows/portability.yml) when this folder, `internal/` or the Forms package changes.
 
 ## Choose what to carry
 
