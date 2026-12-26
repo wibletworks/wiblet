@@ -16,6 +16,8 @@ export type SeoApproval = {
   release:string; pin:string; host:Omit<PagesHost,'database'>;
   // Independently locked release ownership. A template-only or ambiguous route has no mapping.
   mapping?:Mapping;
+  // Every field with one proven owner in this release. It says nothing about who may edit it.
+  fields?():Promise<Mapping[]>;
   current():Promise<boolean>;
 };
 export type SeoReview = (v:Value,p:AuthenticatedPrincipal,d:Descriptor,input?:Input)=>Promise<SeoApproval|undefined>;

@@ -99,6 +99,11 @@ export function reviewTestRelease(source:TestRelease,parse:PageParser,signal:Abo
     const mapping=metadata?await select():undefined;
     if(metadata&&!mapping)return;
     return {release,pin,...(mapping?{mapping}:{}),
+      async fields(){
+        const rows=await source.mappings(v,proof);
+        return rows.filter(row=>same(mappedField(rows,row),row) &&
+          manifest.pages.filter(page=>page.path===row.path).length===1);
+      },
       host:{delivery:{stage,live:delivery.live,manifest:delivery.manifest},parse,
         authorize:(...args)=>source.access.authorize(...args),clear:(...args)=>source.access.clear(...args),
         record:(...args)=>source.access.record(...args)},

@@ -34,7 +34,7 @@ const whole = (body: any) => ({ status: 'ok', receipt: 'r-9', release: body.rele
   rows: [{ path: '/visit', code: 'orphan', priority: 'review', reason: 'No incoming links', action: 'Link here from a relevant page that visitors can reach from Home.', field: null, depth: null, incoming: 0, outgoing: 1, occurrences: 1, preferredPath: null, duplicatePath: null, linkPositions: [], imagePositions: [] }] });
 function answers() {
   site.on['/api/plugins/forms/read'] = readForms;
-  site.on['/api/seo/pages'] = pages; site.on['/api/seo/audit'] = report; site.on['/api/seo/site-audit'] = whole;
+  site.on['/api/release/seo-pages'] = pages; site.on['/api/seo/audit'] = report; site.on['/api/seo/site-audit'] = whole;
   site.on['/api/seo/inspect'] = body => ({ status: 'ok', result: { field: body.field, mode: 'inherit', value: null, revision: '1' } });
   site.on['/api/seo/edit'] = body => ({ status: 'ok', result: { field: body.field, mode: body.mode, value: body.value, revision: '2' } });
 }
@@ -54,7 +54,7 @@ test('neither is listed without an offer, and its address says so in place of an
   answers(); const { page, place, errors, close } = await open('#/home'); await place('Pages').waitFor();
   assert.equal(await place('Forms').count(), 0); assert.equal(await place('SEO').count(), 0);
   for (const [at, name] of [['#/plugins/forms?stage=test', 'Forms'], ['#/seo', 'SEO']]) { await page.evaluate(`location.hash = '${at}'`); await page.getByText(`${name} isn’t available to you now.`).waitFor(); }
-  assert.equal(sent('/api/plugins/forms/read').length + sent('/api/seo/pages').length, 0, 'nothing was asked for'); assert.deepEqual(errors, []); await close();
+  assert.equal(sent('/api/plugins/forms/read').length + sent('/api/release/seo-pages').length, 0, 'nothing was asked for'); assert.deepEqual(errors, []); await close();
 });
 
 test('an offer for somebody else is no offer', async () => {
@@ -93,7 +93,7 @@ test('Forms that didn’t answer can be asked for again', async () => {
 test('SEO opens from the sidebar, only what may be written has an editor, and a save says what it did', async () => {
   answers(); offer({ seo }); const { page, place, errors, shot, close } = await open('#/home');
   await place('SEO').press('Enter'); await page.getByRole('heading', { level: 1, name: 'Page checks' }).waitFor(); await shot('seo');
-  assert.deepEqual(sent('/api/seo/pages')[0]!.body, { installation: 'i-1', site: site.id, workspace: 'main', stage: 'test', destination: 'test', release: 't-1', limit: 20, cursor: null });
+  assert.deepEqual(sent('/api/release/seo-pages')[0]!.body, { installation: 'i-1', site: site.id, workspace: 'main', stage: 'test', destination: 'test', release: 't-1', limit: 20, cursor: null });
   await page.getByRole('button', { name: 'Review title' }).press('Enter'); await page.getByText('Draft title').waitFor(); assert.equal(await page.getByRole('button', { name: 'Save draft' }).count(), 0);
   await page.getByRole('button', { name: 'Review description' }).press('Enter'); await page.getByRole('region', { name: 'Page details' }).getByLabel('Source').selectOption('override'); await page.getByLabel('Search description').fill('Current exhibitions'); await shot('seo-edit');
   await page.getByRole('button', { name: 'Save draft' }).press('Enter'); await page.getByText(/^Draft saved/).waitFor();
@@ -113,7 +113,7 @@ test('another release takes the old report away, a lost answer doesn’t, and a 
 });
 
 test('a session that is over leads to signing in, from either', async () => {
-  for (const [path, at, more] of [['/api/plugins/forms/read', '#/plugins/forms?stage=test', { forms }], ['/api/seo/pages', '#/seo', { seo }]] as const) {
+  for (const [path, at, more] of [['/api/plugins/forms/read', '#/plugins/forms?stage=test', { forms }], ['/api/release/seo-pages', '#/seo', { seo }]] as const) {
     site.begin(); answers(); offer(more); site.says[`POST ${path}`] = 401; site.says['GET /api/installation'] = [{ owner: false, site: { id: site.id, name: site.name, digest: 'example' }, tool: 'pnpm wiblet', testTools: site.tools }, 200];
     const { page, look, close } = await open(at); await page.locator('.wb-empty').first().waitFor(); site.says['GET /api/installation'] = 401; await look(); await page.getByText('Your session has ended.').waitFor(); await close();
   }

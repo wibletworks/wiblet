@@ -11,7 +11,7 @@ This is a synthetic rehearsal for the [page audit and metadata operations](12-re
 
 [Project mapping](../../apps/server/src/seo/test-project.ts) accepts trusted rules for dedicated record fields pinned to a reviewed design. Verify approved content hashes, address and unique manifest ownership. Bind currentSchema to a locked current schema and draft address check, including the exact route, value and mode columns. Do not infer ownership from HTML. Ambiguous or absent mappings must disable editing. The renderer must escape text and implement these exact fields. The fixture implements one description override.
 
-Supply this source and an offline browser to the existing installed Test runtime. [Owner operations](../../apps/server/src/seo/installed-seo.ts) require a server-authenticated person with matching sponsor, a current locked session, owner and release involvement, complete visibility and writable draft fields. Bind testOwnerSeo only inside that session. The [screen](../../apps/admin/connected/test-seo.tsx) consumes pages, audit, inspect, edit and siteAudit. Replace its token on any authority or release change. Provide the current field permission for mayEdit and refetch inventory for cursor changes. The Workbench lists **SEO** once the server [offers it](#what-the-server-offers). The shared HTTP addresses and that offer remain pending, so nobody sees it yet. The installed dispatcher uses the same registered services for an eligible private Test agent. Legacy grants gain nothing.
+Supply this source and an offline browser to the existing installed Test runtime. [Owner operations](../../apps/server/src/seo/installed-seo.ts) require a server-authenticated person with matching sponsor, a current locked session, owner and release involvement, complete visibility and writable draft fields. Bind testOwnerSeo only inside that session. The [screen](../../apps/admin/connected/test-seo.tsx) consumes pages, audit, inspect, edit and siteAudit. Replace its token on any authority or release change. Provide the current field permission for mayEdit and refetch inventory for cursor changes. The Workbench lists **SEO** once the server [offers it](#what-the-server-offers). The [adapter](../../apps/server/src/seo/human-pages.ts) for that is here. The central router doesn’t use it yet, so nobody sees the screen. The installed dispatcher uses the same registered services for an eligible private Test agent. Legacy grants gain nothing.
 
 Run the [rehearsal](../../apps/server/browser/test-seo.rehearsal.ts) using the offline Chromium variables in the [reader guide](12-approved-pages-store.md).
 
@@ -32,16 +32,18 @@ Choose **SEO**, under **Site** in the sidebar, once your server offers it. It op
 
 ### What the server offers
 
-`GET /api/installation` may have a `testTools` field, whose [common rules](../plugins/workbench-forms.md#what-the-server-offers) are those of Forms. The central owner still has to add it and the five addresses below. For the page checks it has
+`GET /api/installation` may have a `testTools` field, whose [common rules](../plugins/workbench-forms.md#what-the-server-offers) are those of Forms. For the page checks it has
 
 ```json
 {"v": 1, "actor": "<this session’s actor>", "seo": {"revision": "<64 lowercase hexadecimal digits>", "installation": "example", "release": "t-1", "fields": [{"path": "/", "field": "description"}]}}
 ```
 
 - Send it only to a session that can use all five addresses now. `fields` names what this person may edit, at most 400. It may be empty. It only decides where an editor is shown.
-- Give a new revision with a new release, session, field rule or grant. **Saving a draft must not change it**, or the report closes while someone is working in it.
-- `POST /api/seo/pages`, `audit`, `inspect`, `edit` and `site-audit` have the input of the same action of the [owner operations](../../apps/server/src/seo/installed-seo.ts) as their JSON body, and its result as the reply. The `x-seo-revision` header has the revision.
+- The revision is new with another release, approval, session or authority, and with each run of the server. **Saving a draft doesn’t change it**, or the report would close while someone is working in it. `fields` can change under the same one, and is looked up again after a minute.
+- `POST /api/release/seo-pages`, `/api/seo/audit`, `/api/seo/inspect`, `/api/seo/edit` and `/api/seo/site-audit` have the input of the same action of the [owner operations](../../apps/server/src/seo/installed-seo.ts) as their JSON body, and its result as the reply. The `x-seo-revision` header has the revision.
 - Reply 401 when the session is over, 403 when the revision or access isn’t current, and `cache-control: no-store` always. The [client](../../apps/admin/connected/seo-transport.ts) gives up after 20 seconds or 16 MiB, follows no redirect and never sends anything twice.
+- `humanSeo` takes the installed Test stage’s own `SeoReview`, the drafts pool and the installation. `offer(session)` gives `seo` above. `humanSeoRequest` answers the five addresses from the request as it came, the router’s own origin and a body of at most `SEO_BODY` bytes. Mount both only for strict sessions. A session that is over is thrown as `SignedOut`.
+- The person, scope and release come from the held session and the served release. The person is their own sponsor. What was sent is only ever compared with them. The pages use the same registered service and [store](12-approved-pages-store.md) as before, in one transaction, and an offer leaves no receipt.
 - One failed look at the installation leaves the report open, because it is about a fixed release and each action is checked again. A changed or missing offer closes it.
 
 With `WIBLET_PLAYWRIGHT` set as in [Run the checks](../../CONTRIBUTING.md#run-the-checks), from the root run
@@ -50,7 +52,9 @@ With `WIBLET_PLAYWRIGHT` set as in [Run the checks](../../CONTRIBUTING.md#run-th
 pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/test-tools.test.ts test/seo-transport.test.ts browser/installed-tools.check.ts
 ```
 
-[The check](../../apps/admin/browser/installed-tools.check.ts) opens the real Workbench over a stand-in server with invented replies. It reads a report, checks the whole site and saves a description by keyboard, changes the release, refuses a request and looks at 320 pixels. It says nothing about a real session, grant or database. Reverting the mount takes SEO out of the sidebar and changes no draft.
+[The check](../../apps/admin/browser/installed-tools.check.ts) opens the real Workbench over a stand-in server with invented replies. It reads a report, checks the whole site and saves a description by keyboard, changes the release, refuses a request and looks at 320 pixels. It says nothing about a real session, grant or database. The next check does. Reverting the mount takes SEO out of the sidebar and changes no draft.
+
+With [the database image](../setup.md#start-it-with-node) loaded, `node --test apps/server/test/human-pages.test.ts` runs the [adapter](../../apps/server/test/human-pages.test.ts) over real PostgreSQL, sessions and approved releases. It covers someone who isn’t an owner, another session, a wrong origin or revision, a changed scope, a saved draft, the next release, a lost site and an ended session. Its page parser is a stand-in.
 
 ## Allocated PostgreSQL verification
 
