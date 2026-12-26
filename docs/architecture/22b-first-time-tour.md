@@ -1,0 +1,63 @@
+# 22b · The first look round
+
+Design, 26/12/2026. Asked for by the owner that day: a short tour for every new user, invited editors too, apart from setting an installation up. **Built.** Follows [22a · The first launch](22a-first-launch.md) and extends [24 · Admin and preview editing](24-admin.md).
+
+**Setting up belongs to an installation and happens once. Finding one’s way belongs to a person, and each has their own.** The owner’s code, the site’s source and the first steps on Home stay as [22a](22a-first-launch.md) has them. The tour begins only once there is a site, and it is the same for whoever set it up and for someone invited a year later.
+
+## What someone goes through
+
+1. On **Home** a card in the corner asks **Take a look round?** It is asked once, and nowhere else.
+2. **Show me round** begins it. **Not now** ends the question for good.
+3. Each step opens a place in the sidebar, marks it there, and says in two to five short sentences what it is for. **Back** and **Next** go through them.
+4. **Finish** ends it. The cross or Escape leaves it, and **Help** then offers **Carry on** at the same step, also on another computer.
+5. **Help** is at the foot of the sidebar for everyone. The tour can be taken again there, and so can the page to practise on.
+
+Nothing waits for the tour. Everything beside the card works as always, and someone may go anywhere in the middle of it.
+
+## Who is shown what
+
+The steps are worked out from the places in the person’s own sidebar, anew each time. So no step can name a place that they don’t have, and it follows when someone’s job changes half-way.
+
+| Step | Where it goes | Who has it |
+| --- | --- | --- |
+| Home | **Home** | Anyone with a Home |
+| Content | **Pages**. If all the pages’ words are in the site’s code, the first collection instead | Anyone who can open one. It says whether they can change it |
+| Media | **Media** | Anyone with it |
+| What goes out | **Changes** for someone who prepares, **Releases** for someone who only checks or publishes, and **General** for an owner whose publishing is off | Nobody else |
+| Help | **Help** | Everyone |
+
+- **An owner and an editor have five steps,** a reviewer has five with **Releases** in place of **Changes**, and someone who has only been given a few entries has three or four.
+- **The words fit what they may do.** An owner who may publish alone reads that they publish it, and an editor that someone else approves it. Test is named only for someone who takes part there. Only an owner reads about other people.
+- **Fewer than three steps is no tour.** Someone who has been given nothing yet isn’t asked. They are asked once something is shared with them.
+- **People who worked here before there was a tour aren’t asked.** They have it under **Help**.
+- **Without a site** there is **Help**, which says that the tour begins once a site is in.
+
+## Practising
+
+**Practise on a made-up page** opens the real editor on an invented page, with the real preview beside it. It is for someone who can change something. It has no connection to the server: the draft is a value in the tab’s memory, and is gone when the screen closes. It isn’t on the site, in a list, in a release or in the record of who did what. So nobody can practise on Production by mistake, and there is nothing to clean up.
+
+## What is kept
+
+One row for each person in `installation.tours`: who, `going`, `left` or `done`, and the step. No time, no count, no list of what they opened, and nothing about it is sent anywhere. [The requests](../../apps/server/README.md#how-far-someone-is-with-the-tour) are only ever about the person of the session. The tour stores nothing else, and a check compares every table before and after it.
+
+If the server doesn’t answer, the tour goes on and what was done is sent again later. If it can’t say whether someone was asked, nobody is asked.
+
+## Decisions
+
+- **It asks before it begins.** Someone who comes to do one thing can do it. A tour that starts by itself is closed without being read.
+- **A card in a corner, not a dark screen with a hole in it.** It holds nobody up, takes the keyboard from nobody, and points at the sidebar with one ring, so a change to a screen can’t leave it pointing at nothing.
+- **What is under the card can always be reached.** The work gets as much more room at its foot as the card is high, a preview ends above it where they would overlap, and the card goes to the top while something has to be decided at the foot.
+- **Everything has its place from the start.** The card is as high as its longest step, so **Next** stays under the finger.
+- **Progress is on the server.** In the browser it would be asked again on the next computer, and would stay behind for the next person on a shared one.
+- **An agent has no tour and can’t see anyone’s.** It has no sidebar to find its way in, and how far a colleague got with a tour is nobody’s business. It reads the same facts about places, stages and what may be published in [its own guide](../agents.md).
+- **The manual has its place under Help** once an installation comes with [one](20a-installation-docs.md). Until then there is no link to it.
+
+## What has to be shown
+
+| Check | Where |
+| --- | --- |
+| Each role’s steps and words, who isn’t asked, resuming when a place is gone | `apps/admin/test/tour.test.tsx` |
+| Only one’s own progress, nothing kept that isn’t known, people from before aren’t asked | `apps/server/test/tour.test.ts` |
+| An owner before and after publishing is on, an editor, a reviewer, someone with a few entries and someone with nothing, against the real server. By keyboard, on a phone, in Ink. Left, resumed and taken again. Nothing else is written, and practising sends nothing. Everything under the card can be reached, on three sizes of window | `apps/server/browser/tour.check.ts` |
+
+**Not shown:** whether someone new finds their way sooner with it. That needs [people](../roadmap.md). Safari, Firefox, a real phone and a screen reader haven’t been tried.
