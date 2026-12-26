@@ -3,7 +3,7 @@
 .wb-tour h2{font:600 16px/22px var(--title);letter-spacing:-.01em}.wb-tour h2:focus{outline:0}.wb-tour p{margin-top:4px;color:var(--ink-2);text-wrap:pretty}.wb-tour .wb-link{display:inline-block;margin-top:8px}
 .wb-tour>header{position:sticky;top:-14px;z-index:1;background:var(--raise);display:flex;align-items:center;justify-content:space-between;margin:-6px -8px 0 0}.wb-tour-steps{display:grid}.wb-tour-steps>div{grid-area:1/1}.wb-tour-steps>[data-off]{visibility:hidden}
 .wb-tour .wb-actions{display:flex;gap:8px;margin-top:14px}.wb-tour:not([data-asks])>.wb-actions{justify-content:space-between}
-.wb-tour[data-asks]{display:flex;align-items:end;gap:12px;width:min(420px,100% - 32px)}.wb-tour[data-asks]>div{flex:1;min-width:0}.wb-tour .wb-worker{width:auto;height:120px;margin:0}
+.wb-tour[data-asks]{display:flex;align-items:safe end;gap:12px;width:min(420px,100% - 32px)}.wb-tour[data-asks]>div{flex:1;min-width:0}.wb-tour .wb-worker{width:auto;height:120px;margin:0}
 /* It shares the place of the sheet, which must not make room for it. */
 .wb-tour~main{grid-area:1/2}.wb-tour~.wb-status{grid-row:2}
 /* One Wiblet to a screen. */
@@ -18,4 +18,4 @@
 .wb-app:has(>.wb-tour) .wb-editor:not([data-room=beside][data-fields]:not([data-view=sheet])) .wb-page{padding-bottom:var(--tour,260px)}
 .wb-tour-menu{display:none}
 @media (max-width:820px){.wb-app:has(>.wb-tour) main:has(.wb-notices .wb-notice) :is(.wb-body,.wb-list,.wb-scroll){padding-bottom:calc(var(--tour,260px) + 260px)}.wb-tour-menu{display:inline}.wb-tour-beside{display:none}.wb-tour .wb-link{display:flex;align-items:center;min-height:44px;margin-top:0;width:fit-content}.wb-tour~main{grid-area:1/1}.wb-tour,.wb-tour[data-asks]{width:auto;justify-self:stretch;margin:8px;grid-area:1/1}}
-@media (forced-colors:active){.wb-tour{border:1px solid}.wb-side a[data-toured]{outline:2px solid Highlight;outline-offset:-2px}}
+@media (forced-colors:active){.wb-tour{border:1px solid}.wb-side a[data-toured]{outline:2px dashed Highlight;outline-offset:-2px}}

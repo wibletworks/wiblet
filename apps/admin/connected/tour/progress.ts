@@ -26,16 +26,16 @@ export function keptIn(answer: unknown): Known {
 export function progress(ask: Ask, first = 5000) {
   let now: Known, owed: Kept | null = null, busy = false, told = 0, looks = 0, latest = 0, wait = first, timer: ReturnType<typeof setTimeout> | undefined, ended = false;
   /** What the server is known to have, and what may have reached it although no answer came. */
-  let there: string | undefined, tried: string | undefined;
+  let there: string | undefined; const tried = new Set<string>();
   const heard = new Set<() => void>(), say = (next: Known) => { if (JSON.stringify(next) !== JSON.stringify(now)) { now = next; heard.forEach(f => f()); } };
   const later = () => { clearTimeout(timer); if (!ended) timer = setTimeout(() => void line.again(), wait); wait = Math.min(wait * 2, 60_000); };
   const send = async () => {
     if (busy) return;
     busy = true;
     while (owed) {
-      const sent: Kept = owed; tried = JSON.stringify(sent);
+      const sent: Kept = owed, said = JSON.stringify(sent); tried.add(said);
       try { await ask('/api/tour', sent); } catch { later(); break; }
-      there = tried; wait = first; if (owed === sent) owed = null;
+      there = said; tried.clear(); wait = first; if (owed === sent) owed = null;
     }
     busy = false;
   };
@@ -54,7 +54,7 @@ export function progress(ask: Ask, first = 5000) {
       const mine = told, had = there;
       try {
         const answer = keptIn(await ask('/api/tour')), is = JSON.stringify(answer); if (mine !== told) return;
-        if (had !== undefined && answer !== 'unknown' && is !== had && is !== tried) { owed = null; there = is; say(answer); } else await send();
+        if (had !== undefined && answer !== 'unknown' && is !== had && !tried.has(is)) { owed = null; there = is; tried.clear(); say(answer); } else await send();
       } catch { later(); }
     },
     end() { ended = true; clearTimeout(timer); },

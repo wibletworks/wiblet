@@ -440,7 +440,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     return [c.part ? PAGES : c.main ? LIST : `${IN}${c.id}`, { some: inIt && inIt.length > 0, adds: c.mayAdd, changes: !inIt?.length ? false : inIt.every(id => content!.mayChange?.includes(id)) || inIt.some(id => content!.mayChange?.includes(id)) && 'some' }];
   }));
   /** The server has said all that the steps go by. Half of it would lead someone to the wrong step. */
-  const sure = known && !!structure && !!places && (!project.code || content !== undefined || site.state.failed);
+  const sure = known && !!structure && !!places && (!project.code || content !== undefined);
   /** Nothing until then, and for someone who has been given nothing. */
   const steps = tour && sure && structure && main ? stepsFor({ sections: everywhere, settings: at('settings').map(x => x.href), places, lists: held, owns: !!structure.mayChange }) : [], toured = tour && stepOf(tour, steps);
   /** Only someone who can change something on the site has a page to practise on, also if they come by its address. */

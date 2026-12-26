@@ -23,7 +23,7 @@ A developer writes a site’s pages as code, in React or in the plain template f
 | **Draft** | What people have written there. It is not in the project folder |
 | **Release** | A fixed copy of the pages that someone approved. Visitors see the last one that was published |
 
-**What isn’t published yet is under Changes** for someone who prepares what goes out. Someone who only checks or publishes has **Releases** instead. Before publishing is on there is neither, and an owner finds the command under **Settings**, then **General**. With [three stages](setup.md#three-stages), visitors see Production. Development and Test site are private, for checking, unless someone opened them. Ask the person what they have on the left.
+**What isn’t published yet is under Changes** for someone who prepares what goes out. Someone who only checks or publishes has **Releases** instead, and someone who takes no part in publishing has neither. Nor has anyone before publishing is on. Then an owner finds the command under **Settings**, then **General**. With [three stages](setup.md#three-stages), visitors see Production. Development and Test site are private, for checking, unless someone opened them. Ask the person what they have on the left.
 
 ## Find what you need
 

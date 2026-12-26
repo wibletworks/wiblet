@@ -29,11 +29,11 @@ function stages(places: Place[]): string {
 /** Approval is set for each stage, so someone can publish to one by themselves and not to the next. */
 function goingOut(places: Place[], releases: boolean): string {
   const able = inOrder(places).filter(prepares), self = able.filter(p => p.alone), rest = able.filter(p => !p.alone), checks = releases && places.some(p => !p.alone && (p.may.includes('approve') || p.may.includes('publish')));
-  return `${!rest.length ? 'You look through it, then publish it yourself.' : !self.length ? 'You send what is ready, and someone else approves it.' : `You publish to ${named(self)} yourself. Someone else approves ${named(rest)}.`}${checks ? ' What others send is under Releases.' : ''}`;
+  return `${!rest.length ? 'You look through it, then publish it yourself.' : !self.length ? 'You send what is ready, and someone else approves it.' : `You publish to ${named(self)} yourself. For ${named(rest)}, someone else approves.`}${checks ? ' What others send is under Releases.' : ''}`;
 }
 const LATER = 'What you type is saved as a draft. Visitors don’t see it until someone publishes it.';
 const inside = ({ some, adds, changes }: List) => some === false ? adds ? `There are none yet. Make the first, and write it beside a preview. ${LATER}` : 'There are none yet. Once others have made some, you can read them here.'
-  : changes === 'some' ? `Open one to see it beside a preview. Those you can’t change say Read only. ${LATER}` : changes ? `Open one to change its words and pictures beside a preview. ${LATER}` : adds ? `Make a new one, and write it beside a preview. ${LATER}` : 'Open one to read it beside a preview. You can look at everything here. Others make the changes.';
+  : changes === 'some' ? `Open one to see it beside a preview. If you can’t change it, it says Read only. ${LATER}` : changes ? `Open one to change its words and pictures beside a preview. ${LATER}` : adds ? `Make a new one, and write it beside a preview. ${LATER}` : 'Open one to read it beside a preview. You can look at everything here. Others make the changes.';
 
 /**
  * What this person is shown, from the places in their own sidebar. So a step can’t name a place that they don’t have, and somebody with little
@@ -52,7 +52,7 @@ export function stepsFor({ sections, settings, places, lists, owns }: Around): S
   if (media) steps.push({ id: 'media', title: media.label, href: media.href, says: 'Every picture and document you can use on this site. Choose one to see its details and where it is used.' });
   if (changes) steps.push({ id: 'changes', title: changes.label, href: changes.href, says: `Everything that is saved but not published yet. ${goingOut(places, !!releases)}${stages(places)}` });
   else if (releases) steps.push({ id: 'changes', title: releases.label, href: releases.href, says: `Changes that others send wait here ${may('approve') ? 'for you to check before they are published' : may('publish') ? 'for you to publish' : 'until they are published'}. Earlier releases are here too.${stages(places)}` });
-  else if (owns && settings.includes('#/installation')) steps.push({ id: 'changes', title: 'Publishing', href: '#/installation', says: 'Visitors can’t see your changes until publishing is turned on. General has the command, under Publishing. You begin with one place, Test site. Production, for visitors, can be added later.' });
+  else if (owns && settings.includes('#/installation')) steps.push({ id: 'changes', title: 'Publishing', href: '#/installation', says: 'Visitors can’t see your changes until publishing is turned on. General has the command, under Publishing. It starts with Test site, which anyone at its address can see. Production, the real site, can be added later.' });
   steps.push({ id: 'help', title: 'Help', href: HELP, says: `You can take this tour again here${writing ? ', or practise on a made-up page' : ''}. Settings has your account${owns ? ', and People, where you invite others' : ''}.` });
   return steps;
 }

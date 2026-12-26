@@ -31,7 +31,7 @@ When you are new, a card on **Home** asks **Take a look round?** Choose **Show m
 
 For more, choose **Help** at the bottom left, or in **Menu** on a phone. **Carry on** goes on where you left, also on another computer. **Start again** and **Take it again** go through it from the first step, and **Start the tour** is there if you haven’t yet. If you used this Wiblet before it had a tour, it doesn’t ask, and the tour is under **Help** for you too.
 
-If you can change something on the site, you can practise first. Choose **Practise on a made-up page** in the tour, or **Open it** beside **A page to practise on** under **Help**. Type, change the date and look at the preview. The word beside its title is **Practice**, and not **Saved**, because nothing of it is stored, sent or published. The card is away meanwhile. **Back to the tour**, or **Done practising**, ends it, and what you typed is gone.
+If you can change something on the site, you can practise first. Choose **Practise on a made-up page** in the tour, or **Open it** beside **A page to practise on** under **Help**. Type, change the date and look at the preview. The word beside its title is **Practice**, and not **Saved**, because nothing of it is stored, sent or published. The card is away meanwhile. **Back to the tour**, or **Done practising**, ends it. However you leave, what you typed is gone.
 
 The tour changes nothing on the site. Wiblet keeps only how far you are with it.
 
@@ -300,7 +300,7 @@ If that release had another page design, **Use only the page design of t-1** in 
 
 If your site has [several stages](setup.md#three-stages), **Releases** shows them under each other: Development, Test site and Production, or those you take part in. Visitors see Production.
 
-- At its top is what it serves, with who published it, when, and whether its pages were checked. The button beside that opens it as visitors get it. Development and Test site are only for people who take part, so open them from here.
+- At its top is what it serves, with who published it, when, and whether its pages were checked. The button beside that opens it as visitors get it. Development and Test site are only for people who take part, unless someone opened them, so open them from here.
 - **Beside Production**, under Test site, says how many changes Production doesn’t have yet, and whether Production was corrected by itself.
 - **Releases** in a stage has the copies that wait there and its earlier releases. [Approving](#approve-and-publish) and [going back](#go-back-to-an-earlier-release) work the same on each.
 

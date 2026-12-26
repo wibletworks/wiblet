@@ -36,7 +36,7 @@ test('an owner whose publishing is off is led to where it is turned on, and nobo
 test('the words fit what someone may do, and name only the stages they take part in', () => {
   assert.match(says(around(), 'changes'), /not published yet\. You send what is ready, and someone else approves it\. What others send is under Releases\. Visitors see Production\. Test is private, for checking\.$/);
   assert.doesNotMatch(says(around({ places: [LIVE] }), 'changes'), /Releases/, 'someone who only sends');
-  assert.match(says(around({ places: [{ ...TEST, alone: true }, LIVE] }), 'changes'), /You publish to Test yourself\. Someone else approves Production\./, 'approval is set for each stage');
+  assert.match(says(around({ places: [{ ...TEST, alone: true }, LIVE] }), 'changes'), /You publish to Test yourself\. For Production, someone else approves\./, 'approval is set for each stage');
   assert.match(says(around({ places: [{ ...LIVE, alone: true }] }), 'changes'), /publish it yourself\. Visitors see Production\.$/); assert.doesNotMatch(says(around({ places: [LIVE] }), 'changes'), /Test/);
   assert.doesNotMatch(says(around({ places: [place('test', 'Test site', ['prepare'])] }), 'changes'), /Test site|visitors/, 'a single test site, of which nothing special is known');
   assert.match(says(around({ places: [place('dev', 'Development', ['prepare'], { private: true }), TEST, LIVE] }), 'changes'), /Visitors see Production\. Development and Test are private, for checking\.$/); assert.doesNotMatch(says(around({ places: [place('test', 'Test', ['prepare'], { private: false }), LIVE] }), 'changes'), /private/, 'someone opened it');
@@ -47,7 +47,7 @@ test('the words fit what someone may do, and name only the stages they take part
 test('it goes to what can be written, and says what is so of the list there', () => {
   const some = (pages: List, words: List) => around({ lists: { '#/pages': pages, '#/exhibitions': words } });
   assert.equal(of(some(READS, ALL))[1], 'content #/exhibitions', 'they can only read the pages'); assert.match(says(some(READS, { some: true, adds: true, changes: false }), 'content'), /^Make a new one, and write it/);
-  assert.match(says(some({ some: true, adds: false, changes: 'some' }, READS), 'content'), /Those you can’t change say Read only\./);
+  assert.match(says(some({ some: true, adds: false, changes: 'some' }, READS), 'content'), /If you can’t change it, it says Read only\./);
   assert.match(says(some({ ...ALL, some: false }, { ...ALL, some: false }), 'content'), /^There are none yet\. Make the first/); assert.match(says(some({ ...READS, some: false }, { ...READS, some: false }), 'content'), /^There are none yet\. Once others have made some/);
   assert.equal(of(some({ adds: true, changes: false }, ALL))[1], 'content #/pages', 'not known yet whether there are any');
   assert.equal(of(some({ ...ALL, some: false }, ALL))[1], 'content #/exhibitions');
@@ -72,6 +72,9 @@ test('what the server hasn’t had is sent again by itself, unless another tab w
   const a = tab(); await a.read(); lost = 1; a.set(at('content')); await wait(60); assert.deepEqual([there, posts.length], [at('content'), 1], 'without coming back to the window');
   const b = tab(); await b.read(); lost = 1; a.set(at('media')); await wait(5); b.set({ state: 'done', step: null }); await wait(60);
   assert.deepEqual([there, a.get(), b.get()], [{ state: 'done', step: null }, { state: 'done', step: null }, { state: 'done', step: null }], 'what the other tab finished stays finished'); a.end(); b.end();
+  // The server had the first press and its answer was lost, and the second press never came through. Its own older press is no other tab.
+  let calls = 0; there = null; const c = progress(async (_, body) => { if (body === undefined) return { tour: there }; calls++; if (calls === 1) { there = body as Kept; throw new Error('the answer was lost'); } if (calls === 2) throw new Error('it never arrived'); there = body as Kept; return {}; }, 20);
+  await c.read(); c.set(at('content')); await wait(2); c.set({ state: 'done', step: null }); await wait(100); assert.deepEqual([there, c.get()], [{ state: 'done', step: null }, { state: 'done', step: null }], 'the last press wins'); c.end();
 });
 
 test('what was done shows at once, the newest wins, and it is sent again after no answer', async () => {
