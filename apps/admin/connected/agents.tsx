@@ -197,8 +197,8 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
   const [client, setClient] = useState(from?.client ?? ''), [reach, setReach] = useState<Reach>(from?.reach ? { ...from.reach, entries: from.reach.entries.map(e => e.id) } : { ...FAR, whole: true, saves: true }), [hours, setHours] = useState<number | 'never'>(from?.expiresAt === 'never' ? 'never' : 24), [full, setFull] = useState(from?.preset === OWNER);
   const [all, setAll] = useState<All>(), [failed, setFailed] = useState(false), [find, setFind] = useState('');
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
-  /** That a token may have been made without its answer. It stays while the form is open, beside whatever is said after it, because nothing that is done here settles it. */
-  const [unsure, setUnsure] = useState('');
+  /** The name asked for each time no clear answer came back, so each may have been let in. They are said while the form is open, beside whatever is said after them, because nothing that is done here settles it. */
+  const [unclear, setUnclear] = useState<string[]>([]);
   const here = useRef(true), turn = useRef(0), id = useId();
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   /** What can be chosen stays as it was when the form opened, so that nothing moves or changes by itself while someone fills it in. */
@@ -274,13 +274,16 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
     if (!here.current) return; // They left. The list shows it if it was made.
     setBusy(false);
     if (said.status === 'issued') return onIssued({ ...said, client: name, may });
-    if (said.status === 'refused') setProblem(`That wasn’t accepted, and nothing was made. ${full || hours === 'never' ? 'The server may not offer what you chose now, or the name' : 'The name'} needs a letter or a number, on one line.`);
-    else if (said.status === 'denied') setProblem('That was refused, and nothing was made. Something you chose may have changed, so look at it again.');
-    else setUnsure(from ? `No clear answer came back, so there may be a second ${name} now. This didn’t end the old one. If the list has a new one that isn’t used yet, end that one. Then try again.`
-      : `No clear answer came back, so ${name} may have been let in. If it is in the list, end it. Then try again.`);
+    const none = `nothing was made${unclear.length ? ' this time' : ''}`;
+    if (said.status === 'refused') setProblem(`That wasn’t accepted, and ${none}. ${full || hours === 'never' ? 'The server may not offer what you chose now, or the name' : 'The name'} needs a letter or a number, on one line.`);
+    else if (said.status === 'denied') setProblem(`That was refused, and ${none}. Something you chose may have changed, so look at it again.`);
+    else setUnclear(was => [...was, name]);
     if (said.status === 'denied') void readKinds();
     void read();
   };
+  const unsure = !unclear.length ? '' : unclear.length > 1 ? `No clear answer came back ${unclear.length} times, so there may be up to ${unclear.length} new agents without a token, called ${few([...new Set(unclear)])}.${from ? ' This didn’t end the old one.' : ''} If the list has new ones that aren’t used yet, end those. Then try again.`
+    : from ? `No clear answer came back, so there may be a second ${unclear[0]} now. This didn’t end the old one. If the list has a new one that isn’t used yet, end that one. Then try again.`
+      : `No clear answer came back, so ${unclear[0]} may have been let in. If it is in the list, end it. Then try again.`;
   return <Dialog title={from ? `A new token for ${from.client}` : 'Let an agent in'} detail={from && 'For a token that is lost, or that someone else may have seen. It begins with what this agent was let in for, and you are the one who lets it in now. Once the new token is made, Wiblet tries to end the old one, and says whether it did.' + (from.preset === undefined ? '' : ' Agents that it let in end with it, and the new one doesn’t bring them back.')} busy={busy} onClose={onClose}>
     <form className="wb-create wb-letin" onSubmit={e => void submit(e)}><div>
       <label>Name of the agent<input value={client} onChange={e => setClient(e.target.value)} autoComplete="off" maxLength={100} autoFocus /></label>

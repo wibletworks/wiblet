@@ -313,6 +313,13 @@ test('just before a new token is made, it looks whether the old one has ended', 
   agents.find(a => a.id === 'a-1').ended = true; await make.click(); await again.getByText('Nothing was sent just now, because Example agent has ended.').waitFor(); await again.getByText('Example agent has ended since you opened this').waitFor(); await unsure.waitFor(); assert.equal(posts.length, sent); await close();
 });
 
+test('each token that may have been made is said, not only the last', async () => {
+  const { form, fill, make, close } = await open(); await fill(); says = { 'POST /api/agents': 'done, then lost' }; await make(); await form.getByText('so Label writer may have been let in.').waitFor();
+  await form.getByLabel('Name of the agent').fill('Second name'); await make(); await form.getByText('No clear answer came back 2 times, so there may be up to 2 new agents without a token, called Label writer and Second name.').waitFor();
+  await make(); await form.getByText('up to 3 new agents without a token, called Label writer and Second name.').waitFor();
+  says = { 'POST /api/agents': 403 }; await make(); await form.getByText('up to 3 new agents').waitFor(); await form.getByText('That was refused, and nothing was made this time.').waitFor(); await close();
+});
+
 test('an offer that went since the last look is seen before anything is sent', async () => {
   capabilities = { ownerV1: true, neverExpires: true }; const { form, fill, make, close } = await open(); await fill(); await form.getByLabel('Full Owner').check();
   capabilities = undefined; await make(); await form.getByText('Nothing was sent just now, because the server doesn’t offer what you chose now.').waitFor(); assert.equal(posts.length, 0); await close();
