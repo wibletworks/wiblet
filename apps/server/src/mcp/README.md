@@ -2,7 +2,9 @@
 
 **Current adapter and target.** These instructions document the seven-tool private alpha. [Full Owner and Never expires](../../../../docs/specification.md#full-owner-and-never-expires) are required product behaviour and unavailable here. Choosing the whole site does not enable them. See [the owner guide](../../../../docs/user-guide.md#let-an-agent-work-on-your-site).
 
-Lets an external agent work on a site’s drafts through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
+**Remote connection under development.** The [HTTPS adapter](network.md) supports an in-memory exercise of browser sign-in and owner consent. The installed server does not expose this endpoint. The connection instructions below apply to local development over stdio.
+
+The local adapter lets an external agent work on a site’s drafts through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
 It can find its way around the site, search and read what is there, change drafts and add new ones. An owner of the site lets each agent in, for [the whole site or some of it](../../../../internal/persistence/README.md#how-far-an-agent-reaches), and gives it a token. This adapter has no tool to approve, publish or change the site’s structure.
 
@@ -203,7 +205,7 @@ Every agent was let in that way at first: for some fields of one draft, and with
 node --test --test-concurrency=1 apps/server/test/mcp/*.test.ts
 ```
 
-It needs Node 24 and no packages, except for `server.test.ts`. In `handler.test.ts` and `transport.test.ts` the server is a double. They prove the protocol, what is sent and how each reply is taken, not that any access was checked.
+Use Node 24 and the locked workspace dependencies for the full suite, including the network and OAuth tests. In `handler.test.ts` and `transport.test.ts` the server is a double. They prove the protocol, what is sent and how each reply is taken, not that any access was checked.
 
 **`server.test.ts` runs the real program against the real server and PostgreSQL,** with a token an invented owner issues. It checks:
 
