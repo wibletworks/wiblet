@@ -55,10 +55,10 @@ test('someone new sets up an authenticator, and is stored with it or not at all'
     assert.deepEqual(await use(code, bo.password, more), [422, 'authenticator'], Object.keys(more).join());
   assert.equal(await factor(bo), undefined, 'nobody was made');
   assert.deepEqual(await use(code, 'too short', { setup, authenticator: right }), [422, 'password']);
-  const both = await Promise.all([1, 2].map(async () => use(code, bo.password, { setup, authenticator: await codeFor(key) })));
+  const used = await codeFor(key), both = await Promise.all([1, 2].map(() => use(code, bo.password, { setup, authenticator: used })));
   assert.deepEqual(both.sort(), [[201, 'joined'], [403, 'code']], 'one of two at once');
   const kept = await factor(bo); assert.equal(kept.wiblet_totp, true); assert.ok(kept.sealed && !kept.sealed.includes(key));
-  assert.deepEqual([(await signIn(bo)).status, (await signIn(bo, await codeFor(key))).status], [401, 401], 'a password alone, or the code that set it up');
+  assert.deepEqual([(await signIn(bo)).status, (await signIn(bo, used)).status], [401, 401], 'a password alone, or the code that set it up');
   await nextStep(on, bo.email); keys[bo.email] = key;
   const r = await signIn(bo, await codeFor(key)); assert.equal(r.status, 200, r.text);
   assert.equal((await on.http('GET', '/api/account', { cookie: String(r.headers['set-cookie'][0]).split(';')[0] })).status, 200);
@@ -107,12 +107,12 @@ test('an account without any can set one up, and half a record can’t', async (
 });
 
 test('a new password needs the current one and a code, and ends the other sessions', async () => {
-  const p = { ...bo }, key = keys[p.email]!, cookies: string[] = [];
-  for (let n = 0; n < 2; n++) { await nextStep(on, p.email); const r = await signIn(p, await codeFor(key)); assert.equal(r.status, 200, r.text); cookies.push(String(r.headers['set-cookie'][0]).split(';')[0]!); }
+  const p = { ...bo }, key = keys[p.email]!, cookies: string[] = []; let used = '';
+  for (let n = 0; n < 2; n++) { await nextStep(on, p.email); const r = await signIn(p, used = await codeFor(key)); assert.equal(r.status, 200, r.text); cookies.push(String(r.headers['set-cookie'][0]).split(';')[0]!); }
   const [here, there] = cookies as [string, string], status = async (cookie: string) => (await on.http('GET', '/api/account', { cookie })).status;
   const change = async (current: string, password: string, authenticator?: unknown) => said(await post('/api/account/password', { current, password, authenticator }, here));
   assert.equal((await on.http('GET', '/api/account', { cookie: here })).json.authenticator, true);
-  assert.deepEqual(await change(p.password, NEXT, await codeFor(key)), [409, 'authenticator'], 'the code that let them in');
+  assert.deepEqual(await change(p.password, NEXT, used), [409, 'authenticator'], 'the code that let them in');
   await nextStep(on, p.email);
   assert.deepEqual(await change('not it at all, no', NEXT, await codeFor(key)), [403, 'current']);
   for (const code of [undefined, await wrongCode(key)]) assert.deepEqual(await change(p.password, NEXT, code), [409, 'authenticator']);

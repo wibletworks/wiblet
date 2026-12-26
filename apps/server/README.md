@@ -332,7 +332,7 @@ Only where strict sign-in is already on. Nothing here turns it on, and without i
 - **No link replaces an authenticator.** Someone who was taken out and invited again keeps theirs. If its record is incomplete, the link refuses. There is no way to replace a lost one yet.
 - **A link is still a way in for whoever holds it** when the person has no authenticator, as it is for a password. Give it only to them.
 
-`test/strict-join.test.ts` tries it on PostgreSQL, and `browser/strict-sign-in.check.ts` in Chromium.
+`test/strict-join.test.ts` tries it on PostgreSQL, and `browser/strict-sign-in.check.ts` in Chromium. To check that a used code is refused, send the same six digits again. `codeFor` may wait for the next step and give a new code, which is rightly accepted.
 
 `test/people.test.ts` checks these for an owner, a colleague, an agent and nobody, with changes, saves and new entries at the same moment, and starts from an installation that has none of these tables.
 

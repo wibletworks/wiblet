@@ -17,7 +17,7 @@ if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to the folder that holds node_
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const file = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url)), work = mkdtempSync(join(tmpdir(), 'wiblet-strict-'));
 const ada = { name: 'Ada Example', email: 'ada@example.test', password: 'synthetic words for ada' }, bo = { name: 'Bo Example', email: 'bo@example.test', password: 'synthetic words for bo' };
-let state: Installation, on: Running, browser: any, page: any, owner: string, keys: { [email: string]: string };
+let state: Installation, on: Running, browser: any, page: any, owner: string, used = '', keys: { [email: string]: string };
 const problems: string[] = [], asked: string[] = [];
 before(async () => {
   const entry = file('apps/admin/connected/installed.tsx');
@@ -52,7 +52,7 @@ test('someone invited sets up an authenticator on a phone, by keyboard, and sign
   await fill('Authenticator code', await codeFor(key)); await page.keyboard.press('Enter');
   await heading('Sign in to Wiblet'); await page.getByText('Wait until your app shows a new code. Then sign in.').waitFor(); await shot('strict-joined');
   await nextStep(on, bo.email);
-  await fill('Email', bo.email); await fill('Password', bo.password); await fill('Authenticator code', await codeFor(key)); await press('Sign in');
+  await fill('Email', bo.email); await fill('Password', bo.password); await fill('Authenticator code', used = await codeFor(key)); await press('Sign in');
   await heading('Home');
 });
 
@@ -61,7 +61,7 @@ test('a new password asks for a code, and says so when it was used', async () =>
   await page.getByText('This one').waitFor(); await press('Change password'); const dialog = page.getByRole('dialog', { name: 'Change your password' });
   const type = async (code: string) => { await dialog.getByLabel('Authenticator code').fill(code); await dialog.getByRole('button', { name: 'Change password' }).click(); };
   await dialog.getByLabel('Current password').fill(bo.password); await dialog.getByLabel('New password').fill('other synthetic words');
-  await type(await codeFor(keys[bo.email]!)); await dialog.getByText('That code wasn’t accepted. Nothing was changed.').waitFor(); await fits('changing a password'); await shot('strict-password');
+  await type(used); await dialog.getByText('That code wasn’t accepted. Nothing was changed.').waitFor(); await fits('changing a password'); await shot('strict-password');
   assert.equal(await dialog.getByLabel('Authenticator code').inputValue(), '');
   await nextStep(on, bo.email); await type(await codeFor(keys[bo.email]!)); await page.getByText('Your password is changed').waitFor();
 });
