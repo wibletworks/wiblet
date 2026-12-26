@@ -12,6 +12,7 @@ export interface Line {
 }
 export type Part = 'prepare' | 'approve' | 'publish';
 export interface Place extends Destination {
+  commands?: true;
   may: Part[];
   /** One person may prepare, approve and publish here without anyone else, and this is such a person. */
   alone?: true;

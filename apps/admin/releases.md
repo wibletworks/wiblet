@@ -162,3 +162,9 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-intern
 `stages.check.ts` does the same for a site with several stages: choosing where changes go, the stages beside each other, bringing, one approval for two, what is wrong with a copy and all of it in a window. The [journey with three stages](../server/README.md) uses them on the real server.
 
 Where a check there depends on which of two answers comes first, leave seconds between them. The machines on GitHub can be some hundred milliseconds late.
+
+## Find a Test release task
+
+On a paired installation with [release command discovery](../server/src/mcp/release-commands.md), open Test release history and expand **Find a Test release task**. Enter a word such as “approve” or leave the field empty to list permitted tasks. Select **Find tasks**. **Check access** looks up one task again and shows its operation name. It cannot approve a copy or publish a change.
+
+If access or the current release changes, search again. No matches means the current list contains no matching task. Tasks unavailable means the server could not confirm a current list. Closing the panel or hiding the tab clears the results. The [panel](connected/release-commands.tsx) keeps no search history. Continue through the ordinary review screen for any change.

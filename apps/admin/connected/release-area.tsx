@@ -1,3 +1,4 @@
+import { ReleaseCommands } from './release-commands.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BringScreen, DraftLine, DraftSession, Empty, PAGE, PageHead, ReleaseList, ReleaseScreen, ReleaseSession, ReviewChanges, StageList, type Body, type Change, type Chosen, type DraftGateway, type DrawnCollection, type PageLink, type PreviewAdapter, type RecordSchema, type RecoveryStore, type Served } from '../src/index.ts';
 import { onlyNamed } from '../src/compose.ts';
@@ -167,7 +168,9 @@ export function ReleaseArea(p: ReleaseAreaProps) {
     }
     case 'history': {
       const { of } = p.route, several = p.places.length > 1, place = of === undefined ? several ? undefined : p.place : p.places.find(x => x.id === of);
-      if (place) return p.frame(<ReleaseList key={place.id} destination={place} back={several ? { label: 'Releases', href: RELEASES } : undefined} gateway={p.releases} mayPrepare={prepares(place)} recovery={p.line.keep('restore')} onFrozen={toCopy} />, <span>Releases of <b>{place.label}</b></span>);
+      if (place) return p.frame(<>
+        {place.id === 'test' && place.commands === true && <ReleaseCommands line={p.line} />}
+        <ReleaseList key={place.id} destination={place} back={several ? { label: 'Releases', href: RELEASES } : undefined} gateway={p.releases} mayPrepare={prepares(place)} recovery={p.line.keep('restore')} onFrozen={toCopy} /></>, <span>Releases of <b>{place.label}</b></span>);
       if (of !== undefined) return p.frame(<><PageHead title="Releases" /><Empty title="You don’t take part there" action={<a className="wb-button" href={RELEASES}>All releases</a>}>Ask a site administrator if you need to.</Empty></>, <span>Releases</span>);
       return p.frame(<StageList stages={p.places.map((x, n) => { const next = p.places[n + 1]; return { destination: x, private: x.private, open: openAt(x), releases: releasesOf(x.id), bring: next && prepares(next) ? bringAt(x.id, next.id) : undefined }; })} gateway={p.releases} />, <span>{p.places.length} stages</span>);
     }

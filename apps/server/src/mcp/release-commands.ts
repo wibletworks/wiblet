@@ -62,17 +62,21 @@ async function search(viewer: Viewer, lease: Lease, input: Input, list: () => Pr
   if (!before) return unavailable;
   const visible = await list();
   const version = sha256(canonical([before, visible.map(d => d.fingerprint)]));
-  const rows: Item[] = visible.map(d => ({
+  // One request-local index for this release and viewer. Never store private
+  // task names in a browser-wide or cross-principal cache.
+  const index = new Map<string, Item>();
+  for (const d of visible) index.set(d.name, {
     name: d.name, description: d.purpose, kind: d.retry === 'read' ? 'read' : 'change',
-  }));
+  });
   let results: Item[];
   if ('open' in input) {
     if (input.version !== version) return unavailable;
-    results = rows.filter(r => r.name === input.open);
-    if (results.length !== 1) return unavailable;
+    const item = index.get(input.open);
+    if (!item) return unavailable;
+    results = [item];
   } else {
     const rank = (r: Item) => r.name === input.query ? 0 : r.name.includes(input.query) ? 1 : 2;
-    results = rows.filter(r => (!input.kind || input.kind === r.kind) &&
+    results = [...index.values()].filter(r => (!input.kind || input.kind === r.kind) &&
       (r.name.includes(input.query) || fold(r.description).includes(input.query)))
       .sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }

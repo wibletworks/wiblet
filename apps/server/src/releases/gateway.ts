@@ -1045,6 +1045,34 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       });
     },
 
+    // Discovery is a read. Never run reconciliation or inspect candidate contents here.
+    async commandAccess(value: Value) {
+      if (at !== 'test' || !p.folder || await value(
+        'SELECT id FROM releases.destinations WHERE site=$1 AND id=$2 FOR SHARE', [site, at]) !== at) return null;
+      await value("SELECT set_config('wiblet.terms', 'access search after together needs fronts', true)", []);
+      const rights = [];
+      for (const part of ['prepare', 'approve', 'publish'] as const) if (await may(value, part)) rights.push(part);
+      if (!rights.length || await busy()) return null;
+      const live = await serving(value);
+      if (!live?.approved || live.generation < 1 || await recorded(value) !== live.generation) return null;
+      if (await value(`SELECT a.release FROM releases.activations a
+        JOIN releases.candidates c ON c.id=a.candidate AND c.site=a.site AND c.destination=a.destination
+          AND c.bundle=a.bundle AND c.base_generation=a.generation-1
+        JOIN releases.approvals r ON r.candidate=c.id AND r.digest=c.digest
+        WHERE a.site=$1 AND a.destination=$2 AND a.generation=$3::bigint AND a.bundle=$4 AND a.candidate=$5
+          AND a.operation=$6 AND c.digest=$7 AND r.id::text=$8 AND ('p'||r.policy::text)=$9
+          AND a.actor=$10 AND a.at=$11::timestamptz`, [site, at, String(live.generation), live.bundle,
+          live.approved.candidateId, live.operationId, live.approved.digest, live.approved.approval,
+          live.approved.policy, live.actor, live.at]) !== live.releaseId) return null;
+      const stage = await readStage(p.folder), configured = await terms(value);
+      if (!stage || stage.id !== at || stage.access !== configured.access || stage.search !== configured.search) return null;
+      if (configured.access !== 'open' && !await clearNow(value,
+        await structureOf(value, site, p.schema, p.design.design.contract.entries))) return null;
+      const grants = await value(`SELECT json_agg(json_build_array(action,xmin::text) ORDER BY action)
+        FROM releases.grants WHERE site=$1 AND destination=$2 AND actor=$3`, [site, at, await principal(value, actor)]);
+      if (!grants) return null;
+      return { rights, activation: sha256(canonical(live)), epoch: sha256(canonical([grants, rights, await policy(value)])) };
+    },
     /** Where this person can take part in publishing, and how. */
     async destinations(): Promise<(Candidate['destination'] & { may: ('prepare' | 'approve' | 'publish')[]; alone?: true; private?: boolean })[]> {
       return run(async (value, s) => {
@@ -1167,6 +1195,12 @@ function stageOf(host: Host, who: { actor: string; name: string }, site: string,
       return { sure: !held && !!await serving(value), involved: await involved(value) };
     },
   };
+}
+
+// Only for the caller's existing authenticated transaction, never a new connection.
+export function heldCommandAccess(value: Value, site: string, actor: string, publishing: Publishing) {
+  return stageOf({ transact: run => run(value) }, { actor, name: actor }, site, publishing, [publishing],
+    () => undefined).commandAccess(value);
 }
 
 /** Take `who` and `site` from the server’s own session, never from a request. With several stages, the first is the one an older screen shows. */
