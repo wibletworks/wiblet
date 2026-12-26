@@ -86,6 +86,13 @@ CREATE FUNCTION installation.contact_owner(place text, who text, held text)
 RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT CASE WHEN identity.hold_agent_session(held, who) THEN drafts.hold_credential_owner(place, who) END
 $fn$;
+-- The same for anyone, by the hash that the route gives instead of the ID (`binding` in contact-authority.ts). Being able to call
+-- these functions is not enough to act for somebody: it takes a session of theirs.
+CREATE FUNCTION installation.contact_session(who text, bound text)
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT coalesce((SELECT identity.hold_agent_session(s.id, who) FROM identity.session s WHERE s."userId" = who
+    AND encode(sha256(convert_to('wiblet/contacts/session/v1', 'UTF8') || '\x00'::bytea || convert_to(s.id, 'UTF8')), 'hex') = bound), false)
+$fn$;
 -- The grant with everything it depends on: its own end, the owner who gave it and this person's access to the site.
 CREATE FUNCTION installation.live_contact_grant(dir bigint, pin text, who text, what text)
 RETURNS installation.contact_grants LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
@@ -151,10 +158,11 @@ END;
 $fn$;
 
 -- Holds the grant until this transaction ends. Null means no grant, and {"paused": true} that one of the two databases went back in time.
-CREATE FUNCTION installation.hold_contacts(scope jsonb, who text, what text, store jsonb)
+CREATE FUNCTION installation.hold_contacts(scope jsonb, who text, bound text, what text, store jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE d installation.contact_directories; g installation.contact_grants; opened bigint;
 BEGIN
+  IF NOT installation.contact_session(who, bound) THEN RETURN NULL; END IF;
   d := installation.contact_directory(scope);
   g := installation.live_contact_grant(d.id, scope->>'digest', who, what);
   IF g.id IS NULL THEN RETURN NULL; END IF;
@@ -165,11 +173,11 @@ BEGIN
     'expires', floor(extract(epoch FROM g.expires) * 1000), 'turn', opened, 'entries', installation.contact_entries(d.id, (store->>'seq')::bigint));
 END;
 $fn$;
-CREATE FUNCTION installation.record_contact_answer(target uuid, who text, binding text)
+CREATE FUNCTION installation.record_contact_answer(target uuid, who text, bound text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
   INSERT INTO installation.contact_answers (grant_id, actor, session_hash)
-    SELECT id, actor, binding FROM installation.contact_grants WHERE id = target AND actor = who AND ended IS NULL AND expires > clock_timestamp();
+    SELECT id, actor, bound FROM installation.contact_grants WHERE installation.contact_session(who, bound) AND id = target AND actor = who AND ended IS NULL AND expires > clock_timestamp();
   RETURN FOUND;
 END;
 $fn$;
@@ -188,7 +196,7 @@ $fn$;
 
 REVOKE ALL ON installation.contact_directories, installation.contact_ledger, installation.contact_grants, installation.contact_answers FROM PUBLIC, wiblet_identity, wiblet_drafts;
 REVOKE ALL ON FUNCTION installation.keep_contact_records, installation.keep_contact_grant, installation.contact_directory, installation.note_contacts, installation.contact_store_known,
-  installation.contact_entries, installation.contact_owner, installation.live_contact_grant, installation.grant_contacts, installation.end_contact_grant,
+  installation.contact_entries, installation.contact_owner, installation.contact_session, installation.live_contact_grant, installation.grant_contacts, installation.end_contact_grant,
   installation.read_contact_grants, installation.hold_contacts, installation.record_contact_answer, installation.reopen_contacts FROM PUBLIC, wiblet_identity;
 GRANT EXECUTE ON FUNCTION installation.grant_contacts, installation.end_contact_grant, installation.read_contact_grants, installation.hold_contacts,
   installation.record_contact_answer, installation.reopen_contacts TO wiblet_drafts;

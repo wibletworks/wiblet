@@ -76,7 +76,7 @@ This is consent to be linked here and nothing else. Contacts has no email addres
 
 ## What is held and recorded
 
-The route’s transaction holds the session, the grant, the owner behind it and the person’s access until the answer is delivered. Ending a grant waits for that, at most a few seconds, and nothing is answered after it. Each delivered answer is recorded with the grant, person, time and a hash of the session. No record here has a name, tag or evidence in it. The server’s own database login can call the functions but can’t read or change the tables.
+The route’s transaction holds the session, the grant, the owner behind it and the person’s access until the answer is delivered. Ending a grant waits for that, at most a few seconds, and nothing is answered after it. Each delivered answer is recorded with the grant, person, time and a hash of the session. No record here has a name, tag or evidence in it. The server’s own database login can call the functions but can’t read or change the tables. Every function that acts for somebody also needs a session of theirs that passed the authenticator, and holds it.
 
 ## After a restore
 

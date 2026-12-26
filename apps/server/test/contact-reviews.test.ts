@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
+import { binding } from '../src/contact-authority.ts';
 import { world, type Someone } from './contact-authority-kit.ts';
 import { stopDatabase } from './installation-kit.ts';
 
@@ -114,4 +115,19 @@ test('one person’s open requests are limited, and a decision can’t be rewrit
   await assert.rejects(w.admin.query("UPDATE installation.contact_reviews SET expires=now()+interval '1 year'"), /decided once/);
   await assert.rejects(w.admin.query('DELETE FROM installation.contact_reviews'), /decided once/);
   await assert.rejects(w.pool.query('SELECT * FROM installation.contact_reviews'), { code: '42501' });
+});
+
+test('the server’s login can’t act for somebody without a session of theirs that passed the authenticator', async () => {
+  const ref = await add('Gale'), id = await ask(ref, 'forged'), place = JSON.stringify(w.scope);
+  const weak = await w.signIn('reviewer', false);
+  for (const session of ['', 'guessed', binding(w.sessions.operator), binding(weak)]) {
+    const { rows } = await w.pool.query('SELECT installation.decide_contact_review($1,$2,$3,$4,true) AS yes', [place, 'reviewer', session, id]);
+    assert.notEqual(rows[0].yes, 't', session);
+    for (const sql of ["installation.contact_reviews_for($1,'reviewer',$2)", "installation.approved_contact_reviews($1,'operator',$2)",
+      `installation.hold_contacts($1,'reviewer',$2,'review','{"turn":0,"seq":0,"digest":""}')`, "installation.ask_contact_review($1,'reviewer',$2,'{}')"]) {
+      if (session === binding(w.sessions.operator) && sql.includes('operator')) continue;
+      assert.equal((await w.pool.query(`SELECT ${sql} AS got`, [place, session])).rows[0].got, null, sql);
+    }
+  }
+  assert.deepEqual(await carryOut(ref, id), { status: 'not-applied' });
 });

@@ -30,10 +30,11 @@ RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS 
   SELECT (g.contacts IS NULL OR who = ANY (g.contacts))
     AND g.sources @> jsonb_build_array(jsonb_build_object('source', participant->0, 'instance', participant->1))
 $fn$;
-CREATE FUNCTION installation.ask_contact_review(scope jsonb, who text, asked jsonb)
+CREATE FUNCTION installation.ask_contact_review(scope jsonb, who text, bound text, asked jsonb)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE d installation.contact_directories; g installation.contact_grants; made uuid;
 BEGIN
+  IF NOT installation.contact_session(who, bound) THEN RETURN NULL; END IF;
   d := installation.contact_directory(scope);
   g := installation.live_contact_grant(d.id, scope->>'digest', who, 'use');
   IF g.id IS NULL OR NOT 'contacts_directory_' || (asked->>'action') || '_v1' = ANY (g.operations)
@@ -50,10 +51,11 @@ BEGIN
 END;
 $fn$;
 -- What this person may decide: never their own request, and never one from somebody they gave the grant to.
-CREATE FUNCTION installation.contact_reviews_for(scope jsonb, who text)
+CREATE FUNCTION installation.contact_reviews_for(scope jsonb, who text, bound text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE d installation.contact_directories; mine installation.contact_grants;
 BEGIN
+  IF NOT installation.contact_session(who, bound) THEN RETURN NULL; END IF;
   d := installation.contact_directory(scope);
   mine := installation.live_contact_grant(d.id, scope->>'digest', who, 'review');
   IF mine.id IS NULL THEN RETURN NULL; END IF;
@@ -65,22 +67,24 @@ BEGIN
       AND (installation.live_contact_grant(d.id, scope->>'digest', g.actor, 'use')).id = g.id);
 END;
 $fn$;
-CREATE FUNCTION installation.decide_contact_review(scope jsonb, who text, target uuid, yes boolean)
+CREATE FUNCTION installation.decide_contact_review(scope jsonb, who text, bound text, target uuid, yes boolean)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE d installation.contact_directories; mine installation.contact_grants;
 BEGIN
+  IF NOT installation.contact_session(who, bound) THEN RETURN false; END IF;
   d := installation.contact_directory(scope);
   mine := installation.live_contact_grant(d.id, scope->>'digest', who, 'review');
-  IF mine.id IS NULL OR NOT installation.contact_reviews_for(scope, who) @> jsonb_build_array(jsonb_build_object('id', target)) THEN RETURN false; END IF;
+  IF mine.id IS NULL OR NOT installation.contact_reviews_for(scope, who, bound) @> jsonb_build_array(jsonb_build_object('id', target)) THEN RETURN false; END IF;
   UPDATE installation.contact_reviews SET approved = yes, reviewer = who, review_grant = mine.id, decided = clock_timestamp() WHERE id = target;
   RETURN FOUND;
 END;
 $fn$;
 -- What was approved for this person's current grant, while the reviewer still has theirs.
-CREATE FUNCTION installation.approved_contact_reviews(scope jsonb, who text)
+CREATE FUNCTION installation.approved_contact_reviews(scope jsonb, who text, bound text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE d installation.contact_directories; g installation.contact_grants;
 BEGIN
+  IF NOT installation.contact_session(who, bound) THEN RETURN NULL; END IF;
   d := installation.contact_directory(scope);
   g := installation.live_contact_grant(d.id, scope->>'digest', who, 'use');
   IF g.id IS NULL THEN RETURN NULL; END IF;
