@@ -30,10 +30,12 @@ Keeper runs [queue.sql](../attention/queue.sql) in a schema named `attention`, t
 
 | Login | May do | May not do |
 | --- | --- | --- |
-| `attention_importer` | Read the columns that the evidence query names, and add to the queue | Read a job's request, a visitor's words or the provider's settings |
-| `attention_desk` | Read the queue and add to it, for people and agents | Read anything of the Bridge, so it can't start a review |
+| `attention_importer` | Read the columns that the evidence query names, and add what the Bridge observed | Read a job's request, a visitor's words or the provider's settings, or decide a review |
+| `attention_desk` | Read the queue, and ask for, acknowledge or close a review that is there | Read anything of the Bridge, start or confirm a review, or change its evidence or deadline |
 
-Both arrive without a password and can't sign in. Keeper gives each its own and `CONNECT` on this one database. To take them away, end their connections, then run `DROP OWNED BY` and `DROP ROLE` for each. The queue and its history stay.
+A trigger, `attention_entry`, holds each login to that. It compares a new row with the one before it and refuses any other with `42501`, also for an administrator. The desk's times may be at most a minute ahead of the database's clock. The trigger can't tell who pressed: the host that holds the desk login is trusted to name the right person or agent, and the importer's host to pass on what the Bridge really says.
+
+Both arrive without a password and can't sign in. Keeper gives each its own and `CONNECT` on this one database. To take them away, end their connections, then run `DROP OWNED BY` and `DROP ROLE` for each. The queue, its history and the trigger stay, so nobody can add to it.
 
 The Bridge's journal allows a sent job to become unknown or done, once. It has no step from unknown to done, so a review of an unknown job is closed by a person and a later confirmation can't reach it yet. The queue accepts one if the Bridge ever offers it.
 
@@ -48,7 +50,7 @@ This needs Docker and [the test database's image](../../../../docs/setup.md#star
 On PostgreSQL 17.12 it shows that:
 
 - a waiting or claimed job, another receipt, a wrong pairing and a restored stage start no review
-- each login is refused what the table above says
+- each login is refused what the table above says, including a made-up review, confirmation, deadline or time written straight to the table
 - two people who press at once leave one decision, and the same request sent again adds nothing
 - a review outlives the program, and the duty owner sees it after its deadline
 - the [whole journey](../../attention-fixture/journey.mts) passes with a [temporary queue](../../attention-fixture/postgres.mts) for a login with the importer's rights, and its rollback leaves the queue and the job as they were

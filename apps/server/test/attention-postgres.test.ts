@@ -3,13 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { Client } from 'pg';
 import type { Host } from '../../../internal/persistence/gateway.ts';
+import type { Job } from '../../bridge/src/jobs.ts';
 import { signedInAgent } from '../attention-fixture/client.mts';
 import { queueDatabase, sql } from '../attention-fixture/database.mts';
 import { rehearse } from '../attention-fixture/postgres.mts';
 import { importNotice, type NoticePin } from '../src/attention-host/bridge.ts';
 import { mountReview } from '../src/attention-host/mount.ts';
 import { attentionOperations } from '../src/attention/operations.ts';
-import { inbox, operator, type Access, type Action } from '../src/attention/queue.ts';
+import { inbox, observe, operator, type Access, type Action } from '../src/attention/queue.ts';
 
 // The review queue on real PostgreSQL, in a Test stage made by the Bridge's own SQL and code. Every person and message is invented.
 let world: Awaited<ReturnType<typeof queueDatabase>>, db: Client, stage: typeof world.stage, importing: Host, desk: Host;
@@ -61,6 +62,37 @@ test('each login can do its own part and nothing else', async () => {
   for (const table of ['job_trial.jobs', 'notice_trial.forms_received', 'notice_trial.evidence', 'live.bridge'])
     await assert.rejects(writer.query('SELECT 1 FROM ' + table), { code: '42501' }, table);
   assert.equal(await load(pin, desk), false, 'the desk cannot import');
+});
+
+test('neither login can write a review that its own part could not make', async () => {
+  const { pin } = await uncertain(), never = await stage.receive();
+  const forge = (host: Host, target: NoticePin, state: 'unknown' | 'done', revision = 4) => host.transact(v => observe(v, target.target,
+    { stage: 'test', name: target.name, key: 'forged', revision, tries: 1, kind: 'external', state } as Job,
+    { receipt: target.receipt, release: randomUUID(), binding: randomUUID(), handler: 1, observed: Date.now() }));
+  for (const state of ['unknown', 'done'] as const) for (const target of [pin, stage.pin(never)])
+    await assert.rejects(forge(desk, target, state), { code: '42501' }, state);
+  assert.equal(await load(pin), true, 'the real one still arrives');
+
+  const last = async () => (await db.query('SELECT * FROM attention.attention_review WHERE origin=(SELECT origin FROM attention.attention_review ORDER BY (record::jsonb->>\'observed\')::bigint DESC LIMIT 1) ORDER BY version DESC LIMIT 1')).rows[0];
+  const first = await last(), record = JSON.parse(first.record);
+  const put = (pool: typeof world.desk.pool, change: object, columns: object = {}) => {
+    const next = { ...record, version: record.version + 1, prior: record.version, party: 'c'.repeat(64), at: Date.now(), action: 'request', phase: 'requested', ...change };
+    const row = { ticket: first.ticket, version: next.version, command: randomUUID().replaceAll('-', '').repeat(2), due: next.due, origin: next.origin, ...columns };
+    return pool.query('INSERT INTO attention.attention_review(ticket,version,command,due,record,origin) VALUES ($1,$2,$3,$4,$5,$6)', [row.ticket, row.version, row.command, row.due, JSON.stringify(next), row.origin]);
+  };
+  const other = 'd'.repeat(64);
+  for (const [change, columns] of [
+    [{ action: 'observe', phase: 'open' }], [{ action: 'observe', phase: 'confirmed' }, { due: null }], [{ phase: 'confirmed' }, { due: null }],
+    [{ action: 'handled', phase: 'handled' }, { due: null }], [{ action: 'request', phase: 'acknowledged' }],
+    [{ due: record.due + 1 }], [{ observed: record.observed + 1 }], [{ revision: record.revision + 1 }], [{ identity: other }], [{ origin: other }],
+    [{ party: 'system' }], [{ at: record.at - 1 }], [{ at: Date.now() + 3_600_000 }], [{ extra: 1 }],
+    [{ version: 3, prior: 2 }], [{ version: 3 }], [{}, { due: null }], [{}, { version: 3 }], [{}, { origin: other }], [{}, { ticket: other }],
+  ] as [object, object?][]) await assert.rejects(put(world.desk.pool, change, columns), { code: '42501' }, JSON.stringify([change, columns]));
+  for (const change of [{}, { action: 'observe', party: 'system', phase: 'open' }, { action: 'observe', party: 'system', phase: 'open', revision: record.revision + 1, identity: other }])
+    await assert.rejects(put(world.importer.pool, change), { code: '42501' }, JSON.stringify(change));
+  await assert.rejects(put(db as never, {}), { code: '42501' }, 'nor anyone else');
+  assert.deepEqual(await last(), first);
+  assert.equal((await person(access(pin))('request', command(pin, 1)))?.phase, 'requested', 'a real press still works');
 });
 
 test('two people press at once: one decision is kept, and a repeated request is not a second one', async () => {
