@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import type { Host, Value } from '../../../internal/persistence/gateway.ts';
-import { inbox, observe, operator, type Access } from '../src/attention/queue.ts';
+import { inbox, observe, operator, review, type Access } from '../src/attention/queue.ts';
 import { attentionOperations } from '../src/attention/operations.ts';
 import { composeOperations, operationTools } from '../src/mcp/dispatch.ts';
 
@@ -173,20 +173,25 @@ test('registered tools use the same review, exact pins and current authority at 
   assert.deepEqual(await api.list(),[]);
 });
 
-test('a grant that never expires works until it is withdrawn, and a missing end is not one',async t => {
-  const { state,seed,access,call,command,audit } = setup();
+test('only an agent may have access without an end, and a missing end is not one',async t => {
+  const { state,host,seed,access,call,command,audit } = setup();
   t.after(() => state.db.close());
   await seed();
-  access.expires = null;
   state.now = 1_000_000_000_000;
-  assert.equal((await call('request',command(1)))?.phase,'requested');
+  // operations.ts takes this path for an agent, inside the hold on its saved grant.
+  const agent = (action:'status'|'request',input:unknown) => host.transact(v => review(v,access,action,input,state.now));
+  access.expires = null;
+  assert.equal((await agent('request',command(1))).phase,'requested');
+  assert.equal(await call('status',{}),null);
+  assert.equal(await call('acknowledge',command(2)),null);
+  assert.equal(await inbox(host,async () => [access],() => state.now)(),null);
   for (const wrong of [undefined,0,Number.NaN,'never']) {
     access.expires = wrong as never;
+    await assert.rejects(agent('status',{}),String(wrong));
     assert.equal(await call('status',{}),null,String(wrong));
   }
-  access.expires = null;
-  state.enabled = false;
-  assert.equal(await call('status',{}),null);
+  access.expires = state.now+1;
+  assert.equal((await call('status',{}))?.phase,'requested');
   assert.equal(audit().length,2);
 });
 

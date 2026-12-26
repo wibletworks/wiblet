@@ -13,7 +13,7 @@ export type { Action, View, Command } from '../../../../internal/operations/atte
 type Phase = View['phase'];
 export type Access = {
   target: Target; actor: string; sponsor: string; epoch: string;
-  /** `null` only for a grant that its owner saved as never expiring. A sign-in always has an end. */
+  /** `null` only for a grant that its owner saved as never expiring, and only for an agent: `operator` and `inbox` refuse it. */
   expires: number | null;
   rights: readonly Action[];
 };
@@ -141,6 +141,8 @@ export function atCommit(view: View, end: number): View {
     review:view.review !== 'closed' && end >= view.deadline ? 'duty-owner' : view.review };
 }
 
+// A person comes with a sign-in, and a sign-in always has an end.
+const signedIn = (access: Access) => need(access.expires !== null);
 export type Authorize = (value: Value) => Promise<Access | null>;
 export function operator(host: Host, authorize: Authorize, clock = Date.now) {
   return async (action: Action, input: unknown): Promise<View | null> => {
@@ -148,6 +150,7 @@ export function operator(host: Host, authorize: Authorize, clock = Date.now) {
       return await host.transact(async value => {
         const access = structuredClone(await authorize(value));
         need(access);
+        signedIn(access);
         const at = clock();
         const result = await review(value,access,action,input,at);
         need(isDeepStrictEqual(access,await authorize(value)));
@@ -176,6 +179,7 @@ export function inbox(host: Host, page: (value: Value) => Promise<readonly Acces
           const ticket = key(access.target);
           need(!seen.has(ticket));
           seen.add(ticket);
+          signedIn(access);
           permitted(access,'status',at);
           if (!await latest(value,ticket)) continue;
           const item = await review(value,access,'status',{},at);
