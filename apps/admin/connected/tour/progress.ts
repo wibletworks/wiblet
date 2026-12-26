@@ -19,8 +19,8 @@ export function keptIn(answer: unknown): Known {
   return { state: tour.state === 'going' && !step ? 'left' : tour.state as Kept['state'], step };
 }
 
-/** What names one press at the server. Undefined if the answer doesn’t say, and null where nobody was asked yet. */
-const markIn = (answer: unknown): string | null | undefined => !plain(answer) || !('tour' in answer) ? undefined : answer.tour === null ? null : plain(answer.tour) && typeof answer.tour.mark === 'string' ? answer.tour.mark : undefined;
+/** What names one press at the server. Undefined if the answer doesn’t say, or can’t be read, and null where nobody was asked yet. */
+const markIn = (answer: unknown): string | null | undefined => keptIn(answer) === 'unknown' || !plain(answer) ? undefined : answer.tour === null ? null : plain(answer.tour) && typeof answer.tour.mark === 'string' ? answer.tour.mark : undefined;
 
 /**
  * What is so on this screen, and at the server once it answers. In one tab the last press wins, so quick ones are one wish. Nothing waits for
@@ -54,7 +54,11 @@ export function progress(ask: Ask, first = 5000) {
     async read() {
       // Whoever did something meanwhile is further, and so is a look that began later and answered first.
       const mine = told, look = ++looks;
-      try { const answer = await ask('/api/tour'); if (mine === told && look > latest) { latest = look; wait = first; base = markIn(answer); say(base === undefined ? 'unknown' : keptIn(answer)); } } catch { if (base === undefined) { say('unknown'); later(); } }
+      try {
+        const answer = await ask('/api/tour'), has = markIn(answer); if (has === undefined) throw new Error('It says nothing of the tour that this version knows'); // That is no answer.
+        if (mine !== told || look <= latest) return;
+        latest = look; base = has; wait = first; say(keptIn(answer));
+      } catch { if (base === undefined) { say('unknown'); later(); } }
     },
     /** On coming back to the window, and a while after no answer. */
     again: () => owed ? send() : line.read(),
