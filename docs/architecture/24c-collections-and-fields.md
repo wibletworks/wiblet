@@ -1,5 +1,7 @@
 # 24c · The screens for collections and fields
 
+**Target for agent access.** Under [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) the same operations include discovering requested fields on empty collections, inspecting the diff and directly confirming supported additions whenever an owner can. Offer request and status for narrower grants. Bind the exact fields, collection, source and current schema revision to an idempotent operation. Reject stale revisions and revoked authority before writing. Return a receipt and refresh the schema. Never require an owner to repeat the agent’s confirmation in the admin.
+
 Design, 25/12/2026. Asked for by the owner that day: the one long screen for this was hard to use. **Built.** Extends [24 · Admin and preview editing](24-admin.md). What a collection is, and what the server keeps and refuses, stays in [01a](01a-collections.md).
 
 **A short list, then one screen for each collection.** Before, every field of every collection was in one long column, with a button for each action beside each of them, and the words for access, IDs and rules in between.

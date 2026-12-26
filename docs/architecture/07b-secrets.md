@@ -54,7 +54,7 @@ Sealed along with it, in both halves, so that it can’t be moved: the installat
 
 So “the admin can’t read it back” is true for afterwards, and not for an admin server that is already in someone else’s hands. One that is [set as a file](#from-the-server-instead) never goes through that server, so it can’t be caught on the way. It has the other weakness, above. **Neither is better for everything.**
 
-**Proposed fingerprint check, unavailable in the CLI and MCP.** A future operation needs an explicit grant for the selected stage and key. Read only cached public key fingerprints (SHA-256), their match status and freshness. Report missing or stale evidence and whether pairing is required. Never disclose service names or values to agents. It cannot detect a dishonest admin server. Keep private keys, service values and bootstrap tokens out of the response. Use the same authorized operation and generated permission matrix for people and programs. Expose request, condition and status to programs, with fresh human proof for pairing and host custody of key material.
+**Proposed fingerprint check, unavailable in the CLI and MCP.** Check authority for the selected stage and key under [Full Owner and Never expires](../specification.md#full-owner-and-never-expires). Read only cached public key fingerprints (SHA-256), their match status and freshness. Report missing or stale evidence and whether pairing is required. Only show metadata visible to the equivalent principal. It cannot detect a dishonest admin server. Keep private keys, service values and bootstrap tokens out of the response. Use the same authorized operation and generated permission matrix for people and programs. Expose request, condition and status to programs, with the same host proof for pairing and host custody of key material.
 
 The existing status path is unsuitable for this check. `ready()` can establish the installation. `standing()` can call `pair()`, use the bootstrap token to prove the pairing, save peer identity and consume both bootstrap tokens during signed status exchange. Asking for the sealing key can also persist the first installation binding. A passive check must never do those things. Pairing needs its own explicit identity and target, fresh owner proof, durable audit and retry protection.
 
@@ -80,13 +80,13 @@ That a restore asks for the values again is on purpose. The other way would be a
 - **Every change has a number that rises,** from the admin’s database. The Bridge keeps the last one of each secret, also after a removal, and takes none that isn’t higher. So an earlier change that turns up again brings nothing back. After the admin’s database was put back from an earlier copy, `wiblet bridge go-on` lets go of what was on its way then, and the screen says what to enter again.
 - **Remove it** queues a request. Once the stage removes the key, neither the current nor the previous key counts there. An offline stage may still hold both until it receives the request. For immediate revocation, end the key at the service.
 - **A plugin that asks for another address needs the value again,** because the one that is there opens only for what it was typed for. If the plugin goes back to what it wanted before, that one counts again.
-- **A stage never gets another’s by itself:** not by bringing work along, by a copy, by a restore or by “fill with examples”. Only a person can share one, as follows.
+- **A stage never gets another’s by itself:** not by bringing work along, by a copy, by a restore or by “fill with examples”. An authorised owner, including Full Owner through MCP, must explicitly acknowledge the risk and securely re-enter the value for the selected destination. No stored value is read back.
 
 ## One key for several stages
 
 **Owner decision, 25/12/2026 at 22:37 Sydney time.** Use separate credentials by default. An owner may explicitly enter the same external service key again for a named connection on another stage. Development could then change real Production orders or use up the account’s quota. The owner must acknowledge this risk before saving.
 
-- The browser seals one entry for one destination. The admin records the reuse choice and sends the sealed value to that destination only. Neither the browser nor the server checks whether two entries match. Wiblet cannot detect an undeclared duplicate.
+- The browser or protected client seals one entry for one destination. The admin records the reuse choice and sends the sealed value to that destination only. Neither the browser nor the server checks whether two entries match. Wiblet cannot detect an undeclared duplicate.
 - No stage fetches or falls back to another stage’s key. Entry, replacement and removal are independent, even when a stage is offline. A provider that revokes the underlying credential can still affect every account using it.
 - The override applies only to external service calls. Signing, verification, pairing, database and sealing credentials remain independent.
 - Setup switches former group connections off. Unscoped queued operations are cancelled and their sealed payloads discarded. A restored old queue is checked again before delivery. The Bridge rejects old group policies and deliveries, and never uses previously shared entries for service calls, signing, verification or release readiness. An owner can replace or remove those entries locally.
@@ -103,7 +103,7 @@ This is the pre-provisioned way that 07 lists. Making a value when something is 
 
 Who did what and when: allowed, typed, tried, replaced, removed, refused, explicit reuse requested, and that the server supplies it. Also on which day it was last used. **Never the value, its length, its last characters or a digest.** A digest of a short one can be guessed.
 
-An agent sees neither values nor names, and can’t type one.
+A draft-only agent cannot inspect or supply service credentials. Full Owner may manage the same references and perform the same secure input, replacement and removal operations as an owner. Use protected input outside prompts and logs. No caller may read a stored write-only value back.
 
 ## What this doesn’t protect from
 

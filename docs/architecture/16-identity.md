@@ -6,7 +6,7 @@ G0 · Accepted product direction, 22/12/2026. Implementation and proof pending. 
 
 ## Agreed scope
 
-Each installation manages its own access. Defer cross-installation organisations. Support custom roles alongside presets, temporary access to pages, entries and previews, and named agents with accountable human sponsors. Plugins may register permissions and role presets but cannot grant them on installation. Offer website membership as an optional first-party capability. Configure sign-in providers independently for management and website members, with separate sessions and permissions even when using the same provider.
+Each installation manages its own access. Defer cross-installation organisations. Support custom roles alongside presets, temporary access to pages, entries and previews, and named agents with recorded issuers. Plugins may register permissions and role presets but cannot grant them on installation. Offer website membership as an optional first-party capability. Configure sign-in providers independently for management and website members, with separate sessions and permissions even when using the same provider.
 
 ## Invite someone for a job
 
@@ -23,7 +23,7 @@ Support expiring review invitations for one frozen candidate, with explicit view
 | Principal | How it starts | Boundary |
 |---|---|---|
 | Management person | Owner bootstrap or invitation | Site membership, teams, scoped roles, sessions |
-| External agent | Named registration and explicit delegation | Agent ceiling plus current human authority and task constraints; never an owner |
+| External agent | Named installation principal | Dynamic owner authority or an explicit granular grant under [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) |
 | Service account | Explicit integration or isolated plugin installation | A named workload, limited operations, resources and destinations, no interactive admin account |
 | Website member | Optional site account, invitation or enabled registration | Own site and public account realm; never a management session |
 
@@ -48,7 +48,7 @@ Allow multiple roles, team assignments and later custom presets. A grant pairs e
 ### Evaluation, in order
 
 1. Resolve the authenticated realm, client, principal and target from trusted bindings. Reject inactive accounts, wrong audience, tenant, stage or stale delegation. Reject missing dimensions for an operation that requires them.
-2. Find complete grants matching **both** action and resource. Never combine the action from one role with the scope from another. Explicit matching restrictions win across all memberships. Require a separate positive decision for each additional effect. Unknown operations start denied, including additions after a plugin upgrade. New records inside an explicitly granted collection may inherit access; new sensitive fields and new capabilities do not silently inherit it.
+2. Find complete grants matching **both** action and resource. Never combine the action from one role with the scope from another. Explicit matching restrictions win across all memberships. Require a separate positive decision for each additional effect. Deny unregistered operations. As soon as a registered action is available to an owner, Full Owner includes it. Granular grants retain their existing limits across upgrades. New records inside an explicitly granted collection may inherit access; a granular grant does not silently gain sensitive fields or new capabilities.
 3. Intersect with session, client, current delegator, assignment mode, active claim, plugin and provider limits as applicable. Apply independence, confirmation, expiry, safety and required authentication strength. An invitation or role edit requires a separate right to delegate each permission within bounds. No self-grants, including through teams, role definitions, SSO mappings or indirect plugin operations.
 4. Filter before querying, counting, sorting, previews, relationship traversal, media URLs, exports and event delivery. Outside the authorised view, missing and hidden look alike. Restrict derived outputs too. A public website must never rely on hiding a button to enforce access.
 5. Recheck current authority and expected state atomically at commit. Check again before queued effects and each subscription delivery. Record the decision, relevant policy revision and reason without logging credentials or private payloads. A denial does not create a content revision.
@@ -57,7 +57,13 @@ Allow multiple roles, team assignments and later custom presets. A grant pairs e
 
 ## Agent and service access
 
-On Connect agent show the actual client, installation, requested actions, data exposed, destinations, sponsor and expiry. Give each connection a name, last use, revoke control and separate consent for broader permissions. A standing agent registration is a ceiling; assigned work uses narrower task credentials. Suggest, Propose and Edit never grant release rights. A sponsor losing access reduces delegated access immediately. No automatic scope growth on reconnection. Agent capability belongs to the authenticated connection, not a claim in a prompt. Do not hand automation human session cookies; a server cannot reliably recognise an agent using borrowed human credentials.
+Implement [Full Owner and Never expires](../specification.md#full-owner-and-never-expires). Persist an explicit authority mode distinct from the expiry choice. A missing or unknown mode must never resolve to owner. Preserve recognised legacy grants, including their expiry, sponsor checks and resource boundaries. Store a verifier and show the credential once. Record issuer, principal, installation, authority mode, lifetime, creation, last use, rotation and revocation without logging the credential.
+
+Bind each Full Owner grant to its creating owner on this installation. At each request and at commit, verify that the creator still holds ownership and apply the current owner policy. Do not copy an operation list. End the grant in the same transaction that removes ownership, including demotion or removal of the creator. This applies to timed keys and Never expires alike. Signing out alone leaves the grant active. Show an owner which keys remain active and allow explicit revocation. For delegated granular grants enforce the applicable sponsor ceiling. Never let a task borrow a broader credential. Do not count a key as a human recovery account. Apply the same last-owner and independent decision checks as for a person.
+
+### Historical scoped alpha behaviour
+
+The following records what shipped in the prototype. Its lifetime cap, agent-specific limits and reserved actions do not define the product target.
 
 **Decided by the owner, 24/12/2026, for G1:**
 
@@ -71,7 +77,7 @@ On Connect agent show the actual client, installation, requested actions, data e
 
 This covers a private prototype with synthetic data. An owner does this under Agents in the Workbench. There is no fresh sign-in check before issuing. The [local server](../../apps/server/README.md#letting-an-external-agent-in) says what is built.
 
-**Changed by the owner, 25/12/2026:** “an agent isnt just for a single collection. They can be for literally the whole install/site.” Until then an agent was lent single fields of one draft. The rules above stay as they are. Within them, this was settled for the build:
+**Changed by the owner, 25/12/2026:** “an agent isnt just for a single collection. They can be for literally the whole install/site.” Until then an agent was lent single fields of one draft. The prototype retained the earlier limits. Within them, this was settled for the build:
 
 - **The owner chooses how far an agent goes:** the whole site, some collections and parts of it, or single entries. What is made there later is covered too, so nobody has to come back for it.
 - **What it may do there is a second choice:** only read, or read and change drafts. Adding new entries is a switch of its own.
@@ -83,9 +89,9 @@ This covers a private prototype with synthetic data. An owner does this under Ag
 
 **An installation holds one site,** so an agent for the whole installation is an agent for that site. A delegation names its site. If an installation can hold more one day, an owner of each has to let the agent in there.
 
-Agents that approve, publish or change a site’s structure would be a new decision. So would adding pictures.
+### Target release and workload policy
 
-Human approval and human publication are the default. After G1 allow owners to delegate either or both independently through a separate release connection. Preserve the [release checks](08-publishing.md). Example: allow a named agent to activate a human-approved documentation release, but refuse if the same candidate changes site navigation or a shared shell. An agent may not inherit a solo owner’s self-approval. Apply contributor tests to the entire delegation chain. A service account cannot become an agent approver by requesting a different client type.
+Follow [publishing](08-publishing.md) for the same review and activation rules on every surface. A granular release grant is separate from a draft grant. Full Owner needs no extra release credential.
 
 CI and plugin jobs use distinct identities per workload and environment. Prefer short-lived credentials, narrowly scoped rotation and explicit expiry. Separate production from test. Never put a management credential in shipped page JavaScript. A disabled plugin loses its active capabilities; preserve audit records and reconcile unfinished external effects.
 
@@ -101,13 +107,13 @@ A staff member shopping on the public site signs in separately even if both real
 - Bootstrap the first owner once, locally, with single-use proof of installation control. Close setup atomically. No default password or first-public-visitor ownership. Use maintained authentication components and server-managed sessions with protected cookies, request forgery protection, rotation, expiry and session revocation. Offer passkeys, password plus MFA and offline recovery codes. Require fresh strong verification for ownership, policy, production delegation, sensitive exports and recovery changes. Never depend on email alone to recover ownership.
 - Later support optional OIDC sign-in and SSO. Bind issuer and subject within a realm; do not trust matching email. External groups map only to explicitly approved bounded roles. Require tested local recovery before enforcing SSO. Detect stale group authority and fail closed for privileged actions. Keep a documented, audited local recovery procedure independent of a broken provider or mail binding.
 - Invitations are short-lived, single-use and recipient-bound. Provide a secure handoff option without configured email. Never place invitation secrets in logs. Require acceptance and fresh checks before granting rights. Protect the last recoverable owner from concurrent removal. Transfer ownership only after verified acceptance and recovery enrolment.
-- Suspend first. Invalidate sessions, pending invitations issued by that identity, task claims, delegated credentials and affected approvals. Stop new subscriptions and block pending writes. Keep committed edits and attribution. Show outstanding ownership transfers, sponsored agents, independently issued service credentials needing review, and tasks to reassign. Never claim to recall already downloaded data or reverse an external action in flight. Restoring an account does not revive revoked grants or tokens.
+- Suspend first. Invalidate sessions, pending invitations issued by that identity, task claims, sponsor-dependent delegated credentials and affected approvals. End Full Owner grants when their creator loses ownership. Restoring ownership does not reactivate those grants. Stop new subscriptions and block pending writes. Keep committed edits and attribution. Show outstanding ownership transfers, sponsored agents, independently issued service credentials needing review, and tasks to reassign. Never claim to recall already downloaded data or reverse an external action in flight. Restoring an account does not revive revoked grants or tokens.
 
 ## Review refinements · proposed
 
 Claude identified three gaps. Adopt these safeguards in the design:
 
-- **Policy changes:** authorise separately under the existing policy. In independent team mode require a second eligible non-beneficiary to approve weaker release rules or wider agent release grants. Do not enable this mode without a second eligible person and a recovery plan. Invalidate affected approvals and require a new candidate under new rules. Never grant a contributor an exception through a policy edit. If nobody eligible remains, pause releases rather than automatically reverting to solo.
+- **Policy changes:** authorise separately under the existing policy. In independent team mode require a second eligible non-beneficiary to approve weaker release rules or equivalent expansions of release authority. Do not enable this mode without a second eligible person and a recovery plan. Invalidate affected approvals and require a new candidate under new rules. Never grant a contributor an exception through a policy edit. If nobody eligible remains, pause releases rather than automatically reverting to solo.
 - **Recovery:** warn when only one recovery method remains. For a locked-out self-hosted owner, provide a local-only, single-use installation-control ceremony distinct from ordinary sign-in. Reset access to the existing owner, revoke active management sessions and affected delegations, require new factors, record the event and notify other owners. Do not reopen setup, change publication policy or restore authority to an ex-owner. The machine operator is a trust boundary; application roles cannot constrain someone controlling the host.
 - **Destination view:** answer “Who can publish to Production?” Show effective publishers, their grant paths, expiry, and separate lists for pending invitations and conditional access. Distinguish eligibility from permission for this exact candidate. Preview what revocation removes and what remains before confirmation. Include a one-step emergency suspension for authorised administrators, subject to last-owner protection.
 

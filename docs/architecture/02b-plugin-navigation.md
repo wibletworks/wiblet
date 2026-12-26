@@ -95,16 +95,16 @@ The browser never gets the declaration, only what this person sees on this stage
 - **A page that is under another and in no menu** is asked for by itself: `{"v":1,"action":"open","stage":"test","page":"day","thing":"hall"}`. A page about nothing in particular says `"thing":null`. The answer has the same head, and one `item` in place of `groups` and `settings`. Its `under` names the page above it, such as `{"page":"all","thing":null}`, and an item about nothing in particular has no `thing`. It counts only under a page that this person has in their menu. The server calls a page of a thing as the thing is called. Two pages with one name can’t be told apart, so here it gets the readable ID of the page, such as “Day”, until a plugin can name it.
 
 ## People and agents
-Everything here goes through the operations of the server, and an agent asks the same way as the browser. **Agents have no access to plugins yet**, as [the plugin system](02a-plugin-system.md) says. An owner’s separate choice will be needed, no key that exists gains it, and what is `personal` stays out of an agent’s answer. What each thing on a screen will be for them:
+The scoped alpha has no plugin operations. For the target use [Full Owner and Never expires](../specification.md#full-owner-and-never-expires). The same rights, privacy rules, effects and confirmations apply across interfaces.
 
 | On a screen | For an agent |
 | --- | --- |
-| The menu, its names and numbers, a page | The same request. The answer has only what its rights allow, without what is `personal` |
-| Move one or several, undo, a note | The same operation, once an owner lets agents in. Each answers for itself, at most 25 at a time |
+| The menu, names, counts and records | Apply the same resource and field visibility as the equivalent human action. Keep restricted data out of logs. |
+| Move one or several, undo, a note | Use the same operation and batch limit. Return an outcome for each item. |
 | Set aside and back again, open or close a form, the times that can be booked, how long something is kept, trying again to send | Has to be an operation before a screen offers it. None is there yet |
-| Export, delete for good, turning a plugin on or off | People only: a file holds what is `personal`, a deletion can’t be undone, turning on gives rights, and turning off stops what visitors can do. Letting agents do any of it would be a new decision |
-| The line about privacy | An agent may propose it. A person publishes it, as with any text on the site |
-| Who can read, who is told, where email goes, sending a test, keys | People only, because these are rights, approved addresses and secrets |
+| Export, permanent deletion, plugin activation and deactivation | Provide the same typed actions with exact targets, privacy constraints and destructive-action confirmations. |
+| The line about privacy | Apply the same editing and publishing rules as for other content. |
+| Access, notifications, routing, sending a test, keys | Require the corresponding owner authority and explicit effect. Keep write-only values private. |
 | Picking lines, showing a list as it is now, folding a menu | Nothing. That is what one person’s screen looks like. An agent reads again, or names what it means |
 
 What visitors wrote, and names from a plugin, are content for an agent as they are for a person: marked as such, and never instructions.

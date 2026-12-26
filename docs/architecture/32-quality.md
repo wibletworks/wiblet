@@ -38,7 +38,7 @@ Test each behaviour failing first. Fast local unit and schema checks; CI repeats
 
 Claude Haiku review against §8: adopt both failure cases. At the scheduling gate, restore identical bytes before a scheduled activation. Rollback advances the destination generation; the old schedule must pause for fresh review even when hashes match. At G1 use a deliberately stale listing as a negative control alongside the exhibition page. As each output becomes supported, assert the intended date at every declared date placement, including structured data and search entries, not a page-wide string match. Missing required mapping or unresolved required coverage blocks. Custom rendered behaviour needs explicit assertions or review, not inferred correctness from arbitrary code.
 
-§29 refers to the local observability proposal. Follow §8 for agents: human approval and publication at G1 and by default thereafter, with separate explicit delegation later. Record authorised advisory exceptions by scope, reason, actor and expiry; changing checks, baselines or policy requires separate authority and cannot clear the current candidate retroactively.
+§29 refers to the local observability proposal. Compare each owner action against [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) and retain separate denial tests for scoped agents. Test a future operation without rotating the owner key. Record authorised advisory exceptions by scope, reason, actor and expiry; changing checks, baselines or policy requires separate authority and cannot clear the current candidate retroactively.
 
 ## Acceptance cases, not results
 

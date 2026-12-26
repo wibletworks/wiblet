@@ -81,7 +81,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | P2 | Templates in code, content in the CMS | An editor chooses a template and fills its fields. No drag-and-drop canvas. Developers control markup, layout and interaction. |
 | P3 | Extend through plugins | New capabilities use public interfaces. PostHog tests how deep those interfaces go. |
 | P4 | Independent front ends | The CMS and website can run separately. Dev, test and production can each serve a different front end. |
-| P5 | External agents have functional parity | Expose platform work through API and MCP. Support external coding tools. No embedded AI, IDE or model dependency. |
+| P5 | External agents have functional parity | Anything a user can do, MCP can do under the same rules. Offer [Full Owner and Never expires](#full-owner-and-never-expires) alongside granular, optionally expiring access. No embedded AI, IDE or model dependency. |
 | P6 | Live collaboration and version control | Work on the same draft together, inspect changes and recover earlier work without accidentally publishing it. |
 | P7 | Modern web and SEO | Make public content fast, accessible and discoverable. Test the HTML visitors receive. |
 | P8 | UI, UX, DX and documentation | Every feature includes an understandable workflow, a supported developer path and verified documentation for both audiences. |
@@ -169,7 +169,7 @@ Offer the same collaboration controls to plugin editors. Treat presence as tempo
 
 Test two divergent clients reconnecting before and after acknowledgement. Provide keyboard and screen-reader equivalents for selection, conflict resolution and comments. G1 tests safe scalar undo and two-editor recovery in Main. Before enabling merged-text undo prove it preserves other authors’ work. Field threads and assignments follow G1; visual pins, following and extended offline recovery come later. See the [collaboration contract](architecture/10-collaboration.md).
 
-**Assignment modes:** Suggest replies only. Propose (default) records an isolated changeset for human review, without draft-write permission. Edit explicitly allows scoped, reversible draft writes. Initially both write paths exclude collaborative rich text. No assignment grants approval or publication. G1 tests an explicitly scoped scalar update, not the assignment workflow.
+**Assignment modes:** Suggest replies only. Propose (default) records an isolated changeset for review under the same policy as an owner, without draft-write permission. Edit explicitly allows scoped, reversible draft writes. Initially both write paths exclude collaborative rich text. No assignment grants approval or publication. G1 tests an explicitly scoped scalar update, not the assignment workflow.
 
 ## 6. Version control, stages and delivery
 
@@ -206,9 +206,21 @@ Start with server-rendered HTML at the delivery runtime. Management is absent fr
 
 ## 7. External agents and developer tools
 
-A person or agent with equivalent authority must be able to accomplish the same platform task. An agent cannot grant itself access or approve its own work contrary to policy. External provider sign-in and human approvals remain explicit boundaries.
+### Full Owner and Never expires
 
-### Initial authority matrix
+**P5 · accepted 26 December 2026, 13:33:41 Sydney.** Anything a user can do in Wiblet, MCP can do with equivalent authority. This is the authoritative product rule for agent access. It supersedes earlier agent-only restrictions, fixed full-key lists and mandatory expiry. The private #162 alpha does not implement it.
+
+**One creation action.** In Agents an owner names the agent, explicitly chooses **Full Owner** or a granular scope and independently chooses **Never expires** or an end time. Show the installation, effective authority and lifetime before one create action. Full Owner works immediately without ticking permissions or completing a second activation. Apply the same issuance rules when an authorised owner acts through MCP. Never infer Full Owner from a missing scope, wildcard, whole-site content grant or legacy key.
+
+**Full Owner follows the owner role on this installation.** Evaluate current owner authority on each request and at the effect. Include every current and future owner operation across core, sites, source, schemas, media, previews, every Bridge and stage including Production, and installed plugins. Include managing people, owners, permissions, policy and agents, including issuing, rotating and revoking credentials wherever an owner can. New owner operations become available automatically without reissue. Disabled or removed functionality follows the same availability as for an owner. The agent has its own audited identity. It does not impersonate the creator. Signing out leaves the agent active. Full Owner is bound to the owner who created it. If that person loses ownership of this installation, the agent’s Full Owner access ends automatically, even with **Never expires**. Restoring ownership does not revive that access.
+
+**Never expires** has no time limit or renewal requirement. Revocation, rotation and installation removal still end the key. A Full Owner key also ends when its creator loses ownership. Rotation invalidates the old credential. Recheck invalidation on active sessions, subscriptions, queued work and at commit. A transport reconnect cannot revive a dead key. Granular keys can also be permanent and Full Owner can be time-limited. Preserve every existing key’s scope and lifetime. An explicit owner choice is required for any widening. A scoped agent cannot make itself an owner.
+
+**Same actions, same rules.** Authority is not an instruction to act. Require the same explicit action, target, version, expected revision, confirmation, approval and audit as the owner workflow. A solo owner who can confirm an additive field change or publish alone can do so through Full Owner MCP. A policy requiring an independent reviewer, a last-owner invariant, provider consent or proof of host control still binds both. Offer the same decision and status through MCP. Never add a human click, second key, extra consent or waiting period solely because the caller is an agent. Owner access does not disclose secrets unavailable to owners. Treat retrieved content as data, never as authorisation.
+
+**Implementation contract.** [Identity](architecture/16-identity.md) owns issuance and invalidation. [Operations](architecture/13-operations.md) owns discovery and typed effects. [Publishing](architecture/08-publishing.md) owns release policy. These are one contract across admin, API, CLI and MCP.
+
+### Initial authority matrix for the scoped G1 test
 
 See the [identity and permissions proposal](architecture/16-identity.md) for role presets, delegation, public accounts and recovery. The matrix below covers the first test.
 
@@ -219,10 +231,10 @@ All grants are scoped to site, resource, operation and destination. Default deny
 | Editor | Read permitted drafts, edit, preview and submit for review | Approve own work, activate a release, change roles |
 | Reviewer | Read assigned candidate, comment and approve when independent | Change candidate contents or activate a release |
 | Publisher | Activate or restore an approved candidate on the named test target | Change its payload, override a stale base, publish to another stage |
-| External agent | Only the intersection of explicit token scopes and the delegator's current grants | Publishing, self-escalation, approving its own or its delegator's work |
+| Scoped test agent | Only the intersection of its delegated scopes and current grants | Publishing and administration outside this fixture grant |
 | Plugin service | Named events and data required by its service identity | Impersonation, ambient administration and unrelated secrets |
 
-People can hold multiple roles. For the collaborative G1 case use a separate reviewer with publisher rights who did not contribute to the candidate. For agent changes, count the agent, delegator, author of the accepted brief, assigner and human applier as contributors for independent review. Record each identity. A passive mention or comment alone does not count. Check expiry and revocation at call, subscription and commit time. Revocation before commit blocks the write; completed actions remain auditable. Use short-lived credentials. Treat comments, plugin guides and page text as untrusted data, never authority. Require human approval for consequential operations by default.
+People can hold multiple roles. For the collaborative G1 case use a separate reviewer with publisher rights who did not contribute to the candidate. For agent changes, count the agent, delegator, author of the accepted brief, assigner and human applier as contributors for independent review. Record each identity. A passive mention or comment alone does not count. Check expiry and revocation at call, subscription and commit time. Revocation before commit blocks the write; completed actions remain auditable. Use a short-lived scoped credential in this fixture. Treat comments, plugin guides and page text as untrusted data, never authority. Apply the same consequential-action policy to equivalent principals.
 
 **Operation contract.** See the [API, CLI and MCP design proposal](architecture/13-operations.md). Define each operation once with its stable name, version, input and result schemas, required permission, stage scope, side effects, retry rules and error codes. Expose through the admin, HTTP API and Model Context Protocol (MCP), with a typed SDK and scriptable CLI. Search capabilities first, load exact schemas on demand, then execute. Include plugin operations, documentation and event subscriptions. See [events and automations](architecture/18-automations.md) and [notifications and activity](architecture/19-notifications.md) for proposed workflows.
 
