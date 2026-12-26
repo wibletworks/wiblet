@@ -116,11 +116,11 @@ The counts here are those of main `04a06187`, with the list as it is in
 main lacks some of them, so join it with main before you run a part.
 
 - Early runs all 65 Admin files in the Admin directory with the tsx loader,
-  then 61 server files sorting before `project.test.ts`, including MCP.
+  then 62 server files sorting before `project.test.ts`, including MCP.
 - Late runs the other 47 server files beginning with `project.test.ts`.
   Each server process keeps concurrency one and the original 60-minute job limit.
 - Node 24 must report passing cases for each entry file, a matching
-  overall total and no skips, cancellations or TODOs. The minimums are 672, 693 and
+  overall total and no skips, cancellations or TODOs. The minimums are 672, 702 and
   552 cases respectively. Every existing file also has its own minimum.
   Admin counts come from service-free runs. Server counts
   come from the serial job for PR 169, matching case titles in source
@@ -137,6 +137,7 @@ main lacks some of them, so join it with main before you run a part.
   Many searches at once added 1 late case.
   The Components screen added 8 Admin cases.
   The unconnected component read added 6 early ones.
+  Replacing a lost authenticator added 9 early ones.
   Newly matched files must
   report at least one case until they are listed with their own minimum. When you
   add, rename or remove tests on purpose, change the file's entry in
