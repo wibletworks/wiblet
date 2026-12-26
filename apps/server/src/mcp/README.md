@@ -1,5 +1,7 @@
 # MCP adapter
 
+**Current adapter and target.** These instructions document the seven-tool private alpha. [Full Owner and Never expires](../../../../docs/specification.md#full-owner-and-never-expires) are required product behaviour and unavailable here. Choosing the whole site does not enable them. See [the owner guide](../../../../docs/user-guide.md#let-an-agent-work-on-your-site).
+
 Lets an external agent work on a site’s drafts through [MCP](https://modelcontextprotocol.io/), over standard input and output. It is a private [G1](../../../../docs/roadmap.md) prototype for synthetic data.
 
 It can find its way around the site, search and read what is there, change drafts and add new ones. An owner of the site lets each agent in, for [the whole site or some of it](../../../../internal/persistence/README.md#how-far-an-agent-reaches), and gives it a token. Approving, publishing and changing the site’s structure are for people, so there is no tool for them.

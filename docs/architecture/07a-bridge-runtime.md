@@ -208,7 +208,7 @@ An act carries a mark that the preview made for that press. A drawing has none, 
 
 **A draft can’t cause something real by itself.** Nobody may have looked at it, and an agent can have written it.
 
-- An agent can’t open the preview, press anything on it, choose a connection or bring in code. It changes words, and words do nothing until a person presses.
+- A draft grant by itself permits no preview interaction, connection selection or code import. Under [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) expose the owner’s preview and interaction operations with the same explicit effect, confirmation and stage checks. Text alone never initiates them.
 - **What would really leave is held, and then asked about.** Code runs, and when it wants to send something over a live connection, Live keeps that exact request and doesn’t send it. The admin shows it, around the page and not on it: what, to whom and with which connection. A yes lets that through and nothing else. The same holds for a job that the press set off, whenever it runs.
 - **If the code needs the answer to go on,** the act ends as **Waiting for a yes** and nothing of it is kept. After the yes it runs again with the same key. If it now asks for something else, that is held too. An act that only leaves something to send is kept, and the sending waits.
 - This is for drafts. A release on Test was approved by a person, so it sends as its connections are set.

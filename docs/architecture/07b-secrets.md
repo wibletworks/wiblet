@@ -54,7 +54,7 @@ Sealed along with it, in both halves, so that it can’t be moved: the installat
 
 So “the admin can’t read it back” is true for afterwards, and not for an admin server that is already in someone else’s hands. One that is [set as a file](#from-the-server-instead) never goes through that server, so it can’t be caught on the way. It has the other weakness, above. **Neither is better for everything.**
 
-**Proposed fingerprint check, unavailable in the CLI and MCP.** A future operation needs an explicit grant for the selected stage and key. Read only cached public key fingerprints (SHA-256), their match status and freshness. Report missing or stale evidence and whether pairing is required. Never disclose service names or values to agents. It cannot detect a dishonest admin server. Keep private keys, service values and bootstrap tokens out of the response. Use the same authorized operation and generated permission matrix for people and programs. Expose request, condition and status to programs, with fresh human proof for pairing and host custody of key material.
+**Proposed fingerprint check, unavailable in the CLI and MCP.** Check authority for the selected stage and key under [Full Owner and Never expires](../specification.md#full-owner-and-never-expires). Read only cached public key fingerprints (SHA-256), their match status and freshness. Report missing or stale evidence and whether pairing is required. Only show metadata visible to the equivalent principal. It cannot detect a dishonest admin server. Keep private keys, service values and bootstrap tokens out of the response. Use the same authorized operation and generated permission matrix for people and programs. Expose request, condition and status to programs, with the same host proof for pairing and host custody of key material.
 
 The existing status path is unsuitable for this check. `ready()` can establish the installation. `standing()` can call `pair()`, use the bootstrap token to prove the pairing, save peer identity and consume both bootstrap tokens during signed status exchange. Asking for the sealing key can also persist the first installation binding. A passive check must never do those things. Pairing needs its own explicit identity and target, fresh owner proof, durable audit and retry protection.
 
@@ -103,7 +103,9 @@ This is the pre-provisioned way that 07 lists. Making a value when something is 
 
 Who did what and when: allowed, typed, tried, replaced, removed, refused, explicit reuse requested, and that the server supplies it. Also on which day it was last used. **Never the value, its length, its last characters or a digest.** A digest of a short one can be guessed.
 
-An agent sees neither values nor names, and can’t type one.
+The current draft tools cannot see service names or values or supply credentials.
+
+**Target only.** Full Owner will have the same reference management and secure input, replacement and removal operations as an owner. A protected client must seal each entry for one destination outside prompts and logs. Require the same explicit risk acknowledgement and fresh input for reuse. No caller may read a stored write-only value back.
 
 ## What this doesn’t protect from
 

@@ -43,7 +43,7 @@ Expose configuration, readiness, test delivery, status and controlled retry thro
 
 ## Change control
 
-Settings prepares a change, never a live switch. Proposed default: require explicit human approval for production provider, routing or sender changes, showing prior and new recipients of data, sender identities, affected consumers and outstanding mail. Pin the binding generation to the reviewed stage change and recheck at activation. Ordinary publishing grants never confer service administration. Emergency suspension stops dispatch without rerouting.
+Settings prepares a change, never a live switch. Under [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) require the same explicit approval as for an owner for production provider, routing or sender changes, showing prior and new recipients of data, sender identities, affected consumers and outstanding mail. Pin the binding generation to the reviewed stage change and recheck at activation. Ordinary publishing grants never confer service administration. Emergency suspension stops dispatch without rerouting.
 
 **Claude review:** adopted capability-level dependency checks and separate production binding approval. Test that Forms can activate without mail and a content publisher cannot switch the sender or provider.
 

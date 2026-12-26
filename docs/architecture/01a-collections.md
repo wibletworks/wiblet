@@ -31,7 +31,7 @@ Imported lists and pictures stay in `link_targets`. A link’s `kind` is either 
 
 ### 2. A link asks one question: may this person read the target’s name?
 
-There is no second list of who may use which artist. Choosing one takes the right to save the link field **and** the right to read the target’s name. Losing either ends it. So someone can link an artist they can’t edit, and an agent never sees one its sponsor can’t.
+There is no second list of who may use which artist. Choosing one takes the right to save the link field **and** the right to read the target’s name. Losing either ends it. So someone can link an artist they can’t edit, and a sponsor-limited agent never sees one its sponsor can’t.
 
 `granted_fields`, `link_choices`, `hold_link` and `lent_agents` each look at imported targets themselves today. One new function, `may_link`, answers for both kinds, and all four ask it. It looks only at the grant on the name, never at the artist’s other fields, so two artists that link to each other can’t send it round in circles. `hold_link` locks the grants first, then asks. `issue_agent` lends a read of the name instead of a `link_grants` row.
 
@@ -90,7 +90,7 @@ One database function, `change_structure`, makes a collection, adds a field, ren
 
 A refused change is recorded like a refused save, without what it asked.
 
-**A new field starts closed,** as [16](16-identity.md#evaluation-in-order) asks. Owners get it where they have the entry’s name now. If the form’s second choice is **everyone who has the name**, each of their grants on the name is copied for that entry: the same right, to read or to save, with the same end. Nobody gains an entry they couldn’t open, and an agent lent single fields never gains anything. One let in to the collection has the field as its sponsor has it, unless it is kept to the owners. The rows that let people create exhibitions get the field by the same rule, so the next exhibition has it too.
+**A new field starts closed,** as [16](16-identity.md#evaluation-in-order) asks. Owners get it where they have the entry’s name now. If the form’s second choice is **everyone who has the name**, each of their grants on the name is copied for that entry: the same right, to read or to save, with the same end. Nobody gains an entry they couldn’t open, and an agent lent single fields never gains anything. A scoped agent let in to the collection has the field as its sponsor has it, unless it is kept to the owners. The rows that let people create exhibitions get the field by the same rule, so the next exhibition has it too.
 
 **Taking access away goes through one function,** `end_access`. It waits for a structure change or a new entry that is under way, because both copy what others have. Then it locks the drafts by ID, and removes the grants in a second statement. A plain `DELETE` that waits for a new field to be added would miss that field’s grants, and can also deadlock with a save.
 
@@ -126,7 +126,7 @@ A repeat of a stored save gets its first answer, whatever the rules are now. A w
 
 **One compiled definition answers all of them,** then each person’s access filters it. Nobody’s filtered answer is kept for someone else. A field out of sight leaves no trace, not even a count. `GET /api/installation` gives everyone signed in the whole structure today: it stops, and counts each collection by itself for the owner.
 
-Changing the structure through MCP isn’t offered. An agent may read the structure of what it was let in to, and never change it. That is a recorded exception to [one operation, several ways in](13-operations.md#one-operation-registry), not an oversight.
+The private alpha exposes schema reads but lacks structural writes over MCP. This is a parity defect. Implement the [same owner operations](24c-collections-and-fields.md) through the shared registry under [Full Owner and Never expires](../specification.md#full-owner-and-never-expires). Preserve existing draft-only limits.
 
 ## The Workbench
 

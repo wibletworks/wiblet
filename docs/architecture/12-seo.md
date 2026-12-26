@@ -43,7 +43,7 @@ For a migration, import an authorised inventory of old public URLs, combine it w
 
 Before approval compare the candidate with the active release, including site-wide rules and indirect changes. Inspect actual output with scripts disabled. A protected preview checks intended public metadata without exposing it. After activation probe the public target for the exact release, redirects, status, headers and asset reachability. A failed check means active but unverified, not success. A later rollback needs the normal approval and compatibility checks.
 
-Authorised agents may inspect findings and propose scoped changesets through API or MCP. Broad redirect or indexing changes require explicit human review. Optional Search Console integrations can report observations separately from declared intent. Never claim an instant crawl, removal, ranking or guaranteed rich result.
+Under [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) expose every owner read, proposal, application and review through API and MCP. Broad redirect or indexing changes need the same explicit review and any independent approval required by site policy for an owner. Keep proposal-only grants limited. Optional Search Console integrations can report observations separately from declared intent. Never claim an instant crawl, removal, ranking or guaranteed rich result.
 
 **Claude review:** pin the verified public origin and indexing policy per target before approval. Recheck at activation and block drift. Verify canonical URLs, social assets, sitemap, robots.txt and response headers on the destination itself. Never copy a test host’s search restrictions into production. Restore review includes newer links and redirects.
 

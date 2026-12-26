@@ -1,5 +1,7 @@
 # Wiblet · Delivery plan
 
+**Agent acceptance across every gate.** Follow [P5](specification.md#full-owner-and-never-expires). Keep the scoped G1 case as a negative control. Also exercise an explicitly created permanent Full Owner through the same owner tasks, including later plugins, management and release decisions. Verify that signing out preserves access. Remove the creator’s ownership during a pending write and verify that neither the write nor a later retry succeeds, even after ownership is restored. Repeat with timed and permanent Full Owner keys. A scoped-only result does not establish parity.
+
 [What G1A has shown, and what is left](evidence/g1a/README.md) · [What G1B has shown](evidence/g1b/README.md) · [What collections made in the admin have shown](evidence/g1/README.md) · [What G2 has shown](evidence/g2/README.md) · [Handover](handover/README.md). Neither slice of G1 is accepted, and neither is G2. The gates below remain requirements.
 
 **On `main`, 25/12/2026:**
@@ -37,7 +39,7 @@ Proposed limit: two working days for the assessment and a review before any exte
 | Build, extend or adopt | Compare a maintained headless CMS plus custom front end, reusable components and a custom core against the same gallery task. Record licences, upgrade burden, effort, operating costs and gaps. Prefer adoption where public extensions satisfy the commitments. Only build the missing parts. |
 | Content and stages | Draw ownership of two exhibitions sharing an artist. Model an urgent live correction while a newer draft exists. Exercise shared history first and specify reconciliation before enabling independent histories. |
 | Release and recovery | Walk through the frozen manifest, changed dependency, interrupted activation and each rollback axis with concrete examples. |
-| Identity | Agree the §7 matrix, delegation and separation-of-duties cases. Identify operations requiring separate human approval. |
+| Identity | Agree the §7 matrix, delegation and separation-of-duties cases. Identify independent approvals and external proof required of all equivalent callers. |
 | Rendering | Demonstrate one coded template rendering the same candidate privately and publicly without a source rebuild for a text change. |
 
 **G0 additions for P9–P12.** Compare candidate licences for open-source distribution, modification, plugin compatibility and future commercial hosting. Reject a mandatory hosted dependency. Walk through an admin-created collection, a plugin field and a theme override, then trace how a second host rebuilds them without private platform APIs. Record licence choice for separate approval before publication. [Recorded on 25/12/2026](decisions/direction.md#licence--25122026).

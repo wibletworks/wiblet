@@ -1,5 +1,7 @@
 # Wiblet · G0 product decisions
 
+**26 December 2026 · Agent authority.** [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) governs current requirements. Full Owner access ends automatically when its creator loses ownership, even when the key has no time limit. Earlier human-only, renewal and delegated-release limits below and in G0 describe earlier decisions or restricted fixtures. Keep genuine separation of duties for both interfaces.
+
 Accepted product direction, 22–23/12/2026. This record supersedes conflicting v0.3 proposals and the initial G0 assessment. It does not certify a working implementation or close G0.
 
 1. **Core.** Build Wiblet’s own core with maintained libraries, not on top of a host CMS. Own schemas, permissions and release snapshots. The Payload experiment is comparison evidence, not a dependency. Reuse proven text editing, storage and other components where they fit.
@@ -118,4 +120,4 @@ The [proposed developer workflow](../architecture/21a-developer-cli.md#personal-
 
 ## Review follow-up · proposed checks
 
-Claude reviewed the decision set. Carry forward the following safeguards: reserve an authoring-space identifier now; keep policy changes separately authorised and invalidate stale approvals rather than silently relaxing them; do not delegate owner self-approval to an agent. Enforce the digest and permissions server-side, including when a plugin owns the interface. Check in-process plugin coupling and contributor rights before relying on an exception. Rehearse startup with images cached and external connectivity disabled, with local secret generation and backups that cover collaborative state and retained releases. These are checks to perform, not completed tests.
+Claude reviewed the decision set. Carry forward the following safeguards: reserve an authoring-space identifier now; keep policy changes separately authorised and invalidate stale approvals rather than silently relaxing them; apply the same contributor and independence checks to owners and agents. Enforce the digest and permissions server-side, including when a plugin owns the interface. Check in-process plugin coupling and contributor rights before relying on an exception. Rehearse startup with images cached and external connectivity disabled, with local secret generation and backups that cover collaborative state and retained releases. These are checks to perform, not completed tests.

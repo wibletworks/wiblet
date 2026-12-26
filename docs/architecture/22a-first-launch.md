@@ -170,13 +170,13 @@ There are two kinds, and [a guide for each](../agents.md).
 
 **A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing on the site, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. **It never handles a private key, and never says yes to a server.** So `connect` shows what a server gave as its fingerprint, and leaves it to a person to put in the one from the people who run it. These are rules for the agent, not walls: it can do [what that account can](#keys), and that includes opening the keys that are kept here. What `connect` and `pull` quote from a repository comes after a line that says whose words those are. Long pieces are cut, but for the names of files, and for a branch or folder in a command to copy. No list has more than 20 of them but the folders to choose from and a plan, which is shown whole, and they are without characters that a terminal obeys.
 
-**An agent that an owner let in** works on the words of a site through `core_` tools, with a key of its own. None of this is among them, and no key that is out gets any of it:
+**Scoped alpha only.** The table lists what the current draft tools cannot do and why. For the target apply [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) to setup and source management. Support the same secure key handling, fingerprint decisions, provenance checks and revision-bound import as for a human owner. Do not expose private key material.
 
 | What | Why not |
 | --- | --- |
 | Reading where the site comes from | The address of a private repository, the names of keys and of servers are an owner’s to know. A tool that looks for changes would say what it has to |
 | Choosing a site: new, from Git, a folder or the example, and skipping | There is no site yet, and an agent’s key is for a site |
-| Adding, making, using or removing an SSH key, saying yes to a server or taking that back | These give a right to something outside. Only people give rights and hold keys |
+| Adding, making, using or removing an SSH key, saying yes to a server or taking that back | These give a right to something outside. The current adapter has no corresponding secure operation |
 | Naming another repository, branch or folder, going back to the one before, bringing in a site or a newer version | It decides what code runs for everyone, as an approval does. An owner does that. Naming another repository and bringing anything in take their password. Another branch or folder of the same one, and going back, change nothing until something is brought in |
 | **Look for changes** | It changes nothing on the site, so an agent could. But it uses a private key at someone else’s server, draws new code, and answers with a stranger’s words. No key that is out may gain that quietly. So it is to come as a piece of its own, with a switch that an owner turns on for one agent, and with those words marked as content |
 
@@ -200,7 +200,7 @@ In the `installation` schema, added beside what is there. None of the server’s
 4. `make`, once the empty site project is on `main`.
 5. The screens, once the site’s code is behind the wall in the browser.
 6. **Source** under Settings: where the site comes from, **Look for changes**, keys and servers.
-7. **Look for changes** for an agent that an owner let in, behind a switch of its own.
+7. Expose **Look for changes** under current owner authority or a granular source grant. Keep established draft grants unchanged.
 
 ## What has to be shown
 

@@ -1,5 +1,7 @@
 # 07 · Bridge and automatic placement
 
+**Agent access.** Apply [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) to every Bridge and stage operation. Pairing proof and secret custody protect the host for all callers. Expose the same management actions and results through MCP without an extra agent-specific approval.
+
 G0 proposal · [Live pages](06-rendering.md) · [Publishing](08-publishing.md) · [Plugin contracts](02-plugins.md) · [Security](23-security.md) · [Recovery](31-recovery.md)
 
 **Product requirement:** a page or template author never has to name a Bridge, construct its URL, choose a runtime or write deployment glue to use a supported feature. Moving the same site between compatible targets must not change page source. This applies equally to one-off designs, shells and components written by people or external agents.
@@ -122,14 +124,14 @@ Before switching, check in this order: the Bridge is paired for this stage, it h
 
 - **Proposed: names, not values.** A stage declares secret *references*, such as `bridge.pairing` or `email.transactional`, and the capability that uses each. Release output, page source, exports and clones carry the reference names only.
 - **Values never travel in a release.** The admin, API, MCP, logs, build output and exports never show one again, and an owner can replace a value, not read it. A server-side value, such as a stage’s webhook signing secret, is supplied in one of two ways, below. Backup of key material follows [recovery](31-recovery.md).
-- **Approval is separate from publishing.** Adding a reference, pointing one at a new destination or widening which capability may use it is a stage-binding change. It needs a human with the service-binding right, bound to that stage and reference. A publishing grant does not include it ([change control](14-services.md#change-control)). Test cannot name a Production reference. Promotion never copies a value or a pairing.
+- **Approval is separate from publishing.** Adding a reference, pointing one at a new destination or widening which capability may use it is a stage-binding change. It needs a principal with the service-binding right, bound to that stage and reference. A publishing grant does not include it ([change control](14-services.md#change-control)). Test cannot name a Production reference. Promotion never copies a value or a pairing.
 - **Required and missing blocks the switch.** If a release needs a reference and the stage’s runtime has no verified value for it (not provisioned, failed its check or expired), activation is blocked and the current release stays live. The admin names the reference. A pre-provisioned value counts only after a synthetic check shows the runtime can use it. A capability that is optional fails closed on its own, and unrelated features keep working.
 
 **Two ways to supply a server-side secret.** Proposed, and not decided between.
 
 | | Pre-provisioned environment | Provisioned on publish |
 |---|---|---|
-| How | The operator puts a stage-specific value in the runtime’s environment before the release | After a human approves the candidate, management makes a stage-specific value and delivers it to the runtime over the scoped API (`secrets.provision`), out of band, before the switch |
+| How | The operator puts a stage-specific value in the runtime’s environment before the release | After the candidate receives the required approval, management makes a stage-specific value and delivers it to the runtime over the scoped API (`secrets.provision`), out of band, before the switch |
 | In the release, page, HTML or build log | Never | Never. The release holds only the reference name |
 | Strengths | Works on any host, needs no management channel | No manual step to forget. A fresh value per stage and per first publish |
 | Risks | Manual, easy to leave missing or stale, and the admin can only check it by use | Needs a live management channel at publish. A bug could provision the wrong stage, so bind the value to stage, reference and pairing epoch |

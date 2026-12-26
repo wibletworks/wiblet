@@ -1,5 +1,7 @@
 # 02a · The plugin system
 
+**Authority on installation and upgrade.** Follow [Full Owner and Never expires](../specification.md#full-owner-and-never-expires). Register the typed MCP equivalent of every owner operation when its plugin becomes available. Existing Full Owner agents acquire parity immediately. Keep granular scopes unchanged. A plugin’s own service identity gains no owner privileges.
+
 Design for [G3](07d-what-g3-builds.md) and after, 25/12/2026. **Only [offline package inspection](#offline-package-inspection) is built.** Makes [02 · Plugins](02-plugins.md) concrete, now that [the Bridge](07a-bridge-runtime.md) is where a site’s back end runs. [03](03-composition.md), [13](13-operations.md), [14](14-services.md) and [20](20-distribution.md) stay the wider picture. All of it is proposed, but where it says otherwise.
 
 **A plugin says what it brings. Wiblet makes the tables, the screens and the checks from that, and runs the plugin’s own code only where it can’t reach anything else.**
@@ -112,7 +114,7 @@ They are declared, and Wiblet makes them. **A plugin sends no commands that make
 - Column types: text, long text, whole number, money, yes or no, day, moment, length of time, one of a list, address, email, a file, a member, an entry of the site, a form, a row of its own tables, and **answers**: whatever else a site’s form asks, each with its question as it was then. That is how one table fits every site’s forms.
 - Rules: has to be there, unique, one of a list, at least and at most, **may not overlap** (two bookings of one room), and **at most so many at once** (twelve in a class). The database enforces each.
 - An index for searching words, in the site’s language.
-- `personal` marks what is about a person. It never goes into a log, a message to another plugin or an agent’s answer. People with the right to read see it. It is what deleting someone looks for.
+- `personal` marks what is about a person. Keep it out of logs and inter-plugin messages. Apply the same field permissions and redaction to equivalent human and MCP reads. People with the right to read see it. It is what deleting someone looks for.
 - `keep` says how long in each state. An owner confirms it before the first real record, and can set another time for each form.
 - Every table has a number, a time and a version for each row. A change says which version it saw, and an older one is refused.
 - [Changes](07c-compiler.md#changes-to-tables) follow the same rules as a site’s own tables.
@@ -130,7 +132,7 @@ Each has one name, such as `forms.enquiry.handle`, one check and one place where
 
 **Read or act,** as [the draft preview](07a-bridge-runtime.md#the-draft-preview-runs) needs. An act has a key, so that it counts once, and a line in the record of who did what.
 
-**Agents** see and do nothing here at first. An owner can’t switch that on yet: it belongs with [an agent’s reach](16-identity.md#agent-and-service-access) and is a choice of its own, because these are other people’s details. That is tested as a refusal.
+**Scoped alpha agents** have no plugin access. Retain those refusal tests for existing keys. Add matching allowed and denied cases against current owner policy for Full Owner.
 
 **One plugin and another.** `needs` lets a plugin call an operation that the other declared as open to plugins, and nothing else of it. An owner sees that line when turning it on. No plugin reads another’s tables, and the database wouldn’t let it.
 

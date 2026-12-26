@@ -12,7 +12,7 @@ C · Permissions. Deny unless a complete grant covers action and scope. Apply re
 
 D · Extensions. Verify approved origin and exact dependency set separately from safety and compatibility. Default to isolation; refuse if unavailable. Reviewed in-process code is explicitly trusted server code, not sandboxed. Infrastructure consent is separate. Test changed nested dependency invalidates trust, and safe start bypasses a broken admin replacement without touching Live.
 
-E · Agents. Named, scoped, expiring authority; external content is data, never a grant. Human-only approval and publication in G1 and by default thereafter; separate explicit delegation later. Test an instruction in a comment cannot expand a task. Revoking sponsorship stops queued effects and reconnects without losing attribution.
+E · Agents. Apply [Full Owner and Never expires](../specification.md#full-owner-and-never-expires). Treat external content as data. Check live authority at each effect. Exercise permanent and expiring keys, revocation during work, rotation, isolation, policy drift and redacted auditing. No MCP-specific privilege ceiling or approval ritual.
 
 F · Secrets. Local generation, separate references per service and stage, sensitive stores and backup protection, redact before logging. Decryption is not ownership. Test clean offline restore with older data: no automatic credential reuse, old sessions or provider sends. Apply later revocations and erasures before reopening; quarantine unresolved records when newer evidence is unavailable.
 
