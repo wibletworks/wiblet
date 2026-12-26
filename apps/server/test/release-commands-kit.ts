@@ -1,5 +1,5 @@
 // A Test release on real PostgreSQL behind the real server with strict sign-in, for the release task search. Everyone and everything in it is invented.
-// Stand-ins: the saved permission pins, because no public code supplies that authority yet, and a Forms package that is never selected.
+// Stand-ins: the saved permission pins, because no public code supplies that authority yet, a Forms package that is never selected, and what may be said of its menu.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -20,6 +20,7 @@ import { formsGuideReviews } from '../src/forms-manual-index.ts';
 import { addPerson } from '../src/identity.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode } from '../src/installation.ts';
+import type { InstalledFormsAuthority } from '../src/installed-forms-read.ts';
 import { installedReleases, type TestReleasePorts } from '../src/installed-releases.ts';
 import type { InstalledStage } from '../src/mcp/stage-operations.ts';
 import type { Publishing } from '../src/releases/gateway.ts';
@@ -91,11 +92,16 @@ export async function commandWorld(entry: string) {
     return installedReleases(scope, { ...scope, publishing, authority } satisfies TestReleasePorts, control.signal);
   };
   const { pin } = formsGuideReviews.find(r => r.pin.digest === forms111)!;
+  // The server checks this offer as it would the real one. It only shows that both can be asked for at once.
+  const reader: InstalledFormsAuthority = { offer: async () => 'c'.repeat(64), async hold(_value, subject, _query, use) {
+    await use({ action: 'menu', items: [{ thing: 'visit', label: 'Visit', tabs: [{ id: 'all', label: 'All', tone: 'none' }] }] }, { ...subject, operation: 'forms.read', major: 1, enabled: true, withdrawn: control.signal, forms: ['visit'] }, async () => true, async () => {});
+  } };
   /** Starts the server with the task search, or again after a restore, which has another epoch. */
   async function start(epoch = 1, search = true) {
     const release = mount(epoch), { commands: _, ...without } = release.stageOperations;
     on = await run(here, entry, { installationId: here.id, publishing: release.publishing, testForms: {
       store: join(work, 'packages'), host: {} as Host, selected: async () => undefined, stageOperations: search ? release.stageOperations : without,
+      reader,
       scope: { installation: here.id, site, stage: 'test', database: here.database.database, epoch, id: pin.id, publisher: pin.publisher } as never } });
     cookie = '';
   }

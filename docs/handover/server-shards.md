@@ -121,7 +121,7 @@ main lacks some of them, so join it with main before you run a part.
   Each server process keeps concurrency one and the original 60-minute job limit.
 - Node 24 must report passing cases for each entry file, a matching
   overall total and no skips, cancellations or TODOs. The minimums are 664, 687 and
-  551 cases respectively. Every existing file also has its own minimum.
+  552 cases respectively. Every existing file also has its own minimum.
   Admin counts come from service-free runs. Server counts
   come from the serial job for PR 169, matching case titles in source
   order. The last Bridge secrets case and first two generated room cases
@@ -134,6 +134,7 @@ main lacks some of them, so join it with main before you run a part.
   late ones. #236 added 27 early ones and #232 added 2. These were counted in a run of their
   files on the joined source.
   The search for release tasks added 2 Admin, 7 early and 4 late cases.
+  Many searches at once added 1 late case.
   Newly matched files must
   report at least one case until they are listed with their own minimum. When you
   add, rename or remove tests on purpose, change the file's entry in

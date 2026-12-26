@@ -145,7 +145,7 @@
   ["apps/server/test/react-pages.test.ts", 41],
   ["apps/server/test/release-bring-linked.test.ts", 5],
   ["apps/server/test/release-bring.test.ts", 17],
-  ["apps/server/test/release-commands-live.test.ts", 4],
+  ["apps/server/test/release-commands-live.test.ts", 5],
   ["apps/server/test/release-design.test.ts", 9],
   ["apps/server/test/release-findings.test.ts", 7],
   ["apps/server/test/release-http.test.ts", 3],
