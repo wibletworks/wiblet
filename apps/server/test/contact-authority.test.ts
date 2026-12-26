@@ -96,24 +96,41 @@ test('a restored store stays closed until an owner reopens it', async () => {
   const later = people();
   restore();
   await assert.rejects(w.names('operator'), /back in time/);
-  await assert.rejects(w.control.reopen(w.sessions.operator), /back in time/, 'not for an operator');
+  await assert.rejects(w.control.reopen(w.sessions.operator), /Unavailable/, 'not for an operator');
   await assert.rejects(w.names('operator'), /back in time/);
   await w.control.reopen(w.sessions.owner);
   assert.equal((await w.names('operator')).includes('Ellis'), false);
   assert.equal(Number(people()), Number(later) - 1);
 });
 
+/** What an older management backup would hold: this grant is live and the ledger ends before its entry. */
+async function asBefore(id: string) {
+  await w.admin.query('ALTER TABLE installation.contact_grants DISABLE TRIGGER keep_grant; ALTER TABLE installation.contact_ledger DISABLE TRIGGER keep_ledger');
+  await w.admin.query('ALTER TABLE installation.contact_answers DISABLE TRIGGER keep_answers');
+  await w.admin.query('DELETE FROM installation.contact_answers a USING installation.contact_grants g, installation.contact_grants old WHERE a.grant_id=g.id AND old.id=$1 AND g.created>old.created', [id]);
+  await w.admin.query('DELETE FROM installation.contact_grants g USING installation.contact_grants old WHERE old.id=$1 AND g.created>old.created', [id]);
+  await w.admin.query('UPDATE installation.contact_grants SET ended=NULL, ended_by=NULL WHERE id=$1', [id]);
+  await w.admin.query('DELETE FROM installation.contact_ledger WHERE seq>=(SELECT seq FROM installation.contact_ledger WHERE subject=$1)', [id]);
+  await w.admin.query('UPDATE installation.contact_directories d SET head=l.seq, digest=l.digest FROM (SELECT * FROM installation.contact_ledger ORDER BY seq DESC LIMIT 1) l');
+}
+
 test('a management database from before a grant ended can’t bring it back', async () => {
   const other = await w.grant('reviewer'), id = await w.grant('operator');
   await w.names('operator');
   await w.control.end(w.sessions.owner, id);
-  // What an older backup would hold: the grant is live and the ledger is one entry shorter.
-  await w.admin.query('ALTER TABLE installation.contact_grants DISABLE TRIGGER keep_grant; ALTER TABLE installation.contact_ledger DISABLE TRIGGER keep_ledger');
-  await w.admin.query('UPDATE installation.contact_grants SET ended=NULL, ended_by=NULL WHERE id=$1', [id]);
-  await w.admin.query('DELETE FROM installation.contact_ledger WHERE subject=$1', [id]);
-  await w.admin.query('UPDATE installation.contact_directories d SET head=l.seq, digest=l.digest FROM (SELECT * FROM installation.contact_ledger ORDER BY seq DESC LIMIT 1) l');
+  await asBefore(id);
   await assert.rejects(w.names('operator'), /back in time/);
   await assert.rejects(w.control.reopen(w.sessions.owner), /back in time/, 'nothing left says what was ended');
   await assert.rejects(w.control.end(w.sessions.owner, other), /back in time/);
   await assert.rejects(w.names('operator'), /back in time/, 'another entry in the same place doesn’t pass for the lost one');
+  await w.stop(); w = await world(); // This one stays paused.
+});
+
+test('nor can it bring back a grant that a narrower one replaced', async () => {
+  await w.grant('operator'); // So that the ledger has an earlier entry to go back to.
+  const wide = await w.grant('operator');
+  await w.names('operator');
+  await w.grant('operator', { operations: [op('list')] });
+  await asBefore(wide);
+  await assert.rejects(w.names('operator'), /back in time/);
 });

@@ -86,7 +86,7 @@ The management database and the Contacts store are separate, so either can be re
 - **The management database went back.** If the store saw a ledger entry that is no longer there, Contacts refuses everyone and `reopen` refuses too, because nothing says which grants were ended since. Restore a newer management backup. Don’t edit either database. A withdrawal is still recorded while Contacts is paused, though the call fails. Record it again after you replace the management database. An erasure has to wait, because an older copy may miss a linked record.
 - **Both went back together.** Nothing here can show it. Before you start, compare with records kept elsewhere, and end every grant.
 
-A stop between the ledger and the store needs nothing. The next request carries out the waiting entry before it reads.
+A stop between the ledger and the store normally needs nothing. The next request, or any change by an owner, carries out the waiting entry first. One short gap remains: when the process stops there, and the management database is then put back to before that entry, before anyone uses Contacts again, nothing shows it. So after any restore of the management database, also read `control.grants(session)` and end what shouldn’t be there.
 
 ## Check it
 

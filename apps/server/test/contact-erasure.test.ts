@@ -29,7 +29,7 @@ test('erasing removes the person from the store and asks only the plugins their 
   await change('link', ref, from('bookings', 'mistake')); await change('detach', ref, from('bookings', 'mistake'));
   w.bookings.erase = async p => { asked.push(p as Participant); return 'erased'; };
   assert.match(w.bytes.toString('latin1'), /Unmistakable Name/);
-  await assert.rejects(w.control.erase(w.sessions.operator, ref), /back in time|Unavailable/, 'only an owner');
+  await assert.rejects(w.control.erase(w.sessions.operator, ref), /Unavailable/, 'only an owner');
 
   const erasure = await w.control.erase(w.sessions.owner, ref);
   assert.deepEqual(asked, [from('bookings', 'theirs')], 'a detached record was somebody else’s');

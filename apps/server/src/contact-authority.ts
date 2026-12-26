@@ -120,12 +120,13 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
   async function catchUp(session: Session, restored: boolean, then: (value: Value) => Promise<void> = async () => {}): Promise<void> {
     // Saved first, and by itself: if this stops half way the store still counts as restored, and everything here can be done again.
     const detached = restored ? await asPerson(session, value => value('SELECT installation.close_contact_reviews($1, $2, $3)::text', [place, session.actor, session.id])) : '[]';
-    if (!detached) throw new ContactsPaused();
+    need(detached);
     // The turn is held until the store has it, so no request comes in between.
     await sessionHost(pool, session, PEOPLE_TURN).transact(async value => {
       const answer = await value('SELECT installation.reopen_contacts($1, $2, $3, $4, $5)::text', [place, session.actor, session.id, JSON.stringify(ledger.mark()), String(restored)]);
-      if (!answer) throw new ContactsPaused();
-      const { turn, entries } = JSON.parse(answer);
+      need(answer);
+      const { paused, turn, entries } = JSON.parse(answer);
+      if (paused) throw new ContactsPaused();
       ledger.apply(turn, entries, JSON.parse(detached));
       await then(value);
     });
@@ -154,8 +155,19 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
      * management database is the one that went back, because nothing left there says what was ended.
      */
     reopen: (session: Session) => catchUp(session, true),
-    /** An owner gives one person one purpose. It replaces what they had for that purpose. */
-    grant: (session: Session, asked: GrantRequest) => asOwner(session, 'SELECT installation.grant_contacts($1, $2, $3, $4)', [JSON.stringify(asked)]),
+    /**
+     * An owner gives one person one purpose. It replaces what they had for that purpose. Not while Contacts is paused. The store
+     * hears afterwards that the old grant ended, as with `end`.
+     */
+    async grant(session: Session, asked: GrantRequest): Promise<string> {
+      let id: string | undefined;
+      await catchUp(session, false, async value => {
+        id = await value('SELECT installation.grant_contacts($1, $2, $3, $4)', [place, session.actor, session.id, JSON.stringify(asked)]);
+        need(id);
+      });
+      await catchUp(session, false);
+      return id!;
+    },
     /** The grant has ended once this is saved. If it then throws, the store hasn't heard yet: it will at the next request. */
     async end(session: Session, grant: string): Promise<void> {
       await asOwner(session, 'SELECT installation.end_contact_grant($1, $2, $3, $4)', [grant]);
