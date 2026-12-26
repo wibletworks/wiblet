@@ -149,11 +149,13 @@ test('sign-in clears a refused authenticator code and accepts a fresh one', asyn
       return code === '001234' ? route.continue() : route.fulfill({ status: 401, json: {} });
     });
     const field = page.getByLabel('Authenticator code');
-    await field.fill('001233'); await enter(page);
+    await page.getByLabel('Email').fill('jo@example.test'); await page.getByLabel('Password').fill('synthetic-pass');
+    await field.fill('001233'); await field.press('Enter');
     await page.getByText('Check your email and password. Try a fresh code.').waitFor();
     assert.equal(await field.inputValue(), '');
     assert.equal((await text()).includes('001233'), false);
-    await field.fill('001234'); await enter(page);
+    assert.equal(await field.evaluate((e: Element) => e === document.activeElement), true, 'the next code can be typed at once');
+    await page.keyboard.type('001234'); await page.keyboard.press('Enter');
     await page.locator('.wb-person').getByText('jo@example.test').waitFor();
     assert.equal(attempts, 2);
     assert.equal((await text()).includes('001234'), false);

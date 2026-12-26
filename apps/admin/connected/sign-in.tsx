@@ -39,7 +39,7 @@ export function SignIn({ note, what, onIn }: { note: string; what: string; onIn(
       <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
       <label>Authenticator code
         <input name="authenticator" type="text" inputMode="numeric" autoComplete="one-time-code"
-          pattern="[0-9]{6}" title="Enter six digits without spaces" aria-describedby="code-help" disabled={busy} />
+          pattern="[0-9]{6}" title="Enter six digits without spaces" aria-describedby="code-help" readOnly={busy} />
       </label>
       <p id="code-help">If you set up an authenticator, you must enter its current six digits. Otherwise leave this blank.</p>
       <Said>{problem}</Said>
