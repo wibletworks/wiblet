@@ -36,3 +36,11 @@ if (tools.length !== paths.size || tools.some(t => !draftDescriptors.some(d => d
 export function draftAction(path: string) {
   return paths.get(path);
 }
+
+// The same fixed descriptors select an action on both transports.
+export function draftName(action:typeof routes[number][2]) {
+  return draftDescriptors.find(d=>d.output===action)!.name;
+}
+export function draftByName(name:string) {
+  return routes.find(([id])=>id.replaceAll('.','_')+'_v1'===name)?.[2];
+}

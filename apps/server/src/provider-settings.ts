@@ -104,7 +104,8 @@ export async function providerOperation(value: Value, host: ProviderHost, who: A
 }
 
 // A server-side endpoint adapter. The router supplies its configured origin and bounded same-request body.
-export function providerSession(pool: Pool, identity: Pick<Identity, 'current'>, origin: string, host: ProviderHost) {
+export type ProviderTurn = { within<T>(value:Value,run:(host:ProviderHost)=>Promise<T>):Promise<T> };
+export function providerSession(pool: Pool, identity: Pick<Identity, 'current'>, origin: string, host: ProviderHost | ProviderTurn) {
   return async (request: Request, wire: string) => {
     const action = providerActions.find(a => request.url === origin + '/api/plugins/email/' + a);
     const { headers, signal } = request;
@@ -120,7 +121,10 @@ export function providerSession(pool: Pool, identity: Pick<Identity, 'current'>,
       const actor = session.actor;
       const authorized = async () => await value(`SELECT identity.hold_session($1,$2)
         AND releases.owns($3,$2) AND installation.site()=$3`, [session.id, actor, site]) === 't' && !signal.aborted;
-      return providerOperation(value, host, { site, actor, human: actor, grant: null, issuer: null }, action, input, authorized);
+      need(await authorized());
+      if ('within' in host) need(await value('SELECT identity.hold_agent_session($1,$2)',[session.id,actor])==='t');
+      const run=(held:ProviderHost)=>providerOperation(value, held, { site, actor, human: actor, grant: null, issuer: null }, action, input, authorized);
+      return 'within' in host ? host.within(value,run) : run(host);
     });
   };
 }

@@ -4,7 +4,8 @@ import {identityPool,draftsPool,type ServingSettings} from '../database.ts';
 import {signingIn} from '../account.ts';
 import {strictSessions,CLIENT_ADDRESS} from '../identity.ts';
 import {ownerLineage} from '../owner-lineage.ts';
-import {installedCall,type InstalledOperations} from './installed-routes.ts';
+import {unifiedDrafts} from './unified-drafts.ts';
+import type {InstalledOperations} from './installed-routes.ts';
 import {ownerHost,type OwnerRuntime} from './owner-host.ts';
 import {endpoints,type Binding} from './network.ts';
 import type {AuthenticatedPrincipal as Principal} from './dispatch.ts';
@@ -52,50 +53,9 @@ export async function installedHttps(database:ServingSettings,secret:string,site
   signal.addEventListener('abort',lost,{once:true});
   try{
     await strictSessions(accounts,true);
-    const issued=new WeakMap<Value,{binding:Binding;row:Issued}>();
-    async function invoke(v:Value,actor:string,name:string,input:unknown){
-      const selected=issued.get(v);
-      if(!selected||selected.row.principal.agent!==actor)throw Error('Unbound grant');
-      const proof:Host={transact:async run=>{
-        const check=async()=>{
-          if(closing||signal.aborted||!same(await currentIssued(v,source,selected.binding,operations.installation,site),selected.row)
-            ||signal.aborted||closing)throw Error('Issued authority unavailable');
-        };
-        await check();
-        // The enclosing issuer transaction outlives each catalogue hold.
-        // Roll back a failed hold even when discovery catches the refusal.
-        await v('SAVEPOINT installed_operation',[]);
-        try{
-          const result=await run(v);
-          await check();
-          await v('RELEASE SAVEPOINT installed_operation',[]);
-          return result;
-        }catch(error){
-          await v('ROLLBACK TO SAVEPOINT installed_operation',[]);
-          await v('RELEASE SAVEPOINT installed_operation',[]);
-          throw error;
-        }
-      }};
-      return installedCall({...operations,origin,drafts,identity},proof,site,actor,name,input,selected.row.principal);
-    }
     const {identity,handle:router}=ownerHost({identity:accounts,drafts},secret,
-      {installation:operations.installation,workspace:'main',stage:'test',site},source,{
-        candidates:(...a)=>source.candidates(...a),render:(...a)=>source.render(...a),
-        async read(v,target,binding){
-          const row=await currentIssued(v,source,binding,target.installation,target.site);
-          if(!row||signal.aborted||closing)return null;
-          issued.set(v,{row,binding});
-          return {actor:row.principal.agent,label:row.principal.agent};
-        },
-        async list(v,_target,actor){
-          const result=await invoke(v,actor,'list',{});
-          return 'tools' in result?result.tools:[];
-        },
-        async call(v,_target,actor,name,input){
-          const result=name==='list'?{status:'denied'}:await invoke(v,actor,name,input);
-          return {isError:result.status!=='ok',content:[{type:'text',text:JSON.stringify(result)}]};
-        },
-      });
+      {installation:operations.installation,workspace:'main',stage:'test',site},source,
+      issuedRuntime(site,source,()=>({...operations,origin,drafts,identity}),signal,()=>!!closing));
     signal.throwIfAborted();
     return {close,async handle(request:Request,peer?:string){
       if(closing||signal.aborted||new URL(request.url).origin!==origin)return new Response(null,{status:403});
@@ -135,4 +95,52 @@ export async function installedHttps(database:ServingSettings,secret:string,site
       return router(request);
     }};
   }catch(error){await close();throw error;}
+}
+
+// Construct only inside the trusted management host. No caller-supplied
+// principal or raw bearer enters the operation dispatcher.
+export function issuedRuntime(site:string,source:ApprovedIssuer,settings:()=>InstalledOperations,
+    signal:AbortSignal,closed:()=>boolean):OwnerRuntime{
+  const issued=new WeakMap<Value,{binding:Binding;row:Issued}>();
+  function dispatcher(v:Value,actor:string){
+    const operations=settings();
+    const selected=issued.get(v);
+    if(!selected||selected.row.principal.agent!==actor)throw Error('Unbound grant');
+    const proof:Host={transact:async run=>{
+      const check=async()=>{
+        if(closed()||signal.aborted||!same(await currentIssued(v,source,selected.binding,operations.installation,site),selected.row)
+          ||signal.aborted||closed())throw Error('Issued authority unavailable');
+      };
+      await check();
+      // The enclosing issuer transaction outlives each catalogue hold.
+      // Roll back a failed hold even when discovery catches the refusal.
+      await v('SAVEPOINT installed_operation',[]);
+      try{
+        const result=await run(v);
+        await check();
+        await v('RELEASE SAVEPOINT installed_operation',[]);
+        return result;
+      }catch(error){
+        await v('ROLLBACK TO SAVEPOINT installed_operation',[]);
+        await v('RELEASE SAVEPOINT installed_operation',[]);
+        throw error;
+      }
+    }};
+    return unifiedDrafts(operations.drafts,proof,site,actor,operations,selected.row.principal);
+  }
+  return {
+    candidates:(...a)=>source.candidates(...a),render:(...a)=>source.render(...a),
+    async read(v,target,binding){
+      const row=await currentIssued(v,source,binding,target.installation,target.site);
+      if(!row||signal.aborted||closed())return null;
+      issued.set(v,{row,binding});
+      return {actor:row.principal.agent,label:row.principal.agent};
+    },
+    async list(v,_target,actor){
+      return dispatcher(v,actor).list();
+    },
+    async call(v,_target,actor,name,input){
+      return dispatcher(v,actor).call(name,input);
+    },
+  };
 }

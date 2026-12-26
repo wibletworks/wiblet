@@ -4,11 +4,11 @@ import test from 'node:test';
 import type { Pool } from 'pg';
 import { agentDrafts, NotAnAgent } from '../../src/agents.ts';
 import { draftAction, draftDescriptors } from '../../src/mcp/draft-routes.ts';
-import { mcpHandler } from '../../src/mcp/handler.ts';
+import { draftTools, mcpHandler } from '../../src/mcp/handler.ts';
 import { SITE_TOOLS } from '../../src/mcp/site-tools.ts';
 
 test('the HTTP selectors and exact stdio schemas describe the same seven draft operations', async () => {
-  const result = await mcpHandler()(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
+  const result = await mcpHandler(undefined,undefined,async()=>({status:200,said:{status:'ok',tools:draftTools()}}))(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
   const tools = JSON.parse(result!).result.tools;
   assert.equal(tools.length, 7);
   assert.deepEqual(draftDescriptors.map(d => d.name).sort(), tools.map((t: {name: string}) => t.name).sort());

@@ -1,11 +1,21 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import { uptime } from 'node:os';
 
 // How long ago something was, for a computer that may sleep, start again or have its clock put back. In doubt it is too long ago.
 
 export interface Instant { /** By the clock on the wall. */ wall: number; /** Since the computer started, also while it slept. */ up: number; /** Which start that was, where the system says. */ boot: string }
-const boot = (() => { try { return readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch { return ''; } })();
+const boot = (() => {
+  try {
+    const value=process.platform==='darwin'
+      ? execFileSync('/usr/sbin/sysctl',['-n','kern.bootsessionuuid'],{
+          encoding:'utf8',env:{},timeout:1500,maxBuffer:128,stdio:['ignore','pipe','ignore']})
+      : readFileSync('/proc/sys/kernel/random/boot_id','utf8');
+    const id=value.trim().toLowerCase();
+    return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ? id : '';
+  } catch { return ''; }
+})();
 export const instant = (): Instant => ({ wall: Date.now(), up: Math.round(uptime() * 1000), boot });
 export type Clock = typeof instant;
 

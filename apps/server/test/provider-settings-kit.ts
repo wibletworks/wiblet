@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import { validatePlugins } from '../../../internal/plugin/validate.mts';
 import type { Value } from '../../../internal/persistence/gateway.ts';
 import { PEOPLE_TURN } from '../src/database.ts';
+import { providerSettingsRoute } from '../src/provider-settings-route.ts';
 import { providerSession, type ProviderHost } from '../src/provider-settings.ts';
 
 const root = fileURLToPath(new URL('../../../plugins/resend/', import.meta.url));
@@ -60,9 +61,11 @@ export function settingsKit() {
       return { command: q };
     },
   }; } } as unknown as Pool;
-  const endpoint = providerSession(pool, { current: async () => state.session ? { id: 'session', actor: 'owner', name: 'Example' } : null }, origin, host);
+  const args: Parameters<typeof providerSession> = [pool, { current: async () => state.session ? { id: 'session', actor: 'owner', name: 'Example' } : null }, origin, host];
+  const endpoint = providerSession(...args);
+  const route = providerSettingsRoute(...args);
   const human = (action: string, input: unknown = { stage: 'test' }, headers: Record<string,string> = {}) =>
     endpoint(new Request(origin + '/api/plugins/email/' + action, { method: 'POST',
       headers: { origin, 'content-type': 'application/json', ...headers } }), JSON.stringify(input));
-  return { state, host, human, audit, begin, commit, rollback, policy: () => policy, provider };
+  return { route, state, host, human, audit, begin, commit, rollback, policy: () => policy, provider };
 }

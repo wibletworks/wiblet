@@ -60,15 +60,18 @@ export function mcpHandler(setField?: SetField, readSchema?: ReadSchema, ask?: A
       case 'initialize': return reply({ protocolVersion: VERSIONS.find(v => v === params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'wiblet', version: '0.1.0' }, instructions: INSTRUCTIONS });
       case 'ping': return reply({});
       case 'tools/list': {
-        const tools:object[]=draftTools();
+        const tools:object[]=[];
         if (ask) {
           const response=await ask(listPath,{}).catch(()=>undefined);
           const result=response?.status===200 ? response.said as {status?:string;tools?:unknown[]} : undefined;
           const seen=new Set<string>();
+          const fixed=draftTools();
           if(result?.status==='ok' && Array.isArray(result.tools)) for (const tool of result.tools) {
             const name=(tool as {name?:unknown})?.name;
-            if(typeof name==='string' && Object.hasOwn(installedPaths,name) && !seen.has(name)){
-              seen.add(name);tools.push(tool as object);
+            if(typeof name==='string' && !seen.has(name)){
+              const known=fixed.find(t=>t.name===name);
+              if(!known && !Object.hasOwn(installedPaths,name))continue;
+              seen.add(name);tools.push(known??tool as object);
             }
           }
         }
@@ -84,9 +87,9 @@ export function mcpHandler(setField?: SetField, readSchema?: ReadSchema, ask?: A
             'status' in result.output && typeof result.output.status==='string' ? result.output as {status:string}:result;
           return reply(told(payload,JSON.stringify(payload)));
         }
-        const one = SITE_TOOLS.find(t => t.name === params?.name); if (one) return reply(ask ? await use(one, params.arguments, ask) : UNCONNECTED); }
-        return params?.name === TOOL.name ? reply(await call(setField, params.arguments))
-        : params?.name === READ.name ? reply(await look(readSchema, params.arguments)) : fail(-32602, 'Unknown tool');
+        const result=await presentDraft(params?.name,params?.arguments,setField,readSchema,ask);
+        return result ? reply(result) : fail(-32602,'Unknown tool');
+      }
       default: return fail(-32601, 'Method not found');
     }
   }
@@ -145,4 +148,11 @@ function isExact(args: unknown): args is SetFieldRequest {
   const { draftId, operationId, baseRevision, field, value } = args as { [name: string]: unknown };
   return [draftId, operationId, field].every(v => typeof v === 'string') && Number.isSafeInteger(baseRevision) && (baseRevision as number) >= 0
     && (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value));
+}
+
+export async function presentDraft(name:string,args:unknown,setField?:SetField,readSchema?:ReadSchema,ask?:Ask){
+  const one=SITE_TOOLS.find(t=>t.name===name);
+  if(one)return ask?use(one,args,ask):UNCONNECTED;
+  if(name===TOOL.name)return call(setField,args);
+  if(name===READ.name)return look(readSchema,args);
 }

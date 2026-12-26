@@ -105,11 +105,11 @@ test('the image pins the manual, visitor and supervisor modules',async ()=>{
     .flatMap(line=>line.trim().split(/\s+/).slice(1,-1));
   assert.deepEqual(copied.sort(),expected);
   assert.deepEqual(allowed.filter(path=>path.startsWith('internal/plugin')).sort(),expected);
-  assert.equal(expected.length,13);
+  assert.equal(expected.length,14);
   verifyImagePlugins(file=>readFileSync(join(root,file)));
   assert.throws(()=>verifyImagePlugins(file=>file.endsWith('/project-lock.mts') ? 'changed' : read(file)));
   const {build}=createRequire(join(root,'apps/server/package.json'))('esbuild');
-  const visitor=['operations','provider-stage','form-notice-worker','form-notifications'].map(n=>'internal/plugin/'+n+'.mts');
+  const visitor=['operations','provider-stage','form-notice-worker','form-notifications','provider-journal'].map(n=>'internal/plugin/'+n+'.mts');
   const result=await build({absWorkingDir:root,entryPoints:visitor,bundle:true,write:false,outdir:'unused',
     platform:'node',format:'esm',metafile:true,logLevel:'silent'});
   for(const file of Object.keys(result.metafile.inputs)){

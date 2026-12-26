@@ -8,7 +8,7 @@ An enquiry receipt means Wiblet kept the entry. Email is optional. The proposed 
 
 The [combined offline exercise](email-admission.md) saved four invented enquiries and requested just one alert. The first two had alerts off. The third had an unavailable service. Reconnecting later left those three alone, even after restarting the check’s database. Only the fourth, new enquiry requested a notice. Opening its receipt again requested nothing more.
 
-The current Forms package still works independently of email. The check uses a temporary version with optional alerts to demonstrate the future path. There is no live setting to change.
+Forms works independently of email. The combined exercise above uses a temporary version. A [separate offline trial with Forms 1.1.1](resend-trial.md) shows what happens when the owner selects a provider, approves one form and later withdraws the choice. There is no live setting to change.
 
 ## Prepare for a future connection
 

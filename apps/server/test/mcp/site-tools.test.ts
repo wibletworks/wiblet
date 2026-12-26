@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mcpHandler } from '../../src/mcp/handler.ts';
+import { draftTools, mcpHandler } from '../../src/mcp/handler.ts';
 import { INSTRUCTIONS, SITE_TOOLS } from '../../src/mcp/site-tools.ts';
 
 // The server is a double. These prove what each tool takes, sends and says, not that anyone was allowed to do it.
@@ -63,7 +63,7 @@ test('no clear answer is never taken for one', async () => {
 
 test('without a connection every call is refused, and a client can see which tools only look', async () => {
   for (const t of SITE_TOOLS) assert.equal(JSON.parse((await mcpHandler()(line(t.name, {})))!).result.content[0].text, 'authority-unavailable');
-  const { tools } = JSON.parse((await mcpHandler()('{"jsonrpc":"2.0","id":1,"method":"tools/list"}'))!).result;
+  const { tools } = JSON.parse((await mcpHandler(undefined,undefined,async()=>({status:200,said:{status:'ok',tools:draftTools()}}))('{"jsonrpc":"2.0","id":1,"method":"tools/list"}'))!).result;
   assert.deepEqual(tools.filter((t: any) => t.annotations?.readOnlyHint).map((t: any) => t.name), ['core_site_read_v1', 'core_entries_find_v1', 'core_entry_read_v1', 'core_schema_read_v1']);
   for (const t of tools) { assert.equal(t.inputSchema.additionalProperties, false); assert.doesNotMatch(t.name, /publish|approve|structure|delete/); }
 });

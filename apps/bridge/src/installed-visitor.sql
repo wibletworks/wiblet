@@ -63,7 +63,12 @@ BEGIN
     JOIN notice_trial.forms_received f ON f.ref=j.ref AND f.receipt=j.receipt AND f.writer=j.writer
       AND f.entry=m.number AND f.activation=r.generation AND f.release=r.candidate AND f.site=r.site
       AND f.name=b.name AND f.form=a.form AND f.definition=m.digest AND f.consumer=r.package
-      AND f.xmin=winning_xid AND f.status='off' AND f.job IS NULL
+      AND f.xmin=winning_xid AND f.status=j.notice AND f.job IS NOT DISTINCT FROM j.job
+    JOIN notice_trial.decisions d ON d.receipt=f.receipt AND d.status=f.status AND d.xmin=winning_xid
+      AND d.job IS NOT DISTINCT FROM f.job
+    JOIN notice_trial.journal h ON h.receipt=f.receipt AND h.xmin=winning_xid
+      AND h.revision=CASE WHEN f.job IS NULL THEN 0 ELSE 1 END
+      AND h.state=CASE WHEN f.job IS NULL THEN f.status ELSE 'waiting' END
     JOIN form_receipts.intake i ON i.generation=j.generation AND i.plugin=j.plugin AND i.candidate=j.candidate
       AND NOT i.closed AND i.policy=f.policy AND i.expires>floor(extract(epoch FROM clock_timestamp())*1000)
       AND i.decision#>>'{scope,installation}'=f.installation::text AND i.decision#>>'{scope,epoch}'=f.epoch::text
@@ -71,7 +76,24 @@ BEGIN
     JOIN plugin_control.prepared p ON p.plugin=r.plugin AND p.layout=r.layout
     WHERE b.stage='test' AND current_database()='wiblet_test'
       AND r.enabled AND r.plugin='forms' AND r.package=package_digest
-      AND j.operation='forms.send' AND j.actor='visitor' AND j.notice IN ('off','unavailable') AND j.job IS NULL
+      AND j.operation='forms.send' AND j.actor='visitor' AND (
+        (j.notice IN ('off','unavailable') AND j.job IS NULL AND j.notice_generation IS NULL)
+        OR (j.notice='queued' AND NOT a.rush AND j.notice_generation=f.registry_generation AND EXISTS (
+          SELECT FROM notice_trial.evidence e
+          JOIN job_trial.jobs q ON q.key=e.job AND q.revision=1 AND q.tries=0 AND q.state='waiting'
+            AND q.kind='external' AND q.scheduled=q.due AND q.xmin=winning_xid
+          JOIN notice_trial.policy k ON k.installation=f.installation AND k.site=f.site AND k.external
+            AND (k.stage,k.name,k.epoch,k.generation)=(b.stage,b.name,f.epoch,f.registry_generation)
+          JOIN job_trial.binding z ON (z.stage,z.name,z.epoch)=(k.stage,k.name,k.epoch) AND z.restored_from IS NULL
+          WHERE e.job=j.job AND e.receipt=j.receipt AND e.writer=j.writer AND e.xmin=winning_xid
+            AND e.proof->'decision'=d.decision AND d.decision->'provider'=k.pins->'provider'
+            AND d.decision->'consumer'=k.pins->'consumer' AND d.decision->'generation'=to_jsonb(k.generation)
+            AND e.proof#>>'{booking,owner}'=i.decision#>>'{scope,owner}'
+            AND e.proof#>>'{booking,form}'=a.form AND e.proof#>>'{booking,digest}'=f.definition
+            AND e.proof#>>'{booking,release}'=f.release AND e.proof#>>'{booking,policy}'=f.policy::text
+            AND e.proof#>>'{booking,revision}'=f.form_revision::text
+            AND (e.proof#>>'{booking,expires}')::bigint>floor(extract(epoch FROM clock_timestamp())*1000)
+        )))
       AND j.writer=pg_current_xact_id() AND j.xmin=winning_xid AND m.xmin=winning_xid AND a.xmin=winning_xid
       AND m.target='enquiry' AND m.initial=CASE WHEN a.rush THEN 'spam' ELSE 'new' END
       AND floor(extract(epoch FROM clock_timestamp())*1000)::bigint

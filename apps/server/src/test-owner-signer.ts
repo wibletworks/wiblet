@@ -202,7 +202,19 @@ export function testOwnerSigner(input:Setup){
           await held.current();return true;
         }};
         let approved:Command|undefined;
-        return {supervisor,ownerRegistry,async currentApproval(){
+        return {supervisor,ownerRegistry,
+          async guardNotice<T>(candidate:Supervisor,run:(current:()=>Promise<void>)=>Promise<T>){
+            need(candidate===supervisor);
+            await held.current();
+            return transaction(session,b.epoch,false,async db=>{
+              const current=async()=>{await active(db);await held.current();};
+              await current();
+              const answer=await run(current);
+              await current();
+              return answer;
+            });
+          },
+          async currentApproval(){
           await held.current();
           return structuredClone(approved);
         },async review(input:Command){

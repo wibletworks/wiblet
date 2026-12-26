@@ -96,6 +96,7 @@ export async function openTestStage(s:Supervisor,source:Source){
       const {binding,project}=structuredClone({binding:intake.binding,project:intake.project});
       const hold=stage.visitor(binding,project);
       const testForms:InstalledIntake={binding,project,hold,connect:()=>intake.connect(),
+        ...(intake.noticeTurn && intake.noticeIn ? {noticeTurn:intake.noticeTurn,noticeIn:intake.noticeIn}:{}),
         authorize:(...args)=>intake.authorize(...args)};
       return supervised(AbortSignal.any([controller.signal,authority]),
         ()=>runLive('test',folder,link,{visitors,testForms}),async()=>{

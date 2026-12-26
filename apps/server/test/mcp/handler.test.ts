@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mcpHandler, type SetFieldRequest, type SetFieldResult } from '../../src/mcp/handler.ts';
+import { draftTools, mcpHandler, type SetFieldRequest, type SetFieldResult } from '../../src/mcp/handler.ts';
 
 // The callback is a double. These tests prove the protocol and the mapping, not that anyone was allowed to save.
 const edit: SetFieldRequest = { draftId: 'tides', operationId: 'edit-85', baseRevision: 4, field: 'title', value: 'Low water' };
@@ -77,7 +77,8 @@ test('protocol mistakes get protocol errors, and a notification never saves', as
 });
 
 test('it agrees a version it speaks, and answers a batch in order', async () => {
-  const { say } = double(() => ({ status: 'saved', revision: 5 }));
+  const handle=mcpHandler(undefined,undefined,async()=>({status:200,said:{status:'ok',tools:draftTools()}}));
+  const say=async(line:string)=>JSON.parse((await handle(line))!);
   const hello = (protocolVersion: string) => JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion, capabilities: {}, clientInfo: { name: 'fixture', version: '1' } } });
   for (const version of ['2025-03-26', '2025-06-18', '2025-11-25']) assert.equal((await say(hello(version))).result.protocolVersion, version);
   assert.equal((await say(hello('1999-01-01'))).result.protocolVersion, '2025-11-25');

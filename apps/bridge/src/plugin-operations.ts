@@ -1,3 +1,4 @@
+import { noticeLinkIn } from '../../../internal/plugin/provider-journal.mts';
 import { testFormsPin } from '../../../internal/bridge/forms-pin.ts';
 import { storeFormsReceiptIn, type FormsLease } from './forms-receipt.ts';
 import { createHmac, randomUUID } from 'node:crypto';
@@ -107,18 +108,20 @@ export function postgresOperations(destination: Context, key: Uint8Array,
       SELECT $1,$2,$3,$4,$5,$6 WHERE (SELECT count(*) FROM plugin_ops.attempts WHERE plugin=$1)<10000`,
       [pin.id, token, proof, issued, receipt, result]));
     const held = winning.receipt;
-    check(held.notification === null && held.scope.site === site && held.scope.source.name === database &&
+    check(held.scope.site === site && held.scope.source.name === database &&
       held.scope.source.stage === stage && held.activation === generation && held.policy === lease.policy &&
       held.release === candidate && held.digest === d.digest && held.form === p.form);
-    const { ref, status } = await storeFormsReceiptIn(db,winning.attempt,winning.taken,
+    const saved = await storeFormsReceiptIn(db,winning.attempt,winning.taken,
       { kind:'add',target:'enquiry',cells:p.cells },{ ...held,insertIn:client => insert(client,p,now,lease) });
-    check(status === 'off');
+    const { ref, status } = saved;
+    check(saved.receipt === receipt && (held.notification !== null || status === 'off'));
+    const {job, noticeGeneration} = await noticeLinkIn(db,saved);
     one(await db.query(`INSERT INTO plugin_ops.journal(receipt,visitor_receipt,plugin,binding,generation,candidate,
       authority,actor,operation,ref,previous_version,notice,job,notice_generation)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [receipt, receipt, pin.id, binding, generation, candidate, authority(d),
-        'visitor',d.operation,ref,null,status,null,null]));
-    await lease.confirm(db,receipt,ref,status,null,pin);
+        'visitor',d.operation,ref,null,status,job,noticeGeneration]));
+    await lease.confirm(db,receipt,ref,status,job,pin);
     return { result, receipt };
   }
 
@@ -150,7 +153,7 @@ export function postgresOperations(destination: Context, key: Uint8Array,
   // role fallback, duplicate row insertion or alternate replay mechanism.
   async function write(db: PoolClient, input: BoundOperation, review: Review,
       attempt: Winning['attempt'], taken: Winning['taken'], receipt: FormsLease) {
-    check(input.epoch === receipt.scope.source.epoch && receipt.notification === null);
+    check(input.epoch === receipt.scope.source.epoch);
     const lease = bindOperation(input,binding,layout);
     const request = JSON.stringify({ operation:'forms.send',
       input:{ form:attempt.form,digest:attempt.digest,fields:attempt.fields } });

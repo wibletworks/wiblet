@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { PEOPLE_TURN } from '../src/database.ts';
 import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
-import { formsDelivery, installedFormsRead, type InstalledFormsAuthority } from '../src/installed-forms-read.ts';
+import { formsDisconnect, formsDelivery, installedFormsRead, type InstalledFormsAuthority } from '../src/installed-forms-read.ts';
 
 const origin = 'https://workbench.invalid';
 const revision = 'a'.repeat(64);
@@ -56,9 +56,10 @@ function trial(result: Result, live = true, signedIn = true,
     } else await pending;
     steps.push('stage released');
   } };
+  const controller = new AbortController();
   let body = '';
-  return { db, source, steps, text: () => body, run: (wire: string, finish: (signal: AbortSignal) => Promise<void> = async () => {}) =>
-    installedFormsRead(db, { current: async () => session }, source, origin, post(), wire, async (text, signal) => {
+  return { db, source, steps, controller, text: () => body, run: (wire: string, finish: (signal: AbortSignal) => Promise<void> = async () => {}) =>
+    installedFormsRead(db, { current: async () => session }, source, origin, new Request(post(), { signal: controller.signal }), wire, async (text, signal) => {
       body = text;
       await finish(signal);
       steps.push('finish');
@@ -230,4 +231,57 @@ test('withdrawal cancels pending delivery and prevents a success acknowledgement
   }));
   assert.ok(!host.steps.includes('audit'));
   assert.ok(!host.steps.includes('COMMIT'));
+});
+
+test('separate export hold covers delivery and audit, ordinary readers remain denied',async()=>{
+  const wire=JSON.stringify({v:1,stage:'test',action:'export',thing:'question',revision,personal:false,offset:0,snapshot:''});
+  const host=trial(list);
+  await assert.rejects(host.run(wire));
+  assert.equal(host.text(),'');
+  let current=false;
+  host.source.holdExport=async(_value,who,q,accept)=>{
+    const withdrawn=new AbortController();
+    const {ref,version,state}=row;
+    await accept({result:'page',rows:[{ref,version,values:{form:q.thing,state}}]},
+      {...who,operation:'forms.export',major:1,enabled:true,thing:q.thing,read:true,export:true,
+        personal:[],expires:Date.now()+60000,withdrawn:withdrawn.signal,rows:[{ref,version,form:q.thing}]},
+      async()=>current,async()=>{host.steps.push('export audit');});
+  };
+  await assert.rejects(host.run(wire));
+  assert.equal(host.text(),'');
+  current=true;
+  await host.run(wire);
+  assert.deepEqual(JSON.parse(host.text()).rows,[{ref:row.ref,version:1,form:'question',state:'new'}]);
+  assert.deepEqual(host.steps.slice(-4),['finish','export audit','COMMIT','released']);
+});
+
+test('Forms response close after finish preserves audit, premature close cancels the read', async () => {
+  for (const completed of [true, false]) {
+    const host = trial(list);
+    const res = Object.assign(new EventEmitter(), {
+      writableFinished: false,
+      writeHead() { return this; },
+      end() {
+        process.nextTick(() => {
+          if (completed) {
+            this.writableFinished = true;
+            res.emit('finish');
+          }
+          res.emit('close');
+        });
+      },
+      destroy() {},
+    }) as unknown as ServerResponse;
+    res.once('close', formsDisconnect(res, host.controller));
+    const read = host.run(JSON.stringify(request), signal => formsDelivery(res)(host.text(), signal));
+    if (completed) {
+      await read;
+      assert.deepEqual(host.steps.slice(-5), ['finish', 'audit', 'stage released', 'COMMIT', 'released']);
+    } else {
+      await assert.rejects(read);
+      assert.ok(!host.steps.includes('audit') && !host.steps.includes('COMMIT'));
+      assert.ok(host.steps.at(-1) === 'closed');
+    }
+    assert.equal(host.controller.signal.aborted, !completed);
+  }
 });

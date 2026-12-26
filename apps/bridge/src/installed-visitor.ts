@@ -98,6 +98,9 @@ export type InstalledIntake = {
   hold(db:PoolClient):Promise<Awaited<ReturnType<Host['hold']>> & {binding:InstalledIntake['binding']}>;
   // Dedicated restricted credentials, never the normal Live pool.
   connect(): Promise<PoolClient>;
+  // Separate held provider decision. No job, recipient or opt-in comes from the visitor.
+  noticeTurn?<T>(db:PoolClient,run:(current:()=>Promise<void>)=>Promise<T>):Promise<T>;
+  noticeIn?(db:PoolClient,form:string,digest:string):Promise<Parameters<Write>[5]['notification']>;
   authorize(db:PoolClient,attempt:Attempt,taken:Parameters<Act['run']>[2]):Promise<{
     operation:Parameters<typeof import('./plugin-operations.ts').postgresOperations>;
     grant:Parameters<Write>[1]; review:Parameters<Write>[2]; receipt:Parameters<Write>[5];
@@ -123,7 +126,15 @@ export function testIntake(input:InstalledIntake):Acts {
         need(check.rowCount===1 && check.rows[0].admitted===true);
       }
       await held();
-      await postgresOperations(...operation).write(db,grant,review,attempt,taken,receipt);
+      const notification=input.noticeIn && !taken.rush ? await input.noticeIn(db,attempt.form,attempt.digest) : null;
+      if (notification!==null) {
+        const {target}=notification;
+        need(target.stage==='test' && target.site===site && target.booking.owner===owner &&
+          target.booking.form===attempt.form && target.booking.digest===attempt.digest &&
+          target.booking.release===candidate && target.booking.policy===policy &&
+          target.booking.revision===receipt.revision);
+      }
+      await postgresOperations(...operation).write(db,grant,review,attempt,taken,{...receipt,notification});
       await held();
     },
   });

@@ -112,13 +112,36 @@ test('Test Live shares one restricted row, reference and confirmed receipt acros
   const mac=(...data)=>createHmac('sha256',secret).update(JSON.stringify(data)).digest('hex');
   const binding=mac('storage',site,stage,database,pin.publisher,pin.id,pin.version,pin.digest,schema,forms);
   let admitted=true, writes=0,ref,checked=0,closing=false;
+  const {example}=await import('../../../tools/provider-stage/fixture.mjs');
+  const provider=example(true);
+  Object.assign(provider.scope,{site,installation,source:{stage,name:database,epoch}});
+  Object.assign(provider.target,{site,human:f.binding.owner});
+  Object.assign(provider.booking,{owner:f.binding.owner,release:candidate,revision:1,policy,generation:8});
+  const {forms111}=await import('../src/forms-receipt.ts');
+  const policyRow={generation:8,external:true,profile:'b'.repeat(64),pins:{consumer:forms111,provider:provider.provider}};
+  let notification=null,marker,job,expected='off',missing=false,confirmed=0;
   const db={async query(sql,args){
     const row=x=>({rowCount:1,rows:[x]});
     if(sql.includes('pg_catalog.pg_trigger'))return {rowCount:2};
     if(sql.startsWith('SELECT form_receipts.hold'))return row({admitted});
     if(sql.includes('pg_catalog.pg_roles'))return row({writer:'17'});
     if(sql.includes('AS now_ms'))return row({now_ms:1200,high_water:900});
-    if(sql.startsWith('SELECT p.generation'))return row({registry:8});
+    if(sql.startsWith('SELECT p.generation AS registry'))return row({registry:8});
+    if(sql.startsWith('SELECT p.generation,'))return row(policyRow);
+    if(sql.startsWith('SELECT rush'))return row({rush:false});
+    if(sql.startsWith('SELECT number FROM live.policy'))return row({number:policy});
+    if(sql.startsWith('SELECT restored_from'))return row({restored_from:null});
+    if(sql.startsWith('INSERT INTO job_trial.jobs')){job=args[0];return row({});}
+    if(sql.startsWith('INSERT INTO notice_trial.decisions')){
+      marker={status:args[1],job:args[2]};return row({});
+    }
+    if(sql.startsWith('INSERT INTO notice_trial.evidence')){assert.equal(args[1],job);return row({job});}
+    if(sql.startsWith('SELECT status,job'))return row(marker);
+    if(sql.startsWith('SELECT f.job,f.registry_generation')){
+      assert.equal(args[1],ref);
+      return missing ? {rows:[]} : row({job:marker.job,registry_generation:8});
+    }
+    if(sql.startsWith('SELECT 1 AS ready')){assert.equal(args[1],job);confirmed++;return row({});}
     if(sql.startsWith('SELECT count'))return row({total:0});
     if(sql.startsWith('SELECT number'))return {rows:[]};
     if(sql.startsWith('INSERT INTO plugin_ops.records')){
@@ -129,7 +152,8 @@ test('Test Live shares one restricted row, reference and confirmed receipt acros
       assert.equal(args[1],ref);assert.equal(args[14],'1');return row({receipt:args[0]});
     }
     if(sql.startsWith('INSERT INTO plugin_ops.journal')){
-      assert.equal(args[9],ref);assert.equal(args[11],'off');checked++;
+      assert.equal(args[9],ref);assert.equal(args[11],expected);checked++;
+      assert.deepEqual(args.slice(12),expected==='queued'?[job,8]:[null,null]);
       if(closing)admitted=false;
       return row({});
     }
@@ -138,6 +162,7 @@ test('Test Live shares one restricted row, reference and confirmed receipt acros
     return row({});
   }};
   const act=testIntake({binding:f.binding,project:f.project,hold:async()=>f,
+    noticeIn:async c=>{assert.equal(c,db);return notification;},
     connect:async()=>assert.fail(),async authorize(client,attempt){
       assert.equal(client,db);
       const {digest,form,key}=attempt;
@@ -165,7 +190,26 @@ test('Test Live shares one restricted row, reference and confirmed receipt acros
     closing=true;
     await assert.rejects(run(),/Test form unavailable/);
     closing=false;
+    if(form==='question'){
+      admitted=true;
+      const {value,target,authorize}=provider;
+      notification={value,target,authorize};
+      target.booking.owner='different';
+      await assert.rejects(run(),/Test form unavailable/);
+      target.booking.owner=f.binding.owner;
+      expected='queued';
+      missing=true;
+      await assert.rejects(run(),/Missing transaction-local notice/);
+      missing=false;
+      await run();
+      provider.state.ready=false;
+      expected='unavailable';
+      await run();
+      notification=null;
+      expected='off';
+    }
   }
-  assert.equal(writes,4);
-  assert.equal(checked,4);
+  assert.equal(writes,7);
+  assert.equal(checked,6);
+  assert.equal(confirmed,1);
 });

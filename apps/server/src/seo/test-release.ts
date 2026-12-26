@@ -73,7 +73,7 @@ export function reviewTestRelease(source:TestRelease,parse:PageParser,signal:Abo
     if(signal.aborted || p.installation!==installation || p.site!==site ||
        p.workspace!=='main'||p.stage!=='test')return;
     const served=await stage(),live=await delivery.live();
-    if(served?.id!=='test'||!live?.approved)return;
+    if(served?.id!=='test'||served.access!=='private'||served.search!==false||!live?.approved)return;
     const {approved,format,generation,bundle,releaseId:release}=live;
     if(input && (input.installation!==installation||input.site!==site||input.stage!=='test'||
       input.destination!=='test'||input.workspace!=='main'||input.release!==release))return;
