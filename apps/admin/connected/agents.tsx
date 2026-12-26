@@ -127,7 +127,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     {how === 'unknown' && <Notice>The server didn’t give a clear answer, so {said!.agent.client} may still have access. End it again to be sure.</Notice>}
     {how === 'denied' && <Notice>You can’t end {said!.agent.client}. It still has access.</Notice>}
     {seen && unread && <Notice actions={<button type="button" className="wb-button" onClick={() => void again()}>Try again</button>}>Can’t read the list of agents. What you see may be out of date.</Notice>}</Notices>
-  {sure && <Dialog title={`End ${sure.client}?`} detail={sure.preset === undefined ? 'Its token stops working and can’t be used again. What it changed stays, as drafts.' : 'Its token stops working and can’t be used again. What it did stays: what it published is still on the site, and whoever it let in still has access. Look through both.'} onClose={() => setSure(null)}><div className="wb-actions">
+  {sure && <Dialog title={`End ${sure.client}?`} detail={sure.preset === undefined ? 'Its token stops working and can’t be used again. What it changed stays, as drafts.' : 'Its token stops working and can’t be used again. Agents that it let in end with it. What it published stays on the site, and people it let in keep their access. Look through both.'} onClose={() => setSure(null)}><div className="wb-actions">
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
   {longer && <MoreTime agent={longer} access={access} onClose={() => { setLonger(null); void again(); }} onDone={until => { setLonger(null); setSaid(null); setDone(`${longer.client} now ends ${when(until)}. It keeps its token.`); void again(); }} />}
   {asking && !token && <LetIn {...{ access, link }} offers={seen?.offers ?? NEITHER} kinds={offered} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
@@ -144,11 +144,11 @@ function ago(iso: string) {
   return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} minute${minutes === 1 ? '' : 's'} ago` : when(iso);
 }
 /** When it ends, or that it doesn’t. One that never would have ended has no time to say when someone ended it. */
-const ends = (a: Agent, [ended, never, end] = ['Ended', 'Never ends by itself', 'Ends']) => a.expiresAt === 'never' ? a.ended ? ended : never : `${a.ended ? ended : end} ${when(a.expiresAt)}`;
+const ends = (a: Agent, [ended, never, end] = ['Ended', 'Has no last day', 'Ends']) => a.expiresAt === 'never' ? a.ended ? ended : never : `${a.ended ? ended : end} ${when(a.expiresAt)}`;
 function List({ seen, unread, ending, onEnd, onLonger, onJoin, onReplace, read, about }: { seen: { owner: boolean; agents: Agent[]; offers: Offers } | null; unread: boolean; ending: string; onEnd(a: Agent): void; onLonger: ((a: Agent) => void) | undefined; onJoin(a: Agent): void; onReplace: ((a: Agent) => void) | undefined; read(): Promise<unknown>; about(a: Agent): { where: string; can: string } }) {
   const live = seen?.agents.filter(a => !a.ended) ?? [], over = seen?.agents.filter(a => a.ended) ?? [];
   const words = (a: Agent) => { const { where, can } = about(a); return <div><strong>{a.client}</strong><span data-far="">{where}</span><span>{can}</span>
-    <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {a.preset === OWNER && !a.ended ? `${a.expiresAt === 'never' ? 'Ends only when someone ends it' : ends(a)}, or when ${a.yours ? 'you stop' : `${a.by || 'that person'} stops`} being an owner` : ends(a)}. {a.lastUsed ? `Last used ${ago(a.lastUsed)}` : 'Not used yet'}</span></div>; };
+    <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {a.preset === OWNER && !a.ended ? `${a.expiresAt === 'never' ? 'Ends when someone ends it' : ends(a)}, or when ${a.yours ? 'you stop' : `${a.by || 'that person'} stops`} being an owner` : ends(a)}. {a.lastUsed ? `Last used ${ago(a.lastUsed)}` : 'Not used yet'}</span></div>; };
   const again = <button type="button" className="wb-button" onClick={() => void read()}>Try again</button>;
   return <section aria-labelledby="wb-agents-now"><h2 id="wb-agents-now" tabIndex={-1}>Agents with access</h2>
     {!seen ? unread ? <p role="alert">Can’t read the list of agents. {again}</p> : <div className="wb-card"><Waiting label="Reading the list…" rows={2} /></div>
@@ -234,7 +234,7 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
   const owners = asked.private ? ' and what only owners see' : kept.length || reach.whole && !kinds ? ' except what only owners see' : '';
   const place = asked.whole ? 'everything on this site' : some ? `${few([...chosen.map(c => c.part === 'details' || c.part === 'design' ? `the ${lower(c.plural)}` : lower(c.plural)), ...single.map(e => `“${e.title}”`)])}` : '';
   const may = everything ? 'do everything an owner of this site can, publishing and letting others in too' : asked.saves ? `read and change ${place}${owners}, as drafts${asked.adds ? `, and add new ${asked.whole ? 'entries' : few(addable.map(c => lower(c.plural)))}` : ''}` : `read ${place}${owners}`;
-  const forever = term === 'never' && ' Its token has no last day, so it works until someone ends it.';
+  const forever = term === 'never' && ' Its token has no last day, so it works until it is ended.';
   const toggled = (list: string[], value: string) => list.includes(value) ? list.filter(v => v !== value) : [...list, value];
   const called = (e: Entry & { of: Collection }) => `${e.title} ${e.of.label}`.toLowerCase().includes(find.trim().toLowerCase()), found = entries.filter(e => reach.entries.includes(e.id) || called(e)), shown = found.filter((e, n) => n < 100 || reach.entries.includes(e.id));
 
@@ -262,7 +262,7 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
     if (said.status === 'denied') void readKinds();
     void read();
   };
-  return <Dialog title={from ? `A new token for ${from.client}` : 'Let an agent in'} detail={from && 'For a token that is lost, or that someone else may have seen. It begins with what this agent was let in for, and you are the one who lets it in now. Once the new token is made, the old one ends.'} busy={busy} onClose={onClose}>
+  return <Dialog title={from ? `A new token for ${from.client}` : 'Let an agent in'} detail={from && 'For a token that is lost, or that someone else may have seen. It begins with what this agent was let in for, and you are the one who lets it in now. Once the new token is made, the old one ends.' + (from.preset === undefined ? '' : ' Agents that it let in end with it, and the new one doesn’t bring them back.')} busy={busy} onClose={onClose}>
     <form className="wb-create wb-letin" onSubmit={e => void submit(e)}><div>
       <label>Name of the agent<input value={client} onChange={e => setClient(e.target.value)} autoComplete="off" maxLength={100} autoFocus /></label>
       {offers.owner && <fieldset><legend>How much it may do</legend>
@@ -335,7 +335,7 @@ function Connect({ token, client, agent, unread, contained }: { token?: string; 
 function TokenOnce({ token, old, onDone, ...more }: { token: Token; /** What became of the one before it. */ old?: Old; contained: boolean; unread: boolean; agent: Agent | undefined; onDone(): void }) {
   // Escape would lose it for good, so only the button closes this.
   return <Dialog title={`The token for ${token.client}`} busy onClose={onDone}>
-    <p><strong>It is shown once.</strong> Copy it before you leave this page. If you lose it, you can give this agent a new one from its three dots. {token.expiresAt === 'never' ? 'Until someone ends it' : `Until ${when(token.expiresAt)}`}, any program that has it can {token.may}.</p>
+    <p><strong>It is shown once.</strong> Copy it before you leave this page. If you lose it, you can give this agent a new one from its three dots. {token.expiresAt === 'never' ? 'Until it is ended' : `Until ${when(token.expiresAt)}`}, any program that has it can {token.may}.</p>
     {old && <p role="status" style={{ minHeight: room(2, 2) }}>{{ going: 'Ending the old token…', ended: 'The old token has ended. Put this one in its place.', denied: 'The old token wasn’t ended, and still works. You can end it after this.', unknown: 'The old token may still work. You can end it after this.' }[old]}</p>}
     <Connect {...more} token={token.token} client={token.client} />
     <div className="wb-actions"><button type="button" className="wb-button" data-main="" onClick={onDone}>I’ve kept it, hide it now</button></div></Dialog>;
@@ -389,7 +389,7 @@ function WhoDidWhat({ access, agents, looks, at }: { access: AgentAccess; agents
   return <section aria-labelledby="wb-agents-did"><h2 id="wb-agents-did">Who did what</h2>
     <p>What was added, changed or refused anywhere on the site. It doesn’t hold what they wrote or say which field.</p>
     <label>Show<select value={by} onChange={e => { turn.current++; paging.current = false; setSeen(null); setUnread(false); setBy(e.target.value); }}><option value="agents">All agents</option><option value="">Everyone, people too</option>
-      {agents.length > 0 && <optgroup label="One agent">{agents.map(a => <option key={a.id} value={a.id}>{a.client}{same(a) && `, ${ends(a, ['ended', 'never ends by itself', 'ends'])}`}</option>)}</optgroup>}</select></label>
+      {agents.length > 0 && <optgroup label="One agent">{agents.map(a => <option key={a.id} value={a.id}>{a.client}{same(a) && `, ${ends(a, ['ended', 'has no last day', 'ends'])}`}</option>)}</optgroup>}</select></label>
     {seen === 'denied' ? <p role="alert">You can’t see who did what now.</p>
       : !seen ? unread ? <p role="alert">Can’t read who did what. {again}</p> : <div className="wb-log"><Waiting label="Reading…" rows={3} /></div>
         : seen.activity.length ? <ol className="wb-log">{seen.activity.map(a => <li key={a.id}>{a.at ? <time dateTime={a.at}>{when(a.at)}</time> : <i>Time not recorded</i>}<div>{told(a)}{a.operation && <> <code>{a.operation}</code></>}</div></li>)}</ol>

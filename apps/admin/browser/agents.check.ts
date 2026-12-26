@@ -198,12 +198,12 @@ test('a Full Owner is one choice, is never chosen by itself, and says all that i
   await form.getByLabel('Name of the agent').fill('Site keeper'); await form.getByLabel('Only some of it').check(); await form.getByRole('group', { name: 'How much it may do' }).getByLabel('Full Owner').check();
   assert.deepEqual([await form.getByText('Where it may work').count(), await form.getByText('What it may do there').count()], [0, 0]);
   const all = `On this site, at ${new URL(url).host}, it can do everything you can as an owner, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.`;
-  assert.equal(await sum.innerText(), `${all} Its token works for 24 hours.`); await form.getByLabel('For how long').selectOption({ label: 'Never expires' }); assert.equal(await sum.innerText(), `${all} Its token has no last day, so it works until someone ends it.`); await shot(page, 'agents-full-owner');
-  await make(); await token.getByText('Until someone ends it, any program that has it can do everything an owner of this site can, publishing and letting others in too.').waitFor();
+  assert.equal(await sum.innerText(), `${all} Its token works for 24 hours.`); await form.getByLabel('For how long').selectOption({ label: 'Never expires' }); assert.equal(await sum.innerText(), `${all} Its token has no last day, so it works until it is ended.`); await shot(page, 'agents-full-owner');
+  await make(); await token.getByText('Until it is ended, any program that has it can do everything an owner of this site can, publishing and letting others in too.').waitFor();
   const { operationId, ...body } = posts[0]!.body; assert.match(operationId, /^[0-9a-f-]{36}$/); assert.deepEqual(body, { client: 'Site keeper', preset: 'owner-v1', hours: 'never' }, 'and nothing that says how far');
-  await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); await now.getByText('Ends only when someone ends it, or when you stop being an owner').waitFor(); await shot(page, 'agents-full-owner-list');
+  await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); await now.getByText('Ends when someone ends it, or when you stop being an owner').waitFor(); await shot(page, 'agents-full-owner-list');
   await now.getByRole('button', { name: 'More for Site keeper' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click();
-  const again = page.getByRole('dialog', { name: 'A new token for Site keeper' }); assert.deepEqual([await again.getByLabel('Full Owner').isChecked(), await again.getByLabel('For how long').inputValue()], [true, 'never'], 'as it was');
+  const again = page.getByRole('dialog', { name: 'A new token for Site keeper' }); assert.deepEqual([await again.getByLabel('Full Owner').isChecked(), await again.getByLabel('For how long').inputValue()], [true, 'never'], 'as it was'); await again.getByText('Agents that it let in end with it, and the new one doesn’t bring them back.').waitFor();
   posts = []; await again.getByRole('button', { name: 'Make its token' }).click(); await token.getByText('The old token has ended.').waitFor(); assert.deepEqual([posts[0]!.body.preset, posts[1]!.path], ['owner-v1', '/api/agents/a-2/end']); await close();
 });
 
@@ -236,9 +236,9 @@ test('one with less can also never expire, and gets no more by that', async () =
   capabilities = { ownerV1: false, neverExpires: true };
   const { form, token, now, fill, make, close } = await open();
   await fill(); assert.equal(await form.getByLabel('Full Owner').count(), 0); await form.getByLabel('For how long').selectOption('never');
-  assert.equal(await form.locator('.wb-sum').innerText(), 'It can read and change everything on this site except what only owners see, as drafts. It can’t publish. Its token has no last day, so it works until someone ends it.');
+  assert.equal(await form.locator('.wb-sum').innerText(), 'It can read and change everything on this site except what only owners see, as drafts. It can’t publish. Its token has no last day, so it works until it is ended.');
   await make(); await token.waitFor(); const { operationId: _, ...body } = posts[0]!.body; assert.deepEqual(body, { client: 'Label writer', hours: 'never', reach: { ...NONE, whole: true, saves: true } });
-  await now.getByText('Never ends by itself. Not used yet').waitFor(); await now.getByText('Can read and change drafts').first().waitFor(); await close();
+  await now.getByText('Has no last day. Not used yet').waitFor(); await now.getByText('Can read and change drafts').first().waitFor(); await close();
 });
 
 test('the settings are for the way Wiblet runs', async () => {
@@ -354,13 +354,13 @@ test('one that never ends, and one with a kind of access that is newer than the 
   agents = [{ ...preset, id: 'a-9', client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never' }, { ...preset, id: 'a-8', client: 'From later', preset: 'owner-v7' }, { ...one, id: 'a-7', client: 'Reader', expiresAt: 'never' }, { ...preset, id: 'a-6', client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', ended: true }];
   did = [{ id: '2', at: tomorrow, what: 'published', person: jo, agent: { id: 'a-9', client: 'Site keeper' } }, { id: '1', at: tomorrow, what: 'issued', person: jo, agent: { id: 'a-9', client: 'Site keeper' } }];
   const { page, now, log, sure, close } = await open(), row = (name: string) => now.locator('.wb-card').first().getByRole('listitem').filter({ hasText: name });
-  await row('Site keeper').getByText('Full Owner. Can do everything an owner can, publishing too').waitFor(); await row('Site keeper').getByText(/^Let in by you\. Ends only when someone ends it, or when you stop being an owner\. Not used yet$/).waitFor();
+  await row('Site keeper').getByText('Full Owner. Can do everything an owner can, publishing too').waitFor(); await row('Site keeper').getByText(/^Let in by you\. Ends when someone ends it, or when you stop being an owner\. Not used yet$/).waitFor();
   await row('From later').getByText('Has a kind of access that this page doesn’t know.').waitFor(); assert.equal(await now.getByText('Nothing you can see').count(), 0);
   assert.deepEqual([await now.getByRole('button', { name: 'More time for Site keeper' }).count(), await now.getByRole('button', { name: 'More time for Reader' }).count(), await now.getByRole('button', { name: 'More time for From later' }).count()], [0, 0, 1], 'nothing to give more of');
   await page.getByText('and only people, and an agent that an owner makes a Full Owner, approve').waitFor(); // Though the server offers no more of them.
-  await now.getByRole('button', { name: 'End Site keeper' }).click(); await sure.getByText('what it published is still on the site, and whoever it let in still has access').waitFor(); await sure.getByRole('button', { name: 'Cancel' }).click();
+  await now.getByRole('button', { name: 'End Site keeper' }).click(); await sure.getByText('Agents that it let in end with it. What it published stays on the site, and people it let in keep their access.').waitFor(); await sure.getByRole('button', { name: 'Cancel' }).click();
   await log.getByText('Site keeper, an agent let in by Jo Example, did something that this page doesn’t know. Load the page again to see it').waitFor(); await log.getByText('Jo Example let in Site keeper').waitFor();
-  assert.deepEqual((await log.locator('option').allTextContents()).filter((t: string) => t.startsWith('Site keeper')), ['Site keeper, never ends by itself', 'Site keeper, ended']);
+  assert.deepEqual((await log.locator('option').allTextContents()).filter((t: string) => t.startsWith('Site keeper')), ['Site keeper, has no last day', 'Site keeper, ended']);
   await close();
 });
 
