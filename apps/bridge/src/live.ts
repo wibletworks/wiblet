@@ -154,8 +154,35 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
 
   const paths: { [path: string]: (text: string, signature: unknown) => Promise<{ status: number; text: string; signature?: string }> } = { '/ask': ask, '/pair': pair };
   const listen = (socket: string, to: typeof paths) => listenIn(socket, async (path, text, signature) => Object.hasOwn(to, path) ? to[path]!(text, signature) : { status: 404, text: '{}' }, error => tell(`${stage}: ${String((error as { code?: string }).code ?? (error as Error).message).slice(0, 80)}`));
-  const servers = [await listen(link, paths), ...(visitors ? [await listen(visitors, front)] : [])];
-  return { look, gate: secrets.gate, lacks: secrets.lacks, async stop() { secrets.stop(); await Promise.all(servers.map(server => new Promise<void>(done => { server.close(() => done()); server.closeIdleConnections(); setTimeout(() => server.closeAllConnections(), 3000).unref(); }))); await done(); } };
+  const stop = await startListeners([
+    () => listen(link, paths), ...(visitors ? [() => listen(visitors, front)] : []),
+  ], secrets.stop, done);
+  return { look, gate: secrets.gate, lacks: secrets.lacks, stop };
+}
+
+// The second socket may already belong to another process. Only close listeners we opened.
+export async function startListeners(open: (() => Promise<Http>)[], stopSecrets: () => Promise<void>, done: () => Promise<void>) {
+  const servers: Http[] = [];
+  let stopping: Promise<void> | undefined;
+  async function shutdown() {
+    const initialized = stopSecrets();
+    try {
+      await Promise.all(servers.map(server => new Promise<void>(resolve => {
+        const forced = setTimeout(() => server.closeAllConnections(), 3000).unref();
+        server.close(() => { clearTimeout(forced); resolve(); });
+        server.closeIdleConnections();
+      })));
+      await initialized;
+    } finally { await done(); }
+  }
+  const stop = () => stopping ??= shutdown();
+  try {
+    for (const listen of open) servers.push(await listen());
+    return stop;
+  } catch (error) {
+    await stop();
+    throw error;
+  }
 }
 
 /** The number of the lock on the policy. Any other lock of this program needs another. */
