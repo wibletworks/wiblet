@@ -809,6 +809,8 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 
 `browser/first-launch.check.ts` goes through the first launch in Chromium, against the real server and a made-up private repository on this computer: from Git with a key, a new site after skipping Git, and the example.
 
+`browser/source-to-test.check.ts` follows [From your code to the test site](../../docs/change-a-site.md#from-your-code-to-the-test-site): a new site, publishing turned on, a line added to its code, brought in, seen in the drafts, reviewed and published. It asks the test site what a visitor gets after looking, after bringing in and after publishing. The first release goes out with code that is newer than publishing itself, because an empty stage keeps the design it was set up with. The site’s folder is `projects/source-check-<process>`, which it removes.
+
 `browser/collections.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md), which has no artists. Its owner makes Artist, links it, adds one and picks it in two exhibitions, publishes both pages, corrects the name and publishes that, and brings the first release back. It loses the answer to one change to the structure. The owner puts a field away, publishes one page without it, and brings it back with what was in it. A second person sees a rename and a new field while they work, on a phone. Last it stops management and reads the pages as a visitor.
 
 `browser/documents.check.ts` checks that opening a document after uploading it gives keyboard focus to its named heading. The browser check waits for the focused element itself without relaxing the installed Workbench’s script policy.

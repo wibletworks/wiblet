@@ -62,7 +62,7 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;
   /** Only for an owner. */
   const screens: Screen[] = here.owner ? [{ label: 'General', href: HERE, icon: 'host', under: 'settings', render: () => <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> },
-    ...(project ? [{ label: 'Source', href: SOURCE, icon: 'code' as const, under: 'settings' as const, render: () => <SourceScreen link={from} tool={here.tool} /> }] : []),
+    ...(project ? [{ label: 'Source', href: SOURCE, icon: 'code' as const, under: 'settings' as const, render: () => <SourceScreen link={from} tool={here.tool} line={link} /> }] : []),
     ...(project ? [{ label: 'People', href: '#/people', icon: 'people' as const, under: 'settings' as const, deep: true as const, render: (_: Entry[], schema: RecordSchema, at: string) => <PeopleScreen link={link} at={at} several={schema.plural ?? `${schema.label}s`} /> },
       { label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} editAt={editAt} contained={here.contained === true} /> },
       ...(here.secrets ? [{ label: 'Keys', href: '#/keys', icon: 'key' as const, under: 'settings' as const, render: () => <KeysScreen link={link} tool={here.tool} /> }] : [])] : [])] : [];

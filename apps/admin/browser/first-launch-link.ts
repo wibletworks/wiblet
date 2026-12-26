@@ -1,3 +1,4 @@
+import type { Line } from '../connected/release-connection.ts';
 import type { Ask, Key, SourceLink, State, Trouble } from '../connected/first-launch/contract.ts';
 
 /** TRANSPORT DOUBLE. A made-up link for the first launch, and the moments it is looked at in. Everything is invented: no server, key or repository of this kind exists. */
@@ -81,4 +82,20 @@ export class MadeUp implements SourceLink {
       default: return s;
     }
   }
+}
+
+const place = (id: string, label: string) => ({ id, label, url: `http://${id}.ninefold.example/`, may: ['prepare', 'approve', 'publish'], alone: true });
+/** What publishing says beside it: where this person takes part, and how the drafts differ from what is served there. The page puts this on `window.wbLine`. */
+export class MadeUpLine implements Line {
+  places: object[] = [place('test', 'Test site')]; serving = 3; /** Entries that differ. An answer has what was true when it was asked for. */ differ: string[] = []; design = false; down = false; slow = 0; asked: string[] = [];
+  stages() { this.places = [place('dev', 'Development'), place('test', 'Test site'), place('production', 'Production')].map(p => ({ ...p, private: p.id !== 'production' })); }
+  async request(path: string, body: unknown): Promise<unknown> {
+    const name = path.replace('/api/release/', ''); this.asked.push(name); const { serving, differ, design, places } = this; if (this.slow) await new Promise(ok => setTimeout(ok, this.slow)); if (this.down) throw new Error('no answer');
+    if (name === 'destinations') return places;
+    const destination = (places as { id: string }[]).find(p => p.id === (body as { destinationId: string }).destinationId);
+    if (name !== 'compare' || !destination) throw new Error(`not asked for here: ${name}`);
+    return { destination, serving: { releaseId: serving ? `t-${serving}` : '', generation: serving }, differences: differ.map(id => ({ recordId: id, recordTitle: id, fieldId: 'title' })), blockers: [], records: {}, ...(design ? { design: { live: 'd1', next: 'd2' } } : {}) };
+  }
+  keep() { return { load: () => null, store() {}, clear() {} }; }
+  keptIn() { return []; }
 }

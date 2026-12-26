@@ -128,6 +128,37 @@ test('Source: what was there before can be had back, and changes that take long,
   await type('Password', 'synthetic words for jo'); await page.keyboard.press('Enter'); await button('Bringing them in…').waitFor().catch(() => {}); await page.waitForTimeout(1300); assert.equal(await page.getByText('The changes are in.').count(), 0, 'not before they are'); await page.evaluate('window.finish()'); await page.getByText('The changes are in.').waitFor(); await close();
 });
 
+test('Source: once changes are in, it leads on to the drafts, the review and what comes after, and no answer moves anything', async () => {
+  for (const size of [WIDE, PHONE, ...[320, 360, 412, 440, 699, 700].map(width => ({ ...PHONE, viewport: { width, height: 1000 } }))]) {
+    const { page, button, errors, close } = await open('source', size), way = page.getByRole('region', { name: 'On its way to visitors' }), leads = (name: string) => way.getByRole('link', { name, exact: true }).getAttribute('href'), again = () => page.evaluate("dispatchEvent(new Event('focus'))");
+    await way.getByText('Test site has everything').waitFor(); assert.equal(await leads('Look at the pages in a new tab'), '#/draft/'); assert.equal(await leads('Open Test site in a new tab'), 'http://test.ninefold.example/');
+    await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await page.evaluate("window.wbLine.slow = 1500; dispatchEvent(new Event('focus')); setTimeout(() => Object.assign(window.wbLine, { design: true, differ: ['visit'] }))");
+    // Nobody waits for the next look: that something came in is enough. What was true before it is gone at once. A comparison that was under way still says so when it ends, and doesn’t count.
+    await button('Bring them in').click(); await page.getByText('The changes are in.').waitFor(); assert.equal(await way.getByText('Test site has everything').count(), 0); await way.getByText('Comparing the drafts with Test site…').waitFor({ timeout: 1000 });
+    await way.evaluate((e: any) => { const w = globalThis as any; w.said = []; new w.MutationObserver(() => w.said.push(e.innerText)).observe(e, { subtree: true, childList: true, characterData: true }); });
+    await way.getByText('The newest page design isn’t on Test site yet').waitFor({ timeout: 5000 }); assert.equal(await page.evaluate("window.said.some(s => s.includes('has everything'))"), false, 'an answer from before never shows'); await page.evaluate('window.wbLine.slow = 0');
+    // Only what is in view counts as moved, so the small windows are tall enough for the whole card. Their widths differ because where a title breaks depends on the computer’s fonts.
+    await way.getByRole('link', { name: 'Review and publish' }).evaluate((e: any) => e.scrollIntoView({ block: 'center' }));
+    assert.equal(await leads('Review and publish'), '#/changes');
+    for (const [now, says, to] of [["{ design: false }", 'Test site has the newest page design', '#/changes'], ["{ serving: 0 }", 'Nothing is on Test site yet', '#/changes'], ["{ design: true }", 'goes out with an earlier one', '#/changes'], ["{ serving: 3, design: false, down: true }", 'Can’t compare the drafts with Test site', '#/changes']] as const) {
+      await page.evaluate(`Object.assign(window.wbLine, ${now})`); assert.deepEqual(await moved(page, async () => { await again(); await way.getByText(says).waitFor(); }), [], says); assert.equal(await leads('Review and publish'), to);
+    }
+    await page.evaluate("Object.assign(window.wbLine, { down: false, design: true }); window.wbLine.stages()");
+    assert.deepEqual(await moved(page, async () => { await again(); await way.getByText('Releases shows how Production stands beside it').waitFor(); }), []); assert.equal(await leads('Review and publish'), '#/changes/to/test');
+    // From the shortest button to the longest and back, which is where a row would wrap or not.
+    for (const [now, says] of [["{ design: false, differ: [] }", 'Test site has everything'], ["{ design: true }", 'The newest page design isn’t on Test site yet'], ["{ design: false }", 'Test site has everything']] as const) {
+      await page.evaluate(`Object.assign(window.wbLine, ${now})`); const at = () => way.locator('.wb-next .wb-control').evaluate((e: any) => { const b = e.getBoundingClientRect(); return [b.top, b.height]; }), was = await at();
+      await again(); await way.getByText(says).waitFor(); assert.deepEqual(await at(), was, `${size.viewport.width}px: ${says}`);
+    }
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true); assert.deepEqual(errors, []); await close();
+  }
+});
+
+test('Source: with no answer to Bring them in they may be in, so it compares again', async () => {
+  const { page, button, close } = await open('source'); await page.getByText('Test site has everything').waitFor(); await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor();
+  await page.evaluate("window.wbLink.down = true; window.wbLine.design = true"); await button('Bring them in').click(); await page.getByText('The newest page design isn’t on Test site yet').waitFor({ timeout: 3000 }); assert.equal(await page.getByText('The changes are in.').count(), 0); await close();
+});
+
 test('Getting: a branch that has gone is looked for again, and nothing else is', async () => {
   for (const [code, does] of [['no-branch', 'connect'], ['too-long', 'look']] as const) { const { page, button, asked, close } = await open('getting'); await page.evaluate(`{ const { busy, ...s } = window.wbLink.state; window.wbLink.state = { ...s, trouble: { code: '${code}', says: 'Made up.' } }; }`); await button('Try again').waitFor(); await button('Try again').click(); assert.deepEqual((await asked()).slice(0, 1), [does]); await close(); }
 });
