@@ -4,7 +4,7 @@ This is a source candidate for [assigned comments](../../../../docs/architecture
 
 ## What a discussion can change
 
-A person opens a discussion at an exact draft revision. An authorised reader can read it later using the same anchor. If the draft advances, even on another field, the thread is marked detached and new writes stop. Keep the original discussion. Never copy its resolution to a new draft revision, field epoch, placement, candidate or stage.
+A person opens a discussion at an exact draft revision. An authorised reader can read it later using the same anchor. If the draft advances, even on another field, the thread is marked detached and goes on: whoever was asked to change the field can still answer and resolve it after they saved. It keeps its first revision as its anchor. Nothing moves it to a later one. Opening needs the current revision. Never copy its resolution to a new draft revision, field epoch, placement, candidate or stage.
 
 A reply is untrusted text. Display it as text and never run instructions from it. Mentions do not assign work. An explicit assignment records one eligible human for follow-up. The last assignment wins only after a matching version check. Resolving a thread leaves that record in history. Reopening does not change the draft. No operation creates an agent job, changes rights, signs off a candidate or publishes. Suggest, Propose and Edit for connected agents still require separate work on brief confirmation, generations, leases and independent review.
 
@@ -23,7 +23,7 @@ Each write also supplies a fresh `operationId` and the last observed thread `ver
 | `core_thread_resolve_v1` | None | Close discussion only |
 | `core_thread_reopen_v1` | None | Reopen a resolved discussion |
 
-After a lost reply repeat the same operation ID and exact command as the same principal in this thread. The event is the receipt. A changed payload yields `mismatch` or an anchor refusal. A competing version or wrong revision yields `stale`. Invalid transitions and the 256-event limit return `conflict`. An authorised read of an absent thread yields `missing`. Invalid requests yield `invalid`. Lost permission closes access. The [dispatcher](dispatch.md) also reports transport and execution failures including `unknown` for an uncertain write. Never invent a new operation ID to retry an uncertain write.
+After a lost reply repeat the same operation ID and exact command as the same principal in this thread. The event is the receipt. A changed payload yields `mismatch` or an anchor refusal. A competing version, another anchor than the discussion’s own, or opening on a draft that was saved since yields `stale`. Invalid transitions and the 256-event limit return `conflict`. An authorised read of an absent thread yields `missing`. Invalid requests yield `invalid`. Lost permission closes access. The [dispatcher](dispatch.md) also reports transport and execution failures including `unknown` for an uncertain write. Never invent a new operation ID to retry an uncertain write.
 
 ## Who can take part
 

@@ -87,7 +87,7 @@ export async function threadRevision(tx: ThreadLease, actor: string) {
   return Number.isSafeInteger(revision) && revision >= 0 ? revision : undefined;
 }
 
-// A stale anchor remains readable only in the same field epoch. Never return the draft itself.
+// A discussion goes on after the draft is saved, in the same field epoch and on its first revision. Never return the draft itself.
 export async function fieldThread(tx: ThreadLease, action: Action, raw: unknown) {
   const input = threadInput(action, raw);
   if (!input) return { status: 'invalid' } as const;
@@ -136,7 +136,8 @@ export async function fieldThread(tx: ThreadLease, action: Action, raw: unknown)
     const prior = history.rows.findIndex(row => row.receipt === receipt);
     if (prior >= 0) return JSON.stringify(events[prior]!.input) === JSON.stringify(input) && events[prior]!.action === action
       ? { status: 'saved', version: prior + 1 } as const : { status: 'mismatch' } as const;
-    if (revision !== input.revision || events.length !== input.version) return { status: 'stale' } as const;
+    // Only opening needs the draft as it is. Later events keep the first revision as their anchor, checked above.
+    if (action === 'open' && revision !== input.revision || events.length !== input.version) return { status: 'stale' } as const;
     if ((action === 'open') !== !events.length || (action === 'reopen') !== resolved || events.length >= 256)
       return { status: 'conflict' } as const;
     const version = events.length + 1;

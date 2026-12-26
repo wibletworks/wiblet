@@ -101,11 +101,14 @@ test('an exact retry uses its original receipt and concurrent versions cannot bo
   assert.equal(f.rows().length, 2);
 });
 
-test('a changed draft detaches the original conversation without transferring it or accepting work', async t => {
+test('a changed draft detaches the conversation, which goes on at its first revision and moves nowhere', async t => {
   const f = fixture(t); await f.call('open', begin); f.state.revision++;
   const view = await f.call('read', anchor);
   assert.ok(view.status === 'ok' && view.detached);
-  assert.equal((await f.call('reply', reply)).status, 'stale');
+  assert.deepEqual(await f.call('reply', reply), { status: 'saved', version: 2 });
+  assert.equal((await f.call('reply', { ...reply, operationId: 'moved', version: 2, revision: 8 })).status, 'stale');
+  assert.equal((await f.call('open', { ...begin, threadId: 'late' })).status, 'stale');
+  assert.equal(f.rows().length, 2); assert.equal(f.state.revision, 8);
   assert.equal((await f.call('read', { ...anchor, revision: 8 })).status, 'stale');
   assert.equal((await f.call('read', { ...anchor, epoch: 'other' })).status, 'denied');
   f.tx.stage = 'production';
