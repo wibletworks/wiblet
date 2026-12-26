@@ -20,7 +20,7 @@ const jo = { name: 'Jo Example', email: 'jo@example.test', password: 'a long pas
 const work = mkdtempSync(join(tmpdir(), 'wiblet-components-')), folders = [work], entry = join(work, 'main.ts'); writeFileSync(entry, '');
 const LINES = `import { componentDesign } from 'wiblet';
   const card = componentDesign([{ id: 'frame', type: 'px', start: 2, choices: [0, 2, 6], css: '--frame' }, { id: 'edge', type: 'alias', target: 'frame', css: '--edge' }],
-    [{ id: 'art', variants: { large: ['edge'], small: [] } }], [{ id: 'feature', component: 'art', variant: 'large', region: 'body' }, { id: 'aside', component: 'art', variant: 'small', region: 'body' }]);`;
+    [{ id: 'art', variants: { large: ['edge'], small: [] } }], [{ id: 'feature', component: 'art', variant: 'large', region: 'body', edit: { edge: 'card-width' } }, { id: 'aside', component: 'art', variant: 'small', region: 'body' }]);`;
 const declaring = () => { const at = reactSite([['{lead.filled && <p className="lead">{lead}</p>}', '{lead.filled && <p className="lead">{lead}</p>}<div style={card(\'feature\')}>One</div>'], ['return <><h1>{entry.title}</h1>', 'return <><h1>{entry.title}</h1><div style={card(\'aside\')}>Two</div>']], LINES); folders.push(at); return at; };
 let state: Installation, w: Running, owner: string, site: string, pool: ReturnType<typeof draftsPool>, ran = 0;
 const catalogues = componentCatalogues(async code => { ran++; return (await ask<unknown>('components', [code], null, 10)).value; });
@@ -60,7 +60,7 @@ test('one with part of the site hears only of templates and settings that are it
   const only = async (id: string) => (await (await agent({ whole: false, collections: [id], entries: [], saves: false, adds: false, private: false })).reader())({});
   const none = await only(walks.id); assert.deepEqual(none, { status: 'ok', components: [], partial: true });
   const paged = await only(pages.id); assert.ok('components' in paged); assert.equal(paged.partial, true);
-  assert.deepEqual(paged.components.map(c => c.variants.map(v => [v.id, v.settings, v.more])), [[['large', [], true]]]); assert.doesNotMatch(JSON.stringify(paged), /frame|edge|"path"|aside/i);
+  assert.deepEqual(paged.components.map(c => c.variants.map(v => [v.id, v.settings, v.more])), [[['large', [], true]]]); const [own] = paged.components[0]!.variants[0]!.placements[0]!.edits; assert.deepEqual([own!.field, 'setting' in own!], ['card-width', false]); assert.doesNotMatch(JSON.stringify(paged), /frame|edge|"path"|aside/i);
   const styled = await only(design.id); assert.ok('components' in styled); assert.match(JSON.stringify(styled), /"frame"/); assert.doesNotMatch(JSON.stringify(styled), /"path"|Front page|"front"/);
 });
 

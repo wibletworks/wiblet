@@ -47,7 +47,7 @@ export function catalogueOf(lines: unknown): ComponentCatalogue | null {
 /** A collection as a person or an agent was told of it. Only what is in here is ever named to them. */
 export interface KnownCollection { part?: string | undefined; fields: { id: string; label: string }[]; templates?: { id: string; label: string }[] | undefined }
 export interface ComponentSetting { id: string; label: string; /** Names that the site’s code gives it on the way, the component’s own first. */ through?: string[] }
-export interface ComponentPlacement { id: string; region: 'body' | 'shell'; /** Page fields that change it only here. */ edits: { field: string; label: string; setting: string }[]; seen: { template: string; label: string; path?: string }[] }
+export interface ComponentPlacement { id: string; region: 'body' | 'shell'; /** Page fields that change it only here. */ edits: { field: string; label: string; /** The one of theirs that it changes. Left out if they weren’t told of it. */ setting?: string }[]; seen: { template: string; label: string; path?: string }[] }
 export interface ComponentVariant { id: string; settings: ComponentSetting[]; /** It follows a setting that isn’t among theirs, or that no page draws yet. */ more?: true; placements: ComponentPlacement[] }
 export interface ComponentEntry { id: string; variants: ComponentVariant[] }
 export interface ComponentList { components: ComponentEntry[]; /** There can be more than is listed. */ partial: boolean }
@@ -67,7 +67,7 @@ export function componentsFor(all: ComponentCatalogue, collections: KnownCollect
   const placement = (p: ComponentCatalogue['placements'][number]): ComponentPlacement[] => {
     const seen = all.seen.flatMap(s => s.placement !== p.id ? [] : templates.has(s.template) || whole ? [{ template: s.template, label: templates.get(s.template) ?? s.template, ...(s.path === undefined || !whole ? {} : { path: s.path }) }] : []);
     if (!whole && !design && !seen.length) return [];
-    return [{ id: p.id, region: p.region, seen, edits: p.edits.flatMap(({ setting, field }) => { const its = pages?.fields.find(f => f.id === field); return its ? [{ field, label: its.label, setting }] : []; }) }];
+    return [{ id: p.id, region: p.region, seen, edits: p.edits.flatMap(({ setting: id, field }) => { const its = pages?.fields.find(f => f.id === field); return its ? [{ field, label: its.label, ...(setting(id) ? { setting: id } : {}) }] : []; }) }];
   };
   const components = new Map<string, ComponentEntry>();
   for (const { component, variant, uses } of all.variants) {

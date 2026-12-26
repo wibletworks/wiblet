@@ -45,7 +45,8 @@ test('anyone else gets only what is theirs, never an address, and always hears t
   assert.deepEqual(componentsFor(all, [{ fields: [{ id: 'frame', label: 'Another frame' }] }], false).components, [], 'a field of the same name somewhere else is no setting');
   const mine = componentsFor(all, [pages], false);
   assert.deepEqual(mine.components.map(c => [c.id, c.variants.map(v => [v.id, v.settings, v.placements.map(p => p.id)])]), [['art', [['large', [], ['feature']]]], ['note', [['plain', [], ['banner']]]]]);
-  assert.doesNotMatch(JSON.stringify(mine), /"path"|frame|border|grid/);
+  assert.deepEqual(mine.components[0]!.variants[0]!.placements[0]!.edits, [{ field: 'feature-edge', label: 'Feature edge' }], 'which setting it changes isn’t theirs to know');
+  assert.doesNotMatch(JSON.stringify(mine), /"path"|"setting"|frame|border|grid/);
   assert.deepEqual(componentsFor(all, [{ part: 'pages', fields: [], templates: [{ id: 'words', label: 'Words' }] }], false).components, []);
   const styled = componentsFor(all, [design], false);
   assert.deepEqual(styled.components.map(c => c.id), ['art', 'note']); assert.doesNotMatch(JSON.stringify(styled), /front|feature-edge/i);
