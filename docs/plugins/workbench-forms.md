@@ -76,7 +76,7 @@ The 31 offline checks include [slot withdrawal](../../apps/admin/test/installed-
 
 ### What the server offers
 
-`GET /api/installation` may have one more field, `testTools`. The central owner still has to add it.
+`GET /api/installation` may have one more field, `testTools`. The [composer](../../apps/server/src/test-tools.ts) makes it, and the central router doesn’t use it yet.
 
 ```json
 {"v": 1, "actor": "<this session’s actor>", "forms": {"revision": "<64 lowercase hexadecimal digits>"}}
@@ -84,6 +84,8 @@ The 31 offline checks include [slot withdrawal](../../apps/admin/test/installed-
 
 - Send it only when this session can use `POST /api/plugins/forms/read` with that revision now. Leave out `forms`, or all of `testTools`, for everyone else. It decides what is listed and proves nothing: the route checks every request by itself.
 - `actor` has to be who is signed in. The Workbench ignores all of `testTools` for another actor, another `v` or a field it doesn’t know, and `forms` alone if it isn’t exactly as above. [The reader of it](../../apps/admin/connected/test-tools.ts) has the rules.
+- The Bridge authority gives the revision through its optional `offer`, beside `hold` in [its contract](../../apps/server/src/installed-forms-read.ts). It gets the same subject as `hold` except for the revision, in a transaction that holds the session, while the reviewed package is held. It returns the revision that `hold` would accept now, or nothing. Without it Forms is never offered. It is asked about every four seconds for each open Workbench, so it has to be quick. A supervisor that wraps `hold` has to pass `offer` on as well.
+- One tool that can’t say is left out, and the rest of the reply still comes. A session that is over ends the whole request.
 - Give a new revision whenever the session, site, pin, release or grant changes. The Workbench reads the installation every four seconds while it is in view, and when someone comes back to the window. A changed or missing revision closes the old view before the next is drawn. So does a read without an answer, until one succeeds.
 - An agent gets nothing from this field. Its own discovery is described [above](#for-host-and-mcp-implementers).
 
@@ -95,7 +97,7 @@ With `WIBLET_PLAYWRIGHT` set as in [Run the checks](../../CONTRIBUTING.md#run-th
 pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/test-tools.test.ts browser/installed-tools.check.ts
 ```
 
-[The check](../../apps/admin/browser/installed-tools.check.ts) opens the installation’s real Workbench over a stand-in server. It goes from the sidebar to a message by keyboard, reloads a submission’s address, takes the offer away, loses the server, refuses a session and looks at 320 pixels. Reverting the mount takes Forms out of the sidebar and changes nothing that is stored.
+[The check](../../apps/admin/browser/installed-tools.check.ts) opens the installation’s real Workbench over a stand-in server. It goes from the sidebar to a message by keyboard, reloads a submission’s address, takes the offer away, loses the server, refuses a session and looks at 320 pixels. Reverting the mount takes Forms out of the sidebar and changes nothing that is stored. `node --test apps/server/test/test-tools.test.ts` checks what the server says, with an invented authority.
 
 ## Find submissions and add a site view
 
