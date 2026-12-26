@@ -47,7 +47,7 @@ await site.since(4);   // every later switch, oldest first
 | `writer.lock is damaged` | Make sure no server is using this folder, then delete that one file |
 | `… is not what was published` or `… is damaged` | A file changed after it was written. Keep the folder and look before doing anything else. Making that release live again writes its files afresh, but not a damaged pointer |
 
-[Search in a site](search.md) reads one release from here and writes nothing.
+[Search in a site](search.md) reads one release from here and writes nothing. So does [the export to another server](../../apps/site/README.md#export-a-site-to-another-server), which writes to a new folder of its own.
 
 [Receipts](../../apps/intake/README.md#the-folder) are kept in a folder of their own, with the same care. [`receipts.ts`](receipts.ts) and [`receipts.sql`](receipts.sql) are theirs, and nothing about a release depends on them.
 

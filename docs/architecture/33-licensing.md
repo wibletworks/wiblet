@@ -13,7 +13,8 @@ Every package in the repository names it in its `package.json`. A new one has to
 5. **Outside contributions.** How a contributor agrees to a permission that is added later has to be settled before the first one is merged.
 6. **Who counts as a user.** The admin offers its source since 25/12/2026. Whether anyone beyond the admin has to be offered it too is [for the legal review](#the-source-link).
 
-7. **The brand in the source.** Since 26/12/2026 the admin holds The Wiblet Works’ marks, icons and drawings. They are in [one folder](../../apps/admin/src/brand/NOTICE.md) with a notice of their own, and nobody is given the right to reuse them. Whoever passes on a changed Wiblet has to know what to do with that folder. Its notice says so in plain words, and those words are for the legal review. So is the Docker image, which holds the folder with its notice. So are two cases that the notice doesn’t settle: running Wiblet unchanged, and passing on an unchanged copy or its full source with the brand in it.
+7. **The search script of an exported site.** [`internal/publishing/find.js`](../../internal/publishing/find.js) goes into one page of [a site that is exported](../../apps/site/README.md#export-a-site-to-another-server) and runs in its visitors’ browsers. Like the rest it is under the AGPL, because only the owner can put it under the MIT licence with [what Wiblet builds into a site](#what-wiblet-builds-into-a-site). Decide that before anyone exports a site for real.
+8. **The brand in the source.** Since 26/12/2026 the admin holds The Wiblet Works’ marks, icons and drawings. They are in [one folder](../../apps/admin/src/brand/NOTICE.md) with a notice of their own, and nobody is given the right to reuse them. Whoever passes on a changed Wiblet has to know what to do with that folder. Its notice says so in plain words, and those words are for the legal review. So is the Docker image, which holds the folder with its notice. So are two cases that the notice doesn’t settle: running Wiblet unchanged, and passing on an unchanged copy or its full source with the brand in it.
 
 ## Confirmed direction · 23/12/2026
 
@@ -50,7 +51,7 @@ These files end up in a site, so [they are under the MIT licence](../../apps/ser
 - **React** is in there too, under its own MIT licence. Compiling keeps the short `@license` lines of it.
 - **Compiling drops the first line of each of Wiblet’s files.** The compiled code lies on the server, and goes from there to the browser of whoever is signed in, which draws the preview with it. There both licences go along, whole, at its end: [`site-notice.ts`](../../apps/server/src/site-notice.ts). Visitors get HTML. Whoever passes the compiled code on in another way puts both licences beside it. This is what was built, and not a legal opinion.
 - **The empty project** keeps its `LICENSE` in every site that is made from it. Its guides say to call it `LICENSE.starter` when the site gets a licence of its own.
-- A page of the site has no other code of Wiblet’s in it. It is HTML, the site’s own styles, and its pictures and fonts. What Wiblet’s own server says to a visitor, such as after a form was sent, is a page of Wiblet’s and stays under the AGPL.
+- A page of the site has no other code of Wiblet’s in it, but for [the search script of an exported site](#still-open). It is HTML, the site’s own styles, and its pictures and fonts. What Wiblet’s own server says to a visitor, such as after a form was sent, is a page of Wiblet’s and stays under the AGPL.
 
 **Still for the [legal review](#still-open):** Wiblet runs a site’s code beside its own to draw a page, in the server and in the editor’s frame. Nothing of the two is one file there. Wiblet’s own side of that stays under the AGPL.
 

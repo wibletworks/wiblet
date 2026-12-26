@@ -44,7 +44,7 @@ In React it is the same: `<section data-wiblet-results>…</section>`. The page 
 
 **Your own look:** `results-count`, `results-list`, `results-more`, `results-none`, `results-unavailable` and `results-pages` are classes, and `<mark>` is round each word that matched. The list is an `<ol>` of links, each with a few words of the page in a `<p>`. Nothing is styled for you.
 
-**On another server, as files alone, it doesn’t work yet.** The box and your page are there, and nobody answers. [What is still to be built](../../docs/architecture/28-search.md#what-is-built).
+**On another server, as files alone, it works too,** with a script on the page with the results. You write nothing else for it. [How to export a site](../../apps/site/README.md#export-a-site-to-another-server).
 
 ## What is found
 
@@ -80,8 +80,6 @@ In React it is the same: `<section data-wiblet-results>…</section>`. The page 
 An invented site of 1,000 pages with 800 words each took 480 to 590 ms to index in a cloud container, and 60 to 70 MB of memory. A question then took 0.4 to 39 ms. The index is made at the first question about a release, in the same process that serves pages, and stops for them after every 50. No real site was measured.
 
 ## In an exported site
-
-The files are built and tested. The export that writes them out isn’t there yet.
 
 [`search-files.ts`](search-files.ts) writes the same index as files, and [`find.js`](find.js) reads them in the visitor’s browser. The site program matches and answers with that same `find.js`, so both find the same pages in the same order and say it in the same words. A test compares the two. Keep it plain JavaScript that imports nothing, because it goes into the page as it is.
 

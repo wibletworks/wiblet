@@ -68,6 +68,45 @@ A page with [a place for results](../../internal/publishing/search.md) answers `
 | **Search isn’t available just now. The rest of the site is.** (`503`) | A page of this release can’t be read, or there are [too many words](../../internal/publishing/search.md#limits). The terminal says which. It never says “nothing found” instead |
 | The page as if nobody had asked | The box isn’t called `q`, or it was empty |
 
+## Export a site to another server
+
+`export.ts` writes the live release as plain files, for a web server that knows nothing of Wiblet. [Search](../../internal/publishing/search.md#in-an-exported-site) goes with it. This makes a folder on this computer. It sends nothing anywhere and isn’t permission to publish.
+
+```sh
+node apps/site/src/export.ts /path/to/delivery/production ./my-site   # my-site has to be new
+node apps/site/src/export.ts --check ./my-site <digest>               # is it still what was written?
+python3 -m http.server 8080 --directory ./my-site/site                # look at it: http://127.0.0.1:8080/
+```
+
+1. **Put what is in `my-site/site` at the top of an address,** such as `https://example.test/`. In a folder of a site the links wouldn’t fit. Opened from the disk without a server, neither links nor search work.
+2. **`export.json` stays with you.** It names the release and each file with its SHA-256, and for each page what was approved. Keep the digest that the export prints somewhere else: with it `--check` proves the record too.
+3. **For a newer release, take the old files away and put the new ones there.** If you only copy over them, a page that was taken down stays online. The older folders in `-/search` may stay for a while, for whoever still has an older page open, but not if something had to be taken down: they hold its words. To go back, put the files of that release there again. Every page brings the search that belongs to it.
+
+**What the server has to do:** answer `/exhibitions` with `exhibitions/index.html`, as most do by sending the visitor to `/exhibitions/`, and keep what follows the `?`. Let it give `404.html` for a wrong address. `export.json` has three sets of headers to send, for pages, pictures and search files. The site works without them, but a server has to send the one that keeps other sites from showing yours in a frame.
+
+**What is different from the release:** every page gets its letters (`utf-8`) and its content policy written in, the one this program sends, so a server that was told nothing gives it too. The page with the results also gets its script and the list of pages. Nothing else changes, and the same release always gives the same files.
+
+| It says | Do this |
+| --- | --- |
+| `This stage is private…` | Export an open stage. Whoever gets the files can read them |
+| `… has a form that sends to this site…` | Plain files can’t take what someone sends. Take the form out, or [host the site program](../../docs/architecture/07-bridge.md) with its live side |
+| `… is not what was published` | A file in the delivery folder is damaged. [Put it right](../../internal/publishing/README.md#the-delivery-folder) first |
+| `… would be the same file` | Two addresses differ only in capitals, an accent or a last `/`. Change one |
+| `… can’t be the name of a file` | The address has something a folder can’t have, such as `..`. Change it |
+| `… is there already` | Give a folder that doesn’t exist. Nothing is ever written over |
+| `… was changed`, `… is lost`, `… isn’t part of the export` | `--check` found that. Export again and compare. Don’t put those files online |
+
+If it stops, nothing is there under the name you gave. After a crash a folder that ends in `.new` can be left, which you can delete.
+
+**Not there:** redirects, a sitemap, `robots.txt`, a signature, an export from the Workbench, and sending it to a server. [Moving a site with its live side](../../docs/architecture/31-recovery.md) is separate work. A document is downloaded under its file’s name, and whether it can be read in parts depends on the server.
+
+**Checked** in Chromium with Python’s own web server, which was told nothing: the same answers as this program for eleven questions, the keyboard, no scripts, lost and changed files, and a page kept from an older release. Not checked: other browsers, nginx, Apache, a CDN or a real host.
+
+```sh
+node --test apps/site/test/export.test.ts
+WIBLET_PLAYWRIGHT=/path node --test apps/server/browser/static-search.check.ts   # needs Python 3, no database
+```
+
 ## A film on a page
 
 A published page can name YouTube or Vimeo in its manifest. Its frame policy permits only those players, while the form policy still depends on whether the page sends a form. A kept preview cannot send a form. The link in the frame is local HTML until a visitor follows it. The provider then learns of the visit. The film stays with that provider and can disappear independently of the release.

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Json } from '../../admin/src/contracts.ts';
 import type { Candidate } from '../../admin/src/release-contracts.ts';
+import { checkExport, exportLive } from '../../site/src/export.ts';
 import { serveSite } from '../../site/src/serve.ts';
 import { freePort } from '../src/checkout.ts';
 import { importSite } from '../src/import.ts';
@@ -68,4 +69,12 @@ test('visitors find what was approved, and never a draft', async () => {
 test('it goes on with management stopped', async () => {
   managing = false; await on.stop(); stopDatabase();
   assert.match((await visit('/search?q=weather')).text, /Paper <mark>weather/);
+});
+
+test('and can be exported with its search, without the draft', async () => {
+  const from = join(folders.delivery, 'test'), to = join(work, 'exported'), { record, digest } = await exportLive(from, to);
+  await checkExport(to, digest);
+  const texts = record.files.filter(f => /html|json/.test(f.type)).map(f => readFileSync(join(to, 'site', f.file), 'utf8'));
+  assert.ok(record.files.some(f => f.path === `/exhibitions/${id}`)); assert.match(readFileSync(join(to, 'site/search/index.html'), 'utf8'), new RegExp(`<details class="results-pages">.*<a href="/exhibitions/${id}">Paper weather</a>`));
+  assert.ok(texts.some(t => /"weather"/.test(t))); assert.doesNotMatch(texts.join(), /canarytitle/i);
 });
