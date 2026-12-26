@@ -313,6 +313,11 @@ test('just before a new token is made, it looks whether the old one has ended', 
   agents.find(a => a.id === 'a-1').ended = true; await make.click(); await again.getByText('Nothing was sent just now, because Example agent has ended.').waitFor(); await again.getByText('Example agent has ended since you opened this').waitFor(); await unsure.waitFor(); assert.equal(posts.length, sent); await close();
 });
 
+test('an offer that went since the last look is seen before anything is sent', async () => {
+  capabilities = { ownerV1: true, neverExpires: true }; const { form, fill, make, close } = await open(); await fill(); await form.getByLabel('Full Owner').check();
+  capabilities = undefined; await make(); await form.getByText('Nothing was sent just now, because the server doesn’t offer what you chose now.').waitFor(); assert.equal(posts.length, 0); await close();
+});
+
 test('why nothing was sent goes when it is no longer so', async () => {
   capabilities = { ownerV1: true, neverExpires: false }; agents = [{ ...one, client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', reach: { ...NONE, whole: true, saves: true, adds: true, private: true, activity: true } }];
   const { page, now, token, close } = await open(), again = page.getByRole('dialog', { name: 'A new token for Site keeper' }), make = again.getByRole('button', { name: 'Make its token' });

@@ -193,7 +193,7 @@ type All = { [collection: string]: Entry[] };
 /** Said when the words above the button have the reason. It goes with them. */
 const STILL = 'Nothing was sent just now. The words above say why.';
 /** With `from`, the form begins with what that one has, and what is made takes its place. Only what this owner may give now can be given again. */
-function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; offers: Offers; from?: Agent; /** That one has ended meanwhile. */ over?: boolean; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<{ agents: Agent[] } | null>; onClose(): void; onIssued(token: Token): void }) {
+function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClose, onIssued }: Pick<AgentsProps, 'link'> & { access: AgentAccess; offers: Offers; from?: Agent; /** That one has ended meanwhile. */ over?: boolean; kinds: Collection[] | null | undefined; readKinds(): Promise<void>; read(): Promise<{ agents: Agent[]; offers: Offers } | null>; onClose(): void; onIssued(token: Token): void }) {
   const [client, setClient] = useState(from?.client ?? ''), [reach, setReach] = useState<Reach>(from?.reach ? { ...from.reach, entries: from.reach.entries.map(e => e.id) } : { ...FAR, whole: true, saves: true }), [hours, setHours] = useState<number | 'never'>(from?.expiresAt === 'never' ? 'never' : 24), [full, setFull] = useState(from?.preset === OWNER);
   const [all, setAll] = useState<All>(), [failed, setFailed] = useState(false), [find, setFind] = useState('');
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
@@ -263,11 +263,11 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
       if (asked.entries.length > 500) return setProblem('That is more than 500 single entries. Tick whole parts in their place.');
     }
     setBusy(true); setProblem('');
-    if (from) {
-      // It may have been ended since the last look, and on purpose.
+    if (from || full || hours === 'never') {
+      // What the last look at the list said may be over: the old one ended, on purpose maybe, or the offer taken back.
       const now = await read();
       if (!here.current) return;
-      const why = !now ? 'the list of agents can’t be read now. Try again' : now.agents.some(a => a.ended && a.id === from.id) ? `${from.client} has ended` : '';
+      const why = !now ? 'the list of agents can’t be read now. Try again' : now.agents.some(a => a.ended && a.id === from?.id) ? `${from!.client} has ended` : full && !now.offers.owner || hours === 'never' && !now.offers.never ? 'the server doesn’t offer what you chose now' : '';
       if (why) { setBusy(false); return setProblem(`Nothing was sent just now, because ${why}.`); }
     }
     const said = await access.issue({ client: name, hours, ...(full ? { preset: OWNER } : { reach: asked }) });
