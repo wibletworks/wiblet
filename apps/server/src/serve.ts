@@ -33,7 +33,7 @@ import { claim, isClaimed } from './installation.ts';
 import type { Origins } from './origin/origin.ts';
 import { sourceRoutes } from './origin/routes.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
-import { readRecovery, useRecovery } from './authenticator-recovery.ts';
+import { readRecovery, unhurried, useRecovery } from './authenticator-recovery.ts';
 import { askDocuments, documentsOf, keepDocuments, LIBRARY, LIMITS, USUAL, type Documents } from './document-library.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
@@ -117,7 +117,7 @@ export async function serve(settings: ServerSettings) {
   try {
     strict=await strictSessions(accounts,Boolean(settings.testForms || settings.seo));
   } catch(error) {await Promise.all([accounts.end(),pool.end()]); throw error;}
-  const own = ownAccount(accounts, strict ? settings.secret : undefined), second = strict ? { secret: settings.secret, wrong: tries() } : undefined;
+  const own = ownAccount(accounts, strict ? settings.secret : undefined), second = strict ? { secret: settings.secret, wrong: tries() } : undefined, calm = unhurried();
   const { tool = 'pnpm wiblet' } = settings, page = pageWith(settings.source ?? { is: 'unknown', address: UPSTREAM });
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
@@ -260,6 +260,7 @@ export async function serve(settings: ServerSettings) {
       case 'POST /api/recover/read': case 'POST /api/recover': {
         jsonOnly(req);
         if (!second) throw new Refused(404, 'off');
+        if (!calm(req.socket.remoteAddress ?? '')) throw new Refused(429, 'wait');
         const given = parse(await body(req)), said = route === 'POST /api/recover' ? await useRecovery(accounts, settings.secret, given) : await readRecovery(accounts, settings.secret, given);
         if (said === 'refused' || said === 'authenticator') throw new Refused(said === 'refused' ? 403 : 422, said);
         return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);

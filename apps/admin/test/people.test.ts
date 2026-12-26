@@ -87,6 +87,7 @@ test('replacing a lost authenticator says done only for a clear answer', async (
   const given = { email: bo.email, password: 'p', code: 'c' }, more = { ...given, setup: 's', authenticator: '123456' }, key = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   assert.deepEqual(await readRecovery(given, web(200, { key, setup: 'sealed' })), { key, setup: 'sealed' });
   assert.deepEqual([await readRecovery(given, web(403, { error: 'refused' })), await readRecovery(given, web(404, { error: 'off' }))], ['refused', 'off']);
+  assert.deepEqual([await readRecovery(given, web(429, { error: 'wait' })), await useRecovery(more, web(429, { error: 'wait' }))], ['wait', 'wait']);
   for (const odd of [web(503, {}), web(200, {}), web(200, 'yours'), web(200, { key: 'javascript:', setup: 's' }), lost]) assert.equal(await readRecovery(given, odd), 'unknown');
   assert.deepEqual([await useRecovery(more, web(201, { status: 'recovered' })), await useRecovery(more, web(403, { error: 'refused' })), await useRecovery(more, web(422, { error: 'authenticator' }))], ['recovered', 'refused', 'authenticator']);
   for (const odd of [web(503, { error: 'unavailable' }), web(200, {}), web(403, {}), lost]) assert.equal(await useRecovery(more, odd), 'unknown');

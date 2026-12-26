@@ -48,6 +48,20 @@ async function proven(client: PoolClient, proof: string, email: unknown, passwor
   await client.query('SELECT installation.miss_recovery($1)', [proof]); // What this leads to is committed.
   return null;
 }
+/**
+ * True while an address asks no more than ten times in ten seconds. Ask it first, so that a flood costs no database or password
+ * work. It counts addresses and never people, so nobody can be locked out by name, and it opens again by itself.
+ */
+export function unhurried(most = 10, ms = 10_000): (address: string) => boolean {
+  const seen = new Map<string, number>();
+  let since = 0;
+  return address => {
+    const now = Date.now(), n = (now - since < ms ? seen.get(address) ?? 0 : 0) + 1;
+    if (now - since >= ms) { since = now; seen.clear(); }
+    seen.set(address, n);
+    return n <= most;
+  };
+}
 const sealedTo = (proof: string) => `recovery ${proof}`;
 
 /** A new key, for whoever has both. Each reading makes another. Nothing is stored but a wrong try. */
