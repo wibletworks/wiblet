@@ -102,11 +102,15 @@ export function contactLedger(db: DatabaseSync, scope: DirectoryScope) {
     const row = db.prepare('SELECT name,state,revision FROM contacts_directory WHERE tenant=? AND ref=?').get(tenant, ref);
     return row && { ref, name: String(row.name), state: String(row.state), revision: Number(row.revision) };
   }
-  /** The records linked to this person now. One that was detached was somebody else's. Null when nobody has this reference. */
+  /**
+   * The records linked to this person now, under any version of the package. One that was detached was somebody else's.
+   * Null when nobody has this reference.
+   */
   function linked(ref: string): string[][] | null {
-    if (!person(ref)) return null;
-    return db.prepare('SELECT DISTINCT participant FROM contacts_history WHERE tenant=? AND ref=?').all(tenant, ref)
-      .map(row => JSON.parse(String(row.participant)) as string[]).filter(p => { const last = slot(p); return last.linked && last.ref === ref; });
+    if (!db.prepare('SELECT 1 FROM contacts_directory WHERE substr(tenant,1,length(?1))=?1 AND ref=?2').get(every, ref)) return null;
+    return db.prepare(`SELECT DISTINCT participant FROM contacts_history h WHERE substr(tenant,1,length(?1))=?1 AND ref=?2 AND action='link'
+      AND version=(SELECT max(version) FROM contacts_history l WHERE l.tenant=h.tenant AND l.participant=h.participant)`).all(every, ref)
+      .map(row => JSON.parse(String(row.participant)) as string[]);
   }
   const withdrawn = (participant: readonly string[]) => !!db.prepare('SELECT 1 FROM contacts_withdrawn WHERE directory=? AND participant=?').get(directory, JSON.stringify(participant));
   return { mark, apply, person, slot, linked, withdrawn, expire: () => alone(expired) };

@@ -124,3 +124,17 @@ test('people go when the declared time after their last change is over, whether 
   assert.deepEqual(await w.call('operator', 'read', { ref: archived }), { status: 'unavailable' });
   assert.doesNotMatch(w.bytes.toString('latin1'), /Quiet|Archived/);
 });
+
+test('someone kept under an earlier version of the package can be erased too, with the plugins they were linked to there', async () => {
+  const ref = await add('Indigo'), asked: string[] = [];
+  await change('link', ref, from('bookings', 'earlier'));
+  await change('link', ref, from('bookings', 'corrected')); await change('detach', ref, from('bookings', 'corrected'));
+  // As a new version of the package finds them: everything is still there, under the digest of the old one.
+  for (const table of ['contacts_directory', 'contacts_history', 'contacts_requests'])
+    w.db.prepare(`UPDATE ${table} SET tenant=replace(tenant,?,?)`).run(w.scope.digest, 'b'.repeat(64));
+  assert.deepEqual(await w.names('operator'), []);
+  w.bookings.erase = async p => { asked.push(p.record); return 'erased'; };
+  assert.equal((await w.control.erase(w.sessions.owner, ref)).answered, true);
+  assert.deepEqual(asked, ['earlier']);
+  assert.doesNotMatch(w.bytes.toString('latin1'), /Indigo/);
+});
