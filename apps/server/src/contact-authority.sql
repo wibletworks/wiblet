@@ -112,7 +112,8 @@ RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_
 DECLARE d installation.contact_directories; owner text; made uuid; before uuid; wanted text[];
 BEGIN
   owner := installation.contact_owner(scope->>'site', who, held);
-  IF owner IS NULL OR NOT installation.has_access(scope->>'site', asked->>'actor') OR (asked->>'hours')::int NOT BETWEEN 1 AND 720 THEN RETURN NULL; END IF;
+  -- Left out isn't the same as null, which is everyone.
+  IF owner IS NULL OR coalesce(jsonb_typeof(asked->'contacts'), '') NOT IN ('array', 'null') OR NOT installation.has_access(scope->>'site', asked->>'actor') OR (asked->>'hours')::int NOT BETWEEN 1 AND 720 THEN RETURN NULL; END IF;
   wanted := ARRAY(SELECT DISTINCT jsonb_array_elements_text(asked->'operations') ORDER BY 1);
   IF NOT wanted <@ ARRAY['contacts_directory_list_v1', 'contacts_directory_read_v1', 'contacts_directory_create_v1', 'contacts_directory_edit_v1',
     'contacts_directory_tags_v1', 'contacts_directory_archive_v1', 'contacts_directory_link_v1', 'contacts_directory_detach_v1',

@@ -4,7 +4,7 @@
 
 ## What an owner gives
 
-A grant is for one person, one directory of one site on Test, one package version and one purpose. `use` is the directory itself. `review` is only for deciding other people’s links. It names each operation, the plugins whose records may show, optionally the exact contacts, and an end within 30 days. A new grant for the same person and purpose replaces the old one.
+A grant is for one person, one directory of one site on Test, one package version and one purpose. `use` is the directory itself. `review` is only for deciding other people’s links. It names each operation, the plugins whose records may show, either the exact contacts or `null` for all of them, and an end within 30 days. A new grant for the same person and purpose replaces the old one.
 
 Only a current owner in a session that passed the authenticator can give, list or end one. The person must have access to the site already, and agents can’t get one. A grant also stops when the owner who gave it stops being an owner or changes their sign-in, and when the person loses their access.
 

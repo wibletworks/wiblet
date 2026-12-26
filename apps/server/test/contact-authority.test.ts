@@ -50,6 +50,7 @@ test('only an owner who passed the authenticator can give or end a grant, and on
   await assert.rejects(w.grant('reviewer', { operations: ['contacts_directory_everything_v1'] }), /Unavailable/);
   await assert.rejects(w.grant('reviewer', { operations: [] }), /contact_grants/);
   await assert.rejects(w.grant('reviewer', { hours: 721 }), /Unavailable/);
+  for (const contacts of [undefined, 'all', {}]) await assert.rejects(w.grant('reviewer', { contacts } as never), /Unavailable/, 'the whole directory only when it says null');
   const [mine] = (await w.control.grants(w.sessions.owner)).filter(g => g.actor === 'operator');
   await assert.rejects(w.control.end(w.sessions.operator, mine!.id), /Unavailable/);
   await assert.rejects(w.control.grants(w.sessions.operator), /Unavailable/);
