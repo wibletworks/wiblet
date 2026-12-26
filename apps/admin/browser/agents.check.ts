@@ -327,6 +327,13 @@ test('an offer that went since the last look is seen before anything is sent', a
   await form.getByLabel('What you choose here').check(); await why.waitFor({ state: 'detached' }); await close();
 });
 
+test('no longer an owner, or the old one gone from the list, is seen before anything is sent', async () => {
+  const { page, now, close } = await open(), again = page.getByRole('dialog', { name: 'A new token for Example agent' }), begin = async () => { await now.getByRole('button', { name: 'More for Example agent' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await again.waitFor(); };
+  await begin(); agents = []; await again.getByRole('button', { name: 'Make its token' }).click(); await again.getByText('Nothing was sent just now, because Example agent isn’t in the list now.').waitFor(); assert.equal(posts.length, 0);
+  await again.getByRole('button', { name: 'Cancel' }).click(); agents = [{ ...one }]; await page.evaluate(() => { dispatchEvent(new Event('focus')); });
+  await begin(); owner = false; await again.getByRole('button', { name: 'Make its token' }).click(); await again.getByText('Nothing was sent just now, because you aren’t an owner of this site now.').waitFor(); assert.equal(posts.length, 0); await close();
+});
+
 test('what is changed while it looks is never overtaken by what was chosen before', async () => {
   capabilities = { ownerV1: true, neverExpires: true }; const { page, form, fill, make, token, close } = await open(); await fill(); await form.getByLabel('Full Owner').check();
   let go = () => {}; const wait = new Promise<void>(ok => { go = ok; }); await page.route('**/api/agents', async (route: any) => { if (route.request().method() === 'GET') await wait; await route.continue(); });

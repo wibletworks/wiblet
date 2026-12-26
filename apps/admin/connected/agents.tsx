@@ -266,10 +266,11 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
     }
     setBusy(true); setProblem(''); touched.current = false;
     if (from || full || hours === 'never') {
-      // What the last look at the list said may be over: the old one ended, on purpose maybe, or the offer taken back.
+      // What the last look at the list said may be over: the old one ended, on purpose maybe, the offer taken back, or this person no longer an owner.
       const now = await read();
       if (!here.current) return;
-      const why = !now ? 'the list of agents can’t be read now. Try again' : now.agents.some(a => a.ended && a.id === from?.id) ? `${from!.client} has ended` : full && !now.offers.owner || hours === 'never' && !now.offers.never ? 'the server doesn’t offer what you chose now' : touched.current ? 'the form was changed meanwhile. Look at it, then try again' : '';
+      const old = now?.agents.find(a => a.id === from?.id);
+      const why = !now ? 'the list of agents can’t be read now. Try again' : !now.owner ? 'you aren’t an owner of this site now' : old?.ended ? `${from!.client} has ended` : from && !old ? `${from.client} isn’t in the list now` : full && !now.offers.owner || hours === 'never' && !now.offers.never ? 'the server doesn’t offer what you chose now' : touched.current ? 'the form was changed meanwhile. Look at it, then try again' : '';
       if (why) { setBusy(false); return setProblem(`${NOW}${why}.`); }
     }
     const said = await access.issue({ client: name, hours, ...(full ? { preset: OWNER } : { reach: asked }) });
