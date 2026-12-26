@@ -53,7 +53,7 @@ An agent can’t do this yet. When a route is added, a Full Owner agent’s tool
 ### Limits
 
 - PostgreSQL can’t check an Ed25519 signature. The Bridge does that before each change and at each `list`. Someone with the password of `ordinary_writer` could store a step that nobody signed. It would show as damaged and `reopen` would refuse it.
-- An earlier copy of Test’s database brings back what it held, including a version that was withdrawn since. Restoring needs its own check before a plugin can ever be turned on.
+- An earlier copy of Test’s database brings back what it held, including a version that was withdrawn since. [`ordinary-fence.mts`](../../internal/plugin/ordinary-fence.mts) can notice that: it remembers, outside the database, the chain of signed steps and every withdrawn version. Nothing calls it yet.
 - Before turn-on exists, removal has to check that no live release uses the plugin, and this record has to say what happens to the plugin’s own data. Neither is needed while everything is off.
 - `runLive` doesn’t mount the call yet.
 
@@ -62,7 +62,7 @@ An agent can’t do this yet. When a route is added, a Full Owner agent’s tool
 The second check needs Linux, a local Docker socket and `postgres:17.11`. It runs the real Forms setup beside this one and compares its tables, rights and logins before and after.
 
 ```sh
-node --test apps/bridge/test/ordinary.test.ts
+node --test apps/bridge/test/ordinary.test.ts apps/bridge/test/ordinary-fence.test.ts
 node --test apps/bridge/test/ordinary.check.ts
 node --test apps/server/test/ordinary-packages.test.ts
 ```
