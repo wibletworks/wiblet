@@ -63,6 +63,24 @@ RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
     GROUP BY p.actor ON CONFLICT DO NOTHING;
 $fn$;
 
+-- Trusted membership/recovery transactions only, under the people turn.
+-- Rooted descendants may be scoped. Independent scoped credentials keep
+-- their original role ceilings. No browser session is involved in this check.
+CREATE OR REPLACE FUNCTION drafts.end_owner_keys(place text, person text, boss text)
+RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  -- Demotion already removed the tenure. Recovery changes the credential revision.
+  UPDATE drafts.site_owners o SET credentials_epoch=DEFAULT WHERE o.site=place AND o.actor=person;
+  WITH over AS (UPDATE drafts.delegations d SET expires_at=clock_timestamp()
+    WHERE d.site=place AND d.sponsor=person AND d.expires_at>clock_timestamp()
+      AND (d.issuer IS NOT NULL OR EXISTS (SELECT FROM drafts.agent_reaches r WHERE r.actor=d.actor AND r.owner_v1))
+    RETURNING d.actor)
+    INSERT INTO drafts.delegation_events (actor, who, what) SELECT over.actor, boss, 'ended' FROM over;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION drafts.end_owner_keys FROM PUBLIC;
+
+
 -- Makes these someone's jobs, and gives and takes exactly what follows, in every entry there is. '{}' ends their access:
 -- the agents they let in end too, with `boss` on record. It decides nothing about who may ask. Before calling it, make what
 -- that person has under way end first, by locking their sessions, and lock the site's destinations if it has any.
@@ -78,7 +96,14 @@ BEGIN
   PERFORM pg_advisory_xact_lock(drafts.structure_turn(place));
   first := NOT EXISTS (SELECT FROM drafts.members m WHERE m.site = place);
   IF 'owner' = ANY (wanted) THEN INSERT INTO drafts.site_owners (site, actor) VALUES (place, person) ON CONFLICT DO NOTHING;
-  ELSE DELETE FROM drafts.site_owners o WHERE o.site = place AND o.actor = person; END IF;
+  ELSE
+    DELETE FROM drafts.site_owners o WHERE o.site = place AND o.actor = person;
+    -- A demotion permanently ends Full Owner even when the sponsor remains an editor.
+    -- Removal below ends every key, and records each end once.
+    IF cardinality(wanted) > 0 THEN
+      PERFORM drafts.end_owner_keys(place, person, boss);
+    END IF;
+  END IF;
   INSERT INTO drafts.members (site, actor, jobs) VALUES (place, person, CASE WHEN 'owner' = ANY (wanted) THEN '{}' ELSE wanted END)
     ON CONFLICT (site, actor) DO UPDATE SET jobs = excluded.jobs;
 

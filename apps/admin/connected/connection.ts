@@ -1,4 +1,4 @@
-import type { Body, Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, DrawnCollection, Field, Option, PageTemplate, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
+import type { Body, Choice, ChoicesGateway, ChoicesResult, Draft, DraftGateway, DrawnCollection, DrawnField, Field, Option, PageTemplate, ReadResult, RecoveryStore, SaveResult } from '../src/contracts.ts';
 import type { Part } from '../src/site.ts';
 
 /** The admin’s same-origin server. Identity travels only in its cookie: no request names a person or a site. */
