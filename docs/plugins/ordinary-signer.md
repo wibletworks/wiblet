@@ -44,15 +44,16 @@ Listing plugins, stopping one and giving access need no signature. They are on `
 | Its one-time value was never approved before, in any enrolment | `approve` fails |
 | This enrolment wrote the approval down. A valid signature alone isn't enough | `send` refuses and doesn't stop the plugin |
 | Nothing was approved later for the same plugin | `send` refuses |
+| For turning on: the plugin wasn't stopped since | `send` refuses. Make a new review |
 | The enrolment, the owner's session, role and credentials and the pairing are still current | `send` refuses |
 
-`send` checks the last three when it starts and again just before the decision first leaves for Test. The owner's session and role are then held until Test has answered.
+`send` checks the last four when it starts and again just before the decision first leaves for Test. The owner's session and role are then held until Test has answered.
 
 ## If it fails
 
 - **A failed check of the enrolment or the pairing ends the enrolment in this process.** That includes a database that didn't answer. Enrol again.
 - A wrong signature, a late one or a second approval of the same words only ends that review.
-- If turning on fails before Test has the decision, the plugin is stopped. Send the same review again.
+- If turning on fails before Test has the decision, the plugin is stopped. That approval is used up, so make a new review.
 - If the management database was put back, [an owner has to call `renew()`](ordinary-workflow.md#when-a-copy-is-put-back). Enrolments that came back with it need the running process that made them, so they can't approve anything after a restart.
 
 ## Limits

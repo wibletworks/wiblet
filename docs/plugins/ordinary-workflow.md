@@ -42,7 +42,7 @@ If a stage already had signed steps before the witness was there, everything sta
 2. `grant({ plugin, actor, rights, personal, hours })` gives one person or agent access, for 1 to 720 hours. They need access to the site, and the plugin has to be on. A new grant replaces their earlier one. `personal` allows [personal columns](declarations.md). Leave it `false` unless they need them.
 3. `grants()` lists them. `works` is `false` if a grant no longer counts, such as after an update or once that person left the site.
 4. `end(id)` ends one. It waits for an answer that is on its way, and no other begins after it.
-5. `stop(plugin)` closes a plugin for everyone, without the signing key and also while Test is away. Test’s own record still says on. To use it again, turn it off and on.
+5. `stop(plugin)` closes a plugin for everyone, without the signing key and also while Test is away. Test’s own record still says on. To use it again, turn it off and on. An approval from before the stop can’t undo it.
 
 A grant is for one exact package. An update needs a new one for everyone. Turning the same package off and on again keeps the grants that haven’t ended.
 
@@ -54,7 +54,7 @@ A page calls `ordinary.person(session)` and an agent’s tool calls `await ordin
 await use('guestbook', JSON.stringify({ operation: 'guestbook.browse', input: { columns: ['state'], offset: 0, limit: 20 } }));
 ```
 
-It holds the person’s session or the agent’s key, their access to the site, the grant and the owner’s yes until Test has answered. Signing out, or ending any of these, waits for that answer. The next request is refused. A person needs a session that passed the authenticator.
+It holds the person’s session or the agent’s key, their access to the site, the grant and the owner’s yes until Test has answered. Signing out, or ending any of these, waits for that answer. The next request is refused. **This also holds while a plugin is busy:** uses run in rounds of three, and an owner’s change goes before every use that comes after it. A person needs a session that passed the authenticator.
 
 If the owner who gave a grant loses that role, or their sign-in changes, their yes and their grants stop counting at once.
 
@@ -74,7 +74,7 @@ If the owner who gave a grant loses that role, or their sign-in changes, their y
 - If the management database and the admin’s folder are put back, and only access changed since, that isn’t noticed either. An ended grant could count again. After putting any copy back, end the grants yourself or call `renew()`.
 - What visitors send, services such as email, `needs`, `provides` and changed tables [stay closed](ordinary-on-test.md#limits).
 - If a change was made and its answer was lost, or access ended meanwhile, the request fails although the change is there. Send the same text again.
-- Three requests run at once and others wait, because each holds a database connection while it asks for more. One that waits too long fails without an answer.
+- Three requests run at once and the next three begin when all of them are done, because each holds a database connection while it asks for more. One slow answer holds up the others. One that waits too long fails without an answer.
 - One server process and one Bridge process use a stage.
 - Uses and ended grants are kept without a time limit. Nothing deletes them yet.
 
@@ -86,4 +86,4 @@ This needs Linux, a local Docker socket and `postgres:17.11`. It starts two Post
 node --test apps/server/test/ordinary-workflow.check.ts
 ```
 
-It covers each row of the table above, restarts of both programs, [each refusal of an approval](ordinary-signer.md#what-it-is-good-for), and a person and an agent on the same operation. CI runs it under **Bridge isolation and migration guards**.
+It covers each row of the table above, restarts of both programs, [each refusal of an approval](ordinary-signer.md#what-it-is-good-for), ending access while eight requests run without a pause, and a person and an agent on the same operation. CI runs it under **Bridge isolation and migration guards**.

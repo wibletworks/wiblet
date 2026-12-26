@@ -1,6 +1,7 @@
 -- For ordinary plugins on a private Test stage, kept outside that stage: how far its signed record goes, which plugins an owner lets
 -- run now, and who may use them. An administrator installs this once in the management database, after ordinary setup:
--- docs/plugins/ordinary-workflow.md. Callers that act for a person hold PEOPLE_TURN and the session. No record of a plugin is ever here.
+-- docs/plugins/ordinary-workflow.md. An owner's change holds PEOPLE_TURN and their session. A use holds
+-- the session or the agent's key, and never PEOPLE_TURN. No record of a plugin is ever here.
 BEGIN;
 -- One Test database. `turn` counts the changes to the two tables below, so that a management database that went back in time shows.
 CREATE TABLE installation.plugin_stages (
@@ -86,21 +87,26 @@ CREATE FUNCTION installation.plugin_owner(place text, who text, held text) RETUR
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT CASE WHEN identity.hold_agent_session(held, who) THEN drafts.hold_credential_owner(place, who) END
 $fn$;
--- For an owner's change: the stage, locked, one turn further. Null for anyone else.
+-- For an owner's change: the stage, locked, one turn further. Null for anyone else. It first waits in line with the uses. A row lock alone
+-- wouldn't do: PostgreSQL lets each new reader of a row pass someone who waits to change it, so a busy plugin could never be stopped.
 CREATE FUNCTION installation.turn_plugins(scope jsonb, who text, held text) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE found_ bigint;
 BEGIN
   IF installation.plugin_owner(scope->>'site', who, held) IS NULL THEN RETURN NULL; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('wiblet plugin uses ' || (scope->>'database'), 0));
   UPDATE installation.plugin_stages SET turn = turn + 1 WHERE id = installation.plugin_stage(scope) RETURNING id INTO found_;
   RETURN found_;
 END;
 $fn$;
 CREATE FUNCTION installation.allow_plugin(scope jsonb, who text, held text, pin jsonb) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE here bigint := installation.turn_plugins(scope, who, held);
+DECLARE here bigint := installation.turn_plugins(scope, who, held); a installation.plugin_allowances;
 BEGIN
   IF here IS NULL THEN RETURN false; END IF;
+  -- The same yes sent again, because its answer was lost, stays the one it was. So an ended one was always ended by something else.
+  a := installation.live_plugin_allowance(here, pin->>'id');
+  IF a.sponsor = who AND installation.plugin_allowed(scope, pin) THEN RETURN true; END IF;
   UPDATE installation.plugin_allowances SET ended = clock_timestamp(), ended_by = who WHERE stage = here AND plugin = pin->>'id' AND ended IS NULL;
   INSERT INTO installation.plugin_allowances (stage, publisher, plugin, version, digest, instance, operations, sponsor, epoch)
     VALUES (here, pin->>'publisher', pin->>'id', pin->>'version', pin->>'digest', (pin->>'instance')::uuid,
@@ -195,6 +201,7 @@ CREATE FUNCTION installation.hold_plugin_grant(scope jsonb, name text, who text,
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE g installation.plugin_grants; known text;
 BEGIN
+  PERFORM pg_advisory_xact_lock_shared(hashtextextended('wiblet plugin uses ' || (scope->>'database'), 0));
   IF session IS NOT NULL AND proof IS NULL AND identity.hold_agent_session(session, who) THEN known := 'person';
   ELSIF session IS NULL AND proof IS NOT NULL AND drafts.prove_agent(scope->>'site', proof) = who || ' live' THEN known := 'agent';
     PERFORM 1 FROM drafts.delegations d WHERE d.actor = who FOR SHARE; -- ending the agent waits too

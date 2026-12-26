@@ -260,6 +260,48 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
     await owner().grant(reading); await asSam();
   });
 
+  await t.test('a busy plugin can be stopped, and access to it ended, as fast as a quiet one', async () => {
+    /** Eight at a time without a pause, while `end` is on its way. */
+    const during = async (ask: (at: number) => Promise<unknown>, end: () => Promise<unknown>) => {
+      let on = true, answers = 0; const loops = Array.from({ length: 8 }, async (_, at) => { while (on) await ask(at).then(() => { answers++; }, () => delay(20)); });
+      try {
+        await delay(700); assert.ok(answers > 8, 'it is busy'); const from = Date.now(); await end(); const took = Date.now() - from;
+        assert.ok(took < 3000, `it took ${took} ms`); await assert.rejects(ask(0)); await assert.rejects(ask(1));
+      } finally { on = false; await Promise.all(loops); }
+    };
+    for (let time = 0; time < 2; time++) {
+      const busy = await issued(`Busy ${time}`); await owner().grant({ ...reading, actor: busy.id });
+      await during(async () => (await now.ordinary.agent(busy.header))('guestbook', page), () => admin.query("SELECT drafts.end_agent($1, 'jo', $2)", [site, busy.id]));
+      const theirs = await signIn('sam'); await during(() => asSam(page, theirs), () => admin.query('DELETE FROM identity.session WHERE id = $1', [theirs.id]));
+      await during(at => at % 2 ? asSam() : asHelper(), () => owner().stop('guestbook'));
+      await decide({ action: 'turn-off', id: 'guestbook' }); await decide({ action: 'turn-on', files: v1, allows: both }); await asSam();
+    }
+  });
+
+  await t.test('an owner’s change goes before every use that comes after it, also in another process', async () => {
+    const place = { installation: scope.installation, site, stage: 'test', database: scope.database }, sam = await signIn('sam'), order: string[] = [];
+    const use = async () => { const db = await now.drafts.connect(); await db.query("BEGIN; SET LOCAL idle_in_transaction_session_timeout = '9s'"); return { db, grant: () => db.query('SELECT installation.hold_plugin_grant($1,$2,$3,$4,NULL) AS g', [place, 'guestbook', 'sam', sam.id]).then(({ rows }) => rows[0].g as object | null) }; };
+    const first = await use(), later = await use(); assert.ok(await first.grant());
+    const stop = owner().stop('guestbook').then(() => order.push('stopped')); await delay(400);
+    const asked = later.grant().then(grant => { order.push('asked'); return grant; }); await delay(400); assert.deepEqual(order, []);
+    await first.db.query('COMMIT'); first.db.release(); await stop; assert.equal(await asked, null); assert.deepEqual(order, ['stopped', 'asked']); await later.db.query('COMMIT'); later.db.release();
+    await decide({ action: 'turn-off', id: 'guestbook' }); await decide({ action: 'turn-on', files: v1, allows: both }); await asSam();
+  });
+
+  await t.test('what was approved before a stop can’t undo it', async () => {
+    await decide({ action: 'turn-off', id: 'guestbook' }); const earlier = await decide({ action: 'turn-on', files: v1, allows: both });
+    const same = await deciding().send(earlier.review, earlier.signature); assert.ok(same.is === 'done'); assert.deepEqual(same.receipt, earlier.receipt); await asSam();
+    await owner().stop('guestbook'); await assert.rejects(deciding().send(earlier.review, earlier.signature), refused('owner')); await assert.rejects(asSam(), refused('grant'));
+    await decide({ action: 'turn-off', id: 'guestbook' });
+
+    // Also when Test never heard of it. Sent again before the stop, it goes through.
+    const cut = async () => { const last = await deciding().review({ action: 'turn-on', files: v1, allows: both }), signature = await last.approve(held.vault(last.message)), place = { installation: scope.installation, site, stage: 'test', database: scope.database };
+      const { id, publisher, version, digest, allows } = readDecision(last.message), instance = (await owner().list())[0]!.instance;
+      assert.equal((await admin.query('SELECT installation.allow_plugin($1,$2,$3,$4) AS yes', [place, session.actor, session.id, { id, publisher, version, digest, instance, allows }])).rows[0].yes, true); return () => deciding().send(last, signature); };
+    const stopped = await cut(); await owner().stop('guestbook'); await assert.rejects(stopped(), refused('owner')); assert.equal((await state())[0]![1], 'off');
+    const again = await cut(); assert.equal((await again()).is, 'done'); assert.equal((await again()).is, 'done'); await asSam();
+  });
+
   await t.test('stopping needs no key and no Bridge, and an update needs a new yes for everyone', async () => {
     await now.bridge.stop(); await owner().stop('guestbook'); await restart();
     assert.deepEqual(await state(), [['1.0.0', 'on', true]], 'its own record still says on');

@@ -66,11 +66,13 @@ export function ordinarySigner(enrolled: Enrolled, pairing: OrdinaryPairing) {
         return signature.toString('base64url');
       } };
     },
-    /** Whether this enrolment approved exactly this, and nothing later for the same plugin. A signature alone is no approval. */
+    /** Whether this enrolment approved exactly this, and nothing later for the same plugin. A signature alone is no approval.
+     *  Once a plugin was stopped, what was approved before can't turn it on. */
     async approved(message: string, signature: string): Promise<boolean> {
       const { id } = signedDecision(message, signature, spki);
       return held(false, async db => (await db.query(`SELECT 1 FROM installation.ordinary_owner_decisions d WHERE d.lease = $1 AND d.message = $2 AND d.proof = $3
-        AND NOT EXISTS (SELECT FROM installation.ordinary_owner_decisions l WHERE l.plugin = $4 AND l.number > d.number)`,
+        AND NOT EXISTS (SELECT FROM installation.ordinary_owner_decisions l WHERE l.plugin = $4 AND l.number > d.number)
+        AND (d.action <> 'turn-on' OR NOT EXISTS (SELECT FROM installation.plugin_allowances a WHERE a.plugin = $4 AND a.ended > d.approved))`,
       [enrolled.lease, message, Buffer.from(signature, 'base64url'), id])).rowCount === 1);
     },
   };

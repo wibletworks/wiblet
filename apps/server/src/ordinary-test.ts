@@ -45,10 +45,14 @@ export function ordinaryTest({ drafts, ownerSpki, ...paired }: OrdinaryTest) {
   const all = { ...paired, witness }, link = ordinaryLink(all);
 
   // Each of these holds one of the pool's five connections while it asks for others, so no more than three run at once.
-  const waiting: (() => void)[] = []; let running = 0;
+  // They go in rounds: the next three begin once all of these are done. PostgreSQL lets a new reader pass someone who waits to change that row,
+  // so without a moment in which nobody holds it, signing out or ending an agent could wait for ever.
+  const waiting: (() => void)[] = []; let running = 0, begun = 0;
   async function seat<T>(run: () => Promise<T>): Promise<T> {
-    if (running < 3) running++; else await new Promise<void>(next => waiting.push(next));
-    try { return await run(); } finally { const next = waiting.shift(); if (next) next(); else running--; }
+    if (begun < 3 && !waiting.length) { begun++; running++; } else await new Promise<void>(next => waiting.push(next));
+    try { return await run(); } finally {
+      if (!--running) { const next = waiting.splice(0, 3); begun = running = next.length; for (const one of next) one(); }
+    }
   }
 
   /** `admit` holds the session or the key, and the grant is held with it until Test has answered. */
@@ -127,7 +131,8 @@ export function ordinaryTest({ drafts, ownerSpki, ...paired }: OrdinaryTest) {
             const here = (await packages.list()).find(plugin => plugin.id === d.id);
             if (here?.digest !== d.digest || here.state === 'on' && here.revision !== d.revision + 1) throw new Refusal('plugin-owner', 'This isn’t the package that is installed and off.');
             const { publisher, id, version, digest, allows } = d;
-            await change(async value => yes(await value('SELECT installation.allow_plugin($1, $2, $3, $4)', [place, ...who, JSON.stringify({ publisher, id, version, digest, instance: here.instance, allows })])));
+            // Once it is on, its yes was given. If that was taken away since, an old approval doesn't give it back.
+            if (here.state !== 'on') await change(async value => yes(await value('SELECT installation.allow_plugin($1, $2, $3, $4)', [place, ...who, JSON.stringify({ publisher, id, version, digest, instance: here.instance, allows })])));
           } else if (d.revision > 0) await stop(d.id);
           let sent: Sent;
           try { sent = await packages.send({ message, files }, signature); } catch (error) { if (on) await stop(d.id); throw error; }
