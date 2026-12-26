@@ -205,7 +205,7 @@ const central=new URL('../../../internal/operations/registration.mts',import.met
 test('central registry enforces separate exact authority for the HTTP and MCP projections',
   {skip:!existsSync(central) && 'requires central registry projection'},async()=>{
     const {registeredService,resourceInventory,inventory}=await import(central.href);
-    const {technicalOperation}=await import(new URL('../src/seo/technical-service.ts',import.meta.url).href);
+    const technicalOperation=(await import('../src/seo/release-opportunities.ts')).seoContracts.audit.binding;
     const {input,tx,scope,receipts}=fixture();
     const bound=registeredService(operation,service);
     assert.equal(bound.descriptor.name,approvedPagesTool.name);

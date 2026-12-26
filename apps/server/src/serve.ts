@@ -1,3 +1,10 @@
+import { installedCall, type InstalledOperations } from './mcp/installed-routes.ts';
+import { installedSelector } from './mcp/installed-paths.ts';
+import { formsDelivery, installedFormsRead, type InstalledFormsAuthority } from './installed-forms-read.ts';
+import { manualReader } from './local-manual.ts';
+import { installedTestForms, type TestFormsInstallation } from './forms-stage.ts';
+import { agentReply } from './agent-draft-host.ts';
+import { draftAction } from './mcp/draft-routes.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,10 +16,12 @@ import { SITE_CODE, siteCodePage } from '../../admin/connected/site-code/page.ts
 import { ownAccount, signingIn } from './account.ts';
 import { withNotice } from './site-notice.ts';
 import { activityOf, lastChangesOf, personDrafts, signInsOf } from './activity.ts';
-import { agentAccess, agentDrafts, proveAgent } from './agents.ts';
-import { draftsPool, identityPool, sessionHost, SignedOut, type ServingSettings } from './database.ts';
+import { installedAgentAccess } from './installed-agent-access.ts';
+import { agentDrafts, proveAgent } from './agents.ts';
+import { draftsPool, identityPool, PEOPLE_TURN, sessionHost, SignedOut, type ServingSettings } from './database.ts';
 import { entriesOf } from './entries.ts';
-import { betterAuthIdentity, CLIENT_ADDRESS } from './identity.ts';
+import {strictIdentity} from './strict-identity.ts';
+import { betterAuthIdentity, strictSessions, CLIENT_ADDRESS } from './identity.ts';
 import { keepBridges, standing, type Bridges } from './bridge.ts';
 import { keepIntake, type Intake } from './intake.ts';
 import { claim, isClaimed } from './installation.ts';
@@ -31,6 +40,13 @@ import { ownTour } from './tour.ts';
 import { BRAND_HEAD, brandFile } from '../../admin/src/brand/files.ts';
 
 export interface ServerSettings {
+  /** Optional authenticated package inventory. Core guides need no plugin host. */
+  testForms?: TestFormsInstallation & {
+    reader?: InstalledFormsAuthority;
+    agent?: NonNullable<InstalledOperations['forms']>['agent'];
+  };
+  installationId?: string;
+  seo?: InstalledOperations['seo'];
   port: number;
   secret: string;
   database: ServingSettings;
@@ -69,11 +85,6 @@ export interface ServerSettings {
 const LIMIT = 200_000;
 /** PostgreSQL ended it, or it waited too long for its turn. */
 const SLOW = new Set(['25P04', '57014', '55P03']);
-/** The addresses for programs, and what each does. There is none to approve, to publish or to change the site’s structure. */
-const AGENT = {
-  '/api/agent/site': 'readSite', '/api/agent/entries': 'find', '/api/agent/entry': 'readEntry', '/api/agent/schema': 'readSchema',
-  '/api/agent/draft/set-field': 'setField', '/api/agent/draft/save': 'saveFields', '/api/agent/entries/create': 'create',
-} as const;
 const escaped = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 /** The source is in the page itself, so that every screen can show it at once, also when the server no longer answers. */
 const pageWith = ({ is, address, version = '' }: Source) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title>`
@@ -88,15 +99,22 @@ const POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src
 class Refused extends Error { status: number; constructor(status: number, reason: string) { super(reason); this.status = status; } }
 
 export async function serve(settings: ServerSettings) {
+  if (settings.testForms && settings.site) throw Error('An installed Test host requires installation mode');
+  const forms = settings.testForms && installedTestForms(settings.testForms);
   const workbench = await bundle(settings.entry ?? fileURLToPath(new URL(`../../admin/connected/${settings.site ? 'main' : 'installed'}.tsx`, import.meta.url)));
   const siteCode = settings.site ? null : await siteCodePage(build);
   const accounts = identityPool(settings.database), pool = draftsPool(settings.database), own = ownAccount(accounts), tour = ownTour(accounts);
+  let strict=false;
+  try {
+    strict=await strictSessions(accounts,Boolean(settings.testForms || settings.seo));
+  } catch(error) {await Promise.all([accounts.end(),pool.end()]); throw error;}
   const { tool = 'pnpm wiblet' } = settings, page = pageWith(settings.source ?? { is: 'unknown', address: UPSTREAM });
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
   /** Without any key to look after there is no screen for them, and no address. */
   const hasKeys = async () => settings.bridges?.needs ? anyKeys(pool, BRIDGED, settings.bridges.needs) : false;
   const publishing = async () => typeof settings.publishing === 'function' ? settings.publishing(pool) : settings.publishing;
+  let manual: ReturnType<typeof manualReader> | undefined;
   let origin = '', identity: ReturnType<typeof betterAuthIdentity>;
 
   const server = createServer((req, res) => {
@@ -130,8 +148,10 @@ export async function serve(settings: ServerSettings) {
     if (`http://${req.headers.host}` !== origin) throw new Refused(403, 'wrong-host');
     const from = req.headers['sec-fetch-site'];
     const path = pathOf(req), route = `${req.method} ${path}`;
-    const asks = req.method === 'POST' && Object.hasOwn(AGENT, path) ? AGENT[path as keyof typeof AGENT] : null;
-    if (asks) {
+    if (manual && await manual(req,res)) return;
+    const asks = req.method === 'POST' && draftAction(path);
+    const installed = !settings.site && req.method==='POST' && settings.installationId && installedSelector(path);
+    if (asks || installed) {
       // For programs. A browser names the page that sent a request, and no page may send this one.
       if (req.headers.origin !== undefined || from !== undefined) throw new Refused(403, 'wrong-origin');
       const site = await siteNow();
@@ -140,9 +160,16 @@ export async function serve(settings: ServerSettings) {
       jsonOnly(req);
       let sent: unknown;
       try { sent = parse(await body(req)); } catch (error) { if (!(error instanceof Refused)) throw error; } // Nothing usable, which is refused and recorded.
-      const said = await inTurn<unknown>(proof.agent, () => req.socket.destroyed, () => agentDrafts(pool, proof.agent, site)[asks](sent));
-      if (!proof.live) throw new Refused(401, 'invalid-proof');
-      return reply(said);
+      const answer = await agentReply(proof.live, () => inTurn<unknown>(proof.agent, () => req.socket.destroyed,
+        async () => {
+          if (asks) return agentDrafts(pool,proof.agent,site,proof.database)[asks](sent);
+          if (!proof.live || !installed || !settings.installationId) throw new Refused(401,'invalid-proof');
+          return installedCall({installation:settings.installationId,origin,identity,drafts:pool,
+            ...(settings.seo?{seo:settings.seo}:{}),
+            forms:forms && settings.testForms ? {store:settings.testForms.store,registry:forms.registry,
+              agent:settings.testForms.agent}:undefined},proof.database,site,proof.agent,installed,sent);
+        }));
+      return reply(answer.body, answer.status);
     }
     const running = req.method === 'POST' && /^\/api\/runner\/([a-z]+)$/.exec(path)?.[1];
     if (running) {
@@ -159,6 +186,24 @@ export async function serve(settings: ServerSettings) {
     const mark = req.method === 'GET' ? brandFile(path) : undefined; // Also for someone who isn’t in: the sign-in screen has it.
     if (mark) return send(200, mark.type, mark.bytes, { 'cache-control': 'private, max-age=3600' });
 
+    if (!settings.site && route==='POST /api/plugins/forms/read' && settings.testForms?.reader) {
+      const controller=new AbortController();
+      const stop=()=>controller.abort();
+      res.once('close',stop);
+      try {
+        jsonOnly(req);
+        const headers=new Headers();
+        for (const name of ['cookie','origin','authorization','content-type','x-forms-revision'])
+          if (req.headers[name]!==undefined) headers.set(name,String(req.headers[name]));
+        const request=new Request(origin+req.url,{method:'POST',headers,signal:controller.signal});
+        await installedFormsRead(pool,identity,settings.testForms.reader,origin,request,
+          await body(req,2048),formsDelivery(res));
+        return;
+      } catch {
+        if (res.headersSent) {res.destroy();return;}
+        throw new Refused(403,'denied');
+      } finally {res.off('close',stop);}
+    }
     if (!settings.site) switch (route) {
       case 'GET /api/setup': return reply({ ...await isClaimed(accounts) ? { claimed: true } : { claimed: false, command: `${tool} claim` }, installation: settings.installation });
       case 'POST /api/claim': {
@@ -236,8 +281,8 @@ export async function serve(settings: ServerSettings) {
       // What a site’s code runs behind. There is nothing of anyone in it, and its own policy takes this origin from it, also for someone who opens the address.
       case `GET ${SITE_CODE}`: return siteCode ? send(200, 'text/html; charset=utf-8', siteCode.html, { 'content-security-policy': siteCode.policy, 'x-frame-options': 'SAMEORIGIN' }) : send(404, 'text/plain; charset=utf-8', 'There is no site’s code here.');
       case 'POST /api/auth/sign-in/email': {
-        const { email, password } = Object(parse(await body(req)));
-        const still = await signingIn(accounts, email), r = await identity.handle(request(req, JSON.stringify({ email, password })));
+        const { email, password, authenticator } = Object(parse(await body(req)));
+        const still = await signingIn(accounts, email), r = await identity.handle(request(req, JSON.stringify({ email, password })),authenticator);
         const { token } = r.ok ? Object(await r.clone().json()) as { token?: unknown } : {};
         if (r.ok && !(typeof token === 'string' && await still(token))) throw new Refused(401, 'password');
         return pass(req, reply, undefined, r);
@@ -301,6 +346,14 @@ export async function serve(settings: ServerSettings) {
       const asked = new URL(req.url!, origin).searchParams, by = asked.get('by') ?? '';
       if (!/^[\w-]{0,100}$/.test(by)) throw new Refused(400, 'by');
       return reply(await (await signedIn(req)).agents.activity(by, beforeMark(asked)) ?? { status: 'denied' });
+    }
+    const rotation = !settings.site && req.method === 'POST' && /^\/api\/agents\/([\w-]{1,100})\/rotate$/.exec(path);
+    if (rotation) {
+      const { agents } = await signedIn(req);
+      jsonOnly(req);
+      const result = await agents.rotate(rotation[1]!, parse(await body(req)));
+      if (typeof result === 'string') throw new Refused({ denied: 403, invalid: 422, repeated: 409 }[result], result);
+      return reply(result);
     }
     const renewing = req.method === 'POST' && /^\/api\/agents\/([\w-]{1,100})\/renew$/.exec(path);
     if (renewing) {
@@ -412,15 +465,18 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), lastChanges: lastChangesOf(host, session.actor, site), agents: agentAccess(host, session.actor, site), pictures: picturesOf(host, session.actor, site), documents: documentsOf(host, session.actor, site, settings.documents ?? { store: null, limits: LIMITS }), ...entriesOf(host, session.actor, site, !settings.site), whole: (have: string | null) => readSite(host, session.actor, site, have),
+    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), lastChanges: lastChangesOf(host, session.actor, site), agents: installedAgentAccess(host, session, site, settings.site ? undefined : sessionHost(pool, session, PEOPLE_TURN)), pictures: picturesOf(host, session.actor, site), documents: documentsOf(host, session.actor, site, settings.documents ?? { store: null, limits: LIMITS }), ...entriesOf(host, session.actor, site, !settings.site), whole: (have: string | null) => readSite(host, session.actor, site, have),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = await publishing(); return p && releases(host, session, site, p); } };
   }
 
   server.headersTimeout = USUAL; server.requestTimeout = 0; // `allow` ends one that takes too long.
-  await new Promise<void>((ok, no) => { server.once('error', no); server.listen(settings.port, settings.listen ?? '127.0.0.1', ok); });
+  try {
+    await new Promise<void>((ok, no) => { server.once('error', no); server.listen(settings.port, settings.listen ?? '127.0.0.1', ok); });
+  } catch(error) {await Promise.all([accounts.end(),pool.end()]); throw error;}
   origin = `http://127.0.0.1:${settings.publicPort ?? (server.address() as { port: number }).port}`;
-  identity = betterAuthIdentity(accounts, origin, settings.secret);
+  identity = (strict?strictIdentity:betterAuthIdentity)(accounts, origin, settings.secret);
+  if (!settings.site) manual = manualReader(origin,identity,pool,forms?.manual);
   // Puts right a stage’s folder that doesn’t say what the record does, before anyone asks. It tells of trouble itself, and whoever publishes meets it again.
   if (typeof settings.publishing === 'function') void settings.publishing(pool).catch(() => {});
   const intake = settings.intake && keepIntake(pool, siteNow, settings.intake), bridges = settings.bridges && keepBridges(pool, settings.bridges), kept = settings.documents?.store && keepDocuments(pool, settings.documents);

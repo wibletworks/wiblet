@@ -1,3 +1,4 @@
+import { installedPaths,listPath } from './installed-paths.ts';
 import { CONTENT, described, INSTRUCTIONS, SITE_TOOLS, told, use, type Ask } from './site-tools.ts';
 
 // The five arguments and the answers are those of `setField` in the server guide at 53b17fa. This is a separate
@@ -43,6 +44,7 @@ const READ = {
   inputSchema: { type: 'object', additionalProperties: false, required: ['draftId'], properties: { draftId: { type: 'string', description: 'The draft’s ID.' } } },
   annotations: { readOnlyHint: true },
 };
+export const draftTools = () => [...SITE_TOOLS.map(described), structuredClone(READ), structuredClone(TOOL)];
 const UNCONNECTED = { isError: true, content: [{ type: 'text', text: 'authority-unavailable' }] };
 const EARLIER = 'If this repeats a call that got no answer, that first attempt may still have been stored.';
 
@@ -57,8 +59,32 @@ export function mcpHandler(setField?: SetField, readSchema?: ReadSchema, ask?: A
     switch (method) {
       case 'initialize': return reply({ protocolVersion: VERSIONS.find(v => v === params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'wiblet', version: '0.1.0' }, instructions: INSTRUCTIONS });
       case 'ping': return reply({});
-      case 'tools/list': return reply({ tools: [...SITE_TOOLS.map(described), READ, TOOL] });
-      case 'tools/call': { const one = SITE_TOOLS.find(t => t.name === params?.name); if (one) return reply(ask ? await use(one, params.arguments, ask) : UNCONNECTED); }
+      case 'tools/list': {
+        const tools:object[]=draftTools();
+        if (ask) {
+          const response=await ask(listPath,{}).catch(()=>undefined);
+          const result=response?.status===200 ? response.said as {status?:string;tools?:unknown[]} : undefined;
+          const seen=new Set<string>();
+          if(result?.status==='ok' && Array.isArray(result.tools)) for (const tool of result.tools) {
+            const name=(tool as {name?:unknown})?.name;
+            if(typeof name==='string' && Object.hasOwn(installedPaths,name) && !seen.has(name)){
+              seen.add(name);tools.push(tool as object);
+            }
+          }
+        }
+        return reply({tools});
+      }
+      case 'tools/call': {
+        if(ask && typeof params?.name==='string' && Object.hasOwn(installedPaths,params.name)) {
+          const response=await ask(installedPaths[params.name]!,params.arguments??{}).catch(()=>undefined);
+          if(response?.status!==200)return reply(told({status:response?.status===401?'invalid-proof':'unknown'},'No confirmed result.'));
+          const result=response.said as {status:string;output?:unknown};
+          if(!result || result.status==='denied')return fail(-32602,'Unknown tool');
+          const payload=result.status==='ok' && result.output && typeof result.output==='object' &&
+            'status' in result.output && typeof result.output.status==='string' ? result.output as {status:string}:result;
+          return reply(told(payload,JSON.stringify(payload)));
+        }
+        const one = SITE_TOOLS.find(t => t.name === params?.name); if (one) return reply(ask ? await use(one, params.arguments, ask) : UNCONNECTED); }
         return params?.name === TOOL.name ? reply(await call(setField, params.arguments))
         : params?.name === READ.name ? reply(await look(readSchema, params.arguments)) : fail(-32602, 'Unknown tool');
       default: return fail(-32601, 'Method not found');

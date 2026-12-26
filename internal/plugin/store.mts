@@ -2,8 +2,8 @@ import { constants as flags, promises as fs } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { validatePlugins } from './validate.mts';
 
-type Pin = ReturnType<typeof validatePlugins>[number];
-type Installed = Pin & { state: 'off' };
+export type Pin = ReturnType<typeof validatePlugins>[number];
+export type Installed = Pin & { state: 'off' };
 const digest = /^[0-9a-f]{64}$/;
 const limit = 32;
 const lock = '.installing';
@@ -163,13 +163,51 @@ export async function installOff(store: string, source: string, reviewedDigest: 
   await privateDirectory(input);
   const a = await fs.realpath(root), b = await fs.realpath(input);
   requireThat(a !== b && !a.startsWith(b + sep) && !b.startsWith(a + sep), 'Keep package and store separate.');
+  return retain(root, () => capture(input), reviewedDigest, false);
+}
+
+// Flush even on retry. A previous attempt could have made the directory and
+// failed before its entry was durable in the private stage folder.
+export async function stageStore(folder: string) {
+  await privateDirectory(folder);
+  const store = join(folder, 'plugins');
+  await fs.mkdir(store, { recursive: true, mode: 0o700 });
+  await privateDirectory(store);
+  await flush(folder);
+  return store;
+}
+
+/** Take bytes from a private OFF record, never from a path supplied over the link. */
+export async function reviewedCopy(store: string, expected: string) {
+  requireThat(typeof expected === 'string' && digest.test(expected), 'Expected a reviewed digest.');
+  const root = resolve(store);
+  await privateDirectory(root);
+  const copy = await capture(join(root, 'off-' + expected), true);
+  requireThat(copy.pin.digest === expected, 'Stored package digest mismatch.');
+  return copy;
+}
+
+/** Validate a private snapshot before any path from it is used. No stage updates yet. */
+export async function registerOff(store: string, input: ReadonlyMap<string, Buffer>, reviewed: Pin): Promise<Installed> {
+  const files = new Map<string, Buffer>();
+  for (const [name, bytes] of input) files.set(name, Buffer.from(bytes));
+  const [pin] = validatePlugins([files]);
+  requireThat(pin && pin.publisher === reviewed.publisher && pin.id === reviewed.id &&
+    pin.version === reviewed.version && pin.digest === reviewed.digest, 'Wrong package.');
+  const root = resolve(store);
+  await privateDirectory(root);
+  return retain(root, async () => ({ files, pin }), pin.digest, true);
+}
+
+async function retain(root: string, snapshot: () => ReturnType<typeof capture>, reviewedDigest: string, singleVersion: boolean): Promise<Installed> {
   const work = join(root, lock);
   await fs.mkdir(work, { mode: 0o700 });
   try {
-    const { files, pin } = await capture(input);
+    const { files, pin } = await snapshot();
     requireThat(pin.digest === reviewedDigest, 'Package changed since review.');
     const history = await inventory(root, true);
     compatible(history, pin);
+    if (singleVersion) requireThat(!history.some(other => other.id === pin.id && other.digest !== pin.digest), 'Stage updates are closed.');
     if (!history.some(other => other.digest === reviewedDigest)) {
       requireThat(history.length < limit, 'Package store full.');
       const copy = join(work, 'copy');
@@ -183,4 +221,18 @@ export async function installOff(store: string, source: string, reviewedDigest: 
     await fs.rm(work, { recursive: true });
     await flush(root);
   }
+}
+
+/** Private catalogue custody. Reopen one pinned standalone package and return detached bytes. */
+export async function reopenOff(store: string, expected: Pin) {
+  const root = resolve(store);
+  const { publisher, id, version, digest: hash } = expected;
+  requireThat(typeof hash === 'string' && digest.test(hash), 'Expected an exact off digest.');
+  const history = await installedOff(root);
+  requireThat(history.some(p => p.publisher === publisher && p.id === id && p.version === version &&
+    p.digest === hash), 'Missing off pin.');
+  const { files, pin } = await capture(join(root, 'off-' + hash), true);
+  requireThat(pin.digest === hash && pin.publisher === publisher && pin.id === id &&
+    pin.version === version, 'Off identity changed.');
+  return { pin, files, state: 'off' as const };
 }

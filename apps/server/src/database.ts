@@ -104,7 +104,21 @@ export async function setUp(s: DatabaseSettings, secret: string, oauthOrigin?: s
       $fn$;
       REVOKE ALL ON FUNCTION identity.hold_session FROM PUBLIC;
       GRANT USAGE ON SCHEMA identity TO wiblet_drafts;
-      GRANT EXECUTE ON FUNCTION identity.hold_session TO wiblet_drafts`);
+      GRANT EXECUTE ON FUNCTION identity.hold_session TO wiblet_drafts;
+      CREATE OR REPLACE FUNCTION identity.hold_agent_session(held text, who text) RETURNS boolean
+      LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+      BEGIN
+        IF to_regclass('identity.wiblet_strict_sessions') IS NULL
+          OR to_regclass('identity.wiblet_authenticator') IS NULL THEN RETURN false; END IF;
+        PERFORM 1 FROM identity.session s JOIN identity."user" u ON u.id=s."userId"
+          JOIN identity.wiblet_authenticator a ON a.actor=u.id JOIN identity.wiblet_strict_sessions m ON m.singleton
+          WHERE s.id=held AND u.id=who AND s.wiblet_mfa IS TRUE AND u.wiblet_totp IS TRUE
+            AND s."expiresAt">clock_timestamp() FOR SHARE OF s,u,a,m;
+        RETURN FOUND;
+      END;
+      $fn$;
+      REVOKE ALL ON FUNCTION identity.hold_agent_session FROM PUBLIC;
+      GRANT EXECUTE ON FUNCTION identity.hold_agent_session TO wiblet_drafts`);
     // Enough to read and append edits. It cannot change grants or delegations, or rewrite history, and
     // creates drafts only through the function that checks who may.
     // UPDATE (id) is what PostgreSQL asks for to lock a draft.
@@ -112,7 +126,8 @@ export async function setUp(s: DatabaseSettings, secret: string, oauthOrigin?: s
       GRANT USAGE ON SCHEMA drafts TO wiblet_drafts;
       GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests, drafts.link_targets, drafts.link_fields, drafts.link_grants, drafts.delegations, drafts.agent_reaches, drafts.agent_places,
         drafts.collections, drafts.collection_fields, drafts.schema_revisions, drafts.entry_collections, drafts.edit_schemas, drafts.entry_links, drafts.menu_links, drafts.site_parts, drafts.picture_words, drafts.documents, drafts.document_names, drafts.document_ends TO wiblet_drafts;
-      GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation, drafts.held_owner_chain, drafts.issue_agent, drafts.let_in, drafts.renew_agent, drafts.end_agent, drafts.prove_agent, drafts.count_unproven, drafts.list_agents TO wiblet_drafts;
+      GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation, drafts.held_owner_chain, drafts.hold_agent_proof, drafts.replace_agent_token, drafts.hold_credential_owner, drafts.record_credential_event, drafts.credential_status, drafts.issue_agent, drafts.let_in, drafts.renew_agent, drafts.end_agent, drafts.prove_agent, drafts.count_unproven, drafts.list_agents TO wiblet_drafts;
+      GRANT SELECT, INSERT ON drafts.seo_edits TO wiblet_drafts;
       GRANT INSERT ON drafts.edits, drafts.edit_requests, drafts.delegated_saves TO wiblet_drafts;
       GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
     await admin.query(activitySql);

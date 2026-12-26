@@ -264,3 +264,42 @@ test('scope challenges follow current discovery, never guessed names or a cached
   }
   assert.equal(calls, 0);
 });
+
+test('HTTP SDK dispatch to held owner receipts under both revisions ends with the parent', async () => {
+  const { installedCredentialTools } = await import('../../src/mcp/installed-credentials.ts');
+  let active = true;
+  const target = { installation: 'install', workspace: 'work', site: 'site', stage: 'test' as const };
+  const registry = installedCredentialTools({
+    transact: run => run(async (sql,args) => {
+      if (sql.includes('held_owner_chain')) {
+        assert.deepEqual(args,['site','owner','parent']);
+        return active ? JSON.stringify({ owner: '11', credentials: '12', at: 1,
+          links: [{ agent: 'parent', issuer: null, expires: 'never' }] }) : undefined;
+      }
+      assert.ok(sql.includes('credential_status'));
+      assert.deepEqual(args,['site','owner','parent','receipt']);
+      return JSON.stringify({ action: 'issue', id: 'child', private: 'never disclose' });
+    }),
+  },target,{
+    async hold(_value,reference) {
+      assert.deepEqual(reference,{ ...target, creatorId: 'owner', grantId: 'narrow', clientId: 'fixture' });
+      return { reference, agent: 'parent', restrictions: 'a'.repeat(64),
+        allows: async d => d.name === 'core_agents_status_v1',
+        custody: { current: async () => false, stage: async () => assert.fail() } };
+    },
+  });
+  const handle = network(origin,async () => claims,registry);
+  for (const version of ['2025-11-25','2026-07-28']) {
+    const _meta = version === '2025-11-25' ? undefined : { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientCapabilities': {} };
+    const list = await (await handle(rpc('fixture','tools/list',{ _meta },version)))!.text();
+    assert.match(list,/core_agents_status_v1/);
+    assert.doesNotMatch(list,/core_agents_issue_v1/);
+    const result = await (await handle(rpc('fixture','tools/call',{
+      _meta, name: 'core_agents_status_v1', arguments: { operationId: 'receipt' },
+    },version)))!.text();
+    assert.match(result,/child/);
+    assert.doesNotMatch(result,/never disclose/);
+  }
+  active = false;
+  assert.equal((await handle(rpc('fixture','tools/list',{})))?.status,401);
+});

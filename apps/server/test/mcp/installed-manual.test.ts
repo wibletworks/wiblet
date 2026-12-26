@@ -7,9 +7,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Pool } from 'pg';
 import { installOff, lookPlugin } from '../../../../internal/plugin/store.mts';
 import { formsGuideReviews } from '../../src/forms-manual-index.ts';
-import { coreCatalogue, coreManualHost } from '../../src/manual-core.ts';
-import { installedManual, type GuideBinding } from '../../src/installed-manual.ts';
-import { installationManual } from '../../src/installation-manual-reader.ts';
+import { coreCatalogue, coreGuideDigest } from '../../src/manual-core.ts';
+import { guideSeal, installedManual, type GuideBinding } from '../../src/installed-manual.ts';
+import { localManual } from '../../src/local-manual.ts';
+import { composeOperations } from '../../src/mcp/dispatch.ts';
+import type { GuideRegistry } from '../../src/installed-manual.ts';
+import type { ResourceScope } from '../../../../internal/operations/registration.mts';
 import { manualTools } from '../../src/mcp/manual-tools.ts';
 
 test('one held release drives Help and MCP through OFF, preparation, replacement and closure', async t => {
@@ -24,13 +27,13 @@ test('one held release drives Help and MCP through OFF, preparation, replacement
     const pin = await lookPlugin(folder);
     assert.deepEqual(pin, formsGuideReviews[generation - 1]!.pin);
     assert.equal((await installOff(store, folder, pin.digest)).state, 'off');
-    return { state: 'active', site, stage: 'test', generation, release: String(generation).repeat(64), pin };
+    return { state: 'active', guideSeal: guideSeal(formsGuideReviews[generation - 1]!), site, stage: 'test', generation, release: String(generation).repeat(64), pin };
   }
   const first = await install('plugins/forms', 1);
   const prod = { ...first, stage: 'production', release: '9'.repeat(64) };
   let current: GuideBinding | undefined, approval: GuideBinding | undefined;
   let session = true, owner = true, inventory = false, lost = false, revoke = false;
-  const installed = installedManual(store, formsGuideReviews, {
+  const registry: GuideRegistry = {
     async withCurrent(_value, place, stage, use) {
       assert.equal(place, site);
       const binding = stage === 'production' ? prod : current;
@@ -38,7 +41,8 @@ test('one held release drives Help and MCP through OFF, preparation, replacement
       const result = await use(binding);
       if (!lost) return result;
     },
-  });
+  };
+  const installed = installedManual(store, formsGuideReviews, registry);
   assert.throws(() => installedManual(store, [...formsGuideReviews, formsGuideReviews[0]!], {
     async withCurrent() { return undefined; },
   }), /Ambiguous/);
@@ -56,12 +60,36 @@ test('one held release drives Help and MCP through OFF, preparation, replacement
       throw Error('Unexpected transaction');
     },
   }; } } as unknown as Pool;
-  const host = coreManualHost({ async current() { return { id: 'fixture', actor: 'person', name: 'Example' }; } }, drafts, installed);
+  const principal = { site, stage: 'test' as const, agent: 'reader', sponsor: 'person',
+    installation: 'one', workspace: 'studio', grant: 'review', client: 'local' };
+  const scope: ResourceScope = { ...principal, resource: 'core/docs', destination: 'test',
+    source: { kind: 'core', revision: coreGuideDigest() }, restrictions: 'a'.repeat(64) };
+  let denyBody = false, discoveryOnly = false, noReadPin = false, expireAfter = false;
+  const server = localManual({ origin: 'http://localhost', drafts, store, registry, reviews: formsGuideReviews,
+    identity: { async current() { return { id: 'fixture', actor: 'person', name: 'Example' }; } },
+    operations: { async hold(_principal, _descriptor, target, run) {
+      const access = discoveryOnly ? 'discover' : 'read';
+      const pins = server.modules.map(m => m.descriptor).filter(d => !noReadPin || d.name !== 'core_docs_read_v1');
+      const saved = server.pins.review(scope, 'granular', pins, 25);
+      let until = 10;
+      return run({ scope, ...principal, saved, now: () => until,
+        allowed: async descriptor => {
+          if (denyBody && descriptor.name === 'core_docs_read_v1') return false;
+          if (expireAfter && target.action === 'call') until = 20;
+          return !revoke;
+        },
+        transaction: { value: async () => undefined,
+          review: { ...principal, access, authenticated: true, current: true, expires: 20 },
+          ...(approval ? { approval: { agent: principal.agent, access, binding: approval } } : {}) } });
+    } },
+  });
+  const dispatch = composeOperations(server.modules, [])(principal);
+  const registered = (action: string, args: object) => dispatch.call('core_docs_' + action + '_v1', args);
   async function native(path: string, expected = 200) {
     let status = 0, body = '';
     const req = { method: 'GET', url: path, headers: { host: 'localhost' } } as IncomingMessage;
     const res = { writeHead(code: number) { status = code; return this; }, end(text: string) { body = text; } } as unknown as ServerResponse;
-    await installationManual(req, res, 'http://localhost', host);
+    assert.ok(await server.route(req, res));
     assert.equal(status, expected);
     assert.doesNotMatch(body, /Building Forms|wiblet-works\/forms\/build/);
     return body;
@@ -111,6 +139,8 @@ test('one held release drives Help and MCP through OFF, preparation, replacement
   const unchanged = async () => assert.deepEqual(await projection(prod, control), production);
   current = approval = first;
   const before = await projection(first, reader);
+  assert.equal((await dispatch.list()).length, 4);
+  assert.deepEqual(await registered('search', { query: 'Building Forms' }), { status: 'ok', output: before.mcp });
   await unchanged();
   const second = await install('apps/server/test/fixtures/manual-forms-111', 2);
   assert.deepEqual(await projection(first, reader), before);
@@ -123,12 +153,12 @@ test('one held release drives Help and MCP through OFF, preparation, replacement
   current = second;
   assert.equal(JSON.parse(await native(direct)).version, '1.1.1');
   assert.deepEqual(await lookup(reader), empty);
-  for (const drift of [{ generation: 1 }, { stage: 'production' }, { site: 'unrelated' },
+  for (const drift of [{ guideSeal: first.guideSeal }, { generation: 1 }, { stage: 'production' }, { site: 'unrelated' },
     { release: first.release }, { pin: first.pin }]) {
     approval = { ...second, ...drift };
     assert.deepEqual(await lookup(reader), empty);
   }
-  for (const drift of [{ stage: 'production' }, { site: 'unrelated' },
+  for (const drift of [{ guideSeal: first.guideSeal }, { stage: 'production' }, { site: 'unrelated' },
     { pin: { ...second.pin, digest: first.pin.digest } }]) {
     current = approval = { ...second, ...drift };
     assert.deepEqual(await lookup(reader), empty);
@@ -137,6 +167,31 @@ test('one held release drives Help and MCP through OFF, preparation, replacement
   current = second;
   approval = second;
   const after = await projection(second, reader);
+  const oldDigest = '&digest=' + before.human.digest;
+  assert.deepEqual(JSON.parse(await native(direct + oldDigest, 409)), { error: 'stale' });
+  await native(direct.replace('/read?', '/related?') + oldDigest, 409);
+  const description = JSON.parse(await native(direct.replace('/read?', '/describe?')));
+  assert.equal(description.digest, after.human.digest);
+  assert.ok(!('blocks' in description));
+  assert.deepEqual(JSON.parse(await native(direct + '&digest=' + description.digest)), after.human);
+  assert.match(after.html, /Installed guides/);
+  assert.match(await native('/docs?stage=test&q=forms.read'), /Using Forms<\/a>/);
+  assert.match(await native('/docs?stage=test&q=unmatchedxyz'), /Clear search/);
+  assert.deepEqual(await registered('search', { query: 'Building Forms' }), { status: 'ok', output: after.mcp });
+  assert.deepEqual(await registered('read', { topic: build, digest: after.item.digest }), { status: 'ok', output: after.body });
+  assert.equal((await registered('search', { query: '', stage: 'production' })).status, 'invalid');
+  denyBody = true;
+  assert.equal((await registered('search', { query: 'Building Forms' })).status, 'denied');
+  denyBody = false;
+  noReadPin = true;
+  assert.equal((await registered('search', { query: 'Building Forms' })).status, 'denied');
+  discoveryOnly = true;
+  assert.equal((await dispatch.list()).length, 2);
+  assert.deepEqual(await registered('search', { query: 'Building Forms' }), { status: 'ok', output: await lookup(discovery) });
+  discoveryOnly = noReadPin = false;
+  expireAfter = true;
+  assert.equal((await registered('search', { query: '' })).status, 'denied');
+  expireAfter = false;
   assert.equal((await call(reader, 'read', { topic: build, digest: before.item.digest })).status, 'stale');
   assert.equal((await lookup(discovery)).status, 'ok');
   const titles = (await lookup(discovery)).hits as { id: string; title: string; snippet: string }[];
@@ -152,6 +207,8 @@ test('one held release drives Help and MCP through OFF, preparation, replacement
   await native(direct, 404);
   owner = true;
   revoke = true;
+  assert.deepEqual(await dispatch.list(), []);
+  assert.equal((await registered('search', { query: '' })).status, 'denied');
   assert.equal((await lookup(reader)).status, 'denied');
   revoke = false;
   lost = true;
@@ -159,6 +216,8 @@ test('one held release drives Help and MCP through OFF, preparation, replacement
   await native(direct, 404);
   lost = false;
   current = undefined;
+  assert.deepEqual(await registered('search', { query: 'Building Forms' }), { status: 'ok', output: empty });
+  await native(direct + oldDigest, 404);
   assert.equal(await native(search('test')), baseline);
   await native(direct, 404);
   assert.deepEqual(await lookup(reader), empty);

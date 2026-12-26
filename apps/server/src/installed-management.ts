@@ -1,7 +1,8 @@
 import { serve, type ServerSettings } from './serve.ts';
 
 type Listener = Pick<ServerSettings, 'contained' | 'port' | 'listen' | 'publicPort'>;
-type Installation = Omit<ServerSettings, keyof Listener | 'site'>;
+type Installation = Omit<ServerSettings, keyof Listener | 'site' | 'testForms' | 'seo'>;
+type TrustedTest = {signal:AbortSignal;testForms:NonNullable<ServerSettings['testForms']>;seo?:NonNullable<ServerSettings['seo']>};
 
 // Only a supervisor using existing private installation state needs an ephemeral port.
 // Drop the published port too, so the management origin follows the actual listener.
@@ -23,11 +24,16 @@ export function prepareInstalled(settings: Listener, loopback?: string) {
   if (contained !== undefined) listener.contained = contained;
   if (listen !== undefined) listener.listen = listen;
   if (publicPort !== undefined) listener.publicPort = publicPort;
-  return function startInstalled(installation: Installation) {
+  return function startInstalled(installation: Installation, test?:TrustedTest) {
     if ('adminPassword' in installation.database || 'site' in installation ||
-        'manual' in installation || 'forms' in installation ||
+        'testForms' in installation || 'seo' in installation || 'manual' in installation || 'forms' in installation ||
         'listen' in installation || 'port' in installation || 'publicPort' in installation || 'contained' in installation)
       throw Error('Expected installed management settings');
-    return serve({ ...installation, ...listener });
+    if (test && (test.signal.aborted || !installation.installationId ||
+        test.testForms.scope.installation!==installation.installationId || test.testForms.scope.stage!=='test' ||
+        port!==0 || publicPort!==undefined || listen!=='127.0.0.1'))
+      throw Error('Expected supervised private Test management');
+    return serve({ ...installation, ...listener, ...(test?{testForms:test.testForms}:{}),
+      ...(test?.seo?{seo:test.seo}:{}) });
   };
 }
