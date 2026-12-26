@@ -17,16 +17,24 @@ export function endpoints(origin: string) {
 }
 
 /** Only consume a payload obtained from the provider's local requireActiveAccessToken. */
-export function bindingFor(origin: string, claims: Record<string, unknown>): Binding | null {
+function activeBinding(origin: string, claims: Record<string, unknown>): Binding | null {
   const { issuer, resource } = endpoints(origin);
   const { active, iss, aud, exp, sub, client_id, grant, scope, cnf, token_type } = claims;
   if (active !== true || iss !== issuer || aud !== resource || cnf !== undefined ||
       typeof token_type !== 'string' || token_type.toLowerCase() !== 'bearer' ||
       typeof exp !== 'number' || !Number.isSafeInteger(exp) || exp <= Date.now() / 1000 ||
-      typeof scope !== 'string' || !scope.split(' ').includes('mcp') ||
+      (scope !== undefined && typeof scope !== 'string') ||
       typeof sub !== 'string' || !sub || typeof client_id !== 'string' || !client_id ||
       typeof grant !== 'string' || !grant) return null;
   return { creatorId: sub, clientId: client_id, grantId: grant };
+}
+
+function scoped(claims: Record<string, unknown>) {
+  return typeof claims.scope === 'string' && claims.scope.split(' ').includes('mcp');
+}
+
+export function bindingFor(origin: string, claims: Record<string, unknown>): Binding | null {
+  return scoped(claims) ? activeBinding(origin, claims) : null;
 }
 
 export function network<A>(origin: string, verify: (token: string) => Promise<Record<string, unknown>>, tools: RemoteTools<A>) {
@@ -44,12 +52,16 @@ export function network<A>(origin: string, verify: (token: string) => Promise<Re
     }
     const token = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
     const claims = token ? await verify(token).catch(() => null) : null;
-    const binding = claims && bindingFor(origin, claims);
+    const binding = claims && activeBinding(origin, claims);
     const authority = binding && await tools.resolve(binding).catch(() => null);
     if (!authority) return new Response(null, { status: 401, headers: {
       'cache-control': 'no-store',
       'www-authenticate': `Bearer resource_metadata="${metadata}", scope="mcp offline_access"` +
         (request.headers.has('authorization') ? ', error="invalid_token"' : ''),
+    } });
+    if (!scoped(claims!)) return new Response(null, { status: 403, headers: {
+      'cache-control': 'no-store',
+      'www-authenticate': `Bearer resource_metadata="${metadata}", scope="mcp", error="insufficient_scope"`,
     } });
     // One request per instance. No ambient cookie, token or raw header reaches a tool.
     const handler = createMcpHandler(() => {

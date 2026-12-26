@@ -32,11 +32,20 @@ function rpc(token: string, method: string, params: object, version = '2025-11-2
 }
 
 test('Only active, correctly bound credentials reach the registry', async () => {
-  for (const change of [{ iss: origin }, { aud: origin }, { exp: 0 }, { scope: 'other' }, { active: false },
+  for (const change of [{ iss: origin }, { aud: origin }, { exp: 0 }, { scope: 'other', exp: 0 }, { scope: 'other', grant: 'ended' }, { active: false },
     { grant: 'other' }, { cnf: {} }, { client_id: '' }]) {
     const response = await network(origin, async () => ({ ...claims, ...change }), tools)(rpc('fake','tools/list', {}));
     assert.equal(response?.status, 401);
     assert.match(response!.headers.get('www-authenticate')!, /invalid_token/);
+  }
+});
+
+test('A live binding without MCP scope challenges for only the missing scope', async () => {
+  for (const scope of [undefined, '', 'offline_access', 'other:mcp']) {
+    const response = await network(origin, async () => ({ ...claims, scope }), tools)(rpc('fake', 'tools/list', {}));
+    assert.equal(response?.status, 403);
+    assert.equal(response!.headers.get('www-authenticate'),
+      `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="mcp", error="insufficient_scope"`);
   }
 });
 
