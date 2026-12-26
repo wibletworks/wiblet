@@ -40,3 +40,24 @@ GRANT EXECUTE ON FUNCTION identity.hold_strict_session TO wiblet_drafts;
 -- A legacy password-only sign-in must fail closed after strict activation.
 ALTER TABLE identity.session DROP CONSTRAINT IF EXISTS wiblet_admitted_session;
 ALTER TABLE identity.session ADD CONSTRAINT wiblet_admitted_session CHECK (wiblet_mfa IS TRUE);
+
+-- Only the exact opaque access row selected by the issuer. Sessionless rows
+-- remain sessionless. Never borrow another session for the same grant.
+CREATE OR REPLACE FUNCTION identity.hold_test_access(
+  access_id text,human text,registered text,grant_ref text,endpoint text,session_id text,expires bigint)
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $body$
+  SELECT EXISTS (
+    SELECT FROM identity."oauthAccessToken" a
+    WHERE a.id=access_id AND a."userId"=human AND a."clientId"=registered
+      AND a."referenceId"=grant_ref AND a.revoked IS NULL AND a.confirmation IS NULL
+      AND a."expiresAt">clock_timestamp() AND floor(extract(epoch FROM a."expiresAt"))=expires
+      AND (CASE jsonb_typeof(to_jsonb(a.resources)) WHEN 'string' THEN (to_jsonb(a.resources)#>>'{}')::jsonb
+           ELSE to_jsonb(a.resources) END)=jsonb_build_array(endpoint)
+      AND (CASE jsonb_typeof(to_jsonb(a.scopes)) WHEN 'string' THEN (to_jsonb(a.scopes)#>>'{}')::jsonb
+           ELSE to_jsonb(a.scopes) END) @> '["mcp"]'::jsonb
+      AND ((session_id='' AND a."sessionId" IS NULL) OR
+        (session_id<>'' AND a."sessionId"=session_id AND identity.hold_strict_session(session_id,human)))
+    FOR SHARE OF a)
+$body$;
+REVOKE ALL ON FUNCTION identity.hold_test_access FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.hold_test_access TO wiblet_drafts;

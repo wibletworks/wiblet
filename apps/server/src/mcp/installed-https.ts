@@ -1,3 +1,4 @@
+import {issuedWindow} from './access-instance.ts';
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual as same} from 'node:util';
 import {identityPool,draftsPool,type ServingSettings} from '../database.ts';
@@ -102,15 +103,15 @@ export async function installedHttps(database:ServingSettings,secret:string,site
 export function issuedRuntime(site:string,source:ApprovedIssuer,settings:()=>InstalledOperations,
     signal:AbortSignal,closed:()=>boolean):OwnerRuntime{
   const issued=new WeakMap<Value,{binding:Binding;row:Issued}>();
-  function dispatcher(v:Value,actor:string){
+  function dispatch<T>(v:Value,actor:string,runTool:(api:ReturnType<typeof unifiedDrafts>)=>Promise<T>){
     const operations=settings();
     const selected=issued.get(v);
     if(!selected||selected.row.principal.agent!==actor)throw Error('Unbound grant');
+    const check=async()=>{
+      if(closed()||signal.aborted||!same(await currentIssued(v,source,selected.binding,operations.installation,site),selected.row)
+        ||signal.aborted||closed())throw Error('Issued authority unavailable');
+    };
     const proof:Host={transact:async run=>{
-      const check=async()=>{
-        if(closed()||signal.aborted||!same(await currentIssued(v,source,selected.binding,operations.installation,site),selected.row)
-          ||signal.aborted||closed())throw Error('Issued authority unavailable');
-      };
       await check();
       // The enclosing issuer transaction outlives each catalogue hold.
       // Roll back a failed hold even when discovery catches the refusal.
@@ -126,7 +127,8 @@ export function issuedRuntime(site:string,source:ApprovedIssuer,settings:()=>Ins
         throw error;
       }
     }};
-    return unifiedDrafts(operations.drafts,proof,site,actor,operations,selected.row.principal);
+    const p=selected.row.principal;
+    return issuedWindow(v,p,check,()=>runTool(unifiedDrafts(operations.drafts,proof,site,actor,operations,p)));
   }
   return {
     candidates:(...a)=>source.candidates(...a),render:(...a)=>source.render(...a),
@@ -137,10 +139,10 @@ export function issuedRuntime(site:string,source:ApprovedIssuer,settings:()=>Ins
       return {actor:row.principal.agent,label:row.principal.agent};
     },
     async list(v,_target,actor){
-      return dispatcher(v,actor).list();
+      return dispatch(v,actor,api=>api.list());
     },
     async call(v,_target,actor,name,input){
-      return dispatcher(v,actor).call(name,input);
+      return dispatch(v,actor,api=>api.call(name,input));
     },
   };
 }

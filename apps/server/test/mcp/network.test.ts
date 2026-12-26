@@ -1,3 +1,4 @@
+import {issuedWindow,withIssuedRead} from '../../src/mcp/access-instance.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { betterAuth } from 'better-auth';
@@ -94,7 +95,21 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
   for (const bad of ['http://user@localhost/callback','http://localhost/callback#','http://localhost/*',
     'http://127.1/callback','http://localhost./callback','http://localhost:65536/callback','https://*.example/callback'])
     assert.throws(() => remoteManagement(base, origin, [bad], tools), /Invalid configured redirect/);
-  const handle = remoteManagement(base, origin, [callback, registered], { ...tools, async resolve(binding) {
+  const instances:string[]=[];
+  const handle = remoteManagement(base, origin, [callback, registered], { ...tools,
+    async list(grant:string) {
+      const p={installation:'i',site:'s',workspace:'main',stage:'test' as const,
+        agent:'agent',sponsor:admitted.actor,grant,client:client_id!};
+      const sql=async (_:string,[id]:string[])=>{
+        const row=(db.oauthAccessToken as unknown as {id:string;revoked?:Date}[]).find(r=>r.id===id);
+        return row&&!row.revoked?'t':'f';
+      };
+      let selected='';
+      const value=async(q:string,args:string[])=>{selected=args[0]!;return sql(q,args);};
+      const result=await issuedWindow(value,p,async()=>{},()=>withIssuedRead(value,p,'discover',()=>tools.list(grant)));
+      instances.push(selected);
+      return result;
+    }, async resolve(binding) {
     if (withdrawDuringResolution) live = null;
     return owner && binding.creatorId === session!.user.id ? tools.resolve(binding) : null;
   } }, documents, async page => {
@@ -217,13 +232,24 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
   assert.ok(tokens.refresh_token && tokens.access_token);
   assert.equal(JSON.stringify(db).includes(tokens.refresh_token), false);
   assert.equal(JSON.stringify(db).includes(tokens.access_token), false);
-  const list = (token: string) => handle(rpc(token, 'tools/list', {}));
+  const list = async (token: string) => {
+    const response=await handle(rpc(token,'tools/list',{}));
+    await response?.text();
+    return response;
+  };
   assert.equal((await list(tokens.access_token!))?.status, 200);
   const refresh = (refresh_token: string) => post('token', { grant_type: 'refresh_token', client_id, resource, refresh_token }, true);
   const renewed = await fields(await refresh(tokens.refresh_token));
   assert.ok(renewed.refresh_token && renewed.refresh_token !== tokens.refresh_token);
+  await list(renewed.access_token!);
+  assert.equal(instances.length,2);
+  assert.notEqual(instances[0],instances[1]);
   assert.equal((await post('revoke', { client_id, token: renewed.access_token, token_type_hint: 'access_token' }, true)).status, 200);
   assert.equal((await list(renewed.access_token!))?.status, 401);
+  assert.equal(instances.length,2);
+  await list(tokens.access_token!);
+  assert.equal(instances.length,3);
+  assert.equal(instances[0],instances[2]);
   const final = await fields(await refresh(renewed.refresh_token));
   assert.ok(final.access_token && final.refresh_token);
   owner = false;

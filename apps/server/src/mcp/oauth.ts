@@ -1,3 +1,4 @@
+import { accessRequest, projectAccess } from './access-instance.ts';
 import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createCimdClientDiscovery, validateClientIdUrl } from '@better-auth/cimd';
@@ -67,7 +68,16 @@ export function oauthOptions(base: BetterAuthOptions, origin: string, documents 
     inspectMcp: createAuthEndpoint({ method: 'POST', requireHeaders: true }, async ctx => {
       const token = ctx.headers.get('authorization')?.slice(7);
       if (!token) throw new Error('Missing access token');
-      return await getOAuthProviderApi(ctx, provider.options).requireActiveAccessToken(token);
+      const api = getOAuthProviderApi(ctx, provider.options);
+      const claims = await api.requireActiveAccessToken(token);
+      await projectAccess(origin, claims, async () => {
+        const stored = await api.hashToken(token, 'access_token');
+        const row = await ctx.context.adapter.findOne<{id:string}>({
+          model:'oauthAccessToken', where:[{field:'token',value:stored}], select:['id'],
+        });
+        return row?.id;
+      });
+      return claims;
     }),
   } };
   return { options: { ...base, plugins: [provider, local] }, choice };
@@ -113,7 +123,14 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
     if (typeof claims.client_id !== 'string' || !documents.permits(claims.client_id)) throw new Error('Unknown client');
     return claims;
   };
-  const transport = network(origin, verify, tools);
+  function transport(req:Request) {
+    const access=accessRequest(req.signal);
+    return network<A>(origin,token=>access.verify(()=>verify(token)),{
+      resolve:binding=>tools.resolve(binding),
+      list:authority=>access.run(()=>tools.list(authority)),
+      call:(authority,name,input)=>access.run(()=>tools.call(authority,name,input)),
+    })(req);
+  }
   const metadata = oauthProviderAuthServerMetadata(auth);
 
   async function signed(raw: string) {
