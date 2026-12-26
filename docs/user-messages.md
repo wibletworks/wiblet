@@ -12,6 +12,8 @@ One word beside the title says how the draft stands. Anything about one field is
 | --- | --- | --- |
 | **Can’t open the draft** | The server didn’t answer. It is asked again every few seconds | Wait, or choose **Try again**. Unsent work kept in this tab comes back with the draft |
 | **Saving**, **Saved** or **Not saved** beside the title | Whether everything on this screen is in the draft. A field with two values isn’t. Nor is a half-typed or impossible date, which is kept in this tab if you leave | At **Not saved**, look for a sign beside a field, or a message at the foot of the screen |
+| **Practice** beside the title | This page is made up, [to practise on](user-guide.md#take-the-tour). Nothing on it is stored | Nothing |
+| **Read only** beside the title | You may look at this and not change it | Ask whoever runs the site, if you need to |
 | **… to fix** at the top | How many fields have something you can put right | Choose it to go to the first |
 | **No answer from the server** | The last save may or may not have arrived. Your edit is kept in this tab | Keep working. **Try now** asks again, and nothing is applied twice |
 | **The server hasn’t said whether this reached the draft** beside a field | That save changed this field and got no answer. If you have changed it again since, it says that what is here now isn’t sent yet | Nothing. It settles when the server answers. What you see on this screen is kept |
@@ -119,6 +121,7 @@ An owner sees these before there is a site, and under **Settings → Source**. [
 | **To begin** | The site has none of these yet | Open the list and make the first |
 | **Nothing needs you now** | No copy waits for you, and nothing you can change stops anything | Nothing |
 | **Can’t tell all that needs you now** | The copies couldn’t be read, the site’s pages can’t be looked through just now, or its template stopped. It says which | Wait for the first two. Tell your developer about the third |
+| **Take a look round?** | You are new here, and there is a [short tour](user-guide.md#take-the-tour) | **Show me round**, or **Not now**. It asks until you choose, and the tour stays under **Help** |
 | **Can’t show the front page now**, or **Can’t compare the draft with …** | The server didn’t answer. It is asked again by itself | Wait. If it stays, look whether Wiblet is running |
 | **The server didn’t say what is published** | Publishing may not be running. Writing and saving still work | Ask whoever looks after the installation |
 

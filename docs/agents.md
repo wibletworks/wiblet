@@ -23,6 +23,8 @@ A developer writes a site’s pages as code, in React or in the plain template f
 | **Draft** | What people have written there. It is not in the project folder |
 | **Release** | A fixed copy of the pages that someone approved. Visitors see the last one that was published |
 
+**What isn’t published yet is under Changes** for someone who prepares what goes out. Someone who only checks or publishes has **Releases** instead, and someone who takes no part in publishing has neither. Before publishing is on, nobody has either, and an owner finds the command under **Settings**, then **General**. With [three stages](setup.md#three-stages), visitors see Production. Development and Test site are private, for checking, unless someone opened them. Ask the person what they have on the left.
+
 ## Find what you need
 
 | To | Read |
@@ -41,6 +43,7 @@ A developer writes a site’s pages as code, in React or in the plain template f
 | Move content in, such as from WordPress | [Bring in content](import.md) |
 | Publish to a test site, or use three stages | [Publish](setup.md#publish-to-a-test-site), [three stages](setup.md#three-stages) |
 | Tell someone what to press in the admin | [Everyday tasks](user-guide.md) |
+| Help someone who is new find their way | [The tour](user-guide.md#take-the-tour), which the admin offers each new person. It is theirs to take: if you work in their browser, leave its card to them |
 | Know why something is refused for its size | [Limits](reference/limits.md) |
 
 **Leave out** the architecture drafts, decisions, specification, roadmap and unlinked plugin plans when building an everyday site. They say what Wiblet should become, and much of it isn’t there. The [public offline plugin previews](README.md#offline-plugin-previews) are an exception if the person asked you to evaluate a contract or example. Use the linked [plugin declarations](plugins/declarations.md), [Forms build guide](../plugins/forms/guides/build.md), [form declaration](../internal/publishing/form.md) and [admin page contract](plugins/admin-pages.md) with invented data only. They are not instructions for activating a running plugin, opening a form or connecting a real service. The [project enquiry dashboard](plugins/forms-dashboard.md) explains a proposed separate project view of Forms using public operations; leave the plugin’s own code and standard view alone.
