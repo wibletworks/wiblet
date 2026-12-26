@@ -92,14 +92,14 @@ Raise these when they matter.
 - Never tried: Safari, Firefox, a real phone, a screen reader, a real WordPress export, a real AI model through MCP.
 - Tested on Linux. The owner runs it on a Mac with OrbStack, and each update there has shown something Linux didn’t.
 - `pnpm typecheck` doesn’t cover `apps/admin`, because React’s types aren’t installed.
-- The admin and server checks take 26 to 37 minutes on GitHub, because they run one after another. They should become two jobs side by side.
+- The admin and server checks run on GitHub as [two jobs side by side](server-shards.md). Two whole runs took 21 and 25 minutes, too few to promise a time.
 - The admin has no Help link, because the docs aren’t on the web.
 - On a phone, the edit bubble in the full screen preview can cover the last lines of a page.
 
 ## How to work on it
 
 - **One branch for each outcome,** from today’s `main`, with small commits that carry their tests and docs.
-- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, up to about 40 minutes. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
+- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, which took 21 and 25 minutes in the first two whole runs with the split. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
 - **Several agents at once:** give each file one writer. These are the busy ones: `contracts.ts`, `shapes.ts`, `project.ts`, `update.ts`, `content.ts`, `compose.yaml`, `Dockerfile`, `prepare.ts` and `structure-forms.tsx`.
 - **Checks:** [the commands and what they need](../../CONTRIBUTING.md#run-the-checks). A few measure time and can fail on a busy computer: read the failure before you run it again.
 - **Only people pass a person’s check.** Never mark one from an automated run.
