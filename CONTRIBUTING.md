@@ -65,7 +65,7 @@ Use Linux, Node 24, pnpm 12.30.1 and Docker Compose, with [the PostgreSQL image]
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm typecheck
-pnpm test                                   # storage, the delivery folder and the test site
+pnpm test                                   # operation contracts, storage, the delivery folder and the test site
 pnpm --filter @wiblet-internal/admin test   # the admin’s logic
 pnpm test:server                            # HTTP, sign-in, setup, import, MCP and releases
 pnpm --filter @wiblet-internal/admin exec node --import tsx --test browser/connected.check.ts   # and the others there

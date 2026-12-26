@@ -22,6 +22,7 @@ For whoever picks up Wiblet next, a person or an agent, with no memory of what c
 | `apps/bridge`, `internal/bridge` | The live side of a published site, with a database of its own |
 | `apps/intake` | Keeps what a visitor was told was received while the admin is away |
 | `internal/persistence`, `publishing`, `files` | Storage, releases and large files |
+| `internal/operations` | [Contracts for operations that agents may call](../../internal/operations/README.md). Nothing uses them yet |
 | `projects/gallery`, `projects/quarry-steps` | Invented example sites |
 | `docs/architecture` | Designs. `01a` to `01c` content, `02a` plugins, `07a` to `07d` the Bridge and G3, `08a` stages, `21b` building a site, `24a` to `24c` the admin |
 | `docs/evidence` | What has been shown for each gate, and what hasn’t |
