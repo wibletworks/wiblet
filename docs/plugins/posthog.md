@@ -67,4 +67,14 @@ Run the [adapter tests](../../apps/server/test/analytics-off.test.ts) with the s
 node --test apps/server/test/analytics-off.test.ts apps/server/test/test-off-supervisor.test.ts
 ```
 
-These tests run the real owner admission, SDK, signing verification, management intent and PostgreSQL writer against database client doubles. They do not verify PostgreSQL locks, role grants, real pairing or storage recovery. Obtain an independent review and an isolated Test allocation before running those checks. Keep the frozen alpha package unchanged until its runtime inputs are reviewed again.
+These tests run the real owner admission, SDK, signing verification, management intent and PostgreSQL writer against database client doubles.
+
+A separate check uses two real PostgreSQL 17 servers. One has Wiblet’s own management tables and a session signed in with an authenticator. The other is a Test database made by the Keeper’s own setup, on a private socket with no network. It needs Docker with the PostgreSQL image from [Setup](../setup.md#start-it-with-node) loaded, and makes and removes its own containers.
+
+```sh
+node --test apps/server/test/analytics-off.check.ts
+```
+
+It checks that an unreviewed source, another physical database, another login, an older owner epoch, a wrong signature and an ended session keep nothing. It also checks that signing out waits for an approval in progress, that the restricted login can’t read or change anything else, and that two approvals at once leave one OFF receipt. Run on 27 December 2026, all four cases passed.
+
+The Keeper’s setup records a reviewed source for Forms only. The check adds the analytics one itself, as the database’s administrator. A supervisor that does this after a review is still missing, and so are real pairing, storage recovery and a delivery to the Bridge. Keep the frozen alpha package unchanged until its runtime inputs are reviewed again.
