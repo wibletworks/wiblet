@@ -762,7 +762,7 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --import tsx browser/fi
 - **A new place in the sidebar isn’t in the tour by itself.** Five steps are the most. If one of the five moves or gets another name, change `steps.ts`, [the user guide](../../docs/user-guide.md#take-the-tour) and the checks with it.
 - **Say only what this person can do.** A step’s words come from their places and jobs, and never name one that they don’t have.
 - **`toured` on a `NavItem`** draws the line at its edge. It isn’t a ring, because a ring says where the keyboard is. It is only for the eye, because the card names the place.
-- **The card says how high it is** in `--tour`, and what scrolls has that much room at its foot. A new kind of area that scrolls has to be added in `tour.css`. `apps/server/browser/tour.check.ts` goes to every place with Tab and to its end, and fails for what stays covered. `Notices` stand above the card, so neither moves the other. In a window less than 500px high they lie over it.
+- **The card says how high it is** in `--tour`, and what scrolls has that much room at its foot. A new kind of area that scrolls has to be added in `tour.css`. `apps/server/browser/tour.check.ts` goes to every place with Tab and to its end, and fails for what stays covered. `Notices` stand above the card, so neither moves the other. In a window 500px high or less they lie over it.
 
 ### Check it against the real server
 
