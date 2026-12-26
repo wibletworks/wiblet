@@ -101,7 +101,7 @@ const soon = async (what: () => Promise<unknown>, want: unknown, tries = 40) => 
 
 test('without a site there is Help and no tour, and setting up stays as it is', async () => {
   const page = await as(ada); await heading(page, 'Where does your site come from?'); assert.equal(await page.locator('.wb-tour').count(), 0); await shot(page, 'no-site-setup');
-  await go(page, '#/help'); await heading(page, 'Help'); await page.getByText('It begins once a site is in.').waitFor(); assert.equal(await page.locator('main button, .wb-tour').count(), 0); await shot(page, 'no-site-help');
+  await go(page, '#/help'); await heading(page, 'Help'); await page.getByText('It begins once a site is in.').waitFor(); await page.getByText('Installation manual', { exact: true }).waitFor(); assert.equal(await page.locator('main button, .wb-tour').count(), 0); await shot(page, 'no-site-help');
   await nav(page, 'General').click(); await heading(page, 'General'); assert.equal(await kept(ada), undefined, 'nothing was asked, so nothing is kept');
   await page.context().close(); await importSite(here.database, file('projects/quarry-steps')); await addColleague(here.database, here.secret, 'quarry-steps', kit);
 });
