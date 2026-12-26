@@ -4,11 +4,11 @@
 
 ## Executable SDK registration in the disposable host
 
-Run `node --test internal/bookings-local/registered.test.mts` with Node 26.11.1. Eleven [registration tests](../../../internal/bookings-local/registered.test.mts) passed. They use disposable in-memory and file-backed SQLite databases with synthetic Test data. The [typed SDK candidate](../../../tools/plugin-sdk/typed-registration.mts) checks operation names, majors, surface visibility and current permission before and after execution. The [host binding](../../../internal/bookings-local/registered.mts) supplies the transaction and the handlers. It pins the local implementation separately from either retained OFF package. No route is mounted by this exercise.
+Run `node --test internal/bookings-local/registered.test.mts` with Node 26.11.1. Eleven [registration tests](../../../internal/bookings-local/registered.test.mts) passed. They use disposable in-memory and file-backed SQLite databases with synthetic Test data. The [typed SDK candidate](../../../internal/bookings-local/typed-registration.mts) checks operation names, majors, surface visibility and current permission before and after execution. The [host binding](../../../internal/bookings-local/registered.mts) supplies the transaction and the handlers. It pins the local implementation separately from either retained OFF package. No route is mounted by this exercise.
 
 ### Handoff to the central assembler
 
-The [typed SDK candidate](../../../tools/plugin-sdk/typed-registration.mts) is a separate module, outside the published kit entry point. No Forms route or existing transport is modified. This source has no check against the platform’s own operation catalogue and Test owner issuer. Whoever mounts it adds that check.
+The [typed SDK candidate](../../../internal/bookings-local/typed-registration.mts) sits beside the fixture, not in the plugin kit, so mounting Bookings adds nothing to the kit modules that the alpha package lists. No Forms route or existing transport is modified. This source has no check against the platform’s own operation catalogue and Test owner issuer. Whoever mounts it adds that check.
 
 The registry walks the chain of keys from the acting agent back to its human owner before and after an action. Every ancestor must still be an active Full Owner key for the same site and human. A granular child retains only its selected operations. Changing the immediate issuer is prohibited. Ending an intermediate key during an action rolls back approval use, receipt, event and audit.
 
