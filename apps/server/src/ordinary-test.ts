@@ -1,0 +1,130 @@
+// Ordinary plugins on one private Test stage, from the owner's decision to someone's use of it. It joins the signed record on Test to what
+// the management database knows apart from it: how far that record goes, which plugins may run now, and who may use them.
+// Trusted caller only. No route and no signing key: docs/plugins/ordinary-workflow.md.
+import { createHash } from 'node:crypto';
+import type { Pool } from 'pg';
+import type { Answer, Who } from '../../bridge/src/ordinary/operate.ts';
+import { Refusal } from '../../../internal/bridge/link.ts';
+import type { Host, Value } from '../../../internal/persistence/gateway.ts';
+import { signedDecision, type Family } from '../../../internal/plugin/ordinary.mts';
+import type { Fence } from '../../../internal/plugin/ordinary-fence.mts';
+import { proveAgent } from './agents.ts';
+import { draftsHost, sessionHost } from './database.ts';
+import type { Session } from './identity.ts';
+import { ordinaryLink, type Paired, type Witness } from './ordinary-link.ts';
+import { ordinaryPackages, type Review, type Sent } from './ordinary-packages.ts';
+import { ordinaryUse } from './ordinary-use.ts';
+import { ownerAdmission } from './test-off-supervisor.ts';
+
+export interface OrdinaryTest extends Omit<Paired, 'witness'> {
+  /** `draftsPool` of the management database, with ordinary-authority.sql in it. */
+  drafts: Pool;
+  /** From the enrolled signer, never from a request. */ ownerSpki: string;
+}
+export interface PluginGrant { id: string; plugin: string; actor: string; kind: Who['kind']; rights: Who['rights']; personal: boolean; sponsor: string; expires: string;
+  /** False once the plugin was stopped or changed, or once this one or the owner who gave it lost their access. */ works: boolean }
+export interface GrantRequest { plugin: string; actor: string; rights: Who['rights']; /** Whether answers may include what a visitor wrote about themselves. */ personal: boolean; /** 1 to 720. */ hours: number }
+
+const no = () => new Refusal('plugin-owner', 'Only a current owner can change this, for someone who has access to this site and a plugin that is on.');
+const yes = (answer: string | undefined) => { if (answer !== 't') throw no(); };
+
+export function ordinaryTest({ drafts, ownerSpki, ...paired }: OrdinaryTest) {
+  const place = JSON.stringify(paired.scope), { site } = paired.scope;
+  const alone = async (statement: string, values: string[] = []) => (await drafts.query({ text: statement, values: [place, ...values], rowMode: 'array' })).rows[0]?.[0] as string | null | undefined;
+  const witness: Witness = {
+    async read() {
+      const found = await alone('SELECT installation.read_plugin_witness($1)');
+      if (!found) return null;
+      const { turn, ...fence } = JSON.parse(found) as Fence & { turn: number };
+      return { fence, turn };
+    },
+    keep: async fence => await alone('SELECT installation.keep_plugin_witness($1, $2)', [JSON.stringify(fence)]) === 't',
+  };
+  const all = { ...paired, witness }, link = ordinaryLink(all);
+
+  // Each of these holds one of the pool's five connections while it asks for others, so no more than three run at once.
+  const waiting: (() => void)[] = []; let running = 0;
+  async function seat<T>(run: () => Promise<T>): Promise<T> {
+    if (running < 3) running++; else await new Promise<void>(next => waiting.push(next));
+    try { return await run(); } finally { const next = waiting.shift(); if (next) next(); else running--; }
+  }
+
+  /** `admit` holds the session or the key, and the grant is held with it until Test has answered. */
+  const using = (host: Host, who: string, session: string | null, proof: string | null) => (id: string, request: string): Promise<Answer> => seat(() =>
+    ordinaryUse(all, use => host.transact(async value => {
+      const found = await value('SELECT installation.hold_plugin_grant($1, $2, $3, $4, $5)', [place, id, who, session, proof] as string[]);
+      if (!found) throw new Refusal('plugin-grant', 'You can’t use this plugin.');
+      const held = JSON.parse(found) as { grant: string; who: Who }, got = await use(held.who);
+      const { operation } = JSON.parse(request) as { operation: string };
+      if (await value('SELECT installation.record_plugin_use($1, $2)', [held.grant, operation]) !== 't') throw new Refusal('plugin-grant', 'Your access ended meanwhile.');
+      return got;
+    }))(id, request));
+
+  return {
+    /** For the Bridge's `on.allows`. True only while an owner's own yes to exactly this package and list of operations stands. */
+    allows: async (plugin: Family): Promise<boolean> => !paired.signal.aborted && await alone('SELECT installation.plugin_allowed($1, $2)', [JSON.stringify(plugin)]) === 't',
+
+    /** One owner, as their approval was authenticated. `signal` is also aborted when the signer or the session is lost. */
+    owner(session: Session, epoch: string, signal: AbortSignal = paired.signal) {
+      const owner = { ...all, signal: AbortSignal.any([paired.signal, signal]), drafts, ownerSpki, session, epoch };
+      const packages = ordinaryPackages(owner), { held } = ownerAdmission(owner, site), who = [session.actor, session.id];
+      /** Looks first, because a change must not hide that the management database went back. And after, so that this folder knows of the change. */
+      async function change<T>(run: (value: Value) => Promise<T>): Promise<T> {
+        await link.steady();
+        const got = await held.transact(run);
+        await link.steady();
+        return got;
+      }
+      const stop = (plugin: string) => change(async value => yes(await value('SELECT installation.stop_plugin($1, $2, $3, $4)', [place, ...who, plugin])));
+      return {
+        list: () => seat(packages.list), review: (wanted: Parameters<typeof packages.review>[0]) => seat(() => packages.review(wanted)),
+        /** Every other decision first stops the plugin, so it is closed even if Test never hears of it. */
+        send: (review: Review, signature: string): Promise<Sent> => seat(async () => {
+          const d = signedDecision(review.message, signature, ownerSpki), on = d.action === 'turn-on';
+          if (on) {
+            const here = (await packages.list()).find(plugin => plugin.id === d.id);
+            if (here?.digest !== d.digest || here.state === 'on' && here.revision !== d.revision + 1) throw new Refusal('plugin-owner', 'This isn’t the package that is installed and off.');
+            const { publisher, id, version, digest, allows } = d;
+            await change(async value => yes(await value('SELECT installation.allow_plugin($1, $2, $3, $4)', [place, ...who, JSON.stringify({ publisher, id, version, digest, instance: here.instance, allows })])));
+          } else if (d.revision > 0) await stop(d.id);
+          let sent: Sent;
+          try { sent = await packages.send(review, signature); } catch (error) { if (on) await stop(d.id); throw error; }
+          // An old review answers as it did then. It turns nothing on again.
+          if (on && sent.is === 'done') {
+            const { receipt } = sent, now = (await packages.list()).find(plugin => plugin.id === d.id);
+            if (now?.state !== 'on' || now.revision !== receipt.revision) await stop(d.id);
+          }
+          return sent;
+        }),
+        /** Closes a plugin at once, without the signing key. To use it again, turn it off and on. */
+        stop: (plugin: string) => seat(() => stop(plugin)),
+        grants: () => seat(() => held.transact(async value => {
+          const found = await value('SELECT installation.read_plugin_grants($1, $2, $3)', [place, ...who]);
+          if (!found) throw no();
+          return JSON.parse(found) as PluginGrant[];
+        })),
+        /** Replaces what this one had for this plugin. */
+        grant: (asked: GrantRequest) => seat(() => change(async value => {
+          const made = await value('SELECT installation.grant_plugin($1, $2, $3, $4)', [place, ...who, JSON.stringify(asked)]);
+          if (!made) throw no();
+          return made;
+        })),
+        end: (grant: string) => seat(() => change(async value => yes(await value('SELECT installation.end_plugin_grant($1, $2, $3, $4)', [place, ...who, grant])))),
+        /** After `plugin-paused`. It ends every permission, because nobody can tell which ones had ended. Turn each plugin off and on, and give access again. */
+        renew: () => seat(async () => {
+          await held.transact(async value => yes(await value('SELECT installation.renew_plugins($1, $2, $3, $4)', [place, ...who, String(link.turn())])));
+          await link.inTurn(() => held.transact(() => link.seen(true)));
+        }),
+      };
+    },
+
+    /** The one way in, for a page. The same text `{"operation":"…","input":{…}}` as an agent sends. */
+    person: (session: Session) => using(sessionHost(drafts, session), session.actor, session.id, null),
+    /** The same for an agent, from its own key. */
+    async agent(header: string | undefined) {
+      const known = await proveAgent(drafts, header, site);
+      if (!known?.live) throw new Refusal('plugin-grant', 'You can’t use this plugin.');
+      return using(draftsHost(drafts, async () => {}), known.agent, null, createHash('sha256').update(header!.slice('Bearer '.length)).digest('hex'));
+    },
+  };
+}

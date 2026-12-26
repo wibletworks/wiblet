@@ -6,7 +6,7 @@ import type { Listed } from '../../bridge/src/ordinary/host.ts';
 import { newOnce, Refusal } from '../../../internal/bridge/link.ts';
 import { CARRIES, decisionBytes, inspectOrdinary, layoutOf, LIFETIME, signedDecision, written, type Files, type Pin, type Receipt, type Scope } from '../../../internal/plugin/ordinary.mts';
 import type { Session } from './identity.ts';
-import { expecting, keepFence } from '../../../internal/plugin/ordinary-fence.mts';
+import { expecting } from '../../../internal/plugin/ordinary-fence.mts';
 import { ordinaryLink, type Paired } from './ordinary-link.ts';
 import { ownerAdmission } from './test-off-supervisor.ts';
 
@@ -28,12 +28,12 @@ export type Sent = { is: 'done'; receipt: Receipt } | { is: 'unsure' };
 const refuse = (says: string) => new Refusal('plugin-owner', says);
 
 export function ordinaryPackages(owner: Owner) {
-  const { folder, ownerSpki } = owner, scope = structuredClone(owner.scope);
+  const { ownerSpki } = owner, scope = structuredClone(owner.scope);
   const { held, session } = ownerAdmission(owner, scope.site);
   if (scope.stage !== 'test' || session.actor !== scope.owner) throw refuse('Only this stage’s owner can change its plugins.');
   const link = ordinaryLink(owner);
   /** While the owner's session is held, so that signing out or losing the role waits for it and is then noticed. */
-  const seen = () => held.transact(link.seen);
+  const seen = () => held.transact(() => link.seen());
   const list = async (): Promise<Listed[]> => (await link.inTurn(seen)).look.plugins;
 
   return {
@@ -67,19 +67,19 @@ export function ordinaryPackages(owner: Owner) {
       if ((CARRIES.includes(action) || action === 'turn-on') && fence.withdrawn.includes(`${id}@${version}`)) throw refuse('This version was withdrawn and can’t come back. Use a newer one.');
       for (let again = false; ; again = true) {
         let receipt: Receipt, asked = false;
-        try { receipt = await held.transact(() => link.ask<Receipt>({ do: 'change', message, signature, files }, () => { asked = true; keepFence(folder, expecting(fence, message)); })); } catch (error) {
+        try { receipt = await held.transact(() => link.ask<Receipt>({ do: 'change', message, signature, files }, async () => { await link.remember(expecting(fence, message)); asked = true; })); } catch (error) {
           if (!asked && !again) throw error; // Nothing was ever sent.
           const no = error instanceof Refusal ? error.refused : '';
           // The Bridge looks for an earlier answer to this same decision before it refuses for any other reason than these.
           if (asked && no && no !== 'failed' && (!again || !['plugin-binding', 'plugin-owner', 'plugin-restored', 'pairing', 'moment', 'unknown'].includes(no))) {
-            keepFence(folder, fence);
+            await link.remember(fence).catch(() => {}); // If this is lost, the plugin only stays closed until its next decision.
             throw error;
           }
           if (again) return { is: 'unsure' };
           continue; // The same decision can't happen twice, so this only asks for its answer.
         }
         if (!same([receipt.publisher, receipt.id, receipt.version, receipt.digest, receipt.action, receipt.once, receipt.revision, receipt.allows], [publisher, id, version, digest, action, once, revision + 1, allows])) return { is: 'unsure' };
-        await seen().then(now => { if (now.fence.number === fence.number) keepFence(folder, fence); }).catch(() => {});
+        await seen().then(now => { if (now.fence.number === fence.number) return link.remember(fence); }).catch(() => {});
         return { is: 'done', receipt };
       }
     }),

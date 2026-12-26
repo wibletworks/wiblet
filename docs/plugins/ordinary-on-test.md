@@ -2,7 +2,7 @@
 
 For maintainers of the Bridge and the server. First [install the plugin, off](ordinary-packages.md). Then the owner can turn it on for one paired Test stage, use it, and turn it off. **Nothing turns a plugin on by itself: not an install, an update, going back, a restart, a new pairing or a restored database.**
 
-This is source with tests. No route, screen, command or MCP tool reaches it yet. `runLive` answers for it only if its host passes `ordinary: ordinaryStage(…)`, and only on Test. No host does yet. There is no production path: every part refuses a stage other than Test.
+This is source with tests. No route, screen, command or MCP tool reaches it yet. `runLive` answers for it only if its host passes `ordinary: ordinaryStage(…)`, and only on Test. No host in the product does yet. [This guide](ordinary-workflow.md) joins all the parts. There is no production path: every part refuses a stage other than Test.
 
 ## Turn it on
 
@@ -22,7 +22,7 @@ The Bridge turns it on only if all of this is true:
 
 ## Use it
 
-[`ordinaryUse(paired, caller)`](../../apps/server/src/ordinary-use.ts) is the one way in, for people and agents alike. `caller` holds the person’s session or the agent’s key while the request runs, and says who asks, their rights (`read`, `handle`, `export`, `delete`) and whether they may see personal columns. A route and an MCP tool should both call this function.
+[`ordinaryUse(paired, caller)`](../../apps/server/src/ordinary-use.ts) is the one way in, for people and agents alike. `caller` holds the person’s session or the agent’s key while the request runs, and says who asks, their rights (`read`, `handle`, `export`, `delete`) and whether they may see personal columns. A route and an MCP tool should both call this function. [The whole workflow](ordinary-workflow.md) has a `caller` that takes these from an owner’s grants.
 
 ```ts
 const use = ordinaryUse(paired, caller);
@@ -55,7 +55,7 @@ An earlier copy of Test’s database could say that a withdrawn plugin is on. So
 - **What visitors send stays closed**, and so does its operation. It needs a form from a live release, checked by the part of the Bridge that takes visits.
 - A plugin that asks for a service, such as email, can’t be turned on. One with `needs` or `provides` can’t be installed.
 - A plugin whose tables differ from the ones that were made can’t be turned on. There is no migration.
-- If the database, the Bridge’s folder and the admin’s folder are all put back together, nothing here notices.
+- If the database, the Bridge’s folder and the admin’s folder are all put back together, these two records can’t notice. [The witness in the management database](ordinary-workflow.md#when-a-copy-is-put-back) does.
 - The admin says who asks and what they may do. The Bridge checks the request against that, but trusts the paired admin for it.
 - One admin process and one Bridge process use a folder. Two at once aren’t supported.
 - `on.key` is 32 bytes that the vault keeps. If it changes, repeating an earlier change is refused.

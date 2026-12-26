@@ -11,7 +11,7 @@ export function ordinaryUse(paired: Paired, caller: Caller) {
   const link = ordinaryLink(paired);
   /** `request` is the exact text `{"operation":"guestbook.browse","input":{…}}`. A change has a key of its own: send the same text again if no answer comes. */
   return (id: string, request: string): Promise<Answer> => caller(async who => {
-    const { look: { at, plugins }, fence } = await link.inTurn(link.seen), here = plugins.find(plugin => plugin.id === id);
+    const { look: { at, plugins }, fence } = await link.inTurn(() => link.seen()), here = plugins.find(plugin => plugin.id === id);
     if (!here?.ready || closed(fence, here)) throw new Refusal('plugin-closed', 'This plugin isn’t on for this stage.');
     return link.ask<Answer>({ do: 'use', id, instance: here.instance, revision: here.revision, at, who, request });
   });
