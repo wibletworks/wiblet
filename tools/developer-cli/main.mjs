@@ -132,7 +132,9 @@ function failure(code, message) {
   return { code, message };
 }
 
-export function run(launcher) {
+// The installation invokes this same entrypoint with its pinned, trusted host.
+// No command can load a host from project files, argv or environment variables.
+export async function run(launcher, host) {
   const args = process.argv.slice(2);
   const json = args.includes('--json');
   if (json) args.splice(args.indexOf('--json'), 1);
@@ -141,6 +143,10 @@ export function run(launcher) {
   const project = command === 'starter';
   const workflow = ['config', 'build', 'bridge', 'export'].includes(command);
   const valid = command === 'help' ? args.length <= 1 || (args.length === 2 && topics.includes(args[1]))
+    : command === 'remote' ? json && inventory.hosted.some(syntax => {
+      const words = syntax.split(' ');
+      return args.length === words.length - 1 && args.every((v, i) => v === words[i]);
+    })
     : command === 'auth' || command === 'source' ? args.length === 2 && args[1] === 'status'
     : command === 'export' ? json && args.length === 2 && args[1] === 'fixture'
     : workflow ? args.length === 2 && ['config validate', 'build verify', 'bridge doctor', 'bridge plan'].includes(args.join(' '))
@@ -151,6 +157,15 @@ export function run(launcher) {
     error = failure('usage', 'Run wiblet-dev --help for supported commands.');
   } else if (launcher && !matchesPin()) {
     error = failure('pin_mismatch', 'Restore the pinned npm install and use a matching launcher release.');
+  } else if (command === 'remote') {
+    if (!host || launcher || process.versions.node.split('.')[0] !== '24') {
+      error = failure('host_required', 'Use the trusted installation host on Node 24. Run help remote for the supported commands.');
+    } else {
+      const { sessionCommand } = await import('./session.mjs');
+      const response = await sessionCommand([...args.slice(1), '--json'], host);
+      if (response.ok) result = response.result;
+      else error = response.error;
+    }
   } else if (command === 'commands') {
     result = inventory;
   } else if (command === 'auth') {
@@ -183,7 +198,8 @@ export function run(launcher) {
 
   if (error) {
     const failed = error.code.startsWith('config_') || ['starter_drift', 'install_failed', 'fixture_invalid'].includes(error.code);
-    process.exitCode = error.code === 'install_unknown' ? 6 : failed ? 1 : 2;
+    process.exitCode = error.code === 'install_unknown' ? 6 : failed ? 1
+      : error.code === 'denied' ? 3 : error.code === 'unavailable' ? 4 : error.code === 'cancelled' ? 5 : 2;
   }
   if (json) console.log(JSON.stringify(error ? { format: 1, ok: false, error } : { format: 1, ok: true, result }));
   else if (error) console.error(error.message);

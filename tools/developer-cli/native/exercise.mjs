@@ -3,7 +3,7 @@ import { betterAuth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import * as sdk from '@modelcontextprotocol/client';
 import { remoteManagement } from '../src/mcp/oauth.ts';
-import { sessionCommand } from 'wiblet-dev-rehearsal/session.mjs';
+import { run as cli } from 'wiblet-dev-rehearsal/main.mjs';
 
 const origin = 'https://management.example', clientId = 'registered';
 const db = Object.fromEntries(['user','account','session','verification','oauthClient','oauthResource',
@@ -77,12 +77,39 @@ const host = { origin, clientId, registered: registered[1], sdk, stage: 'test', 
   },
 };
 async function run(command, ok = true, override = {}) {
-  const out = await sessionCommand([...command.split(' '), '--json'], { ...host, ...override });
+  const argv = process.argv, log = console.log, exit = process.exitCode;
+  const lines = [];
+  let out;
+  try {
+    process.argv = [...argv.slice(0, 2), 'remote', ...command.split(' '), '--json'];
+    console.log = line => lines.push(line);
+    await cli(false, { ...host, ...override });
+    assert.equal(lines.length, 1);
+    out = JSON.parse(lines[0]);
+    assert.equal(process.exitCode ?? 0, out.ok ? 0 :
+      ({ usage: 2, denied: 3, unavailable: 4, cancelled: 5 })[out.error.code]);
+  } finally {
+    process.argv = argv;
+    console.log = log;
+    process.exitCode = exit;
+  }
   assert.equal(out.ok, ok, command + ' ' + out.error?.code);
   assert.doesNotMatch(JSON.stringify(out), /private-marker|access_token|refresh_token|cookie|password|verifier/);
   assert.equal(closed, reserves);
   return out.result ?? out.error;
 }
+const requests = [];
+const checked = await run('doctor', true, { vault: null, reserve: null, exchange(req) {
+  requests.push([req.method, req.url, req.headers.has('authorization')]);
+  return host.exchange(req);
+} });
+assert.equal(checked.discovery, 'verified');
+assert.equal(checked.identity, 'unchecked');
+assert.deepEqual(requests, ['/mcp', '/.well-known/oauth-protected-resource/mcp',
+  '/.well-known/oauth-authorization-server/api/auth'].map(path => ['GET', origin + path, false]));
+await run('doctor', false, { exchange: () => Response.redirect('https://other.example') });
+await run('doctor', false, { stage: 'live' });
+await run('auth login', false, { reserve: () => null });
 for (const callback of registered) {
   host.registered = callback;
   assert.equal((await run('auth login')).active, true);

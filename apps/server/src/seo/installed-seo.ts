@@ -1,3 +1,5 @@
+import {auditBinding,auditSchema,siteAuditService} from './site-audit.ts';
+import type {SiteAudit} from '../../../admin/connected/site-audit.ts';
 import { isDeepStrictEqual as same } from 'node:util';
 import { draftGateway, type Host, type Value } from '../../../../internal/persistence/gateway.ts';
 import type { FieldSelection, Selection } from '../../../admin/connected/seo-opportunities.ts';
@@ -64,7 +66,7 @@ export function draftMetadata(v:Value,p:AuthenticatedPrincipal,map:Mapping|undef
 
 const {inputSchema,outputSchema,...definition}=pages;
 const binding=withInputSchema(definition,inputSchema);
-const inventory=resourceInventory([binding,...Object.values(seoContracts).map(s=>s.binding)]);
+const inventory=resourceInventory([binding,auditBinding,...Object.values(seoContracts).map(s=>s.binding)]);
 type Check=(v:Value,p:AuthenticatedPrincipal)=>Promise<boolean>;
 function seoHost(database:Host,review:SeoReview,current:Check,kind:'agent'|'person') {
   const host:OperationHost<MetadataTransaction,Input>={
@@ -103,7 +105,14 @@ export function testOwnerSeo(database:Host,review:SeoReview,current:Check,sessio
   const host=seoHost(database,review,current,'person');
   const actions=seoAdmin((operation,input)=>run=>host.hold(p,catalogue([operation])[0]!,{action:'call',input},run));
   const reader=registeredService(binding,service);
-  return {...actions,async pages(raw:unknown){
+  const audit=registeredService(auditBinding,siteAuditService);
+  const siteAudit:SiteAudit=async raw=>{
+    const input=siteAuditService.decode(raw);
+    if(!input)return {status:'invalid'};
+    const answer=await audit.call(run=>host.hold(p,audit.descriptor,{action:'call',input},run),input);
+    return answer.status==='ok'?answer.output:{status:answer.status};
+  };
+  return {...actions,siteAudit,async pages(raw:unknown){
     const input=service.decode(raw);
     if(!input)return {status:'invalid' as const};
     const answer=await reader.call(run=>host.hold(p,reader.descriptor,{action:'call',input},run),input);
@@ -113,7 +122,8 @@ export function testOwnerSeo(database:Host,review:SeoReview,current:Check,sessio
 
 export function installedSeo(database:Host,review:SeoReview,current:Check) {
   const host=seoHost(database,review,current,'agent');
-  return [defineOperation({binding,inputSchema:inputSchema as Parameters<typeof defineOperation>[0]['inputSchema'],
+  const audit=defineOperation({...siteAuditService,binding:auditBinding,inputSchema:auditSchema,hold:host.hold});
+  return [audit,defineOperation({binding,inputSchema:inputSchema as Parameters<typeof defineOperation>[0]['inputSchema'],
     decode:service.decode,hold:host.hold,run:async(tx:MetadataTransaction,scope,raw:PagesInput)=>
       JSON.parse(JSON.stringify(await service.run(tx,{...scope,destination:scope.stage},raw))),project:result=>result}),...seoOperations(host)];
 }

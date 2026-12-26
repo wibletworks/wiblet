@@ -1,6 +1,6 @@
 # Developer CLI offline rehearsal
 
-Use this private local package to check the start of a site project. The name `wiblet-dev-rehearsal`, version 0.0.13 and executable names are provisional. Nothing is published or reserved. It can sit beside the merged `wiblet` site package. Keep the existing preview and check scripts. Installation management remains with the operator CLI.
+Use this private local package to check the start of a site project. The name `wiblet-dev-rehearsal`, version 0.0.14 and executable names are provisional. Nothing is published or reserved. It can sit beside the merged `wiblet` site package. Keep the existing preview and check scripts. Installation management remains with the operator CLI.
 
 ## Choose the right command
 
@@ -33,7 +33,7 @@ Run these from the folder containing the named site's wiblet.json, using the ins
 ./node_modules/.bin/wiblet-dev auth status --json
 ```
 
-In version 0.0.13, `commands` lists runnable syntax under `local`. The `siteScripts` and `operator` arrays identify separate tools. The `held` object describes unavailable functionality. Use `help` for the topic list. A help topic such as `help export` documents a gap. Trying to run `export` returns usage error 2.
+In version 0.0.14, `commands` lists runnable syntax under `local`. The `siteScripts` and `operator` arrays identify separate tools. The `held` object describes unavailable functionality. Use `help` for the topic list. A help topic such as `help export` documents a gap. Trying to run `export` returns usage error 2.
 
 - `source status` combines the same checks as `inspect` and `config validate`. Read `project` for package wiring and `config` for validated configuration. A missing adapter is reported even if configuration passes. An unnamed blank returns `config_id` (exit 1). Use the trusted site's name script first. No Git commands run. Repository state, remote access and freshness remain `unchecked`. Use the installation Workbench for a private repository and review the fingerprint and pull plan there.
 - `auth status` reports an offline client with `signInSupported: false`. Exit 0 only means the report was produced. Identity and grants remain `unchecked`. Sign in through the installation UI. Keep passwords, keys and tokens out of arguments. The client never reads an installation session or a Git credential.
@@ -161,10 +161,10 @@ cp starter/site/wiblet.json "$demo/"
 (
   cd "$demo" || exit 1
   echo '{"private":true,"scripts":{"diagnose":"wiblet-dev doctor"}}' > package.json
-  npm install --offline --ignore-scripts --no-audit --save-dev --save-exact ./wiblet-dev-rehearsal-0.0.13.tgz
+  npm install --offline --ignore-scripts --no-audit --save-dev --save-exact ./wiblet-dev-rehearsal-0.0.14.tgz
   npm ci --offline --ignore-scripts --no-audit
   npm run --silent diagnose -- --json
-  npm install --offline --ignore-scripts --no-audit --global --prefix "$demo/prefix" ./wiblet-dev-rehearsal-0.0.13.tgz
+  npm install --offline --ignore-scripts --no-audit --global --prefix "$demo/prefix" ./wiblet-dev-rehearsal-0.0.14.tgz
   "$demo/prefix/bin/wiblet-dev-launch" doctor --json
 )
 printf '%s\n' "$demo"
@@ -193,16 +193,21 @@ The package test targets POSIX npm shims and symlinks. Bash and zsh registration
 
 ## Private session adapter for the installation owner
 
-The packed `session.mjs` module exports `sessionCommand(args, host)`. Neither executable imports it. A trusted host must supply the following inputs directly, outside the project.
+The packed `main.mjs` exports a command runner for a trusted installation wrapper. The wrapper imports its own pinned CLI, then calls `await run(false, host)` with the process arguments unchanged. No project file, environment variable, command argument or package hook can supply the host through the CLI. The standalone binaries have no configured host. They list this syntax under `commands --json` → `hosted` and refuse it with `host_required` (exit 2).
+
+Use `help remote` to see all seven commands. An installed host can run `remote doctor --json`, then `remote auth login --json`, `remote whoami --json` and `remote mcp list --json`. End the session locally with `remote auth logout --json`. Standard output contains one format 1 object. Host errors have stable exits for denied (3), unavailable (4) and cancelled (5). This interface does not claim an installation, create a private repository connection, pair a Bridge or download a deployment.
+
+The lower-level `session.mjs` exports `sessionCommand(args, host)`. A trusted host must supply the following inputs directly, outside the project.
 
 - Pin a canonical HTTPS origin, registered public client ID, profile, installation, workspace, site, stage (`dev` or `test`) and registered callback. Supply the installation’s locked MCP client SDK (tested with 2.6.0). Keep all network access inside an allowlisted, TLS-verifying `exchange(Request)` with bounded time and response sizes, manual redirects, no cookies and no request logging.
 - Implement `reserve(registered)` before opening a system browser. Bind only the exact loopback address on an ephemeral port. Return `port`, literal `url`, `authorize(url)` resolving the single callback URL or null on cancellation, and `close()`. Enforce Host, path and a five-minute timeout in the listener. The signed issuer accepts HTTP /callback on localhost, 127.0.0.1 or [::1] with the same literal host throughout. Authorization uses discovery, PKCE S256, state, issuer and the exact /mcp resource. No device-code endpoint is advertised. No pasted tokens.
 - Supply a user-private OS vault with `read(key)` returning null or an immutable snapshot of `{revision,value}`. Implement atomic `compareAndSwap(key, revision, value)` returning true only on success. Null revision requires absence, null value deletes, and each write needs a unique nonempty revision. Keys partition by every target field. Never fall back to a plaintext file or project config. Store only the key, short-lived bearer and expiry after successful MCP discovery.
 
-Pass each word separately followed by `--json`. The adapter returns the format 1 envelope. Errors are usage, cancelled, denied or unavailable.
+For the lower-level adapter omit the remote prefix and pass each word separately followed by `--json`. The adapter returns the format 1 envelope. Errors are usage, cancelled, denied or unavailable.
 
 | Host command | Behaviour |
 | --- | --- |
+| `doctor` | Check the MCP challenge and both same-origin OAuth metadata endpoints. Never read the vault, send a bearer, open the browser or claim identity. |
 | `auth login` | Browser consent for a selected existing grant. Refuses an active slot. No refresh token. |
 | `whoami`, `auth status` | Recheck current MCP access. Return configured client and target, expiry and principal unavailable. Only status returns inactive for a missing or expired credential. |
 | `mcp list` | Return sorted visible names for one bounded page. |

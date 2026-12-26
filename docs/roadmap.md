@@ -2,16 +2,16 @@
 
 **Agent acceptance across every gate.** Follow [P5](specification.md#full-owner-and-never-expires). Keep the scoped G1 case as a negative control. Also exercise an explicitly created permanent Full Owner through the same owner tasks, including later plugins, management and release decisions. Verify that signing out preserves access. Remove the creator’s ownership during a pending write and verify that neither the write nor a later retry succeeds, even after ownership is restored. Repeat with timed and permanent Full Owner keys. A scoped-only result does not establish parity.
 
-[What G1A has shown, and what is left](evidence/g1a/README.md) · [What G1B has shown](evidence/g1b/README.md) · [What collections made in the admin have shown](evidence/g1/README.md) · [What G2 has shown](evidence/g2/README.md) · [Handover](handover/README.md). Neither slice of G1 is accepted, and neither is G2. The gates below remain requirements.
+[What G1A has shown, and what is left](evidence/g1a/README.md) · [What G1B has shown](evidence/g1b/README.md) · [What collections made in the admin have shown](evidence/g1/README.md) · [What G2 has shown](evidence/g2/README.md) · [Handover](handover/README.md).
 
-**On `main`, 25/12/2026:**
+**26 December 2026.** The [owner accepted G1 and G2](decisions/direction.md#g1-and-g2-owner-acceptance) to advance to G3. The linked evidence reports record earlier status. All criteria and outstanding observations remain on the checklist. No production release is approved. Other build notes below date from 25 December.
 
 | Part | Stands |
 | --- | --- |
-| G1A, G1B, collections made in the admin | Built. Not accepted: the sessions with people are owed |
+| G1A, G1B, collections made in the admin | Accepted by the owner. Participant sessions remain outstanding. |
 | [A site someone can run](#before-g2--a-site-someone-can-run) | Built: the whole site in the admin, updates, bulk import, editing on the page, the full screen preview |
-| G2, three stages | Built. Not accepted: it needs a session, a real phone, and G1 first |
-| [G3](architecture/07d-what-g3-builds.md) | Begun. Built: a live side with its own database for each stage, and a site's code kept from Wiblet's passwords on the server. Open: the same wall in the browser, taking what a visitor sends exactly once. Not begun: secrets, forms, the kit for plugin authors |
+| G2, three stages | Accepted by the owner. The newcomer session and physical phone check remain outstanding. |
+| [G3](architecture/07d-what-g3-builds.md) | In progress. The planned trial covers the integrated local Bridge, Forms and plugin workflow with synthetic data. The full trial and G3 acceptance remain pending. |
 | Building a site | Fields found in the page's code are in. Open: pages for any collection, pages in React, SVG drawings |
 | G4, G5 | Not begun |
 
@@ -23,7 +23,7 @@ Section 12 of the [product specification](specification.md). [G0 decision record
 
 - **Destination:** G1B publishes only to an isolated local test site with synthetic data. “Live” in a G1 check means what that test site serves. No production, hosting or external service.
 - **Limit:** review working software after one working day of foundation work across G1. No additional spend. Stop at that limit, or sooner for data loss, draft leakage, safety, scope or cost.
-- **Missing evidence** blocks acceptance of the affected work, including the open G0 records and every check that needs an unfamiliar person. Automated checks do not stand in for them.
+- **Missing evidence** still blocks verification of the affected criteria, including the open G0 records and every check that needs an unfamiliar person. Automated checks do not stand in for them.
 - **Working arrangement:** implementation, native subagents, review and evidence stay in T3 Code threads. See [AGENTS.md](../AGENTS.md).
 
 The [initial experiments](decisions/G0.md) are bounded evidence, not gate passes. Keep the neutral gallery fixture. Run first-site discovery alongside it with synthetic data. No gate authorises spending, production changes or publication.
@@ -82,7 +82,7 @@ Keep all G1A checks. Correct the live date on the page and listing, excluding an
 
 ### Before G2 · A site someone can run
 
-**Added by the owner, 24 and 25/12/2026,** after trying an installation with a site of their own. It comes before G2 and doesn’t change G1: neither slice of G1 is accepted, and [the sessions with people](evidence/g1a/README.md) are still owed.
+**Added by the owner, 24 and 25/12/2026,** after trying an installation with a site of their own. It came before G2. For G1, [the sessions with people](evidence/g1a/README.md) are still owed.
 
 - **See and edit the whole site.** Pages, menus, site details and design settings, media, people and settings, from one sidebar. [The design and its order of work](architecture/01b-site-parts.md). Templates stay in code, with no page builder. Everything goes through the same review and fixed copies, on the same local test site.
 - **Bring in a newer version of a site’s project without losing what is in it.** The operator first sees what it would do. Values that no longer have a field are kept, and a change that would alter what a value means is refused with the reason. If it fails, the site goes on with the version it had.
@@ -96,12 +96,12 @@ An owner, without a developer, also edits a page the project brought, adds one f
 
 ### G2–G5 · Earn the next capability
 
-**G2 is authorised for local implementation, 25/12/2026.** The owner asked for it to follow G1’s building without waiting. This changes the order, not the criteria. G1 is built and **not accepted**: [its sessions with people](evidence/g1a/README.md) are still owed, and G2 can’t be accepted before it. [The design](architecture/08a-stages.md) has the budgets and says how each case is shown. G2 is built, and [the evidence](evidence/g2/README.md) names what is missing.
+**G2 is authorised for local implementation, 25/12/2026.** The owner asked for it to follow G1’s building without waiting. This changes the order, not the criteria. The owner subsequently accepted both gates on 26 December. [G1 participant sessions](evidence/g1a/README.md) are still owed. [The design](architecture/08a-stages.md) has the budgets and says how each case is shown. G2 is built, and [the evidence](evidence/g2/README.md) names what is missing.
 
 - **Limits:** every stage runs on one computer with synthetic data. “Production” is a stage that behaves like one. No deployment, hosting or spending. The licence was the owner’s [separate decision](decisions/direction.md#licence--25122026).
 - **Stop** as the table below says, and report it here.
 
-**G3 is authorised for local implementation, 25/12/2026.** The owner asked for the Bridge first, with its own database, secrets, a compiler and the plugin system, then forms on it, and for the kit for plugin authors after that. [The plan](architecture/07d-what-g3-builds.md) has the order and the budgets, says how each case is shown, and lists what only the owner can answer. The same limits hold as for G2: one computer, synthetic data, and nothing sent anywhere. G3 can’t be accepted before G1 and G2.
+**G3 is authorised for local implementation, 25/12/2026.** The owner asked for the Bridge first, with its own database, secrets, a compiler and the plugin system, then forms on it, and for the kit for plugin authors after that. [The plan](architecture/07d-what-g3-builds.md) has the order and the budgets, says how each case is shown, and lists what only the owner can answer. The same limits hold as for G2: one computer, synthetic data, and nothing sent anywhere. G1 and G2 now meet the owner acceptance prerequisite. G3 still needs its own review.
 
 - **G2:** exercise [paired approvals](architecture/08-publishing.md), revoke Production permission after Test, and recheck phone selection and return after resize.
 - **G3:** install the exact outside-workspace Forms package offline. Disable its UI mid-task and resume through core. Reconnect an old form twice after upgrade with one durable receipt and no real send. Keep trusted loading off unless independent authority checks pass.

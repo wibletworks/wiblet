@@ -1,5 +1,16 @@
 # Wiblet · G0 product decisions
 
+## G1 and G2 owner acceptance
+
+On 26 December 2026 (AEDT), the owner accepted G1 and G2 to advance to the integrated G3 trial. This decision supersedes the earlier gate status in the evidence reports. Their observations and the [delivery criteria](../roadmap.md) stand. G0 evidence remains open.
+
+- **G1 observations still due** include a [new developer diagnosing a broken import](../evidence/g1a/session-developer.md), an [unfamiliar editor creating and previewing an exhibition](../evidence/g1a/session-editor.md), a [screen-reader user resolving a conflict](../evidence/g1a/session-screen-reader.md), a [fresh participant repeating publication and recovery](../evidence/g1b/session.md) and [people trying collection creation](../evidence/g1/README.md).
+- **G2 observations still due** include [a newcomer identifying the live stage, moving a change and resolving a conflict](../evidence/g2/session.md), plus checking that the selected date survives rotating a physical phone and turning it back. A resized browser covers only the simulated viewport.
+
+The full integrated G3 trial remains pending. Use an isolated local installation and synthetic data. The owner’s decision covers neither G3 acceptance nor approval to release or deploy to production.
+
+## Product direction
+
 **26 December 2026 · Agent authority.** [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) governs current requirements. Full Owner access ends automatically when its creator loses ownership, even when the key has no time limit. Earlier human-only, renewal and delegated-release limits below and in G0 describe earlier decisions or restricted fixtures. Keep genuine separation of duties for both interfaces.
 
 Accepted product direction, 22–23/12/2026. This record supersedes conflicting v0.3 proposals and the initial G0 assessment. It does not certify a working implementation or close G0.

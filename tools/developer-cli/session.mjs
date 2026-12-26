@@ -8,11 +8,11 @@ const https = value => {
   return url;
 };
 
-async function login(host, listener) {
+async function discoverOrLogin(host, listener) {
   const { origin, registered, clientId, sdk } = host;
-  const callback = listener.url;
-  if (!Number.isInteger(listener.port) || listener.port < 1024 || listener.port > 65535 ||
-      callback !== registered.replace('/callback', ':' + listener.port + '/callback')) invalid();
+  const callback = listener?.url;
+  if (listener && (!Number.isInteger(listener.port) || listener.port < 1024 || listener.port > 65535 ||
+      callback !== registered.replace('/callback', ':' + listener.port + '/callback'))) invalid();
   const resource = origin + '/mcp', issuer = origin + '/api/auth';
   const metadata = origin + '/.well-known/oauth-protected-resource/mcp';
   const discovery = origin + '/.well-known/oauth-authorization-server/api/auth';
@@ -59,6 +59,11 @@ async function login(host, listener) {
     const challenge = await fetchFn(resource);
     if (challenge.status !== 401 || !challenge.headers.get('www-authenticate')?.startsWith(
       'Bearer resource_metadata="' + metadata + '"')) invalid();
+    if (!listener) {
+      await fetchFn(metadata);
+      await fetchFn(discovery);
+      return { resource, issuer, discovery: 'verified', identity: 'unchecked', grants: 'unchecked' };
+    }
     const options = { serverUrl: new URL(resource), resourceMetadataUrl: new URL(metadata), scope: 'mcp', fetchFn };
     if (await sdk.auth(provider, options) !== 'REDIRECT' || !redirect || !verifier) invalid();
     const q = redirect.searchParams;
@@ -88,7 +93,7 @@ async function login(host, listener) {
 }
 
 const cancelled = Symbol(), denied = Symbol();
-const verbs = ['auth login', 'auth status', 'auth logout', 'whoami', 'mcp list', 'source inspect'];
+export const verbs = Object.freeze(['doctor', 'auth login', 'auth status', 'auth logout', 'whoami', 'mcp list', 'source inspect']);
 const success = result => ({ format: 1, ok: true, result });
 const failure = code => ({ format: 1, ok: false, error: { code, message: {
   usage: 'Choose a supported host command and --json. Device codes are unavailable.',
@@ -158,6 +163,7 @@ export async function sessionCommand(args, supplied) {
   try {
     const host = Object.freeze({ ...supplied });
     const slot = target(host);
+    if (verb === 'doctor') return success(await discoverOrLogin(host, null));
     const key = JSON.stringify(['wiblet-dev', 1, slot]);
     const store = host.vault;
     const saved = await store.read(key);
@@ -178,7 +184,8 @@ export async function sessionCommand(args, supplied) {
     if (verb === 'auth login') {
       if (credential) throw denied;
       const listener = await host.reserve(slot.registered);
-      try { credential = { ...await login(host, listener), key }; }
+      if (!listener || typeof listener.close !== 'function') invalid();
+      try { credential = { ...await discoverOrLogin(host, listener), key }; }
       finally { await listener.close(); }
     }
     if (!credential) {

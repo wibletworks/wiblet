@@ -289,7 +289,7 @@ export class ManualCatalogue {
     id(assetId, 'manual.asset-id'); const v = this.#pick(ctx, topicId); const a = v?.content.assets.get(assetId);
     if (a) return { bytes: Uint8Array.from(a.bytes), digest: a.digest, contentType: 'text/plain; charset=utf-8' as const };
   }
-  search(ctx: ManualContext, query: string) {
+  search(ctx: ManualContext, query: string, mode: 'read' | 'discover' = 'read') {
     check(typeof query === 'string' && query.length <= 160 && !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(query), 'manual.query');
     // Filter beforehand, never generate an index containing disallowed titles or body text.
     const visible = this.#permitted(ctx);
@@ -304,9 +304,10 @@ export class ManualCatalogue {
     catch { return { available: false, count: 0, hits: [] }; }
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const hits = permitted.flatMap(v => {
-      const segments = [v.content.title, v.content.id, v.content.version, ...v.content.contracts, ...v.content.blocks.map(b => b.text)];
+      const segments = mode === 'discover' ? [v.content.title, v.content.id] :
+        [v.content.title, v.content.id, v.content.version, ...v.content.contracts, ...v.content.blocks.map(b => b.text)];
       if (!terms.every(word => segments.some(text => text.toLowerCase().includes(word)))) return [];
-      const snippet = segments.find(s => terms.some(word => s.toLowerCase().includes(word))) ?? segments[0]!;
+      const snippet = mode === 'discover' ? v.content.title : segments.find(s => terms.some(word => s.toLowerCase().includes(word))) ?? segments[0]!;
       return [{ ...summary(v), snippet: snippet.slice(0, 240) }];
     });
     return { available: true, count: hits.length, hits: hits.slice(0, 50) };

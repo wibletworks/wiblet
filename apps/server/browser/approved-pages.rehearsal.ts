@@ -1,3 +1,5 @@
+import {auditBinding,siteAuditService as audit} from '../src/seo/site-audit.ts';
+import {installedSelector} from '../src/mcp/installed-paths.ts';
 import { test,before,after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -237,3 +239,112 @@ test('central registry enforces separate exact authority for the HTTP and MCP pr
     assert.equal((await read.http(input)).status,'denied');
     assert.equal((await read.mcp(input)).isError,true);
   });
+
+function wholeSite(){
+  const f=fixture();
+  const scope={...f.scope,source:{kind:'core' as const,revision:auditBinding.revision}};
+  const input={...f.input,priority:'all',issue:'all',prefix:'/'};
+  const run=(options:object={})=>audit.run(f.tx,scope,audit.decode({...input,...options})!);
+  return {...f,scope,input,run};
+}
+
+test('whole release filters before paging and locates broken anchors without exposing missing URLs',async()=>{
+  assert.equal(installedSelector('/api/agent/seo/audit'),'seo_release_audit_v1');
+  const {run,receipts}=wholeSite();
+  const a=await run({limit:1});
+  assert.ok(a.status==='ok'&&a.next);
+  assert.equal(a.counts.pages,4);
+  assert.equal(a.counts.high,1);
+  assert.equal(a.counts.byIssue.orphan,1);
+  assert.equal(a.counts.byIssue['dead-end'],1);
+  assert.equal(a.counts.unreachable,1);
+  assert.deepEqual(a.rows[0]?.linkPositions,[3]);
+  assert.doesNotMatch(JSON.stringify(a),/SECRET|q=1/);
+  const b=await run({limit:1,cursor:a.next});
+  assert.ok(b.status==='ok'&&b.rows[0]?.priority==='review');
+  assert.equal((await run({limit:1,cursor:a.next,prefix:'/island'})).status,'invalid-cursor');
+  assert.equal((await run({limit:2,cursor:a.next})).status,'invalid-cursor');
+  const c=await run({prefix:'/island',issue:'title-duplicate'});
+  assert.ok(c.status==='ok'&&c.next===null);
+  assert.equal(c.counts.matching,1);
+  assert.equal(c.rows[0]?.duplicatePath,'/hall');
+  assert.equal(c.rows[0]?.field,'title');
+  assert.equal(c.rows[0]?.depth,null);
+  assert.equal(receipts.length,3);
+});
+
+test('a tail into a canonical cycle is distinct from its members, and four clicks is deep',async()=>{
+  const f=wholeSite();
+  const pages=f.copy.inventory.manifest.pages;
+  const paths=['/','/b','/c','/d','/e'];
+  pages.splice(0,pages.length,...paths.map((path,i)=>{
+    const html='<html lang="en"><title>'+path+'</title><meta name="robots" content="noindex"><link rel="canonical" href="'+origin+paths[[1,2,1,3,4][i]!]+'"><h1>Page</h1><a href="'+paths[(i+1)%5]+'">Next</a>';
+    const file=sha256(html);f.files.set(file,html);return {file,path,label:path};
+  }));
+  f.pin();f.scope.restrictions=approvedPagesBinding(f.copy)!;
+  const a=await f.run({limit:20});
+  assert.equal(a.status,'ok');
+  const pathsFor=(code:string)=>a.rows.filter(r=>r.code===code).map(r=>r.path);
+  assert.deepEqual(pathsFor('canonical-cycle'),['/b','/c']);
+  assert.deepEqual(pathsFor('canonical-chain'),['/']);
+  assert.deepEqual(pathsFor('deep'),['/e']);
+  assert.equal(a.counts.byIssue.orphan,0);
+});
+
+test('audit refuses guessed scope, hidden extras and stale authority even on parser failure',async()=>{
+  const f=wholeSite();
+  for(const extra of [{prefix:'//example.com'},{prefix:'/-/secret'},{prefix:'/a/../b'},{limit:21},{issue:'guess'},
+    {priority:'unknown'},{cursor:'bad'},{stage:'production',destination:'production',release:'p-1'},{[Symbol()]:1}])
+    assert.equal(audit.decode({...f.input,...extra}),undefined);
+  assert.equal(audit.decode(Object.defineProperty({...f.input},'extra',{value:1})),undefined);
+  assert.equal((await f.run({site:'elsewhere'})).status,'denied');
+  f.tx.parse=async()=>{throw Error('Unavailable');};
+  assert.equal((await f.run()).status,'incomplete');
+  f.tx.parse=async()=>{f.source.epoch='new';throw Error('Unavailable');};
+  assert.equal((await f.run()).status,'denied');
+  assert.equal(f.receipts.length,0);
+  const other=wholeSite();
+  other.tx.record=async()=>{other.source.epoch='revoked';};
+  await assert.rejects(other.run(),/Discard stale/);
+});
+
+test('image audit checks only approved local media, preserves source ordinals and never returns raw URLs',async()=>{
+  const f=wholeSite();
+  const media={file:sha256('image'),path:'/art.png',type:'image/png'};
+  f.copy.inventory.manifest.media.push(media);
+  f.replace('<html lang="en"><head><meta name="robots" content="noindex"><title>Gallery</title></head>'+
+    '<body><h1>Gallery</h1><img src="/art.png?v=1"><img src="https://external.invalid/private">'+
+    '<img src="/missing.png?hidden"><img src="/-/private"><img src=""><h1>Gallery</h1></body></html>');
+  f.scope.restrictions=approvedPagesBinding(f.copy)!;
+  const a=await f.run({issue:'image-missing'});
+  assert.equal(a.status,'ok');
+  assert.equal(a.counts.matching,1);
+  assert.deepEqual(a.rows[0]?.imagePositions,[3,5]);
+  assert.equal(a.rows[0]?.occurrences,2);
+  assert.equal(a.counts.byIssue['heading-multiple'],1);
+  assert.equal(a.counts.byIssue['heading-missing'],3);
+  assert.equal(a.counts.byIssue['language-missing'],3);
+  assert.equal(a.counts.byIssue['test-noindex'],2);
+  assert.doesNotMatch(JSON.stringify(a),/missing.png|external.invalid|hidden|private/);
+  f.replace('<title>Too many</title>'+'<img src="x">'.repeat(501));
+  f.scope.restrictions=approvedPagesBinding(f.copy)!;
+  assert.equal((await f.run()).status,'incomplete');
+});
+
+test('audit requires its own unexpired pin and cannot use a frozen full inventory or a page-read grant',async()=>{
+  const {resourceInventory,inventory,registeredService}=await import('../../../internal/operations/registration.mts');
+  const {scope}=wholeSite(),reader=registeredService(auditBinding,audit);
+  const pages=inventory([operation]),old=resourceInventory([operation]);
+  const current=resourceInventory([operation,auditBinding]);
+  assert.equal(reader.descriptor.fingerprint,'4d273b92bd3e790337a2790dfed41a4e72beac9469e39f307322d6ab73dfd526');
+  for(const mode of ['full','granular'] as const){
+    const prior=old.review(scope,mode,pages.descriptors,10);
+    assert.ok(prior);
+    assert.ok(!current.visible(scope,prior,1).some(d=>d.name===reader.descriptor.name));
+  }
+  const saved=current.review(scope,'granular',[reader.descriptor],10);
+  assert.ok(saved);
+  assert.deepEqual(current.visible(scope,saved,1).map(d=>d.name),['seo_release_audit_v1']);
+  assert.deepEqual(current.visible(scope,saved,10),[]);
+  assert.deepEqual(current.visible({...scope,resource:'t-5'},saved,1),[]);
+});
