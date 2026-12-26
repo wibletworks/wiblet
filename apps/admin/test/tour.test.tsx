@@ -30,6 +30,7 @@ test('each step is a place in this person’s own list, and there are five at mo
 test('an owner whose publishing is off is led to where it is turned on, and nobody else is', () => {
   const off = { top: [HOME], site: [], places: [] };
   assert.equal(of(around({ ...off, owns: true, settings: ['#/installation'] })).at(-2), 'changes #/installation');
+  assert.deepEqual(of(around({ ...off, owns: true, settings: ['#/installation'], published: true })), ['home #/home', 'content #/pages', 'media #/media', 'help #/help'], 'someone took them out of every stage, so it is on already');
   assert.equal(of(around({ ...off, owns: true })).length, 4); assert.equal(of(around({ ...off, settings: ['#/installation'] })).length, 4);
 });
 
