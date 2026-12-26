@@ -65,7 +65,12 @@ const host = { kind: 'agent', sdk, origin, clientId, callback,
   },
 };
 // The installed host supplies the one trusted binding. No transport can be chosen via argv.
-if (process.argv.length > 2) {
+if (process.argv[2] === 'proof-health' && process.argv.length === 3) {
+  const { healthProof } = await import('./health.mjs');
+  await healthProof({ identity, base, cookie, origin, callback, clientId, sdk,
+    admission: syntheticAdmission(headers => identity.api.getSession({ headers })) });
+  assert.equal(network, 0);
+} else if (process.argv.length > 2) {
   const reply = await privateCli(process.argv.slice(2), host);
   assert.equal(network, 0);
   process.stdout.write(reply.stdout);

@@ -15,6 +15,8 @@ The [0.0.10 host adapter](../../tools/developer-cli/README.md#private-host-adapt
 
 [Version 0.0.11](../../tools/developer-cli/README.md#installed-oauth-proof) adds a one-command OAuth client for an installed host. The in-memory proof uses the central issuer and installed dispatcher on `e50ce008`, the project candidate `fe6949b9` and the separate diagnostics candidate `615c534f`. These are separate checkouts. The narrow grant exercises discovery and denial. It gives no evidence of positive Test health over OAuth. No server code or shared registry changes belong to this CLI patch.
 
+The [selected Test health proof](../../tools/developer-cli/proof/README.md) adds the real owner picker and diagnostics to an isolated server projection. The installed client checks a five-second health result and tests narrower permission, revocation after discovery, ownership loss and a changed creator. The issuer and MCP calls run in memory. An OS policy preflight and a synthetic request relay check do not establish a live browser or network pass.
+
 Before connecting a live client, have the authentication host open the installation's approved private OAuth URL, bind the response to the requesting client and selected installation, and reject cancellation, replay and expiry. Never fall back to a pasted token or borrow a person's session for an agent. Require the source owner to expose an explicit registered agent read before adding agent source access. Coordinate personal Dev and export with their own operation owners. No pairing or release permission follows from seeing a tool name.
 
 ### Before enabling connected commands

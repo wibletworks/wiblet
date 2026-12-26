@@ -7,7 +7,19 @@ case "$(git -C "$root" rev-parse HEAD)" in
   *) echo "Unexpected server revision" >&2; exit 1 ;;
 esac
 git -C "$root" verify-commit HEAD
-test -z "$(git -C "$root" status --porcelain)"
+health=false
+if [ "$#" = 2 ] && [ "$2" = --health ]; then
+  test "$(git -C "$root" rev-parse HEAD)" = 615c534f9fe8879c99316d63b9d7ae5f26a09976
+  test "$(git -C "$root" write-tree)" = fd14afb5ddefd796b6e8775a7bdbf73e844069d6
+  git -C "$root" diff --exit-code
+  test -z "$(git -C "$root" ls-files --others --exclude-standard)"
+  git -C "$root" verify-commit 90aa71b0db5d6ca61127ca29debb89e07a42f394
+  git -C "$root" verify-commit 78b30123da5467043baf126d25e556a362b3d44f
+  health=true
+else
+  test "$#" = 1
+  test -z "$(git -C "$root" status --porcelain)"
+fi
 temp=$(mktemp -d "$root/apps/server/cli-proof.XXXXXXXX")
 trap 'rm -rf "$temp"' EXIT
 export HOME="$temp" npm_config_offline=true npm_config_ignore_scripts=true npm_config_update_notifier=false npm_config_audit=false npm_config_fund=false
@@ -26,3 +38,9 @@ cp "$cli/proof/installed.mjs" .
 node installed.mjs mcp list --json > report
 printf '%s\n' '{"format":1,"ok":true,"result":{"tools":["core_agents_list_v1"]}}' | cmp - report
 node installed.mjs
+if "$health"; then
+  cp "$cli/proof/health.mjs" .
+  cp "$cli/proof/supervised.mjs" "$cli/proof/supervisor-check.mjs" .
+  node supervisor-check.mjs
+  /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' "$(command -v node)" installed.mjs proof-health
+fi
