@@ -10,6 +10,8 @@ Use **Same title** or **Same description** to compare the other pages before wri
 
 The sitemap check excludes nonproduction stages, restricted pages and known alternate canonicals. Check a missing or invalid canonical before inclusion. Even an apparently eligible production page needs the actual public status and response headers checked. No sitemap is published or fetched. The report cannot confirm indexing, accessibility, ranking, rich result eligibility or JavaScript output. Script counts cover JSON-LD syntax only. Broken link counts omit raw missing targets. No third-party requests, credentials or search metrics are involved.
 
+If the page review shows **Review unavailable**, reopen the approved page. The view checks that the selected stage, release, path and request token match the report before it shows findings or draft controls. A report from a previous selection cannot be used to edit the current page.
+
 ## Edit one draft field
 
 A permitted draft field appears separately from the approved page. With edit access, select **Write an override** for a title or description, **Omit description** to intentionally leave a description out, or **Use inherited value** to remove the override. **Save draft** applies one revision-checked change. Reopen after saving. If the revision changed, compare it before resubmitting. If the outcome is uncertain, inspect the field and reconcile the original operation ID before attempting another edit. To undo an edit, inspect again and submit the prior mode and value against the current revision.

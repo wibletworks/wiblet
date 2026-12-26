@@ -17,10 +17,10 @@ const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], 
 });
 export const signedHostFile = file => git('show', host + ':' + file);
 export const modules = 'acquisition dispatch-owner intent-writer management off-dispatch off-transaction owner-channel owner-mount owner-session paired-off postgres-off reserved-receiver signed-sender stage-exchange stage-receipt'.split(' ').map(name=>'tools/plugin-sdk/'+name+'.mts');
-const runtimeTree = '2aa22dfaa69e886593ff6eb2109dbacc841c1613';
+const runtimeTree = '621db92b4f9d148c81261acde29d73d64cbcbd0c';
 // Pin every non-packaging Git entry, including mode and raw pathname. The
 // original staged runtime tree need not exist in a later offline checkout.
-const runtimeDigest = 'f59b0129ce217c9f4a2dee4adf3b9376ce05bacf200e5515ec0b7b445c57d435';
+const runtimeDigest = '50047e1f8125f3faf28c8568d7bde5a11dd404088695ee1f3ffbdf9188019d1f';
 const packageFiles = new Set(['.dockerignore','Dockerfile','compose.yaml',
   ...['README.md','prepare.mjs','plan.test.mjs','check-runtime.mjs'].map(name=>'tools/alpha-package/'+name)]);
 export function verifyRuntime(entries) {
