@@ -6,6 +6,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { mountedOwner, type StageOwner } from '../../../tools/plugin-sdk/owner-mount.mts';
 import { bindDispatch } from '../../../tools/plugin-sdk/dispatch-owner.mts';
 import { decideOff, ownerCall } from './off-owner.ts';
+import type { ordinaryStage } from './ordinary/host.ts';
 import { routeOff } from '../../../tools/plugin-sdk/off-dispatch.mts';
 import { receivePluginOff } from './stage-plugin.ts';
 import { Pool, type PoolClient } from 'pg';
@@ -42,6 +43,8 @@ interface Options {
   acts?: Acts;
   owner?: StageOwner;
   testForms?: InstalledIntake;
+  /** Ordinary plugins on Test: docs/plugins/ordinary-workflow.md. On another stage it isn't answered. */
+  ordinary?: Pick<ReturnType<typeof ordinaryStage>, 'calls'>;
   at?: (moment: Moment | Step) => Promise<void> | void;
   /** The folder where the server supplies secrets as files. */
   files?: string | undefined;
@@ -49,7 +52,7 @@ interface Options {
   way?: Way;
 }
 
-export async function runLive(stage: Stage, folder: string, link: string, { clock = instant, tell = console.log, visitors, acts = {}, owner, testForms, at, files, way }: Options = {}) {
+export async function runLive(stage: Stage, folder: string, link: string, { clock = instant, tell = console.log, visitors, acts = {}, owner, testForms, ordinary, at, files, way }: Options = {}) {
   if (testForms && (stage !== 'test' || !visitors || testForms.binding.stage !== stage ||
       Object.hasOwn(acts,'forms.send'))) throw Error('Expected a single private Test Forms intake');
   if (owner && (stage !== 'test' || visitors || testForms || Object.keys(acts).length))
@@ -111,6 +114,7 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
   const secrets = secretsOf({ stage, folder, epoch: () => self().epoch, inTurn, inLine: run => inTurn(run, 'visitors'), policyIn: client => policyIn(client, true), tell, files, way, at });
   const calls: { [call: string]: (given: any, moment: Instant) => Promise<unknown> } = {
     ...secrets.calls,
+    ...(stage === 'test' ? ordinary?.calls : {}),
     async status(): Promise<Status> {
       const { epoch } = self(), { state, why, reach } = await look();
       const policy = state === 'ready' ? await inTurn(client => policyIn(client)) : null;

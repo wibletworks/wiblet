@@ -2,7 +2,7 @@
 
 For maintainers of the Bridge and the server. First [install the plugin, off](ordinary-packages.md). Then the owner can turn it on for one paired Test stage, use it, and turn it off. **Nothing turns a plugin on by itself: not an install, an update, going back, a restart, a new pairing or a restored database.**
 
-This is source with tests. No route, screen, command or MCP tool reaches it yet, and `runLive` doesn’t mount it. There is no production path: every part refuses a stage other than Test.
+This is source with tests. No route, screen, command or MCP tool reaches it yet. `runLive` answers for it only if its host passes `ordinary: ordinaryStage(…)`, and only on Test. No host does yet. There is no production path: every part refuses a stage other than Test.
 
 ## Turn it on
 
@@ -65,7 +65,7 @@ An earlier copy of Test’s database could say that a withdrawn plugin is on. So
 `ordinary.check.ts` needs Linux, a local Docker socket and `postgres:17.11`.
 
 ```sh
-node --test apps/bridge/test/ordinary.test.ts apps/bridge/test/ordinary-fence.test.ts
+node --test apps/bridge/test/ordinary.test.ts apps/bridge/test/ordinary-fence.test.ts apps/bridge/test/ordinary-mount.test.ts
 node --test apps/bridge/test/ordinary.check.ts
 node --test apps/server/test/ordinary-packages.test.ts
 ```

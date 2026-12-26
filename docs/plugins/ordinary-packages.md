@@ -55,7 +55,7 @@ An agent can’t do this yet. When a route is added, a Full Owner agent’s tool
 
 - PostgreSQL can’t check an Ed25519 signature. The Bridge does that before each change and at each `list`. Someone with the password of `ordinary_writer` could store a step that nobody signed. It would show as damaged and `reopen` would refuse it.
 - Removing a plugin doesn’t check whether a live release uses it. No page can use one yet. Its tables and records stay after removal, and nothing deletes them yet.
-- `runLive` doesn’t mount the call yet.
+- `runLive` takes the call as an option. No host passes it yet.
 
 ## Check it
 
