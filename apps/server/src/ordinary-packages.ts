@@ -15,6 +15,8 @@ export interface Owner extends Paired {
   /** The approval as it was authenticated: session, owner's tenure and credential epoch. */
   session: Session; drafts: Pool; epoch: string;
   /** From the enrolled signer, never from a request. */ ownerSpki: string;
+  /** When its enrolment ends. No decision is good for longer. */ until?: number;
+  /** Whether this is still what the owner approved. Asked last, just before the decision first leaves for Test. */ still?(message: string, signature: string): Promise<boolean>;
 }
 /** What the owner is shown, and the exact words to sign. Keep it whole until there is an answer: only it can be sent again. */
 export interface Review { message: string; was: Listed | null; brings: ReturnType<typeof inspectOrdinary>['brings'] | null; files: ReturnType<typeof written> | null;
@@ -56,17 +58,18 @@ export function ordinaryPackages(owner: Owner) {
         if (!was) throw refuse('This plugin isn’t installed.');
         pin = { publisher: was.publisher, id: was.id, version: was.version, digest: was.digest };
       }
-      const issued = Math.floor(Date.now() / 1000);
-      const message = decisionBytes({ ...scope, ...pin, action, revision: was?.revision ?? 0, once: newOnce(), issued, expires: issued + LIFETIME, ...on }).toString();
+      const issued = Math.floor(Date.now() / 1000), expires = Math.min(issued + LIFETIME, Math.floor((owner.until ?? Infinity) / 1000));
+      const message = decisionBytes({ ...scope, ...pin, action, revision: was?.revision ?? 0, once: newOnce(), issued, expires, ...on }).toString();
       return { message, was: was ?? null, brings, files, ...on && { allows: on.allows, closed } };
     },
-    send: ({ message, files }: Review, signature: string): Promise<Sent> => link.inTurn(async () => {
+    send: ({ message, files }: Pick<Review, 'message' | 'files'>, signature: string): Promise<Sent> => link.inTurn(async () => {
       const { publisher, id, version, digest, action, once, revision, issued: _, expires: __, allows = [], layout: ___, ...where } = signedDecision(message, signature, ownerSpki);
       if (!same(where, scope)) throw refuse('That decision was for another stage or owner.');
       const { fence } = await seen();
       if ((CARRIES.includes(action) || action === 'turn-on') && fence.withdrawn.includes(`${id}@${version}`)) throw refuse('This version was withdrawn and can’t come back. Use a newer one.');
       for (let again = false; ; again = true) {
         let receipt: Receipt, asked = false;
+        if (!again && owner.still && !await owner.still(message, signature)) throw refuse('That isn’t the last thing the owner approved for this plugin.');
         try { receipt = await held.transact(() => link.ask<Receipt>({ do: 'change', message, signature, files }, async () => { await link.remember(expecting(fence, message)); asked = true; })); } catch (error) {
           if (!asked && !again) throw error; // Nothing was ever sent.
           const no = error instanceof Refusal ? error.refused : '';

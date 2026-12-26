@@ -6,6 +6,7 @@ import {isDeepStrictEqual as same} from 'node:util';
 import type {Pool,PoolClient} from 'pg';
 import {resumeReview,checkHistory,resumeStage,type ResumePorts} from './test-owner-resume.ts';
 import {startResumed} from './test-owner-https.ts';
+import {ordinarySigner,type OrdinaryPairing} from './ordinary-signer.ts';
 import {strictIdentity} from './strict-identity.ts';
 import {consumeAuthenticator} from './authenticator.ts';
 import {PEOPLE_TURN} from './database.ts';
@@ -227,6 +228,14 @@ export function testOwnerSigner(input:Setup){
       });
     }
     return {lease:b.lease,session:{...session},epoch:b.epoch,close:()=>lost.abort(),
+      // Plugins other than Forms. Their approvals share no table, slot or message with the ones here.
+      ordinary:(pairing:OrdinaryPairing)=>ordinarySigner({...b,key,session:{...session},signal,lose:()=>lost.abort(),
+        hold:(write,use)=>transaction(session,b.epoch,write,async db=>{
+          await active(db);
+          const answer=await use(db);
+          await active(db);
+          return answer;
+        })},pairing),
       async resume(input:Parameters<typeof resumeReview>[1],client:Parameters<typeof resumeReview>[2],ports:ResumePorts){
         const deadline=Math.min(Date.now()+60_000,b.expires-480_000);
         const review=resumeReview(b,input,client,deadline);

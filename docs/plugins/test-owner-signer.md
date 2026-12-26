@@ -29,6 +29,10 @@ the lifetime of agent grants or enroll an OAuth client.
 
 ## Decisions
 
+This section is about Forms. For every other plugin, `lease.ordinary(…)` is a
+purpose of its own, with its own table and messages. An approval for one never
+counts for the other. See [its guide](ordinary-signer.md).
+
 Use the lease's session and epoch with [the OFF supervisor](test-off-supervisor.md).
 The key is single-use for one enrollment and the lease lasts at most ten
 minutes. Have the vault separately review and sign `testPlanMessage(plan)`.

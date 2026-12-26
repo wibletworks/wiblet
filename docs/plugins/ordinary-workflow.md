@@ -30,15 +30,15 @@ await runLive('test', bridgeFolder, socket, {
 });
 ```
 
-`drafts` is `draftsPool` of the management database, and `ownerSpki` comes from the enrolled signer. `scope` is the confirmed pairing. None of these may come from a request. [`ordinaryTest`](../../apps/server/src/ordinary-test.ts) holds no signing key.
+`drafts` is `draftsPool` of the management database, and `ownerSpki` comes from [the enrolled signer](ordinary-signer.md). `scope` is the confirmed pairing. None of these may come from a request. [`ordinaryTest`](../../apps/server/src/ordinary-test.ts) holds no signing key.
 
 If a stage already had signed steps before the witness was there, everything stays closed. Set Test up again.
 
 ## What an owner does
 
-`ordinary.owner(session, epoch)` is for one owner in a session that passed the authenticator.
+`ordinary.signing(signer)` has the signed steps, for an owner whose [key is enrolled](ordinary-signer.md) now. `ordinary.owner(session, epoch)` has the rest, for one owner in a session that passed the authenticator.
 
-1. `review(wanted)` and `send(review, signature)` install, update, go back, turn on, turn off, withdraw and remove, as the two guides say. For turning on, `send` first writes the owner’s yes, because the Bridge asks for it before it commits. For every other step it takes that yes away first, so the plugin is closed even if Test never hears of the step.
+1. `review(wanted)`, its `approve(proof)` and `send(review, signature)` install, update, go back, turn on, turn off, withdraw and remove, as the two guides say. For turning on, `send` first writes the owner’s yes, because the Bridge asks for it before it commits. For every other step it takes that yes away first, so the plugin is closed even if Test never hears of the step.
 2. `grant({ plugin, actor, rights, personal, hours })` gives one person or agent access, for 1 to 720 hours. They need access to the site, and the plugin has to be on. A new grant replaces their earlier one. `personal` allows [personal columns](declarations.md). Leave it `false` unless they need them.
 3. `grants()` lists them. `works` is `false` if a grant no longer counts, such as after an update or once that person left the site.
 4. `end(id)` ends one. It waits for an answer that is on its way, and no other begins after it.
@@ -80,10 +80,10 @@ If the owner who gave a grant loses that role, or their sign-in changes, their y
 
 ## Check it
 
-This needs Linux, a local Docker socket and `postgres:17.11`. It starts two PostgreSQL servers without a network, the real management setup and a paired, running Bridge, and removes them. People, agents and records are made up.
+This needs Linux, a local Docker socket and `postgres:17.11`. It starts two PostgreSQL servers without a network, the real management setup and a paired, running Bridge, and removes them. The sign-in and the enrolment are real. People, agents, records and the vault are made up.
 
 ```sh
 node --test apps/server/test/ordinary-workflow.check.ts
 ```
 
-It covers each row of the table above, restarts of both programs, and a person and an agent on the same operation. CI runs it under **Bridge isolation and migration guards**.
+It covers each row of the table above, restarts of both programs, [each refusal of an approval](ordinary-signer.md#what-it-is-good-for), and a person and an agent on the same operation. CI runs it under **Bridge isolation and migration guards**.

@@ -2,6 +2,7 @@
 // the management database knows apart from it: how far that record goes, which plugins may run now, and who may use them.
 // Trusted caller only. No route and no signing key: docs/plugins/ordinary-workflow.md.
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual as same } from 'node:util';
 import type { Pool } from 'pg';
 import type { Answer, Who } from '../../bridge/src/ordinary/operate.ts';
 import { Refusal } from '../../../internal/bridge/link.ts';
@@ -12,7 +13,8 @@ import { proveAgent } from './agents.ts';
 import { draftsHost, sessionHost } from './database.ts';
 import type { Session } from './identity.ts';
 import { ordinaryLink, type Paired, type Witness } from './ordinary-link.ts';
-import { ordinaryPackages, type Review, type Sent } from './ordinary-packages.ts';
+import { ordinaryPackages, type Owner, type Review, type Sent } from './ordinary-packages.ts';
+import type { OrdinarySigner } from './ordinary-signer.ts';
 import { ordinaryUse } from './ordinary-use.ts';
 import { ownerAdmission } from './test-off-supervisor.ts';
 
@@ -60,27 +62,67 @@ export function ordinaryTest({ drafts, ownerSpki, ...paired }: OrdinaryTest) {
       return got;
     }))(id, request));
 
+  /** One owner, as their approval was authenticated. `signal` is also aborted when the signer or the session is lost. */
+  function joined(session: Session, epoch: string, signal: AbortSignal = paired.signal, enrolled: Pick<Owner, 'until' | 'still'> = {}) {
+    const owner = { ...all, signal: AbortSignal.any([paired.signal, signal]), drafts, ownerSpki, session, epoch, ...enrolled };
+    const packages = ordinaryPackages(owner), { held } = ownerAdmission(owner, site), who = [session.actor, session.id];
+    /** Looks first, because a change must not hide that the management database went back. And after, so that this folder knows of the change. */
+    async function change<T>(run: (value: Value) => Promise<T>): Promise<T> {
+      await link.steady();
+      const got = await held.transact(run);
+      await link.steady();
+      return got;
+    }
+    const stop = (plugin: string) => change(async value => yes(await value('SELECT installation.stop_plugin($1, $2, $3, $4)', [place, ...who, plugin])));
+    return { packages, held, who, change, stop };
+  }
+  function access(session: Session, epoch: string, signal?: AbortSignal) {
+    const { packages, held, who, change, stop } = joined(session, epoch, signal);
+    return {
+      list: () => seat(packages.list),
+      /** Closes a plugin at once, without the signing key. To use it again, turn it off and on. */
+      stop: (plugin: string) => seat(() => stop(plugin)),
+      grants: () => seat(() => held.transact(async value => {
+        const found = await value('SELECT installation.read_plugin_grants($1, $2, $3)', [place, ...who]);
+        if (!found) throw no();
+        return JSON.parse(found) as PluginGrant[];
+      })),
+      /** Replaces what this one had for this plugin. */
+      grant: (asked: GrantRequest) => seat(() => change(async value => {
+        const made = await value('SELECT installation.grant_plugin($1, $2, $3, $4)', [place, ...who, JSON.stringify(asked)]);
+        if (!made) throw no();
+        return made;
+      })),
+      end: (grant: string) => seat(() => change(async value => yes(await value('SELECT installation.end_plugin_grant($1, $2, $3, $4)', [place, ...who, grant])))),
+      /** After `plugin-paused`. It ends every permission, because nobody can tell which ones had ended. Turn each plugin off and on, and give access again. */
+      renew: () => seat(async () => {
+        await held.transact(async value => yes(await value('SELECT installation.renew_plugins($1, $2, $3, $4)', [place, ...who, String(link.turn())])));
+        await link.inTurn(() => held.transact(() => link.seen(true)));
+      }),
+    };
+  }
+
   return {
     /** For the Bridge's `on.allows`. True only while an owner's own yes to exactly this package and list of operations stands. */
     allows: async (plugin: Family): Promise<boolean> => !paired.signal.aborted && await alone('SELECT installation.plugin_allowed($1, $2)', [JSON.stringify(plugin)]) === 't',
 
-    /** One owner, as their approval was authenticated. `signal` is also aborted when the signer or the session is lost. */
-    owner(session: Session, epoch: string, signal: AbortSignal = paired.signal) {
-      const owner = { ...all, signal: AbortSignal.any([paired.signal, signal]), drafts, ownerSpki, session, epoch };
-      const packages = ordinaryPackages(owner), { held } = ownerAdmission(owner, site), who = [session.actor, session.id];
-      /** Looks first, because a change must not hide that the management database went back. And after, so that this folder knows of the change. */
-      async function change<T>(run: (value: Value) => Promise<T>): Promise<T> {
-        await link.steady();
-        const got = await held.transact(run);
-        await link.steady();
-        return got;
-      }
-      const stop = (plugin: string) => change(async value => yes(await value('SELECT installation.stop_plugin($1, $2, $3, $4)', [place, ...who, plugin])));
+    /** Who may use what, for an owner in a session that passed the authenticator. It needs no signature. */
+    owner: (session: Session, epoch: string, signal?: AbortSignal) => access(session, epoch, signal),
+
+    /** Every signed step, for an owner whose key is enrolled now. `signer` is that enrolment's own `ordinary(…)`. */
+    signing(signer: OrdinarySigner) {
+      if (signer.spki !== ownerSpki || !same(signer.scope, paired.scope)) throw no();
+      const { change, stop, who, packages } = joined(signer.session, signer.epoch, signer.signal, { until: signer.expires, still: signer.approved });
       return {
-        list: () => seat(packages.list), review: (wanted: Parameters<typeof packages.review>[0]) => seat(() => packages.review(wanted)),
-        /** Every other decision first stops the plugin, so it is closed even if Test never hears of it. */
-        send: (review: Review, signature: string): Promise<Sent> => seat(async () => {
-          const d = signedDecision(review.message, signature, ownerSpki), on = d.action === 'turn-on';
+        /** Show the owner what comes back. `approve` takes their signature on `message` once, and gives what `send` needs. */
+        review: (wanted: Parameters<typeof packages.review>[0]) => seat(async () => {
+          const review = await packages.review(wanted), { approve } = await signer.review(review.message);
+          return { ...review, approve };
+        }),
+        /** Only what this enrolment approved. If the answer is lost, send the same two again. Every step but turning on first stops the plugin, so it is closed even if Test never hears of it. */
+        send: ({ message, files }: Pick<Review, 'message' | 'files'>, signature: string): Promise<Sent> => seat(async () => {
+          if (!await signer.approved(message, signature)) throw new Refusal('plugin-owner', 'That isn’t the last thing the owner approved for this plugin.');
+          const d = signedDecision(message, signature, ownerSpki), on = d.action === 'turn-on';
           if (on) {
             const here = (await packages.list()).find(plugin => plugin.id === d.id);
             if (here?.digest !== d.digest || here.state === 'on' && here.revision !== d.revision + 1) throw new Refusal('plugin-owner', 'This isn’t the package that is installed and off.');
@@ -88,32 +130,13 @@ export function ordinaryTest({ drafts, ownerSpki, ...paired }: OrdinaryTest) {
             await change(async value => yes(await value('SELECT installation.allow_plugin($1, $2, $3, $4)', [place, ...who, JSON.stringify({ publisher, id, version, digest, instance: here.instance, allows })])));
           } else if (d.revision > 0) await stop(d.id);
           let sent: Sent;
-          try { sent = await packages.send(review, signature); } catch (error) { if (on) await stop(d.id); throw error; }
+          try { sent = await packages.send({ message, files }, signature); } catch (error) { if (on) await stop(d.id); throw error; }
           // An old review answers as it did then. It turns nothing on again.
           if (on && sent.is === 'done') {
             const { receipt } = sent, now = (await packages.list()).find(plugin => plugin.id === d.id);
             if (now?.state !== 'on' || now.revision !== receipt.revision) await stop(d.id);
           }
           return sent;
-        }),
-        /** Closes a plugin at once, without the signing key. To use it again, turn it off and on. */
-        stop: (plugin: string) => seat(() => stop(plugin)),
-        grants: () => seat(() => held.transact(async value => {
-          const found = await value('SELECT installation.read_plugin_grants($1, $2, $3)', [place, ...who]);
-          if (!found) throw no();
-          return JSON.parse(found) as PluginGrant[];
-        })),
-        /** Replaces what this one had for this plugin. */
-        grant: (asked: GrantRequest) => seat(() => change(async value => {
-          const made = await value('SELECT installation.grant_plugin($1, $2, $3, $4)', [place, ...who, JSON.stringify(asked)]);
-          if (!made) throw no();
-          return made;
-        })),
-        end: (grant: string) => seat(() => change(async value => yes(await value('SELECT installation.end_plugin_grant($1, $2, $3, $4)', [place, ...who, grant])))),
-        /** After `plugin-paused`. It ends every permission, because nobody can tell which ones had ended. Turn each plugin off and on, and give access again. */
-        renew: () => seat(async () => {
-          await held.transact(async value => yes(await value('SELECT installation.renew_plugins($1, $2, $3, $4)', [place, ...who, String(link.turn())])));
-          await link.inTurn(() => held.transact(() => link.seen(true)));
         }),
       };
     },

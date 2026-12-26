@@ -2,20 +2,23 @@
 // the installation's own database with real sessions and agent keys, and the running Bridge behind its socket. Linux, a local Docker socket and postgres:17.11.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { base32 } from '@better-auth/utils/base32';
+import { createOTP } from '@better-auth/utils/otp';
+import { hashPassword, symmetricEncrypt } from 'better-auth/crypto';
 import { Pool, type PoolClient } from 'pg';
 import { introduce, peerFile, reachFile, selfFile } from '../../bridge/src/folder.ts';
 import { keepStage } from '../../bridge/src/keeper.ts';
 import { runLive } from '../../bridge/src/live.ts';
 import { ordinaryStage } from '../../bridge/src/ordinary/host.ts';
-import { areaOf, LOGIN, prepareOrdinary, prepareTables, type Binding } from '../../bridge/src/ordinary/keeper.ts';
+import { areaOf, LOGIN, prepareOrdinary, prepareTables, rebindOrdinary, type Binding } from '../../bridge/src/ordinary/keeper.ts';
 import type { Refusal } from '../../../internal/bridge/link.ts';
-import type { Files, Scope } from '../../../internal/plugin/ordinary.mts';
+import { decisionBytes, readDecision, type Decision, type Files, type Scope } from '../../../internal/plugin/ordinary.mts';
 import { agentAccess } from '../src/agents.ts';
 import { authenticatorSchema, enrolmentSchema } from '../src/authenticator.ts';
 import { pair } from '../src/bridge.ts';
@@ -23,6 +26,8 @@ import { adminPool, draftsPool, identityPool, PEOPLE_TURN, sessionHost } from '.
 import type { Session } from '../src/identity.ts';
 import { establish, freshInstallation } from '../src/installation.ts';
 import { ordinaryTest } from '../src/ordinary-test.ts';
+import { strictIdentity } from '../src/strict-identity.ts';
+import { testOwnerSigner } from '../src/test-owner-signer.ts';
 
 const endpoint = process.env.DOCKER_HOST || execFileSync('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], { encoding: 'utf8' }).trim();
 assert.match(endpoint, /^unix:\/\/\//, 'Use a local Docker socket');
@@ -66,33 +71,50 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
   // The installation, as it is set up, with invented people.
   await establish(installation);
   const admin = adminPool(installation.database); stops.push(() => admin.end());
-  const identity = identityPool(installation.database); await identity.query(enrolmentSchema);
+  const password = randomUUID(), seed = base32.encode(Buffer.alloc(20, 9)), origin = 'https://owner.invalid', identity = identityPool(installation.database); await identity.query(enrolmentSchema);
   for (const who of ['jo', 'sam', 'visitor']) {
     await admin.query(`INSERT INTO identity."user"(id,name,email,"emailVerified","createdAt","updatedAt",wiblet_totp) VALUES ($1,$1,$1||'@example.invalid',true,now(),now(),true)`, [who]);
-    await admin.query("INSERT INTO identity.wiblet_authenticator(actor,sealed,spent) VALUES ($1,'synthetic',0)", [who]);
+    await admin.query('INSERT INTO identity.wiblet_authenticator(actor,sealed,spent) VALUES ($1,$2,0)', [who, await symmetricEncrypt({ key: installation.secret, data: JSON.stringify({ actor: who, seed }) })]);
+    await admin.query('INSERT INTO identity.account(id,"accountId","providerId","userId",password,"createdAt","updatedAt") VALUES ($1,$1,\'credential\',$1,$2,now(),now())', [who, await hashPassword(password)]);
   }
-  await identity.query(authenticatorSchema); await identity.end();
+  await identity.query(authenticatorSchema); stops.push(() => identity.end());
   await admin.query("INSERT INTO installation.sites(id,name,digest,schema,template) VALUES ($1,'Garden',$2,'{}','export {}')", [site, 'e'.repeat(64)]);
   await admin.query("INSERT INTO drafts.site_owners(site,actor) VALUES ($1,'jo')", [site]);
   await admin.query("INSERT INTO drafts.members(site,actor,jobs) VALUES ($1,'sam','{editor}')", [site]);
-  await admin.query(readFileSync(new URL('../src/ordinary-authority.sql', import.meta.url), 'utf8'));
+  await admin.query("INSERT INTO releases.destinations(site,id,label,url) VALUES ($1,'test','Test','https://test.invalid')", [site]);
+  for (const name of ['test-owner-signer', 'ordinary-authority', 'ordinary-signer']) await admin.query(readFileSync(new URL(`../src/${name}.sql`, import.meta.url), 'utf8'));
   async function signIn(actor: string, strict = true): Promise<Session> {
     const id = randomUUID();
     await admin.query(`INSERT INTO identity.session(id,"userId",token,"expiresAt","createdAt","updatedAt",wiblet_mfa) VALUES ($1,$2,$1,now()+interval '1 hour',now(),now(),$3)`, [id, actor, strict]);
     return { id, actor, name: actor } as Session;
   }
-  const epoch = async () => (await admin.query("SELECT drafts.hold_credential_owner($1,'jo') AS e", [site])).rows[0].e as string;
 
   // Test, made by its own Keeper and paired over the running Bridge's socket.
   const folder = join(at, 'bridge'), mine = join(at, 'admin', 'test'), socket = join(at, 'bridge.sock');
   await keepStage({ host: stage.sockets, port: 5432, password: rootPassword }, 'test', folder);
   introduce(mine, folder);
   const { name: database } = reachFile.read(folder)!, stageAdmin = () => { const pool = new Pool({ host: stage.sockets, user: 'postgres', password: rootPassword, database: 'wiblet_test', max: 2 }); pool.on('error', () => {}); return pool; };
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519'), ownerSpki = publicKey.export({ format: 'der', type: 'spki' }).toString('base64url');
   const scope: Scope = { installation: installation.id, site, stage: 'test', database, epoch: 1, owner: 'jo' }, passwords = new Map<string, string>(), key = Buffer.alloc(32, 7);
   const live = await runLive('test', folder, socket, { tell: () => {} });
   try { assert.ok(await pair(socket, mine)); } finally { await live.stop(); }
   assert.equal(peerFile.read(mine)!.name, database); assert.equal(selfFile.read(folder)!.epoch, 1);
+
+  /** An owner's real sign-in and the enrolment of a new key, as docs/plugins/test-owner-signer.md says. The vault that keeps the key is made up. */
+  const managementSystem = String((await admin.query('SELECT (pg_control_system()).system_identifier AS id')).rows[0].id);
+  async function enrol(actor = 'jo') {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519'), der = publicKey.export({ format: 'der', type: 'spki' }), spki = der.toString('base64url');
+    /** A code that works now. Here each one may follow the last at once, which a real person can't do. */
+    const code = async () => { const left = 30_000 - Date.now() % 30_000; if (left < 3000) await delay(left + 50); await admin.query('UPDATE identity.wiblet_authenticator SET spent = 0'); return createOTP(base32.decode(seed)).totp(); };
+    const come = async () => strictIdentity(identity, origin, installation.secret).handle(new Request(origin + '/api/auth/sign-in/email', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ email: `${actor}@example.invalid`, password }) }), await code());
+    let came = await come(); while (came.status === 429) { await delay(3000); came = await come(); } // Sign-in is limited here too, so it waits as a person would.
+    assert.equal(came.status, 200); const headers = new Headers({ origin, cookie: came.headers.getSetCookie().map(cookie => cookie.split(';')[0]).join('; ') });
+    const signer = testOwnerSigner({ writer: admin, identity, origin, secret: installation.secret, scope: { installation: installation.id, site, stage: 'test', management: managementSystem }, operatorFingerprint: createHash('sha256').update(der).digest('hex') });
+    const vault = (message: Buffer | string) => sign(null, Buffer.from(message), privateKey), challenge = await signer.challenge(headers, spki), lease = await challenge.enroll(headers, await code(), vault(challenge.message));
+    const services = { admin: peerFile.read(mine)!.key.public, bridge: selfFile.read(folder)!.key.public }, paired = { is: true }, pairing = new AbortController();
+    const ordinary = (over: object = {}) => lease.ordinary({ scope, services, signal: pairing.signal, current: async () => paired.is, ...over });
+    return { spki, vault, lease, headers, ordinary, services, paired, pairing, revoke: () => signer.revoke(headers, lease.lease) };
+  }
+  let held = await enrol(), signer = held.ordinary(), ownerSpki = held.spki;
 
   /** The supervisor and the Bridge as new programs, with nothing kept in memory from before. */
   async function start() {
@@ -114,13 +136,12 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
 
   let now = await start(); stops.push(() => now.stop());
   const restart = async (between = async () => {}) => { await now.stop(); await between(); now = await start(); };
-  let session = await signIn('jo'), tenure = await epoch();
-  const owner = () => now.ordinary.owner(session, tenure);
-  type Wanted = Parameters<ReturnType<typeof owner>['review']>[0];
-  const approve = (message: string) => sign(null, Buffer.from(message), privateKey).toString('base64url');
+  let { session, epoch: tenure } = signer;
+  const owner = () => now.ordinary.owner(session, tenure), deciding = () => now.ordinary.signing(signer);
+  type Wanted = Parameters<ReturnType<typeof deciding>['review']>[0];
   async function decide(wanted: Wanted) {
-    const review = await owner().review(wanted), sent = await owner().send(review, approve(review.message));
-    assert.ok(sent.is === 'done'); return { review, receipt: sent.receipt };
+    const review = await deciding().review(wanted), signature = await review.approve(held.vault(review.message)), sent = await deciding().send(review, signature);
+    assert.ok(sent.is === 'done'); return { review, signature, receipt: sent.receipt };
   }
   const state = async () => (await owner().list()).map(plugin => [plugin.version, plugin.state, plugin.ready]);
   const issued = async (client: string) => {
@@ -174,6 +195,50 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
     await assert.rejects(now.drafts.query('SELECT installation.plugin_owner($1, $2, $3)', [site, 'jo', session.id]), /permission denied/);
   });
 
+  /** A new enrolment always has a new key, and Keeper has to be told. */
+  const enrolAgain = async () => { held = await enrol(); signer = held.ordinary(); ({ session, epoch: tenure } = signer); ownerSpki = held.spki;
+      const late = stageAdmin(); await rebindOrdinary({ ...keeper, connect: () => late.connect() }, { ...binding, ownerSpki }); await late.end(); await restart(); };
+
+  await t.test('only what the enrolled owner approved is sent, once, and for exactly this', async () => {
+    const wanted = { action: 'turn-off' as const, id: 'guestbook' }, review = await deciding().review(wanted), decision = readDecision(review.message);
+    const kept = async () => (await admin.query('SELECT count(*)::int AS n FROM installation.ordinary_owner_decisions')).rows[0].n as number, before = await kept(), was = await state();
+    // The right signature without the approval, and the approval without the right signature.
+    await assert.rejects(deciding().send(review, held.vault(review.message).toString('base64url')), refused('owner')); await asSam(); // It wasn't even stopped.
+    await assert.rejects(review.approve(held.vault(review.message + ' '))); await assert.rejects(review.approve(held.vault(review.message)), 'a wrong signature ends the review');
+    // Words for anything else are never shown for approval.
+    const over = (change: Partial<Decision>) => decisionBytes({ ...decision, ...change }).toString();
+    for (const change of [{ site: 'other' }, { installation: randomUUID() }, { database: randomUUID() }, { epoch: 2 }, { owner: 'sam' }, { issued: decision.issued - 60, expires: decision.issued - 1 }, { issued: Math.ceil(signer.expires / 1000) - 899, expires: Math.ceil(signer.expires / 1000) + 1 }])
+      await assert.rejects(signer.review(over(change)), JSON.stringify(change));
+    await assert.rejects(signer.review(review.message.replace('"stage":"test"', '"stage":"production"')));
+    await assert.rejects(signer.review(review.message.replace('{', '{ ')), 'another spelling');
+    for (const other of [{ scope: { ...scope, site: 'other' } }, { scope: { ...scope, owner: 'sam' } }, { services: { ...held.services, bridge: held.spki } }]) assert.throws(() => held.ordinary(other));
+    const elsewhere = held.ordinary({ scope: { ...scope, database: randomUUID() } }); assert.throws(() => now.ordinary.signing(elsewhere), refused('owner'));
+    assert.equal(await kept(), before); assert.deepEqual(await state(), was);
+
+    // A newer review ends the older one, and the one-time value is spent for good.
+    const older = await deciding().review(wanted), newer = await deciding().review(wanted);
+    await assert.rejects(older.approve(held.vault(older.message)));
+    const signature = await newer.approve(held.vault(newer.message)); await assert.rejects(newer.approve(held.vault(newer.message)));
+    const again = await signer.review(newer.message); await assert.rejects(again.approve(held.vault(newer.message)), 'approved before');
+    assert.equal(await kept(), before + 1);
+    for (const sql of ['UPDATE installation.ordinary_owner_decisions SET revision = 9', 'DELETE FROM installation.ordinary_owner_decisions']) await assert.rejects(admin.query(sql), /only be ended/);
+    await assert.rejects(now.drafts.query('SELECT * FROM installation.ordinary_owner_decisions'), /permission denied/);
+
+    // Between the approval and the dispatch: the answer is lost, the owner signs out, or the enrolment is revoked. Only the first can be sent.
+    assert.deepEqual((await admin.query('SELECT action, plugin, revision::int FROM installation.ordinary_owner_decisions ORDER BY number DESC LIMIT 1')).rows, [{ action: 'turn-off', plugin: 'guestbook', revision: decision.revision }]);
+    const first = await deciding().send(newer, signature), second = await deciding().send(newer, signature);
+    assert.ok(first.is === 'done' && second.is === 'done'); assert.deepEqual(second.receipt, first.receipt, 'the same answer, and nothing happened twice'); assert.equal((await state())[0]![1], 'off');
+    for (const end of [() => held.revoke(), () => admin.query('DELETE FROM identity.session WHERE id = $1', [session.id]), async () => { held.paired.is = false; }, async () => held.pairing.abort(), async () => held.lease.close()]) {
+      const last = await deciding().review({ action: 'turn-on', files: v1, allows: both }), signed = await last.approve(held.vault(last.message)), all = await kept();
+      await end(); await assert.rejects(deciding().send(last, signed)); await assert.rejects(signer.review(last.message));
+      const look = stageAdmin(); assert.deepEqual((await look.query('SELECT state FROM ordinary.family')).rows, [{ state: 'off' }]); await look.end();
+      await enrolAgain();
+      // The new key can't stand behind what the old one approved.
+      await assert.rejects(deciding().send(last, signed)); assert.equal(await kept(), all);
+    }
+    await decide({ action: 'turn-on', files: v1, allows: both }); await owner().grant(reading); await owner().grant(handling); await asSam();
+  });
+
   await t.test('access ends with the grant, the session, the agent or the membership', async () => {
     const grants = async () => (await owner().grants()).map(grant => [grant.actor, grant.works]);
     assert.deepEqual(await grants(), [['sam', true], [helper.id, true]]);
@@ -202,8 +267,7 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
     await decide({ action: 'turn-off', id: 'guestbook' });
     const earlier = await decide({ action: 'turn-on', files: v1, allows: both }); await asSam();
     await decide({ action: 'turn-off', id: 'guestbook' });
-    // The earlier review again gives its earlier answer, and turns nothing on.
-    const again = await owner().send(earlier.review, approve(earlier.review.message)); assert.ok(again.is === 'done');
+    await assert.rejects(deciding().send(earlier.review, earlier.signature), refused('owner'), 'something later was approved');
     assert.deepEqual(await state(), [['1.0.0', 'off', false]]); await assert.rejects(asSam(), refused('grant')); await assert.rejects(owner().grant(reading), refused('owner'));
     await decide({ action: 'update', files: v2 }); assert.deepEqual(await state(), [['1.1.0', 'off', false]]);
     await decide({ action: 'turn-on', files: v2, allows: both });
@@ -229,7 +293,7 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
     await restart(async () => { late = await stage.copy('wiblet_test'); lateFolders = folders(); await old(); oldFolders(); });
     const check = stageAdmin(); assert.deepEqual((await check.query('SELECT version, state FROM ordinary.family')).rows, [{ version: '1.1.0', state: 'on' }], 'on Test the withdrawal is gone'); await check.end();
     await assert.rejects(owner().list(), refused('restored'));
-    await assert.rejects(owner().review({ action: 'turn-off', id: 'guestbook' }), refused('restored'));
+    await assert.rejects(deciding().review({ action: 'turn-off', id: 'guestbook' }), refused('restored'));
     await assert.rejects(asSam()); await assert.rejects(asHelper());
     await restart(); await assert.rejects(owner().list(), refused('restored'), 'also after another start');
     // Nothing was spoilt: with the right copy it goes on.
@@ -259,7 +323,10 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
   await t.test('when its owner’s sign-in changes, the plugin stops until an owner says yes again', async () => {
     await admin.query('UPDATE drafts.site_owners SET credentials_epoch = credentials_epoch + 1 WHERE site = $1', [site]);
     await assert.rejects(asSam(), refused('grant')); await assert.rejects(asHelper()); await assert.rejects(owner().list());
-    tenure = await epoch(); session = await signIn('jo');
+    await assert.rejects(deciding().review({ action: 'turn-off', id: 'guestbook' }), 'the enrolment ended with it');
+    // A new enrolment has a new key. Keeper has to be told, and that alone closes what was on.
+    await enrolAgain();
+    assert.deepEqual(await state(), [['1.3.0', 'on', false]]);
     assert.ok((await owner().grants()).every(grant => !grant.works));
     await decide({ action: 'turn-off', id: 'guestbook' }); await decide({ action: 'remove', id: 'guestbook' }); assert.deepEqual(await state(), [['1.3.0', 'removed', false]]);
   });
