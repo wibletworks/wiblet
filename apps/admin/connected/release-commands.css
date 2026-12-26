@@ -1,0 +1,4 @@
+/* Finding a release task: release-commands.tsx, below the releases of Test. Colours by name, from ../src/ui/admin.css. */
+.wb-tasks{margin-top:32px}.wb-tasks>summary{min-height:var(--tall);line-height:var(--tall);cursor:pointer;font-weight:600}.wb-tasks>p{color:var(--ink-2)}
+.wb-tasks>form{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.wb-tasks .wb-search{flex:1 1 200px;width:auto;min-width:0}.wb-tasks>[role=status]{min-height:32px;padding:6px 0}
+.wb-tasks ul{padding:0;list-style:none}.wb-tasks li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px 16px}.wb-tasks li>p{flex:1 1 200px;margin:0}.wb-tasks code{overflow-wrap:anywhere}
