@@ -13,7 +13,7 @@ import { importSite } from '../src/import.ts';
 import { nameOf, newClaimCode, type Installation } from '../src/installation.ts';
 import { colleagueLogin } from '../src/local.ts';
 import { origins } from '../src/origin/origin.ts';
-import { installedPublishing, openStages } from '../src/releases/installed.ts';
+import { allowOn, installedPublishing, openStages } from '../src/releases/installed.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
 import { moved } from '../../admin/browser/still.ts';
 
@@ -253,6 +253,14 @@ test('on a phone it lies at the foot, leaves the work in reach, and moves nothin
   const seen = await page.locator('.wb-page iframe').boundingBox(); assert.ok(seen.height > 150, `the page is ${seen.height}px high beside its fields`); await shot(page, 'phone-fields'); await press(page, 'Done'); await tour(page).getByRole('button', { name: 'Finish' }).click({ trial: true });
   await go(page, '#/help/practice'); await heading(page, 'Paper boat race'); await fits(page, 'the practice page'); await shot(page, 'phone-practice'); await page.getByRole('link', { name: 'Back to the tour' }).click(); await press(page, 'Finish'); await tour(page).waitFor({ state: 'detached' }); await page.context().close();
   const dark = await as(ada, COMPUTER, '', { colorScheme: 'dark', reducedMotion: 'reduce' }); await asks(dark).waitFor(); await shot(dark, 'dark-asks'); await press(dark, 'Show me round'); await press(dark, 'Next'); await shot(dark, 'dark-2'); await dark.context().close();
+});
+
+test('an owner whom someone took out of every stage isn’t told that publishing is off', async () => {
+  for (const stage of ['dev', 'test', 'production']) await allowOn(here.database, folders, ada.email, stage, []);
+  await on.admin.query('DELETE FROM installation.tours'); const page = await as(ada, COMPUTER, '#/installation'); await page.getByText('Who may approve').first().waitFor(); assert.equal(await page.getByText('Nothing can be published yet.').count(), 0);
+  // The tour waits until it knows, and then keeps to what is so.
+  let free = () => {}; const held = new Promise<void>(ok => { free = ok; }); await page.route('**/api/settings', async (r: any) => { await held; await r.continue().catch(() => {}); }); await go(page, '#/home'); await page.reload(); await heading(page, 'Home'); await page.waitForTimeout(800); assert.equal(await page.locator('.wb-tour').count(), 0); free();
+  await asks(page).getByText('Four short steps').waitFor(); await press(page, 'Show me round'); const all = await walk(page, 'owner-out'); assert.deepEqual(all.map(s => s.title), ['Home', 'Pages', 'Media', 'Help']); assert.doesNotMatch(all.map(s => s.says).join(), /turned on|command/); await press(page, 'Finish'); await tour(page).waitFor({ state: 'detached' }); await page.context().close();
 });
 
 test('nothing went wrong meanwhile, and nothing was asked of anywhere else', () => { assert.deepEqual([problems, outside], [[], []]); });

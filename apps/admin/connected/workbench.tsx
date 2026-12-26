@@ -43,6 +43,7 @@ import { HELP, PRACTICE } from './tour/at.ts';
 import { HelpScreen } from './tour/help.tsx';
 import { Practice, PRACTICE_SAYS } from './tour/practice.tsx';
 import type { Tour } from './tour/progress.ts';
+import { usePublished } from './tour/published.ts';
 import { stepsFor } from './tour/steps.ts';
 import { stepOf, TourPanel } from './tour/tour.tsx';
 import { lower } from './words.ts';
@@ -288,7 +289,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const releases = useMemo(() => releaseConnection(link), [link]);
   /** Where this person may publish, if anywhere, and where their changes go unless they choose. That is remembered in this tab. */
   const places = usePlaces(releases), [last, setLast] = useState(() => link.keep('place').load('changes'));
-  const place = places && usual(places, last);
+  const place = places && usual(places, last), apart = !!tour && !!structure?.mayChange && places?.length === 0, published = usePublished(link, apart);
   /** `sift` is which entries of a list are asked for. It is no part of where someone is: what is open stays, and so does the keyboard. */
   const [full, setHash] = useState(hashNow), [, listAt, sift = ''] = fewer.exec(full) ?? [], hash = listAt ?? full;
   useEffect(() => { const go = () => setHash(hashNow()); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
@@ -440,9 +441,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     return [c.part ? PAGES : c.main ? LIST : `${IN}${c.id}`, { some: inIt && inIt.length > 0, adds: c.mayAdd, changes: !inIt?.length ? false : inIt.every(id => content!.mayChange?.includes(id)) || inIt.some(id => content!.mayChange?.includes(id)) && 'some' }];
   }));
   /** The server has said all that the steps go by. Half of it would lead someone to the wrong step. */
-  const sure = known && !!structure && !!places && (!project.code || content !== undefined);
+  const sure = known && !!structure && !!places && (!apart || published !== undefined) && (!project.code || content !== undefined);
   /** Nothing until then, and for someone who has been given nothing. */
-  const steps = tour && sure && structure && main ? stepsFor({ sections: everywhere, settings: at('settings').map(x => x.href), places, lists: held, owns: !!structure.mayChange }) : [], toured = tour && stepOf(tour, steps);
+  const steps = tour && sure && structure && main ? stepsFor({ sections: everywhere, settings: at('settings').map(x => x.href), places, lists: held, owns: !!structure.mayChange, published }) : [], toured = tour && stepOf(tour, steps);
   /** Only someone who can change something on the site has a page to practise on, also if they come by its address. */
   const practising = shown?.id === PRACTICE && steps.some(s => s.practice);
   /** The place that the tour is about has a mark, except while they practise. */

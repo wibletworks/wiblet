@@ -746,6 +746,7 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --import tsx browser/fi
 | `steps.ts` | `stepsFor`, which makes the steps and their words from the places this person has. It draws nothing and asks nothing |
 | `progress.ts` | How far they are. What someone does shows at once, and in one tab the last press wins. After no answer it is sent again by itself. Each press says which one it was made on, so it never undoes another tab’s. Nothing can be pressed before the server has said how far they are |
 | `tour.tsx` | The card, and the question before it. `Shell` puts it in through `tour`, before the work, so one step back with the keyboard leads to it. There is neither before the server has said all that the steps go by. `goTo` takes the keyboard to the step’s title, from Help too, but only if the card shows it within 3 seconds and nobody is in an `input`, `textarea`, `select`, `contenteditable` or a preview’s `iframe` by then. A card that is drawn anew while the keyboard is in it gets it back by the same rule, with 3 seconds from then |
+| `published.ts` | Whether publishing is on, asked only for an owner who takes part in no stage. The tour waits for it, so that nobody is told to turn on what is on |
 | `help.tsx` | **Help**, at `#/help` |
 | `practice.tsx` | The page to practise on, at `#/help/practice`: `RecordEditor` with a gateway that keeps the draft in memory. Its word beside the title is `standing`, Practice, because nothing is stored |
 
