@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, renameSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { cleanSource, inventory, partition, verify } from './ci-shards.mjs';
+import { cleanSource, inventory, partition, reserveFixtures, verify } from './ci-shards.mjs';
 
 test('both original scripts are covered once and new matching files join the plan', () => {
   const plan = inventory();
@@ -69,7 +69,7 @@ test('an extra case in another file cannot offset lost coverage', () => {
   assert.throws(() => verify(['/a', '/b'], report, [['/a', 2], ['/b', 2]]), /Coverage fell/);
 });
 
-test('a stationary HEAD cannot conceal worktree, index or ignored output changes', t => {
+function repository(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'source-check-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8',
@@ -77,10 +77,15 @@ test('a stationary HEAD cannot conceal worktree, index or ignored output changes
   git('init', '-q');
   const file = join(cwd, 'input');
   writeFileSync(file, 'good');
-  writeFileSync(join(cwd, '.gitignore'), '.env\nnode_modules/\n');
+  writeFileSync(join(cwd, '.gitignore'), '.env\nnode_modules/\n.wiblet-local/\n');
   git('add', 'input', '.gitignore');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Fixture');
   const sha = git('rev-parse', 'HEAD');
+  return { cwd, git, file, sha };
+}
+
+test('a stationary HEAD cannot conceal worktree, index or ignored output changes', t => {
+  const { cwd, git, file, sha } = repository(t);
   mkdirSync(join(cwd, 'node_modules'));
   writeFileSync(join(cwd, 'node_modules', 'dependency'), 'dependency');
   assert.equal(cleanSource(sha, cwd), git('rev-parse', 'HEAD^{tree}'));
@@ -97,4 +102,69 @@ test('a stationary HEAD cannot conceal worktree, index or ignored output changes
   git('add', 'input');
   writeFileSync(file, 'good');
   assert.throws(() => cleanSource(sha, cwd), /Index changed/);
+});
+
+async function generated(t) {
+  const { localState, fixtureLogin } = await import('../apps/server/src/checkout.ts');
+  const repo = repository(t);
+  const root = join(repo.cwd, '.wiblet-local');
+  const ticket = reserveFixtures(repo.cwd);
+  for (const name of ['test', 'test-bridge', 'test-releases']) await localState(join(root, name));
+  fixtureLogin(join(root, 'test'));
+  return { ...repo, root, check: () => cleanSource(repo.sha, repo.cwd, ticket) };
+}
+
+test('real fixture writers pass only at the reserved final boundary, with tracked bytes and index intact', async t => {
+  const { check, cwd, sha, git, file } = await generated(t);
+  assert.equal(check(), git('rev-parse', 'HEAD^{tree}'));
+  assert.throws(() => cleanSource(sha, cwd), /Unexpected output at .wiblet-local/);
+  assert.throws(() => cleanSource(sha, cwd, () => {}), /Invalid fixture reservation/);
+  assert.throws(() => reserveFixtures(cwd), { code: 'EEXIST' });
+  chmodSync(file, 0o755);
+  assert.throws(check, /mode changed/);
+  chmodSync(file, 0o644);
+  writeFileSync(file, 'evil');
+  assert.throws(check, /Source changed/);
+  git('add', 'input');
+  writeFileSync(file, 'good');
+  assert.throws(check, /Index changed/);
+});
+
+test('unexpected siblings are rejected without exposing names or payloads', async t => {
+  const { root, check } = await generated(t);
+  for (const dir of [root, join(root, 'test'), join(root, 'test-releases'), join(root, 'test-bridge')]) {
+    const file = join(dir, 'private-name');
+    writeFileSync(file, 'private-payload');
+    assert.throws(check, e => /Unexpected output under \.wiblet-local.*name digest/.test(e.message) &&
+      !e.message.includes('private'));
+    rmSync(file);
+  }
+  const path = join(root, 'test', 'state.json');
+  writeFileSync(path, 'private-payload');
+  assert.throws(check, e => /Invalid fixture/.test(e.message) && !e.message.includes('private'));
+});
+
+test('fixture files must be present, private and unique, and directories must retain identity', async t => {
+  const { root, check } = await generated(t);
+  const file = join(root, 'test', 'state.json');
+  chmodSync(file, 0o644);
+  assert.throws(check, /Invalid fixture/);
+  chmodSync(file, 0o600);
+  rmSync(file);
+  assert.throws(check, /Missing fixture/);
+  const other = join(root, 'test-bridge', 'state.json');
+  symlinkSync(other, file);
+  assert.throws(check, /Invalid fixture/);
+  rmSync(file);
+  linkSync(other, file);
+  assert.throws(check, /Invalid fixture/);
+  rmSync(file);
+  writeFileSync(file, readFileSync(other), { mode: 0o600 });
+  const dir = join(root, 'test-bridge');
+  const moved = join(root, 'moved');
+  renameSync(dir, moved);
+  mkdirSync(dir, { mode: 0o700 });
+  renameSync(join(moved, 'state.json'), other);
+  rmSync(moved, { recursive: true });
+  assert.throws(check, /Changed fixture directory/);
 });

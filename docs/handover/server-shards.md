@@ -1,6 +1,6 @@
 # Measure parallel server checks
 
-Local candidate based on `9c8749e5833677e8f68de4f4a11820a27ca402e0`.
+The first pilot used base `9c8749e5833677e8f68de4f4a11820a27ca402e0`.
 The [workflow](../../.github/workflows/checks.yml) keeps the PR trigger
 without path filters. Documentation-only PRs run the same checks.
 Keep [independent reviews and the manual train](../../CONTRIBUTING.md#pull-request-enforcement).
@@ -23,7 +23,11 @@ These are projections from serial runs. Queue delays, a second database
 setup, runner variation, other jobs and the final aggregation affect wall
 time. A separate Admin runner would save at most 17 seconds in these samples.
 The candidate adds one database runner and a short aggregation job per PR.
-Obtain approval for those resources before deployment.
+The [first pilot](https://github.com/wibletworks/wiblet/actions/runs/51892770025)
+finished in 20m06s against 41m59s for #169. All 1,755 cases passed, but both
+jobs rejected an unexpected output and the aggregate failed. The log omitted
+its path. The server's own private test state reproduced this failure offline.
+Acceptance still requires a successful run on the current integration tree.
 
 ## Coverage contract
 
@@ -35,18 +39,36 @@ Each Ubuntu runner starts from a clean checkout of the event SHA and uses
 its own database setup. After installation, before running each suite and
 immediately before emitting proof, the guard compares the event SHA,
 index tree and every tracked file's bytes, type and executable bit with
-the Git tree. It includes ignored and untracked paths. Only the four
-disposable dependency directories may remain at these boundaries,
+the Git tree. Both jobs refuse all untracked and ignored output before
+preparation. After the frozen install and through the start of Server, only
 `node_modules/` at the root and under `apps/admin`, `apps/bridge` and
-`apps/server`. Install only from the frozen lockfile. New outputs require
-review. A dirty result fails without discarding evidence. These checks
-sample boundaries and cannot detect a write restored between samples
-or authenticate modified dependencies inside the allowed directories.
+`apps/server` may remain.
+
+Immediately before Server, the runner exclusively creates a fresh private
+`.wiblet-local/` and three private directories there. Both partitions use
+[Bridge](../../apps/server/test/bridge-kit.ts), release and login fixtures.
+Only at the final check does the runner require these four additional files
+from the [checkout helpers](../../apps/server/src/checkout.ts).
+
+| Directory under `.wiblet-local/` | Exact files |
+| --- | --- |
+| `test/` | `state.json` and `fixture-login.json` |
+| `test-bridge/` | `state.json` |
+| `test-releases/` | `state.json` |
+
+The same account must own the original directories (0700) and single-link
+regular files (0600). State and login must match the writers' bounded JSON
+formats. Missing entries, siblings, symlinks or replacements of the reserved
+directories fail the job. Diagnostics identify a known path or the parent
+and a digest of the unexpected name. Never upload the files or their values.
+Keep these checks on disposable runners. They cannot prove database cleanup,
+detect writes restored between checks or authenticate dependencies inside
+the allowed directories.
 
 No shared daemon, database, cached result or Mac
 allocation is needed. Keep the original commands for local full runs.
 
-- Early runs all 61 Admin files in the Admin directory with the tsx loader,
+- On the original base, early runs all 61 Admin files in the Admin directory with the tsx loader,
   then 59 server files sorting before `project.test.ts`, including MCP.
 - Late runs the other 46 server files beginning with `project.test.ts`.
   Each server process keeps concurrency one and the original 60-minute job limit.
@@ -57,7 +79,7 @@ allocation is needed. Keep the original commands for local full runs.
   come from the serial job for PR 169, matching case titles in source
   order. The last Bridge secrets case and first two generated room cases
   were checked against their definitions to resolve ambiguous boundaries.
-  Verify counts again on a real hosted run. Newly matched files must
+  The tour in #170 adds one Admin and one late server file. Newly matched files must
   report at least one case. Review intentional inventory or count changes.
 - **Admin and server** always evaluates both named dependencies. Each successful
   result must bind its partition to the event SHA, run ID and current attempt.
