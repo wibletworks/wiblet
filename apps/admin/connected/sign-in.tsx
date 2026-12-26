@@ -28,7 +28,7 @@ export function SignIn({ note, what, onIn }: { note: string; what: string; onIn(
     setBusy(false);
     setProblem(withCode && (said === 'refused' || said === 'unknown')
       ? 'Check your email and password. Try a fresh code.'
-      : said === 'refused' ? 'Check your email, password and any required code.'
+      : said === 'refused' ? 'That email and password don’t match an account.'
         : said === 'wait' ? 'Too many tries. Wait a moment, then try again.'
           : person === null ? 'This browser didn’t keep your sign-in. Allow cookies for this address, then try again.'
             : 'The server didn’t answer as expected, so we don’t know if you’re signed in. Try again.');
@@ -41,7 +41,7 @@ export function SignIn({ note, what, onIn }: { note: string; what: string; onIn(
         <input name="authenticator" type="text" inputMode="numeric" autoComplete="one-time-code"
           pattern="[0-9]{6}" title="Enter six digits without spaces" aria-describedby="code-help" disabled={busy} />
       </label>
-      <p id="code-help">Enter six digits from your app. If you haven’t set one up, leave this blank.</p>
+      <p id="code-help">If you set up an authenticator, you must enter its current six digits. Otherwise leave this blank.</p>
       <Said>{problem}</Said>
       <button className="wb-button" data-main aria-disabled={busy}><Words of={['Sign in', 'Signing in…']} show={busy ? 1 : 0} /></button>
     </form>

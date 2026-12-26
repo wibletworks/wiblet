@@ -164,7 +164,7 @@ test('sign in, correct a date, see it on the page, and find it again after a rel
   const { page, frame, errors, context } = await arrive();
   await door(page); await shot(page, 'sign-in');
   await enter(page, 'jo@example.test', 'wrong');
-  await page.getByText('Check your email, password and any required code.').waitFor();
+  await page.getByText('That email and password don’t match an account.').waitFor();
   assert.equal(new URL(page.url()).search, '');
   await enter(page);
   await frame.getByRole('heading', { name: 'Tides' }).waitFor();
@@ -277,7 +277,7 @@ test('sign-in and the workbench fit a phone', async () => {
 test('nothing moves when a sign-in is refused', async () => {
   for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const { page, context } = await arrive({ viewport: size }); await door(page);
-    assert.deepEqual(await moved(page, async () => { await enter(page, 'jo@example.test', 'wrong'); await page.getByText('Check your email, password and any required code').waitFor(); }), [], 'a refused sign-in');
+    assert.deepEqual(await moved(page, async () => { await enter(page, 'jo@example.test', 'wrong'); await page.getByText('That email and password don’t match an account').waitFor(); }), [], 'a refused sign-in');
     await context.close();
   }
 });
