@@ -80,8 +80,8 @@ export function ordinaryStage(stage: Stage) {
       const { publisher, id, version, digest } = decision;
       try { if (!same(inspectOrdinary(bytes).pin, { publisher, id, version, digest })) throw new Error(); } catch { throw refuse('package'); }
     } else if (files !== null) throw refuse('package');
-    return inTurn('BEGIN', async db => (await db.query('SELECT ordinary.apply($1, $2, $3, $4) AS receipt',
-      [message, signature, bytes && [...bytes.keys()], bytes && [...bytes.values()]])).rows[0].receipt);
+    return inTurn('BEGIN', async db => (await db.query('SELECT ordinary.apply($1, $2, $3, $4, $5) AS receipt',
+      [message, signature, ownerSpki, bytes && [...bytes.keys()], bytes && [...bytes.values()]])).rows[0].receipt);
   }
 
   /** Every signature and step again, from nothing, and for an installed one its bytes. One that fails says so and hides no other. */
