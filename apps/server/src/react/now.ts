@@ -26,7 +26,7 @@ export interface Now extends Request {
 /** A collection that the code names. */
 export interface Named { readonly id: string; readonly label: string; readonly plural: string; readonly at: Error }
 /** While the template loads, each page is drawn to find what people can edit in it. `used` is for one that is printed, or that decides something. */
-export interface Reading { /** Whether there is something in everything this time. */ full: boolean; note(of: { id: string }, used: boolean): void; /** Someone asks for the address of an entry that has no page. */ nowhere(of: string, at: Error): void }
+export interface Reading { component(catalogue: readonly string[], placement: string): void; /** Whether there is something in everything this time. */ full: boolean; note(of: { id: string }, used: boolean): void; /** Someone asks for the address of an entry that has no page. */ nowhere(of: string, at: Error): void }
 
 let now: Now | undefined;
 export function use(now: Now | undefined, of: { id: string }, used: boolean): void { if (used) now?.used.add(of.id); now?.reading?.note(of, used); }

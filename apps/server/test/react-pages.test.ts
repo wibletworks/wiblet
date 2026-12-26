@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { withEntries, type HeldEntries } from '../../admin/src/entry-pages.ts';
 import { PAGE, wholeSite } from '../../admin/src/site.ts';
 import type { Template } from '../src/checking.ts';
+import { checked } from '../src/checked.ts';
 import { bundled } from '../src/bundle.ts';
 import { Broken, load as loaded, pagesAs, publicPages, sound as whole, worthALook, type Problem, type Project } from '../src/project.ts';
 import { withFilm } from '../src/releases/drawing.ts';
@@ -464,4 +465,69 @@ test('component design rejects invalid declarations before rendering, including 
   await check(/Invalid value for frame/, [setting], [{ ...place, placement: { frame: -1 } }]);
   await check(/Invalid value for frame/, [{ ...setting, type: 'colour', start: 'url(x)' }], []);
   await check(/Invalid or repeated CSS name/, [{ ...setting, css: '--a;color:red' }], []);
+});
+
+test('component catalogue follows aliases and reports synthetic uses once per placement and route', async t => {
+  const at = site(t, [['{lead.filled', '<Card/><Card/>{lead.filled'], ['<article><h1>', '<article style={art("archive").style}><h1>']], `
+    import { componentDesign } from 'wiblet';
+    const art = componentDesign([
+      { id: 'edge', type: 'alias', target: 'border', css: '--edge' },
+      { id: 'border', type: 'alias', target: 'frame', css: '--border' },
+      { id: 'frame', type: 'px', start: 2, choices: [0,2,6], css: '--frame' }
+    ], [{ id: 'art', variants: { large: ['edge'], small: ['border'], extra: ['frame'] } }], [
+      { id: 'feature', component: 'art', variant: 'large', region: 'body', edit: { edge: 'feature-edge' } },
+      { id: 'archive', component: 'art', variant: 'small', region: 'body', template: { frame: 0 } },
+      { id: 'spare', component: 'art', variant: 'extra', region: 'shell' }
+    ]);
+    function Card() {
+      const {style, sources} = art('feature');
+      return <aside style={style} data-source={sources.edge}/>;
+    }`);
+  const p = await sound(at);
+  const report = await checked(at);
+  assert.match(report, /Components seen in sample renders\. Other uses may exist\.\n/);
+  assert.match(report, /Alias edge uses border\n  Alias border uses frame/);
+  assert.match(report, /Variant art\/large uses edge/);
+  assert.match(report, /Placement feature in body uses art\/large edits edge=feature-edge/);
+  assert.match(report, /Placement spare in shell uses art\/extra/);
+  assert.equal(report.match(/Observed feature on front at \/\n/g)?.length, 1);
+  assert.match(report, /Observed archive on plain at \/about/);
+  assert.doesNotMatch(report, /Observed spare|Observed feature on plain|Observed archive on front/);
+  assert.doesNotMatch(JSON.stringify(p.schema), /componentReport|Observed feature|feature-edge.*spare/);
+  for (const purpose of ['preview', 'public'] as const) {
+    const home = (width: string) => draw(p, '/', purpose, { 'feature-edge': width }, { site: { design: { frame: 'px6' } } }).html;
+    assert.match(home('inherit'), /style="--edge:6px" data-source="site"/);
+    assert.match(home('px0'), /style="--edge:0px" data-source="placement"/);
+    assert.doesNotMatch(home('inherit'), /--frame|--border|Observed feature|componentReport/);
+    const archive = draw(p, '/about', purpose, { 'feature-edge': 'px6' }).html;
+    assert.match(archive, /style="--border:0px"/);
+    assert.doesNotMatch(archive, /--frame|--edge|Observed archive/);
+  }
+});
+
+test('component catalogue refuses cycles, dangling aliases and wrong override types before use', async t => {
+  const alias = (id: string, target: string) => ({ id, type: 'alias', css: '--' + id, target });
+  for (const [expected, settings] of [
+    [/Design alias cycle/, [alias('a', 'b'), alias('b', 'a')]],
+    [/Unknown design setting/, [alias('a', 'missing')]],
+    [/Invalid value for ink/, [alias('a', 'ink'), { id: 'ink', css: '--ink', type: 'colour', start: '#224466' }]],
+  ] as const) {
+    const problems = await wrong(site(t, [], `import { componentDesign } from 'wiblet';
+      componentDesign(${JSON.stringify(settings)}, [{id:'card', variants:{main:['a']}}],
+        [{id:'here',component:'card',variant:'main',region:'body',placement:{a:0}}]);`));
+    assert.match(problems.map(p => p.says).join(' '), expected);
+  }
+});
+
+test('component catalogue bounds site diagnostics and excludes terminal controls', async t => {
+  const at = site(t), file = join(at, 'site.tsx');
+  writeFileSync(file, readFileSync(file, 'utf8') + `
+    Object.defineProperty(parts, 'componentReport', { value: [
+      'Variant bad\\x1b[31mred', 'Observed bad\\nsecond line', 'Alias ' + 'long'.repeat(120),
+      ...Array.from({length: 210}, (_, i) => 'Placement sample' + i)
+    ] });
+  `);
+  const message = await checked(at);
+  assert.match(message, /Placement sample196\n  Some component details were omitted\./);
+  assert.doesNotMatch(message, /Variant bad|second line|longlonglong|Placement sample197/);
 });

@@ -44,4 +44,21 @@ Choose **Frame width** in Design to change every inheriting card. On a page that
 
 A placement takes values from the site, then its optional `shell`, `template`, `page` and `placement` maps in that order. For example, `shell: { frame: 0 }` supplies a shell default. These maps are fixed in site code. A `shell` region accepts only shell and placement maps. In a body, `edit` gives a width its own page option instead of a fixed placement value. The returned `sources` reports which level won for each setting. CSS still inherits through the DOM, so keep unrelated wrappers separate.
 
-Use distinct lower-case IDs starting with a letter, with digits and hyphens allowed, and prefix CSS names with `--`. Supply six-digit hex colours or up to 16 distinct whole pixel choices from 0 through 1024 including the starting width. The renderer writes only declared properties and checked values. Page choices store `inherit` or a value such as `px2`. Keep saved choices valid when revising a site. This helper uses existing Design and page fields with their existing permissions. It adds no component catalogue, agent operation or script loader.
+Use distinct lower-case IDs starting with a letter, with digits and hyphens allowed, and prefix CSS names with `--`. Supply six-digit hex colours or up to 16 distinct whole pixel choices from 0 through 1024 including the starting width. The renderer writes only declared properties and checked values. Page choices store `inherit` or a value such as `px2`. Keep saved choices valid when revising a site. The helper uses existing Design and page fields with their existing permissions.
+
+## Follow a setting across components
+
+Add `{ id: 'edge', type: 'alias', target: 'frame', css: '--edge' }` to the settings above. Use `['edge']` for the compact variant and `var(--edge)` for its border. A grid card now follows the frame setting without a second Design control. Set `template: { frame: 0 }` on the grid placement to give it a frameless default. Only `--edge` is written on its wrapper.
+
+An alias reads its target in the current placement. An explicit value for the alias itself takes precedence over the target. Chained aliases work in either declaration order. A missing target or a cycle stops the build, even on an unused variant. An editable width must be named directly in the variant. Specify the alias in `edit` to change just that role.
+
+Run `wiblet check` in the site folder. Look for the component report after the editable fields. For example, when a page with the template ID `front` draws the grid twice at `/`, these lines appear once each.
+
+```text
+Alias edge uses frame
+Variant art/compact uses edge
+Placement grid in body uses art/compact
+Observed grid on front at /
+```
+
+The check lists declarations from each library it encounters and marks placements it sees while drawing sample pages. The declared region, template and coded page path help locate a use. Entry samples and templates without a coded page do not supply a real route. Conditional code can hide additional uses. Review the imports before changing or removing a component. The report is site-supplied diagnostic text with a limit of 200 lines and 400 characters per line. The check flags omitted lines. It adds no visitor markup, agent operation or script loader.
