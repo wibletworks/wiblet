@@ -1,10 +1,9 @@
 import { isDeepStrictEqual as same } from 'node:util';
 import type { PoolClient } from 'pg';
 import { Refusal } from '../../../../internal/bridge/link.ts';
-import { CALL, CARRIES, decide, inspectOrdinary, layoutOf, nothing, signedDecision, type Family, type Files, type Receipt, type Scope } from '../../../../internal/plugin/ordinary.mts';
+import { areaOf, CALL, CARRIES, decide, inspectOrdinary, layoutOf, nothing, signedDecision, type Family, type Files, type Receipt, type Scope } from '../../../../internal/plugin/ordinary.mts';
 import { closed, expecting, follow, inOrder, keepFence, newFence, readFence, type Fence, type Point, type Step } from '../../../../internal/plugin/ordinary-fence.mts';
 import { reachFile, selfFile } from '../folder.ts';
-import { areaOf } from './keeper.ts';
 import { operate, planned, type Answer, type Who } from './operate.ts';
 
 // The Bridge's part for ordinary plugins on Test. It takes a decision that the owner signed, over the paired link, and keeps the
@@ -32,6 +31,10 @@ export interface Stage {
 export type Listed = Family & { damaged: boolean; ready: boolean };
 /** For the admin, which remembers the steps too. */
 export type Look = { at: Point; /** The next ones after what it knew, at most 100. */ steps: Step[]; plugins: Listed[] };
+/** What a page is read under, for a program on the admin's side that has to know exactly that. */
+export type Proof = { /** The owner's signed yes that the plugin is on under. */ message: string; signature: string;
+  /** The server and login of the connection that reads, as that connection says. */ system: string; login: string };
+export type Proven = Proof & { page: Extract<Answer, { result: 'page' }> };
 const says: { [word: string]: string } = {
   binding: 'That decision was for another installation, owner or pairing.',
   once: 'That decision was used for something else.',
@@ -94,7 +97,7 @@ export function ordinaryStage(stage: Stage) {
   }
 
   /** Every signature and step again, from nothing, and for an installed one its bytes. One that fails says so and hides no other. */
-  async function look(db: PoolClient): Promise<{ family: Family; ready: boolean; damaged: boolean; files: Files | null; kept: Set<string> }[]> {
+  async function look(db: PoolClient): Promise<{ family: Family; ready: boolean; damaged: boolean; files: Files | null; kept: Set<string>; last?: Step }[]> {
     const record = (await db.query('SELECT ordinary.record() AS record')).rows[0].record;
     if (!record || record.current.owner_spki !== ownerSpki || record.current.owner_id !== scope.owner || record.current.epoch !== scope.epoch ||
       record.current.installation !== scope.installation || record.current.site !== scope.site || record.current.database_id !== scope.database) throw refuse('binding');
@@ -119,7 +122,7 @@ export function ordinaryStage(stage: Stage) {
         if ((error as { code?: string }).code) throw error; // The database, and not what is in it.
         damaged = true; files = null;
       }
-      found.push({ family, ready, damaged, files, kept: new Set<string>(changes.map(({ message }: Step) => message)) });
+      found.push({ family, ready, damaged, files, kept: new Set<string>(changes.map(({ message }: Step) => message)), last: changes.at(-1) });
     }
     return found;
   }
@@ -194,7 +197,8 @@ export function ordinaryStage(stage: Stage) {
     return receipt;
   });
 
-  async function use(given: Record<string, unknown>): Promise<Answer> {
+  async function use(given: Record<string, unknown>): Promise<Answer | Proof | Proven> {
+    const plain = given.do === 'use', read = given.do !== 'inspect';
     const { id, instance, revision, at, who, request } = given as { id: string; instance: string; revision: number; at: Point; who: Who; request: string };
     const { on } = stage, now = await looking(), here = now.found.find(({ family }) => family.id === id);
     if (!on || !here?.files || !usable(here, now.fence)) throw refuse('closed');
@@ -202,19 +206,23 @@ export function ordinaryStage(stage: Stage) {
     const { publisher, version, digest, allows } = here.family, pin = { publisher, id, version, digest }, area = areaOf(scope.database, instance);
     let ready;
     try { ready = planned({ site: scope.site, pin, files: here.files, allows }, who, request); } catch { throw refuse('request'); }
+    if (!plain && ready.plan.kind !== 'page') throw refuse('request');
     const allowed = async () => { if (await on.allows(structuredClone(here.family)) !== true) throw refuse('closed'); };
     await allowed();
     // Shorter than a change waits, so turning off always gets its turn.
     return inTurn('BEGIN', async db => {
       const open = await db.query('SELECT ordinary.hold($1, $2, $3, $4, $5, $6, $7) AS open', [id, instance, revision, digest, ready.operation, at.number, at.head]);
       if (open.rows[0].open !== true) throw refuse('closed');
-      let got;
-      try { got = await operate(db, area, on.key, revision, who, request, ready); } catch (error) {
+      let got: Answer | undefined;
+      try { if (read) got = await operate(db, area, on.key, revision, who, request, ready); } catch (error) {
         if ((error as { code?: string }).code) throw error;
         throw refuse('request');
       }
       await allowed();
-      return got;
+      if (plain) return got!;
+      const { system, login } = (await db.query('SELECT (pg_control_system()).system_identifier::text AS system, session_user::text AS login')).rows[0];
+      const proof = { message: here.last!.message, signature: here.last!.signature, system, login };
+      return got?.result === 'page' ? { ...proof, page: got } : proof;
     }, () => on.connect(area), 4);
   }
 
@@ -226,7 +234,7 @@ export function ordinaryStage(stage: Stage) {
         return { at, steps, plugins: found.map(one => ({ ...one.family, damaged: one.damaged, ready: usable(one, fence) })) } satisfies Look;
       }
       if (bounded(given, ['do', 'files', 'message', 'signature']) && given.do === 'change') return change(given);
-      if (bounded(given, ['at', 'do', 'id', 'instance', 'request', 'revision', 'who']) && given.do === 'use') return use(given);
+      if (bounded(given, ['at', 'do', 'id', 'instance', 'request', 'revision', 'who']) && ['use', 'inspect', 'read'].includes(given.do as string)) return use(given);
       throw refuse('package');
     } },
     /** Inside this Bridge only: the installed package, checked, with copies of its files. For reviewing a later step, not for running it. */

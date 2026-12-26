@@ -34,7 +34,9 @@ CREATE UNIQUE INDEX one_plugin_grant ON installation.plugin_grants (stage, plugi
 -- Each answer that was given, without what was in it.
 CREATE TABLE installation.plugin_uses (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, grant_id uuid NOT NULL REFERENCES installation.plugin_grants,
-  operation text NOT NULL CHECK (length(operation) <= 125), at timestamptz NOT NULL DEFAULT clock_timestamp()
+  operation text NOT NULL CHECK (length(operation) <= 125),
+  -- A held read has one, and no other read can have the same.
+  once text UNIQUE CHECK (once ~ '^[A-Za-z0-9_-]{24}$'), at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE FUNCTION installation.keep_plugin_line() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
@@ -199,7 +201,7 @@ $fn$;
 -- Who asks, from their own session or key, and what they may do. `session` is null for an agent and `proof` for a person.
 CREATE FUNCTION installation.hold_plugin_grant(scope jsonb, name text, who text, session text, proof text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE g installation.plugin_grants; known text;
+DECLARE g installation.plugin_grants; a installation.plugin_allowances; known text; by_ jsonb; until timestamptz;
 BEGIN
   PERFORM pg_advisory_xact_lock_shared(hashtextextended('wiblet plugin uses ' || (scope->>'database'), 0));
   IF session IS NOT NULL AND proof IS NULL AND identity.hold_agent_session(session, who) THEN known := 'person';
@@ -208,12 +210,18 @@ BEGIN
   ELSE RETURN NULL; END IF;
   g := installation.live_plugin_grant(installation.plugin_stage(scope), name, who);
   IF g.id IS NULL OR g.kind <> known THEN RETURN NULL; END IF;
-  RETURN jsonb_build_object('grant', g.id, 'who', jsonb_build_object('actor', g.actor, 'kind', g.kind, 'rights', g.rights, 'personal', g.personal));
+  a := installation.live_plugin_allowance(g.stage, g.plugin);
+  IF a.id IS NULL THEN RETURN NULL; END IF;
+  IF known = 'person' THEN SELECT jsonb_build_object('session', s.id), s."expiresAt" INTO by_, until FROM identity.session s WHERE s.id = session;
+  ELSE SELECT jsonb_build_object('sponsor', d.sponsor, 'client', d.client, 'issuer', d.issuer), d.expires_at INTO by_, until FROM drafts.delegations d WHERE d.actor = who; END IF;
+  RETURN jsonb_build_object('grant', g.id, 'expires', installation.told(g.expires), 'until', installation.told(least(g.expires, until)), 'by', by_,
+    'owners', jsonb_build_object('grant', jsonb_build_object('actor', g.sponsor, 'epoch', g.epoch), 'plugin', jsonb_build_object('actor', a.sponsor, 'epoch', a.epoch)), 'who', jsonb_build_object('actor', g.actor, 'kind', g.kind, 'rights', g.rights, 'personal', g.personal));
 END;
 $fn$;
-CREATE FUNCTION installation.record_plugin_use(target uuid, did text) RETURNS boolean
+CREATE FUNCTION installation.record_plugin_use(target uuid, did text, single text DEFAULT NULL) RETURNS boolean
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  INSERT INTO installation.plugin_uses (grant_id, operation) SELECT id, did FROM installation.plugin_grants WHERE id = target AND ended IS NULL AND expires > clock_timestamp() RETURNING true
+  INSERT INTO installation.plugin_uses (grant_id, operation, once) SELECT id, did, single FROM installation.plugin_grants WHERE id = target AND ended IS NULL AND expires > clock_timestamp()
+    ON CONFLICT (once) DO NOTHING RETURNING true
 $fn$;
 -- After the management database was put back: an ended permission could count again, so all of them end. `seen` is the turn that the admin's folder remembers.
 CREATE FUNCTION installation.renew_plugins(scope jsonb, who text, held text, seen bigint) RETURNS boolean

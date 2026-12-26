@@ -13,7 +13,7 @@ This is source with tests, for one computer and synthetic data. **No route, scre
 | `plugin_stages` | The witness: how many signed steps Test had, the last link of their chain, and every withdrawn version. It only goes forward |
 | `plugin_allowances` | An owner’s yes to run one exact package, with its list of operations |
 | `plugin_grants` | Which person or agent may use that exact package, with which rights, and until when |
-| `plugin_uses` | The grant, operation and time of each answer, without its contents |
+| `plugin_uses` | The grant, operation and time of each answer, without its contents, and the one-time mark of [a held read](#a-page-that-a-program-draws) |
 
 The server’s login can read none of them. It can only call their functions, and each function checks for itself who asks.
 
@@ -58,6 +58,40 @@ It holds the person’s session or the agent’s key, their access to the site, 
 
 If the owner who gave a grant loses that role, or their sign-in changes, their yes and their grants stop counting at once.
 
+## A page that a program draws
+
+A program on the admin’s side, such as Guestbook’s page, sometimes needs records together with proof of what they were read under. `ordinary.personReads(session)` and `await ordinary.agentReads(authorizationHeader)` are for that. Both give the same two functions:
+
+```ts
+const menu = await reads.inspect('guestbook', request, async held => summary(held));
+const props = await reads.read('guestbook', request, { once, approve: async held => signedFor(held), use: async held => draw(held.page.rows) });
+```
+
+`request` is the same text as above, and only a page is accepted. `inspect` shows what the page would be read under. It asks Test for no record and writes no use down. `read` goes in this order, in one management transaction:
+
+1. It holds the session or key, the grant and the owner’s yes, and compares Test’s signed record with the witness.
+2. The Bridge says what the plugin is on under, and that is checked here again, with the owner’s signature.
+3. `approve` sees that. Anything but `true` ends the read, and Test is never asked for a record.
+4. The use is written down with `once`: 24 characters of base64url that no other read can have.
+5. Test reads the page, under exactly what step 2 said. `use` sees it.
+6. The access and the pairing are checked again. **What `use` gives back leaves only after the commit.**
+
+So neither step may send, store or log anything itself. Each has three seconds. If anything fails, nothing comes back and the use isn’t written down. Then `once` isn’t spent here either, so a program with a one-time approval has to spend that itself, before it calls `read`.
+
+| `held` has | What it is |
+| --- | --- |
+| `who`, `by` | Who asks and their rights. `by` is the person’s session, or the agent’s root person, client and parent agent |
+| `grant`, `owners` | The grant and its end. A changed grant always has another ID. `owners` has who gave it and who allowed the plugin, with their credential epochs |
+| `scope`, `plugin`, `operation`, `columns` | The stage, the exact package, instance, revision and operations, and what is asked |
+| `decision` | The owner’s signed words that turned it on, with the signature, the key and the digest of its tables. The Bridge lets the login read only while the real tables are still the prepared ones |
+| `at` | How far Test’s signed record goes, with the last link of its chain. The management database, the admin’s folder and Test agree on it |
+| `test`, `management` | The server and login that read on Test, and the management server. They are never the same server |
+| `value` | The same management transaction. It can only read here, so it can’t lock a row either |
+| `signal` | Ends after three seconds, or with the pairing |
+| `once`, `page` | Only in `use`. A row has the asked columns and nothing else |
+
+A signed-in OAuth client can’t use this yet. It needs its own way to hold who it is. Don’t pass its token to `agentReads`.
+
 ## When a copy is put back
 
 | Put back | What happens |
@@ -86,4 +120,4 @@ This needs Linux, a local Docker socket and `postgres:17.11`. It starts two Post
 node --test apps/server/test/ordinary-workflow.check.ts
 ```
 
-It covers each row of the table above, restarts of both programs, [each refusal of an approval](ordinary-signer.md#what-it-is-good-for), ending access while eight requests run without a pause, and a person and an agent on the same operation. CI runs it under **Bridge isolation and migration guards**.
+It covers each row of the table above, restarts of both programs, [each refusal of an approval](ordinary-signer.md#what-it-is-good-for), ending access while eight requests run without a pause, a held read with each refusal and a Bridge that answers something else, and a person and an agent on the same operation. CI runs it under **Bridge isolation and migration guards**.

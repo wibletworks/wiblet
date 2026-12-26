@@ -87,6 +87,8 @@ export function signedDecision(text: string, signature: string, spki: string): D
 }
 
 /** Files as the link carries them. */
+/** The schema and login of one plugin on one stage. */
+export const areaOf = (database: string, instance: string) => 'o_' + createHash('sha256').update(`${database}:${instance}`).digest('hex').slice(0, 40);
 export const written = (files: Files) => [...files].map(([path, bytes]) => [path, Buffer.from(bytes).toString('base64')] as const);
 
 /** One complete package that stands alone. Nothing in it is run or loaded. */

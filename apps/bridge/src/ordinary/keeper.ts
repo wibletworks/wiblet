@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { escapeIdentifier as name, escapeLiteral as literal, type PoolClient } from 'pg';
-import { inspectOrdinary, layoutOf, ownerKey, type Pin, type Scope } from '../../../../internal/plugin/ordinary.mts';
+import { areaOf, inspectOrdinary, layoutOf, ownerKey, type Pin, type Scope } from '../../../../internal/plugin/ordinary.mts';
 
 // Keeper's part for ordinary plugins on Test: the schema, one login that can only call its functions, and who may decide.
 // Also each plugin's own tables, with a login that reaches nothing else. It installs nothing and turns nothing on. A trusted supervisor supplies the binding and holds it through the commit. No request ever reaches this.
@@ -80,8 +79,7 @@ export const rebindOrdinary = (keeper: Keeper, binding: Binding) => inTurn(keepe
   await db.query('UPDATE ordinary.stage SET current = $1', [was.number + 1]);
 });
 
-/** The schema and login of one plugin on one stage. */
-export const areaOf = (database: string, instance: string) => 'o_' + createHash('sha256').update(`${database}:${instance}`).digest('hex').slice(0, 40);
+export { areaOf };
 
 // Only names and types come from the package, and only the ones its declaration check knows. No SQL, default or expression does.
 function column(table: string, key: string, type: string | string[]) {

@@ -15,17 +15,17 @@ import { Pool, type PoolClient } from 'pg';
 import { introduce, peerFile, reachFile, selfFile } from '../../bridge/src/folder.ts';
 import { keepStage } from '../../bridge/src/keeper.ts';
 import { runLive } from '../../bridge/src/live.ts';
-import { ordinaryStage } from '../../bridge/src/ordinary/host.ts';
+import { ordinaryStage, type Proven } from '../../bridge/src/ordinary/host.ts';
 import { areaOf, LOGIN, prepareOrdinary, prepareTables, rebindOrdinary, type Binding } from '../../bridge/src/ordinary/keeper.ts';
-import type { Refusal } from '../../../internal/bridge/link.ts';
-import { decisionBytes, readDecision, type Decision, type Files, type Scope } from '../../../internal/plugin/ordinary.mts';
+import { newOnce, type Refusal } from '../../../internal/bridge/link.ts';
+import { CALL, decisionBytes, readDecision, type Decision, type Files, type Scope } from '../../../internal/plugin/ordinary.mts';
 import { agentAccess } from '../src/agents.ts';
 import { authenticatorSchema, enrolmentSchema } from '../src/authenticator.ts';
 import { pair } from '../src/bridge.ts';
 import { adminPool, draftsPool, identityPool, PEOPLE_TURN, sessionHost } from '../src/database.ts';
 import type { Session } from '../src/identity.ts';
 import { establish, freshInstallation } from '../src/installation.ts';
-import { ordinaryTest } from '../src/ordinary-test.ts';
+import { ordinaryTest, type HeldLook, type HeldRead } from '../src/ordinary-test.ts';
 import { strictIdentity } from '../src/strict-identity.ts';
 import { testOwnerSigner } from '../src/test-owner-signer.ts';
 
@@ -116,6 +116,8 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
   }
   let held = await enrol(), signer = held.ordinary(), ownerSpki = held.spki;
 
+  /** For a Bridge that says something else than what is there. */
+  let bent = (answer: Proven, _: string): unknown => answer, reads = 0;
   /** The supervisor and the Bridge as new programs, with nothing kept in memory from before. */
   async function start() {
     const pools: Pool[] = [], lost = new AbortController(), drafts = draftsPool(installation.database), logins = new Map<string, Pool>(); pools.push(drafts);
@@ -124,9 +126,10 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
       return logins.get(login)!.connect();
     };
     const ordinary = ordinaryTest({ drafts, ownerSpki, scope, folder: mine, socket, signal: lost.signal });
-    const bridge = await runLive('test', folder, socket, { tell: () => {}, ordinary: ordinaryStage({ folder, scope, ownerSpki, signal: lost.signal, connect: () => connect(LOGIN), on: { connect, allows: ordinary.allows, key } }) });
+    const { calls } = ordinaryStage({ folder, scope, ownerSpki, signal: lost.signal, connect: () => connect(LOGIN), on: { connect, allows: ordinary.allows, key } });
+    const bridge = await runLive('test', folder, socket, { tell: () => {}, ordinary: { calls: { [CALL]: async given => { const answer = await calls[CALL](given), what = (given as { do: string }).do; if (what === 'read') reads++; return what === 'read' || what === 'inspect' ? bent(answer as Proven, what) : answer; } } } });
     let stopped = false;
-    return { drafts, ordinary, bridge, async stop() { if (stopped) return; stopped = true; await bridge.stop(); await Promise.all(pools.map(pool => pool.end())); } };
+    return { drafts, ordinary, bridge, lose: () => lost.abort(), async stop() { if (stopped) return; stopped = true; await bridge.stop(); await Promise.all(pools.map(pool => pool.end())); } };
   }
 
   const setUp = stageAdmin(), system = String((await setUp.query('SELECT (pg_control_system()).system_identifier AS id')).rows[0].id), { stage: _, ...where } = scope;
@@ -193,6 +196,89 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
     assert.equal((await Promise.all(Array.from({ length: 12 }, (_, i) => i % 2 ? asSam() : asHelper()))).length, 12, 'more at once than there are connections');
     for (const table of ['plugin_stages', 'plugin_allowances', 'plugin_grants', 'plugin_uses']) await assert.rejects(now.drafts.query(`SELECT * FROM installation.${table}`), /permission denied/, table);
     await assert.rejects(now.drafts.query('SELECT installation.plugin_owner($1, $2, $3)', [site, 'jo', session.id]), /permission denied/);
+  });
+
+  const samReads = <T>(use: (held: HeldRead) => Promise<T>, request = page, once: string = newOnce(), who = sam, approve = async (_: HeldLook) => true) => now.ordinary.personReads(who).read('guestbook', request, { once, approve, use });
+  const never = async () => {}; // If it runs, the read goes through, and `rejects` says so.
+  const uses = async () => (await admin.query('SELECT count(*)::int AS n FROM installation.plugin_uses')).rows[0].n as number;
+
+  await t.test('a held read gives a page exactly what it was allowed under, and once', async () => {
+    const acts = async () => (await setUp.query(`SELECT count(*)::int AS n FROM ${area}._act`)).rows[0].n as number, [before, done] = [await uses(), await acts()], once = newOnce();
+    const plugin = (await owner().list())[0]!, asked = async (held: HeldRead) => {
+      const { value, signal, ...facts } = held;
+      assert.equal(signal.aborted, false); assert.equal(await uses(), before, 'not confirmed yet');
+      assert.equal(await value('SELECT installation.read_plugin_witness($1) IS NOT NULL', [JSON.stringify(scope)]), 't');
+      return { facts, value };
+    };
+    const { facts, value } = await samReads(asked, page, once), rows = (await asSam() as Extract<Awaited<ReturnType<typeof asSam>>, { result: 'page' }>).rows;
+    const [grant] = (await owner().grants()).filter(one => one.actor === 'sam'), last = (await admin.query('SELECT once, message, proof FROM installation.ordinary_owner_decisions ORDER BY number DESC LIMIT 1')).rows[0];
+    const { publisher, id, version, digest, instance, revision, allows } = plugin, point = (await setUp.query('SELECT s.number, s.head, s.current AS binding FROM ordinary.stage s')).rows[0];
+    const by = { session: sam.id }, jo = { actor: 'jo', epoch: tenure }, owners = { grant: jo, plugin: jo }, management = managementSystem, { message } = last;
+    const seen = await now.ordinary.personReads(sam).inspect('guestbook', page, async ({ value: _, signal: __, ...look }) => look), { once: ___, page: ____, ...without } = facts;
+    assert.deepEqual(seen, without, 'the same without the page');
+    assert.deepEqual(facts, { scope, by, owners, management, operation: 'guestbook.browse', who: { actor: 'sam', kind: 'person', rights: ['read'], personal: false }, grant: { id: grant!.id, expires: grant!.expires }, once,
+      plugin: { publisher, id, version, digest, instance, revision, allows }, decision: { once: last.once, layout: readDecision(message).layout, revision: revision - 1, message, signature: last.proof.toString('base64url'), spki: ownerSpki },
+      at: { ...point, number: Number(point.number) }, test: { system, login: area }, columns: JSON.parse(page).input.columns, page: { rows, more: false } }, 'and nothing else');
+    assert.deepEqual((await admin.query('SELECT g.actor, u.operation FROM installation.plugin_uses u JOIN installation.plugin_grants g ON g.id = u.grant_id WHERE u.once = $1', [once])).rows, [{ actor: 'sam', operation: 'guestbook.browse' }]);
+    await assert.rejects(value('SELECT 1', []), refused('grant'), 'over with the read');
+
+    const agent = await now.ordinary.agentReads(helper.header), theirs = await agent.read('guestbook', page, { once: newOnce(), approve: async () => true, use: async held => held });
+    assert.deepEqual(theirs.by, { sponsor: 'jo', client: 'Helper', issuer: null });
+    assert.deepEqual([theirs.page, theirs.who.kind, theirs.who.actor], [facts.page, 'agent', helper.id]);
+    const count = await uses(); await assert.rejects(samReads(never, page, once), refused('grant'), 'spent'); await assert.rejects(agent.read('guestbook', page, { once, approve: async () => true, use: never }), refused('grant'), 'for everyone');
+    const twice = newOnce(); assert.deepEqual((await Promise.allSettled([1, 2, 3].map(() => samReads(async () => 'shown', page, twice)))).map(one => one.status).sort(), ['fulfilled', 'rejected', 'rejected']);
+    assert.equal(await uses(), count + 1); assert.equal(await acts(), done, 'Test keeps nothing of a read');
+  });
+
+  await t.test('a held read shows nothing when anything about it is wrong', async () => {
+    let before = await uses();
+    for (const once of ['', 'a'.repeat(23), 'a'.repeat(23) + '!', null as unknown as string]) await assert.rejects(samReads(never, page, once));
+    await assert.rejects(samReads(never, mark)); await assert.rejects((await now.ordinary.agentReads(helper.header)).read('guestbook', mark, { once: newOnce(), approve: async () => true, use: never }), refused('request'), 'only a page');
+    await assert.rejects(samReads(never, page.replace('"state"', '"message"')), refused('request'), 'what a visitor wrote');
+    await assert.rejects(samReads(never, page, newOnce(), await signIn('sam', false)), refused('grant'));
+    await assert.rejects((await now.ordinary.agentReads(other.header)).read('guestbook', page, { once: newOnce(), approve: async () => true, use: never }), refused('grant'));
+    await assert.rejects(now.ordinary.agentReads('Bearer wiblet_agent_' + 'a'.repeat(43)), refused('grant'));
+
+    // Not approved: Test is never asked for a record, and nothing is written down.
+    let asked = reads; const no = async () => false, sees = async (look: HeldLook) => { assert.ok(!('page' in look) && !('once' in look)); return true; };
+    for (const approve of [no, async () => 'yes' as unknown as boolean, async () => { throw new Error('not this one'); }, async ({ value }: HeldLook) => { await value('SELECT installation.record_plugin_use($1, $2)', [randomUUID(), 'x']); return true; }])
+      await assert.rejects(samReads(never, page, newOnce(), sam, approve));
+    assert.equal(reads, asked); await samReads(async () => {}, page, newOnce(), sam, sees); assert.equal(reads, asked + 1); assert.equal(await uses(), ++before);
+    await now.ordinary.personReads(sam).inspect('guestbook', page, sees); assert.equal(reads, asked + 1); assert.equal(await uses(), before, 'a look leaves nothing');
+
+    // A Bridge that answers with another server, login, decision or column, at the look or only at the read.
+    const told = (message: string) => ({ message, signature: held.vault(message).toString('base64url') });
+    const real = await new Promise<Proven>((tell, fail) => { bent = (answer, what) => { if (what === 'read') tell(answer); return answer; }; samReads(async () => {}).catch(fail); }), decision = readDecision(real.message); before++;
+    const words = (change: Partial<Decision>) => told(decisionBytes({ ...decision, ...change }).toString()), row = real.page.rows[0]!;
+    const facts: Partial<Proven>[] = [{ system: managementSystem }, { system: '' }, { login: LOGIN }, { login: areaOf(database, randomUUID()) }, { signature: 'A'.repeat(86) }, { message: real.message + ' ' },
+      words({ digest: 'f'.repeat(64) }), words({ version: '1.0.1' }), words({ revision: decision.revision + 1 }), words({ allows: ['guestbook.browse'] }), words({ database: randomUUID() }), words({ epoch: 2 }), words({ site: 'other' }), words({ owner: 'sam' })];
+    for (const at of ['inspect', 'read']) for (const change of [...facts, ...at === 'read' ? [{ page: { ...real.page, rows: [{ ...row, values: { ...row.values, message: 'Hello' } }] } }, { page: { ...real.page, rows: [{ ...row, _form: 'x' } as never] } }] : []]) {
+      asked = reads; bent = (answer, what) => what === at ? { ...answer, ...change } : answer;
+      await assert.rejects(samReads(never), `${at} ${JSON.stringify(change)}`); assert.equal(reads - asked, at === 'read' ? 1 : 0);
+    }
+    bent = answer => answer;
+    await samReads(async () => {}); assert.equal(await uses(), ++before);
+
+    // It can only read, and nothing comes out if it fails.
+    await assert.rejects(samReads(({ value }) => value('SELECT installation.record_plugin_use($1, $2)', [randomUUID(), 'x'])), /read-only/);
+    await assert.rejects(samReads(async () => { throw new Error('it failed'); }), /it failed/); assert.equal(await uses(), before);
+    const from = Date.now(); await assert.rejects(samReads(({ signal }) => new Promise(done => { signal.addEventListener('abort', () => setTimeout(done, 100)); })), refused('closed')); assert.ok(Date.now() - from < 5000);
+    await samReads(async () => {}); assert.equal(await uses(), before + 1, 'and the next one goes on');
+  });
+
+  await t.test('ending access waits for a held read, and one that ran out meanwhile shows nothing', async () => {
+    const order: string[] = [], [grant] = (await owner().grants()).filter(one => one.actor === 'sam');
+    let begun!: () => void; const begins = new Promise<void>(done => { begun = done; });
+    const read = samReads(async () => { begun(); await delay(800); }).then(() => order.push('read')); await begins;
+    await Promise.all([read, owner().end(grant!.id).then(() => order.push('ended'))]); assert.deepEqual(order, ['read', 'ended']); await assert.rejects(samReads(never), refused('grant'));
+    await owner().grant(reading);
+    const ends = (seconds: number) => admin.query(`BEGIN; ALTER TABLE installation.plugin_grants DISABLE TRIGGER keep_grant; UPDATE installation.plugin_grants SET created = clock_timestamp() - interval '1 hour', expires = clock_timestamp() + interval '${seconds} seconds' WHERE actor = 'sam' AND ended IS NULL; ALTER TABLE installation.plugin_grants ENABLE TRIGGER keep_grant; COMMIT`);
+    await ends(1.5); const before = await uses(); await assert.rejects(samReads(() => delay(2000)), refused('grant')); await assert.rejects(samReads(never), refused('grant'));
+    await owner().grant(reading); const short = await signIn('sam'); await admin.query(`UPDATE identity.session SET "expiresAt" = clock_timestamp() + interval '1.5 seconds' WHERE id = $1`, [short.id]);
+    await assert.rejects(samReads(() => delay(2000), page, newOnce(), short), refused('grant'), 'the session ran out'); assert.equal(await uses(), before);
+    const lost = now; await assert.rejects(samReads(async () => { lost.lose(); })); await restart(); await samReads(async () => {});
+    await owner().stop('guestbook'); await assert.rejects(samReads(never), refused('grant'));
+    await decide({ action: 'turn-off', id: 'guestbook' }); await assert.rejects(samReads(never), refused('grant')); await decide({ action: 'turn-on', files: v1, allows: both }); await samReads(async () => {});
   });
 
   /** A new enrolment always has a new key, and Keeper has to be told. */
@@ -336,7 +422,7 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
     const check = stageAdmin(); assert.deepEqual((await check.query('SELECT version, state FROM ordinary.family')).rows, [{ version: '1.1.0', state: 'on' }], 'on Test the withdrawal is gone'); await check.end();
     await assert.rejects(owner().list(), refused('restored'));
     await assert.rejects(deciding().review({ action: 'turn-off', id: 'guestbook' }), refused('restored'));
-    await assert.rejects(asSam()); await assert.rejects(asHelper());
+    await assert.rejects(asSam()); await assert.rejects(asHelper()); await assert.rejects(samReads(never), refused('grant'));
     await restart(); await assert.rejects(owner().list(), refused('restored'), 'also after another start');
     // Nothing was spoilt: with the right copy it goes on.
     await restart(async () => { await late(); lateFolders(); });
@@ -351,7 +437,7 @@ test('an owner turns a plugin on, gives people and agents access, and putting a 
     const keep = () => restart(async () => { old = await management.copy('wiblet'); oldFolders = folders(); });
     await keep(); const sams = (await owner().grants()).find(grant => grant.actor === 'sam'); await owner().end(sams!.id); await assert.rejects(asSam(), refused('grant'));
     await back(false);
-    await assert.rejects(asSam(), refused('paused')); await assert.rejects(asHelper(), refused('paused')); await assert.rejects(owner().grant(reading), refused('paused'));
+    await assert.rejects(asSam(), refused('paused')); await assert.rejects(samReads(never), refused('paused')); await assert.rejects(asHelper(), refused('paused')); await assert.rejects(owner().grant(reading), refused('paused'));
     await owner().renew(); assert.deepEqual(await owner().grants(), []); assert.deepEqual(await state(), [['1.2.0', 'on', true]]); await assert.rejects(asSam(), refused('grant'));
     await decide({ action: 'turn-off', id: 'guestbook' }); await on(v3); await asSam();
 

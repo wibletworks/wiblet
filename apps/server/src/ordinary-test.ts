@@ -15,7 +15,7 @@ import type { Session } from './identity.ts';
 import { ordinaryLink, type Paired, type Witness } from './ordinary-link.ts';
 import { ordinaryPackages, type Owner, type Review, type Sent } from './ordinary-packages.ts';
 import type { OrdinarySigner } from './ordinary-signer.ts';
-import { ordinaryUse } from './ordinary-use.ts';
+import { ordinaryLook, ordinaryUse } from './ordinary-use.ts';
 import { ownerAdmission } from './test-off-supervisor.ts';
 
 export interface OrdinaryTest extends Omit<Paired, 'witness'> {
@@ -26,6 +26,30 @@ export interface OrdinaryTest extends Omit<Paired, 'witness'> {
 export interface PluginGrant { id: string; plugin: string; actor: string; kind: Who['kind']; rights: Who['rights']; personal: boolean; sponsor: string; expires: string;
   /** False once the plugin was stopped or changed, or once this one or the owner who gave it lost their access. */ works: boolean }
 export interface GrantRequest { plugin: string; actor: string; rights: Who['rights']; /** Whether answers may include what a visitor wrote about themselves. */ personal: boolean; /** 1 to 720. */ hours: number }
+
+/** What one read is allowed under, while all of it is held. No record is in it. */
+export type HeldLook = Awaited<ReturnType<typeof ordinaryLook>>['facts'] & {
+  scope: Paired['scope']; who: Who;
+  /** The person's session, or the agent's root person, client name and parent agent. */
+  by: { session: string } | { sponsor: string; client: string; issuer: string | null };
+  /** A changed grant always has another ID. */ grant: { id: string; expires: string };
+  /** Who gave the grant and who allowed the plugin, with their credential epochs. Both are held too. */
+  owners: { grant: { actor: string; epoch: string }; plugin: { actor: string; epoch: string } };
+  /** The same transaction of the management database, which can only read here. It refuses once this step has ended. */ value: Value;
+  /** Aborted after three seconds, or once the pairing is lost. */ signal: AbortSignal;
+}
+export type HeldRead = HeldLook & { once: string; page: Awaited<ReturnType<Awaited<ReturnType<typeof ordinaryLook>>['page']>> };
+/** `request` asks for one page, in the exact text that `person` and `agent` take. A step must send nothing out itself: only what it gives back is safe
+ *  to show, after everything was confirmed. */
+export interface Reads {
+  /** Reads no record and writes nothing down. */
+  inspect<T>(id: string, request: string, use: (held: HeldLook) => Promise<T>): Promise<T>;
+  read<T>(id: string, request: string, steps: {
+    /** 24 characters of base64url. No other read can have it. */ once: string;
+    /** Whether exactly this may be read. Asked before Test is asked for any record. Only `true` is a yes. */ approve(held: HeldLook): Promise<boolean>;
+    use(held: HeldRead): Promise<T>;
+  }): Promise<T>;
+}
 
 const no = () => new Refusal('plugin-owner', 'Only a current owner can change this, for someone who has access to this site and a plugin that is on.');
 const yes = (answer: string | undefined) => { if (answer !== 't') throw no(); };
@@ -55,14 +79,54 @@ export function ordinaryTest({ drafts, ownerSpki, ...paired }: OrdinaryTest) {
     }
   }
 
+  type Granted = Pick<HeldLook, 'who' | 'by' | 'owners'> & { grant: string; expires: string; /** The grant's end, or that of the session or agent if it is sooner. */ until: string };
+  async function granted(value: Value, id: string, who: string, session: string | null, proof: string | null) {
+    const found = await value('SELECT installation.hold_plugin_grant($1, $2, $3, $4, $5)', [place, id, who, session, proof] as string[]);
+    if (!found) throw new Refusal('plugin-grant', 'You can’t use this plugin.');
+    return JSON.parse(found) as Granted;
+  }
+  const over = () => new Refusal('plugin-grant', 'Your access ended meanwhile.');
+  /** Everything here happens in the one transaction that holds the access, and what it gives leaves only after the commit. */
+  function reading(host: Host, who: string, session: string | null, proof: string | null): Reads {
+    type Held = { value: Value; look: Awaited<ReturnType<typeof ordinaryLook>>; grant: string; /** One step of the program, which can't take long or outlive its turn. */
+      step<S, T>(run: (held: HeldLook & S) => Promise<T>, more: S): Promise<T> };
+    const holding = <T>(id: string, request: string, run: (held: Held) => Promise<T>) => seat(() => host.transact(async value => {
+      await value("SELECT set_config('transaction_timeout', '12s', true)", []);
+      const { grant, expires, until, ...known } = await granted(value, id, who, session, proof), system = await value('SELECT (pg_control_system()).system_identifier', []);
+      const look = await ordinaryLook({ ...all, ownerSpki, system: system! }, id, known.who, request);
+      const got = await run({ value, look, grant, async step(run, more) {
+        const late = new AbortController(), signal = AbortSignal.any([paired.signal, late.signal]), timer = setTimeout(() => late.abort(), 3000); let open = true;
+        try {
+          signal.throwIfAborted();
+          const ended = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Refusal('plugin-closed', 'This read took too long, or the pairing with Test ended.')), { once: true }));
+          return await Promise.race([run({ ...structuredClone({ ...look.facts, ...known, scope: paired.scope, grant: { id: grant, expires } }), ...more, signal,
+            value: async (statement: string, values: string[]) => { if (!open) throw over(); return value(statement, values); } }), ended]);
+        } finally { open = false; clearTimeout(timer); }
+      } });
+      if (await value('SELECT clock_timestamp() < $1::timestamptz', [until]) !== 't') throw over();
+      paired.signal.throwIfAborted();
+      return got;
+    }));
+    return {
+      inspect: (id, request, use) => holding(id, request, async ({ value, step }) => { await value('SET TRANSACTION READ ONLY', []); return step(use, {}); }),
+      read: (id, request, { once, approve, use }) => holding(id, request, async ({ value, look, grant, step }) => {
+        if (typeof once !== 'string') throw over();
+        await value('SAVEPOINT approving', []); await value('SET TRANSACTION READ ONLY', []);
+        if (await step(approve, {}) !== true) throw new Refusal('plugin-closed', 'This read wasn’t approved.');
+        await value('ROLLBACK TO SAVEPOINT approving', []); // It can write again, for the one line that has to be there before anything is shown.
+        if (await value('SELECT installation.record_plugin_use($1, $2, $3)', [grant, look.facts.operation, once]) !== 't') throw over();
+        await value('SET TRANSACTION READ ONLY', []);
+        return step(use, { once, page: await look.page() });
+      }),
+    };
+  }
+
   /** `admit` holds the session or the key, and the grant is held with it until Test has answered. */
   const using = (host: Host, who: string, session: string | null, proof: string | null) => (id: string, request: string): Promise<Answer> => seat(() =>
     ordinaryUse(all, use => host.transact(async value => {
-      const found = await value('SELECT installation.hold_plugin_grant($1, $2, $3, $4, $5)', [place, id, who, session, proof] as string[]);
-      if (!found) throw new Refusal('plugin-grant', 'You can’t use this plugin.');
-      const held = JSON.parse(found) as { grant: string; who: Who }, got = await use(held.who);
+      const held = await granted(value, id, who, session, proof), got = await use(held.who);
       const { operation } = JSON.parse(request) as { operation: string };
-      if (await value('SELECT installation.record_plugin_use($1, $2)', [held.grant, operation]) !== 't') throw new Refusal('plugin-grant', 'Your access ended meanwhile.');
+      if (await value('SELECT installation.record_plugin_use($1, $2)', [held.grant, operation]) !== 't') throw over();
       return got;
     }))(id, request));
 
@@ -104,6 +168,12 @@ export function ordinaryTest({ drafts, ownerSpki, ...paired }: OrdinaryTest) {
         await link.inTurn(() => held.transact(() => link.seen(true)));
       }),
     };
+  }
+
+  async function keyed(header: string | undefined): Promise<[Host, string, null, string]> {
+    const known = await proveAgent(drafts, header, site);
+    if (!known?.live) throw new Refusal('plugin-grant', 'You can’t use this plugin.');
+    return [draftsHost(drafts, async () => {}), known.agent, null, createHash('sha256').update(header!.slice('Bearer '.length)).digest('hex')];
   }
 
   return {
@@ -149,10 +219,9 @@ export function ordinaryTest({ drafts, ownerSpki, ...paired }: OrdinaryTest) {
     /** The one way in, for a page. The same text `{"operation":"…","input":{…}}` as an agent sends. */
     person: (session: Session) => using(sessionHost(drafts, session), session.actor, session.id, null),
     /** The same for an agent, from its own key. */
-    async agent(header: string | undefined) {
-      const known = await proveAgent(drafts, header, site);
-      if (!known?.live) throw new Refusal('plugin-grant', 'You can’t use this plugin.');
-      return using(draftsHost(drafts, async () => {}), known.agent, null, createHash('sha256').update(header!.slice('Bearer '.length)).digest('hex'));
-    },
+    agent: async (header: string | undefined) => using(...await keyed(header)),
+    /** Held pages, for a program on this side that draws them: docs/plugins/ordinary-workflow.md. A person and an agent get the same. */
+    personReads: (session: Session) => reading(sessionHost(drafts, session), session.actor, session.id, null),
+    agentReads: async (header: string | undefined) => reading(...await keyed(header)),
   };
 }
