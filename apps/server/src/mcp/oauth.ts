@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createCimdClientDiscovery, validateClientIdUrl } from '@better-auth/cimd';
 import { fetchClientMetadataResource } from '@better-auth/cimd/node';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { createAuthEndpoint } from 'better-auth/api';
-import { getOAuthProviderApi, oauthProvider, oauthProviderAuthServerMetadata, verifyOAuthQueryParams } from '@better-auth/oauth-provider';
+import { type OAuthRefreshToken, getOAuthProviderApi, oauthProvider, oauthProviderAuthServerMetadata, verifyOAuthQueryParams } from '@better-auth/oauth-provider';
 import { bindingFor, endpoints, network, type RemoteTools } from './network.ts';
 
 const scopes = ['mcp', 'offline_access'];
@@ -234,6 +235,24 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
     if (new Set(form.keys()).size !== form.size || !form.get('client_id') || !documents.permits(form.get('client_id')!)) return error();
     if (route === 'token' && (form.get('resource') !== resource ||
         (form.get('grant_type') === 'authorization_code' && !callback(form.get('redirect_uri') ?? '')))) return error();
+    if (route === 'token' && form.get('grant_type') === 'refresh_token') {
+      // Better Auth 1.7.31 rotates before our final grant check. Retrying that refused
+      // rotation would trigger replay protection for every grant of this user/client.
+      // Match its unprefixed, hashed storage. Never take the binding from the caller.
+      const token = form.get('refresh_token');
+      if (!token) return error();
+      const row = await (await auth.$context).adapter.findOne<OAuthRefreshToken>({
+        model: 'oauthRefreshToken',
+        where: [{ field: 'token', value: createHash('sha256').update(token).digest('base64url') }],
+        select: ['clientId', 'userId', 'referenceId', 'revoked'],
+      });
+      if (!row || row.clientId !== form.get('client_id') || !row.userId || !row.referenceId)
+        return error('invalid_grant');
+      // Spent tokens must still reach the provider's replay defense. This check only
+      // prevents a fresh rotation. Provider validation and the final check still apply.
+      if (!row.revoked && !await tools.resolve({ creatorId: row.userId, clientId: row.clientId, grantId: row.referenceId }))
+        return error('invalid_grant');
+    }
     const result = await auth.handler(new Request(url, { method: 'POST', headers, body: form }));
     if (!result.ok || route === 'revoke') return result;
     // Check the exact resulting subject and reference before releasing any credentials.
