@@ -43,6 +43,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           changes=$(git status --porcelain --untracked-files=all)
           test -z "$changes"
+          extras=$(git ls-files --others --directory)
+          test -z "$extras" || { echo "Untracked or ignored output before preparation"; exit 1; }
           git rev-parse HEAD HEAD^{tree}
       - run: .github/prepare.sh database
       - run: |
@@ -66,6 +68,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           changes=$(git status --porcelain --untracked-files=all)
           test -z "$changes"
+          extras=$(git ls-files --others --directory)
+          test -z "$extras" || { echo "Untracked or ignored output before preparation"; exit 1; }
           git rev-parse HEAD HEAD^{tree}
       - run: .github/prepare.sh database
       - run: |
