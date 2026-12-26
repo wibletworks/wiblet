@@ -4,6 +4,8 @@ import {createHash,createPublicKey,randomUUID,verify,type KeyObject} from 'node:
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual as same} from 'node:util';
 import type {Pool,PoolClient} from 'pg';
+import {resumeReview,checkHistory,resumeStage,type ResumePorts} from './test-owner-resume.ts';
+import {startResumed} from './test-owner-https.ts';
 import {strictIdentity} from './strict-identity.ts';
 import {consumeAuthenticator} from './authenticator.ts';
 import {PEOPLE_TURN} from './database.ts';
@@ -17,6 +19,15 @@ type Binding=Scope & {actor:string;sessionHash:string;epoch:string;lease:string;
 type Setup={writer:Pool;identity:Pool;origin:string;secret:string;scope:Scope;operatorFingerprint:string};
 type Pairing=Pick<Supervisor,'current'|'signal'>;
 type Command=PackageDecision|IntakeApproval;
+// The existing open-submissions decision can include the initial release.
+// Keep its proof private and tied to this exact, live supervisor.
+const opening=new WeakMap<Supervisor,{message:string;signature:string}>();
+export function firstProof(supervisor:Supervisor){
+  supervisor.signal.throwIfAborted();
+  const proof=opening.get(supervisor);
+  need(proof);
+  return {...proof};
+}
 const digest=(s:string|Buffer)=>createHash('sha256').update(s).digest('hex');
 function need(v:unknown):asserts v {if(!v)throw Error('Test owner approval unavailable');}
 function verified(key:KeyObject,bytes:Buffer,signature:Buffer){
@@ -54,13 +65,50 @@ export function matchPlan(b:Binding,plan:TestPlan){
 }
 export function decisionMessage(plan:TestPlan,lease:string,command:Command,deadline:number){
   const r=plan.review, intake='decision' in command, d=intake?command.decision:command;
-  need((intake?command.action==='open-submissions'&&d.action==='switch':
-    d.action==='install-off'||d.action==='switch')&&same(d.pin,r.pin)&&
+  need((intake?(command.action==='open-submissions'||command.action==='close-submissions')&&d.action==='switch':
+    d.action==='install-off'||d.action==='switch'||d.action==='withdraw')&&same(d.pin,r.pin)&&
     same(d.scope,{installation:r.installation,site:r.site,stage:'test',database:r.database,epoch:r.epoch,
       owner:r.owner,ownerSpki:r.ownerSpki,publisher:r.pin.publisher,id:r.pin.id})&&
     d.receipt.request===r.request&&d.receipt.generation===r.generation&&d.receipt.sourcePin===r.sourcePin);
   return Buffer.from(JSON.stringify(['wiblet-owner-decision/v1',lease,digest(testPlanMessage(plan)),
     command.action,deadline,command]));
+}
+
+// The signed command always names the real action. Purpose slots retain
+// both attempts without allowing a second decision for the same step.
+export function decisionSlot(installed:PackageDecision|undefined,intake:IntakeApproval|undefined,command:Command){
+  if(command.action==='install-off'){
+    need(!installed&&!intake);
+    return command.action;
+  }
+  const decision='decision' in command?command.decision:command;
+  need(installed&&same(installed.receipt,decision.receipt)&&same(installed.scope,decision.scope)&&
+    same(installed.pin,decision.pin));
+  if(command.action==='withdraw')return 'withdraw';
+  if(command.action==='close-submissions'){
+    need(intake?.action==='open-submissions'&&same({...intake,action:'close-submissions'},command));
+    return intake.replaces?'retry-close':'close-submissions';
+  }
+  if(command.action==='open-submissions'){
+    if(!intake){need(!command.replaces);return 'open-submissions';}
+    need(intake.action==='close-submissions'&&!intake.replaces&&intake.first&&command.first&&
+      command.first!==intake.first&&command.candidate!==intake.candidate&&
+      command.decision.release.generation>intake.decision.release.generation&&
+      same(command.replaces,{generation:intake.decision.release.generation,first:intake.first}));
+    return 'retry-open';
+  }
+  need(command.action==='switch'&&intake?.action==='open-submissions'&&same(intake.decision,command));
+  return intake.replaces?'retry-switch':'switch';
+}
+
+const resumes=new WeakMap<object,{review:ReturnType<typeof resumeReview>;stage:ReturnType<typeof resumeStage>;
+  controller:AbortController;signal:AbortSignal;secret:string}>();
+// No serializable ticket or operator-supplied HTTP handler.
+export function takeResume(ticket:object){
+  const state=resumes.get(ticket);
+  need(state&&resumes.delete(ticket));
+  state.signal.throwIfAborted();
+  return state;
 }
 
 export function testOwnerSigner(input:Setup){
@@ -116,6 +164,11 @@ export function testOwnerSigner(input:Setup){
     async migrate(){
       const db=await writer.connect();
       try{await installation(db);await db.query(readFileSync(new URL('./test-owner-signer.sql',import.meta.url),'utf8'));}
+      finally{db.release(true);}
+    },
+    async migrateResume(){
+      const db=await writer.connect();
+      try{await installation(db);await db.query(readFileSync(new URL('./test-owner-resume.sql',import.meta.url),'utf8'));}
       finally{db.release(true);}
     },
     async revoke(headers:Headers,lease:string){
@@ -174,6 +227,50 @@ export function testOwnerSigner(input:Setup){
       });
     }
     return {lease:b.lease,session:{...session},epoch:b.epoch,close:()=>lost.abort(),
+      async resume(input:Parameters<typeof resumeReview>[1],client:Parameters<typeof resumeReview>[2],ports:ResumePorts){
+        const deadline=Math.min(Date.now()+60_000,b.expires-480_000);
+        const review=resumeReview(b,input,client,deadline);
+        const stop=new AbortController(),keeper=ports.keeper.signal;
+        const live=AbortSignal.any([signal,stop.signal,keeper]);
+        async function history(db:PoolClient){
+          live.throwIfAborted();
+          need(ports.keeper.signal===keeper);
+          await active(db);
+          const rows=await db.query(`SELECT s.lease,p.proof AS plan,d.message AS decision,d.proof
+            FROM installation.test_owner_signers s
+            JOIN installation.test_owner_decisions p ON p.lease=s.lease AND p.purpose='plan'
+            JOIN installation.test_owner_decisions d ON d.lease=s.lease AND d.purpose IN ('switch','retry-switch')
+              AND (d.message::jsonb->5->'release')=$7::jsonb
+            WHERE s.installation=$1 AND s.site=$2 AND s.actor=$3 AND s.epoch=$4 AND s.stage='test'
+            AND s.spki=$5 AND s.stopped IS NULL AND p.message=$6
+            AND p.approved<s.expires AND d.approved<s.expires FOR SHARE OF s,p,d`,
+            [b.installation,b.site,b.actor,b.epoch,review.retained.plan.review.ownerSpki,review.original.toString(),review.retained.stamp.active!.release]);
+          need(rows.rowCount===1);
+          checkHistory(review,rows.rows[0]);
+          return rows.rows[0].lease;
+        }
+        const stage=resumeStage(review,ports,live,async()=>{
+          try{await transaction(session,b.epoch,false,history);}
+          catch(error){stop.abort();throw error;}
+        });
+        await stage.verify();
+        const consume=oneProof(key,review.message,deadline);
+        return {message:Buffer.from(review.message),async approve(proof:Buffer){
+          const signature=consume(proof);
+          await stage.verify();
+          await transaction(session,b.epoch,true,async db=>{
+            const original=await history(db);
+            need((await db.query(`INSERT INTO installation.test_owner_resumes(lease,original,message,proof)
+              SELECT $1,$2,$3,$4 WHERE clock_timestamp()<to_timestamp($5::double precision/1000)`,
+              [b.lease,original,review.message.toString(),signature,deadline])).rowCount===1);
+          });
+          const ticket={};
+          resumes.set(ticket,{review,stage,controller:stop,signal:live,secret});
+          return {signal:live,async start(database:Parameters<typeof startResumed>[1],tls:Parameters<typeof startResumed>[2]){
+            return startResumed(ticket,database,tls);
+          }};
+        }};
+      },
       async bind(input:TestPlan,proof:Buffer,pairing:Pairing){
         const plan=structuredClone(input), r=plan.review,signature=Buffer.from(proof);
         const signedPlan=matchPlan(b,plan);
@@ -201,7 +298,7 @@ export function testOwnerSigner(input:Setup){
             signal!==combined||combined.aborted)return false;
           await held.current();return true;
         }};
-        let approved:Command|undefined;
+        let approved:Command|undefined,deciding=false;
         return {supervisor,ownerRegistry,
           async guardNotice<T>(candidate:Supervisor,run:(current:()=>Promise<void>)=>Promise<T>){
             need(candidate===supervisor);
@@ -221,18 +318,25 @@ export function testOwnerSigner(input:Setup){
           await held.current();
           const command=structuredClone(input),deadline=Math.min(Date.now()+60_000,r.expires*1000);
           const message=decisionMessage(plan,b.lease,command,deadline);
-          if(command.action==='open-submissions')need(installed&&same(installed.receipt,command.decision.receipt));
-          if(command.action==='switch')need(intake&&same(intake.decision,command));
+          need(approved?.action!=='withdraw'&&!deciding);
+          const prior=approved,slot=decisionSlot(installed,intake,command);
           const consume=oneProof(key,message,deadline);
           return {message:Buffer.from(message),async approve(proof:Buffer){
-            const signature=consume(proof);
-            await held.current();
-            await save(command.action,message,signature,deadline);
-            await held.current();
-            if(command.action==='install-off')installed=command;
-            if(command.action==='open-submissions')intake=command;
-            approved=command;
-            return structuredClone(command);
+            need(!deciding&&approved===prior);
+            deciding=true;
+            try {
+              const signature=consume(proof);
+              await held.current();
+              await save(slot,message,signature,deadline);
+              await held.current();
+              if(command.action==='install-off')installed=command;
+              if(command.action==='open-submissions'||command.action==='close-submissions')intake=command;
+              if(command.action==='open-submissions'&&command.first)
+                opening.set(supervisor,{message:message.toString(),signature:signature.toString('hex')});
+              else opening.delete(supervisor);
+              approved=command;
+              return structuredClone(command);
+            }finally{deciding=false;}
           }};
         }};
       }};

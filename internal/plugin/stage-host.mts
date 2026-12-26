@@ -1,4 +1,5 @@
 // Unmounted. Only the private stage host owns these functions and connections.
+import {firstIntent,verifyFirst,type FirstIntake} from './first-intake.mts';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
 import { stagePackages, type PackageDecision, type PackageStamp } from './stage-transition.mts';
@@ -14,6 +15,8 @@ export type StageClient = {
   release(destroy: boolean): void;
 };
 export type IntakeApproval = {
+  first?:string;
+  replaces?:{generation:number;first:string};
   action:'open-submissions'|'close-submissions'; decision:Extract<PackageDecision,{release:unknown}>;
   candidate:string; policy:number; build:string; once:string; expires:number;
 };
@@ -104,7 +107,14 @@ export function changeIntake(host: Host, input: IntakeApproval) {
   return transition(host,approval.decision,approval);
 }
 
-async function transition(host: Host, input: PackageDecision, intake?: IntakeApproval) {
+export function provisionIntake(host:Host,request:IntakeApproval,source:FirstIntake){
+  const intake=structuredClone(request);
+  need(intake.action==='open-submissions');
+  const first={...source,website:structuredClone(source.website),key:Uint8Array.from(source.key)};
+  return transition(host,intake.decision,intake,first).finally(()=>first.key.fill(0));
+}
+
+async function transition(host: Host, input: PackageDecision, intake?: IntakeApproval, first?:FirstIntake) {
   const decision = structuredClone(input);
   const { scope,revision,active,pin,action } = decision;
   const expected = { scope,revision,active };
@@ -112,14 +122,17 @@ async function transition(host: Host, input: PackageDecision, intake?: IntakeApp
   return transaction(host,expected,true,async (db,previous) => {
     const held = structuredClone(await host.current());
     need(held && 'decision' in held && same(held.decision,decision));
+    if(intake?.action==='open-submissions')need((intake.first!==undefined)===!!first);
     if (intake) need(selecting && same(held,intake) && (intake.action==='open-submissions' || intake.action==='close-submissions'));
     else need('witness' in held && (selecting ? !!held.witness : held.witness === null));
     need(same(decision,{ ...expected,pin,action,receipt:decision.receipt,...(selecting ? { release:decision.release } : {}) }));
     if (intake?.action==='close-submissions') {
       await one(db,`UPDATE form_receipts.intake SET closed=true
         WHERE plugin=$1 AND generation=$2 AND decision->'scope'=$3::jsonb
-          AND decision->'receipt'=$4::jsonb AND decision->'release'=$5::jsonb AND NOT closed RETURNING generation`,
-        [scope.id,intake.decision.release.generation,scope,decision.receipt,intake.decision.release]);
+          AND decision=$4::jsonb AND candidate=$5 AND policy=$6 AND build=$7
+          AND nonce=$8 AND expires=$9 AND NOT closed RETURNING generation`,
+        [scope.id,intake.decision.release.generation,scope,decision,intake.candidate,intake.policy,
+          intake.build,intake.once,intake.expires]);
       need(same(await host.current(),held));
       return expected;
     }
@@ -158,26 +171,76 @@ async function transition(host: Host, input: PackageDecision, intake?: IntakeApp
         createHash('sha256').update(signed.message).digest('hex')===next.active.release.bundle &&
         /^sha256:[a-f0-9]{64}$/.test(candidate) && /^[a-f0-9]{64}$/.test(build) &&
         /^[A-Za-z0-9_-]{24}$/.test(once) && Number.isSafeInteger(expires));
+      if(first){
+        need(anchor&&revision===1&&active===null&&history.rows[0].turn.decision.action==='install-off');
+        const digest=(first.form==='question'?host.question(candidate):host.enquiry?.(candidate))?.digest;
+        need(digest);
+        const {message,grant}=firstIntent(intake,signed,anchor,first.website,first.form,digest,first.key);
+        verifyFirst(intake,message,first.message,first.signature);
+        await first.current();
+        // One replacement only. The closed snapshot and grants remain
+        // immutable. Move just the disabled pointer under the OFF head lock.
+        const prior=intake.replaces;
+        if(prior){
+          await one(db,`UPDATE plugin_ops.current_release r
+            SET generation=$3,candidate=$4,schema_digest=$6,layout=$7,binding=$8,
+                high_water=floor(extract(epoch FROM clock_timestamp())*1000),enabled=true
+            FROM package_trial.abandoned a, live.policy y
+            WHERE current_database()='wiblet_test' AND r.stage='test' AND r.site=$1 AND r.database_id=$2
+              AND r.plugin='forms' AND r.package=$5 AND NOT r.enabled
+              AND r.generation=$12 AND r.generation<$3 AND r.candidate<>$4
+              AND a.plugin=r.plugin AND a.generation=r.generation AND a.commitment=$13
+              AND a.prior - 'enabled'=to_jsonb(r) - 'enabled'
+              AND (SELECT count(*) FROM package_trial.first_intake WHERE plugin=r.plugin)=1
+              AND NOT EXISTS(SELECT FROM form_receipts.intake WHERE plugin=r.plugin AND NOT closed)
+              AND plugin_control.hold_layout(r.plugin,$7) AND y.number=$9 AND y.open->$10::text->>'to'='forms.send'
+              AND floor(extract(epoch FROM clock_timestamp())*1000)
+                BETWEEN greatest(r.high_water,$11::bigint-600000) AND $11::bigint-1
+            RETURNING r.generation`,[scope.site,scope.database,r.generation,candidate,pin.digest,r.schema,r.layout,
+              r.binding,policy,first.form,expires,prior.generation,prior.first]);
+        }else await one(db,`INSERT INTO plugin_ops.current_release
+          (plugin,site,stage,database_id,generation,candidate,package,schema_digest,layout,binding,high_water,enabled)
+          SELECT 'forms',$1,'test',$2,$3,$4,$5,$6,$7,$8,floor(extract(epoch FROM clock_timestamp())*1000),true
+          FROM live.policy y
+          WHERE current_database()='wiblet_test' AND y.number=$9 AND plugin_control.hold_layout('forms',$7)
+            AND y.open->$10::text->>'to'='forms.send'
+            AND floor(extract(epoch FROM clock_timestamp())*1000) BETWEEN $11::bigint-600000 AND $11::bigint-1
+            AND NOT EXISTS(SELECT FROM form_receipts.intake WHERE plugin='forms')
+          FOR SHARE OF y RETURNING generation`,
+          [scope.site,scope.database,r.generation,candidate,pin.digest,r.schema,r.layout,r.binding,policy,first.form,expires]);
+        await one(db,`INSERT INTO plugin_ops.grants(plugin,generation,authority,expires,enabled)
+          VALUES ('forms',$1,$2,to_timestamp($3::bigint/1000.0),true) RETURNING generation`,[r.generation,grant,expires]);
+        await one(db,`INSERT INTO package_trial.first_intake(plugin,generation,approval,signature)
+          VALUES ('forms',$1,$2,$3) RETURNING generation`,[r.generation,first.message,first.signature]);
+      }
       await one(db,`INSERT INTO form_receipts.intake(plugin,generation,decision,candidate,policy,build,nonce,expires)
         SELECT r.plugin,r.generation,$3,$4,$5,$6,$7,$8 FROM plugin_ops.current_release r
         JOIN live.policy y ON y.number=$5 AND (y.open->'question'->>'to'='forms.send'
           OR y.open->'enquiry'->>'to'='forms.send')
-        JOIN plugin_control.prepared p ON p.plugin=r.plugin AND p.layout=r.layout
-        WHERE r.plugin=$1 AND r.generation=$2 AND r.enabled AND r.package=$9 AND r.candidate=$4
+
+        WHERE plugin_control.hold_layout(r.plugin,r.layout) AND r.plugin=$1 AND r.generation=$2 AND r.enabled AND r.package=$9 AND r.candidate=$4
           AND r.binding=$10 AND r.site=$11 AND r.database_id=$12 AND r.stage='test'
           AND r.schema_digest=$13 AND r.layout=$14
           AND floor(extract(epoch FROM clock_timestamp())*1000) BETWEEN greatest(y.wall,r.high_water)
             AND least(y.wall+y.fresh*1000,$8::bigint-1)
           AND NOT EXISTS(SELECT FROM form_receipts.intake WHERE plugin=$1 AND (generation>=$2 OR NOT closed))
-        FOR SHARE OF r,y,p RETURNING generation`,
+        FOR SHARE OF r,y RETURNING generation`,
         [pin.id,r.generation,decision,candidate,policy,build,once,expires,pin.digest,r.binding,scope.site,
           scope.database,r.schema,r.layout]);
       need(anchor && same(await host.anchor(),anchor) && same(await host.disk(pin),turn.disk) &&
         same(host.plan(),signed) && same(await host.current(),held));
       await lockOff(db,expected,decision,anchor,false);
+      if(first){
+        await first.current();
+        need(Date.now()<expires&&same(await host.current(),held));
+      }
       return expected;
     }
     need('witness' in held);
+    if(action==='withdraw'&&!active&&next.revision!==revision){
+      await db.query(`UPDATE form_receipts.intake SET closed=true WHERE plugin=$1
+        AND decision->'receipt'=$2::jsonb AND NOT closed`,[scope.id,decision.receipt]);
+    }
     if (action==='withdraw' && active) {
       await db.query('UPDATE form_receipts.intake SET closed=true WHERE plugin=$1 AND generation=$2',
         [scope.id,active.release.generation]);
@@ -246,36 +309,8 @@ async function verifyVisitor(db: StageClient, stamp: PackageStamp, w: Witness, h
     hash(signed.message) === release.bundle && hash(binding) === bindingHash &&
     same(signed.release,{ stage:'test',database:scope.database,site:scope.site,generation:release.generation,
       pin,candidate,schema,layout,binding }));
-  const namespace = 'p_test_' + createHash('sha256').update(scope.database+':'+pin.digest).digest('hex').slice(0,40);
-  await one(db,`SELECT 1 FROM plugin_ops.current_release r
-    JOIN plugin_control.prepared p ON p.plugin=r.plugin AND p.layout=r.layout
-    JOIN live.policy y ON y.number=$8
-    JOIN plugin_ops.grants g ON g.plugin=r.plugin AND g.generation=r.generation AND g.enabled
-    JOIN plugin_ops.records m ON m.plugin=r.plugin AND m.target='enquiry' AND m.number=$9
-    JOIN ${namespace}.enquiry e ON e._number=m.number AND e._version=1
-    JOIN live.attempts a ON a.xmin=e.xmin AND a.receipt=$10 AND NOT a.rush
-    JOIN form_receipts.pending q ON q.receipt=a.receipt AND q.xmin=e.xmin AND q.ref=m.ref
-    JOIN plugin_ops.journal j ON j.receipt=q.receipt AND j.visitor_receipt=a.receipt AND j.ref=m.ref
-      AND j.generation=r.generation AND j.candidate=r.candidate AND j.authority=g.authority AND j.binding=r.binding
-      AND j.actor='visitor' AND j.operation=m.operation AND j.plugin=r.plugin AND j.writer::xid=m.xmin
-      AND j.xmin=q.xmin AND j.notice='off' AND j.job IS NULL
-    JOIN form_receipts.intake i ON i.plugin=j.plugin AND i.generation=j.generation AND i.policy=y.number
-      AND i.candidate=j.candidate AND i.decision->'release'->>'bundle'=$15
-      AND i.decision->'receipt'=$16::jsonb AND i.decision->'scope'=$17::jsonb
-    JOIN notice_trial.forms_received f ON f.receipt=q.receipt AND f.ref=q.ref AND f.entry=m.number
-      AND f.xmin=q.xmin AND f.writer=j.writer AND f.consumer=r.package AND f.definition=m.digest
-      AND f.activation=r.generation AND f.release=r.candidate AND f.status='off' AND f.job IS NULL
-    WHERE r.plugin='forms' AND r.site=$1 AND r.database_id=$2 AND r.stage='test' AND r.enabled
-      AND r.generation=$3 AND r.candidate=$4 AND r.package=$5 AND r.layout=$6 AND r.schema_digest=$7
-      AND m.ref=$11 AND m.digest=$12 AND m.operation='forms.send' AND m.initial='new'
-      AND e.state='new' AND e.form=$18 AND f.form=e.form AND a.form=e.form AND a.act=m.operation
-      AND q.state='pending' AND q.kind='forms.received'
-      AND m.comparison ~ '^[a-f0-9]{64}$' AND m.xmin=q.xmin AND j.writer<>pg_current_xact_id()
-      AND encode(sha256(convert_to(r.binding,'UTF8')),'hex')=$13
-      AND encode(sha256(convert_to(g.authority,'UTF8')),'hex')=$14
-      AND clock_timestamp()<g.expires AND floor(extract(epoch FROM clock_timestamp())*1000)::bigint
-        BETWEEN greatest(r.high_water,y.wall) AND y.wall+y.fresh*1000
-    FOR SHARE OF r,p,y,g,m,e,a,q,j,i,f`,
+  await one(db,`SELECT 1 WHERE plugin_control.hold_witness(
+    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
     [scope.site,scope.database,release.generation,candidate,pin.digest,layout,schema,policy,number,receipt,ref,digest,bindingHash,authorityHash,release.bundle,active.receipt,scope,form]);
 }
 

@@ -68,7 +68,8 @@ export async function storeFormsReceiptIn(db:Run[0],input:Run[1],winner:Run[2],p
   }
   need(valid());
   // Lock the exact winning attempt, current policy, pairing and independent provider generation.
-  const lock=await db.query(`SELECT p.generation AS registry FROM live.attempts a
+  const lock=await db.query(notification===null ? `SELECT registry FROM plugin_control.hold_receipt(
+    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) AS registry WHERE registry IS NOT NULL` : `SELECT p.generation AS registry FROM live.attempts a
     JOIN live.policy y ON y.number=$1 JOIN notice_trial.policy p ON p.installation=$2 AND p.site=$3
     JOIN job_trial.binding b ON (b.stage,b.name,b.epoch)=(p.stage,p.name,p.epoch)
     JOIN live.bridge l ON (l.stage,l.name)=(b.stage,b.name)

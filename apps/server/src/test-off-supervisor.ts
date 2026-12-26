@@ -8,6 +8,8 @@ import type {Session} from './identity.ts';
 import {sendOwnerChange} from './off-owner.ts';
 import {heldPlan,type Supervisor,type Login} from '../../bridge/src/keeper-off.ts';
 import {prepareTestPackage,deliverTestPackage} from '../../bridge/src/test-runtime.ts';
+import {listenTestOwner,type TestTLS} from './test-owner-https.ts';
+import {installedStage} from '../../bridge/src/installed-stage.ts';
 import {installedTestRuntime} from './installed-test.ts';
 import {readProjectPluginLock,inspectProjectPlugins} from '../../../internal/plugin/project-lock.mts';
 import {reopenOff,registerOff} from '../../../internal/plugin/store.mts';
@@ -126,7 +128,35 @@ export async function beginOff(source:OffSupervisor){
         return saved;
       });
       const exchange={owner,folder,managementStore,receipt};
-      return {receipt:structuredClone(receipt),async start(installation:Parameters<typeof installedTestRuntime>[0],
+      return {receipt:structuredClone(receipt),
+        async prepareLayout(input:import('./prepare-layout.ts').LayoutSource){
+          await current();
+          await auth.current();
+          const {prepareLayout}=await import('./prepare-layout.ts');
+          return prepareLayout(source,exchange,input);
+        },
+        async prepareIntake(input:import('./first-intake.ts').IntakeSource){
+          const {prepareIntake}=await import('./first-intake.ts');
+          return prepareIntake(source,exchange,input);
+        },
+        async startOwnerHttps(installation:Parameters<typeof installedTestRuntime>[0],
+            options:Omit<Runtime,'exchange'|'supervisor'|'ownerConnections'>&{issuer:NonNullable<Runtime['issuer']>},tls:TestTLS){
+          await current();
+          await auth.current();
+          return listenTestOwner(installation,{...options,supervisor,exchange},tls);
+        },
+        async reviewVisitor(project:Parameters<Awaited<ReturnType<typeof installedStage>>['reviewVisitor']>[0]){
+          await current();
+          await auth.current();
+          const stage=await installedStage(exchange);
+          try{
+            const result=await stage.reviewVisitor(project);
+            await current();
+            await auth.current();
+            return result;
+          }finally{stage.close();}
+        },
+        async start(installation:Parameters<typeof installedTestRuntime>[0],
           options:Omit<Runtime,'exchange'|'supervisor'>){
         await current();
         await auth.current();

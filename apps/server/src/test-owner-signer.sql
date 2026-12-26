@@ -12,7 +12,8 @@ CREATE TABLE installation.test_owner_signers (
 );
 CREATE TABLE installation.test_owner_decisions (
   lease uuid NOT NULL REFERENCES installation.test_owner_signers,
-  purpose text NOT NULL CHECK (purpose IN ('plan','install-off','open-submissions','switch')),
+  purpose text NOT NULL CHECK (purpose IN ('plan','install-off','open-submissions','switch',
+    'close-submissions','withdraw','retry-open','retry-close','retry-switch')),
   message text NOT NULL, proof bytea NOT NULL, approved timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (lease,purpose)
 );

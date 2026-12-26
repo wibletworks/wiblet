@@ -125,8 +125,8 @@ test('Test Live shares one restricted row, reference and confirmed receipt acros
     if(sql.includes('pg_catalog.pg_trigger'))return {rowCount:2};
     if(sql.startsWith('SELECT form_receipts.hold'))return row({admitted});
     if(sql.includes('pg_catalog.pg_roles'))return row({writer:'17'});
-    if(sql.includes('AS now_ms'))return row({now_ms:1200,high_water:900});
-    if(sql.startsWith('SELECT p.generation AS registry'))return row({registry:8});
+    if(sql.includes('plugin_control.hold_release'))return row({now_ms:1200,high_water:900});
+    if(sql.includes('plugin_control.hold_receipt')||sql.startsWith('SELECT p.generation AS registry'))return row({registry:8});
     if(sql.startsWith('SELECT p.generation,'))return row(policyRow);
     if(sql.startsWith('SELECT rush'))return row({rush:false});
     if(sql.startsWith('SELECT number FROM live.policy'))return row({number:policy});
@@ -158,7 +158,7 @@ test('Test Live shares one restricted row, reference and confirmed receipt acros
       return row({});
     }
     if(sql.startsWith('SELECT 1 AS linked')){assert.equal(args[9],ref);return row({});}
-    assert.match(sql,/^(SELECT receipt FROM live.attempts|INSERT INTO plugin_ops.attempts|INSERT INTO notice_trial.decisions|UPDATE plugin_ops.current_release)/);
+    assert.match(sql,/^(SELECT receipt FROM live.attempts|INSERT INTO plugin_ops.attempts|INSERT INTO notice_trial.decisions|SELECT 1 WHERE plugin_control.advance_clock)/);
     return row({});
   }};
   const act=testIntake({binding:f.binding,project:f.project,hold:async()=>f,

@@ -33,3 +33,20 @@ Never expires applies to the delegation. The [OAuth configuration](oauth.ts) set
 Run `node --test apps/server/test/mcp/owner-enrolment.test.ts apps/server/test/agent-credentials.test.ts` for scripted admission and delivery checks. They exercise no database or provider.
 
 In a disposable PostgreSQL installation with synthetic owners, use the restricted drafts role and ordinary MFA sessions. Verify both terms through the management entry point, exactly one enrolment and audit event on retry, and no surviving grant on failed binding. Reject a different client, a peer recipient and expired proof. Check consent and refresh across the 30-day boundary, including an idle client reconnecting. Revoke the ancestor and repeat after creator removal and restoration. Confirm that active and queued work stops, an old refresh token cannot restore access, and existing scoped grants retain their original permissions.
+
+## Start the private HTTPS listener after Test delivery
+
+This is a trusted supervisor API. The ordinary server command and a freshly claimed installation alone cannot supply the paired Test runtime. Never supply raw database credentials, a key or an owner session in an argument or a project file.
+
+1. Choose one registered public client with an exact loopback callback. Reserve a fixed unprivileged IPv4 loopback port for the issuer, for example `https://127.0.0.1:9743`. Obtain a client-trusted certificate with the IP subject alternative name for 127.0.0.1. Keep its private key with the operator. Never disable certificate verification.
+2. With management stopped, use [prepareTestIssuer](generation.ts) under installation writer custody. Verify the installation, workspace main, site and private Test destination. Complete strict MFA enrolment before switching on strict sessions. Run the migration and register the fresh public client once. Never give the writer to the listener.
+3. Follow the [Test OFF supervisor](../../../../docs/plugins/test-off-supervisor.md) steps through confirmed delivery. Call the following method on the result of delivery, in place of its ordinary start. The TLS buffers are distinct from the owner's approval key. Use the same trusted Keeper and reader ports as the approved Test runtime.
+
+```ts
+const app = await delivered.startOwnerHttps(installation, {keeper, selected, readers, issuer}, {cert, key});
+```
+
+4. Keep the paired lease alive. Verify the prior signed receipt, separately approve intake, then switch only after the committed visitor witness. With the owner signed in to the HTTPS origin using MFA, obtain their explicit approval of this exact client through the isolated setup operator and its approve method. Signing in by itself does not approve the client.
+5. Open Workbench at the returned local management origin. Use the Agents review above with a current MFA session. Connect the registered client to `app.https + '/mcp'`. Use the browser consent and PKCE flow. Grant revocation, creator loss and loss of a current Test release must deny use. Call `await app.stop()` to stop both listeners. Reconcile an interrupted start before retrying.
+
+The [loopback adapter](../test-owner-https.ts) only supplies transport to the existing issuer and dispatcher. It does not register a client, issue a grant, promote a package, renew an expired lease or enable public access.

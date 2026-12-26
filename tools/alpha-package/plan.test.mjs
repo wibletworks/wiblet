@@ -105,7 +105,8 @@ test('the image pins the manual, visitor and supervisor modules',async ()=>{
     .flatMap(line=>line.trim().split(/\s+/).slice(1,-1));
   assert.deepEqual(copied.sort(),expected);
   assert.deepEqual(allowed.filter(path=>path.startsWith('internal/plugin')).sort(),expected);
-  assert.equal(expected.length,14);
+  assert.equal(expected.length,15);
+  assert.ok(expected.includes("internal/plugin/first-intake.mts"));
   verifyImagePlugins(file=>readFileSync(join(root,file)));
   assert.throws(()=>verifyImagePlugins(file=>file.endsWith('/project-lock.mts') ? 'changed' : read(file)));
   const {build}=createRequire(join(root,'apps/server/package.json'))('esbuild');
@@ -125,7 +126,7 @@ test('private kit checks five signed Forms files, separates SQL and runs the off
   const out=resolve(folder,'new');
   const record=prepare(out);
   assert.equal(record.state,'inputs-only');
-  assert.deepEqual(Object.keys(record.imageOwnerSigner).sort(),['apps/server/src/test-owner-signer.sql','apps/server/src/test-owner-signer.ts']);
+  assert.deepEqual(Object.keys(record.imageOwnerSigner).sort(),['apps/server/src/test-owner-resume.sql','apps/server/src/test-owner-resume.ts','apps/server/src/test-owner-signer.sql','apps/server/src/test-owner-signer.ts']);
   for(const [file,digest] of Object.entries(record.imageOwnerSigner))
     assert.equal(createHash('sha256').update(readFileSync(join(root,file))).digest('hex'),digest);
   assert.ok(!Object.keys(record.hashes).some(file=>file.includes('test-owner-signer')));

@@ -303,3 +303,114 @@ test('HTTP SDK dispatch to held owner receipts under both revisions ends with th
   active = false;
   assert.equal((await handle(rpc('fixture','tools/list',{})))?.status,401);
 });
+
+for (const reason of ['ended', 'expired', 'replay', 'owner withdrawn', 'credential epoch', 'ended during rotation'] as const) {
+  test('same client, independent owner grants: ' + reason, async () => {
+    const db: Record<string, Record<string, unknown>[]> = Object.fromEntries(['user','account','session','verification','oauthClient','oauthResource',
+      'oauthClientResource','oauthAccessToken','oauthRefreshToken','oauthConsent','oauthClientAssertion'].map(k => [k, []]));
+    const base = { database: memoryAdapter(db), baseURL: origin, basePath: '/api/auth', secret: crypto.randomUUID(),
+      emailAndPassword: { enabled: true }, telemetry: { enabled: false }, logger: { disabled: true } };
+    const identity = betterAuth(base);
+    const user = await identity.api.signUpEmail({ body: { email: 'owner@example.org', name: 'Owner', password: crypto.randomUUID() },
+      asResponse: true });
+    const cookie = user.headers.get('set-cookie')!.split(';')[0]!;
+    const session = await identity.api.getSession({ headers: { cookie } });
+    assert.ok(session);
+    const client_id = 'desktop';
+    db.oauthClient!.push({ id: 'row', clientId: client_id, name: 'Desktop', scopes: ['mcp', 'offline_access'],
+      redirectUris: [callback], tokenEndpointAuthMethod: 'none', grantTypes: ['authorization_code', 'refresh_token'],
+      responseTypes: ['code'], requirePKCE: true, disabled: false, createdAt: new Date(), updatedAt: new Date() });
+    db.oauthClientResource!.push({ id: 'link', clientId: client_id, resourceId: resource, createdAt: new Date() });
+    // Scripted authority and admission only. All OAuth storage, consent, rotation and replay handling are real.
+    let owner = true, ended = false, expires = Date.now() + 3600000, writes = 0;
+    const issuedEpoch = 1;
+    let currentEpoch = issuedEpoch, endAfterRead = false;
+    const route = remoteManagement<string>(base, origin, [callback], {
+      async resolve({ creatorId, grantId, clientId }) {
+        if (!owner || currentEpoch !== issuedEpoch || creatorId !== session.user.id || clientId !== client_id) return null;
+        if (endAfterRead && grantId === 'hour') {
+          endAfterRead = false;
+          ended = true;
+          return grantId;
+        }
+        return grantId === 'permanent' || (grantId === 'hour' && !ended && expires > Date.now()) ? grantId : null;
+      },
+      async list() { return ['read','save'].map(name => ({ name, inputSchema: { type: 'object' as const } })); },
+      async call(grant, name) {
+        if (name === 'save') writes++;
+        return { content: [{ type: 'text', text: grant }] };
+      },
+    }, undefined, undefined, async () => ({ actor: session.user.id, id: session.session.id }));
+    const post = async (path: string, body: Record<string,string|boolean>) => (await route(new Request(server + path, {
+      method: 'POST', headers: path === 'token' ? { 'content-type': 'application/x-www-form-urlencoded' } :
+        { origin, cookie, 'content-type': 'application/json' },
+      body: path === 'token' ? new URLSearchParams(body as Record<string,string>) : JSON.stringify(body),
+    })))!;
+    async function connect(grantId: string) {
+      const params = new URLSearchParams({ client_id, resource, redirect_uri: callback, response_type: 'code',
+        scope: 'mcp offline_access', state: crypto.randomUUID(), code_challenge_method: 'S256',
+        code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' });
+      const redirect = await route(new Request(server + 'authorize?' + params, { headers: { cookie } }));
+      const consent = new URL(redirect!.headers.get('location')!, origin);
+      assert.equal(consent.pathname, '/mcp/consent');
+      const reply = await fields(await post('consent', { accept: true, grantId, oauth_query: consent.search.slice(1) }));
+      const code = new URL(reply.url!).searchParams.get('code');
+      assert.ok(code);
+      const pair = await fields(await post('token', { grant_type: 'authorization_code', client_id, resource, code,
+        redirect_uri: callback, code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk' }));
+      assert.ok(pair.access_token && pair.refresh_token);
+      return { access: pair.access_token, refresh: pair.refresh_token };
+    }
+    const renew = (refresh_token: string) => post('token', { grant_type: 'refresh_token', client_id, resource, refresh_token });
+    const call = async (access: string, name: string) => (await route(rpc(access, 'tools/call', { name })))!;
+    const deny = async (token: string) => {
+      const response = await renew(token);
+      assert.equal(response.status, 400);
+      const body = await fields(response);
+      assert.equal(body.error, 'invalid_grant');
+      assert.ok(!('access_token' in body || 'refresh_token' in body));
+    };
+    const first = await connect('hour'), second = await connect('permanent');
+    assert.match(await (await call(first.access, 'read')).text(), /hour/);
+    assert.match(await (await call(second.access, 'read')).text(), /permanent/);
+    if (reason === 'replay') {
+      const rotated = await fields(await renew(first.refresh));
+      assert.ok(rotated.access_token && rotated.refresh_token);
+      await deny(first.refresh);
+      assert.equal((await call(rotated.access_token, 'save')).status, 401);
+      await deny(rotated.refresh_token);
+      assert.equal((await call(second.access, 'save')).status, 401);
+      await deny(second.refresh);
+      return;
+    }
+    if (reason === 'ended during rotation') {
+      endAfterRead = true;
+      await deny(first.refresh);
+      assert.equal((await call(first.access, 'save')).status, 401);
+      return;
+    }
+    if (reason === 'credential epoch') currentEpoch++;
+    if (reason === 'owner withdrawn') owner = false;
+    if (reason === 'ended') ended = true;
+    if (reason === 'expired') expires = Date.now() - 1;
+    assert.equal((await call(first.access, 'save')).status, 401);
+    if (!owner || currentEpoch !== issuedEpoch) {
+      await deny(first.refresh);
+      await deny(second.refresh);
+      assert.equal((await call(second.access, 'save')).status, 401);
+      return;
+    }
+    assert.match(await (await call(second.access, 'save')).text(), /permanent/);
+    const stored = db.oauthRefreshToken!.length;
+    await deny(first.refresh);
+    assert.equal((await call(second.access, 'read')).status, 200);
+    await deny(first.refresh);
+    assert.equal((await call(second.access, 'read')).status, 200, 'sibling still authorized after two refused refreshes');
+    assert.equal(db.oauthRefreshToken!.length, stored, 'no rotation on a dead grant');
+    assert.ok(db.oauthRefreshToken!.every(row => !row.revoked));
+    const renewed = await fields(await renew(second.refresh));
+    assert.ok(renewed.access_token && renewed.refresh_token && renewed.refresh_token !== second.refresh);
+    assert.match(await (await call(renewed.access_token, 'save')).text(), /permanent/);
+    assert.equal(writes, 2);
+  });
+}
