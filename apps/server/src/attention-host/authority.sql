@@ -18,7 +18,7 @@ CREATE FUNCTION attention.right_stage(mark jsonb) RETURNS boolean LANGUAGE plpgs
 BEGIN
   PERFORM 1 FROM live.bridge l JOIN job_trial.binding b ON (b.stage,b.name)=(l.stage,l.name)
     WHERE l.stage='test' AND b.name::text=mark->>'name' AND b.epoch::text=mark->>'bridge' AND b.restored_from IS NULL FOR SHARE OF l,b;
-  RETURN FOUND AND (jsonb_typeof(mark->'last')='null' OR EXISTS (SELECT FROM attention.attention_review r
+  RETURN FOUND AND (coalesce(jsonb_typeof(mark->'last')='null',false) OR EXISTS (SELECT FROM attention.attention_review r
     WHERE r.ticket=mark#>>'{last,ticket}' AND r.command=mark#>>'{last,command}'));
 END $$;
 -- For the desk, first and last in each transaction: nothing about who may review changes until it ends.

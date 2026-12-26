@@ -68,7 +68,7 @@ Removing a person or changing their jobs, signing out, ending an agent or changi
 
 Every change of who may review is counted and sealed to the one before it, and the Test database keeps the latest. So each database shows when the other one went back.
 
-- **The Test database went back** to before the last decision management knows of. Everyone is refused. An owner calls `pair` again, which ends every grant. The lost decisions stay on record in management: read them and decide again. A copy that lost no decision goes on by itself.
+- **The Test database went back** to before the last decision management knows of. Everyone is refused. An owner calls `pair` again, which ends every grant. The lost decisions stay on record in management: read them and decide again. A copy that lost no decision goes on by itself. A change that doesn’t say what the last decision was is refused too.
 - **The Bridge marked the stage as restored,** or it has another name or epoch. Everyone is refused until the Bridge has a fresh stage and an owner pairs with it.
 - **The management database went back** to before a change the Test database has seen. Everyone is refused, and `pair` can’t open it, because nothing says which grants were ended since. Restore a newer management backup. Don’t edit either database.
 - **Both went back together,** or management lost only a change that the Test database never confirmed. Nothing here can show it. Before you start, end every grant.

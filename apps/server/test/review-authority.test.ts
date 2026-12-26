@@ -302,6 +302,9 @@ test('no login can go around it, and no record can be changed', async () => {
   for (const table of ['ledger', 'cases', 'duty', 'requests', 'outcomes']) await assert.rejects(admin.query(`DELETE FROM installation.review_${table}`), /are kept/, table);
   await assert.rejects(admin.query("UPDATE installation.review_grants SET expires=expires+interval '1 day'"), /can only be ended/);
   await assert.rejects(test_.db.query('UPDATE attention.authority SET epoch=epoch-1'), /only goes forward/);
+  const partial = { name: stage.name, bridge: stage.epoch }; // the right stage, but not what its last decision was
+  assert.equal((await test_.db.query('SELECT attention.right_stage($1) AS said', [partial])).rows[0].said, false);
+  assert.equal((await test_.db.query('SELECT attention.right_stage($1) AS said', [{ ...partial, last: null }])).rows[0].said, true);
   for (const sql of ['SELECT * FROM attention.authority', "SELECT attention.raise_authority('{}')", "SELECT attention.settle_request('{}','','')"]) for (const login of [test_.desk, test_.importer])
     await assert.rejects(login.pool.query(sql), { code: '42501' }, sql);
   for (const sql of ['SELECT * FROM attention.authority', 'SELECT record FROM attention.attention_review', 'SELECT 1 FROM job_trial.jobs', "SELECT attention.hold_authority('{}')"])
