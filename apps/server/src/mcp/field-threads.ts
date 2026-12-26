@@ -19,7 +19,7 @@ export function threadOperations(revision: string, host: OperationHost<ThreadLea
       owner: 'core', id: 'core.thread.' + action, major: 1, revision, target: 'draft', kind: read ? 'read' : 'act',
       purpose: purpose[action], input: 'field-thread-' + action, output: 'field-thread-v1', errors: 'field-thread-v1',
       checks: ['creator', 'stage', 'destination', 'workspace', 'field', 'epoch', 'discussion-policy'],
-      preconditions: read ? [] : ['revision', 'version', 'operationId'],
+      preconditions: read ? [] : [action === 'open' ? 'revision' : 'anchor', 'version', 'operationId'],
       retry: read ? 'read' : 'same-key', retention: read ? 'none' : 'discussion-history', jobs: 'none',
       preview: null, verify: 'core.thread.read', reverse: null, guide: 'apps/server/src/mcp/field-threads.md',
     }, inputSchema);

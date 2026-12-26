@@ -169,6 +169,17 @@ test('a save that was first wins, and a discussion that waited for it sees the n
   assert.deepEqual(await opening, { status: 'stale' }); assert.equal((await list('ada', id)).discussions.length, 0);
 });
 
+test('whoever was asked changes the field, then says so and resolves it, and the discussion stays where it began', async () => {
+  const id = await made('Racks again'), a = await open('ada', id, 'summary', 'Shorter, please');
+  await save(id, { title: 'Another field' }); let [d] = (await list('kit', id)).discussions; assert.deepEqual([d!.detached, d!.changed], [true, false]);
+  assert.deepEqual(await ask('ada', 'assign', next(a, 1, { assignee: who.kit.actor })), { status: 'saved', version: 2 });
+  await save(id, { summary: 'Short.' }); [d] = (await list('kit', id)).discussions; assert.deepEqual([d!.detached, d!.changed, d!.revision], [true, true, a.revision]);
+  assert.deepEqual(await ask('kit', 'reply', next(a, 2, { text: 'Done' })), { status: 'saved', version: 3 }); assert.deepEqual(await ask('kit', 'resolve', next(a, 3)), { status: 'saved', version: 4 });
+  assert.deepEqual(await ask('ada', 'reopen', next(a, 3)), { status: 'stale' }); assert.deepEqual(await ask('ada', 'reopen', next(a, 4)), { status: 'saved', version: 5 });
+  for (const action of ['reply', 'open'] as const) assert.equal((await ask('ada', action, { ...next(a, action === 'open' ? 0 : 5, { text: 'x' }), revision: a.revision + 2 })).status, 'stale', 'not moved to what is there now');
+  assert.equal((await ask('ada', 'open', next({ ...a, threadId: randomUUID() }, 0, { text: 'x' }))).status, 'stale', 'opening is about the draft as it is');
+});
+
 test('nobody without the field finds, reads or writes anything, and is told the same as for no such draft', async () => {
   const id = await made('Workshop'), a = await open('ada', id, 'summary', 'A private word');
   for (const [action, input] of [['read', a], ['reply', next(a, 1, { text: 'x' })], ['resolve', next(a, 1)]] as const) assert.deepEqual(await ask('sam', action, input), { status: 'denied' });
