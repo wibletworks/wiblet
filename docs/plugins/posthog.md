@@ -52,3 +52,19 @@ Support optional identity and group mapping for signed-in sites. Reset identity 
 ### Provider references
 
 [Web SDK](https://posthog.com/docs/libraries/js) · [Feature flags](https://posthog.com/docs/feature-flags/creating-feature-flags) · [Collection controls](https://posthog.com/docs/privacy/data-collection) · [Replay privacy](https://posthog.com/docs/session-replay/privacy) · [API access](https://posthog.com/docs/api)
+
+### Test owner acquisition
+
+The [server adapter](../../apps/server/src/analytics-off.ts) prepares one local analytics offer for an already provisioned, paired Test installation. It takes a trusted acquisition snapshot, the current owner's session and credential epoch, the expected request digest and the restricted Test writer supplied by the supervisor. There is no public endpoint. Never take these inputs from a visitor, agent, package or browser request.
+
+The ordinary management intent and stage review check the current owner, signing key, destination, physical database, source pin and inventory. The owner reviews the exact acquisition message and signs it outside the adapter. One record attempt uses the existing PostgreSQL OFF writer. A spent job must match the original proof. If acknowledgement is lost, reconcile the matching job and receipt before further action. A refusal after recording management intent can leave that intent pending. Review or withdraw it through the existing owner controls.
+
+A recorded receipt proves OFF storage only. It cannot authorise a Bridge delivery, service selection, activation, analytics query or event. The Forms supervisor remains restricted to its approved package. Its existing source inventory cannot approve analytics. A separate reviewed source binding and supervisor integration are required before an installed trial.
+
+Run the [adapter tests](../../apps/server/test/analytics-off.test.ts) with the server dependencies installed and Node 24.
+
+```sh
+node --test apps/server/test/analytics-off.test.ts apps/server/test/test-off-supervisor.test.ts
+```
+
+These tests run the real owner admission, SDK, signing verification, management intent and PostgreSQL writer against database client doubles. They do not verify PostgreSQL locks, role grants, real pairing or storage recovery. Obtain an independent review and an isolated Test allocation before running those checks. Keep the frozen alpha package unchanged until its runtime inputs are reviewed again.
