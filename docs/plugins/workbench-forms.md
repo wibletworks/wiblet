@@ -1,20 +1,22 @@
 # Read submissions from several forms
 
-**Source only.** The [Forms view](../../apps/admin/connected/installed-forms-view.tsx) is ready for an authenticated Workbench host to supply a reader. This checkout does not mount the view, register an MCP tool or read a site. The checks below use invented replies and static markup.
+**No server offers this yet.** An installation’s Workbench lists **Forms** when its server [offers the Forms view](#what-the-server-offers) to the person who is signed in. The server in this checkout makes no such offer, so nobody sees it. No MCP tool is registered here. The checks below use invented replies.
 
 ## For the reader
 
-Once connected, choose **Forms** on **Test**. The menu lists only the forms you may read. Choose a form, then a state such as **New** or **Open**. The first permitted tab opens by default. On a narrow screen use the menu button named for the current page. A missing count means the number is unknown. The same person may have different access on another stage.
+Choose **Forms**, under **Visitors** in the sidebar. It is about **Test** only. You need no other rights on the site for it. The menu lists only the forms you may read. Choose a form, then a state such as **New** or **Open**. The first permitted tab opens by default. On a narrow screen use the menu button named for the current page. A missing count means the number is unknown. The same person may have different access on another stage.
 
 Choose a submission to request its message. The list shows a local line number, form name, state and record version. Use the previous and next buttons within the selected tab or close the detail pane. A line number can change. Never use it to identify a submission in another list.
 
-These are example addresses under the [Workbench entry](../../apps/server/src/serve.ts) for testing an eventual mount.
+These are example addresses under the [Workbench entry](../../apps/server/src/serve.ts).
 
 - `/workbench/#/plugins/forms?stage=test` opens the first permitted form.
 - `/workbench/#/plugins/forms/one/enquiry?stage=test` opens Workshop enquiry.
 - `/workbench/#/plugins/forms/one/question?tab=open&stage=test` opens the Open tab of Quick question.
 
 Use the generated links. An address grants nothing. **Submissions unavailable** can mean that a record changed, the request failed or access ended. Return to Forms and open a fresh list. If it persists, ask the owner to check the form and Test rights without sending the visitor’s message. This view makes no changes.
+
+**Forms isn’t available to you now** means that you have no access on Test at the moment, that the server couldn’t be reached, or that Forms didn’t answer. What was on screen is gone, and nothing was changed. With **Try again** you can ask at once. The Workbench also asks again by itself after 15 seconds, then one minute, then every five.
 
 ## For host and MCP implementers
 
@@ -42,7 +44,7 @@ With workspace dependencies and Node 24, from the root run
 pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/installed-forms-reader.test.ts test/installed-forms-view.test.tsx
 ```
 
-Ten original reader and static rendering checks passed. The [reader tests](../../apps/admin/test/installed-forms-reader.test.ts) exercise two forms, tab selection, exact replies, crossed scopes and withdrawal. The [render test](../../apps/admin/test/installed-forms-view.test.tsx) checks links and escaped detail text outside the table. No persistent state needs cleanup. Mounted keyboard and browser behaviour, real grants, the server, MCP discovery and delivery remain unverified.
+Ten original reader and static rendering checks passed. The [reader tests](../../apps/admin/test/installed-forms-reader.test.ts) exercise two forms, tab selection, exact replies, crossed scopes and withdrawal. The [render test](../../apps/admin/test/installed-forms-view.test.tsx) checks links and escaped detail text outside the table. No persistent state needs cleanup. [Below](#check-it-in-a-browser) is the check of the mounted view. Real grants, the server, MCP discovery and delivery remain unverified.
 
 ## Central owner integration contract
 
@@ -58,9 +60,9 @@ Run `node --test apps/server/test/installed-forms-read.test.ts`. The [eleven off
 
 ## Connect the Workbench client
 
-The central owner controls the mount. Create one [Forms slot](../../apps/admin/connected/installed-forms-slot.ts) for a trusted signed-in inventory entry with actor, revision, withdrawal signal, current predicate and lost-session callback. Use a new slot whenever the session, actor, site, approved Forms pin, Test release or grant changes. A missing revision leaves the item hidden. Abort on expiry, revocation or loss of the authority feed and close the old slot on disposal. The current predicate must reflect the same binding throughout.
+The [Workbench’s own mount](../../apps/admin/connected/installed-tools.tsx) follows this contract, and any other has to as well. Create one [Forms slot](../../apps/admin/connected/installed-forms-slot.ts) for a trusted signed-in inventory entry with actor, revision, withdrawal signal, current predicate and lost-session callback. Use a new slot whenever the session, actor, site, approved Forms pin, Test release or grant changes. A missing revision leaves the item hidden. Abort on expiry, revocation or loss of the authority feed and close the old slot on disposal. The current predicate must reflect the same binding throughout.
 
-Subscribe to the slot and read its snapshot with get. Show **Forms** at formsRoot only for a non-null snapshot. For a hash accepted by formsAt, pass that snapshot as host to InstalledFormsView with the current hash and Workbench navigation callback. Remove the item and view when the snapshot disappears. Refuse a direct link with no snapshot. Never retain previous rows during reauthorisation.
+Subscribe to the slot and read its snapshot with get. Show **Forms** at formsRoot only for a non-null snapshot. For a hash accepted by formsAt, pass that snapshot as host to InstalledFormsView with the current hash and Workbench navigation callback. Remove the item and view when the snapshot disappears. Refuse a direct link with no snapshot. The Workbench then says that Forms isn’t available, so that the address never opens another screen. Never retain previous rows during reauthorisation.
 
 The [transport](../../apps/admin/connected/installed-forms-transport.ts) posts compact JSON with the ordinary same-origin session cookie and the opaque revision header. It refuses redirects, cacheable replies, invalid UTF-8, duplicate keys, non-success status and bodies above 128 KiB. Requests time out after eight seconds. A current 401 also invokes the host's signed-out path. A refusal or failed transport closes the slot. Cancelling just a previous route leaves a valid session usable. If access returns, obtain a new inventory and open the form again.
 
@@ -70,7 +72,30 @@ From the root run
 pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/installed-forms-reader.test.ts test/installed-forms-slot.test.ts test/installed-forms-transport.test.ts test/installed-forms-view.test.tsx test/plugin-navigation.test.ts
 ```
 
-The 31 offline checks include [slot withdrawal](../../apps/admin/test/installed-forms-slot.test.ts), [bounded response handling](../../apps/admin/test/installed-forms-transport.test.ts) and a two-form static rendering exercise with denied and withdrawn detail access. Synthetic responses never leave the test process. The client has no authority to choose another stage or grant itself a field. No browser, database, production service or actual mounted endpoint was exercised.
+The 31 offline checks include [slot withdrawal](../../apps/admin/test/installed-forms-slot.test.ts), [bounded response handling](../../apps/admin/test/installed-forms-transport.test.ts) and a two-form static rendering exercise with denied and withdrawn detail access. Synthetic responses never leave the test process. The client has no authority to choose another stage or grant itself a field. No database, production service or actual endpoint was exercised.
+
+### What the server offers
+
+`GET /api/installation` may have one more field, `testTools`. The central owner still has to add it.
+
+```json
+{"v": 1, "actor": "<this session’s actor>", "forms": {"revision": "<64 lowercase hexadecimal digits>"}}
+```
+
+- Send it only when this session can use `POST /api/plugins/forms/read` with that revision now. Leave out `forms`, or all of `testTools`, for everyone else. It decides what is listed and proves nothing: the route checks every request by itself.
+- `actor` has to be who is signed in. The Workbench ignores all of `testTools` for another actor, another `v` or a field it doesn’t know, and `forms` alone if it isn’t exactly as above. [The reader of it](../../apps/admin/connected/test-tools.ts) has the rules.
+- Give a new revision whenever the session, site, pin, release or grant changes. The Workbench reads the installation every four seconds while it is in view, and when someone comes back to the window. A changed or missing revision closes the old view before the next is drawn. So does a read without an answer, until one succeeds.
+- An agent gets nothing from this field. Its own discovery is described [above](#for-host-and-mcp-implementers).
+
+### Check it in a browser
+
+With `WIBLET_PLAYWRIGHT` set as in [Run the checks](../../CONTRIBUTING.md#run-the-checks), from the root run
+
+```sh
+pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/test-tools.test.ts browser/installed-tools.check.ts
+```
+
+[The check](../../apps/admin/browser/installed-tools.check.ts) opens the installation’s real Workbench over a stand-in server. It goes from the sidebar to a message by keyboard, reloads a submission’s address, takes the offer away, loses the server, refuses a session and looks at 320 pixels. Reverting the mount takes Forms out of the sidebar and changes nothing that is stored.
 
 ## Find submissions and add a site view
 

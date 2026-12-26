@@ -19,6 +19,7 @@ import { KeysScreen } from './secrets.tsx';
 import { HELP } from './tour/at.ts';
 import { HelpScreen } from './tour/help.tsx';
 import { useTour } from './tour/progress.ts';
+import { useTestTools } from './installed-tools.tsx';
 import './secrets.css';
 import { ACCOUNT, editAt, settingsList, start, Workbench, type Inside, type Project, type Screen } from './workbench.tsx';
 
@@ -58,6 +59,8 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
     return () => { clearInterval(every); removeEventListener('focus', look); };
   }, [read]);
 
+  const tools = useTestTools({ here, old, actor: person.id, onRead: read });
+
   if (!here) return <Door title="Wiblet">{old ? <><p role="alert">The server didn’t say what is on this installation.</p>
     <button type="button" className="wb-button" data-main autoFocus onClick={() => void read()}>Try again</button></> : <p role="status">Reading what is here…</p>}</Door>;
   /** Only for an owner. */
@@ -67,7 +70,7 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
       { label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} editAt={editAt} contained={here.contained === true} /> },
       ...(here.secrets ? [{ label: 'Keys', href: '#/keys', icon: 'key' as const, under: 'settings' as const, render: () => <KeysScreen link={link} tool={here.tool} /> }] : [])] : [])] : [];
   if (here.site && project?.code && draftRoute(hash)) return <FullScreen person={person} link={link} code={project.code} editAt={editAt} />;
-  if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} tour={tour} />;
+  if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={[...screens, ...tools]} tour={tour} />;
   // An owner without a site chooses one first. Their settings are at their own addresses until then.
   if (here.owner && !here.site && hash !== HERE && hash !== ACCOUNT && hash !== HELP) return <FirstLaunch link={from} person={person} onOpen={() => void read()} onSignOut={onSignOut} />;
   // Without a site there are only settings, and nowhere to go back to.
