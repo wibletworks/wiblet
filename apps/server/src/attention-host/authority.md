@@ -44,10 +44,22 @@ People and grants are in the management database, reviews in the Test database. 
 
 When an owner ends a grant, management saves that first. Then the Test database is told, which waits for every decision under way. `confirmed: true` means that nothing decided under the old grant can still be saved.
 
+### When access is taken away elsewhere
+
+Removing a person or changing their jobs, signing out, ending an agent or changing its key, and a new way in for an owner all happen outside this authority. They take the review rights away at once, and nobody can start anything with them. A decision already under way is the only thing left, if its management connection was lost. So whatever does one of these:
+
+1. commits its own change first,
+2. then calls `reviews.confirm()`,
+3. and passes `confirmed` on to whoever asked, as `end` does.
+
+`confirmed: true` means that nothing decided before the change can still be saved. With `false`, or if the server stopped in between, the change stands but this isn’t known: call `confirm` again. Never undo the change because of it.
+
+**Nothing calls it yet.** Those calls belong in the shared account and people code, and reviews mustn’t be mounted without them.
+
 | What goes wrong | What happens |
 | --- | --- |
 | The management connection is lost before the last check | Nothing is saved. |
-| It is lost between the last check and the Test commit | The decision may be saved. Ending a grant still waits for it before it answers `confirmed`. Removing the person from the site, or ending their session or agent, doesn’t wait in this one case: that has no counterpart in the Test database. |
+| It is lost between the last check and the Test commit | The decision may be saved. Ending a grant still waits for it before it answers `confirmed`, and so does [every other removal](#when-access-is-taken-away-elsewhere) that calls `confirm`. |
 | The Test database can’t be reached while a grant is ended | It has ended, and nobody can start anything with it. The answer is `confirmed: false`, because a decision whose management connection was already lost might still arrive. Call `reviews.confirm()`, or `pair` again if it was a pairing. |
 | An answer is lost | The person sees **Review unavailable** and looks again. Nothing is sent twice. |
 | The server stops half way | The request has no outcome: `saved` is `null`. An owner calls `reviews.settle(session)`, which asks the Test database. |
@@ -77,6 +89,6 @@ With Node 24, Docker and [the PostgreSQL image](../../../../docs/setup.md#start-
 node --test apps/server/test/review-authority.test.ts
 ```
 
-[The test](../../test/review-authority.test.ts) uses two real databases with their own logins and locks, real session rows and keys, the Bridge’s own recorder and invented people. It ends grants while decisions are under way, cuts the management connection before and after the last check, loses an answer, and puts a real older copy of each database back.
+[The test](../../test/review-authority.test.ts) uses two real databases with their own logins and locks, real session rows and keys, the Bridge’s own recorder and invented people. It ends grants while decisions are under way, cuts the management connection before and after the last check, removes a person, a session, an agent and an owner’s way in during that cut, loses an answer, and puts a real older copy of each database back.
 
 Still to show before an owner can accept it: a real sign-in and network over TLS, agents that sign in by browser, the mounted route, a screen for grants, and a restore from real backups.

@@ -186,27 +186,34 @@ test('a decision under way is finished before a withdrawal answers, and none com
   }
 });
 
-test('even when the management connection is lost at the last moment, a withdrawal waits for what was under way', async () => {
-  const { id } = await give(ada), resource = await uncertain(), who = { session: await signIn(ada) };
+/** Stops a decision right before its commit and cuts its management connection, so that management no longer holds anybody back. Then makes
+ * a change that takes the rights away, which has to wait for that decision before it answers. */
+async function cutThen(who: Caller, resource: string, change: () => Promise<{ confirmed: boolean }>, stands: () => Promise<boolean>) {
   let arrive = () => {}, go = () => {};
   const there = new Promise<void>(ok => { arrive = ok; }), gate = new Promise<void>(ok => { go = ok; });
   beforeCommit = async () => { arrive(); await gate; };
   try {
     const pressing = press(who, resource, 'request', 1);
     await there;
-    // Its locks go with it, so management itself no longer holds anybody back.
     assert.ok((await admin.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1 AND usename='wiblet_drafts' AND state LIKE 'idle in transaction%'", [management])).rowCount);
-    let ended = false;
-    const ending = reviews.end(boss, id).then(said => { ended = true; return said; });
+    let answered = false;
+    const changing = change().then(said => { answered = true; return said; });
     await delay(400);
-    assert.equal((await admin.query('SELECT ended FROM installation.review_grants WHERE id=$1', [id])).rows[0].ended !== null, true, 'saved in management');
-    assert.equal(ended, false, 'but not answered yet');
+    assert.equal(await stands(), true, 'saved in management');
+    assert.equal(answered, false, 'but not answered yet');
     go();
-    assert.deepEqual(await ending, { confirmed: true });
+    assert.deepEqual(await changing, { confirmed: true });
+    assert.equal(await versions(resource), 2, 'it was saved before the change answered');
     assert.equal(await pressing, null, 'the person is told to look again');
   } finally { go(); beforeCommit = async () => {}; }
-  assert.equal(await versions(resource), 2, 'it was saved before the withdrawal answered');
-  await refused(who, resource, 'withdrawn');
+  await refused(who, resource, 'taken away');
+  assert.equal(await press(who, resource, 'acknowledge', 2), null);
+  assert.equal(await versions(resource), 2, 'and nothing after it');
+}
+
+test('even when the management connection is lost at the last moment, a withdrawal waits for what was under way', async () => {
+  const { id } = await give(ada), resource = await uncertain(), who = { session: await signIn(ada) };
+  await cutThen(who, resource, () => reviews.end(boss, id), async () => (await admin.query('SELECT ended FROM installation.review_grants WHERE id=$1', [id])).rows[0].ended !== null);
   assert.deepEqual(await requests(resource), [['request', null]], 'nobody knows yet');
   await assert.rejects(reviews.settle(await signIn(ada)), /Unavailable/);
   assert.equal(await reviews.settle(boss), 0);
@@ -233,6 +240,30 @@ test('a request looked up as not saved before its turn is never saved later', as
   } finally { go(); pool.connect = connect; }
   assert.equal((await press(who, resource, 'request', 1))?.phase, 'requested', 'a new request works');
   assert.deepEqual(await requests(resource), [['request', true], ['request', false]]);
+});
+
+test('so does removing a person, ending a session or an agent, and a new sign-in for the owner who gave it, once each confirms', async () => {
+  const gone = async (sql: string, values: string[]) => (await admin.query(sql, values)).rowCount === 0;
+  const then = (change: () => Promise<unknown>) => async () => { await change(); return reviews.confirm(); };
+  await give(ada);
+  const session = await signIn(ada);
+  await cutThen({ session }, await uncertain(), then(() => admin.query('DELETE FROM identity.session WHERE id=$1', [session.id])), () => gone('SELECT FROM identity.session WHERE id=$1', [session.id]));
+
+  await give(owner);
+  const robot = await agent(owner);
+  await give(robot.agent);
+  await cutThen(robot, await uncertain(), then(() => admin.query('SELECT drafts.end_agent($1,$2,$3)', [site, owner, robot.agent])), () => gone('SELECT FROM drafts.delegations WHERE actor=$1 AND expires_at>now()', [robot.agent]));
+
+  await give(kit, {}, await signIn(other));
+  const { credentials_epoch: was } = (await admin.query('SELECT credentials_epoch FROM drafts.site_owners WHERE actor=$1', [other])).rows[0];
+  await cutThen({ session: await signIn(kit) }, await uncertain(), then(() => admin.query('UPDATE drafts.site_owners SET credentials_epoch=DEFAULT WHERE actor=$1', [other])),
+    () => gone('SELECT FROM drafts.site_owners WHERE actor=$1 AND credentials_epoch=$2', [other, was]));
+
+  await give(kit);
+  await cutThen({ session: await signIn(kit) }, await uncertain(), then(async () => {
+    const said = (await admin.query('SELECT installation.change_people($1,$2,$3,$4,NULL)::text AS said', [site, owner, randomUUID(), { do: 'remove', person: kit }])).rows[0].said;
+    assert.equal(JSON.parse(said).status, 'saved');
+  }), async () => !await gone("SELECT FROM drafts.access_events WHERE about=$1 AND what='removed'", [kit]));
 });
 
 test('a connection lost before the last check saves nothing', async () => {

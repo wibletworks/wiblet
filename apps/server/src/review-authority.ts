@@ -180,7 +180,9 @@ export function reviewAuthority({ management, desk, authority, scope: given }: {
         return left;
       });
     },
-    /** Tells the Test database about the latest change again. */
+    /** Tells the Test database about the latest change again, and waits for every decision under way there. Call it after removing a person,
+     * changing their access, or ending a session or an agent has committed, and report `confirmed` with that. Before it says true, one
+     * decision that was already under way might still be saved. */
     confirm: () => confirm(),
   };
 }
