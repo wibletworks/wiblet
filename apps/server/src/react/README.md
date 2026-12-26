@@ -14,3 +14,34 @@ Take nothing from outside this folder into a file under the MIT licence, other t
 | `bundle.ts`, `name.ts` | Not in a site. The server’s side |
 
 [How it works, and why](../../../../docs/architecture/01e-pages-in-react.md).
+
+## A shared frame on two cards
+
+Import `componentDesign` from `wiblet` and declare the settings, variants and placements once in site code. Put the returned style on the card itself. The site’s stylesheet can use `border: var(--frame) solid currentColor` on the card and `color: var(--ink)` on the featured variant.
+
+```tsx
+import { componentDesign } from 'wiblet';
+
+const card = componentDesign([
+  { id: 'frame', type: 'px', css: '--frame', choices: [0, 2, 6], start: 2, label: 'Frame width' },
+  { id: 'ink', type: 'colour', css: '--ink', start: '#123456' }
+], [
+  { id: 'art', variants: { featured: ['frame', 'ink'], compact: ['frame'] } }
+], [
+  { id: 'feature', component: 'art', variant: 'featured', region: 'body', edit: { frame: 'feature-frame' } },
+  { id: 'grid', component: 'art', variant: 'compact', region: 'body' }
+]);
+
+function ArtworkCard({ place, credit }: { place: 'feature' | 'grid'; credit: string }) {
+  const { style, variant } = card(place);
+  return <article className={variant} style={style}>
+    <details><summary>Artist</summary>{credit}</details>
+  </article>;
+}
+```
+
+Choose **Frame width** in Design to change every inheriting card. On a page that draws the feature, set **Feature frame** to 0px. Change the site width to 6px. Every grid card follows it and the feature stays frameless. Choose **Use inherited value** to let the feature follow again. Choosing 2px explicitly keeps it at 2px even when that was the site width. Each repeated use of one placement on the same page shares its choice. The artist disclosure uses native HTML and needs no client script.
+
+A placement takes values from the site, then its optional `shell`, `template`, `page` and `placement` maps in that order. For example, `shell: { frame: 0 }` supplies a shell default. These maps are fixed in site code. A `shell` region accepts only shell and placement maps. In a body, `edit` gives a width its own page option instead of a fixed placement value. The returned `sources` reports which level won for each setting. CSS still inherits through the DOM, so keep unrelated wrappers separate.
+
+Use distinct lower-case IDs starting with a letter, with digits and hyphens allowed, and prefix CSS names with `--`. Supply six-digit hex colours or up to 16 distinct whole pixel choices from 0 through 1024 including the starting width. The renderer writes only declared properties and checked values. Page choices store `inherit` or a value such as `px2`. Keep saved choices valid when revising a site. This helper uses existing Design and page fields with their existing permissions. It adds no component catalogue, agent operation or script loader.
