@@ -65,6 +65,25 @@ test('a missing or failing helper never looks like an empty store', () => {
   assert.throws(() => keychain({ keychain: '/tmp/a b' }));
 });
 
+// On its own message bus, because nothing without a screen can unlock a keyring again.
+test('a locked Linux keyring stops the command', { skip: process.env.WIBLET_CONNECT_STORE !== 'secret-service' && 'needs the Secret Service' }, t => {
+  const folder = scratch(t);
+  const step = body => `'${process.execPath}' --input-type=module -e '
+    import assert from "node:assert/strict";
+    import { secretService, vault } from "${import.meta.dirname}/vault.mjs";
+    const v = vault(secretService(), "${folder}/own"); ${body}'`;
+  const script = `set -e
+    printf 'synthetic\\n' | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+    ${step('assert.equal(v.compareAndSwap("a", null, { key: "a", bearer: "synthetic", until: Date.now() + 200000 }), true);')}
+    dbus-send --session --print-reply --dest=org.freedesktop.secrets /org/freedesktop/secrets \\
+      org.freedesktop.Secret.Service.Lock array:objpath:/org/freedesktop/secrets/aliases/default > /dev/null
+    ${step('assert.throws(() => v.read("a")); assert.equal(v.read("b"), null); console.log("refused");')}`;
+  const { DISPLAY, WAYLAND_DISPLAY, ...env } = process.env;
+  const out = execFileSync('dbus-run-session', ['--', 'bash', '-c', script],
+    { env: { ...env, XDG_RUNTIME_DIR: folder, XDG_DATA_HOME: folder }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 50_000 });
+  assert.match(out, /refused/);
+});
+
 // The real stores. WIBLET_CONNECT_STORE says which this computer must have, so CI can't pass by skipping.
 const real = process.env.WIBLET_CONNECT_STORE;
 test('the real credential store', { skip: !real && 'set WIBLET_CONNECT_STORE' }, async t => {
