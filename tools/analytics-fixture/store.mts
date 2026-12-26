@@ -49,7 +49,7 @@ export function sourceOnly(db: DatabaseSync, scope: Scope, writer: Writer, fact:
   return { ref, queue: fresh ? 'off' as const : 'replay' as const };
 }
 
-// Compatibility adapter for the host at a38a92a1. Its record() returns only a reference.
+// Compatibility adapter for a SQLite source whose record() returns only a reference.
 // Use the same connection and existing writer lock. Never infer freshness from missing analytics.
 export function sqliteWriter(db: DatabaseSync, source: { record(fact: Acceptance): string }): Writer {
   return { record(fact) {

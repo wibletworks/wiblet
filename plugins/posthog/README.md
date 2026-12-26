@@ -1,6 +1,6 @@
 # PostHog A1 · offline example 0.1.0
 
-[Appendix A](../../docs/plugins/posthog.md) sets the goal. This example exercises a proposed public SDK boundary using invented facts in memory and in private SQLite fixtures. The mock registers three operations in memory. Only the installed-copy preflight writes temporary OFF packages. Nothing opens a socket, loads a browser script or sends data. There is no provider project or credential. The [current declarations](../../docs/plugins/declarations.md) support records, transactional email and OFF analytics offers. Keep this example outside the loader until generic analytics providers and page panels are supported.
+[Appendix A](../../docs/plugins/posthog.md) sets the goal. This example exercises a proposed public SDK boundary using invented facts in memory and in private SQLite fixtures. The mock registers three operations in memory. The installer example writes only temporary OFF packages. Nothing opens a socket, loads a browser script or sends data. There is no provider project or credential. The [current declarations](../../docs/plugins/declarations.md) support records, transactional email and OFF analytics offers. Keep this example outside the loader until generic analytics providers and page panels are supported.
 
 ## For editors
 
@@ -64,7 +64,7 @@ Reject extra fields and modes as invalid. Denied and unavailable disclose no sna
 
 ### Handoff before runtime
 
-- The candidate bindings take a host-reviewed revision. The catalogue at local event host commit 3732d64b3365cb599ee4a18bb92a5dcda7b2f5d6 accepted all three descriptors with a synthetic revision. MCP names matched the catalogue. Empty selection exposed none and selecting inspect exposed only inspect. The registry owner must bind real schemas, pin the reviewed package, verify exact fingerprints and require fresh grants. Never expand existing keys.
+- The candidate bindings take a host-reviewed revision. The registry owner must bind real schemas, pin the reviewed package, verify exact fingerprints and require fresh grants. Never expand existing keys.
 - The stage and event owners must prove committed Forms provenance, public navigation attribution, consent epochs, recipient checks, stage and instance isolation, durable deduplication across restart, concurrent retries and disable under load. The notice provider cannot authorise analytics.
 - Independently review the exact commit and tree. Repeat the tests, inspect denied results and disclosure boundaries, then prove neutral SDK installation, native keyboard and screen reader behaviour, actual API, CLI and MCP parity, change audit and recovery once those hosts exist. No real traffic or provider work is authorised by this example.
 - Keep A1 off until that proof and separate authorisation. Defer A2 experiments, edge variants, replay, surveys and identity until demonstrated need, privacy review and provider entitlement. Neither phase blocks the first site.
@@ -82,11 +82,9 @@ node --test browser/analytics-panel.check.mjs
 
 The labelled stage group describes its status in words. Tab to Preview change and press Enter. Check the status for the proposed mode and generation alongside the current generation. Starting from off at generation 1, the preview shows capture at generation 2. Preview leaves generation 1 unchanged. Tab to Start capture and press Space. Focus stays on the same control, now Stop capture. Press Enter to stop. A missing report omits the counts. A measured zero stays visible. Read-only viewers have no action buttons.
 
-Two React render tests and the Chromium check passed locally with the installed dependencies and an explicitly selected cached Chromium headless shell (1243), offline at 375 pixels. The browser verified focus, keyboard actions and horizontal fit. Its accessibility tree exposed the named Analytics region, Test group, preview button and polite live status. A read-only grant retained the reported zero without buttons. Refresh after revocation removed the region and counts. The SQLite render check compared the full authorised admin result to MCP for one queued conversion and verified that the rendered panel omitted event IDs and grant details. Screen reader announcements and a mounted admin route still need independent review. Strict TypeScript passed. Adding exactOptionalPropertyTypes reports the same five existing optional property errors with just the shared parts.tsx and plugin-parts.tsx as with the panel.
-
 ### Durable synthetic stage
 
-The [SQLite host](../../tools/analytics-fixture/store.mts) reuses the declaration validator and client above. It runs separately from the installation. Run `node --test plugins/posthog/store.test.mts` on Node 26.11.1. Eleven [storage tests](store.test.mts) passed, including a private temporary database reopened after close and two [worker processes](worker.mts) competing for the same occurrence. The tests remove their own temporary directories. No database service is needed.
+The [SQLite host](../../tools/analytics-fixture/store.mts) reuses the declaration validator and client above. It runs separately from the installation. Run `node --test plugins/posthog/store.test.mts` on Node 24 or later. The [storage tests](store.test.mts) include a private temporary database reopened after close and two [worker processes](worker.mts) competing for the same occurrence. The tests remove their own temporary directories. No database service is needed.
 
 The trusted harness opens a new private database for one installation, site, dev or test stage, instance and served page release. Pass the reviewed provider declaration, target, Forms pin and 64-character lowercase hex registry revision to `store`. Registration pins this tuple, including the full descriptor. Changed bindings require a different database or a separately reviewed migration. No migration or public loader is supplied. Never mount a database on the strength of a filename or a caller-supplied revision.
 
@@ -94,7 +92,7 @@ The harness issues an expiring grant for an opaque synthetic actor and explicitl
 
 The Forms host owns source authentication, the trusted stage scope, the current producer pin and receipt validation. It must be able to open intake even if analytics fails to mount. If no compatible analytics registration is available, call `sourceOnly(db, scope, writer, fact)` inside the original source transaction. This records the source receipt with no analytics schema or grant. Do not substitute the pin expected by analytics for the actual producer pin. Do not retry a failed source write through a fallback path. A wrong source scope, malformed fact or identity conflict still fails intake.
 
-Only the host calls consent, withdraw, navigation and intake. In the original source transaction, after BEGIN IMMEDIATE, call `stage.intake(writer, fact, epoch, collector)` with the trusted source writer sharing this database. Its record method must return `{ ref, fresh }` with a boolean from the source insert. A bare reference is rejected. For source host a38a92a1 use `const writer = sqliteWriter(db, sourceEvents)` from store.mts. This host-only adapter reads the scoped source key before and after record under the same SQLite writer lock. The plugin never reads the source tables. Check compatibility again if the source schema changes.
+Only the host calls consent, withdraw, navigation and intake. In the original source transaction, after BEGIN IMMEDIATE, call `stage.intake(writer, fact, epoch, collector)` with the trusted source writer sharing this database. Its record method must return `{ ref, fresh }` with a boolean from the source insert. A bare reference is rejected. For a compatible SQLite source use `const writer = sqliteWriter(db, sourceEvents)` from store.mts. This host-only adapter reads the scoped source key before and after record under the same SQLite writer lock. The plugin never reads the source tables. Check compatibility again if the source schema changes.
 
 The source writer sees the validated source fact before any analytics eligibility check. A valid receipt with a different producer pin, no collection ticket, no consent epoch, a missing target binding or a source ID outside the analytics format returns off on first write. The source owner still commits it. Subsequent installation, consent or configuration cannot turn that receipt into a conversion.
 
@@ -106,26 +104,13 @@ After commit the worker calls `stage.next(collector)` once per turn. It atomical
 
 Keep each occurrence ID unique across both event kinds. A withdrawn epoch, disabled generation or replaced service grant cannot be rebound on retry. Only counts, projected events and setting changes reach clients. Keep this synthetic database private and discard it after the exercise.
 
-A separate local check against source host a38a92a1149c54be8027548553a134c77c97a69c recorded one synthetic Forms acceptance and one conversion, deduplicated a retry, refused a changed revision and reserved no notice. Replaying a receipt first written with the hook omitted, before capture and consent, remained off after both were granted. That writer lives on a separate branch. It trusts the caller to authenticate the original event. The mock owner must supply the original consent epoch and run this hook on the first source write. Never backfill earlier receipts. The same writer preserved synthetic receipts with a stale analytics pin, no analytics registration and a forced queue error. Replays produced no backfill. Subprocesses exited inside the capture update and immediately after commit. Reopening recovered one count. Read-only admin and MCP inspection returned the same authorised snapshot and both stopped disclosing it after replacement. The installed Forms hook, verified visitor consent, real source authority and independent recovery review remain open. This exercise must stay outside real intake.
-
-
 ### Registry handoff
 
 Use `stage.registeredSession(ticket, approved, resolve)` for a runtime-owner exercise. Keep the plain session, grant issuer and collection service private to the test harness. The application owner constructs `bindings(revision)` and submits only the reviewed operations to the ordinary resourceInventory. The retention description now covers durable local replay, so review new fingerprints explicitly. Never add these to an older key.
 
 The host supplies a frozen selection with a unique 32-hex grantId and the exact visible descriptors for this provider. Read access is mandatory. Under the transaction, resolve receives installation, site, stage, instance, actor, served page and release attribution, and the current time. Rebuild the registry scope from trusted workspace, agent, sponsor, destination, resource, restrictions, package digest and binding. Use the saved owner selection and the registry’s visible method. Intersect it with current actor, sponsor and effect permissions. Return null on denial. Return the original grant ID only for that exact grant, never for a replacement. Do not accept these fields from tool arguments.
 
-The store checks descriptor owner, ID, major, revision and fingerprint, intersects local rights and rechecks before returning data or committing. A temporary mismatch also aborts the transaction. With the registry from 792f54776c72aa9d046f58db1f9d918aa7991869, a local exercise checked all eight operation subsets and expiry. This is an adapter contract. Installed routing and a shared live authority transaction still need the runtime owner.
-
-### Isolated ordinary host preflight
-
-Run this separately from the unit suite with Node 24 or later, Git, TypeScript 5.7 or later on PATH and the three local commits named below.
-
-```sh
-node --test plugins/posthog/preflight.check.mjs
-```
-
-The [preflight](preflight.check.mjs) verifies five local Git blobs from source host `a38a92a1149c54be8027548553a134c77c97a69c` and registry `792f54776c72aa9d046f58db1f9d918aa7991869`. Missing objects fail the check with lazy fetching disabled. It loads each catalogue in its own temporary directory, uses a private SQLite file and removes the directory after the test. It exercises the Fetch handler in process and passes JSON through separate CLI and MCP standard I/O children to the same host session. It opens no listener. The parent process owns the synthetic grants and event consent map.
+The store checks descriptor owner, ID, major, revision and fingerprint, intersects local rights and rechecks before returning data or committing. A temporary mismatch also aborts the transaction. This is an adapter contract. Installed routing and a shared live authority transaction still need the runtime owner.
 
 For the runtime owner, the [mount](../../tools/analytics-fixture/mount.mts) defines the following integration steps.
 
@@ -133,13 +118,11 @@ For the runtime owner, the [mount](../../tools/analytics-fixture/mount.mts) defi
 2. Call intake under the source write lock. Resolve current registration and event consent only after a valid fresh receipt. A change during enqueue discards the optional write. Commit the receipt before acknowledging it. A replay never runs consent lookup. After commit run the mounted worker, which checks the original epoch again before and after counting.
 3. Bind an authenticated principal to the saved registry selection. Resolve current rights inside the host transaction. Check all eight operation subsets, expiry, revocation during a write and the same authorised report through admin, API, CLI and MCP. A replacement package or workspace needs a separately reviewed target.
 
-Before any installed use, the runtime owner must supply the ordinary SDK registration, trusted visitor and source provenance, current actor and sponsor permissions and a coherent authority snapshot through response handoff. Repeat the checks through installed routes and independently audit receipt recovery and isolation. The local preflight does not exercise live authentication, installed routing, a provider or production storage.
+Before any installed use, the runtime owner must supply the ordinary SDK registration, trusted visitor and source provenance, current actor and sponsor permissions and a coherent authority snapshot through response handoff. Repeat the checks through installed routes and independently audit receipt recovery and isolation. The local example does not exercise live authentication, installed routing, a provider or production storage.
 
 ### Signed Test decisions and output
 
-The second case in `preflight.check.mjs` uses the working tree’s [registry](../../internal/operations/registration.mts) with the historical Forms writer above and the SDK validator at `6ffd91d0319b934b8a3239f741bdb04ec55b7e47`. That historical version rejects the analytics service at `provides`. This rejection is a required check. The current kit accepts OFF offers. The runtime owner needs to review generic analytics service metadata, package history and the exact installed catalogue before adding an ordinary route. Do not substitute an email declaration or grant tools from an SDK preview.
-
-The separate [signed fixture](../../tools/analytics-fixture/owner.mts) uses an invented Test registration whose digest covers the reference declaration. Four ephemeral Ed25519 key pairs stand in for independent host authorities. Keep the private keys outside the package. The registration binds the collector and target. Consent binds the registration serial, event kind, occurrence and original epoch. Actor and sponsor each approve the same principal, ticket, restrictions, selection and data scope. The host must read current decisions under the stage lock, retire superseded serials permanently and revoke withdrawn epochs. No caller chooses verification keys, credentials or output destinations.
+The separate [signed fixture](../../tools/analytics-fixture/owner.mts) uses an invented Test registration whose digest covers the reference declaration. Provide separate Ed25519 verification keys for the four host authorities. Keep the private keys outside the package. The registration binds the collector and target. Consent binds the registration serial, event kind, occurrence and original epoch. Actor and sponsor each approve the same principal, ticket, restrictions, selection and data scope. The host must read current decisions under the stage lock, retire superseded serials permanently and revoke withdrawn epochs. No caller chooses verification keys, credentials or output destinations.
 
 The signed host requires explicit `all` data scope from both the actor and sponsor for this shared report. A valid `own` decision, a missing scope or a modified signature suppresses discovery, output and changes. This restriction also covers totals and settings. A full data decision still requires the exact operation selection and a current local grant. Earlier decisions without these signed fields fail closed. Issue new decisions only after fresh review.
 
@@ -153,29 +136,15 @@ This checks a local handoff with synthetic decisions. Independent review must st
 
 ### Rehearse a retained package
 
-The third case in [preflight.check.mjs](preflight.check.mjs) uses the [package](package/plugin.json), [use guide](package/use.md) and [setup guide](package/setup.md). Run just this case from the repository root with the tools above.
+The [package](package/plugin.json) includes a [use guide](package/use.md) and a [setup guide](package/setup.md).
 
-```sh
-node --test --test-name-pattern='installed OFF offer' plugins/posthog/preflight.check.mjs
-```
+The [installer exercise](install-off.mjs) uses the ordinary validator and builds the private 0.5.0 SDK in a temporary directory. It compares the complete host and SDK pins, checks for zero tools and candidates, verifies a signed synthetic project approval and calls the ordinary management store and Bridge OFF receiver. Expired approval, epoch drift, wrong stage and activation must fail. Use a private temporary directory and discard it afterwards. Never distribute this kit or use its contents as a stage export.
 
-The [installer exercise](install-off.mjs) uses the ordinary validator and builds the private 0.5.0 SDK in a temporary directory. It compares the complete host and SDK pins, checks for zero tools and candidates, verifies a signed synthetic project approval and calls the ordinary management store and Bridge OFF receiver. Expired approval, epoch drift, wrong stage and activation must fail. The test removes the temporary files. Never distribute this kit or use its contents as a stage export.
+The [host adapter](../../tools/analytics-fixture/installed.mts) reopens the two independently retained copies under a host inventory lease. It checks distinct stores, identical bytes, exact pin, signed plan revision, Test scope and service offer. Missing custody keeps the source writer available. Losing the lease closes that handle permanently. The supervisor must hold inventory stable and check the current authenticated receipt for the entire callback.
 
-The [host adapter](../../tools/analytics-fixture/installed.mts) reopens the two independently retained copies under a host inventory lease. It checks distinct stores, identical bytes, exact pin, signed plan revision, Test scope and service offer. Missing custody keeps the source writer available. Losing the lease closes that handle permanently. The supervisor must hold inventory stable and check the current authenticated receipt for the entire callback. The preflight models that supervisor locally.
-
-Both copies remain off. A separate signed decision and current event consent allow the local simulator to count one public response and one confirmed conversion. API, CLI, MCP and admin must agree. The exercise verifies the shipped Forms 1.1.1 bytes against the Test eligibility pin and uses the historical SQLite writer. It does not run the installed PostgreSQL intake, paired Bridge authentication, public HTTP endpoint or provider transport.
+Both copies remain off. A separate signed decision and current event consent allow the local simulator to count one public response and one confirmed conversion. API, CLI, MCP and admin must agree. The installer verifies the shipped Forms 1.1.1 bytes against the Test eligibility pin. It does not run the installed PostgreSQL intake, paired Bridge authentication, public HTTP endpoint or provider transport.
 
 For the Forms runtime owner, keep the existing notification decision independent. A future integration needs a fresh committed receipt with its original consent decision, release and occurrence under the same source transaction. Never infer a conversion from the notice hook or expose submission fields. Independently review receipt preservation, no backfill, real lease withdrawal and authenticated output before allocating a service test.
-
-### Historical SDK compatibility check
-
-The [historical patch](../../tools/analytics-fixture/analytics-provider.patch) targets the declaration validator and SDK types at `6ffd91d0319b934b8a3239f741bdb04ec55b7e47`. It has no effect in this checkout. To compare it with that exact validator, use Node 24 or later, Git and TypeScript 5.7 or later on PATH.
-
-```sh
-node --test plugins/posthog/sdk-proposal.check.mjs
-```
-
-The [check](sdk-proposal.check.mjs) copies five pinned Git blobs to a private temporary directory. It verifies the original refusal, applies the proposal only there and compiles the planner's validator using the kit's emit settings. It separately type-checks the changed declaration logic and public service types in strict mode. It removes the directory on completion. The historical preflight must still reject this declaration before the compatibility patch. The current SDK and installed-copy test use no patch.
 
 For contract 1 the proposed provider adds this one field to the ordinary package envelope with two guides and empty `needs`.
 
