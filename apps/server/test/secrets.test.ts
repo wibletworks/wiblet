@@ -70,6 +70,8 @@ after(async () => { s.stop(); await on?.stop(); await w.stop(); stopDatabase(); 
 test('while nothing needs a secret, there is no sign of any of this', async () => {
   const { link } = (await http(owner, 'POST', '/api/people', { operationId: 'cy', change: { do: 'invite', name: 'Cy Example', email: 'cy@example.test', jobs: ['editor'] } })).json; await http(undefined, 'POST', '/api/join', { code: link.code, password: ada.password }); const editor = await on.signIn({ email: 'cy@example.test', password: ada.password });
   for (const who of [owner, editor]) for (const [method, body] of [['GET'], ['POST', { operationId: 'a', change: { do: 'use', plugin: 'mail', stage: 'dev', uses: 'off' } }]] as const) { const r = await http(who, method, '/api/secrets', body); assert.equal(r.status, 404, r.text); assert.ok(!r.text.includes(state.id)); } assert.ok(!('secrets' in (await http(owner, 'GET', '/api/installation')).json));
+  for (const r of await Promise.all(Array.from({ length: 10 }, () => http(owner, 'GET', '/api/installation'))))
+    assert.equal(r.status, 200, r.text);
   devFailed = true;
   try {
     assert.equal((await http(owner, 'GET', '/api/installation')).json.secrets, true);

@@ -317,13 +317,14 @@ export async function serve(settings: ServerSettings) {
         const inventory = await sessionHost(pool, session, reader?.offer ? PEOPLE_TURN : undefined).transact(async value => {
           const holds = JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!);
           delete holds.testTools;
-          const secrets = holds.owner && await hasKeys();
           const forms = reader?.offer && holds.site?.id && !res.destroyed
             ? await formsOffer(value, session, holds.site.id, reader).catch(() => undefined) : undefined;
           if (forms || offered) holds.testTools = { v: 1, actor: session.actor, ...(forms ? { forms } : {}), ...(offered?.seo ? { seo: offered.seo } : {}) };
-          return { ...holds, tool, ...(settings.contained ? { contained: true } : {}), ...(secrets ? { secrets: true } : {}) };
+          return holds;
         });
-        return reply(inventory);
+        // hasKeys borrows a connection from the same pool. Release the inventory connection first.
+        const secrets = inventory.owner && await hasKeys();
+        return reply({ ...inventory, tool, ...(settings.contained ? { contained: true } : {}), ...(secrets ? { secrets: true } : {}) });
       }
     }
     switch (route) {
