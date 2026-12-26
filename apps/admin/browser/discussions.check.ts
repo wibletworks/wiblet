@@ -102,3 +102,12 @@ test('at 320 pixels nothing is wider than the screen', async () => {
   const fits = () => page.evaluate("(d => d.scrollWidth <= d.clientWidth && document.documentElement.scrollWidth <= innerWidth)(document.querySelector('.wb-dialog'))");
   assert.ok(await fits()); await dialog.getByRole('button', { name: /Long/ }).press('Enter'); await dialog.getByLabel('Reply').waitFor(); assert.ok(await fits()); await shot('discussions-phone-one'); await close();
 });
+
+test('erased words are said to be erased, in the list and in the discussion, and it can go on', async () => {
+  threads = [began('Gone', { events: [{ action: 'open', text: null, by: 'Ada Example', to: null, op: 'first' }, { action: 'assign', text: null, by: 'Ada Example', to: 'u-jo', op: 'second' }] })];
+  const { dialog, talk, errors, close } = await open(); await talk();
+  await dialog.getByRole('button', { name: /What was written here has been erased\./ }).press('Enter');
+  await dialog.getByRole('list', { name: 'What was said' }).waitFor(); assert.equal(await dialog.getByText('What was written here has been erased.').count(), 1, 'not for a step that never had words');
+  await dialog.getByLabel('Reply', { exact: true }).fill('Still here'); await dialog.getByRole('button', { name: 'Send' }).press('Enter'); await dialog.getByText('Still here').first().waitFor();
+  assert.deepEqual(errors, []); await close();
+});

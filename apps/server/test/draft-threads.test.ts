@@ -8,15 +8,16 @@ import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { resourceInventory, type ResourceScope } from '../../../internal/operations/registration.mts';
 import { adminPool, draftsHost, draftsPool, identityPool, SignedOut } from '../src/database.ts';
-import { draftThreads, holdField, setUpThreads, type Listed } from '../src/draft-threads.ts';
-import { fieldThread, threadResource, type Action } from '../src/field-threads.ts';
+import { draftThreads, holdDraft, holdField, setUpThreads, type Listed } from '../src/draft-threads.ts';
+import { fieldThread, threadResource, threadsResource, type Action } from '../src/field-threads.ts';
 import { addPerson, type Session } from '../src/identity.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { compose, localState } from '../src/local.ts';
 import { composeOperations, type AuthenticatedPrincipal } from '../src/mcp/dispatch.ts';
-import { threadOperations } from '../src/mcp/field-threads.ts';
+import { threadDiscovery, threadOperations } from '../src/mcp/field-threads.ts';
 import { threadQuery } from '../src/session-threads.ts';
+import { threadRetention, type Order } from '../src/thread-retention.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 
 // Real PostgreSQL, the server's limited login, real accounts and sessions, and two connections where it says so. Everyone is invented.
@@ -118,7 +119,7 @@ test('the same request sent twice at once is stored once, and both get its recei
 });
 
 /** The six MCP operations over the real tables, for a real agent. ONLY THE ISSUER IS A DOUBLE: a grant that has all six on this one field. */
-function connected(agent: string, a: Awaited<ReturnType<typeof anchor>>, from: Pool) {
+function connected(agent: string, a: { draftId: string; fieldId: string; epoch: string }, from: Pool) {
   const p: AuthenticatedPrincipal = { installation: PLACE.installation, stage: PLACE.stage, workspace: 'main', site: SITE, sponsor: who.ada.actor, agent, grant: 'grant', client: 'client' }, core = 'b'.repeat(64);
   const scope: ResourceScope = { ...p, destination: PLACE.destination, restrictions: 'c'.repeat(64), resource: threadResource(a), source: { kind: 'core', revision: core } };
   const modules = threadOperations(core, { hold: (_, descriptor, __, use) => draftsHost(from, async () => {}).transact(async value => {
@@ -128,6 +129,16 @@ function connected(agent: string, a: Awaited<ReturnType<typeof anchor>>, from: P
       transaction: { ...held, owner: { kind: 'agent', actor: agent, sponsor: p.sponsor, client: p.client, grant: p.grant }, schema: 'drafts', query: threadQuery(value) } });
   }) }), saved = resourceInventory(modules.map(m => m.binding)).review(scope, 'full', modules.map(m => m.operation.descriptor), 20);
   return composeOperations(modules.map(m => m.operation), [])(p);
+}
+/** Only the finding of discussions on one draft, as an MCP host would hold it. The grant is a double. */
+function finding(agent: string, draftId: string, from: Pool, stage: 'test' | 'production' = 'test', chosen = draftId) {
+  const p: AuthenticatedPrincipal = { installation: PLACE.installation, stage, workspace: 'main', site: SITE, sponsor: who.ada.actor, agent, grant: 'grant', client: 'client' }, core = 'b'.repeat(64);
+  const scope: ResourceScope = { ...p, destination: PLACE.destination, restrictions: 'c'.repeat(64), resource: threadsResource(chosen), source: { kind: 'core', revision: core } };
+  const found = threadDiscovery(core, { hold: (_, descriptor, __, use) => draftsHost(from, async () => {}).transact(async value => {
+    const held = await holdDraft(value, PLACE, agent, draftId); if (!held) throw new Error('no draft');
+    return use({ scope, grant: p.grant, client: p.client, saved, now: () => 1, allowed: async d => d.fingerprint === descriptor.fingerprint, transaction: held });
+  }) }), saved = resourceInventory([found.binding]).review(scope, 'granular', [found.operation.descriptor], 20);
+  return composeOperations([found.operation], [])(p);
 }
 async function agentOn(draftId: string, ...fields: string[]) {
   const r = await on.http('POST', '/api/agents', { cookie: owner, body: { client: 'Example agent', draftId, fields } }); assert.equal(r.status, 201, r.text);
@@ -258,4 +269,84 @@ test('after a dump and a restore the discussions are there, a repeated request s
     await root.query('SELECT drafts.give_jobs($1, $2, $3::text[], $4)', [SITE, who.kit.actor, [], who.ada.actor]); assert.deepEqual(await ask('kit', 'read', a, restored), { status: 'denied' });
     await assert.rejects(limited.query('DELETE FROM drafts.field_thread_events'), /permission denied/); await assert.rejects(limited.query('UPDATE drafts.field_thread_events SET version = 9'), /permission denied/);
   } finally { await limited.end(); await root.end(); }
+});
+
+test('an agent finds what a person with the same field finds, without a thread ID and without names, and goes on from there', async () => {
+  const id = await made('Finding'), a = await open('ada', id, 'title', `Better name? ${'x'.repeat(400)}`); await open('ada', id, 'summary', 'Not for the agent'); await ask('ada', 'assign', next(a, 1, { assignee: who.kit.actor }));
+  const agent = await agentOn(id, 'title'), api = finding(agent, id, other), tool = 'core_thread_list_v1', { output } = await api.call(tool, { draftId: id }) as any, person = await list('kit', id);
+  assert.deepEqual((await api.list()).map(t => [t.name, t.annotations.readOnlyHint]), [[tool, true]]);
+  assert.deepEqual([output.context, output.revision, output.more, output.fields], [person.context, person.revision, false, { title: { epoch: a.epoch } }]);
+  const { text, assignee, ...same } = person.discussions.find(d => d.fieldId === 'title')!; assert.equal(assignee!.id, who.kit.actor);
+  assert.deepEqual(output.discussions, [{ ...same, beginning: text!.slice(0, 280), assigned: true }]); assert.doesNotMatch(JSON.stringify(output), /Example|Not for the agent|summary/); assert.ok(!JSON.stringify(output).includes(who.kit.actor));
+  // What it found is all it needs to read and to answer.
+  const [d] = output.discussions, at = { context: output.context, draftId: id, fieldId: d.fieldId, threadId: d.threadId, epoch: d.epoch, revision: d.revision };
+  assert.equal(((await connected(agent, at, other).call('core_thread_reply_v1', next(at, d.version, { text: 'Brickyard' }))) as any).output.status, 'saved'); assert.equal((await list('ada', id)).discussions.find(x => x.threadId === a.threadId)!.version, 3);
+  for (const input of [{}, { draftId: id, fieldId: 'summary' }, { draftId: 7 }, { draftId: 'a/b' }]) assert.equal((await api.call(tool, input)).status, 'invalid');
+  assert.equal((await api.call(tool, { draftId: 'another' })).status, 'denied', 'only the draft that was chosen for it');
+  assert.deepEqual([await finding(agent, id, other, 'production').list(), await finding(agent, id, other, 'test', 'another').list()], [[], []], 'another stage, or a choice of another draft');
+});
+
+test('finding ends with the field, the field’s collection and the agent, also while the agent asks', async () => {
+  const id = await made('Losing'); await open('ada', id, 'title', 'One'); await open('ada', id, 'summary', 'Two');
+  const agent = await agentOn(id, 'title', 'summary'), api = finding(agent, id, other), ask = async () => (await api.call('core_thread_list_v1', { draftId: id }).catch(() => ({ status: 'denied' }))) as any;
+  assert.equal((await ask()).output.discussions.length, 2);
+  await admin("DELETE FROM drafts.draft_grants WHERE name = $1 AND actor = $2 AND field = 'summary'", id, agent); assert.deepEqual((await ask()).output.discussions.map((d: any) => d.fieldId), ['title']);
+  const elsewhere = await made('Elsewhere'); assert.notEqual((await finding(agent, elsewhere, other).call('core_thread_list_v1', { draftId: elsewhere }).catch(() => ({ status: 'denied' }))).status, 'ok');
+  // The agent is being ended first: finding waits for that, and then there is nothing.
+  const ending = await holding('SELECT drafts.end_agent($1, $2, $3)', SITE, who.ada.actor, agent), late = ask(); await waiting(1); await ending.end();
+  assert.notEqual((await late).status, 'ok');
+  assert.notEqual((await ask()).status, 'ok');
+});
+
+const WHERE = { ...PLACE, site: SITE }, soon = () => new Date().toISOString();
+const events = (a: { threadId: string }) => one("SELECT count(*)::int FROM drafts.field_thread_events WHERE payload::jsonb #>> '{input,threadId}' = $1", a.threadId);
+
+test('nothing is removed without an exact order, and never by the server', async () => {
+  const id = await made('Orders'), a = await open('ada', id, 'title', 'Kept'), kept = threadRetention(on.admin, WHERE), n = await stored(); await ask('ada', 'resolve', next(a, 1));
+  for (const order of [{}, { remove: 'resolved' }, { remove: 'resolved', before: '' }, { remove: 'resolved', before: '90 days' }, { remove: 'resolved', before: '2027-02-30' }, { remove: 'resolved', before: '2999-01-01T00:00:00Z' }, { remove: 'all' },
+    { remove: 'words' }, { remove: 'words', actor: ' ' }, { remove: 'words', actor: who.ada.actor, before: soon() }] as unknown as Order[]) { await assert.rejects(kept.preview(order), /^Error: Say /); await assert.rejects(kept.remove(order, ''), /^Error: Say /); }
+  await assert.rejects(threadRetention(on.admin, { ...WHERE, destination: '' }).preview({ remove: 'words', actor: who.ada.actor }), /Say which/);
+  const order: Order = { remove: 'resolved', before: soon() }; assert.deepEqual(await kept.remove(order, ''), { status: 'changed' }, 'a preview comes first');
+  const { proof } = await kept.preview(order); assert.deepEqual(await kept.remove({ remove: 'resolved', before: soon() }, proof), { status: 'changed' }, 'and it is for one order');
+  await assert.rejects(threadRetention(pool, WHERE).remove(order, proof), /permission denied/); assert.equal(await stored(), Number(n) + 1);
+});
+
+test('resolved discussions older than a moment go whole, and open, newer and other stages’ ones stay', async () => {
+  const id = await made('Old'), done = await open('ada', id, 'title', 'Done'), still = await open('ada', id, 'title', 'Still open'), again = await open('ada', id, 'title', 'Open again');
+  await ask('ada', 'resolve', next(done, 1)); await ask('ada', 'resolve', next(again, 1)); await ask('ada', 'reopen', next(again, 2)); await new Promise(ok => setTimeout(ok, 20));
+  const before = soon(), late = await open('ada', id, 'title', 'Later'); await ask('ada', 'resolve', next(late, 1));
+  const elsewhere = threadRetention(on.admin, { ...WHERE, stage: 'production' }), kept = threadRetention(on.admin, WHERE), order: Order = { remove: 'resolved', before }, found = await kept.preview(order);
+  assert.equal((await elsewhere.preview(order)).discussions, 0); assert.ok(found.discussions >= 1); assert.equal(await events(done), 2, 'a preview changes nothing');
+  assert.deepEqual(await kept.remove(order, found.proof), { status: 'done', discussions: found.discussions, comments: found.comments });
+  assert.deepEqual([await events(done), await events(still), await events(again), await events(late)], [0, 1, 3, 2]); assert.deepEqual(await ask('ada', 'read', done), { status: 'missing' });
+  assert.equal((await ask('ada', 'reopen', next(done, 2))).status, 'stale'); assert.equal((await list('ada', id)).discussions.length, 3); assert.equal((await kept.preview(order)).discussions, 0);
+});
+
+test('one person’s words are erased everywhere, the rest of each discussion stays whole, and a repeated request doesn’t bring them back', async () => {
+  const id = await made('Words'), a = await open('kit', id, 'title', 'Kit’s private words'), reply = next(a, 1, { text: 'Ada’s answer' }); await ask('ada', 'reply', reply); const mine = next(a, 2, { text: 'Kit once more' }); await ask('kit', 'reply', mine);
+  const agent = await agentOn(id, 'title'), kept = threadRetention(on.admin, WHERE), order: Order = { remove: 'words', actor: who.kit.actor }, found = await kept.preview(order); assert.ok(found.comments >= 2);
+  assert.equal((await kept.remove(order, found.proof)).status, 'done'); assert.equal((await kept.preview(order)).comments, 0);
+  assert.equal(await one("SELECT count(*)::int FROM drafts.field_thread_events WHERE payload LIKE '%private words%' OR payload LIKE '%Kit once more%'"), 0);
+  const seen = await ask('ada', 'read', a); assert.deepEqual(seen.events.map((e: any) => [e.action, e.text]), [['open', null], ['reply', 'Ada’s answer'], ['reply', null]]); assert.equal(seen.written[0].by, 'Kit Example');
+  assert.equal((await list('ada', id)).discussions[0]!.text, null); assert.equal((await finding(agent, id, other).call('core_thread_list_v1', { draftId: id }) as any).output.discussions[0].beginning, null);
+  assert.deepEqual(await ask('kit', 'reply', mine), { status: 'mismatch' }); assert.deepEqual(await ask('ada', 'reply', reply), { status: 'saved', version: 2 }, 'another’s receipt is as it was');
+  assert.deepEqual(await ask('kit', 'reply', next(a, 3, { text: 'New words' })), { status: 'saved', version: 4 });
+});
+
+test('removing waits for someone who is adding to a discussion, and then leaves it alone', async () => {
+  const id = await made('Meanwhile'), a = await open('ada', id, 'title', 'Settled'); await ask('ada', 'resolve', next(a, 1)); await new Promise(ok => setTimeout(ok, 20));
+  const kept = threadRetention(on.admin, WHERE), order: Order = { remove: 'resolved', before: soon() }, found = await kept.preview(order);
+  // The one who opens it again has read the discussion, and stands before writing.
+  let write = () => {}, reached = () => {}; const gate = new Promise<void>(ok => { write = ok; }), there = new Promise<void>(ok => { reached = ok; });
+  const again = draftsHost(pool, async () => {}).transact(async value => {
+    const ask = threadQuery(value);
+    return fieldThread({ ...(await holdField(value, PLACE, who.ada.actor, a))!, owner: { kind: 'human', actor: who.ada.actor }, schema: 'drafts',
+      query: async (sql, values) => { if (sql.startsWith('INSERT')) { reached(); await gate; } return ask(sql, values); } }, 'reopen', next(a, 2));
+  });
+  await there; const removing = kept.remove(order, found.proof); await waiting(1); write();
+  assert.deepEqual([await again, await removing], [{ status: 'saved', version: 3 }, { status: 'changed' }]); assert.equal((await ask('ada', 'read', a)).version, 3);
+  // The other way round: whoever comes during the removal finds nothing left to add to.
+  await ask('ada', 'resolve', next(a, 3)); await new Promise(ok => setTimeout(ok, 20)); const now: Order = { remove: 'resolved', before: soon() }, { proof } = await kept.preview(now);
+  const first = await holding('SELECT 1 FROM drafts.field_thread_events LIMIT 1'), gone = kept.remove(now, proof); await waiting(1); const late = ask('ada', 'reopen', next(a, 4)); await waiting(2); await first.end();
+  assert.equal((await gone).status, 'done'); assert.equal((await late).status, 'stale'); assert.equal(await events(a), 0);
 });

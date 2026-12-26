@@ -15,6 +15,11 @@ test('each question has the exact body that the server takes, and nothing that o
   const c = over({ status: 'saved', version: 3 }); assert.equal(await c.link.send(asked), 'saved'); assert.deepEqual(c.sent, [['/api/discussions', { json: asked }]]);
 });
 
+test('words that were erased are an answer like any other', async () => {
+  assert.equal((await over({ ...list, discussions: [{ ...one, text: null }] }).link.list('d'))!.discussions[0]!.text, null);
+  await assert.rejects(over({ ...list, discussions: [{ ...one, text: 7 }] }).link.list('d'));
+});
+
 test('a refusal is nothing to read, and an answer that isn’t as agreed is no answer', async () => {
   for (const [said, status] of [[{ status: 'denied' }, 200], [{ status: 'missing' }, 200], [{}, 403], [{}, 404]] as const) { assert.equal(await over(said, status).link.list('d'), null); assert.equal(await over(said, status).link.read('d', 'c', one), null); }
   for (const said of [null, {}, { status: 'ok' }, { ...list, revision: '4' }, { ...list, discussions: [{ ...one, at: 'soon' }] }, { ...list, discussions: [{ ...one, fieldId: 'secret' }] }, { ...list, discussions: [{ ...one, assignee: 'u-kit' }] }]) await assert.rejects(over(said).link.list('d'));

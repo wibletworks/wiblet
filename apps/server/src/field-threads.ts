@@ -23,6 +23,8 @@ export const threadContext = (route: Route) =>
   digest(['thread-route-v1', route.installation, route.site, route.workspace, route.stage, route.destination]);
 export const threadResource = (a: Pick<Anchor, 'draftId' | 'fieldId' | 'epoch'>) =>
   digest(['field-thread-v1', a.draftId, a.fieldId, a.epoch]);
+// Finding the discussions on one draft is a resource of its own: it covers every field of the draft that the caller can read.
+export const threadsResource = (draftId: string) => digest(['draft-threads-v1', draftId]);
 const id = { type: 'string', pattern: '^[A-Za-z0-9_.:-]{1,128}$' };
 const number = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
 export function threadSchema(action: Action) {
