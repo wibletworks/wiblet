@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { memory, scratch } from './fixtures.mjs';
+import { keychain, secretService, systemStore, vault } from './vault.mjs';
+
+const value = (key, bearer = 'synthetic') => ({ key, bearer, until: Date.now() + 200_000 });
+
+function contract(store, folder) {
+  const v = vault(store, folder), key = JSON.stringify(['check', crypto.randomUUID()]);
+  assert.equal(v.read(key), null);
+  assert.equal(v.compareAndSwap(key, 'missing', value(key)), false);
+  const first = value(key, 'a'.repeat(1500));
+  assert.equal(v.compareAndSwap(key, null, { ...first, extra: 'dropped' }), true);
+  const saved = v.read(key);
+  assert.deepEqual(saved.value, first);
+  assert.equal(v.compareAndSwap(key, null, value(key)), false);
+  assert.equal(v.read(JSON.stringify(['check', 'another'])), null);
+  assert.equal(v.compareAndSwap(key, saved.revision, value(key, 'second')), true);
+  assert.equal(v.compareAndSwap(key, saved.revision, null), false);
+  assert.equal(v.read(key).value.bearer, 'second');
+  assert.equal(v.compareAndSwap(key, v.read(key).revision, null), true);
+  assert.equal(v.read(key), null);
+}
+
+test('the contract, on a stand-in store', t => {
+  const folder = join(scratch(t), 'own'), store = memory();
+  contract(store, folder);
+  assert.equal(lstatSync(folder).mode & 0o777, 0o700);
+  assert.doesNotMatch(readFileSync(join(folder, 'lock'), 'latin1'), /synthetic|aaaa/);
+  const v = vault(store, folder);
+  for (const bad of [{ key: 'b' }, { bearer: '' }, { until: Date.now() - 1 }, { until: Date.now() + 400_000 }])
+    assert.throws(() => v.compareAndSwap('a', null, { ...value('a'), ...bad }));
+  assert.equal(store.items.size, 0);
+  v.compareAndSwap('a', null, value('a'));
+  const [[account, text]] = store.items;
+  assert.match(account, /^[0-9a-f]{64}$/);
+  store.items.set(account, Buffer.from(JSON.stringify({ revision: 'x', value: value('b') })).toString('base64'));
+  assert.throws(() => v.read('a'));
+  store.items.set(account, 'damaged');
+  assert.throws(() => v.read('a'));
+  store.items.set(account, text);
+  const silent = vault({ ...memory(), set() {} }, folder);
+  assert.throws(() => silent.compareAndSwap('a', null, value('a')));
+  assert.throws(() => vault({ get() { throw Error('locked'); } }, folder).read('a'));
+});
+
+test('an unsafe folder is refused', t => {
+  const root = scratch(t), open = join(root, 'open'), link = join(root, 'link');
+  mkdirSync(open);
+  chmodSync(open, 0o755);
+  symlinkSync(open, link);
+  for (const folder of [open, link]) assert.throws(() => vault(memory(), folder).compareAndSwap('a', null, value('a')));
+  assert.throws(() => systemStore('win32'));
+});
+
+test('a missing or failing helper never looks like an empty store', () => {
+  for (const make of [keychain, secretService]) {
+    assert.throws(() => make({ file: '/nonexistent/helper' }).get('a'));
+    assert.throws(() => make({ file: '/bin/ls' }).get('a'));
+  }
+  assert.throws(() => keychain({ file: '/bin/cat' }).set('a', 'x'.repeat(4096)));
+  assert.throws(() => keychain({ keychain: '/tmp/a b' }));
+});
+
+// The real stores. WIBLET_CONNECT_STORE says which this computer must have, so CI can't pass by skipping.
+const real = process.env.WIBLET_CONNECT_STORE;
+test('the real credential store', { skip: !real && 'set WIBLET_CONNECT_STORE' }, async t => {
+  const folder = scratch(t);
+  let options = {};
+  if (real === 'keychain') {
+    const path = join(folder, 'check.keychain-db');
+    const security = (...args) => execFileSync('/usr/bin/security', args, { stdio: 'pipe' });
+    security('create-keychain', '-p', 'synthetic', path);
+    t.after(() => security('delete-keychain', path));
+    security('unlock-keychain', '-p', 'synthetic', path);
+    options = { keychain: path };
+  } else assert.equal(real, 'secret-service');
+  const make = real === 'keychain' ? keychain : secretService;
+  contract(make(options), join(folder, 'own'));
+
+  // Eight processes ask for the same empty place. Exactly one may have it.
+  const code = `import { ${make.name}, vault } from ${JSON.stringify(import.meta.dirname + '/vault.mjs')};
+    const key = ${JSON.stringify('race-' + crypto.randomUUID())}, v = vault(${make.name}(${JSON.stringify(options)}), ${JSON.stringify(join(folder, 'own'))});
+    if (process.argv[1] === 'end') v.compareAndSwap(key, v.read(key).revision, null);
+    else console.log(v.compareAndSwap(key, null, { key, bearer: 'synthetic', until: Date.now() + 200000 }));`;
+  const go = (...args) => new Promise(done => {
+    let text = '';
+    spawn(process.execPath, ['--input-type=module', '-e', code, ...args], { stdio: ['ignore', 'pipe', 'inherit'] })
+      .on('close', status => done(status + text.trim())).stdout.on('data', part => { text += part; });
+  });
+  const results = await Promise.all(Array.from({ length: 8 }, () => go()));
+  assert.deepEqual(results.sort(), [...Array(7).fill('0false'), '0true']);
+  assert.equal(await go('end'), '0');
+
+  // Our own helper's command line never carries the secret.
+  const line = join(folder, 'args'), spy = join(folder, 'spy');
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(spy, `#!/bin/sh\necho "$@" >> '${line}'\nexec /usr/bin/${real === 'keychain' ? 'security' : 'secret-tool'} "$@"\n`, { mode: 0o755 });
+  contract(make({ ...options, file: spy }), join(folder, 'own'));
+  assert.ok(existsSync(line));
+  assert.doesNotMatch(readFileSync(line, 'utf8'), /[A-Za-z0-9+/=]{100}/);
+});
