@@ -121,7 +121,7 @@ await checkShipment(folder, its, digest, publicKey);       // where it arrives: 
 
 ### What to know
 
-**What is different from the release:** every page gets its letters (`utf-8`) and its content policy written in, the one this program sends, so a server that was told nothing gives it too. The page with the results also gets its script and the list of pages. Nothing else changes, and the same release always gives the same files.
+**What is different from the release:** every page gets its letters (`utf-8`) and its content policy written in, the one this program sends, so a server that was told nothing gives it too. They go straight after the doctype, ahead of `<html>`, where nothing the page shows or loads can come before them. A browser makes the head for them and still takes what is on `<html>`, such as the language, but ignores attributes on `<head>`. The page with the results also gets its script and the list of pages. Nothing else changes, and the same release always gives the same files.
 
 | It says | Do this |
 | --- | --- |

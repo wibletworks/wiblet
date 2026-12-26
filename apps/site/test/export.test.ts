@@ -41,7 +41,7 @@ test('every page keeps its own policy, and only the page with results may run on
   assert.match(policyIn(read(to, 'search/index.html')), /form-action 'self'; script-src 'sha256-[\w+/]+=*'; connect-src 'self'$/);
   assert.equal(record.files.filter(f => f.headers === 'page' && /<script/.test(read(to, f.file))).length, 1);
   // The page is as it was approved but for what was put in.
-  assert.equal(read(to, 'index.html'), site['/'].replace('<head>', () => `<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${strict}'none'">`));
+  assert.equal(read(to, 'index.html'), site['/'].replace('<html', () => `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${strict}'none'"><html`));
   for (const p of b.manifest.pages) assert.equal(record.files.find(f => f.path === p.path)!.approved, p.file);
   assert.deepEqual(readFileSync(join(to, 'site/files/x/Price list.pdf')), LARGE); assert.equal(read(to, `media/${sha256(PICTURE)}.svg`), PICTURE.toString());
   const pdf = record.headers[record.files.find(f => f.type === 'application/pdf')!.headers]; assert.equal(pdf['content-security-policy'], "frame-ancestors 'none'", 'as the site program sends it, or a browser wouldn’t open it');
@@ -50,8 +50,10 @@ test('every page keeps its own policy, and only the page with results may run on
 
 test('the policy comes before anything a page could load or show', async () => {
   const pages: { [path: string]: [html: string, before: string] } = {
-    '/': ['<!-- <head> --><!DOCTYPE html><html data-x="<head>"><!-- a --><head class=">"><script>1</script>', '<!-- <head> --><!DOCTYPE html><html data-x="<head>"><!-- a --><head class=">">'],
-    '/a': ['<script>1</script><head>', ''], '/b': ['words<head>', ''], '/c': ['<!--><script>1</script>--><head>', '<!-->'], '/d': ['<html><header><head>', '<html>'], '/e': ['<html><body><head>', '<html>'], '/f': ['', ''],
+    '/': ['<!-- <head> --><!DOCTYPE html><html data-x="<head>"><!-- a --><head class=">"><script>1</script>', '<!-- <head> --><!DOCTYPE html>'],
+    '/a': ['<script>1</script><head>', ''], '/b': ['words<head>', ''], '/c': ['<!--><script>1</script>--><head>', '<!-->'], '/d': ['<html><header><head>', ''], '/e': ['\ufeff\n<!doctype html>\n<!-- a --!>\t<html lang=en">', '\ufeff\n<!doctype html>\n<!-- a --!>\t'], '/f': ['', ''],
+    // These look like spaces, but to a browser they are the first words of the page.
+    '/g': ['<!doctype html>\u00a0<html>', '<!doctype html>'], '/h': ['<!doctype html>\v<html>', '<!doctype html>'], '/i': ['\ufeff\ufeff<html>', '\ufeff'], '/j': ['<!doctype html>\ufeff<html>', '<!doctype html>'],
   };
   const to = target(); await exportLive(await published(release(Object.fromEntries(Object.entries(pages).map(([p, [html]]) => [p, html])))), to);
   for (const [path, [, before]] of Object.entries(pages)) assert.ok(read(to, fileFor(path, true)).startsWith(`${before}<meta charset="utf-8"><meta http-equiv="Content-Security-Policy"`), path);

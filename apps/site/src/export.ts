@@ -43,8 +43,10 @@ export function fileFor(path: string, page: boolean): string {
   return [...parts, ...(page ? ['index.html'] : [])].join('/');
 }
 
-/** What comes before anything a page shows or loads. A policy that is any later than this counts for nothing. */
-const TOP = /^(?:\s|<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<[!?][^>]*>)*(?:<html(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>)?(?:\s|<!--(?:-?>|[\s\S]*?(?:--!?>|$)))*(?:<head(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>)?/i;
+/** What a page may have before its policy: a byte order mark, spaces, comments and its doctype, each just as HTML reads them. The policy goes ahead of
+    `<html>` and never into or after a tag, whose end would have to be read as a browser does. A browser makes the head for it, and still takes the
+    attributes of a later `<html>`. It ignores a later `<head>` with whatever is on it. */
+const TOP = /^\ufeff?(?:[\t\n\f\r ]|<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<(?:!(?!--)|\?)[^>]*>)*/;
 /** The page with its content policy in it, so that every server gives it. `script` is all that may run there. */
 function closed(html: string, policy: string, script?: string): string {
   const at = TOP.exec(html)![0].length;

@@ -103,3 +103,23 @@ test('a page kept from before a switch still searches its own release', async ()
     await visitor.reload(); await ready(visitor); assert.equal(await visitor.getByRole('status').innerText(), 'Nothing found for “banks”.');
   } finally { await close(); }
 });
+
+test('no page gets past its policy, however its start is written', async () => {
+  // With a stray quote in a tag, a later one makes the rest look like part of it.
+  const RUN = '<title>as made</title></head><body><script>document.title = "ran"</script><p id="shown">Words.</p>', tops = {
+    plain: '<!doctype html><html lang="en"><head>', nbsp: '<!doctype html>\u00a0<html lang="en"><head>', tab: '<!doctype html>\v<html lang="en"><head>', marks: '\ufeff\ufeff<!doctype html><html lang="en"><head>', mark: '<!doctype html>\ufeff<html lang="en"><head>',
+    html: '<!doctype html><html lang=en"><head>', head: `<!doctype html><html lang="en"><head id=a'>`, comment: '<!-- > <html> --><!doctype html><!--><html lang="en"><!----!><head>', none: '',
+  };
+  const b = release(Object.fromEntries(Object.entries(tops).map(([name, top]) => [`/top/${name}`, `${top}${RUN}<p>${name === 'head' ? "'" : '"'}</p>`]))), to = join(work, 'tops'); await writeDelivery(join(work, 'tops-from')).activate(b, { expected: -1, bundle: b.digest, approved: null, operationId: 'x', actor: 'kit', by: 'Kit', at: '2026-12-27T09:00:00Z' }, async () => {}); await exportRelease(join(work, 'tops-from'), b.digest, to);
+  const { visitor, said, close } = await visit(`${await host(join(to, 'site'))}/`), ran: string[] = [];
+  try {
+    for (const name of Object.keys(tops)) {
+      said.length = 0; await visitor.goto(new URL(`/top/${name}/`, visitor.url()).href); await visitor.locator('#shown').waitFor();
+      if (await visitor.title() !== 'as made' || !/Content Security Policy/.test(said.join())) ran.push(name);
+      // What the page says of itself still counts, and it is drawn by the same rules.
+      const is = await visitor.evaluate('({ lang: document.documentElement.lang, mode: document.compatMode })');
+      if (['plain', 'nbsp', 'mark', 'head', 'comment'].includes(name)) assert.deepEqual(is, { lang: 'en', mode: 'CSS1Compat' }, name);
+    }
+    assert.deepEqual(ran, []);
+  } finally { await close(); }
+});
