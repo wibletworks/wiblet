@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { betterAuth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import { Client, StreamableHTTPClientTransport, auth, type OAuthClientProvider } from '@modelcontextprotocol/client';
-import { remoteManagement } from '../../src/mcp/oauth.ts';
+import { clientDocuments, remoteManagement } from '../../src/mcp/oauth.ts';
 
 export type Exchange = (request: Request) => Promise<Response>;
 
 /** Client, synthetic owner and provider exist only for this invocation. No redirects followed. */
-export async function exerciseClient(origin: string, wire: (local: Exchange) => Exchange) {
-  const db = Object.fromEntries(['user','account','session','verification','oauthClient','oauthResource',
+export async function exerciseClient(origin: string, wire: (local: Exchange) => Exchange, mode: 'dynamic' | 'document' | 'existing' = 'dynamic') {
+  const cimd = mode === 'document';
+  const db: Record<string, Record<string, unknown>[]> = Object.fromEntries(['user','account','session','verification','oauthClient','oauthResource',
     'oauthClientResource','oauthAccessToken','oauthRefreshToken','oauthConsent','oauthClientAssertion'].map(k => [k, []]));
   const base = { database: memoryAdapter(db), baseURL: origin, basePath: '/api/auth', secret: crypto.randomUUID(),
     emailAndPassword: { enabled: true }, telemetry: { enabled: false }, logger: { disabled: true }, onAPIError: { throw: true } };
@@ -19,13 +20,29 @@ export async function exerciseClient(origin: string, wire: (local: Exchange) => 
   const resource = new URL('/mcp', origin);
   let owner = true;
   let approvedClient: string | undefined;
+  const documentUrl = 'https://agent.example/oauth/client.json';
+  let loads = 0;
+  const documents = clientDocuments(cimd ? [documentUrl] : [], (input, init) => {
+    assert.equal(input, documentUrl);
+    assert.equal(init?.redirect, 'manual');
+    loads++;
+    return Response.json({ client_id: documentUrl, client_name: 'Synthetic', redirect_uris: [callback],
+      response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_method: 'none', scope: 'mcp offline_access' }, { headers: { 'cache-control': 'max-age=300' } });
+  });
+  if (mode === 'existing') {
+    db.oauthClient!.push({ id: 'row', clientId: 'registered', name: 'Existing', scopes: ['mcp', 'offline_access'],
+      redirectUris: [callback], tokenEndpointAuthMethod: 'none', grantTypes: ['authorization_code', 'refresh_token'],
+      responseTypes: ['code'], requirePKCE: true, disabled: false, createdAt: new Date(), updatedAt: new Date() });
+    db.oauthClientResource!.push({ id: 'link', clientId: 'registered', resourceId: resource.href, createdAt: new Date() });
+  }
   const route = remoteManagement(base, origin, [callback], {
     async resolve({ creatorId, grantId, clientId }) {
       return owner && creatorId === person.user.id && grantId === 'narrow' && clientId === approvedClient ? grantId : null;
     },
     async list() { return [{ name: 'read', inputSchema: { type: 'object' } }]; },
     async call(grant) { return { content: [{ type: 'text', text: grant }] }; },
-  });
+  }, documents);
   const exchange = wire(async request => {
     if (request.url === origin + '/api/auth/sign-in/email' && request.method === 'POST') return identity.handler(request);
     return await route(request) ?? new Response(null, { status: 404 });
@@ -35,11 +52,13 @@ export async function exerciseClient(origin: string, wire: (local: Exchange) => 
     return exchange(new Request(url, init));
   };
   let info: Parameters<NonNullable<OAuthClientProvider['saveClientInformation']>>[0] | undefined;
+  if (mode === 'existing') info = { client_id: 'registered' };
   let tokens: Parameters<OAuthClientProvider['saveTokens']>[0] | undefined;
   let verifier = '';
   let redirect: URL | undefined;
   const state = crypto.randomUUID();
   const provider: OAuthClientProvider = {
+    ...(cimd ? { clientMetadataUrl: documentUrl } : {}),
     redirectUrl: callback, clientMetadata: { redirect_uris: [callback], client_name: 'Synthetic',
       token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'], scope: 'mcp offline_access' },
@@ -56,10 +75,18 @@ export async function exerciseClient(origin: string, wire: (local: Exchange) => 
   const options = { serverUrl: resource, resourceMetadataUrl: new URL(discovery), scope: 'mcp offline_access', fetchFn };
   assert.equal(await auth(provider, options), 'REDIRECT');
   assert.ok(redirect && info);
+  if (cimd) assert.equal(info.client_id, documentUrl);
+  if (mode === 'existing') assert.equal(info.client_id, 'registered');
   const login = await fetchFn(origin + '/api/auth/sign-in/email', { method: 'POST',
     headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ email: body.email, password: body.password }) });
   const cookie = login.headers.get('set-cookie')?.split(';')[0];
   assert.ok(cookie);
+  if (cimd) {
+    const unauthorized = new URL(redirect);
+    unauthorized.searchParams.set('client_id', 'https://unconfigured.example/client.json');
+    assert.equal((await fetchFn(unauthorized, { headers: { cookie } })).status, 400);
+    assert.equal(loads, 0);
+  }
   const response = await fetchFn(redirect, { headers: { cookie } });
   const consent = new URL(response.headers.get('location') ?? '/', origin);
   assert.equal(consent.origin, origin);
@@ -92,6 +119,7 @@ export async function exerciseClient(origin: string, wire: (local: Exchange) => 
   assert.ok(tokens.refresh_token && tokens.refresh_token !== old);
   const current = () => fetchFn(resource, { headers: { authorization: 'Bearer ' + tokens!.access_token } });
   assert.equal((await current()).status, 405);
+  assert.equal(loads, cimd ? 1 : 0);
   owner = false;
   assert.equal((await current()).status, 401);
 }

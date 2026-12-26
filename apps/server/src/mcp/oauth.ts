@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createCimdClientDiscovery, validateClientIdUrl } from '@better-auth/cimd';
+import { fetchClientMetadataResource } from '@better-auth/cimd/node';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { createAuthEndpoint } from 'better-auth/api';
 import { getOAuthProviderApi, oauthProvider, oauthProviderAuthServerMetadata, verifyOAuthQueryParams } from '@better-auth/oauth-provider';
@@ -8,13 +10,39 @@ const scopes = ['mcp', 'offline_access'];
 const error = (error = 'invalid_request', status = 400) =>
   Response.json({ error }, { status, headers: { 'cache-control': 'no-store' } });
 
+// Operator configuration only. Request data cannot select a transport or add a URL.
+export function clientDocuments(urls: readonly string[], load = fetchClientMetadataResource) {
+  const allowed = new Set(urls);
+  for (const id of allowed) {
+    if (validateClientIdUrl(id) || new URL(id).href !== id) throw new Error('Invalid client document URL');
+  }
+  const permits = (id: string) => !id.includes(':') || allowed.has(id);
+  const discovery = createCimdClientDiscovery({
+    metadataProfile: 'mcp-2026-07-28',
+    isMetadataDocumentUrlAllowed: id => allowed.has(id),
+    fetchClientMetadataResource(input, init) {
+      const id = input instanceof Request ? input.url : String(input);
+      if (!allowed.has(id)) throw new Error('Unconfigured client metadata resource');
+      return load(id, init);
+    },
+    async onClientCreated({ client, context }) {
+      // Better Auth links DCR clients automatically, but CIMD registrations need an explicit link.
+      await context.context.adapter.create({ model: 'oauthClientResource', data: {
+        clientId: client.clientId, resourceId: new URL('/mcp', context.context.baseURL).href, createdAt: new Date(),
+      } });
+    },
+  });
+  return { permits, extensions: allowed.size ? [{ clientDiscovery: discovery }] : [] };
+}
+
 /** Use identityOptions(pool, origin, secret, false). Pass the returned options to
  * getMigrations at setup only. Never mount the underlying Better Auth router. */
-export function oauthOptions(base: BetterAuthOptions, origin: string) {
+export function oauthOptions(base: BetterAuthOptions, origin: string, documents = clientDocuments([])) {
   const { resource } = endpoints(origin);
   if (base.baseURL !== origin || base.basePath !== '/api/auth' || !base.secret) throw new Error('Missing identity configuration');
   const choice = new AsyncLocalStorage<{ creatorId: string; grantId: string }>();
   const provider = oauthProvider({
+    extensions: documents.extensions,
     loginPage: '/mcp/login', consentPage: '/mcp/consent',
     scopes, grantTypes: ['authorization_code', 'refresh_token'],
     resources: [{ identifier: resource, allowedScopes: scopes }],
@@ -44,8 +72,8 @@ export function oauthOptions(base: BetterAuthOptions, origin: string) {
   return { options: { ...base, plugins: [provider, local] }, choice };
 }
 
-export function remoteManagement<A>(base: BetterAuthOptions, origin: string, callbacks: readonly string[], tools: RemoteTools<A>) {
-  const { options, choice } = oauthOptions(base, origin);
+export function remoteManagement<A>(base: BetterAuthOptions, origin: string, callbacks: readonly string[], tools: RemoteTools<A>, documents = clientDocuments([])) {
+  const { options, choice } = oauthOptions(base, origin, documents);
   const { resource, issuer } = endpoints(origin);
   const allowed = new Set(callbacks.map(uri => {
     const url = new URL(uri);
@@ -55,7 +83,11 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
     return uri;
   }));
   const auth = betterAuth(options);
-  const verify = (token: string) => auth.api.inspectMcp({ headers: new Headers({ authorization: 'Bearer ' + token }) });
+  const verify = async (token: string) => {
+    const claims = await auth.api.inspectMcp({ headers: new Headers({ authorization: 'Bearer ' + token }) });
+    if (typeof claims.client_id !== 'string' || !documents.permits(claims.client_id)) throw new Error('Unknown client');
+    return claims;
+  };
   const transport = network(origin, verify, tools);
   const metadata = oauthProviderAuthServerMetadata(auth);
 
@@ -69,7 +101,7 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
       if (data.issuer !== issuer) return error('server_error', 500);
       const keys = ['issuer', 'authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'revocation_endpoint',
         'scopes_supported', 'response_types_supported', 'response_modes_supported', 'grant_types_supported',
-        'code_challenge_methods_supported', 'authorization_response_iss_parameter_supported'];
+        'client_id_metadata_document_supported', 'code_challenge_methods_supported', 'authorization_response_iss_parameter_supported'];
       return Response.json({ ...Object.fromEntries(keys.map(key => [key, data[key]])),
         token_endpoint_auth_methods_supported: ['none'], revocation_endpoint_auth_methods_supported: ['none'] });
     }
@@ -79,7 +111,7 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
     headers.delete('content-length');
     if (route === 'authorize' && req.method === 'GET') {
       const q = url.searchParams;
-      if (!q.get('client_id') || q.get('client_id')!.includes(':') ||
+      if (!q.get('client_id') || !documents.permits(q.get('client_id')!) ||
           (q.has('scope') && !q.get('scope')?.split(' ').includes('mcp')) ||
           new Set(q.keys()).size !== q.size || q.get('resource') !== resource ||
           !allowed.has(q.get('redirect_uri') ?? '') || q.get('code_challenge_method') !== 'S256' ||
@@ -97,7 +129,7 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
           !await verifyOAuthQueryParams(oauth_query, base.secret!)) return error();
       const query = new URLSearchParams(oauth_query);
       const clientId = query.get('client_id');
-      if (!clientId || query.get('resource') !== resource || !allowed.has(query.get('redirect_uri') ?? '')) return error();
+      if (!clientId || !documents.permits(clientId) || query.get('resource') !== resource || !allowed.has(query.get('redirect_uri') ?? '')) return error();
       const forward = () => auth.handler(new Request(url, { method: 'POST', headers, body: JSON.stringify({ accept, oauth_query }) }));
       if (!accept) return forward();
       const session = await auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } });
@@ -120,7 +152,7 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
     }
     if (!['token', 'revoke'].includes(route) || mime !== 'application/x-www-form-urlencoded') return error();
     const form = new URLSearchParams(await req.text());
-    if (new Set(form.keys()).size !== form.size || !form.get('client_id')) return error();
+    if (new Set(form.keys()).size !== form.size || !form.get('client_id') || !documents.permits(form.get('client_id')!)) return error();
     if (route === 'token' && (form.get('resource') !== resource ||
         (form.get('grant_type') === 'authorization_code' && !allowed.has(form.get('redirect_uri') ?? '')))) return error();
     const result = await auth.handler(new Request(url, { method: 'POST', headers, body: form }));

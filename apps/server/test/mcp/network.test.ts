@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { betterAuth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
-import { remoteManagement } from '../../src/mcp/oauth.ts';
+import { clientDocuments, remoteManagement } from '../../src/mcp/oauth.ts';
 import { network, type RemoteTools } from '../../src/mcp/network.ts';
 
 async function fields(response: Response) {
@@ -30,6 +30,11 @@ function rpc(token: string, method: string, params: object, version = '2025-11-2
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });
 }
+
+test('Metadata configuration rejects malformed client identifiers', () => {
+  for (const id of ['http://client.example/id', 'https://user@client.example/id', 'https://client.example/id#fragment'])
+    assert.throws(() => clientDocuments([id]));
+});
 
 test('Only active, correctly bound credentials reach the registry', async () => {
   for (const change of [{ iss: origin }, { aud: origin }, { exp: 0 }, { scope: 'other', exp: 0 }, { scope: 'other', grant: 'ended' }, { active: false },
@@ -74,9 +79,15 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
   const cookie = user.headers.get('set-cookie')!.split(';')[0]!;
   const session = await identity.api.getSession({ headers: { cookie } });
   let owner = true;
+  const documentId = 'https://client.example/metadata.json';
+  let attempted = false;
+  const documents = clientDocuments([documentId], () => {
+    attempted = true;
+    return Response.json({ client_id: documentId + '/different', client_name: 'Mismatch', redirect_uris: [callback] });
+  });
   const handle = remoteManagement(base, origin, [callback], { ...tools, async resolve(binding) {
     return owner && binding.creatorId === session!.user.id ? tools.resolve(binding) : null;
-  } });
+  } }, documents);
   const get = async (url: string) => (await handle(new Request(url, { headers: { cookie } })))!;
   const post = async (path: string, body: object, form = false) => (await handle(new Request(server + path, {
     method: 'POST', headers: { origin, cookie, 'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json' },
@@ -100,6 +111,12 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
     code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' });
   assert.equal((await get(server + 'authorize?' + query + '&resource=' + origin)).status, 400);
   assert.equal((await get(server + 'authorize?' + query.toString().replace('S256', 'plain'))).status, 400);
+  const mismatch = new URLSearchParams(query);
+  mismatch.set('client_id', documentId);
+  const rejected = await get(server + 'authorize?' + mismatch);
+  assert.ok(attempted);
+  assert.ok(!rejected.headers.get('location')?.includes('/mcp/consent'));
+  assert.equal(db.oauthClient!.length, 1);
   const signedOut = await handle(new Request(server + 'authorize?' + query));
   assert.equal(new URL(signedOut!.headers.get('location')!, origin).pathname, '/mcp/login');
   const redirect = await get(server + 'authorize?' + query);
