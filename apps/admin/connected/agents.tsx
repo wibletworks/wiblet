@@ -201,6 +201,11 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
   const [had] = useState(offers);
   /** The server took back what is chosen. The choice stays as it is, and nothing is made with it. */
   const gone = full && !offers.owner || hours === 'never' && !offers.never;
+  /** A Full Owner’s new token can’t be one with less, because what is made here takes the old one’s place. */
+  const less = from?.preset === OWNER && !full;
+  /** Why no token can be made of what is chosen. It stands where the form says what the token would do, which has room for it, and leaves what came of a request in sight. */
+  const barred = less ? `${from.client} is a Full Owner, and its new token has to be one too. To let it in for less, end it and let in another.`
+    : gone && `The server doesn’t offer what you chose now, so its token can’t be made. ${from?.preset === OWNER ? 'Try again later' : 'Choose something else, or try again later'}.`;
   const set = (more: Partial<Reach>) => setReach(r => ({ ...r, ...more }));
   // The site’s own collection is asked for by the address it always had. What was read before stays until the new list has come.
   const look = async () => {
@@ -243,8 +248,7 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
     if (busy) return;
     const name = client.trim();
     if (!name) return setProblem('Give the agent a name, so you can recognise it later.');
-    if (from?.preset === OWNER && !full) return setProblem(`${from.client} is a Full Owner, and its new token has to be one too. To let it in for less, end it and let in another.`);
-    if (gone) return; // It says so already.
+    if (barred) return setProblem(was => was || 'Nothing was sent. The words above say why.');
     if (!full) {
       if (early || from && !kinds && !reach.whole) return setProblem(failed || kinds === null ? 'Can’t read what is on the site, so what it had can’t be given again yet. Choose “Try again” above.' : 'Still reading what is on the site. Try again in a moment.');
       if (!asked.whole && !some) return setProblem('Tick at least one part or entry it may work on, or choose the whole site.');
@@ -285,8 +289,8 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
         <label className="wb-pick"><input type="checkbox" checked={adds} disabled={!reach.saves || !mayAdd} onChange={() => set({ adds: !reach.adds })} /><span>Also add new entries and pages<small>{!reach.saves ? 'Only with changing drafts' : !mayAdd ? 'Tick a whole part that it can add to' : 'As drafts, and at most 100 a day'}</small></span></label>
         <label className="wb-pick"><input type="checkbox" checked={asked.private} disabled={!keeps} onChange={() => set({ private: !reach.private })} /><span>Also what only owners see<small style={{ minHeight: room(2, 2) }}>{few(kept) || (kinds ? 'There is nothing of the kind where it may work' : kinds === null ? 'Can’t read what that is now' : '')}</small></span></label></fieldset>}
       <label>For how long<select value={hours} onChange={e => setHours(e.target.value === 'never' ? 'never' : Number(e.target.value))}>{lengths}{(had.never || hours === 'never') && <option value="never">Never expires</option>}</select></label>
-      <p className="wb-sum" role="status" style={{ minHeight: room(6, 10) }}>{full ? <>It can do everything you can as an owner of this site, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.{until}</> : shut.length ? <>Only owners see {few(shut)}. For that, also tick “Also what only owners see”.</> : asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.{lost > 0 && ` ${lost === 1 ? 'One thing' : `${lost} things`} it had can’t be given now.`}{until}</> : 'Tick what it may work on.'}</p></div>
-      <Said>{[problem, gone && 'The server doesn’t offer what you chose now, so its token can’t be made. Choose something else, or try again later.'].filter(Boolean).join(' ')}</Said>
+      <p className="wb-sum" role="status" style={{ minHeight: room(6, 10) }}>{barred || (full ? <>It can do everything you can as an owner of this site, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.{until}</> : shut.length ? <>Only owners see {few(shut)}. For that, also tick “Also what only owners see”.</> : asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.{lost > 0 && ` ${lost === 1 ? 'One thing' : `${lost} things`} it had can’t be given now.`}{until}</> : 'Tick what it may work on.')}</p></div>
+      <Said>{problem}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
         <button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make its token', 'Making its token…']} show={busy ? 1 : 0} /></button></div>
     </form></Dialog>;
