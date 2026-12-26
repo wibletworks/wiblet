@@ -46,21 +46,28 @@ When an owner ends a grant, management saves that first. Then the Test database 
 
 ### When access is taken away elsewhere
 
-Removing a person or changing their jobs, signing out, ending an agent or changing its key, and a new way in for an owner all happen outside this authority. They take the review rights away at once, and nobody can start anything with them. A decision already under way is the only thing left, if its management connection was lost. So whatever does one of these:
+Removing a person or changing their jobs, signing out, ending an agent or changing its key, and a new way in for an owner all happen outside this authority. They take the review rights away at once. Only a decision already under way may be left, if its management connection was lost. So whatever does one of these:
 
-1. commits its own change first,
-2. then calls `reviews.confirm()`,
-3. and passes `confirmed` on to whoever asked, as `end` does.
+1. makes a new UUID for this change and, as the last step of the same transaction, runs `SELECT installation.fence_reviews($1, $2)` with it and one of `person`, `session`, `agent` or `owner`,
+2. commits,
+3. calls `reviews.confirm(change)`,
+4. and says that it is done only when that gives `confirmed: true`. Otherwise it says that access was taken away, and that a review from before may still be saved.
 
-`confirmed: true` means that nothing decided before the change can still be saved. With `false`, or if the server stopped in between, the change stands but this isn’t known: call `confirm` again. Never undo the change because of it.
+The change and its fence are saved together or not at all. Until the Test database confirms it, the fence is **pending**:
 
-**Nothing calls it yet.** Those calls belong in the shared account and people code, and reviews mustn’t be mounted without them.
+- Nobody can look at or decide a review. Each attempt first tries to confirm what is pending, and is refused if it can’t.
+- `records(session)` lists it for owners under `pending`, as it does for a pairing, a grant or its end.
+- A server that stops forgets nothing. Call `reviews.confirm()` at startup. It is safe to call again at any time: it only waits, and never makes, repeats or undoes a decision.
+
+A UUID is for one change. Using it again fails and undoes that transaction, so an old confirmation can’t count for something new. If a caller doesn’t know whether its change was saved, `confirm(change)` with the same UUID is `false` when it wasn’t. Where reviews were never paired there is nothing to wait for, and it is `true`.
+
+**Nothing calls it yet.** Those calls belong in the shared account and people code, and reviews mustn’t be mounted without them. A place that takes access away without a fence isn’t noticed here.
 
 | What goes wrong | What happens |
 | --- | --- |
 | The management connection is lost before the last check | Nothing is saved. |
 | It is lost between the last check and the Test commit | The decision may be saved. Ending a grant still waits for it before it answers `confirmed`, and so does [every other removal](#when-access-is-taken-away-elsewhere) that calls `confirm`. |
-| The Test database can’t be reached while a grant is ended | It has ended, and nobody can start anything with it. The answer is `confirmed: false`, because a decision whose management connection was already lost might still arrive. Call `reviews.confirm()`, or `pair` again if it was a pairing. |
+| The Test database can’t be reached while a grant is ended | It has ended, and nobody can start anything with it. The answer is `confirmed: false`, because a decision whose management connection was already lost might still arrive. It stays pending, and nobody can review until it is confirmed. Call `reviews.confirm()`, or `pair` again if it was a pairing. |
 | An answer is lost | The person sees **Review unavailable** and looks again. Nothing is sent twice. |
 | The server stops half way | The request has no outcome: `saved` is `null`. An owner calls `reviews.settle(session)`, which asks the Test database. |
 
@@ -75,9 +82,9 @@ Every change of who may review is counted and sealed to the one before it, and t
 
 ## What is recorded
 
-`review_ledger` has every pairing, grant, end and duty owner, with who did it. `review_requests` has what was asked, under which grant and with a hash of the session, and `review_outcomes` whether the Test database saved it. All three only grow. None has a visitor’s words, a job’s key or a provider’s answer. `saved` is about the review and never about the job or its delivery.
+`review_ledger` has every pairing, grant, end and duty owner, with who did it. `review_requests` has what was asked, under which grant and with a hash of the session, and `review_outcomes` whether the Test database saved it. `review_fences` and `review_confirmations` have each change that had to be confirmed, and when it was. They all only grow. None has a visitor’s words, a job’s key or a provider’s answer. `saved` is about the review and never about the job or its delivery.
 
-`records(session)` shows an owner the current grants, the duty owner and the newest 50 requests. The server’s own login can call the functions but can’t read or change the tables, and acting for somebody takes their session or key. The host that holds the logins is trusted: with the desk login it could write a decision without asking here, within [what the trigger allows](README.md#database-logins).
+`records(session)` shows an owner the current grants, the duty owner, what is pending and the newest 50 requests. The server’s own login can call the functions but can’t read or change the tables, and acting for somebody takes their session or key. The host that holds the logins is trusted: with the desk login it could write a decision without asking here, within [what the trigger allows](README.md#database-logins).
 
 A list shows at most 32 open reviews, the most urgent first.
 
@@ -89,6 +96,6 @@ With Node 24, Docker and [the PostgreSQL image](../../../../docs/setup.md#start-
 node --test apps/server/test/review-authority.test.ts
 ```
 
-[The test](../../test/review-authority.test.ts) uses two real databases with their own logins and locks, real session rows and keys, the Bridge’s own recorder and invented people. It ends grants while decisions are under way, cuts the management connection before and after the last check, removes a person, a session, an agent and an owner’s way in during that cut, loses an answer, and puts a real older copy of each database back.
+[The test](../../test/review-authority.test.ts) uses two real databases with their own logins and locks, real session rows and keys, the Bridge’s own recorder and invented people. It ends grants while decisions are under way, cuts the management connection before and after the last check, removes a person, a session, an agent and an owner’s way in during that cut, stops before such a removal is confirmed and starts again, loses an answer, and puts a real older copy of each database back.
 
 Still to show before an owner can accept it: a real sign-in and network over TLS, agents that sign in by browser, the mounted route, a screen for grants, and a restore from real backups.

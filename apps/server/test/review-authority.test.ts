@@ -22,7 +22,7 @@ const all: Action[] = ['status', 'request', 'acknowledge', 'handled'];
 const id = (name: string) => name.padEnd(32, 'x');
 const [owner, other, ada, kit, visitor] = ['owner', 'other', 'ada', 'kit', 'visitor'].map(id) as [string, string, string, string, string];
 let site: string, installation: string, reviewsAt: string, admin: Pool, pool: Pool, identity: Pool, test_: Awaited<ReturnType<typeof queueDatabase>>, management: string, settings: DatabaseSettings;
-let boss: Session, reviews: ReturnType<typeof reviewAuthority>, stage: { name: string; epoch: string };
+let boss: Session, reviews: ReturnType<typeof reviewAuthority>, restart: () => typeof reviews, stage: { name: string; epoch: string };
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 /** Wraps the desk's transactions, to stop or lose one at an exact point. */
 let around: (run: () => Promise<unknown>) => Promise<unknown> = run => run(), beforeCommit = async () => {};
@@ -46,7 +46,8 @@ before(async () => {
   for (const who of [ada, kit]) await admin.query("INSERT INTO drafts.members(site,actor,jobs) VALUES ($1,$2,'{editor}')", [site, who]);
   await admin.query(readFileSync(new URL('../src/review-authority.sql', import.meta.url), 'utf8'));
   const desk: Host = { transact: async run => await around(() => test_.desk.host.transact(async value => { const said = await run(value); await beforeCommit(); return said; })) as never };
-  reviews = reviewAuthority({ management: pool, desk, authority: test_.authority.host, scope: { installation, workspace: 'local', site, destination: pin.target.destination } });
+  restart = () => reviewAuthority({ management: pool, desk, authority: test_.authority.host, scope: { installation, workspace: 'local', site, destination: pin.target.destination } });
+  reviews = restart();
   boss = await signIn(owner);
 });
 after(async () => { await Promise.all([admin, pool, identity].map(p => p?.end())); await test_?.stop(); });
@@ -78,12 +79,23 @@ const refused = async (who: Caller, resource: string, why: string) => {
 };
 const versions = async (resource: string) => (await test_.db.query('SELECT count(*)::int AS n FROM attention.attention_review WHERE ticket=$1',
   [sha(JSON.stringify([installation, 'local', site, 'test', reviewsAt, resource]))])).rows[0].n as number;
+/** Takes access away as shared account and people code will have to: the change and its fence in one transaction. Gives the fence's name. */
+async function takeAway(what: string, change: (run: (sql: string, values: unknown[]) => Promise<any>) => Promise<unknown>, id: string = randomUUID()) {
+  const client = await admin.connect();
+  try {
+    await client.query('BEGIN'); await change((sql, values) => client.query(sql, values));
+    await client.query('SELECT installation.fence_reviews($1,$2)', [id, what]); await client.query('COMMIT');
+    return id;
+  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+}
+const pending = async () => (await reviews.records(boss)).pending.map(p => p.what);
 const requests = async (resource: string) => (await reviews.records(boss)).requests.filter(r => r.resource === resource).map(r => [r.action, r.saved]);
 
 test('nobody has anything until an owner gives it, and only an owner who passed the authenticator can', async () => {
   const session = await signIn(ada), asked: ReviewGrantRequest = { actor: ada, rights: all, resources: null, hours: 1 };
   await assert.rejects(reviews.grant(boss, asked), /Unavailable/, 'no stage yet');
   await assert.rejects(reviews.pair(session, stage), /Unavailable/);
+  assert.deepEqual(await reviews.confirm(await takeAway('person', async () => {})), { confirmed: true }, 'nothing to wait for before reviews were ever started');
   assert.deepEqual(await reviews.pair(boss, { ...stage, epoch: '99' }), { confirmed: false }, 'not the stage that is there');
   assert.deepEqual(await reviews.pair(boss, stage), { confirmed: true });
   const resource = await uncertain();
@@ -244,26 +256,84 @@ test('a request looked up as not saved before its turn is never saved later', as
 
 test('so does removing a person, ending a session or an agent, and a new sign-in for the owner who gave it, once each confirms', async () => {
   const gone = async (sql: string, values: string[]) => (await admin.query(sql, values)).rowCount === 0;
-  const then = (change: () => Promise<unknown>) => async () => { await change(); return reviews.confirm(); };
+  const then = (...change: Parameters<typeof takeAway>) => async () => reviews.confirm(await takeAway(...change));
   await give(ada);
   const session = await signIn(ada);
-  await cutThen({ session }, await uncertain(), then(() => admin.query('DELETE FROM identity.session WHERE id=$1', [session.id])), () => gone('SELECT FROM identity.session WHERE id=$1', [session.id]));
+  await cutThen({ session }, await uncertain(), then('session', run => run('DELETE FROM identity.session WHERE id=$1', [session.id])), () => gone('SELECT FROM identity.session WHERE id=$1', [session.id]));
 
   await give(owner);
   const robot = await agent(owner);
   await give(robot.agent);
-  await cutThen(robot, await uncertain(), then(() => admin.query('SELECT drafts.end_agent($1,$2,$3)', [site, owner, robot.agent])), () => gone('SELECT FROM drafts.delegations WHERE actor=$1 AND expires_at>now()', [robot.agent]));
+  await cutThen(robot, await uncertain(), then('agent', run => run('SELECT drafts.end_agent($1,$2,$3)', [site, owner, robot.agent])), () => gone('SELECT FROM drafts.delegations WHERE actor=$1 AND expires_at>now()', [robot.agent]));
 
   await give(kit, {}, await signIn(other));
   const { credentials_epoch: was } = (await admin.query('SELECT credentials_epoch FROM drafts.site_owners WHERE actor=$1', [other])).rows[0];
-  await cutThen({ session: await signIn(kit) }, await uncertain(), then(() => admin.query('UPDATE drafts.site_owners SET credentials_epoch=DEFAULT WHERE actor=$1', [other])),
+  await cutThen({ session: await signIn(kit) }, await uncertain(), then('owner', run => run('UPDATE drafts.site_owners SET credentials_epoch=DEFAULT WHERE actor=$1', [other])),
     () => gone('SELECT FROM drafts.site_owners WHERE actor=$1 AND credentials_epoch=$2', [other, was]));
 
   await give(kit);
-  await cutThen({ session: await signIn(kit) }, await uncertain(), then(async () => {
-    const said = (await admin.query('SELECT installation.change_people($1,$2,$3,$4,NULL)::text AS said', [site, owner, randomUUID(), { do: 'remove', person: kit }])).rows[0].said;
+  await cutThen({ session: await signIn(kit) }, await uncertain(), then('person', async run => {
+    const said = (await run('SELECT installation.change_people($1,$2,$3,$4,NULL)::text AS said', [site, owner, randomUUID(), { do: 'remove', person: kit }])).rows[0].said;
     assert.equal(JSON.parse(said).status, 'saved');
   }), async () => !await gone("SELECT FROM drafts.access_events WHERE about=$1 AND what='removed'", [kit]));
+  assert.deepEqual(await pending(), []);
+});
+
+test('a server that stops before a removal is confirmed finds it again, and nobody reviews until it is', async () => {
+  await give(ada); await give(owner);
+  const session = await signIn(ada), resource = await uncertain(), next = await uncertain();
+  let arrive = () => {}, go = () => {};
+  const there = new Promise<void>(ok => { arrive = ok; }), gate = new Promise<void>(ok => { go = ok; });
+  beforeCommit = async () => { beforeCommit = async () => {}; arrive(); await gate; };
+  try {
+    const pressing = press({ session }, resource, 'request', 1);
+    await there;
+    await admin.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1 AND usename='wiblet_drafts' AND state LIKE 'idle in transaction%'", [management]);
+    const change = await takeAway('session', run => run('DELETE FROM identity.session WHERE id=$1', [session.id]));
+    // The server stops here: nothing in it remembers the change. Another one starts, and somebody else presses first.
+    reviews = restart();
+    assert.deepEqual(await pending(), ['session'], 'an owner sees that it isn’t confirmed');
+    let answered = false;
+    const theirs = press({ session: boss }, next, 'request', 1).then(said => { answered = true; return said; });
+    await delay(400);
+    assert.deepEqual([answered, await versions(next)], [false, 1], 'it waits for the decision from before');
+    go();
+    assert.equal((await theirs)?.phase, 'requested');
+    assert.equal(await pressing, null);
+    assert.equal(await versions(resource), 2, 'which was saved once');
+    assert.deepEqual(await pending(), []);
+    assert.deepEqual(await reviews.confirm(change), { confirmed: true });
+    assert.equal(await versions(resource), 2, 'confirming never makes the decision again');
+  } finally { go(); beforeCommit = async () => {}; }
+});
+
+test('while a removal can’t be confirmed it stays pending and everyone is refused, and only what was saved is ever confirmed', async () => {
+  await give(owner);
+  const resource = await uncertain(), who = { session: boss }, gone = await signIn(ada);
+  await test_.db.query('REVOKE EXECUTE ON FUNCTION attention.raise_authority FROM attention_authority');
+  let change: string;
+  try {
+    change = await takeAway('session', run => run('DELETE FROM identity.session WHERE id=$1', [gone.id]));
+    for (let turn = 0; turn < 2; turn++) assert.deepEqual(await reviews.confirm(change), { confirmed: false });
+    reviews = restart();
+    assert.equal(await press(who, resource, 'request', 1), null);
+    await refused(who, resource, 'nobody can review');
+    assert.equal(await versions(resource), 1);
+    assert.deepEqual(await pending(), ['session']);
+  } finally { await test_.db.query('GRANT EXECUTE ON FUNCTION attention.raise_authority TO attention_authority'); }
+  assert.deepEqual(await restart().confirm(), { confirmed: true }, 'as at startup');
+  assert.deepEqual(await reviews.confirm(change), { confirmed: true });
+  assert.deepEqual(await pending(), []);
+  assert.equal((await press(who, resource, 'request', 1))?.phase, 'requested');
+
+  const never = randomUUID(), still = await signIn(ada);
+  await assert.rejects(takeAway('session', async run => { await run('DELETE FROM identity.session WHERE id=$1', [still.id]); throw Error('stopped'); }, never), /stopped/);
+  assert.deepEqual(await reviews.confirm(never), { confirmed: false }, 'it never happened');
+  await assert.rejects(takeAway('session', run => run('DELETE FROM identity.session WHERE id=$1', [still.id]), change), { code: '23505' }, 'an old name for a new change');
+  assert.equal((await admin.query('SELECT FROM identity.session WHERE id=$1', [still.id])).rowCount, 1, 'which undid that change');
+  await identity.query("SELECT installation.fence_reviews($1,'session')", [never]);
+  await assert.rejects(identity.query("SELECT installation.confirm_review_fences('{}','[]')"), { code: '42501' }, 'the sign-in login can’t confirm');
+  assert.deepEqual(await reviews.confirm(never), { confirmed: true });
 });
 
 test('a connection lost before the last check saves nothing', async () => {
@@ -291,6 +361,7 @@ test('a Test database that can’t be reached keeps a withdrawal, and says that 
   await test_.db.query('REVOKE EXECUTE ON FUNCTION attention.raise_authority FROM attention_authority');
   try {
     assert.deepEqual(await reviews.end(boss, id), { confirmed: false });
+    assert.deepEqual(await pending(), ['ended']);
     await refused(who, resource, 'ended all the same');
   } finally { await test_.db.query('GRANT EXECUTE ON FUNCTION attention.raise_authority TO attention_authority'); }
   assert.deepEqual(await reviews.confirm(), { confirmed: true });
@@ -299,7 +370,7 @@ test('a Test database that can’t be reached keeps a withdrawal, and says that 
 test('no login can go around it, and no record can be changed', async () => {
   for (const sql of ['SELECT * FROM installation.review_grants', 'UPDATE installation.review_queues SET epoch=1', 'DELETE FROM installation.review_ledger',
     "SELECT installation.note_review(gen_random_uuid(),'ended','x','y')", "SELECT installation.review_owner('x','y','z')"]) await assert.rejects(pool.query(sql), { code: '42501' }, sql);
-  for (const table of ['ledger', 'cases', 'duty', 'requests', 'outcomes']) await assert.rejects(admin.query(`DELETE FROM installation.review_${table}`), /are kept/, table);
+  for (const table of ['ledger', 'cases', 'duty', 'requests', 'outcomes', 'fences', 'confirmations']) await assert.rejects(admin.query(`DELETE FROM installation.review_${table}`), /are kept/, table);
   await assert.rejects(admin.query("UPDATE installation.review_grants SET expires=expires+interval '1 day'"), /can only be ended/);
   await assert.rejects(test_.db.query('UPDATE attention.authority SET epoch=epoch-1'), /only goes forward/);
   const partial = { name: stage.name, bridge: stage.epoch }; // the right stage, but not what its last decision was

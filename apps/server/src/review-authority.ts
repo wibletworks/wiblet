@@ -25,6 +25,8 @@ export interface ReviewRecords {
   /** Who overdue reviews go to. Null when nobody has that now. */
   duty: string | null;
   grants: ReviewGrant[];
+  /** Changes that the Test database hasn't confirmed. They stand, but nobody can review until they are, and one decision from before may still arrive. */
+  pending: { id: string; what: 'paired' | 'granted' | 'ended' | 'duty' | 'person' | 'session' | 'agent' | 'owner'; at: string }[];
   /** The newest 50. `saved` is null while nobody knows, and says nothing about the job. */
   requests: { actor: string; sponsor: string; action: Exclude<Action, 'status'>; resource: string; at: string; saved: boolean | null }[];
 }
@@ -55,7 +57,10 @@ export function reviewAuthority({ management, desk, authority, scope: given }: {
     try {
       const seen = await authority.transact(v => read<Omit<Mark, 'last'>>(v, 'SELECT attention.read_authority()::text', []));
       if (seen ? await value('SELECT installation.review_known($1,$2)', [place, JSON.stringify(seen)]) !== 't' : !first) return false;
-      return await authority.transact(v => v('SELECT attention.raise_authority($1)', [JSON.stringify(mark)])) === 't';
+      // Which changes are pending is asked before the wait, because it says nothing about one that comes during it.
+      const pending = await value('SELECT installation.pending_review_fences($1)::text', [place]);
+      return !!pending && await authority.transact(v => v('SELECT attention.raise_authority($1)', [JSON.stringify(mark)])) === 't'
+        && await value('SELECT installation.confirm_review_fences($1,$2)', [place, pending]) === 't';
     } catch { return false; }
   }
   // After the change is committed, never before: a change that failed must not be what the Test database waits for.
@@ -180,9 +185,14 @@ export function reviewAuthority({ management, desk, authority, scope: given }: {
         return left;
       });
     },
-    /** Tells the Test database about the latest change again, and waits for every decision under way there. Call it after removing a person,
-     * changing their access, or ending a session or an agent has committed, and report `confirmed` with that. Before it says true, one
-     * decision that was already under way might still be saved. */
-    confirm: () => confirm(),
+    /** Tells the Test database about every pending change, and waits for the decisions under way there. For the host at startup, and after anything
+     * that took access away: that calls `installation.fence_reviews` with a new `change` in its own transaction, commits, and passes on what
+     * this says of it. Asking again is always safe. Until it says true, one decision that was already under way might still be saved. */
+    async confirm(change?: string): Promise<Changed> {
+      const all = await confirm();
+      if (change === undefined) return all;
+      try { return { confirmed: await people.transact(value => value('SELECT installation.review_fence_done($1,$2)', [place, change])) === 't' }; }
+      catch { return { confirmed: false }; }
+    },
   };
 }

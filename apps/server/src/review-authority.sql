@@ -49,6 +49,14 @@ CREATE TABLE installation.review_outcomes (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, request bigint NOT NULL UNIQUE REFERENCES installation.review_requests,
   saved boolean NOT NULL, at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+-- Every change that takes or gives rights here, saved with that change. It is pending until the Test database has confirmed that nothing decided
+-- before it can still be saved. Nobody can review meanwhile, so one that was interrupted is confirmed before anything else.
+CREATE TABLE installation.review_fences (
+  id uuid PRIMARY KEY, what text NOT NULL CHECK (what IN ('paired', 'granted', 'ended', 'duty', 'person', 'session', 'agent', 'owner')), at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE TABLE installation.review_confirmations (
+  fence uuid NOT NULL REFERENCES installation.review_fences, queue uuid NOT NULL REFERENCES installation.review_queues, at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY (fence, queue)
+);
 CREATE FUNCTION installation.keep_review_records() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN RAISE EXCEPTION 'review records are kept'; END;
 $fn$;
@@ -57,6 +65,8 @@ CREATE TRIGGER keep BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.review_c
 CREATE TRIGGER keep BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.review_duty FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_review_records();
 CREATE TRIGGER keep BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.review_requests FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_review_records();
 CREATE TRIGGER keep BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.review_outcomes FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_review_records();
+CREATE TRIGGER keep BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.review_fences FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_review_records();
+CREATE TRIGGER keep BEFORE UPDATE OR DELETE OR TRUNCATE ON installation.review_confirmations FOR EACH STATEMENT EXECUTE FUNCTION installation.keep_review_records();
 CREATE FUNCTION installation.keep_review_grant() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.ended IS NULL AND NEW.ended IS NOT NULL AND to_jsonb(NEW) - 'ended' - 'ended_by' = to_jsonb(OLD) - 'ended' - 'ended_by' THEN RETURN NEW; END IF;
@@ -85,7 +95,39 @@ BEGIN
   seal := encode(sha256(convert_to(jsonb_build_array('wiblet/reviews/ledger/v1', q.id, q.name, q.bridge, q.digest, q.epoch + 1, what, about, by_, gen_random_uuid())::text, 'UTF8')), 'hex');
   INSERT INTO installation.review_ledger (queue, epoch, kind, subject, who, digest) VALUES (q.id, q.epoch + 1, what, about, by_, seal);
   UPDATE installation.review_queues SET epoch = q.epoch + 1, digest = seal WHERE id = q.id;
+  INSERT INTO installation.review_fences (id, what) VALUES (gen_random_uuid(), what);
 END;
+$fn$;
+-- For whatever takes access away outside this file, in the same transaction and as its last step. It takes no lock that a review holds. An `id`
+-- is for one change: using it again fails, and that transaction with it, so that an old confirmation never counts for something new.
+CREATE FUNCTION installation.fence_reviews(change uuid, what text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF what IS NULL OR what NOT IN ('person', 'session', 'agent', 'owner') THEN RAISE EXCEPTION 'not a change of access'; END IF;
+  INSERT INTO installation.review_fences (id, what) VALUES (change, what);
+END;
+$fn$;
+CREATE FUNCTION installation.pending_review_fences(scope jsonb)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT coalesce(jsonb_agg(f.id), '[]') FROM installation.review_queue(scope) q CROSS JOIN installation.review_fences f
+    WHERE q.id IS NOT NULL AND NOT EXISTS (SELECT FROM installation.review_confirmations c WHERE c.fence = f.id AND c.queue = q.id)
+$fn$;
+-- Only for the ones that were pending before the Test database was asked. One that came later has to be asked for again.
+CREATE FUNCTION installation.confirm_review_fences(scope jsonb, asked jsonb)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE q installation.review_queues := installation.review_queue(scope);
+BEGIN
+  IF q.id IS NULL THEN RETURN false; END IF;
+  INSERT INTO installation.review_confirmations (fence, queue) SELECT value::uuid, q.id FROM jsonb_array_elements_text(asked) ON CONFLICT DO NOTHING;
+  RETURN true;
+END;
+$fn$;
+-- Whether one change is confirmed. Where reviews were never started there is nothing to wait for. A change that nobody saved is never confirmed.
+CREATE FUNCTION installation.review_fence_done(scope jsonb, change uuid)
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT scope->>'site' IS NOT DISTINCT FROM installation.site() AND EXISTS (SELECT FROM installation.review_fences f WHERE f.id = change)
+    AND NOT EXISTS (SELECT FROM installation.review_queues q WHERE (q.installation, q.workspace, q.site, q.destination) = (scope->>'installation', scope->>'workspace', scope->>'site', scope->>'destination')
+      AND NOT EXISTS (SELECT FROM installation.review_confirmations c WHERE c.fence = change AND c.queue = q.id))
 $fn$;
 -- A current owner in a session that passed the authenticator. Agents have no such session.
 CREATE FUNCTION installation.review_owner(place text, who text, held text)
@@ -203,6 +245,8 @@ BEGIN
     'grants', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'actor', g.actor, 'agent', g.agent, 'sponsor', g.sponsor, 'rights', g.rights, 'resources', g.resources, 'expires', installation.told(g.expires),
       'works', (installation.live_review_grant(q, g.actor)).id IS NOT NULL AND (NOT g.agent OR (installation.live_review_grant(q, g.sponsor)).id IS NOT NULL)) ORDER BY g.created, g.id), '[]')
       FROM installation.review_grants g WHERE g.queue = q.id AND g.ended IS NULL),
+    'pending', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'what', f.what, 'at', installation.told(f.at)) ORDER BY f.at, f.id), '[]')
+      FROM installation.review_fences f WHERE NOT EXISTS (SELECT FROM installation.review_confirmations c WHERE c.fence = f.id AND c.queue = q.id)),
     -- The newest 50. An outcome of null is one nobody knows yet.
     'requests', (SELECT coalesce(jsonb_agg(jsonb_build_object('actor', x.actor, 'sponsor', x.sponsor, 'action', x.action, 'resource', x.resource, 'at', installation.told(x.at), 'saved', x.saved) ORDER BY x.id DESC), '[]')
       FROM (SELECT r.id, g.actor, g.sponsor, r.action, r.resource, r.at, o.saved FROM installation.review_requests r JOIN installation.review_grants g ON g.id = r.grant_id
@@ -299,12 +343,17 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON installation.review_queues, installation.review_ledger, installation.review_cases, installation.review_grants, installation.review_duty, installation.review_requests, installation.review_outcomes
+REVOKE ALL ON installation.review_queues, installation.review_ledger, installation.review_cases, installation.review_grants, installation.review_duty, installation.review_requests, installation.review_outcomes,
+  installation.review_fences, installation.review_confirmations
   FROM PUBLIC, wiblet_identity, wiblet_drafts;
 REVOKE ALL ON FUNCTION installation.keep_review_records, installation.keep_review_grant, installation.review_queue, installation.note_review, installation.review_owner, installation.last_access_event,
   installation.live_review_grant, installation.pair_reviews, installation.review_case, installation.grant_review, installation.end_review_grant, installation.name_review_duty, installation.read_reviews,
-  installation.hold_review, installation.review_mark, installation.current_review_mark, installation.review_known, installation.ask_review, installation.settle_review_request, installation.open_review_requests
+  installation.hold_review, installation.review_mark, installation.current_review_mark, installation.review_known, installation.ask_review, installation.settle_review_request, installation.open_review_requests,
+  installation.fence_reviews, installation.pending_review_fences, installation.confirm_review_fences, installation.review_fence_done
   FROM PUBLIC, wiblet_identity;
 GRANT EXECUTE ON FUNCTION installation.pair_reviews, installation.review_case, installation.grant_review, installation.end_review_grant, installation.name_review_duty, installation.read_reviews,
-  installation.hold_review, installation.current_review_mark, installation.review_known, installation.ask_review, installation.settle_review_request, installation.open_review_requests TO wiblet_drafts;
+  installation.hold_review, installation.current_review_mark, installation.review_known, installation.ask_review, installation.settle_review_request, installation.open_review_requests,
+  installation.pending_review_fences, installation.confirm_review_fences, installation.review_fence_done TO wiblet_drafts;
+-- Sessions and passwords change under the other login.
+GRANT EXECUTE ON FUNCTION installation.fence_reviews TO wiblet_drafts, wiblet_identity;
 COMMIT;
