@@ -296,6 +296,13 @@ test('a new token that can’t add any more says so', async () => {
   await again.getByText('One thing it had can’t be given now.').waitFor(); await close();
 });
 
+test('what a new token can’t have is counted when nothing is left, and not when the owner chose less', async () => {
+  const ask = async (page: any, now: any) => { await now.getByRole('button', { name: 'More for Example agent' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); return page.getByRole('dialog', { name: 'A new token for Example agent' }); };
+  putAway = 'artists'; agents = [{ ...one, reach: { ...NONE, collections: ['artists'], saves: true } }]; const { page, now, close } = await open(); await (await ask(page, now)).getByText('Tick what it may work on. One thing it had can’t be given now.').waitFor(); await close();
+  putAway = ''; agents = [{ ...one, reach: { ...NONE, whole: true, saves: true, adds: true } }]; const other = await open(), again = await ask(other.page, other.now);
+  await again.getByLabel('Only some of it').check(); await again.getByLabel('Artists').check(); await again.getByText('and add new artists. It can’t publish.').waitFor(); assert.equal(await again.getByText('can’t be given now').count(), 0); await other.close();
+});
+
 test('one with less can also never expire, and gets no more by that', async () => {
   capabilities = { ownerV1: false, neverExpires: true };
   const { form, token, now, fill, make, close } = await open();
