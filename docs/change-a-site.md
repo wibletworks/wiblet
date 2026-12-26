@@ -94,9 +94,14 @@ All other steps are the same, also for [a site with a repository of its own](sit
 
 ## From your code to the test site
 
-The same way in the browser, for an owner. It takes one line on the front page from the code to a visitor, and says at each step who can see it. Try it first on a new site that holds nothing yet: choose **Start a new site** [the first time you open Wiblet](setup.md), and it makes the folder in `projects/`. [`source-to-test.check.ts`](../apps/server/browser/source-to-test.check.ts) does all of this on a real server.
+The same way in the browser, for an owner. It takes one line on the front page from the code to a visitor, and says at each step who can see it. Try it first on a new site that holds nothing yet: choose **Start a new site** [the first time you open Wiblet](setup.md), and it makes the folder in `projects/`. [`source-to-test.check.ts`](../apps/server/browser/source-to-test.check.ts) goes this way on a real server, for a site in a folder with one test site and an owner who publishes alone.
 
-You need publishing, which `wiblet publishing` turns on once, and one release on the test site already. Without them, the card in step 4 says what is missing.
+You need two things first. The card in step 4 says which one is missing.
+
+- **Publishing.** `wiblet publishing` turns it on, once. With Node, also keep `pnpm wiblet site` running in another terminal. With Docker the test site runs already.
+- **A first release** on the test site. Choose **Changes**, tick what should go out, and publish. If **Use the new page design** is there, tick it too.
+
+The example, and a site from a folder outside `projects/`, have no **Look for changes**. [What to do then](setup.md#connect-a-repository-later).
 
 1. **Change the code.** In `template/pages/home.tsx`, put a line under the heading:
 
@@ -113,9 +118,9 @@ You need publishing, which `wiblet publishing` turns on once, and one release on
 
 4. **Look at the pages.** That is under **On its way to visitors**, on the same screen. It opens the front page in a new tab, with your line and what people wrote. **Edit**, in the corner, changes words right there. Close the tab to go on.
 
-5. **Review and publish.** On **Source**, the same card says **The newest page design isn’t on Test site yet**, and leads on. Tick **Use the new page design**. It is never ticked for you, because it can change every page. **Look at the copy before publishing** shows exactly what goes out. Then choose **Publish**. *Visitors to the test site have it once it says* **Published and checked**.
+5. **Review and publish.** On **Source**, the same card says **The newest page design isn’t on Test site yet**, and leads on. Tick **Use the new page design**. It is never ticked for you, because it can change every page. Then choose **Publish**. To see whole pages first, choose **Look at the copy before publishing** instead: that makes a fixed copy, and on its screen you choose **Approve**, then **Publish**. *Visitors to the test site have it once it says* **Published and checked**.
 
-6. **See it as they do.** **Source** now says **Test site has everything**, and **Open Test site** is beside it.
+6. **See it as they do.** **Source** now says **Test site has everything**, and **Open Test site** is beside it. If other changes still wait in the drafts, it says **Test site has the newest page design** instead.
 
 | The card says | Do |
 | --- | --- |
@@ -126,9 +131,11 @@ You need publishing, which `wiblet publishing` turns on once, and one release on
 | **Can’t compare the drafts with Test site** | Nothing. It tries again by itself. What you brought in is safe |
 | **Test site has the newest page design** | Your code is out. Words that people changed aren’t yet |
 
-With [several stages](user-guide.md#several-stages) it names the one that your changes go to first, and the button is **Review changes** if someone else has to approve. **Releases** then shows how the next stage stands beside it.
+With [several stages](user-guide.md#several-stages) the card is about the one you chose last in this tab, or Test site if you chose none. **Releases** then shows how the next stage stands beside it.
 
-If the new look is wrong, visitors get the earlier one back with [**Use only the page design**](user-guide.md#go-back-to-an-earlier-release) of the release before. Then put the code right, and go from step 1 again.
+If someone else has to approve, the button is **Review changes**. Tick the new page design there, and choose **Send**. Then [they approve and publish it](user-guide.md#approve-and-publish).
+
+If the new look is wrong, open **Releases**. Under the three dots of the release before, choose [**Use only the page design**](user-guide.md#go-back-to-an-earlier-release) of that release, then approve and publish the copy it makes. Then put the code right, and go from step 1 again.
 
 ## Other changes
 
