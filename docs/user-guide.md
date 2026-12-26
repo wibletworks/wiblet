@@ -359,17 +359,29 @@ What came with the site’s project, and the field that says what an entry is ca
 
 For owners of a site. An agent is a program, such as Claude Code, that works in the drafts of your site for you. It can find its way around by itself, so you can ask for things like “change our opening hours everywhere” or “draft an entry for each of these six shows”. It never has more access than you. With today’s draft tools, you still need a person to approve, publish or change the site’s structure.
 
-It works on words and pictures, and never on where the site comes from. It can’t choose or change a repository, touch an SSH key, say yes to a server or bring in a new version of the site. Those decide what runs for everyone, so they stay with you, under [Source](#where-the-site-comes-from).
+A [Full Owner](#full-owner-and-never-expires) is the one exception: it can do what you can. Any other works on words and pictures, and never on where the site comes from. It can’t choose or change a repository, touch an SSH key, say yes to a server or bring in a new version of the site. Those decide what runs for everyone, so they stay with you, under [Source](#where-the-site-comes-from).
 
 1. Choose **Settings**, then **Agents**, then **Let an agent in**. Fill in **Name of the agent**.
 2. Choose **Where it may work**. **The whole site** includes what is made later. For **Only some of it**, tick whole parts, such as Pages, or find single entries by name.
 3. Choose **What it may do there**: **Only read**, or **Read and change drafts**. Adding new entries is a tick of its own. So is what only owners see, and its line says what that is. Parts that only owners see need it too.
-4. Choose **For how long**, 30 days at the most. Read the sentence at the foot, which says all of it in words. Then choose **Make its token**.
+4. Choose **For how long**. A set time is 30 days at the most. Read the words at the foot, which say all of it, with the address of your Wiblet and how long the token works. Then choose **Make its token**.
 5. Follow the four steps in the window: copy the token, put it in a file, run the command for Claude Code, and ask your first question. **It is shown once.** Anyone who has the token can do what you chose, so keep it to yourself. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) has more, also for other programs.
+6. Leave the window open while you ask that first question. Under the steps it says that the agent has connected, within about ten seconds of its first use. **If it doesn’t connect** has what to look at.
+
+To see the steps again, open the three dots beside the agent and choose **How to connect it**. They don’t have the token, which nothing can show again. If you lost it, or someone else may have seen it, choose **Give it a new token** there. The form opens with what the agent was let in for, and says so if some of that can’t be given any more. It can’t tell you of something another owner let it into that you can’t open, and the new token won’t have that. Look it over, choose how long, and choose **Make its token**. From then on it is you who let it in. As soon as there is a new one, Wiblet tries to end the old one. That can fail, and then the old token still works. A line in the window says which it is, so read it before you rely on it. If the old one didn’t end, **End the old one** is waiting when you close the window. Put the new token in the file in place of the old one, and start a new session. In the list, the new one is an agent of its own, so **Who did what** keeps the two apart. An agent that was lent single fields can’t have a new token this way. **How to connect it** says so.
 
 **Agents with access** says what each agent can reach and do, when it ends and when it was last used. An agent from before Wiblet kept that shows its last save, or **Not used yet** if it never saved, until it comes again. **More time** lets one go on for up to 30 days from now, with the token it has. **End** stops it at once. What it changed stays, as drafts.
 
 **Who did what** lists what agents added and changed on the whole site, and the changes they were refused. What they only looked at isn’t there. Under **Show** you can choose one agent, or everyone. Before you publish, **Changes** says beside each change who made it, with the agent and the person who let it in.
+
+### Full Owner and Never expires
+
+No version of Wiblet offers these two choices yet. They appear by themselves once your server says that it can do them. Until then, everything above is all there is, and choosing the whole site doesn’t make an agent an owner.
+
+- **Full Owner**, under **How much it may do**, lets an agent do everything an owner of this site can, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It is one choice, with nothing else to tick. It needs another person’s yes only where you would. It belongs to the owner who made it, and ends for good if that person stops being an owner. Signing out doesn’t end it. When it ends, for whatever reason, the agents it let in end with it, and nothing brings them back. What it published stays on the site, and people it let in keep their access, so look through both. If you give it a new token, that makes a new agent, which belongs to you. Once the old one has ended, the agents it let in have ended too, and the new one doesn’t bring them back.
+- **Never expires**, under **For how long**, gives a token without a last day. You can choose it for any agent when you make its token, and it lets none of them do more. It takes away the last day and nothing else: the token still stops when someone ends it, when the person or the agent that let it in loses access to the site and, for a Full Owner, when its owner stops being one. So look at **Agents with access** now and then, and end what nobody uses. **More time** isn’t there for it.
+
+Neither is chosen for you when you let in a new agent. **Give it a new token** begins with what that agent had, so look before you go on. An agent that was let in before keeps exactly what it had. Keep a Full Owner’s token as safe as your own password: whoever has it can do what you can.
 
 An agent can be fooled by what it reads, on your site or elsewhere. Give it no more than the work needs, and look over what it drafted before you publish.
 

@@ -467,6 +467,7 @@ Only owners of a site have this screen.
 | **No clear answer came back. Trying again is safe.**, under **More time** | The server hasn’t confirmed the new expiry | Try **Change when it ends** again |
 | **… now ends … It keeps its token.** | The expiry changed. Its token and reach are the same | Nothing |
 | **Can’t read the list of agents** | The server didn’t answer. What you see may be out of date | **Try again** |
+| **… did something that this page doesn’t know**, under **Who did what** | Wiblet was updated after you opened this page | Load the page again |
 | **… has ended** | The server said so, or its list does. Nothing it sends from now on is saved | Nothing |
 | **That wasn’t accepted, and nothing was made. The name needs a letter or a number, on one line.** | The request was refused because of its name | Change the name |
 | **That was refused, and nothing was made** | You aren’t an owner now, or can’t use something you ticked | Look again at what you ticked |
@@ -475,6 +476,26 @@ Only owners of a site have this screen.
 | **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](user-guide.md#put-one-away) |
 | **… (not on the site now)** in where an agent may go | The site’s project says nothing of entries, so there is nothing in it | Nothing. It can again if a later version of the project has entries. End it if it shouldn’t |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+| **… hasn’t connected yet**, under the steps | The server hasn’t seen its token. It is asked again every ten seconds | Finish the steps and ask the agent something. If it stays, open **If it doesn’t connect** |
+| **Can’t tell now whether … has connected** | The server didn’t answer | Nothing. It is asked again by itself |
+| **… has connected** | The server has seen its token, at the time it says | Nothing |
+| **… has ended, so it can’t connect** | Someone ended it, or its time is over | Let in another |
+| **The old token has ended. Put this one in its place.** | You gave an agent a new token, and only that one works now | Follow the steps, so that the program uses it |
+| **The old token may still work**, or **wasn’t ended, and still works** | There is a new token, but the old one couldn’t be ended for certain | Close the window with the new token, once you have kept it. Then choose **End the old one** |
+| **… there may be a second … now** | The server didn’t give a clear answer when you asked for a new token. That didn’t end the old one | If the list has a new one that isn’t used yet, end that one. Then try again |
+| **No clear answer came back … times** | That happened more than once while the form was open. Each time may have made an agent, and its token is lost | If the list has new ones with those names that aren’t used yet, end them. Then try again |
+| **One thing it had can’t be given now** | Something the agent could work on is put away or isn’t on the site, or nothing can be added there any more | Nothing, if it can do without. Otherwise bring it back first. If nothing is left, tick something else |
+| **Can’t read what is on the site, so what it had can’t be given again yet**, or **Still reading what is on the site** | The form doesn’t know yet what the agent had, and would leave it out | Wait, or choose **Try again** above |
+| **Ends when someone ends it, or when … being an owner** under an agent | It is a Full Owner without a last day. One with a last day says that day instead. Both also end if the owner who let it in stops being one | End it when the work is done |
+| **Full Owner** or **Never expires** isn’t there when you let an agent in | The server didn’t say that it can do that. No version of Wiblet can yet | Nothing |
+| **The server doesn’t offer what you chose now, so its token can’t be made** | It doesn’t offer a Full Owner now, or a token that never expires. Your choice stays as it is, and nothing is made with it | Choose something else, or try again later. For a Full Owner’s new token, choose a set time if that is what isn’t offered. Else only later helps |
+| **Nothing was sent just now**, with or without a reason | The words above say why there can’t be a token now, or the form looked at the list just before asking and found the reason it gives | Do what the words above say, or see to the reason. If the list can’t be read, or you changed the form while it looked, choose **Make its token** again |
+| **That wasn’t accepted, and nothing was made. The server may not offer what you chose now, …** | The request for a Full Owner, or for a token that never expires, was refused | Try again. If it is refused again, change the name or choose something else |
+| **… has ended since you opened this, so it gets no new token** | Someone ended the agent, or its time ran out, while you had the form open. Nothing is made | Find out who ended it and why. If it should have access again, let it in as a new agent |
+| **… is a Full Owner, and its new token has to be one too** | You chose something smaller for a Full Owner’s new token. Nothing is made with that, and the old token stays as it was | Choose **Full Owner** again. To let the agent in for less, end it and let in another |
+| **This page doesn’t know all that was chosen for it** under an agent | Wiblet was updated after you opened this page | Load the page again. If it still says so, that agent can’t have a new token here |
+| **Has no last day** under an agent | Time doesn’t end its token. Someone can, and it ends when the person or the agent that let it in loses access | End it when the work is done |
+| **Has a kind of access that this page doesn’t know** under an agent | Wiblet was updated after you opened this page. The agent may be able to do more than you see | Load the page again. If it still says so, end the agent or ask whoever looks after Wiblet |
 | **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |
 | **Couldn’t copy. It is selected, so copy it yourself.** | The browser didn’t let Wiblet put the token or setup text on the clipboard | Copy the selection yourself. Keep the token private; it is only shown once |
 | **You can’t see who did what now.** | The audit list is no longer open to you | Ask another site owner |

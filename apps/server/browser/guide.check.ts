@@ -43,6 +43,7 @@ const ELSEWHERE: { [words: string]: string } = {
   'Publish 1': 'apps/server/browser/publish.check.ts',
   'Look at the copy before publishing': 'apps/admin/browser/release.check.ts',
   'Find out': 'apps/admin/browser/release.check.ts',
+  ...Object.fromEntries(['End the old one', 'Full Owner', 'How much it may do', 'Never expires'].map(words => [words, 'apps/admin/browser/agents.check.ts'])),
   'Published, but …': 'apps/admin/browser/release.check.ts',
   'Your session has ended': 'apps/server/browser/sessions.check.ts',
   'No name yet': 'apps/server/test/collections.test.ts',
@@ -301,7 +302,7 @@ test('someone who follows the guide adds, edits, frames, shares, sends, approves
   await nav(jo, 'Agents').click(); await look(jo); await button(jo, 'Let an agent in').click(); await jo.getByLabel('Name of the agent').fill('Example agent'); await look(jo);
   await jo.getByLabel('Only some of it').check(); await jo.getByLabel('Find a single entry').fill('tides'); await jo.getByRole('checkbox', { name: 'Tides' }).check(); await jo.getByLabel('Only read').check(); await look(jo); await jo.getByLabel('Read and change drafts').check(); await shot(jo, 'guide-agent');
   await button(jo, 'Make its token').click(); await button(jo, 'Copy token').waitFor(); await button(jo, 'End Example agent').waitFor(); await look(jo); // Never a picture: it shows the token.
-  await button(jo, 'I’ve kept it, hide it now').click(); await button(jo, 'More time for Example agent').click(); await jo.getByLabel('From now, for').selectOption({ label: '7 days' }); await look(jo); await button(jo, 'Change when it ends').click(); await jo.getByText('It keeps its token.', { exact: false }).last().waitFor(); await button(jo, 'End Example agent').click(); await look(jo); await button(jo, 'End it').click(); await jo.getByText('Example agent has ended.', { exact: false }).waitFor();
+  await button(jo, 'I’ve kept it, hide it now').click(); await button(jo, 'More for Example agent').click(); await look(jo); await jo.keyboard.press('Escape'); await button(jo, 'More time for Example agent').click(); await jo.getByLabel('From now, for').selectOption({ label: '7 days' }); await look(jo); await button(jo, 'Change when it ends').click(); await jo.getByText('It keeps its token.', { exact: false }).last().waitFor(); await button(jo, 'End Example agent').click(); await look(jo); await button(jo, 'End it').click(); await jo.getByText('Example agent has ended.', { exact: false }).waitFor();
   await jo.getByRole('combobox', { name: 'Show', exact: true }).selectOption('Everyone, people too'); await jo.getByText(/ended Example agent/).waitFor(); await look(jo);
 
   // Finish. Something half typed isn’t saved, so it asks.

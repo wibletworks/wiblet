@@ -6,25 +6,36 @@ export interface Reach { whole: boolean; collections: string[]; entries: string[
  * `reach`, `lent` and `choices` hold only what this person may see. Nothing says that something was left out. One from before there
  * was a reach was lent single fields, and has none. `lastUsed` is when it last came with its token, which it may never have done.
  * For one from before that was kept it is its last stored save, until it comes again.
+ *
+ * `preset` is only on one that was let in as a whole kind, and stands before `reach`. A name that isn’t known here is kept, so that the
+ * screen can say so and never shows less than there is. `expiresAt` is 'never' for one that goes on until someone ends it.
  */
-export interface Agent { id: string; client: string; yours: boolean; by: string; reach?: Omit<Reach, 'entries'> & { entries: { id: string; title: string }[] }; lastUsed?: string; lent: { draftId: string; fields: string[] }[]; choices: string[]; expiresAt: string; ended: boolean }
+export interface Agent { preset?: string; id: string; client: string; yours: boolean; by: string; reach?: Omit<Reach, 'entries'> & { entries: { id: string; title: string }[] }; lastUsed?: string; lent: { draftId: string; fields: string[] }[]; choices: string[]; expiresAt: string; ended: boolean }
 /** With `agent`, that agent did it and `person` stands behind it. For `issued`, `renewed` and `ended`, `person` did it to the agent. */
 export interface Act {
-  id: string; what: 'added' | 'saved' | 'repeated' | 'refused' | 'issued' | 'renewed' | 'ended';
+  id: string; /** 'added', 'saved', 'repeated', 'refused', 'issued', 'renewed' or 'ended'. A newer server may know more. */ what: string;
   /** Absent for an edit from before times were kept. */
   at?: string; revision?: number; reason?: string; operation?: string; /** When a renewed one ends. */ until?: string;
   /** What it was done to. Left out for what no owner can open here, or that isn’t there. */
   entry?: { id: string; collection: string | null; title: string };
   person: { id: string; name?: string }; agent?: { id: string; client: string };
 }
-export interface Wish { client: string; reach: Reach; hours: number }
+/** Everything an owner may do on this installation, now and later. The server names it, and decides on each request what that is. */
+export const OWNER = 'owner-v1';
+/** `hours` is 'never' for one that goes on until someone ends it. With `preset` nothing else says how far it goes. */
+export type Wish = { client: string; hours: number | 'never' } & ({ reach: Reach } | { preset: typeof OWNER });
+const PARTS = ['whole', 'collections', 'entries', 'saves', 'adds', 'private'];
+/** Whether a reach has a part that isn’t known here, and that says something. It may give more or hold back, so nobody can make the same again from what is known. */
+export const isMore = (reach: object) => Object.entries(reach).some(([part, says]) => !PARTS.includes(part) && says !== false && says !== null && !(Array.isArray(says) && !says.length));
+/** What this server says it can do for an owner. One from before it said so can do neither. */
+export interface Offers { owner: boolean; never: boolean }
 /** `unknown`: it may exist, and its token is lost. */
 export type Issued = { status: 'issued'; id: string; token: string; expiresAt: string } | { status: 'refused' | 'denied' | 'unknown' };
 export type Activity = { status: 'ok'; activity: Act[]; more: boolean } | { status: 'denied' };
 
 export interface AgentAccess {
   /** Rejects when we can’t tell. */
-  list(): Promise<{ owner: boolean; agents: Agent[] }>;
+  list(): Promise<{ owner: boolean; agents: Agent[]; offers: Offers }>;
   /** Asks once. Only `issued` holds the token, and nothing can show it again. */
   issue(wish: Wish): Promise<Issued>;
   /** `unknown`: it may still have access. Safe to repeat. */
@@ -39,10 +50,12 @@ const WAIT = 8000;
 const plain = (v: unknown): v is { [k: string]: unknown } => typeof v === 'object' && v !== null && !Array.isArray(v);
 const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
 const isTime = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+/** When a token ends: a time, or 'never'. */
+const isEnd = (v: unknown): v is string => v === 'never' || isTime(v);
 const isReach = (v: unknown): boolean => plain(v) && [v.whole, v.saves, v.adds, v.private].every(b => typeof b === 'boolean') && texts(v.collections) && Array.isArray(v.entries) && v.entries.every(e => plain(e) && typeof e.id === 'string' && typeof e.title === 'string');
 const isAgent = (v: unknown): v is Agent => plain(v) && typeof v.id === 'string' && /^[\w-]{1,100}$/.test(v.id) && typeof v.client === 'string' && typeof v.yours === 'boolean' && typeof v.by === 'string'
-  && Array.isArray(v.lent) && v.lent.every(l => plain(l) && typeof l.draftId === 'string' && texts(l.fields)) && texts(v.choices) && isTime(v.expiresAt) && typeof v.ended === 'boolean' && (v.reach === undefined || isReach(v.reach)) && (v.lastUsed === undefined || isTime(v.lastUsed));
-const isAct = (v: unknown): v is Act => plain(v) && typeof v.id === 'string' && ['added', 'saved', 'repeated', 'refused', 'issued', 'renewed', 'ended'].includes(String(v.what)) && [v.at, v.until].every(t => t === undefined || isTime(t))
+  && Array.isArray(v.lent) && v.lent.every(l => plain(l) && typeof l.draftId === 'string' && texts(l.fields)) && texts(v.choices) && isEnd(v.expiresAt) && (v.preset === undefined || typeof v.preset === 'string') && typeof v.ended === 'boolean' && (v.reach === undefined || isReach(v.reach)) && (v.lastUsed === undefined || isTime(v.lastUsed));
+const isAct = (v: unknown): v is Act => plain(v) && typeof v.id === 'string' && typeof v.what === 'string' && [v.at, v.until].every(t => t === undefined || isTime(t))
   && (v.entry === undefined || (plain(v.entry) && typeof v.entry.id === 'string' && /^[\w-]{1,100}$/.test(v.entry.id) && typeof v.entry.title === 'string'))
   && (v.revision === undefined || Number.isInteger(v.revision)) && [v.reason, v.operation].every(x => x === undefined || typeof x === 'string')
   && plain(v.person) && typeof v.person.id === 'string' && ['string', 'undefined'].includes(typeof v.person.name) && (v.agent === undefined || (plain(v.agent) && typeof v.agent.id === 'string' && typeof v.agent.client === 'string'));
@@ -62,14 +75,15 @@ export function agentAccess({ person, lost, send = (path, init) => fetch(path, i
       const { said } = await ask('/api/agents');
       await stillUs(); // After a read and before a change, as for a draft.
       if (!plain(said) || typeof said.owner !== 'boolean' || !Array.isArray(said.agents) || !said.agents.every(isAgent)) throw new Error('Unexpected list answer');
-      return { owner: said.owner, agents: said.agents };
+      const can = plain(said.capabilities) ? said.capabilities : {};
+      return { owner: said.owner, agents: said.agents, offers: { owner: can.ownerV1 === true, never: can.neverExpires === true } };
     },
     async issue(wish) {
       try {
         await stillUs();
         // Chromium may send this again by itself if the connection drops. The ID lets the server make only one.
         const { status, said } = await ask('/api/agents', { ...wish, operationId: crypto.randomUUID() });
-        if (plain(said) && typeof said.id === 'string' && typeof said.token === 'string' && /^[\w-]+$/.test(said.token) && isTime(said.expiresAt)) return { status: 'issued', id: said.id, token: said.token, expiresAt: said.expiresAt };
+        if (plain(said) && typeof said.id === 'string' && typeof said.token === 'string' && /^[\w-]+$/.test(said.token) && isEnd(said.expiresAt)) return { status: 'issued', id: said.id, token: said.token, expiresAt: said.expiresAt };
         return { status: status === 400 || status === 422 ? 'refused' : status === 403 ? 'denied' : 'unknown' };
       } catch { return { status: 'unknown' }; }
     },
