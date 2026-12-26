@@ -49,7 +49,7 @@ function matchesPin() {
       (pin === version || installed.resolved === pin) &&
       /^sha512-[A-Za-z0-9+/]{86}==$/.test(installed.integrity) &&
       lstatSync('node_modules').isDirectory() && lstatSync(root).isDirectory() &&
-      ['package.json', 'cli.mjs', 'main.mjs', 'launch.mjs', 'starter.mjs', 'install.py', 'preflight.mjs', 'inventory.mjs'].every(file =>
+      ['package.json', 'cli.mjs', 'main.mjs', 'launch.mjs', 'starter.mjs', 'install.py', 'preflight.mjs', 'inventory.mjs', 'session.mjs'].every(file =>
         bytes(join(root, file)).equals(bytes(join(import.meta.dirname, file))));
   } catch {
     return false;
@@ -139,9 +139,10 @@ export function run(launcher) {
   const command = args[0] ?? 'help';
   let result, error;
   const project = command === 'starter';
-  const workflow = ['config', 'build', 'bridge'].includes(command);
+  const workflow = ['config', 'build', 'bridge', 'export'].includes(command);
   const valid = command === 'help' ? args.length <= 1 || (args.length === 2 && topics.includes(args[1]))
     : command === 'auth' || command === 'source' ? args.length === 2 && args[1] === 'status'
+    : command === 'export' ? json && args.length === 2 && args[1] === 'fixture'
     : workflow ? args.length === 2 && ['config validate', 'build verify', 'bridge doctor', 'bridge plan'].includes(args.join(' '))
     : project ? validStarterArgs(args.slice(1)) : command === 'completion'
     ? args.length === 2 && Object.hasOwn(completions, args[1])

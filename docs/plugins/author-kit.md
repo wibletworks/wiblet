@@ -19,7 +19,7 @@ Record the source revision, compiler and archive hash with the review. Compare t
 mkdir "$out/author"
 cd "$out/author"
 printf '%s\n' '{"private":true,"type":"module"}' > package.json
-npm install --offline --ignore-scripts --no-audit --no-fund ../wiblet-plugin-kit-0.3.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ../wiblet-plugin-kit-0.4.0.tgz
 ```
 
 Follow the [packaged guide](../../tools/plugin-sdk/README.md) inside node_modules/@wiblet/plugin-kit. The [consumer test](../../tools/plugin-sdk/consumer.mts) illustrates a second publisher using only package exports and generated files. The [harness](../../tools/plugin-sdk/author.test.mjs) checks the archive inventory, cold installation, example, strict types and refusal cases outside the checkout.
@@ -37,3 +37,17 @@ The [stage proposal](../../tools/plugin-sdk/stage.mjs) compares evidence only. E
 An earlier isolated Test exercise demonstrated a signed OFF reservation, installation exchange and retained receipt. It exercised a separate host. This source slice carries no runtime from that exercise and provides no evidence of activation or upgrades.
 
 For MCP, compare only complete authorized OFF discovery metadata with checkRegistration. Treat missing visibility as inconclusive and keep privileges unchanged. Generated list and move candidates identify the human right and required scope. The host still needs the same current actor, site, stage, pin, operation, row and column checks for a person or agent. Visitor input, private columns and provider execution are excluded. Empty tools and registered false are mandatory. No authorization decision can be inferred from the report.
+
+## Preview a site-owned inbox
+
+Kit 0.4.0 adds a portable [review project](../../tools/plugin-sdk/project/review.mjs) and a [site view](../../tools/plugin-sdk/project/views.json). Follow [Give a site its own inbox](../../tools/plugin-sdk/README.md#give-a-site-its-own-inbox) after local installation. The owner can compare the plugin table and the site list without changing the package. The site gets no state-change operation from the example. Changing site source needs independent project review even when the package stays pinned.
+
+The [registration preview](../../tools/plugin-sdk/registration.mjs) reuses the [native page validator](../../apps/admin/src/plugin-pages.ts) at build time. It narrows the supported fields to safe form metadata and host-managed state. The separately hashed registration proposal supplements the offline author workflow. It does not change plugin.json, bind a page into admin.json or add an operation to the central registry. Keep registration and project approvals separate. An operation listed as exported still requires current authority at dispatch. Never forward a package-wide preview to a scoped user or agent.
+
+Run the focused integrated check from the repository root.
+
+```sh
+node --test tools/plugin-sdk/author.test.mjs internal/plugin/validate.test.mts apps/admin/test/plugin-pages.test.ts
+```
+
+The [admin page guide](admin-pages.md) covers the later rendering, accessibility and dispatch checks. Until those are integrated, use only synthetic inputs and leave every stage OFF. Rebuild and review the archive after a validator change. Do not substitute an older archive on a hash mismatch.

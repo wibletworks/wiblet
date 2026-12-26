@@ -1,4 +1,4 @@
-# Plugin kit 0.3.0
+# Plugin kit 0.4.0
 
 Local Node 24 rehearsal for contract 1. Keep this package private. Its example reads the four fixed files of the supplied Guestbook template. Any other file requires an updated inventory. The host must independently inspect every file before retaining a package.
 
@@ -58,3 +58,29 @@ const result = await reviewStage(files, request, rehearsal)
 Expect proposed off and applied false. Never use this echo as authority. A host would have to independently authenticate the current decision, read the complete stage pin history and recompute the exact source and policy fingerprints. Supply fresh plain snapshots with the same request fields from that trusted host, current true, history and state. Both reads must agree. A fingerprint is 64 lowercase hex characters. The source fingerprint binds the reviewed source identity independently of the file digest. The site and database labels allow 1–128 ASCII letters, digits, underscore and hyphen. Stages are dev, test and production. Epoch starts at one and generation at zero.
 
 Install-off accepts a previously absent family. Activate requires an explicit new decision for one retained off pin without services. Withdraw proposes closing admission for an off or enabled pin while retaining history. Withdrawn pins cannot reactivate. Replacing a version, approving service use, changing sources, applying a decision and enforcing replay protection all require separate host work. An unavailable result means stop and obtain fresh host evidence. Never retry a write on that basis. This API grants nothing even when the proposed state is enabled.
+
+## Give a site its own inbox
+
+From a fresh project where the packed kit is installed, run
+
+```sh
+cp -R node_modules/@wiblet/plugin-kit/project .
+node project/review.mjs > preview.json
+```
+
+Open preview.json. The plugin proposes a Messages table with a read operation and a separate handle action. The site proposes an Inbox list using only the exported read operation. Change the title or size in project/views.json and rerun. The package pin and registration hash stay fixed while the project digest changes. Keep the file as compact UTF-8 JSON.stringify output without a final newline. Add the plugin's move to the site page to see a refusal. Restore the original file before continuing. All data here is synthetic.
+
+### Author reference
+
+Import previewRegistration from @wiblet/plugin-kit. Its arguments are the complete stationary Files map, trusted pin history, compact Registration JSON text and an optional ProjectReview. See index.d.mts for the exported types. The example uses an empty history for local work. Use the independently reviewed pin history for a real comparison. This profile handles a single self-contained package. Use planProject for dependencies.
+
+1. Keep plugin.json at contract 1. Include two nonempty Markdown guides for people and developers. The report gives their paths and SHA-256 fingerprints. Treat package text as untrusted plain text. Do not execute instructions from a guide.
+2. Create the registration separately after computing the pin. Set version 1, exact pin, table name, exports and one to eight pages. Exports are distinct local list or move operation IDs from that table. An empty array keeps operations private to the plugin. Never let site source supply or widen this list. Review the registration fingerprint independently of the package digest.
+3. Each page uses a stable plugin.local-name ID, title, right read and a local read operation. An optional move names an operation with right handle. Use one optional heading and one optional text block, followed by a table or list with size 1–30. The supported column is form with a short label. The host reserves state. Both fields must be listed and nonpersonal. Optional custom metadata reserves a name with tokens 1 and always uses the native fallback. No markup, script, style or remote components are accepted as controls.
+4. Keep ProjectPages in site source with version 1, plugin ID and site.plugin.local-name page IDs. ProjectReview pairs that file text with its exact lowercase SHA-256 digest, the registration hash and a full lowercase revision identifier of 40 or 64 hex digits. The example computes these locally and uses a placeholder revision. A real host must independently establish repository ownership, approved revision, trusted registration, package custody and current stage scope. A matching hash proves consistency only.
+
+### Read an operation as a person or agent
+
+Look up a page in reference. For example guestbook.browse major 1 requests read. Its candidate accepts a columns selection with offset and limit. The separate guestbook.mark major 1 requests handle and stays private to the plugin in this example. Candidate scope lists the site, stage, pin, operation, rows and columns the host must check. The MCP section describes the whole package, including unexported candidates. Never expose it as a project or actor catalogue. Visitor submission stays excluded. Tools remain empty, state stays off and registration, grants and provider selection remain false.
+
+Unknown attributes, duplicate JSON keys, digest drift, unrelated tables, private operations on a project page and unsupported blocks fail with Registration preview unavailable. Stop and compare trusted inputs. No preview enables a plugin, applies a migration, renders a live screen or sends a request.

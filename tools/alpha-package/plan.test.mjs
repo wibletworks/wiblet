@@ -80,9 +80,16 @@ test('joined launcher, Live, Keeper and supervised Test imports fit the Docker c
   const {build}=createRequire(join(root,'apps/server/package.json'))('esbuild');
   const entryPoints=['apps/server/src/wiblet.ts','apps/bridge/src/main.ts','apps/bridge/src/keep.ts',
     'apps/bridge/src/test-off-repository.ts','apps/bridge/src/installed-stage.ts'];
-  const graph=await build({absWorkingDir:root,entryPoints,packages:'external',bundle:true,write:false,
+  const privateEntries=['apps/server/src/test-off-supervisor.ts','apps/server/src/test-off-approval.ts'];
+  const ordinary=await build({absWorkingDir:root,entryPoints:entryPoints.slice(0,3),packages:'external',
+    bundle:true,write:false,outdir:'unused',platform:'node',format:'esm',metafile:true,logLevel:'silent'});
+  for(const file of privateEntries) assert.ok(!ordinary.metafile.inputs[file],file);
+  assert.match(docker,/^COPY apps\/server\/src apps\/server\/src$/m);
+  const graph=await build({absWorkingDir:root,entryPoints:[...entryPoints,...privateEntries],packages:'external',bundle:true,write:false,
     outdir:'unused',platform:'node',format:'esm',metafile:true,logLevel:'silent'});
   const files=Object.keys(graph.metafile.inputs);
+  for(const file of [...privateEntries,'apps/server/src/off-owner.ts','internal/plugin/project-lock.mts'])
+    assert.ok(files.includes(file),file);
   assert.deepEqual(files.filter(f=>f.startsWith('tools/plugin-sdk/')).sort(),modules);
   const excluded=read('.dockerignore').split('\n').filter(line=>line && !/[!*#]/.test(line));
   for(const file of files) {
@@ -91,15 +98,15 @@ test('joined launcher, Live, Keeper and supervised Test imports fit the Docker c
   }
 });
 
-test('the mounted visitor adds only four pinned modules to the eight manual inputs',async ()=>{
+test('the image pins the manual, visitor and supervisor modules',async ()=>{
   const expected=Object.keys(imagePlugins).sort();
   const copied=docker.split('\n').filter(line=>line.startsWith('COPY internal/plugin'))
     .flatMap(line=>line.trim().split(/\s+/).slice(1,-1));
   assert.deepEqual(copied.sort(),expected);
   assert.deepEqual(allowed.filter(path=>path.startsWith('internal/plugin')).sort(),expected);
-  assert.equal(expected.length,12);
+  assert.equal(expected.length,13);
   verifyImagePlugins(file=>readFileSync(join(root,file)));
-  assert.throws(()=>verifyImagePlugins(file=>file.endsWith('/operations.mts') ? 'changed' : read(file)));
+  assert.throws(()=>verifyImagePlugins(file=>file.endsWith('/project-lock.mts') ? 'changed' : read(file)));
   const {build}=createRequire(join(root,'apps/server/package.json'))('esbuild');
   const visitor=['operations','provider-stage','form-notice-worker','form-notifications'].map(n=>'internal/plugin/'+n+'.mts');
   const result=await build({absWorkingDir:root,entryPoints:visitor,bundle:true,write:false,outdir:'unused',
@@ -144,6 +151,13 @@ test('private kit checks five signed Forms files, separates SQL and runs the off
   }
   assert.throws(()=>requireLocalManagement(false,{NODE_ENV:'production',WIBLET_MANAGEMENT:'local-demo'}));
   assert.throws(()=>managementListener({listen:'0.0.0.0'}));
+  assert.equal(record.sdkVersion,'0.4.0');
+  const current=join(out,record.supervisorKit);
+  const sdk=await import(pathToFileURL(join(current,'index.mjs')).href);
+  for(const fn of ['planProject','previewRegistration','reviewStage']) assert.equal(typeof sdk[fn],'function');
+  const preview=JSON.parse(execFileSync(process.execPath,['project/review.mjs'],{cwd:current}));
+  assert.ok(preview.registration);
+  assert.equal(readFileSync(join(current,'NOTICE.md'),'utf8'),read('NOTICE.md'));
   const author=join(out,'author'), kit=join(author,'node_modules/@wiblet/plugin-kit');
   assert.ok(!existsSync(join(kit,'owner-session.mts')));
   cpSync(join(kit,'template'),join(author,'guestbook'),{recursive:true});

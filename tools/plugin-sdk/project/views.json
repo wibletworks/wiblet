@@ -1,0 +1,1 @@
+{"version":1,"plugin":"guestbook","pages":[{"version":1,"id":"site.guestbook.queue","title":"Inbox","read":"browse","right":"read","blocks":[{"kind":"text","words":"Choose a form to review its entries."},{"kind":"list","columns":[{"field":"form","label":"Form"}],"size":10}]}]}

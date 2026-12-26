@@ -10,15 +10,15 @@ It writes commands as `wiblet …`. [What to type](reference/commands.md#how-to-
 
 ## Add a field
 
-1. **Check that this folder is the site.** Change nothing yet, and run:
+1. **Check that this folder is the site.** Change nothing in it yet, and run:
 
    ```sh
    wiblet update projects/my-site
    ```
 
-   It has to answer `… is here already, from these same files.` If it lists changes instead, the site was made from another version of the folder. Find that one first, or read the list with the person whose site it is. `There is no site here yet` means that this isn’t the installation with their site.
+   It has to answer `… is here already, from these same files.` It may add that Wiblet looks for changes in this folder from now on, so name the site’s own folder there and never a copy of it. If it lists changes instead, the site was made from another version of the folder. Find that one first, or read the list with the person whose site it is. `There is no site here yet` means that this isn’t the installation with their site.
 
-2. **Keep what you have,** in a Git repository of the folder’s own. Wiblet keeps no earlier version of it.
+2. **Keep what you have,** in a Git repository of the folder’s own. Wiblet keeps no earlier version of it. If Wiblet made the folder, or you cloned it, it has one already: leave out `git init &&`, or keep it if you aren’t sure, because it does no harm there. If Git then says `nothing to commit`, all of it is kept already.
 
    ```sh
    cd projects/my-site && git init && git add -A && git commit -m "As it is on the site"

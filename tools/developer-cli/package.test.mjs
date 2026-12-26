@@ -25,7 +25,7 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   }
   function pack() {
     const [report] = JSON.parse(exec('npm', ['pack', '--json', '--pack-destination', site], 0, import.meta.dirname).stdout);
-    assert.deepEqual(report.files.map(f => f.path).sort(), ['LICENSE', 'README.md', 'cli.mjs', 'install.py', 'inventory.mjs', 'launch.mjs', 'main.mjs', 'package.json', 'preflight.mjs', 'starter.mjs']);
+    assert.deepEqual(report.files.map(f => f.path).sort(), ['LICENSE', 'README.md', 'cli.mjs', 'install.py', 'inventory.mjs', 'launch.mjs', 'main.mjs', 'package.json', 'preflight.mjs', 'session.mjs', 'starter.mjs']);
     return report;
   }
   const first = pack();
@@ -80,6 +80,7 @@ test('offline archives, clean npm consumer and separate launcher', t => {
     ['help', 'constructor'], ['source', 'pull'], ['core'], ['plugin', 'submit'], ['export'], ['bridge', 'pair']]) {
     assert.equal(json(cli, args, 2).code, 'usage');
   }
+  exec(cli, ['export', 'fixture'], 2);
   assert.equal(exec(cli, ['--version']).stdout.trim(), metadata.version);
   assert.equal(json(launcher, ['--version']).version, metadata.version);
   for (const args of [['--json'], ['doctor', '--yes'], ['deploy'], ['never-print-me'], ['--jsonl']]) {
@@ -186,6 +187,11 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   write('package.json', '{}');
   assert.equal(json(launcher, ['doctor'], 2).code, 'pin_mismatch');
   write('package.json', JSON.stringify(manifest));
+  const sessionPath = 'node_modules/' + metadata.name + '/session.mjs';
+  const sessionBytes = readFileSync(join(site, sessionPath));
+  write(sessionPath, 'throw Error("never-print-me")');
+  assert.equal(json(launcher, ['commands'], 2).code, 'pin_mismatch');
+  write(sessionPath, sessionBytes);
   const inventoryPath = 'node_modules/' + metadata.name + '/inventory.mjs';
   const original = readFileSync(join(site, inventoryPath));
   write(inventoryPath, 'throw Error("never-print-me")');

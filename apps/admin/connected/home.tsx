@@ -16,14 +16,14 @@ const FEW = 8, nothing = () => {};
 
 export interface HomeProps extends Site {
   person: Person; releases: Releases; owns: boolean; /** What the site is called. */ name: string; /** The addresses of the settings that this person has. */ settings: string[];
-  /** Where they take part, and which of those their changes go to. Undefined until that is known. `late` once that has taken too long. */ places: Place[] | undefined; place: Place | null | undefined; late: boolean;
+  /** Where they take part, and which of those their changes go to. Undefined until that is known, and for an owner without any also until it is known whether publishing is on. `late` once that has taken too long. */ places: Place[] | undefined; place: Place | null | undefined; late: boolean; /** Publishing is on, though this owner takes part in no stage. */ published?: boolean | undefined;
   /** Which stage the states are about. Left out on a site with one. */ stage?: string | undefined;
   /** What visitors don’t have. Undefined while that isn’t known, or where this person can’t compare. */ changes: Changes | undefined; compared: Answered | undefined;
 }
 /** Where someone begins: what can go out beside what visitors see, then what needs them, then what they had open last. */
 export function Home(p: HomeProps) {
   const { collections, state: { content, failed }, address, places, place, stage, releases, changes, compared, person, owns, late } = p, all = useWhole(p.code, collections, content), away = useAway(p.code);
-  const copies = useCopies(releases, places, late), recent = useMemo(() => recentOf(person.id), [person.id]), [every, setEvery] = useState(false), lists = useRef<HTMLDivElement>(null), visit = useFirstVisit({ person: person.id, owns, place, ready: !!content });
+  const copies = useCopies(releases, places, late), recent = useMemo(() => recentOf(person.id), [person.id]), [every, setEvery] = useState(false), lists = useRef<HTMLDivElement>(null), visit = useFirstVisit({ person: person.id, owns: owns && !p.published, place, ready: !!content });
   // The button that showed the rest is gone, so whoever pressed it goes on at the first of those.
   useEffect(() => { if (every) lists.current?.querySelectorAll<HTMLElement>('.wb-rows a')[FEW]?.focus(); }, [every]);
   /** Undefined until all of it is known, because one that came later would push the rest down. */

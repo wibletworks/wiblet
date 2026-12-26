@@ -56,7 +56,7 @@ COPY internal/publishing internal/publishing
 COPY internal/bridge internal/bridge
 COPY internal/files internal/files
 COPY internal/operations/catalogue.mts internal/operations/registration.mts internal/operations/
-COPY internal/plugin/operations.mts internal/plugin/provider-stage.mts internal/plugin/form-notice-worker.mts internal/plugin/form-notifications.mts internal/plugin/
+COPY internal/plugin/project-lock.mts internal/plugin/operations.mts internal/plugin/provider-stage.mts internal/plugin/form-notice-worker.mts internal/plugin/form-notifications.mts internal/plugin/
 COPY internal/plugin/stage-host.mts internal/plugin/stage-transition.mts internal/plugin/provider-preview.mts internal/plugin/providers.mts internal/plugin/store.mts internal/plugin/declarations.mts internal/plugin/validate.mts internal/plugin/installation-manual.mts internal/plugin/
 COPY docs/README.md docs/user-guide.md docs/agents.md docs/import.md docs/
 COPY docs/reference/limits.md docs/reference/installed-manual.md docs/reference/

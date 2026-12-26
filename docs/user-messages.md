@@ -122,7 +122,7 @@ An owner sees these before there is a site, and under **Settings → Source**. [
 | **To begin** | The site has none of these yet | Open the list and make the first |
 | **Nothing needs you now** | No copy waits for you, and nothing you can change stops anything | Nothing |
 | **Can’t tell all that needs you now** | The copies couldn’t be read, the site’s pages can’t be looked through just now, or its template stopped. It says which | Wait for the first two. Tell your developer about the third |
-| **Wiblet hasn’t said how far you are with it** | Under **Help**. The server didn’t answer, so the tour can’t begin yet | Nothing. It asks again by itself |
+| **Wiblet hasn’t said how far you are with it** | Under **Help**. The server didn’t answer, or its answer couldn’t be read, so the tour can’t begin yet | Nothing. It asks again by itself |
 | **Take a look round?** | You are new here, and there is a [short tour](user-guide.md#take-the-tour) | **Show me round**, or **Not now**. It asks until you choose, and the tour stays under **Help** |
 | **Can’t show the front page now**, or **Can’t compare the draft with …** | The server didn’t answer. It is asked again by itself | Wait. If it stays, look whether Wiblet is running |
 | **The server didn’t say what is published** | Publishing may not be running. Writing and saving still work | Ask whoever looks after the installation |

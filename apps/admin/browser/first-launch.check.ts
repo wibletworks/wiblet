@@ -198,8 +198,14 @@ for (const [look, how] of Object.entries({ computer: WIDE, phone: PHONE })) test
   await page.reload(); await page.getByRole('list', { name: /^Needs you/ }).waitFor(); assert.equal(await card.count(), 0, 'it stays away'); await close();
 });
 
-for (const width of [1920, 1280, 900, 768, 390, 320]) test(`${width}px: nothing moves when it is known late that nobody publishes yet`, async () => {
-  const { page, card, close } = await arrive({ viewport: { width, height: 1400 } }); let tell = () => {}; inside.held = { path: '/api/release/destinations', until: new Promise<void>(ok => { tell = ok; }) };
+test('an owner who has been at Home for a while, and is then taken out of every stage, reads only what is known', async () => {
+  const { page, card, close } = await arrive(WIDE); inside.fresh = false; await page.goto(`${inside.url}#/home`); await page.getByText('What visitors see').waitFor(); await page.waitForTimeout(3200);
+  let tell = () => {}; inside.fresh = true; inside.held = { path: '/api/settings', until: new Promise<void>(ok => { tell = ok; }) }; await page.evaluate("dispatchEvent(new Event('focus'))");
+  await page.getByText('Reading what is published…').waitFor({ timeout: 2000 }); assert.equal(await page.getByText(/didn’t say|Can’t tell all/).count(), 0, 'nobody has waited long for that yet'); inside.held = null; tell(); await card.waitFor(); await close();
+});
+
+for (const [width, late] of [...[1920, 1280, 900, 768, 390, 320].map(w => [w, '/api/release/destinations'] as const), [1280, '/api/settings'] as const, [390, '/api/settings'] as const]) test(`${width}px: nothing moves when it is known late that nobody publishes yet (${late})`, async () => {
+  const { page, card, close } = await arrive({ viewport: { width, height: 1400 } }); let tell = () => {}; inside.held = { path: late, until: new Promise<void>(ok => { tell = ok; }) };
   await page.goto(`${inside.url}#/home`); await page.getByText('The server didn’t say what is published.').waitFor(); await page.getByRole('list', { name: /^Needs you/ }).waitFor();
   const lists = () => page.locator('.wb-home > .wb-group').first().evaluate((e: any) => Math.round(e.getBoundingClientRect().y)), was = await lists();
   inside.held = null; tell(); await card.waitFor(); await page.waitForTimeout(200); assert.ok(Math.abs(await lists() - was) < 3, `${was} and ${await lists()}`);

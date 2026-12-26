@@ -78,6 +78,8 @@ export async function stand(name: string): Promise<Stand> {
     const list = path === '/api/exhibitions' ? main : /^\/api\/collections\/([\w-]+)\/entries$/.exec(path)?.[1], release = /^\/api\/release\/([\w-]+)$/.exec(path)?.[1], lately = /^\/api\/collections\/([\w-]+)\/changes$/.exec(path)?.[1];
     if (path === '/api/auth/get-session') return [{ session: {}, user: jo }];
     if (path === '/api/setup') return [{ claimed: true }];
+    /** Nobody has turned publishing on yet. */
+    if (path === '/api/settings' && here.fresh) return [{ status: 'ok', destinations: [] }];
     if (path === '/api/installation') return [{ owner: here.fresh, ...(here.fresh ? { collections: here.collections.map(({ id, label, plural }) => ({ id, label, plural, entries: listOf(id).length })), plugins: [] } : {}), site: { id: here.id, name: here.name, digest: 'example', ...(here.draws.length ? { draws: here.draws } : {}) }, tool: 'pnpm wiblet' }];
     if (path === '/api/schema' && method === 'POST') return [here.change?.(body.change, body.operationId) ?? { status: 'denied' }];
     const seen = here.none ? here.collections.map(c => c.main && !Object.values(entries).some(e => e.collection === c.id) ? { ...c, unused: true } : c) : here.collections;

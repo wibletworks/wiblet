@@ -9,7 +9,7 @@ export type Candidate = {
   agents: false;
 };
 export type Report = {
-  format: 1; sdk: '0.3.0'; pin: Pin; contract: 1;
+  format: 1; sdk: '0.4.0'; pin: Pin; contract: 1;
   navigation: null | { version: 1; icon: 'entries'; place: 'visitors'; pages: {
     all: { title: string; right: 'read'; read: string; actions: [string] };
   }};
@@ -50,3 +50,26 @@ export type Held = StageReview & {
 export function reviewStage(files: Files, request: StageReview, readHeld: () => Promise<Held>):
   Promise<{ request: StageReview; proposed: 'off' | 'enabled' | 'withdrawn';
     applied: false; registered: false; grants: false; provider: false }>;
+
+export type NativeBlock = { kind: 'heading' | 'text'; words: string } |
+  { kind: 'list' | 'table'; columns: { field: 'form'; label: string }[]; size: number };
+export type NativePage = {
+  version: 1; id: string; title: string; read: string; right: 'read'; blocks: NativeBlock[];
+  move?: { operation: string; right: 'handle' };
+  custom?: { element: string; tokens: 1 };
+};
+export type Registration = { version: 1; pin: Pin; table: string; exports: string[]; pages: NativePage[] };
+export type ProjectPages = { version: 1; plugin: string; pages: NativePage[] };
+export type ProjectReview = { revision: string; registration: string; digest: string; file: string };
+export type RegistrationPreview = {
+  version: 1; pin: Pin; registration: string; pages: NativePage[];
+  extension: null | { revision: string; digest: string; pages: NativePage[] };
+  reference: { origin: 'plugin' | 'project'; page: string; operations: {
+    name: string; major: 1; right: 'read' | 'handle'; effect: 'read' | 'write';
+    description: string; exported: boolean;
+  }[] }[];
+  guides: { path: string; digest: string }[];
+  mcp: Report['mcp']; state: 'off'; registered: false; grants: false; provider: false;
+};
+export function previewRegistration(files: Files, history: readonly Pin[], descriptor: string,
+  project?: ProjectReview): RegistrationPreview;

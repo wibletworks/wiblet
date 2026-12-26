@@ -2,7 +2,7 @@
 export const inventory = {
   local: [
     'help [topic]', '--help', '--version', 'commands', 'doctor', 'inspect',
-    'source status', 'auth status', 'config validate', 'build verify',
+    'source status', 'auth status', 'config validate', 'build verify', 'export fixture --json',
     'bridge doctor', 'bridge plan', 'starter copy <new-folder> --from <blank-folder> [--dry-run]',
     'starter verify <folder>', 'completion <bash|zsh|fish|powershell>',
   ],
@@ -24,6 +24,7 @@ const details = {
   auth: 'Report client capabilities only. Sign in through the installation UI. Never pass a token, key or password on the command line.',
   bridge: 'Verify a local synthetic fixture or list prerequisites. No connection or pairing.',
   starter: 'Copy or verify an unedited blank starter only. Copy requires macOS and the system Python helper.',
+  export: 'Emit verified local fixture HTML and manifest as base64 JSON. Treat the output as private. No deployment.',
   build: 'Verify local dist fixture bytes only. Source freshness remains unchecked.',
   config: 'Validate the edited project in the current folder without compiling.',
   doctor: 'Run from the site root to check Node and the wiblet.json header offline.',
