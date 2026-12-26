@@ -8,6 +8,8 @@ Choose what you came to do. Each guide says what works today and what doesn’t 
 
 For people who look after a site’s words and pictures. You need no technical knowledge.
 
+- [Sign in with an authenticator](authenticator.md) if your installation asks for a code.
+- [Find tools on Test](reference/test-tools.md) and check which guides apply to your stage.
 - [Everyday tasks](user-guide.md): add an exhibition, change it, send it for approval, publish it and go back. Owners also add collections, such as artists, and fields.
 - [What a message means](user-messages.md): look up what your screen says.
 - [Set up Wiblet](setup.md): start it on your own computer, claim it and bring in your site, also from Git. This one needs a terminal.
@@ -33,7 +35,10 @@ These are public contracts, examples and local checks, not features of a running
 - For owners and operators: [the Forms walkthrough](../plugins/forms/guides/use.md), [Resend notices](plugins/resend.md), and [inspect and keep a package off](plugins/offline-store.md).
 - For developers and coding agents: [plugin declarations](plugins/declarations.md), [try plugin operations with synthetic records](plugins/operations.md), [Build with Forms](../plugins/forms/guides/build.md), [declare a form](../internal/publishing/form.md), [a project enquiry dashboard](plugins/forms-dashboard.md), [admin-page registration and extensions](plugins/admin-pages.md), and [the reviewed build contract](../internal/publishing/build.md).
 - For transactional email providers: [the provider registry contract](plugins/provider-registry.md) and [Resend adapter](plugins/resend-api.md). The provider is selected by the host with the owner’s permission; a visitor or a page cannot choose a service key or destination.
-- For maintainers only: [the notification admission exercise](plugins/email-admission.md), with its pinned synthetic packages. The [living manual catalogue exercise](plugins/installation-manual.md) checks private versioned guides offline; the installed `/docs` reader is not wired yet.
+- [Make a plugin offline](plugins/author-tool.md) and preview it with invented entries.
+- [Review an ordinary package OFF](plugins/ordinary-packages.md) and [review the separate Test switch](plugins/ordinary-on-test.md). These are source contracts without a connected operator action.
+- [Contacts](plugins/contacts.md) is a disabled local preview. [Bookings](plugins/bookings/README.md) describes offline checks. The [portability drill](../tools/deployment-export/README.md) leaves the destination closed.
+- Maintainers can inspect [notification admission](plugins/email-admission.md) and [guide selection](plugins/installation-manual.md). The installed Workbench serves the core manual at `/docs`. A package guide needs a trusted stage selection and permission.
 
 ## Connect an agent
 

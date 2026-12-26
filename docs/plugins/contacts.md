@@ -28,7 +28,7 @@ A review must bind the current directory, contact reference and revision, action
 
 ## Mount it on a Test host
 
-**Not mounted yet.** The [signed-in route](../../apps/server/src/installed-contacts.ts) lets a person use the directory with their Workbench session. It holds that session and the current grant until the answer is delivered and on record. It gives nobody access: the host supplies an `InstalledContactsAuthority`, and there is none in Wiblet yet. Leave the screen out of the navigation until there is.
+**Not mounted yet.** The [signed-in route](../../apps/server/src/installed-contacts.ts) lets a person use the directory with their Workbench session. It holds that session and the current grant until the answer is delivered and on record. It gives nobody access: the host supplies an `InstalledContactsAuthority`. [Decide who may use Contacts](contacts-authority.md) has one, also unmounted. Leave the screen out of the navigation until it is accepted.
 
 In `serve.ts`, make the handler once at startup. `testContacts` is a new optional setting with the store, scope, package and authority.
 
@@ -113,4 +113,4 @@ node --test apps/server/test/contacts.test.ts
 
 The [nine service checks](../../apps/server/test/contacts.test.ts) exercise installation off, explicit discovery, denial, isolation, restart, replay, stale edits, rollback of hidden creates, suppression of hidden data, reviewed corrections and WAL contention. The [Chromium check](../../apps/admin/browser/contacts.check.ts) uses the same service for admin actions and a separately scoped MCP session. It exercises a lost create reply followed by temporary unavailability and a successful retry with the same ID, a mistyped review followed by Refresh and a corrected link, invalid input, tags, history, archive and controls at 320 and 1200 pixels. Both commands passed locally. The checks remove private temporary stores or close an in-memory database. No live installation is used.
 
-Before activation, register the bindings with the shared catalogue and authenticated transports, integrate native navigation and permission refresh, and supply the real review and source adapters. Test the durable application store, retention, export, erasure, consent after restore, contact-point provenance and duplicate review. The package’s 365-day retention declaration does not run a cleanup job. The preview alone cannot establish those guarantees.
+Before activation, register the bindings with the shared catalogue and authenticated transports, integrate native navigation and permission refresh, and supply the real review and source adapters. Test the durable application store, retention, export, erasure, consent after restore, contact-point provenance and duplicate review. The package’s 365-day retention declaration removes nobody by itself. [Its authority does, once the site has said how long](contacts-authority.md#how-long-people-are-kept). The preview alone cannot establish those guarantees.

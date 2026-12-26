@@ -121,3 +121,67 @@ test('a lost connection keeps nothing', async () => {
   })))
   await session(async db => assert.equal(await left(db), 0))
 })
+
+// The same SQL and locks on tables that stay, so that two connections meet at one reservation. Only what makes and ends the
+// temporary ones is replaced: the tables and their rows are there already, and an attempt that isn't refused is committed.
+const seeded = ['booking_source', 'booking_identity', 'booking_summary', 'booking_cancel_review']
+async function shared(db: PgClient) {
+  await db.query('DROP SCHEMA IF EXISTS shared CASCADE; CREATE SCHEMA shared AUTHORIZATION booking_check')
+  const first = await connect('booking_check', limited)
+  try { await withActionFixture(kept(first, true), store, stage, async () => {}) } finally { await first.end() }
+}
+function kept(db: PgClient, making = false, end = 'COMMIT') {
+  return { query: (async (text: string, args?: string[]) => {
+    const sql = text.trim(), table = /^INSERT INTO (\w+)/.exec(sql)?.[1]
+    if (sql === 'ROLLBACK') return db.query(end)
+    if (sql.startsWith('SET LOCAL search_path')) return db.query('SET LOCAL search_path = shared, pg_catalog')
+    if (/CREATE TEMP TABLE/.test(sql)) return making ? db.query(sql.replace('CREATE TEMP TABLE', 'CREATE TABLE').replace(/ON COMMIT DROP$/, '')) : { rows: [] }
+    if (!making && seeded.includes(table!)) return { rows: [] }
+    return db.query(text, args)
+  }) as Query }
+}
+const waiting = async (db: PgClient, pid: number) => {
+  for (let i = 0; i < 40; i++) {
+    if ((await db.query("SELECT wait_event_type AS w FROM pg_stat_activity WHERE pid=$1", [pid])).rows[0]?.w === 'Lock') return
+    await delay(50)
+  }
+  throw Error('Nothing waited')
+}
+const pidOf = async (db: PgClient) => (await db.query('SELECT pg_backend_pid() AS pid')).rows[0].pid as number
+async function meeting(run: (watcher: PgClient, one: PgClient, two: PgClient) => Promise<void>) {
+  const all = [await connect('postgres', admin), await connect('booking_check', limited), await connect('booking_check', limited)] as const
+  try { await shared(all[0]); await all[0].query('SET search_path = shared, pg_catalog'); await run(...all) } finally { for (const db of all) await db.end() }
+}
+
+for (const end of ['COMMIT', 'ROLLBACK']) test(`two people cancelling at once make one cancellation when the first ends in ${end}`, () => meeting(async (watcher, one, two) => {
+  let second: Promise<{ status: string, output?: unknown }> | undefined
+  const first = await withActionFixture(kept(one, false, end), store, stage, async host => {
+    const answer = await host.nativeCancel(host.reads.keys.staff, reviewed)
+    assert.equal(answer.status, 'ok')
+    const pid = await pidOf(two)
+    // The staff member's agent, on another connection, with the same reviewed request.
+    second = withActionFixture(kept(two), store, stage, async other => (await other.connect(other.writer))!.call(name, reviewed))
+    await waiting(watcher, pid)
+    return answer.status === 'ok' && answer.output
+  })
+  const answer = await second!
+  assert.equal(answer.status, 'ok')
+  const output = answer.output as { receipt: string, replayed: boolean }
+  assert.equal(output.replayed, end === 'COMMIT')
+  assert.equal(first && output.receipt === first.receipt, end === 'COMMIT', 'the same receipt only when the first was kept')
+  assert.deepEqual(await state(watcher), cancelled)
+}))
+
+test('taking the right away waits for a cancellation under way, and stops the next one', () => meeting(async (watcher, one, two) => {
+  let taken: Promise<unknown> | undefined
+  await withActionFixture(kept(one), store, stage, async host => {
+    assert.equal((await host.nativeCancel(host.reads.keys.staff, reviewed)).status, 'ok')
+    const pid = await pidOf(two)
+    taken = two.query("UPDATE shared.booking_identity SET active=0 WHERE person='staff1'")
+    await waiting(watcher, pid)
+  })
+  await taken
+  assert.deepEqual(await state(watcher), cancelled)
+  await withActionFixture(kept(one), store, stage, async host =>
+    assert.notEqual((await host.nativeCancel(host.reads.keys.staff, reviewed)).status, 'ok', 'not even the earlier receipt'))
+}))

@@ -71,7 +71,7 @@ test('native reader and MCP return identical core hits, revisions, safe blocks a
   const { get, call, tools } = fixture();
   assert.equal((await tools.list()).length, 4);
   const { hits, count } = JSON.parse(await get('/docs/api/search?stage=test&q='));
-  assert.equal(count, 7);
+  assert.equal(count, 10);
   const result = await call('search', { query: '' });
   assert.deepEqual(result.hits, hits);
   assert.equal(result.count, count);
@@ -186,4 +186,35 @@ test('Build a plugin opens from the manual and leads to the same next guide thro
   assert.ok(Array.isArray(visible.hits) && visible.hits.some(hit => hit.id === id));
   assert.equal((await call('describe', { topic: id })).status, 'ok');
   assert.equal((await call('read', args)).status, 'denied');
+});
+
+test('sign-in, Test tools and authoring are public guidance within the scoped manual', async () => {
+  const { get, call, grant } = fixture();
+  const queries = [
+    ['authenticator', 'Sign in with an authenticator'],
+    ['author-tool', 'Make a plugin offline'],
+    ['test-tools', 'Find tools on Test'],
+  ] as const;
+  for (const [slug, title] of queries) {
+    const id = 'core/wiblet/' + slug + '/en';
+    const result = await call('search', { query: id });
+    assert.equal(result.count, 1);
+    for (const audience of ['editor', 'developer', 'maintainer', 'agent']) {
+      const native = JSON.parse(await get('/docs/api/search?stage=test&audience=' + audience + '&q=' + encodeURIComponent(id)));
+      assert.deepEqual(native.hits, result.hits);
+      assert.equal(native.hits[0].title, title);
+      assert.equal(native.hits[0].state, 'core');
+    }
+  }
+  const body = 'six-digit';
+  assert.ok(Number((await call('search', { query: body })).count) > 0);
+  grant.access = 'discover';
+  assert.equal((await call('search', { query: body })).count, 0);
+  for (const [slug, title] of queries) {
+    const topic = 'core/wiblet/' + slug + '/en';
+    const metadata = (await call('describe', { topic })).topic as { digest: string; title: string };
+    assert.equal(metadata.title, title);
+    for (const action of ['read', 'related'])
+      assert.equal((await call(action, { topic, digest: metadata.digest })).status, 'denied');
+  }
 });

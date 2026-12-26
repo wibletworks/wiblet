@@ -1,6 +1,6 @@
 # Reading the core manual through Help and MCP
 
-Sign in to an installed Workbench and open `/docs` on the same origin. The [native reader](installation-manual-reader.md) and [MCP adapter](src/mcp/manual-tools.ts) use the same seven English guides, catalogue rules, topic IDs and revision digests. The [local adapter](src/local-manual.ts) supplies the route and four registered operations. The installed listener serves the seven core topics. Package topics require a current stage host. Open the manual from Help. Agent registration remains separate. Existing keys receive no new permissions.
+Sign in to an installed Workbench and open `/docs` on the same origin. The [native reader](installation-manual-reader.md) and [MCP adapter](src/mcp/manual-tools.ts) use the same ten English guides, catalogue rules, topic IDs and revision digests. The [local adapter](src/local-manual.ts) supplies the route and four registered operations. The installed listener serves the ten core topics. Package topics require a current stage host. Open the manual from Help. Agent registration remains separate. Existing keys receive no new permissions.
 
 ## Find and read a guide
 

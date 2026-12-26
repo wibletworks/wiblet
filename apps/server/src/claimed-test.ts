@@ -95,7 +95,7 @@ async function submitted(ports:Ports,id:string,form:'question'|'enquiry',intake:
 }
 
 export async function firstOwner(bound:Bound,delivered:Delivered,ports:Ports,
-    installation:Args[0],issuer:Args[1]['issuer'],tls:Args[2]){
+    installation:Args[0],issuer:Args[1]['issuer'],tls:Args[2],seo?:Args[1]['seo']){
   const held=heldPlan(bound.supervisor),r=held.plan.review;
   const {pin,installation:id,site,database,epoch,owner,ownerSpki}=r;
   const scope={installation:id,site,stage:'test' as const,database,epoch,owner,ownerSpki,
@@ -138,7 +138,24 @@ export async function firstOwner(bound:Bound,delivered:Delivered,ports:Ports,
     await emptyHead(await ports.connect(),off,held.plan.systems.test,held.fingerprint,opening);
     const settings=installation.bridges?{...installation,bridges:{...installation.bridges,
       testConfirmation:{number:r.policy,signal,current:check}}}:installation;
-    const start=()=>delivered.startOwnerHttps(settings,{keeper,issuer,readers:{},async selected(value){
+    type Approved=Awaited<ReturnType<Awaited<ReturnType<Delivered['reviewReader']>>['approve']>>;
+    let activeReader:Approved|undefined,reviewing=false;
+    let readerStop=new AbortController();
+    async function revokeReader(){
+      readerStop.abort();
+      const grant=activeReader;
+      activeReader=undefined;
+      await grant?.revoke();
+    }
+    const reader:NonNullable<Args[1]['readers']['reader']>={
+      async offer(value,subject){return activeReader?.reader.offer?.(value,subject);},
+      async hold(value,subject,query,use){
+        const grant=activeReader;
+        need(grant);
+        return grant.reader.hold(value,subject,query,use);
+      }
+    };
+    const start=()=>delivered.startOwnerHttps(settings,{keeper,issuer,...(seo?{seo}:{}),readers:{reader},async selected(value){
       await check();
       if(!selected||!witness)return;
       need(await value('SELECT installation.hold_private_test($1,$2)',[site,owner])==='t');
@@ -150,7 +167,7 @@ export async function firstOwner(bound:Bound,delivered:Delivered,ports:Ports,
       await opening();
       return {get app(){
         const instance=app;
-        return {origin:instance.origin,https:instance.https,signal:instance.signal,stop:instance.stop,
+        return {origin:instance.origin,https:instance.https,signal:instance.signal,async stop(){try{if(app===instance)await revokeReader();}finally{await instance.stop();}},
           async startVisitor(link:string,visitors:string,vault:Parameters<Writer>[0],ports:Parameters<Writer>[1]){
             const grant=intake,form=opened,prepared=layout;
             const measure=meter,obtain=writer;
@@ -167,6 +184,22 @@ export async function firstOwner(bound:Bound,delivered:Delivered,ports:Ports,
             return instance.startVisitor(link,visitors,guardedVisitor(input,prepared,current,client=>measure(client,grant.expires)));
           }};
       },
+      async reviewReader(location:Parameters<Delivered['reviewReader']>[1],expires:number){
+        need(selected?.active&&witness&&!withdrawal&&!reviewing&&!activeReader&&intake&&expires<=intake.expires);
+        reviewing=true;
+        readerStop=new AbortController();
+        const instance=app;
+        const lifetime=AbortSignal.any([instance.signal,readerStop.signal]);
+        try{
+          const request=await delivered.reviewReader(keeper,location,expires,lifetime);
+          return {message:request.message,cancel(){request.cancel();reviewing=false;},async approve(signature:Buffer){
+            const grant=await request.approve(signature);
+            if(lifetime.aborted||withdrawal||app!==instance){await grant.revoke();throw Error('Test reader expired');}
+            activeReader=grant;
+          }};
+        }catch(error){reviewing=false;throw error;}
+      },
+      revokeReader,
       async prepareLayout(input:Pick<Opening,'signed'|'form'>){
         await opening();
         need(!intake&&!withdrawal&&!preparing);
@@ -186,6 +219,7 @@ export async function firstOwner(bound:Bound,delivered:Delivered,ports:Ports,
           need(!withdrawal&&same(await request.approve(signature),decision));
           withdrawal=decision;
           try{
+            await revokeReader();
             const result=await app.record(decision);
             need(same(result,{scope,revision:decision.revision+1,active:null}));
             return result;

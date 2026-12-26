@@ -31,7 +31,7 @@ export interface Access extends DirectoryScope {
   sourceVisible(participant: Participant): boolean;
   review(id: string): Review | null;
 }
-const partition = (a: DirectoryScope) => JSON.stringify([a.installation, a.site, a.stage, a.instance, a.digest]);
+export const partition = (a: DirectoryScope) => JSON.stringify([a.installation, a.site, a.stage, a.instance, a.digest]);
 const denied = () => ({ status: 'unavailable' } as const);
 export function contactReceipt(action: Action, args: Record<string, unknown>) {
   return createHash('sha256').update(JSON.stringify([contactTool(action), ...inputs[action].map(k => args[k])])).digest('hex');

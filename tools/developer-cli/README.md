@@ -197,22 +197,25 @@ The packed `main.mjs` exports a command runner for a trusted installation wrappe
 
 Use `help remote` to see all seven commands. An installed host can run `remote doctor --json`, then `remote auth login --json`, `remote whoami --json` and `remote mcp list --json`. End the session locally with `remote auth logout --json`. Standard output contains one format 1 object. Host errors have stable exits for denied (3), unavailable (4) and cancelled (5). This interface does not claim an installation, create a private repository connection, pair a Bridge or download a deployment.
 
+For authenticated MCP requests, a direct HTTP 401 or 403 returns `denied` (exit 3), including after grant withdrawal. Check the selected profile and current access. Transport failures and HTTP 5xx return `unavailable` (exit 4). Neither result retries the command or prints the server response.
+
 The lower-level `session.mjs` exports `sessionCommand(args, host)`. A trusted host must supply the following inputs directly, outside the project.
 
 - Pin a canonical HTTPS origin, registered public client ID, profile, installation, workspace, site, stage (`dev` or `test`) and registered callback. Supply the installation’s locked MCP client SDK (tested with 2.6.0). Keep all network access inside an allowlisted, TLS-verifying `exchange(Request)` with bounded time and response sizes, manual redirects, no cookies and no request logging.
 - Implement `reserve(registered)` before opening a system browser. Bind only the exact loopback address on an ephemeral port. Return `port`, literal `url`, `authorize(url)` resolving the single callback URL or null on cancellation, and `close()`. Enforce Host, path and a five-minute timeout in the listener. The signed issuer accepts HTTP /callback on localhost, 127.0.0.1 or [::1] with the same literal host throughout. Authorization uses discovery, PKCE S256, state, issuer and the exact /mcp resource. No device-code endpoint is advertised. No pasted tokens.
-- Supply a user-private OS vault with `read(key)` returning null or an immutable snapshot of `{revision,value}`. Implement atomic `compareAndSwap(key, revision, value)` returning true only on success. Null revision requires absence, null value deletes, and each write needs a unique nonempty revision. Keys partition by every target field. Never fall back to a plaintext file or project config. Store only the key, short-lived bearer and expiry after successful MCP discovery.
+- Supply a user-private OS vault with `read(key)` returning null or an immutable snapshot of `{revision,value}`. Implement atomic `compareAndSwap(key, revision, value)` returning true only on success. Null revision requires absence, null value deletes, and each write needs a unique nonempty revision. Keys partition by every target field. Never fall back to a plaintext file or project config. Store only the key, short-lived bearer and expiry after successful MCP discovery, plus the two shapes below if you set `renew`.
+- Optionally set `renew: true` to request `offline_access` and keep a refresh token. The registered client needs that scope and the refresh grant. The vault must then also keep `{key,bearer,until,refresh}` and the claim `{key,claim,until}`, and its compare-and-swap must hold between processes. The issuer ends every connection of a person and client when it sees a spent refresh token. The adapter therefore claims the token before sending it, sends it once, and drops it if the answer is lost. See [the order of steps](../cli-connect/README.md#staying-signed-in) and its [check](../cli-connect/renewal.check.mjs). Without `renew` nothing changes. `exchange` must not retry a request, and shouldn’t cancel a token or revocation request on Ctrl+C. Pass that signal as `signal` to end a wait for another process. If `compareAndSwap` throws, the adapter assumes that the new token may be saved and doesn’t revoke it.
 
 For the lower-level adapter omit the remote prefix and pass each word separately followed by `--json`. The adapter returns the format 1 envelope. Errors are usage, cancelled, denied or unavailable.
 
 | Host command | Behaviour |
 | --- | --- |
 | `doctor` | Check the MCP challenge and both same-origin OAuth metadata endpoints. Never read the vault, send a bearer, open the browser or claim identity. |
-| `auth login` | Browser consent for a selected existing grant. Refuses an active slot. No refresh token. |
+| `auth login` | Browser consent for a selected existing grant. Refuses an active slot. Keeps a refresh token only with `renew`. |
 | `whoami`, `auth status` | Recheck current MCP access. Return configured client and target, expiry and principal unavailable. Only status returns inactive for a missing or expired credential. |
 | `mcp list` | Return sorted visible names for one bounded page. |
 | `source inspect` | Require visible core_project_read_v1 and a successful call. Return only matching site, base and digest. The read can contain private source in memory. |
-| `auth logout` | Clear just this vault slot. Remote revocation remains separate. |
+| `auth logout` | Clear just this vault slot, then revoke its refresh token if there is one. `remoteRevoked` says whether the issuer confirmed. The grant itself stays. |
 
 For a macOS proof with Node 24, prepare a clean worktree at signed `c3301ee77c87323e588dc500d80df8b728784f01` with its frozen offline dependencies. Run `sh tools/developer-cli/native/check.sh /path/to/issuer-worktree` from this checkout. It verifies the issuer commit, packs and installs offline, then runs the real issuer and SDK in memory under a network denial. Browser, listener, vault, grant resolution and source operation are fixtures.
 

@@ -6,6 +6,8 @@ Words in bold are on your screen, spelled the same way. The example is a small g
 
 > This version is a private prototype. Use invented content only. It publishes to a test site on the same computer, once whoever set Wiblet up [has turned that on](setup.md#publish-to-a-test-site). If you see no **Releases** on the left, or in **Menu** on a phone, you can’t send or publish anything yourself. Someone else may still send out what you save.
 
+If sign-in asks for a six-digit code, follow [Sign in with an authenticator](authenticator.md). Keep the setup key to yourself.
+
 ## Find your way
 
 The places you can go are on the left. On a phone they are under **Menu**. You see only what you may use.
@@ -16,6 +18,8 @@ The places you can go are on the left. On a phone they are under **Menu**. You s
 - **Site** has what many pages share: **Menus**, **Site details** and **Design**. A site’s design may have none of them. Below is **Releases**: what waits to go out, and what went out.
 - **Settings** and your own name are at the bottom. The settings have a list of their own. **Back to the site** takes you to where you were.
 - **Help** is above them. It has [the tour](#take-the-tour). The local example, which is only for looking at Wiblet, doesn’t have it.
+
+In an installed Workbench, choose **Help → Installation manual** and search for [Find tools on Test](reference/test-tools.md). The [Forms reader](plugins/workbench-forms.md) and [SEO page checks](architecture/12-test-seo.md) depend on what your server offers you. Seeing a guide doesn’t give you access.
 
 For more room, choose **Collapse sidebar** at the bottom left. Only the icons stay, each where it was. Point at one, or go to it with Tab, to read its name. A kind of thing you write shows its first letter, or two if several begin alike. A number stays, small, above its icon. **Sign out**, **Source code** and **AGPL-3.0 licence** are then under the three dots, which a screen reader calls **Sign out and source code**. **Expand sidebar** brings the names back. Ctrl+B does both, or ⌘B on a Mac or an iPad, except while you write in a field, have a dialog or menu open, or are in the page of a preview. It stays as you left it, for you in this browser. On a tablet without a mouse or a keyboard, expand it to read the names. A phone doesn’t have this.
 

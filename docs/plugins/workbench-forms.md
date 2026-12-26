@@ -1,10 +1,10 @@
 # Read submissions from several forms
 
-**No server offers this yet.** An installation’s Workbench lists **Forms** when its server [offers the Forms view](#what-the-server-offers) to the person who is signed in. The server in this checkout makes no such offer, so nobody sees it. No MCP tool is registered here. The checks below use invented replies.
+On a supervised Test installation, the Workbench lists **Forms** only when the signed-in person has a [current menu grant](#what-the-server-offers). The first grant covers one witnessed form. Claiming the site, installing the package or enabling submissions alone leaves the menu hidden. This grant gives no MCP access.
 
 ## For the reader
 
-Choose **Forms**, under **Visitors** in the sidebar. It is about **Test** only. You need no other rights on the site for it. The menu lists only the forms you may read. Choose a form, then a state such as **New** or **Open**. The first permitted tab opens by default. On a narrow screen use the menu button named for the current page. A missing count means the number is unknown. The same person may have different access on another stage.
+Choose **Forms**, under **Visitors** in the sidebar. It is about **Test** only. The current first grant requires the enrolled owner session. The menu lists only the forms you may read. Choose a form, then a state such as **New** or **Open**. The first permitted tab opens by default. On a narrow screen use the menu button named for the current page. A missing count means the number is unknown. The same person may have different access on another stage.
 
 Choose a submission to request its message. The list shows a local line number, form name, state and record version. Use the previous and next buttons within the selected tab or close the detail pane. A line number can change. Never use it to identify a submission in another list.
 
@@ -44,11 +44,11 @@ With workspace dependencies and Node 24, from the root run
 pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/installed-forms-reader.test.ts test/installed-forms-view.test.tsx
 ```
 
-Ten original reader and static rendering checks passed. The [reader tests](../../apps/admin/test/installed-forms-reader.test.ts) exercise two forms, tab selection, exact replies, crossed scopes and withdrawal. The [render test](../../apps/admin/test/installed-forms-view.test.tsx) checks links and escaped detail text outside the table. No persistent state needs cleanup. [Below](#check-it-in-a-browser) is the check of the mounted view. Real grants, the server, MCP discovery and delivery remain unverified.
+Ten original reader and static rendering checks passed. The [reader tests](../../apps/admin/test/installed-forms-reader.test.ts) exercise two forms, tab selection, exact replies, crossed scopes and withdrawal. The [render test](../../apps/admin/test/installed-forms-view.test.tsx) checks links and escaped detail text outside the table. No persistent state needs cleanup. [Below](#check-it-in-a-browser) is the check of the mounted view. These checks alone do not exercise an installed server.
 
 ## Central owner integration contract
 
-The [unmounted management adapter](../../apps/server/src/installed-forms-read.ts) accepts only same-origin cookie POST requests to `/api/plugins/forms/read`. The central router must supply its configured origin, the original request and its own bounded, strictly decoded JSON body (2048 bytes maximum), the ordinary identity service and drafts pool, and a trusted Test Bridge authority. Use formsDelivery with the real Node response. Refuse missing sessions with 401 and unavailable access generically without caching. Never return internal errors, retry a failed delivery, or write a second response after headers.
+The [management adapter](../../apps/server/src/installed-forms-read.ts) accepts only same-origin cookie POST requests to `/api/plugins/forms/read`. The central router must supply its configured origin, the original request and its own bounded, strictly decoded JSON body (2048 bytes maximum), the ordinary identity service and drafts pool, and a trusted Test Bridge authority. Use formsDelivery with the real Node response. The installation inventory returns 401 for a missing session. The Forms read endpoint returns a generic 403 for refused access. Neither response is cached. Never return internal errors, retry a failed delivery, or write a second response after headers.
 
 Bind the session using the existing management transaction and the opaque revision from `x-forms-revision` (64 lowercase hexadecimal digits). Independently resolve that revision against the session binding, actor, installation site, reviewed release, registration and live grants. Never echo the requested scope as proof. The exact package is wiblet-works/forms 1.1.1, digest `3fea2e6d39ebb402118eec70571c41c335d0af7847977817334847992f3d9a01`, recorded in the separate queue candidate at e529a069. Recheck the actual installed bytes and reviewed form definitions. Installation alone grants nothing.
 
@@ -56,7 +56,13 @@ The Bridge implementation of InstalledFormsAuthority.hold must keep the current 
 
 For MCP, apply the same pin, selection, revision, field limits, audit and withdrawal checks to the independently authenticated agent and its delegation chain. Do not reuse a browser cookie or issue a browser revision to an agent. The MCP contract above remains proposed.
 
-Run `node --test apps/server/test/installed-forms-read.test.ts`. The [eleven offline checks](../../apps/server/test/installed-forms-read.test.ts) use a synthetic pool, Bridge and HTTP events. The endpoint, concrete Bridge authority and revision feed still require central integration and independent audit.
+Run `node --test apps/server/test/installed-forms-read.test.ts` for the [offline checks](../../apps/server/test/installed-forms-read.test.ts). The [Bridge reader](../../apps/bridge/src/test-forms-reader.ts) and [restricted store](../../apps/bridge/src/test-read-store.ts) check the current session, grant, stage and permitted fields on every read.
+
+### First supervised grant
+
+After the Test switch, the [claimed Test supervisor](../../apps/server/src/claimed-test.ts) can request a separate, time-limited read decision. It binds the enrolled owner session and credential epoch to the selected package, current release, witnessed form and permitted menu, summary and detail projections. Its expiry must fit the live intake and plan and cannot exceed ten minutes. The [reader login](../../apps/bridge/src/first-reader.ts) uses a separate restricted connection. Withdrawal removes local access before the stored decision and login are retired. The first-install path refuses existing reader objects. Automatic reissue and renewal are unavailable.
+
+A supervised PostgreSQL 17 rehearsal on an isolated Test site used the Workbench decoder with the actual HTTP routes. It returned one question summary without the private message and the selected detail through a separate request. Three committed delivery audits were observed. Another session for the same owner, extra site or private-field inputs and a withdrawn revision were refused. The extra site input checked request validation only. This run did not exercise a second authenticated site, browser rendering, email, MCP reads or the combined release build.
 
 ## Connect the Workbench client
 
@@ -76,7 +82,7 @@ The 31 offline checks include [slot withdrawal](../../apps/admin/test/installed-
 
 ### What the server offers
 
-`GET /api/installation` may have one more field, `testTools`. The [composer](../../apps/server/src/test-tools.ts) makes it, and the central router doesn’t use it yet.
+`GET /api/installation` may have one more field, `testTools`. The [router](../../apps/server/src/serve.ts) adds Forms only after validating the current held menu. A revision is a view identifier. It grants no permission by itself.
 
 ```json
 {"v": 1, "actor": "<this session’s actor>", "forms": {"revision": "<64 lowercase hexadecimal digits>"}}

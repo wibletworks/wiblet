@@ -14,10 +14,13 @@ const sources = [
   ['agents', 'Agent access and permissions', 'agents.md'],
   ['import', 'Importing a site', 'import.md'],
   ['build-plugin', 'Build a plugin', 'reference/build-plugin.md'],
+  ['authenticator', 'Sign in with an authenticator', 'authenticator.md'],
+  ['author-tool', 'Make a plugin offline', 'plugins/author-tool.md'],
+  ['test-tools', 'Find tools on Test', 'reference/test-tools.md'],
   ['limits', 'Installation limits', 'reference/limits.md'],
   ['recovery', 'Installation manual and recovery', 'reference/installed-manual.md'],
 ] as const;
-const seal = '40e4828d85cb1d67fe4dd410d66fdce92b8ed86c3718ad07aa1c89fd207fb91c';
+const seal = '94294942b9e55dcbd3b3f0f7d5eb56f47f8aa930d4a67d139a813c82efed82bc';
 const hash = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 function inventory() {
   const guides: { topic: string; title: string; source: string; sourceDigest: string; digest: string; text: string }[] = sources.map(([topic, title, source]) => {
@@ -43,7 +46,11 @@ export function coreCatalogue(store = '', recovery?: string) {
       topic: g.topic, title: g.title, bytes: Buffer.from(g.text), digest: g.digest, locale: 'en',
       audience: [...AUDIENCES], assets: [], contracts: [],
       related: (g.topic === 'build-plugin' ? ['agents', 'recovery', 'start']
-        : g.topic === 'start' ? ['recovery', 'build-plugin'] : ['start', 'recovery'])
+        : g.topic === 'start' ? ['recovery', 'build-plugin', 'test-tools', 'authenticator']
+        : g.topic === 'test-tools' ? ['workbench', 'author-tool', 'recovery']
+        : g.topic === 'author-tool' ? ['build-plugin', 'test-tools']
+        : g.topic === 'workbench' ? ['authenticator', 'test-tools', 'start', 'recovery']
+        : ['start', 'recovery'])
         .filter(name => name !== g.topic).map(name => ({ topic: 'core/wiblet/' + name + '/en' })),
     })),
   });

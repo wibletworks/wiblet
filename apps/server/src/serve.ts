@@ -3,11 +3,13 @@ import {providerSettingsRoute} from './provider-settings-route.ts';
 import type {ProviderTurn} from './provider-settings.ts';
 import { installedCall, type InstalledOperations } from './mcp/installed-routes.ts';
 import { installedSelector } from './mcp/installed-paths.ts';
-import { formsDisconnect, formsDelivery, installedFormsRead, type InstalledFormsAuthority } from './installed-forms-read.ts';
+import { formsOffer, formsDisconnect, formsDelivery, installedFormsRead, type InstalledFormsAuthority } from './installed-forms-read.ts';
 import { manualReader } from './local-manual.ts';
 import { installedTestForms, type TestFormsInstallation } from './forms-stage.ts';
 import { agentReply } from './agent-draft-host.ts';
 import { draftAction } from './mcp/draft-routes.ts';
+import { humanSeo, humanSeoRequest, isSeoPath, SEO_BODY } from './seo/human-pages.ts';
+import { testTools } from './test-tools.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -120,6 +122,8 @@ export async function serve(settings: ServerSettings) {
   const { tool = 'pnpm wiblet' } = settings, page = pageWith(settings.source ?? { is: 'unknown', address: UPSTREAM });
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
+  const seo = !settings.site && strict && settings.installationId && settings.seo
+    ? humanSeo({ pool, installation: settings.installationId, site: siteNow, review: settings.seo }) : undefined;
   /** Without any key to look after there is no screen for them, and no address. */
   const hasKeys = async () => settings.bridges?.needs ? anyKeys(pool, BRIDGED, settings.bridges.needs) : false;
   const publishing = async () => typeof settings.publishing === 'function' ? settings.publishing(pool) : settings.publishing;
@@ -203,6 +207,11 @@ export async function serve(settings: ServerSettings) {
 
     const mark = req.method === 'GET' ? brandFile(path) : undefined; // Also for someone who isn’t in: the sign-in screen has it.
     if (mark) return send(200, mark.type, mark.bytes, { 'cache-control': 'private, max-age=3600' });
+
+    if (seo && isSeoPath(path)) {
+      const result = await installedSeoRequest(req, identity, seo, origin);
+      return reply(result.answer, result.status);
+    }
 
     if (!settings.site && strict && settings.testForms?.email && req.method==='POST' && path.startsWith('/api/plugins/email/')) {
       const controller=new AbortController();
@@ -302,8 +311,20 @@ export async function serve(settings: ServerSettings) {
       case 'GET /api/installation': {
         const session = await identity.current(request(req).headers);
         if (!session) throw new SignedOut();
-        const holds = await sessionHost(pool, session).transact(async value => JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!));
-        return reply({ ...holds, tool, ...(settings.contained ? { contained: true } : {}), ...(holds.owner && await hasKeys() ? { secrets: true } : {}) });
+        // The SEO review takes its own people lock. Finish it before holding the Forms menu.
+        const offered = seo && !res.destroyed ? await testTools(session, { seo: seo.offer(session) }) : undefined;
+        const reader = strict ? settings.testForms?.reader : undefined;
+        const inventory = await sessionHost(pool, session, reader?.offer ? PEOPLE_TURN : undefined).transact(async value => {
+          const holds = JSON.parse((await value('SELECT installation.inventory($1)', [session.actor]))!);
+          delete holds.testTools;
+          const forms = reader?.offer && holds.site?.id && !res.destroyed
+            ? await formsOffer(value, session, holds.site.id, reader).catch(() => undefined) : undefined;
+          if (forms || offered) holds.testTools = { v: 1, actor: session.actor, ...(forms ? { forms } : {}), ...(offered?.seo ? { seo: offered.seo } : {}) };
+          return holds;
+        });
+        // hasKeys borrows a connection from the same pool. Release the inventory connection first.
+        const secrets = inventory.owner && await hasKeys();
+        return reply({ ...inventory, tool, ...(settings.contained ? { contained: true } : {}), ...(secrets ? { secrets: true } : {}) });
       }
     }
     switch (route) {
@@ -602,6 +623,26 @@ async function bytes(req: IncomingMessage, limit: number): Promise<Buffer | null
   // take a final refusal for an unknown outcome. The request timeout bounds how long this can go on.
   for await (const chunk of req) if ((size += chunk.length) <= limit) chunks.push(chunk);
   return size > limit ? null : Buffer.concat(chunks);
+}
+
+// Preserve the exact request target and reject ambiguous headers before Fetch normalises them.
+export async function installedSeoRequest(req: IncomingMessage, identity: Parameters<typeof humanSeoRequest>[0],
+    seo: Parameters<typeof humanSeoRequest>[1], origin: string) {
+  const denied = { status: 403, answer: { error: 'denied' } };
+  if (req.method !== 'POST' || !req.url || !isSeoPath(req.url)) return denied;
+  const incoming = req.headersDistinct, headers = new Headers();
+  if (incoming.authorization || incoming['content-encoding']) return denied;
+  for (const name of ['cookie', 'origin', 'content-type', 'x-seo-revision']) {
+    const values = incoming[name];
+    if (values && values.length !== 1) return denied;
+    if (values) headers.set(name, values[0]!);
+  }
+  const payload = await bytes(req, SEO_BODY);
+  if (!payload) return { status: 413, answer: { error: 'too-large' } };
+  let wire: string;
+  try { wire = new TextDecoder('utf-8', { fatal: true }).decode(payload); }
+  catch { return { status: 400, answer: { error: 'not-json' } }; }
+  return humanSeoRequest(identity, seo, origin, new Request(origin + req.url, { method: 'POST', headers }), wire);
 }
 
 async function bundle(entry: string): Promise<{ js: Uint8Array; css: Uint8Array | undefined } | null> {

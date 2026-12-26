@@ -8,8 +8,10 @@ import test, { type TestContext } from 'node:test';
 import type { Pool } from 'pg';
 import { newPeer, peerFile } from '../../bridge/src/folder.ts';
 import { isFrom, newPair, SIGNATURE, signed } from '../../../internal/bridge/link.ts';
-import { decide, nothing, readDecision, type Files } from '../../../internal/plugin/ordinary.mts';
+import { decide, layoutOf, nothing, readDecision, type Files } from '../../../internal/plugin/ordinary.mts';
+import { next, readFence, START, type Step } from '../../../internal/plugin/ordinary-fence.mts';
 import { ordinaryPackages } from '../src/ordinary-packages.ts';
+import { ordinaryUse } from '../src/ordinary-use.ts';
 
 const template = new URL('../../../tools/plugin-sdk/template/', import.meta.url);
 function guestbook(version = '1.0.0'): Files {
@@ -25,8 +27,9 @@ async function setting(t: TestContext) {
   const scope = { installation: randomUUID(), site: 'garden', stage: 'test' as const, database: randomUUID(), epoch: 1, owner: 'jo' };
   const peer = { ...newPeer('test'), bridge: bridge.public, name: scope.database };
   peerFile.keep(at, peer);
-  const here = { owns: true, open: 0, lose: 0, lost: () => {}, says: '', changes: 0 }, answers = new Map<string, object>(), instance = randomUUID();
-  let record = nothing();
+  const here = { owns: true, open: 0, lose: 0, lost: () => {}, says: '', changes: 0, others: false, used: [] as any[], restore: (number: number) => { steps = steps.slice(0, number); head = steps.reduce((at, { message, signature }) => next(at, message, signature), START);
+    record = steps.reduce((at, { message }) => decide(at, readDecision(message), instance), nothing()); } }, answers = new Map<string, object>(), instance = randomUUID();
+  let record = nothing(), steps: Step[] = [], head = START;
   const drafts = { async connect() {
     here.open++;
     return { on() {}, off() {}, release() { here.open--; }, async query(asked: string | { text: string }) {
@@ -38,13 +41,14 @@ async function setting(t: TestContext) {
   const server = createServer(async (req, res) => {
     let text = ''; for await (const part of req) text += part;
     assert.ok(isFrom(peer.key.public, 'ask', text, req.headers[SIGNATURE]));
-    assert.equal(here.open, 1, 'the owner’s session is held while Test answers');
     const { once, given } = JSON.parse(text); let said: object;
-    if (here.says) said = { refused: here.says, says: 'No.' };
-    else if (given.do === 'list') said = { value: record.family ? [{ ...record.family, damaged: false }] : [] };
+    if (!here.others) assert.equal(here.open, 1, 'the owner’s session is held while Test answers');
+    if (here.says && given.do === 'change') said = { refused: here.says, says: 'No.' };
+    else if (given.do === 'list') said = { value: { at: { number: steps.length, head, binding: 1 }, steps: steps.slice(given.since, given.since + 2), plugins: record.family ? [{ ...record.family, damaged: false, ready: record.family.state === 'on' }] : [] } };
+    else if (given.do === 'use') { here.used.push(given); said = { value: { result: 'changed' } }; }
     else {
       const d = readDecision(given.message);
-      if (!answers.has(d.once)) { record = decide(record, d, instance); here.changes++; answers.set(d.once, { ...record.family, once: d.once, action: d.action }); }
+      if (!answers.has(d.once)) { record = decide(record, d, instance); here.changes++; steps.push({ message: given.message, signature: given.signature, spki: ownerSpki }); head = next(head, given.message, given.signature); answers.set(d.once, { ...record.family, once: d.once, action: d.action }); }
       said = { value: answers.get(d.once) };
       if (here.lose-- > 0) { here.lost(); return void res.destroy(); }
     }
@@ -105,4 +109,48 @@ test('once it was sent, losing the pairing, the session or the role is unsure an
     assert.deepEqual(await packages.send(review, approve(review.message)), { is: 'unsure' }, how);
     assert.equal(here.changes, 1);
   }
+});
+
+test('the owner turns on their own copy of what is installed, for the operations they chose', async t => {
+  const { here, at, owner, packages, approve } = await setting(t), files = guestbook(), send = async (wanted: Parameters<typeof packages.review>[0]) => {
+    const review = await packages.review(wanted), sent = await packages.send(review, approve(review.message)); assert.equal(sent.is, 'done'); return review;
+  };
+  const allows = ['guestbook.mark', 'guestbook.browse'], on = { action: 'turn-on' as const, files, allows };
+  await assert.rejects(packages.review(on), /installed and off/);
+  await send({ action: 'install', files });
+  await assert.rejects(packages.review({ ...on, files: guestbook('1.1.0') }), /installed and off/);
+  await assert.rejects(packages.review({ ...on, allows: ['guestbook.submit'] }), /Choose/);
+  const review = await packages.review(on);
+  assert.deepEqual([review.files, review.allows, review.closed], [null, ['guestbook.browse', 'guestbook.mark'], ['guestbook.submit']]);
+  assert.equal(JSON.parse(review.message).layout, layoutOf(files).digest);
+
+  const { session: _, drafts: __, epoch: ___, ownerSpki: ____, ...paired } = owner; let may = true;
+  const use = ordinaryUse(paired, async run => { if (!may) throw new Error('signed out'); return run({ actor: 'sam', kind: 'agent', rights: ['read'], personal: false }); });
+  const request = JSON.stringify({ operation: 'guestbook.browse', input: {} });
+  here.others = true;
+  await assert.rejects(use('guestbook', request), { refused: 'plugin-closed' });
+  await packages.send(review, approve(review.message));
+  assert.deepEqual(await use('guestbook', request), { result: 'changed' });
+  assert.deepEqual([here.used[0].who.kind, here.used[0].at.number, here.used[0].revision], ['agent', 2, 2]);
+  may = false; await assert.rejects(use('guestbook', request), /signed out/); may = true;
+
+  // Withdrawn, and then Test's database and what its Bridge remembers are both put back. The admin still knows.
+  await send({ action: 'withdraw', id: 'guestbook' });
+  assert.deepEqual(readFence(at)!.withdrawn, ['guestbook@1.0.0']);
+  here.restore(2);
+  await assert.rejects(use('guestbook', request), { refused: 'plugin-restored' });
+  await assert.rejects(packages.list(), { refused: 'plugin-restored' });
+  assert.equal(here.used.length, 1);
+});
+
+test('a withdrawal whose answer never came still counts after Test is put back', async t => {
+  const { here, at, packages, approve } = await setting(t), files = guestbook(), install = await packages.review({ action: 'install', files });
+  await packages.send(install, approve(install.message));
+  const withdrawal = await packages.review({ action: 'withdraw', id: 'guestbook' });
+  here.lose = 2; assert.deepEqual(await packages.send(withdrawal, approve(withdrawal.message)), { is: 'unsure' });
+  here.restore(1);
+  assert.equal((await packages.list())[0]!.state, 'off');
+  const on = await packages.review({ action: 'turn-on', files, allows: ['guestbook.browse'] });
+  await assert.rejects(packages.send(on, approve(on.message)), /withdrawn/);
+  assert.deepEqual(readFence(at)!.doubt, ['guestbook']);
 });

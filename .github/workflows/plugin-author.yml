@@ -4,6 +4,7 @@ on:
     paths: &paths
       - .github/workflows/plugin-author.yml
       - tools/plugin-author/**
+      - tools/plugin-kit/**
       - tools/plugin-sdk/**
       - internal/plugin/**
       - plugins/**
@@ -27,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - run: .github/prepare.sh browser
-      # The kit's own test takes the compiler from the path. This is the one the workspace pins.
-      - run: PATH="$PWD/apps/server/node_modules/.bin:$PATH" node --test tools/plugin-sdk/author.test.mjs internal/plugin/validate.test.mts
+      # The kits' own tests take the compiler from the path. This is the one the workspace pins.
+      - run: PATH="$PWD/apps/server/node_modules/.bin:$PATH" node --test tools/plugin-sdk/author.test.mjs tools/plugin-kit/kit.test.mjs internal/plugin/validate.test.mts
       - run: node --test tools/plugin-author/author.test.mjs
       - run: node --test tools/plugin-author/preview.check.mjs

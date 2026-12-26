@@ -203,7 +203,7 @@ if (process.argv[1] === import.meta.filename) {
     assert.equal(cleanSource(sha), tree);
   }
   const fixtures = reserveFixtures();
-  assert.ok(run(plan[job]) >= (job === 'early' ? 651 : 547), 'Server coverage fell');
+  assert.ok(run(plan[job]) >= (job === 'early' ? 680 : 547), 'Server coverage fell');
   assert.equal(cleanSource(sha, '.', fixtures), tree);
   appendFileSync(GITHUB_OUTPUT, 'proof=' + [job, sha, id, attempt, tree, digest].join('/') + '\n');
 }

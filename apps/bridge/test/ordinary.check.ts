@@ -5,16 +5,18 @@ import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Pool, type PoolClient } from 'pg';
 import { forms111 } from '../../../internal/bridge/forms-pin.ts';
 import { newOnce, type Refusal } from '../../../internal/bridge/link.ts';
-import { CALL, decisionBytes, inspectOrdinary, written, type Action, type Decision, type Files, type Receipt, type Scope } from '../../../internal/plugin/ordinary.mts';
+import { CALL, CARRIES, decisionBytes, inspectOrdinary, layoutOf, written, type Action, type Decision, type Files, type Receipt, type Scope } from '../../../internal/plugin/ordinary.mts';
+import { readFence } from '../../../internal/plugin/ordinary-fence.mts';
+import type { Answer, Who } from '../src/ordinary/operate.ts';
 import { newReach, newSelf, reachFile, selfFile } from '../src/folder.ts';
 import { provisionTestOff, testLogin, testPlanMessage } from '../src/keeper-off.ts';
-import { ordinaryStage, type Listed } from '../src/ordinary/host.ts';
-import { LOGIN, prepareOrdinary, rebindOrdinary, type Binding } from '../src/ordinary/keeper.ts';
+import { ordinaryStage, type Listed, type Look, type Stage } from '../src/ordinary/host.ts';
+import { areaOf, LOGIN, prepareOrdinary, prepareTables, rebindOrdinary, type Binding } from '../src/ordinary/keeper.ts';
 
 const endpoint = process.env.DOCKER_HOST || execFileSync('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], { encoding: 'utf8' }).trim();
 assert.match(endpoint, /^unix:\/\/\//, 'Use a local Docker socket');
@@ -33,7 +35,7 @@ const newOwner = () => {
   return { publicKey, privateKey, spki: publicKey.export({ format: 'der', type: 'spki' }).toString('base64url') };
 };
 
-test('ordinary plugins install, update, withdraw and are removed, off, beside Forms', async t => {
+async function setting(t: TestContext) {
   const at = mkdtempSync(join(tmpdir(), 'wiblet-ordinary-')), sockets = join(at, 's'), folder = join(at, 'test');
   execFileSync('mkdir', [sockets]); chmodSync(at, 0o755); chmodSync(sockets, 0o777);
   // As a stage runs it: a socket and no port. Every login needs its password.
@@ -91,23 +93,28 @@ test('ordinary plugins install, update, withdraw and are removed, off, beside Fo
   selfFile.keep(folder, { ...self, admin: 'admin' });
   reachFile.keep(folder, { ...newReach('test', { host: sockets, port: 5432 }), name: database, established: true });
   const { ownerSpki: _, system: __, ...rest } = binding, scope: Scope = { ...rest, stage: 'test' }, lost = new AbortController();
-  const stage = { folder, scope, ownerSpki: owner.spki, signal: lost.signal, connect: () => writer.connect() };
+  const stage: Stage = { folder, scope, ownerSpki: owner.spki, signal: lost.signal, connect: () => writer.connect() };
   const { calls, reopen } = ordinaryStage(stage);
 
   const v1 = guestbook(), v2 = guestbook('1.1.0'), v3 = guestbook('1.2.0');
   function decided(action: Action, revision: number, files: Files, over: Partial<Decision> = {}, by = owner) {
     const now = Math.floor(Date.now() / 1000);
     const message = decisionBytes({ ...scope, ...inspectOrdinary(files).pin, action, revision, once: newOnce(), issued: now - 1, expires: now + 300, ...over }).toString();
-    return { do: 'change', message, signature: sign(null, Buffer.from(message), by.privateKey).toString('base64url'), files: action === 'install' || action === 'update' ? written(files) : null };
+    return { do: 'change', message, signature: sign(null, Buffer.from(message), by.privateKey).toString('base64url'), files: CARRIES.includes(action) ? written(files) : null };
   }
   const send = (what: object, to = calls) => to[CALL]!(what) as Promise<Receipt>;
-  const list = (from = calls) => from[CALL]!({ do: 'list' }) as Promise<Listed[]>;
+  const list = async (from = calls): Promise<Listed[]> => (await from[CALL]!({ do: 'list', since: 0 }) as Look).plugins;
   const refused = (word: string) => (error: Refusal) => { assert.equal(error.refused, 'plugin-' + word); return true; };
   const count = () => one('SELECT count(*)::int FROM ordinary.change');
 
-  await t.test('the login can call three functions and nothing else', async () => {
+  return { admin, one, open, passwords, owner, binding, keeper, writer, self, folder, scope, stage, calls, reopen, v1, v2, v3, decided, send, list, refused, count, seconds, forms, formsNow, formsBefore, main };
+}
+
+test('ordinary plugins install, update, withdraw and are removed, off, beside Forms', async t => {
+  const { admin, one, open, passwords, owner, binding, keeper, writer, self, folder, scope, stage, calls, reopen, v1, v2, v3, decided, send, list, refused, count, seconds, forms, formsNow, formsBefore } = await setting(t);
+  await t.test('the login can call its functions and nothing else', async () => {
     for (const sql of ['SELECT * FROM ordinary.family', 'SELECT * FROM ordinary.binding', 'DELETE FROM ordinary.file', 'SELECT * FROM live.bridge', 'SELECT * FROM plugin_off.stage',
-      'CREATE TEMP TABLE x ()', 'CREATE TABLE ordinary.x ()', 'SELECT ordinary.bound()']) await assert.rejects(writer.query(sql), /permission denied/, sql);
+      'CREATE TEMP TABLE x ()', 'CREATE TABLE ordinary.x ()', 'SELECT ordinary.bound()', 'SELECT ordinary.open()', "SELECT ordinary.physical('ordinary')"]) await assert.rejects(writer.query(sql), /permission denied/, sql);
     await assert.rejects(open(LOGIN, passwords.get(LOGIN)!, 'postgres').query('SELECT 1'), /permission denied/);
     await assert.rejects(open('off_writer', passwords.get('off_writer')!).query('SELECT ordinary.record()'), /permission denied/);
     assert.equal(await one('SELECT ordinary.record()'), null, 'also for the administrator there is no answer without the one login');
@@ -160,7 +167,7 @@ test('ordinary plugins install, update, withdraw and are removed, off, beside Fo
     assert.equal(await one('SELECT count(*)::int FROM ordinary.file'), 0);
     await assert.rejects(send(decided('install', 4, v2)), refused('withdrawn'));
     await assert.rejects(send(decided('install', 4, guestbook('1.2.0', d => { d.publisher = 'someone-else'; }))), refused('publisher'));
-    assert.deepEqual(await send(decided('install', 4, v3)), { ...inspectOrdinary(v3).pin, instance, revision: 5, state: 'off', once: (await one('SELECT once FROM ordinary.change WHERE revision = 5')), action: 'install' });
+    assert.deepEqual(await send(decided('install', 4, v3)), { ...inspectOrdinary(v3).pin, instance, revision: 5, state: 'off', allows: [], once: (await one('SELECT once FROM ordinary.change WHERE revision = 5')), action: 'install' });
     assert.equal((await list())[0]!.damaged, false);
   });
 
@@ -218,5 +225,147 @@ test('ordinary plugins install, update, withdraw and are removed, off, beside Fo
     (await testLogin(forms, 'off_writer', async role => await open(role, passwords.get(role)!).connect() as any)).release();
     await admin.query(`SET session_replication_role = replica; INSERT INTO plugin_off.package (job, record, files) VALUES ('x', '{"id":"p31","version":"1.0.0","state":"off"}', '{}'); RESET session_replication_role`);
     await assert.rejects(send(decided('install', 0, guestbook('1.0.0', d => { d.id = 'p31'; }), as, next), now.calls), refused('reserved'));
+  });
+});
+
+test('a plugin is turned on and off by its owner, with its own tables and login, and a database that was put back opens nothing', async t => {
+  const { admin, one, open, passwords, owner, binding, keeper, writer, self, folder, scope, stage, v1, v2, decided, send, list, refused, formsNow, formsBefore } = await setting(t);
+  const read = ['guestbook.browse'], both = [...read, 'guestbook.mark'], { digest: layout } = layoutOf(v1);
+  const logins = new Map<string, Pool>(), here = { allows: true };
+  const connect = (login: string) => { if (!logins.has(login)) logins.set(login, open(login, passwords.get(login)!)); return logins.get(login)!.connect(); };
+  const on: Stage = { ...stage, on: { connect, allows: async () => here.allows, key: Buffer.alloc(32, 7) } }, { calls } = ordinaryStage(on);
+  const turnOn = (revision: number, allows = both, over: Partial<Decision> = {}, files = v1) => decided('turn-on', revision, files, { allows, layout, ...over });
+  const look = async (from = calls) => await from[CALL]!({ do: 'list', since: 0 }) as Look;
+  const jo: Who = { actor: 'jo', kind: 'person', rights: ['read', 'handle'], personal: true }, agent: Who = { actor: 'helper', kind: 'agent', rights: ['read'], personal: false };
+  async function use(operation: string, input: object, who = jo, over = {}, from = calls) {
+    const { at, plugins } = await look(from), p = plugins.find(one => one.id === 'guestbook')!;
+    return await from[CALL]!({ do: 'use', id: p.id, instance: p.instance, revision: p.revision, at, who, request: JSON.stringify({ operation, input }), ...over }) as Answer;
+  }
+  const page = { columns: ['form', 'state'], offset: 0, limit: 50 };
+  const installed = await send(decided('install', 0, v1), calls), area = areaOf(binding.database, installed.instance);
+  const { once: _, action: __, ...family } = installed;
+
+  await t.test('it needs its own tables, the stage’s yes, and the exact package, operations and tables', async () => {
+    await assert.rejects(send(turnOn(1), calls), refused('tables'));
+    await assert.rejects(prepareTables(keeper, binding, { ...family, revision: 2 }), /can’t be prepared/);
+    await assert.rejects(prepareTables({ ...keeper, password: async () => {} }, binding, family), /can’t be prepared/);
+    assert.equal(await one('SELECT to_regnamespace($1) IS NULL AND NOT EXISTS (SELECT FROM pg_roles WHERE rolname = $1)', [area]), true);
+    await prepareTables(keeper, binding, family);
+    await assert.rejects(prepareTables(keeper, binding, family), /can’t be prepared/);
+    assert.equal((await list(calls))[0]!.state, 'off', 'tables alone turn nothing on');
+
+    await assert.rejects(send(turnOn(1)), refused('closed'), 'a Bridge without the part that turns plugins on');
+    here.allows = false; await assert.rejects(send(turnOn(1), calls), refused('closed')); here.allows = true;
+    await assert.rejects(send(turnOn(1, ['guestbook.submit']), calls), refused('closed'));
+    await assert.rejects(send(turnOn(1, both, { layout: 'f'.repeat(64) }), calls), refused('tables'));
+    await assert.rejects(send(turnOn(1, both, {}, v2), calls), refused('installed'));
+    await assert.rejects(send(turnOn(1, both, { epoch: 2 }), calls), refused('binding'));
+    await admin.query(`ALTER TABLE ${area}.entry ADD extra text`);
+    await assert.rejects(send(turnOn(1), calls), refused('tables'), 'someone changed the tables');
+    await admin.query(`ALTER TABLE ${area}.entry DROP extra`);
+    assert.equal((await list(calls))[0]!.state, 'off');
+    assert.deepEqual(readFence(folder)!.doubt, []);
+  });
+
+  await t.test('people and agents use it with the same check, and a repeated act happens once', async () => {
+    await admin.query(`INSERT INTO ${area}.entry (state, form, message, "like") VALUES ('new', 'visit', 'Hello', NULL), ('new', 'visit', 'Again', 1)`);
+    await assert.rejects(use('guestbook.browse', page), refused('closed'), 'off');
+    await send(turnOn(1), calls);
+    assert.deepEqual((await list(calls)).map(p => [p.state, p.ready, p.allows]), [['on', true, both]]);
+    assert.equal((await list())[0]!.ready, false);
+    const got = await use('guestbook.browse', page, agent); assert.ok(got.result === 'page' && !got.more);
+    assert.deepEqual(got.rows.map(row => row.values), [{ form: 'visit', state: 'new' }, { form: 'visit', state: 'new' }]);
+    const first = got.rows[0]!, mark = { ref: first.ref, version: 1, key: 'k'.repeat(20), state: 'handled' };
+    await assert.rejects(use('guestbook.mark', mark, agent), refused('request'), 'an agent without that right');
+    await assert.rejects(use('guestbook.mark', mark, { ...jo, rights: ['read'] }), refused('request'), 'a person without it');
+    await assert.rejects(use('guestbook.browse', { ...page, columns: ['form', 'message'] }, agent), refused('request'));
+    await assert.rejects(use('guestbook.submit', {}, jo), refused('request'));
+    await assert.rejects(use('guestbook.browse', page, jo, { revision: 1 }), refused('revision'));
+    await assert.rejects(use('guestbook.browse', page, jo, { at: { number: 1, head: '0'.repeat(64), binding: 1 } }), refused('revision'));
+    assert.deepEqual(await Promise.all([1, 2, 3].map(() => use('guestbook.mark', mark))), Array(3).fill({ result: 'changed' }));
+    await assert.rejects(use('guestbook.mark', { ...mark, state: 'spam' }), refused('request'), 'the same key for something else');
+    await assert.rejects(use('guestbook.mark', { ...mark, key: 'j'.repeat(20) }), refused('request'), 'an earlier version of the record');
+    assert.deepEqual((await admin.query(`SELECT state, _version::int AS v FROM ${area}.entry ORDER BY _number`)).rows, [{ state: 'handled', v: 2 }, { state: 'new', v: 1 }]);
+    assert.deepEqual((await admin.query(`SELECT actor, kind, operation FROM ${area}._act`)).rows, [{ actor: 'jo', kind: 'person', operation: 'guestbook.mark' }]);
+    here.allows = false; await assert.rejects(use('guestbook.browse', page), refused('closed')); here.allows = true;
+  });
+
+  await t.test('its login reaches its own tables only, and nothing once it is off', async () => {
+    const login = logins.get(area)!;
+    for (const sql of ['SELECT * FROM ordinary.family', 'SELECT * FROM ordinary.layout', 'SELECT ordinary.record()', "SELECT ordinary.apply('', '', '', NULL, NULL)", 'SELECT * FROM live.bridge', 'SELECT * FROM plugin_off.stage',
+      'CREATE TEMP TABLE x ()', `CREATE TABLE ${area}.x ()`, `INSERT INTO ${area}.entry (state, form) VALUES ('new', 'x')`, `DELETE FROM ${area}.entry`, `UPDATE ${area}.entry SET message = 'x'`, `DELETE FROM ${area}._act`,
+      `UPDATE ${area}._act SET actor = 'x'`]) await assert.rejects(login.query(sql), /permission denied/, sql);
+    await assert.rejects(open(area, passwords.get(area)!, 'postgres').query('SELECT 1'), /permission denied/);
+    await assert.rejects(writer.query(`SELECT * FROM ${area}.entry`), /permission denied/);
+    assert.equal((await login.query(`SELECT * FROM ${area}.entry`)).rowCount, 2);
+
+    // Turning off waits for what has begun, and lets nothing begin after it.
+    const db = await login.connect(), { at } = await look(); let done = false;
+    await db.query('BEGIN'); assert.equal((await db.query('SELECT ordinary.hold($1, $2, 2, $3, $4, $5, $6) AS open', ['guestbook', family.instance, family.digest, 'guestbook.mark', at.number, at.head])).rows[0].open, true);
+    const off = send(decided('turn-off', 2, v1), calls).then(got => { done = true; return got; });
+    await delay(400); assert.equal(done, false); await db.query('COMMIT');
+    assert.equal((await off).state, 'off');
+    assert.equal((await db.query(`SELECT * FROM ${area}.entry`)).rowCount, 0);
+    assert.equal((await db.query(`UPDATE ${area}.entry SET state = 'spam', _version = 9`)).rowCount, 0); db.release();
+    await assert.rejects(use('guestbook.browse', page), refused('closed'));
+    assert.equal(await one(`SELECT count(*)::int FROM ${area}.entry`), 2, 'its records stay');
+  });
+
+  await t.test('an update and the way back start off, and what isn’t off can’t be replaced', async () => {
+    await send(turnOn(3), calls);
+    for (const what of [decided('update', 4, v2), decided('install', 4, v2), decided('remove', 4, v1)]) await assert.rejects(send(what, calls), (error: Refusal) => /plugin-(on|installed)/.test(error.refused));
+    await send(decided('turn-off', 4, v1), calls);
+    await assert.rejects(send(decided('go-back', 5, v1), calls), refused('earlier'));
+    await send(decided('update', 5, v2), calls);
+    await assert.rejects(send(decided('go-back', 6, guestbook('0.9.0')), calls), refused('earlier'));
+    assert.deepEqual([(await send(decided('go-back', 6, v1), calls)).state, (await list(calls))[0]!.version], ['off', '1.0.0']);
+    await send(turnOn(7), calls);
+    assert.ok((await use('guestbook.browse', page)).result === 'page', 'the same tables');
+  });
+
+  await t.test('a new pairing closes what was on until it is turned off and on again', async () => {
+    await rebindOrdinary(keeper, { ...binding, epoch: 2 });
+    selfFile.keep(folder, { ...self, admin: 'admin', epoch: 2 }, true);
+    const { calls: now } = ordinaryStage({ ...on, scope: { ...scope, epoch: 2 } }), as = { epoch: 2 };
+    assert.deepEqual((await list(now)).map(p => [p.state, p.ready]), [['on', false]]);
+    await assert.rejects(use('guestbook.browse', page, jo, {}, now), refused('closed'));
+    assert.equal((await logins.get(area)!.query(`SELECT * FROM ${area}.entry`)).rowCount, 0);
+    await send(decided('turn-off', 8, v1, as), now); await send(turnOn(9, read, as), now);
+    assert.equal((await use('guestbook.browse', page, jo, {}, now)).result, 'page');
+    await assert.rejects(use('guestbook.mark', {}, jo, {}, now), refused('request'), 'no longer allowed');
+  });
+
+  await t.test('a withdrawal survives an earlier copy of the database, also when its answer was lost', async () => {
+    const { calls: now } = ordinaryStage({ ...on, scope: { ...scope, epoch: 2 } }), as = { epoch: 2 };
+    const tables = ['stage', 'family', 'version', 'file', 'change'];
+    for (const table of tables) await admin.query(`CREATE TABLE public.kept_${table} AS SELECT * FROM ordinary.${table}`);
+    const putBack = () => admin.query(`BEGIN; SET LOCAL session_replication_role = replica; ${tables.map(table => `DELETE FROM ordinary.${table}; INSERT INTO ordinary.${table} SELECT * FROM public.kept_${table};`).join(' ')} COMMIT`);
+
+    // The answer is lost on the way, after the commit, and then the database is put back to before it.
+    const lossy = ordinaryStage({ ...on, scope: { ...scope, epoch: 2 }, connect: async () => {
+      const db = await writer.connect(), query = db.query.bind(db) as any; let applied = false;
+      return new Proxy(db, { get: (_, key) => key === 'query' ? async (sql: string, values?: unknown[]) => {
+        if (sql.includes('ordinary.apply')) applied = true;
+        const got = await query(sql, values);
+        if (applied && sql === 'COMMIT') { await putBack(); throw new Error('connection lost'); }
+        return got;
+      } : typeof (db as any)[key] === 'function' ? (db as any)[key].bind(db) : (db as any)[key] }) as PoolClient;
+    } });
+    const withdrawal = decided('withdraw', 10, v1, as);
+    await assert.rejects(send(withdrawal, lossy.calls), /connection lost/);
+    assert.deepEqual((await list(now)).map(p => [p.state, p.ready]), [['on', false]], 'the database says on, and it is closed');
+    await assert.rejects(use('guestbook.browse', page, jo, {}, now), refused('closed'));
+    await send(decided('turn-off', 10, v1, as), now);
+    await assert.rejects(send(turnOn(11, both, as), now), refused('withdrawn'));
+
+    // The same with an answer: every plugin is closed, for the owner too.
+    const known = await send(decided('withdraw', 11, v1, as), now); assert.equal(known.state, 'withdrawn');
+    await putBack();
+    await assert.rejects(list(now), refused('restored'));
+    await assert.rejects(send(turnOn(10, both, as), now), refused('restored'));
+    await assert.rejects(use('guestbook.browse', page, jo, { }, now), refused('restored'));
+    // And without what the Bridge remembers, a record with decisions in it isn't taken on trust.
+    rmSync(join(folder, 'plugins-seen.json')); await assert.rejects(list(now), refused('restored'));
+    assert.equal(await formsNow(), formsBefore, 'nothing of Forms changed');
   });
 });

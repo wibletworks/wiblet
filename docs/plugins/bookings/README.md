@@ -83,14 +83,16 @@ The synthetic fixture revision is `c97d02af4005bbdcf849cf852ac3b285c4634bde47dc8
 
 #### Cancel on PostgreSQL
 
-With Docker, the pinned PostgreSQL image and the workspace installed, run `node --test internal/bookings-local/cancellation.check.mts`. It starts a PostgreSQL container of its own, signs in as a role that owns nothing, uses temporary tables only and removes the container afterwards. It is not part of the ordinary test run. All six [cancellation checks](../../../internal/bookings-local/cancellation.check.mts) passed on PostgreSQL 17:
+With Docker, the pinned PostgreSQL image and the workspace installed, run `node --test internal/bookings-local/cancellation.check.mts`. It starts a PostgreSQL container of its own, signs in as a role with no other rights and removes the container afterwards. It is not part of the ordinary test run. All nine [cancellation checks](../../../internal/bookings-local/cancellation.check.mts) passed on PostgreSQL 17:
 
 - The read and the cancellation both run, and no table is left behind.
 - A changed approval, record, revision, key or plan is denied, as are the member and reader credentials. Nothing changes.
 - When the sponsor loses the right, the account changes or a statement fails after the change, the cancellation, the spent approval and the event are all undone. The same request can then succeed once.
 - A lost connection keeps nothing.
+- When a staff member and their agent cancel the same reservation at once, on two connections, the second waits. If the first is kept, the second gets the same receipt, marked `replayed`. If the first is undone, the second makes the cancellation. Either way there is one event.
+- Taking the staff member’s right away waits for a cancellation under way. After that, even the earlier receipt is refused.
 
-This covers one connection at a time. Two people cancelling at once, stored bookings, real sign-in and an installed route are not shown. The installed Bridge visitor adapter still handles Forms only. No signed activation is claimed.
+The first six checks use temporary tables. The last three run the same statements and locks on tables that stay, with invented rows that the check puts there. The second person already waits when the reservation is read, so nothing here shows the approval row’s own lock by itself. A second approval for the same reservation, more than two at once, the exercise’s other actions, a real bookings store, real sign-in and an installed route are not shown. The installed Bridge visitor adapter still handles Forms only. No signed activation is claimed.
 
 ## Rehearse five staff actions on temporary stage data
 
