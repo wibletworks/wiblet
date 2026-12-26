@@ -7,6 +7,7 @@ import './site.css';
 import './entries.css';
 import './structure.css';
 import './first-launch.css';
+import './release-commands.css';
 import './tour.css';
 import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Shell, Waiting, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';

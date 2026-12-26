@@ -162,3 +162,18 @@ WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright pnpm --filter @wiblet-intern
 `stages.check.ts` does the same for a site with several stages: choosing where changes go, the stages beside each other, bringing, one approval for two, what is wrong with a copy and all of it in a window. The [journey with three stages](../server/README.md) uses them on the real server.
 
 Where a check there depends on which of two answers comes first, leave seconds between them. The machines on GitHub can be some hundred milliseconds late.
+
+## Find a Test release task
+
+This is for setting up a program or agent that works on Test. It needs an installation with a paired Test folder and an approved release that is live there.
+
+1. Open the releases of Test and go to the end of the screen. Open **Find a Test release task**.
+2. Type words such as “approve copy”, or leave the box empty for every task you may use. Select **Find tasks**.
+3. Select **Check access** beside a task. It is looked up once more, and its name for the program appears.
+
+Checking changes nothing. To approve or publish, use the release screens as usual.
+
+- **No matching tasks** means none of the tasks you may use has all your words.
+- **Tasks unavailable** means the server couldn't confirm the list, for example during a publish or after your access changed. Search again.
+
+Closing the panel or leaving the tab clears the results. [What it asks for and forgets](../server/src/mcp/release-commands.md#the-panel-for-people).
