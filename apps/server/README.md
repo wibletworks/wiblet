@@ -477,6 +477,25 @@ From `draft/save` and `entries/create`, a wrong choice is refused in words for a
 
 An agent that was lent single fields can ask `schema` about its draft, and nothing else. It needs the revision from the person. One with a reach reads the draft with `entry`, which gives both.
 
+### Pages that the site's code makes, not offered yet
+
+**No agent can use this.** It is in no list of tools and has no address. It waits until an owner can approve it for each key. No key gets it by an update or because it was let in to the whole site.
+
+A front page, a list of every entry or an archive can be written in [the site's template](../../projects/gallery/README.md#what-a-template-does) alone. No draft stands for it, so an agent can't learn that it is there. `codePages` in `src/agent-pages.ts` makes that list for `core_pages_list_v1`:
+
+```json
+{ "status": "ok", "pages": [{ "path": "/", "name": "Exhibitions" }], "more": false }
+```
+
+- **It reads nothing by itself.** `codePages` is a `PageProducer`: it takes one bundle, and the address to go on after. The bundle has every draft that the agent may read and the code of the design that those drafts use. It has no way to the database, and never says who may ask.
+- **The check of a key does all the rest,** and comes with its own change. It says whether this key has the tool, needs a reach of the whole site, reads the bundle in one question, and reads all of it again once the list is made. If anything differs, nothing goes out. It also leaves the tool out of the list that a key without it hears.
+- **So the list is made of what this agent may read,** in the drafts. An address that the code makes from something out of its sight isn't there. One that is always the same is there. The list can be ahead of every stage, says nothing of what any stage serves, and never looks at Production instead.
+- **An answer has addresses and names, 100 at a time, and `more`.** It has no total, no source, no file and no words of an error. Left out are the pages that people edit and each entry's own page, which is the first address with its ID.
+- **The code runs [where a site's code always does](../../internal/publishing/README.md#where-it-runs),** for 5 seconds at the most and one list at a time, so that people keep a place for publishing. Another that asks meanwhile hears `busy` at once.
+- **`stopped` says that there is no list, and not which reason of the site's own it had,** because an error can quote the code or what someone wrote. The code stopped, took longer, gave over 20,000 pages or an address over 1,000 characters long, or gave something that is no address here, such as one it made from a title with a space in it. `wiblet check` finds such a mistake only if the project's own examples have it.
+
+`test/agent-pages.test.ts` tries it with invented bundles, the two examples and the starter, and tries that no agent has it.
+
 ### Set a field
 
 ```http
