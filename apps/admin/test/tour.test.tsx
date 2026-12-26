@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Place } from '../connected/release-connection.ts';
 import { HelpScreen } from '../connected/tour/help.tsx';
-import { keptIn, progress, type Kept, type Known } from '../connected/tour/progress.ts';
+import { keptIn, progress as begin, type Kept, type Known } from '../connected/tour/progress.ts';
 import { goOn, stepsFor, type Around, type List } from '../connected/tour/steps.ts';
 import { TourPanel } from '../connected/tour/tour.tsx';
 
@@ -30,6 +30,7 @@ test('each step is a place in this person’s own list, and there are five at mo
 test('an owner whose publishing is off is led to where it is turned on, and nobody else is', () => {
   const off = { top: [HOME], site: [], places: [] };
   assert.equal(of(around({ ...off, owns: true, settings: ['#/installation'] })).at(-2), 'changes #/installation');
+  assert.deepEqual(of(around({ ...off, owns: true, settings: ['#/installation'], published: true })), ['home #/home', 'content #/pages', 'media #/media', 'help #/help'], 'someone took them out of every stage, so it is on already');
   assert.equal(of(around({ ...off, owns: true })).length, 4); assert.equal(of(around({ ...off, settings: ['#/installation'] })).length, 4);
 });
 
@@ -64,6 +65,10 @@ test('an answer that isn’t understood asks nobody anything', () => {
   for (const odd of [null, {}, 'x', { tour: 7 }, { tour: { state: 'later' } }]) assert.equal(keptIn(odd), 'unknown');
   assert.deepEqual(keptIn({ tour: { state: 'going', step: 'from-a-newer-one' } }), { state: 'left', step: null });
 });
+
+/** Each ends with its test, also one that fails, because it asks again for as long as it is there. */
+const begun: ReturnType<typeof begin>[] = [], progress = (...of: Parameters<typeof begin>) => { const line = begin(...of); begun.push(line); return line; };
+afterEach(() => { for (const line of begun.splice(0)) line.end(); });
 
 /** What the server does: a press is taken only if it was made on what is stored now, and the answer is what is stored after it. */
 type Row = Kept & { mark: string };
@@ -103,6 +108,17 @@ test('its own earlier press, of which the answer was lost, is no other tab', asy
   await line.read(); line.set(going('content')); await pause(2); line.set(DONE); await pause(100); assert.deepEqual([s.is(), line.get()], [DONE, DONE], 'the last press wins'); line.end();
   // The same press again, which the server had the first time.
   const t = server(); let once = true; const same = progress(async (path, body) => { const said = await t.ask(path, body); if (body !== undefined && once) { once = false; throw new Error('the answer was lost'); } return said; }, 20); await same.read(); same.set(going('home')); await pause(60); assert.deepEqual([t.is(), same.get(), t.posts.length], [going('home'), going('home'), 1]); same.end();
+});
+
+test('an answer that can’t be read is no answer: it asks again by itself, and nothing goes from the screen', async () => {
+  for (const odd of [{}, null, 'x', { tour: 7 }, { tour: { state: 'later', step: null, mark: 'a' } }]) {
+    const s = server(); let bad = true, asked = 0; const line = progress(async (path, body) => { asked++; return bad ? odd : s.ask(path, body); }, 20);
+    await line.read(); assert.equal(line.get(), 'unknown'); await pause(150); assert.ok(asked > 2 && asked < 8, `asked ${asked} times, ever less often`); bad = false; await pause(250); assert.equal(line.get(), null, JSON.stringify(odd)); const n = asked; await pause(80); assert.equal(asked, n, 'and then no more'); line.end();
+  }
+  // In the middle of it, on coming back to the window.
+  const newer = { tour: { state: 'later', step: null, mark: 'a' } }; for (const odd of [{}, 'x', { tour: 7 }, newer]) { const s = server(going('media')); let bad = false; const line = progress(async (path, body) => bad ? odd : s.ask(path, body), 20); await line.read(); bad = true; await line.again(); assert.deepEqual(line.get(), going('media'), JSON.stringify(odd)); bad = false; line.set(going('help')); await pause(5); assert.deepEqual(s.is(), going('help')); line.end(); }
+  // After a press, too: it stays what this person did, and is sent until there is an answer that can be read.
+  const s = server(going('media')); let bad = false; const line = progress(async (path, body) => bad ? newer : s.ask(path, body), 20); await line.read(); bad = true; line.set(going('help')); await pause(100); assert.deepEqual(line.get(), going('help')); bad = false; await pause(200); assert.deepEqual([s.is(), line.get()], [going('help'), going('help')]); line.end();
 });
 
 test('an answer that was overtaken says nothing', async () => {

@@ -13,7 +13,7 @@ import { importSite } from '../src/import.ts';
 import { nameOf, newClaimCode, type Installation } from '../src/installation.ts';
 import { colleagueLogin } from '../src/local.ts';
 import { origins } from '../src/origin/origin.ts';
-import { installedPublishing, openStages } from '../src/releases/installed.ts';
+import { allowOn, installedPublishing, openStages } from '../src/releases/installed.ts';
 import { bare, run, stopDatabase, type Running } from '../test/installation-kit.ts';
 import { moved } from '../../admin/browser/still.ts';
 
@@ -178,7 +178,11 @@ test('what someone has to decide stands above it and moves nothing, and a lost a
 /** Its address alone doesn’t open the page to practise on, for someone whom nothing offers it to. */
 async function cannotPractise(page: any) { await go(page, '#/help/practice'); await heading(page, 'Help'); await page.waitForTimeout(300); assert.deepEqual([await page.locator('.wb-editor').count(), await page.getByText('A page to practise on').count(), await page.getByText('Nothing here is stored, sent or published.').count()], [0, 0, 0]); }
 test('with stages on, an owner, an editor, a reviewer and someone with a few entries each have their own', async () => {
+  // An owner who is at the step about publishing turns it on, as it says, and comes back. Where they take part is known later than that it is on.
+  await on.admin.query(`UPDATE installation.tours SET state = 'going', step = 'changes' WHERE person = (SELECT id FROM identity."user" WHERE email = $1)`, [ada.email]); const back = await as(ada, COMPUTER, '#/installation'); await tour(back).getByRole('heading', { name: 'Publishing' }).waitFor();
+  await back.route('**/api/release/destinations', async (r: any) => { await new Promise(ok => setTimeout(ok, 1500)); await r.continue().catch(() => {}); }); await back.evaluate("window.counts = new Set(); new MutationObserver(() => counts.add(document.querySelector('.wb-tour header span')?.textContent + ' ' + document.querySelector('.wb-tour h2[tabindex]')?.textContent)).observe(document.body, { childList: true, subtree: true, characterData: true })");
   await openStages(here.database, folders, { dev: 'http://127.0.0.1:7', test: 'http://127.0.0.1:9', production: 'http://127.0.0.1:8' }, 'solo', () => { throw new Error('nobody is made up here'); });
+  await back.evaluate("dispatchEvent(new Event('focus'))"); await tour(back).getByRole('heading', { name: 'Changes' }).waitFor(); assert.deepEqual(await back.evaluate("[...counts].filter(c => c !== '4 of 5 Publishing')"), ['4 of 5 Changes'], 'from the one step to the other, and nowhere in between'); await back.context().close();
   const owner = await on.signIn(ada);
   for (const [who, job] of [[bo, 'editor'], [cy, 'reviewer']] as const) {
     const said = (await on.http('POST', '/api/people', { cookie: owner, body: { operationId: randomUUID(), change: { do: 'invite', name: who.name, email: who.email, jobs: [job] } } })).json;
@@ -253,6 +257,14 @@ test('on a phone it lies at the foot, leaves the work in reach, and moves nothin
   const seen = await page.locator('.wb-page iframe').boundingBox(); assert.ok(seen.height > 150, `the page is ${seen.height}px high beside its fields`); await shot(page, 'phone-fields'); await press(page, 'Done'); await tour(page).getByRole('button', { name: 'Finish' }).click({ trial: true });
   await go(page, '#/help/practice'); await heading(page, 'Paper boat race'); await fits(page, 'the practice page'); await shot(page, 'phone-practice'); await page.getByRole('link', { name: 'Back to the tour' }).click(); await press(page, 'Finish'); await tour(page).waitFor({ state: 'detached' }); await page.context().close();
   const dark = await as(ada, COMPUTER, '', { colorScheme: 'dark', reducedMotion: 'reduce' }); await asks(dark).waitFor(); await shot(dark, 'dark-asks'); await press(dark, 'Show me round'); await press(dark, 'Next'); await shot(dark, 'dark-2'); await dark.context().close();
+});
+
+test('an owner whom someone took out of every stage isn’t told that publishing is off', async () => {
+  for (const stage of ['dev', 'test', 'production']) await allowOn(here.database, folders, ada.email, stage, []);
+  await on.admin.query('DELETE FROM installation.tours'); const page = await as(ada, COMPUTER, '#/installation'); await page.getByText('Who may approve').first().waitFor(); assert.equal(await page.getByText('Nothing can be published yet.').count(), 0);
+  // The tour waits until it knows, and then keeps to what is so.
+  let free = () => {}; const held = new Promise<void>(ok => { free = ok; }); await page.route('**/api/settings', async (r: any) => { await held; await r.continue().catch(() => {}); }); await go(page, '#/home'); await page.reload(); await heading(page, 'Home'); await page.waitForTimeout(800); assert.equal(await page.locator('.wb-tour').count(), 0); free();
+  await asks(page).getByText('Four short steps').waitFor(); await press(page, 'Show me round'); const all = await walk(page, 'owner-out'); assert.deepEqual(all.map(s => s.title), ['Home', 'Pages', 'Media', 'Help']); assert.doesNotMatch(all.map(s => s.says).join(), /turned on|command/); await press(page, 'Finish'); await tour(page).waitFor({ state: 'detached' }); await page.context().close();
 });
 
 test('nothing went wrong meanwhile, and nothing was asked of anywhere else', () => { assert.deepEqual([problems, outside], [[], []]); });

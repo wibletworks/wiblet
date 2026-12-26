@@ -18,6 +18,7 @@ export interface Around {
   /** The stages they take part in. */ places: Place[];
   /** Each list by its address. Pages that are only in the site’s code don’t count as some. */ lists: { [href: string]: List };
   /** They own the site. */ owns: boolean;
+  /** The server says that publishing is on, though they take part in no stage. */ published?: boolean | undefined;
 }
 
 const named = (places: Place[]) => places.map(p => p.label).reduce((all, one, n, { length }) => `${all}${n === length - 1 ? ' and ' : ', '}${one}`);
@@ -39,7 +40,7 @@ const inside = ({ some, adds, changes }: List) => some === false ? adds ? `There
  * What this person is shown, from the places in their own sidebar. So a step can’t name a place that they don’t have, and somebody with little
  * to do has a short tour. It is worked out anew each time: what someone may do can change half-way.
  */
-export function stepsFor({ sections, settings, places, lists, owns }: Around): Step[] {
+export function stepsFor({ sections, settings, places, lists, owns, published }: Around): Step[] {
   const all = sections.flatMap(s => s.items), at = (href: string) => all.find(i => i.href === href);
   const home = at(HOME), pages = at('#/pages'), media = at('#/media'), changes = at('#/changes'), releases = at('#/releases');
   /** First a list where they can write, then one with something to read. Pages that only a developer changes come last. */
@@ -52,7 +53,7 @@ export function stepsFor({ sections, settings, places, lists, owns }: Around): S
   if (media) steps.push({ id: 'media', title: media.label, href: media.href, says: 'Every picture and document you can see on this site. Choose one to see its details and where it is used.' });
   if (changes) steps.push({ id: 'changes', title: changes.label, href: changes.href, says: `Everything that is saved but not published yet. ${goingOut(places, !!releases)}${stages(places)}` });
   else if (releases) steps.push({ id: 'changes', title: releases.label, href: releases.href, says: `Changes that others send wait here ${may('approve') ? 'for you to check before they are published' : may('publish') ? 'for you to publish' : 'until they are published'}. Earlier releases are here too.${stages(places)}` });
-  else if (owns && settings.includes('#/installation')) steps.push({ id: 'changes', title: 'Publishing', href: '#/installation', says: 'Visitors can’t see your changes until publishing is turned on. General has the command, under Publishing. It starts with Test site, on the computer where Wiblet runs. Production can be added later. Neither puts the site on the internet.' });
+  else if (owns && !published && settings.includes('#/installation')) steps.push({ id: 'changes', title: 'Publishing', href: '#/installation', says: 'Visitors can’t see your changes until publishing is turned on. General has the command, under Publishing. It starts with Test site, on the computer where Wiblet runs. Production can be added later. Neither puts the site on the internet.' });
   steps.push({ id: 'help', title: 'Help', href: HELP, says: `You can take this tour again here${writing ? ', or practise on a made-up page' : ''}. Settings has your account${owns ? ', and People, where you invite others' : ''}.` });
   return steps;
 }
