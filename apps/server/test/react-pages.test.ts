@@ -411,3 +411,57 @@ test('the preview keeps the address of an entry when nothing is written in it', 
   const p = await sound(site(t, ...withWorks())), paths = async (as: 'editor' | 'empty') => (await pagesAs(p, as)).pages.map(g => g.path), empty = await paths('empty');
   for (const path of await paths('editor')) assert.ok(empty.includes(path), path);
 });
+
+test('component design keeps explicit placement widths across site changes in preview and public pages', async t => {
+  const p = await sound(site(t, [['{lead.filled', '<Card place="feature"/><Card place="grid"/><Card place="grid"/>{lead.filled'], ['<body><nav>', '<body><Card place="banner"/><nav>']], `
+    import { componentDesign } from 'wiblet';
+    const card = componentDesign([
+      { id: 'frame', type: 'px', start: 2, choices: [0,2,6], css: '--frame' },
+      { id: 'ink', type: 'colour', start: '#123456', css: '--ink' }
+    ], [{ id: 'art', variants: { featured: ['frame','ink'], compact: ['frame'] } }], [
+      { id: 'feature', component: 'art', variant: 'featured', region: 'body', shell: {frame: 6}, template: {frame: 0}, page: {frame: 2}, edit: { frame: 'feature-frame' } },
+      { id: 'grid', component: 'art', variant: 'compact', region: 'body' },
+      { id: 'banner', component: 'art', variant: 'compact', region: 'shell', shell: {frame: 0} }
+    ]);
+    function Card({place}: {place: string}) {
+      const {style, variant, sources} = card(place);
+      return <article className={variant} data-source={sources.frame} style={style}><details><summary>Credit</summary>Lee</details></article>;
+    }`));
+  const { pages, design } = p.schema.parts!;
+  assert.ok(pages!.templates.find(t => t.id === 'front')!.fields.includes('feature-frame'));
+  assert.ok(!pages!.templates.find(t => t.id === 'plain')!.fields.includes('feature-frame'));
+  assert.equal(design!.start.frame, 'px2');
+  assert.equal(design!.start.ink, '#123456');
+  for (const purpose of ['preview', 'public'] as const) {
+    const cards = (width: string, frame = 'px6') => draw(p, '/', purpose, { 'feature-frame': width }, { site: { design: { frame, ink: '#abcdef' } } }).html;
+    const html = cards('px0');
+    assert.match(html, /data-source="shell" style="--frame:0px"/);
+    assert.match(html, /data-source="placement" style="--frame:0px;--ink:#abcdef"/);
+    assert.equal(html.match(/data-source="site" style="--frame:6px"/g)?.length, 2);
+    assert.match(cards('inherit'), /data-source="page" style="--frame:2px;/);
+    assert.match(cards('px2', 'px2'), /data-source="placement" style="--frame:2px;/);
+    assert.match(cards('px2'), /data-source="placement" style="--frame:2px;/);
+    assert.match(html, /<details><summary>Credit<\/summary>Lee<\/details>/);
+    assert.doesNotMatch(html, /<script/);
+    assert.throws(() => cards('px0;background:url(x)'), /Invalid value for frame/);
+  }
+  assert.doesNotMatch(draw(p, '/about').html, /--ink|featured/);
+});
+
+test('component design rejects invalid declarations before rendering, including unused placements', async t => {
+  const setting = { id: 'frame', type: 'px', choices: [0, 2], start: 2, css: '--frame' };
+  const place = { id: 'banner', component: 'art', variant: 'small', region: 'shell' };
+  const check = async (message: RegExp, settings: object[], places: object[], uses = ['frame']) => {
+    const declaration = JSON.stringify([settings, [{ id: 'art', variants: { small: uses } }], places]);
+    const problems = await wrong(site(t, [], `import { componentDesign } from 'wiblet'; componentDesign(...${declaration});`));
+    assert.match(problems.map(p => p.says).join(' '), message);
+  };
+  await check(/repeated CSS name/, [setting, { ...setting, id: 'other' }], []);
+  await check(/repeated field ID/, [setting, setting], []);
+  await check(/repeated placement ID/, [setting], [place, place]);
+  await check(/Check settings/, [setting], [place], ['missing']);
+  await check(/region and page settings/, [setting], [{ ...place, page: { frame: 0 } }]);
+  await check(/Invalid value for frame/, [setting], [{ ...place, placement: { frame: -1 } }]);
+  await check(/Invalid value for frame/, [{ ...setting, type: 'colour', start: 'url(x)' }], []);
+  await check(/Invalid or repeated CSS name/, [{ ...setting, css: '--a;color:red' }], []);
+});
