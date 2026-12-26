@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { contactTool as op } from '../../../internal/plugin/contact-contract.mts';
+import { binding } from '../src/contact-authority.ts';
 import { world, type Someone } from './contact-authority-kit.ts';
 import { stopDatabase } from './installation-kit.ts';
 
@@ -114,6 +115,18 @@ async function asBefore(id: string) {
   await w.admin.query('DELETE FROM installation.contact_ledger WHERE seq>=(SELECT seq FROM installation.contact_ledger WHERE subject=$1)', [id]);
   await w.admin.query('UPDATE installation.contact_directories d SET head=l.seq, digest=l.digest FROM (SELECT * FROM installation.contact_ledger ORDER BY seq DESC LIMIT 1) l');
 }
+
+test('no store can push the count out of reach', async () => {
+  const hold = async (turn: string) => (await w.pool.query('SELECT installation.hold_contacts($1,$2,$3,$4,$5)::text AS got',
+    [JSON.stringify(w.scope), 'operator', binding(w.sessions.operator), 'use', `{"turn":${turn},"seq":0,"digest":""}`])).rows[0].got;
+  for (const turn of ['9000000000000000000', '4503599627370496', '-1']) assert.deepEqual(JSON.parse(await hold(turn)), { paused: true }, turn);
+  assert.ok(await w.names('operator'));
+  // A management database that went back a long way, without missing anything that matters, opens again.
+  w.db.exec('UPDATE contacts_mark SET turn=turn+2000000');
+  await assert.rejects(w.names('operator'), /back in time/);
+  await w.control.reopen(w.sessions.owner);
+  assert.ok(await w.names('operator'));
+});
 
 test('a management database from before a grant ended can’t bring it back', async () => {
   const other = await w.grant('reviewer'), id = await w.grant('operator');

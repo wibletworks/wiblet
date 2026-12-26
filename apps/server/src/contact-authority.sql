@@ -167,7 +167,8 @@ BEGIN
   d := installation.contact_directory(scope);
   g := installation.live_contact_grant(d.id, scope->>'digest', who, what);
   IF g.id IS NULL THEN RETURN NULL; END IF;
-  IF (store->>'turn')::bigint < d.turn OR NOT installation.contact_store_known(d.id, store) THEN RETURN '{"paused": true}'; END IF;
+  -- An answer that wasn't saved here puts the store one ahead. A million is more than that can explain.
+  IF (store->>'turn')::bigint NOT BETWEEN d.turn AND d.turn + 1000000 OR NOT installation.contact_store_known(d.id, store) THEN RETURN '{"paused": true}'; END IF;
   opened := (store->>'turn')::bigint + 1;
   UPDATE installation.contact_directories SET turn = opened WHERE id = d.id;
   RETURN jsonb_build_object('grant', g.id, 'operations', g.operations, 'contacts', g.contacts, 'sources', g.sources,
@@ -191,7 +192,9 @@ BEGIN
   IF installation.contact_owner(scope->>'site', who, held) IS NULL THEN RETURN NULL; END IF;
   d := installation.contact_directory(scope, true);
   IF d.id IS NULL THEN RETURN NULL; END IF;
-  IF NOT installation.contact_store_known(d.id, store) OR (NOT restored AND (store->>'turn')::bigint < d.turn) THEN RETURN '{"paused": true}'; END IF;
+  IF NOT installation.contact_store_known(d.id, store) OR (store->>'turn')::bigint NOT BETWEEN 0 AND 1000000000000
+    OR (NOT restored AND (store->>'turn')::bigint NOT BETWEEN d.turn AND d.turn + 1000000) THEN RETURN '{"paused": true}'; END IF;
+  IF restored THEN UPDATE installation.contact_directories SET turn = greatest(turn, (store->>'turn')::bigint) WHERE id = d.id RETURNING * INTO d; END IF;
   RETURN jsonb_build_object('turn', greatest(d.turn, (store->>'turn')::bigint), 'entries', installation.contact_entries(d.id, (store->>'seq')::bigint));
 END;
 $fn$;

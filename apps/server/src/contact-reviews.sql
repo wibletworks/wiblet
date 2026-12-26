@@ -74,7 +74,8 @@ BEGIN
   IF NOT installation.contact_session(who, bound) THEN RETURN false; END IF;
   d := installation.contact_directory(scope);
   mine := installation.live_contact_grant(d.id, scope->>'digest', who, 'review');
-  IF mine.id IS NULL OR NOT installation.contact_reviews_for(scope, who, bound) @> jsonb_build_array(jsonb_build_object('id', target)) THEN RETURN false; END IF;
+  -- Null when the grant ran out between the two reads.
+  IF mine.id IS NULL OR (installation.contact_reviews_for(scope, who, bound) @> jsonb_build_array(jsonb_build_object('id', target))) IS NOT TRUE THEN RETURN false; END IF;
   UPDATE installation.contact_reviews SET approved = yes, reviewer = who, review_grant = mine.id, decided = clock_timestamp() WHERE id = target;
   RETURN FOUND;
 END;
