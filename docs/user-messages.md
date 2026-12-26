@@ -475,6 +475,11 @@ Only owners of a site have this screen.
 | **Can’t tell now whether … has connected** | The server didn’t answer | Nothing. It is asked again by itself |
 | **… is connected** | The server has seen its token | Nothing |
 | **… has ended, so it can’t connect** | Someone ended it, or its time is over | Let in another |
+| **The old token has ended. Put this one in its place.** | You gave an agent a new token, and only that one works now | Follow the steps, so that the program uses it |
+| **The old token may still work**, or **wasn’t ended, and still works** | There is a new token, but the old one couldn’t be ended for certain | Close the window with the new token, once you have kept it. Then choose **End the old one** |
+| **… there may be a second … now** | The server didn’t give a clear answer when you asked for a new token. The old one still works | If the list has a new one that isn’t used yet, end that one. Then try again |
+| **One thing it had can’t be given now** | Something the agent could work on is put away, isn’t on the site, or can’t be read by you | Nothing, if it can do without. Otherwise bring it back first |
+| **Can’t read what is on the site, so what it had can’t be given again yet**, or **Still reading what is on the site** | The form doesn’t know yet what the agent had, and would leave it out | Wait, or choose **Try again** above |
 | **Never ends by itself** under an agent | Its token has no last day | End it when the work is done |
 | **Has a kind of access that this page doesn’t know** under an agent | Wiblet was updated after you opened this page. The agent may be able to do more than you see | Load the page again. If it still says so, end the agent or ask whoever looks after Wiblet |
 | **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |

@@ -134,10 +134,34 @@ test('the steps say when the agent has connected, and only once the server has s
 test('the steps can be read again for one that is there, without its token', async () => {
   owner = false; // Also for someone who only let it in.
   const { page, now, close } = await open(), again = page.getByRole('dialog', { name: 'Connect Example agent' }), more = now.getByRole('button', { name: 'More for Example agent' });
-  await more.click(); await now.getByRole('button', { name: 'How to connect it' }).click(); await again.getByText('If it is lost, end this agent and let in another.').waitFor();
+  await more.click(); await now.getByRole('button', { name: 'How to connect it' }).click(); await again.getByText('If it is lost, an owner can give this agent a new one.').waitFor();
   assert.equal(await again.getByLabel('Token', { exact: true }).count(), 0); await again.getByRole('button', { name: 'Copy for Claude Code' }).waitFor(); await again.getByText('Example agent hasn’t connected yet.').waitFor();
   await shot(page, 'agents-connect'); await page.keyboard.press('Escape'); await again.waitFor({ state: 'detached' }); assert.equal(await more.evaluate((e: any) => e === document.activeElement), true);
   assert.equal(posts.length, 0); await close();
+});
+
+test('a new token takes the place of a lost one, with what the agent has, and then the old one ends', async () => {
+  agents = [{ ...one, client: 'Label writer', reach: { ...NONE, collections: ['artists', 'long-gone'], entries: [{ id: 'tides', title: 'Tides' }], saves: true, adds: true } }];
+  const { page, now, token, close } = await open(), form = page.getByRole('dialog', { name: 'A new token for Label writer' });
+  const ask = async () => { await now.getByRole('button', { name: 'More for Label writer' }).last().click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await form.getByLabel('Tides').waitFor(); }, make = () => form.getByRole('button', { name: 'Make its token' }).click();
+  await ask(); assert.deepEqual([await form.getByLabel('Name of the agent').inputValue(), await form.getByLabel('Artists').isChecked(), await form.getByLabel('Tides').isChecked(), await form.getByLabel('Also add new entries and pages').isChecked()], ['Label writer', true, true, true]);
+  assert.match(await form.locator('.wb-sum').innerText(), /One thing it had can’t be given now\.$/); await shot(page, 'agents-new-token');
+  says = { 'POST /api/agents': 503 }; await make(); await form.getByText('there may be a second Label writer now. The old token still works.').waitFor(); assert.ok(!posts.some(p => p.path.endsWith('/end')), 'nothing ends before there is a new one');
+  posts = []; says = { '/api/agents/a-1/end': 503 }; await make(); await token.getByText('The old token may still work. You can end it after this.').waitFor();
+  assert.deepEqual(posts.map(p => p.path), ['/api/agents', '/api/agents/a-1/end']); assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['artists'], entries: ['tides'], saves: true, adds: true, private: false });
+  await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); says = {}; await page.getByRole('button', { name: 'End the old one' }).click();
+  await page.getByText('The old token of Label writer has ended. Only the new one works.').waitFor(); assert.deepEqual(agents.map(a => [a.id, a.ended]), [['a-2', false], ['a-1', true]]); assert.equal(await page.getByRole('button', { name: 'End the old one' }).count(), 0);
+  await close();
+});
+
+test('a new token is only made with all that the agent had in sight, and only where that can be said', async () => {
+  agents = [{ ...one, reach: { ...NONE, entries: [{ id: 'tides', title: 'Tides' }], saves: true } }, lent, { ...one, id: 'a-9', client: 'Site keeper', preset: 'owner-v1' }]; says = { '/api/collections/artists/entries': 503 };
+  const { page, now, close } = await open(), form = page.getByRole('dialog', { name: 'A new token for Example agent' });
+  for (const [name, has] of [['Old agent', 0], ['Site keeper', 0], ['Example agent', 1]] as const) { await now.getByRole('button', { name: `More for ${name}` }).click(); assert.equal(await now.getByRole('button', { name: 'Give it a new token' }).count(), has, name); if (!has) await page.keyboard.press('Escape'); }
+  await now.getByRole('button', { name: 'Give it a new token' }).click(); await form.getByText('Can’t read the single entries.').waitFor(); await form.getByRole('button', { name: 'Make its token' }).click();
+  await form.getByText('so what it had can’t be given again yet').waitFor(); assert.equal(posts.length, 0);
+  owner = false; await page.keyboard.press('Escape'); await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await page.getByText('Only an owner of this site can let an agent in').waitFor();
+  await now.getByRole('button', { name: 'More for Example agent' }).click(); assert.equal(await now.getByRole('button', { name: 'Give it a new token' }).count(), 0); await close();
 });
 
 test('the settings are for the way Wiblet runs', async () => {
