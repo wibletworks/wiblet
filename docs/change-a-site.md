@@ -94,7 +94,7 @@ All other steps are the same, also for [a site with a repository of its own](sit
 
 ## From your code to the test site
 
-The same way in the browser, for an owner. It takes one line on the front page from the code to a visitor, and says at each step who can see it. Try it first on a new site that holds nothing yet: choose **Start a new site** [the first time you open Wiblet](setup.md), and it makes the folder in `projects/`. [`source-to-test.check.ts`](../apps/server/browser/source-to-test.check.ts) goes this way on a real server, for a site in a folder with one test site and an owner who publishes alone.
+The same way in the browser, for an owner. It takes one line on the front page from the code to a visitor, and says at each step who can see it. Try it first on a new site that holds nothing yet. One Wiblet has one site, so this needs one that has none: choose **Start a new site** [the first time you open Wiblet](setup.md), and it makes the folder in `projects/`. [`source-to-test.check.ts`](../apps/server/browser/source-to-test.check.ts) goes this way on a real server, for a site in a folder with one test site and an owner who publishes alone.
 
 You need two things first. The card in step 4 says if one of them is missing, but not whether the test site runs.
 
@@ -132,11 +132,11 @@ The example has no **Look for changes**, because it is part of Wiblet. Use a sit
 | **You can’t compare the drafts with Test site any more** | What you may do there has changed. Ask whoever runs this Wiblet |
 | **Test site has the newest page design** | Your code is out. Words that people changed aren’t yet |
 
-With [several stages](user-guide.md#several-stages) the card is about the one you chose last in this tab, or Test site if you chose none. `wiblet stages` turns publishing on there, and with Node you keep `pnpm wiblet site all` running. If another stage comes next, step 6 has **Releases** in place of **Open Test site**: it shows how the next stage stands, and opens each.
+With [several stages](user-guide.md#several-stages) the card is about the one you chose last in this tab, or Test site if you chose none and may prepare a release there. `wiblet stages` turns publishing on there, and with Node you keep `pnpm wiblet site all` running. With Docker, [tell it once that there are three](setup.md#three-stages). If another stage comes next, step 6 has **Releases** in place of **Open Test site**: it shows how the next stage stands, and opens each.
 
 If someone else has to approve, the button is **Review changes**. Tick the new page design there, and choose **Send**. Then [they approve and publish it](user-guide.md#approve-and-publish).
 
-If the new look is wrong, open **Releases**, and with several stages the stage’s own **Releases**. Find the last release that says **It has another page design**. Under its three dots, choose [**Use only the page design**](user-guide.md#go-back-to-an-earlier-release) of that release. Then approve and publish the copy it makes. Then put the code right, and go from step 1 again.
+If the new look is wrong, open **Releases**, and with several stages the stage’s own **Releases**. The newest release is at the top. Take the first one down that says **It has another page design**. Under its three dots, choose [**Use only the page design**](user-guide.md#go-back-to-an-earlier-release) of that release. Then the copy it makes is approved and published like any other. Then put the code right, and go from step 1 again.
 
 ## Other changes
 
