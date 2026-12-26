@@ -79,9 +79,10 @@ export async function providerOperation(value: Value, host: ProviderHost, who: A
   const before = review(lock, target.site);
   const token = (state: Setting) => hash(['email-settings-v1', target.site, 'test', lock.provider.digest,
     lock.profile, state.generation, state.configured, state.selected]);
+  const original = token(before);
   let next = before;
   if (action !== 'status') {
-    need(input.expected === token(before));
+    need(input.expected === original);
     if (action !== 'withdraw') need(lock.ready === true);
     if (action === 'select') need(before.configured && !before.selected);
     next = { generation: before.generation + 1, configured: action !== 'withdraw', selected: action === 'select' };
@@ -89,7 +90,14 @@ export async function providerOperation(value: Value, host: ProviderHost, who: A
     need(await lock.write(before.generation, next));
   }
   need(await lock.audit(before.generation, next.generation));
+  // Re-read the transaction's own write. A changed package, pairing, profile or unexpected
+  // generation must not produce a stale success even if device approval is still present.
+  const observed = await host.hold(value, target);
+  need(observed && !observed.withdrawn.aborted && observed.profile === lock.profile &&
+    same(observed.provider, lock.provider) && same(review(observed, target.site), next) &&
+    await observed.current());
   await current();
+  need(!observed.withdrawn.aborted && token(before) === original);
   return { v: 1, status: 'ok', stage: 'test', service: notice.uses, major: notice.major,
     provider: lock.provider.id, configured: next.configured, selected: next.selected,
     delivery: 'off', revision: token(next) } as const;

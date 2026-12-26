@@ -53,3 +53,15 @@ test('audit failure, device withdrawal and authority loss during mutation roll b
     assert.equal(audit.length, 1);
   }
 });
+
+test('a changed profile or package between the write and its confirmation rolls back the audit too', async () => {
+  for (const change of ['profile', 'package']) {
+    const { human, state, policy, audit } = settingsKit();
+    const { revision } = await human('status');
+    state.onWrite = () => { if (change === 'profile') state.profile = 'b'.repeat(64); else state.drift = true; };
+    await assert.rejects(human('configure', { stage: 'test', expected: revision }));
+    assert.equal(policy().generation, 1);
+    assert.equal(audit.length, 1);
+    assert.equal(state.commits, 1);
+  }
+});
