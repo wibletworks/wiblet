@@ -1,0 +1,4 @@
+/* One open review: attention-card.tsx. Colours by name, from ../src/ui/admin.css. */
+.wb-review section>*+*{margin-top:12px}.wb-review h3{font-weight:600}.wb-review dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;margin-bottom:0}.wb-review dt{color:var(--ink-2)}.wb-review dd{margin:0;overflow-wrap:anywhere}
+.wb-review section>button{margin-right:8px}.wb-review details>*+*{margin-top:8px}.wb-review summary{width:fit-content;cursor:pointer}
+@media (max-width:700px){.wb-column.wb-review{padding-inline:12px}.wb-review dl{grid-template-columns:minmax(0,1fr);gap:0}.wb-review dd{margin-bottom:8px}.wb-review summary{min-height:44px;padding-block:11px}}
