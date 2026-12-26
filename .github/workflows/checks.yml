@@ -19,8 +19,7 @@ jobs:
       matrix:
         include:
           - { name: Types and storage, run: 'pnpm typecheck && pnpm test', database: true }
-          - { name: Admin and server, run: 'pnpm --filter @wiblet-internal/admin test && pnpm test:server', database: true, minutes: 60 }
-          - { name: A site project on its own, run: pnpm test:site-project, database: true }
+          - { name: A site project on its own, run: 'pnpm test:site-project', database: true }
           - { name: Admin in Chromium, run: 'pnpm --filter @wiblet-internal/admin test:browser', browser: true }
           - { name: Journeys on the real server, run: 'pnpm test:journey', database: true, browser: true }
           - { name: Guides as a site, run: 'node tools/docs-site/start.mts --build-only && cd tools/docs-site && pnpm typecheck && pnpm test && pnpm test:browser', browser: true }
@@ -29,6 +28,74 @@ jobs:
         with: { persist-credentials: false }
       - run: .github/prepare.sh ${{ matrix.database && 'database' || '' }} ${{ matrix.browser && 'browser' || '' }}
       - run: ${{ matrix.run }}
+
+  # See docs/handover/server-shards.md for coverage, costs and rollback.
+  early:
+    name: Admin and server before project
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      proof: ${{ steps.tests.outputs.proof }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          changes=$(git status --porcelain --untracked-files=all)
+          test -z "$changes"
+          git rev-parse HEAD HEAD^{tree}
+      - run: .github/prepare.sh database
+      - run: |
+          git diff --quiet "$GITHUB_SHA" --
+          git diff --cached --quiet "$GITHUB_SHA" --
+          node --input-type=module -e "import { cleanSource } from './tools/ci-shards.mjs'; cleanSource(process.env.GITHUB_SHA)"
+      - run: node --test tools/ci-shards.test.mjs
+      - id: tests
+        run: node tools/ci-shards.mjs
+
+  late:
+    name: Server from project
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      proof: ${{ steps.tests.outputs.proof }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          changes=$(git status --porcelain --untracked-files=all)
+          test -z "$changes"
+          git rev-parse HEAD HEAD^{tree}
+      - run: .github/prepare.sh database
+      - run: |
+          git diff --quiet "$GITHUB_SHA" --
+          git diff --cached --quiet "$GITHUB_SHA" --
+          node --input-type=module -e "import { cleanSource } from './tools/ci-shards.mjs'; cleanSource(process.env.GITHUB_SHA)"
+      - id: tests
+        run: node tools/ci-shards.mjs
+
+  combined:
+    name: Admin and server
+    if: ${{ always() }}
+    needs: [early, late]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both successful partitions for this exact attempt
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          test "$(jq -c 'keys' <<< "$RESULTS")" = '["early","late"]'
+          for job in early late; do
+            proof=$(jq -er --arg key "$job" '.[$key] | select(.result == "success") | .outputs.proof' <<< "$RESULTS")
+            prefix="$job/$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/"
+            [[ "$proof" == "$prefix"* ]]
+            suffix=${proof#"$prefix"}
+            [[ "$suffix" =~ ^[0-9a-f]{40}/[0-9a-f]{64}$ ]]
+            if [[ $job == early ]]; then expected=$suffix; else test "$suffix" = "$expected"; fi
+          done
 
   # The documented Docker path from nothing, on an ordinary network and on both processors.
   container:
