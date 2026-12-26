@@ -269,7 +269,7 @@ function LetIn({ access, link, offers, from, over, kinds, readKinds, read, onClo
     if (said.status === 'denied') void readKinds();
     void read();
   };
-  return <Dialog title={from ? `A new token for ${from.client}` : 'Let an agent in'} detail={from && 'For a token that is lost, or that someone else may have seen. It begins with what this agent was let in for, and you are the one who lets it in now. Once the new token is made, the old one ends.' + (from.preset === undefined ? '' : ' Agents that it let in end with it, and the new one doesn’t bring them back.')} busy={busy} onClose={onClose}>
+  return <Dialog title={from ? `A new token for ${from.client}` : 'Let an agent in'} detail={from && 'For a token that is lost, or that someone else may have seen. It begins with what this agent was let in for, and you are the one who lets it in now. Once the new token is made, Wiblet tries to end the old one, and says whether it did.' + (from.preset === undefined ? '' : ' Agents that it let in end with it, and the new one doesn’t bring them back.')} busy={busy} onClose={onClose}>
     <form className="wb-create wb-letin" onSubmit={e => void submit(e)}><div>
       <label>Name of the agent<input value={client} onChange={e => setClient(e.target.value)} autoComplete="off" maxLength={100} autoFocus /></label>
       {(had.owner || full) && <fieldset><legend>How much it may do</legend>

@@ -205,7 +205,7 @@ test('a Full Owner is one choice, is never chosen by itself, and says all that i
   const { operationId, ...body } = posts[0]!.body; assert.match(operationId, /^[0-9a-f-]{36}$/); assert.deepEqual(body, { client: 'Site keeper', preset: 'owner-v1', hours: 'never' }, 'and nothing that says how far');
   await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); await now.getByText('Ends when someone ends it, or when you stop being an owner').waitFor(); await shot(page, 'agents-full-owner-list');
   await now.getByRole('button', { name: 'More for Site keeper' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click();
-  const again = page.getByRole('dialog', { name: 'A new token for Site keeper' }); assert.deepEqual([await again.getByLabel('Full Owner').isChecked(), await again.getByLabel('For how long').inputValue()], [true, 'never'], 'as it was'); await again.getByText('Agents that it let in end with it, and the new one doesn’t bring them back.').waitFor();
+  const again = page.getByRole('dialog', { name: 'A new token for Site keeper' }); assert.deepEqual([await again.getByLabel('Full Owner').isChecked(), await again.getByLabel('For how long').inputValue()], [true, 'never'], 'as it was'); await again.getByText('Agents that it let in end with it, and the new one doesn’t bring them back.').waitFor(); await again.getByText('Wiblet tries to end the old one, and says whether it did.').waitFor();
   posts = []; await again.getByRole('button', { name: 'Make its token' }).click(); await token.getByText('The old token has ended.').waitFor(); assert.deepEqual([posts[0]!.body.preset, posts[1]!.path], ['owner-v1', '/api/agents/a-2/end']); await close();
 });
 
