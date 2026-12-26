@@ -69,23 +69,13 @@ export async function connect(argv, { sdk, out, say, signal, ...parts }) {
       return finish('usage', 'Run wiblet-connect --help for the commands.');
     const { ca, callback: registered, ...slot } = profiles.open(folder, options.profile);
     const keep = command === 'doctor' ? null : vault(parts.store ?? systemStore(), folder);
-    // The SDK can wrap session.mjs's own refusal, which would then read as a broken installation. Note it here.
-    const send = exchanger(slot.origin, { ca, signal });
-    let refused = false;
-    const exchange = async request => {
-      const answer = await send(request);
-      if (request.headers.has('authorization') && [401, 403].includes(answer.status)) refused = true;
-      return answer;
-    };
     const response = await sessionCommand([...words, '--json'], {
-      ...slot, registered, profile: options.profile, sdk, vault: keep, exchange,
+      ...slot, registered, profile: options.profile, sdk, vault: keep, exchange: exchanger(slot.origin, { ca, signal }),
       reserve: reserver({ origin: slot.origin, signal,
         present: parts.present ?? presenter({ open: options.browser, registered, say }) }),
     });
     if (!response.ok && response.error.code === 'unavailable' && signal?.aborted)
       return finish('cancelled', 'Interrupted. Use auth status to see whether you’re signed in.');
-    if (!response.ok && response.error.code === 'unavailable' && refused)
-      return finish('denied', 'Access refused. Sign out, then check this agent under Agents in the Workbench.');
     return response.ok ? finish(null, '', response.result) : finish(response.error.code, response.error.message);
   } catch (error) {
     // Errors can hold paths or a store's own words. Only messages written here are shown.

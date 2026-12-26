@@ -79,7 +79,7 @@ There is no device code to type in: Wiblet’s sign-in service doesn’t offer t
 
 `auth logout` removes the sign-in from this computer. It doesn’t end the agent’s access: do that under Agents.
 
-An SDK can wrap a refusal from `session.mjs`, which then reports `unavailable`. [connect.mjs](connect.mjs) watches for the server’s 401 or 403 and reports `denied` instead.
+Ended access gives exit 3 because [session.mjs](../developer-cli/session.mjs) remembers the server’s own 401 or 403. The installed check ends access and expects that code.
 
 ## Run the checks
 
