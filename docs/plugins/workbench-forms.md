@@ -97,7 +97,7 @@ With `WIBLET_PLAYWRIGHT` set as in [Run the checks](../../CONTRIBUTING.md#run-th
 pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/test-tools.test.ts browser/installed-tools.check.ts
 ```
 
-[The check](../../apps/admin/browser/installed-tools.check.ts) opens the installation’s real Workbench over a stand-in server. It goes from the sidebar to a message by keyboard, reloads a submission’s address, takes the offer away, loses the server, refuses a session and looks at 320 pixels. Reverting the mount takes Forms out of the sidebar and changes nothing that is stored. `node --test apps/server/test/test-tools.test.ts` checks what the server says, with an invented authority.
+[The check](../../apps/admin/browser/installed-tools.check.ts) opens the installation’s real Workbench over a stand-in server. It goes from the sidebar to a message by keyboard, reloads a submission’s address, takes the offer away, loses the server, refuses a session and looks at 320 pixels. Opening the form that Forms already shows replaces its list with one that looks the same, so the check waits for the first list to go before it presses a key in the next. Reverting the mount takes Forms out of the sidebar and changes nothing that is stored. `node --test apps/server/test/test-tools.test.ts` checks what the server says, with an invented authority.
 
 ## Find submissions and add a site view
 

@@ -66,7 +66,10 @@ test('Forms opens from the sidebar by keyboard, for someone who owns nothing, an
   answers(); offer({ forms }); const { page, place, errors, shot, close } = await open('#/home');
   await place('Forms').press('Enter'); await page.getByRole('link', { name: 'Quick question' }).waitFor(); await page.getByRole('link', { name: /Submission 1/ }).waitFor(); assert.equal(await place('Forms').getAttribute('aria-current'), 'page'); await shot('forms');
   assert.equal(await place('SEO').count(), 0);
-  await page.getByRole('link', { name: 'Quick question' }).press('Enter'); await page.getByRole('heading', { level: 1, name: 'Quick question' }).waitFor(); assert.equal(await page.evaluate('location.hash'), '#/plugins/forms/one/question?stage=test');
+  // Forms starts on this form already, so its first list looks the same as the one that replaces it. A key on that one would be lost with it.
+  const start = await page.getByRole('link', { name: /Submission 2/ }).elementHandle();
+  await page.getByRole('link', { name: 'Quick question' }).press('Enter'); await start.waitForElementState('hidden');
+  await page.getByRole('heading', { level: 1, name: 'Quick question' }).waitFor(); assert.equal(await page.evaluate('location.hash'), '#/plugins/forms/one/question?stage=test');
   await page.getByRole('link', { name: /Submission 2/ }).press('Enter'); await page.getByText('May I <b>bring</b> a friend?').waitFor(); await shot('forms-open');
   await page.reload(); await page.getByText('May I <b>bring</b> a friend?').waitFor();
   await page.getByRole('button', { name: 'Close' }).press('Enter'); await page.getByText('May I <b>bring</b> a friend?').waitFor({ state: 'detached' });
