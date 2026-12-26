@@ -42,7 +42,7 @@ The Bridge's journal allows a sent job to become unknown or done, once. It has n
 node --test apps/server/test/attention-postgres.test.ts
 ```
 
-This needs Docker and [the test database's image](../../../../docs/setup.md#start-it-with-node). It makes and removes the database `wiblet_test` and three logins in the test service, never in a real installation. [The fixture](../../attention-fixture/stage.mts) runs the Bridge's own SQL, stores an invented visitor's message with the Forms writer and sends it with the Bridge's recorder. The provider is a capture inside the program that stays silent, so the job becomes unknown the way a real one would. Two things are stand-ins: the visitor's table and `plugin_control.prepared`, which Keeper makes while it prepares a package.
+This needs Docker and [the test database's image](../../../../docs/setup.md#start-it-with-node). [database.mts](../../attention-fixture/database.mts) makes and removes the database `wiblet_test` and three logins in the test service, never in a real installation. Another check that needs the queue on PostgreSQL uses the same file. Run one of them at a time, because the names are fixed. [The fixture](../../attention-fixture/stage.mts) runs the Bridge's own SQL, stores an invented visitor's message with the Forms writer and sends it with the Bridge's recorder. The provider is a capture inside the program that stays silent, so the job becomes unknown the way a real one would. Two things are stand-ins: the visitor's table and `plugin_control.prepared`, which Keeper makes while it prepares a package.
 
 On PostgreSQL 17.12 it shows that:
 

@@ -1,65 +1,20 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { Client, Pool } from 'pg';
+import { Client } from 'pg';
 import type { Host } from '../../../internal/persistence/gateway.ts';
 import { signedInAgent } from '../attention-fixture/client.mts';
-import { openStage } from '../attention-fixture/stage.mts';
+import { queueDatabase, sql } from '../attention-fixture/database.mts';
 import { rehearse } from '../attention-fixture/postgres.mts';
 import { importNotice, type NoticePin } from '../src/attention-host/bridge.ts';
 import { mountReview } from '../src/attention-host/mount.ts';
 import { attentionOperations } from '../src/attention/operations.ts';
 import { inbox, operator, type Access, type Action } from '../src/attention/queue.ts';
-import { adminPool, draftsHost } from '../src/database.ts';
-import { compose, localState, startDatabase } from '../src/local.ts';
 
 // The review queue on real PostgreSQL, in a Test stage made by the Bridge's own SQL and code. Every person and message is invented.
-const state = await localState(fileURLToPath(new URL('../../../.wiblet-local/test/', import.meta.url)));
-const sql = (path: string) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
-const LOGINS = ['attention_importer', 'attention_desk', 'attention_trial_reader'], password = randomBytes(24).toString('hex');
-const settings = { ...state.database, database: 'wiblet_test' };
-const text = { getTypeParser: () => (value: unknown) => value } as never;
-const as = (user: string, max = 2) => {
-  const pool = new Pool({ host: '127.0.0.1', port: settings.port, database: 'wiblet_test', user, password, max, types: text,
-    options: '-c search_path=attention -c statement_timeout=8s' });
-  pool.on('error', () => {});
-  return pool;
-};
-let db: Client, stage: Awaited<ReturnType<typeof openStage>>, pools: Pool[] = [];
-let importing: Host, desk: Host;
-/** Roles and `wiblet_test` belong to the whole service, so an interrupted run may have left them. */
-async function clear() {
-  const root = adminPool(state.database);
-  try {
-    await root.query('DROP DATABASE IF EXISTS wiblet_test WITH (FORCE)');
-    for (const role of LOGINS) await root.query('DROP ROLE IF EXISTS ' + role);
-  } finally { await root.end(); }
-}
-before(async () => {
-  startDatabase(state);
-  await clear();
-  const root = adminPool(state.database);
-  try { await root.query('CREATE DATABASE wiblet_test'); await root.query('REVOKE ALL ON DATABASE wiblet_test FROM PUBLIC'); } finally { await root.end(); }
-  db = new Client({ host: '127.0.0.1', port: settings.port, database: 'wiblet_test', user: 'postgres', password: settings.adminPassword });
-  await db.connect();
-  stage = await openStage(db);
-  await db.query('BEGIN; CREATE SCHEMA attention; SET LOCAL search_path=attention');
-  await db.query(sql('attention/queue.sql'));
-  await db.query('SET LOCAL search_path=pg_catalog,pg_temp');
-  await db.query(sql('attention-host/roles.sql'));
-  await db.query('COMMIT');
-  for (const role of LOGINS.slice(0, 2)) await db.query(`GRANT CONNECT ON DATABASE wiblet_test TO ${role}; ALTER ROLE ${role} LOGIN PASSWORD '${password}'`);
-  pools = [as('attention_importer'), as('attention_desk', 5)];
-  [importing, desk] = pools.map(pool => draftsHost(pool, async () => {})) as [Host, Host];
-});
-after(async () => {
-  await Promise.all(pools.map(pool => pool.end()));
-  await db?.end();
-  await clear();
-  compose(state, 'stop', 'db');
-});
+let world: Awaited<ReturnType<typeof queueDatabase>>, db: Client, stage: typeof world.stage, importing: Host, desk: Host;
+before(async () => { world = await queueDatabase(); ({ db, stage } = world); importing = world.importer.host; desk = world.desk.host; });
+after(() => world?.stop());
 
 const load = (pin: NoticePin | null, host = importing) => importNotice(host, async () => pin);
 const reviews = async () => (await db.query('SELECT count(*)::int AS n FROM attention.attention_review')).rows[0].n;
@@ -98,7 +53,7 @@ test('only a sent job with no answer, or a confirmed one, becomes a review, and 
 test('each login can do its own part and nothing else', async () => {
   const { pin } = await uncertain();
   assert.equal(await load(pin), true);
-  const [importer, writer] = pools as [Pool, Pool];
+  const importer = world.importer.pool, writer = world.desk.pool;
   for (const statement of ['UPDATE attention.attention_review SET due=NULL', 'DELETE FROM attention.attention_review', 'TRUNCATE attention.attention_review',
     'DROP TABLE attention.attention_review', 'CREATE TABLE attention.more(x int)', 'CREATE TEMP TABLE more(x int)', 'SELECT request FROM job_trial.jobs',
     'SELECT * FROM plugin_ops.records', "UPDATE job_trial.jobs SET state='waiting'", 'SELECT seal FROM live.attempts', 'SELECT pins FROM notice_trial.policy'])
@@ -128,14 +83,14 @@ test('a review outlives the program, and the duty owner sees it after its deadli
   const { pin } = await uncertain();
   await load(pin);
   await person(access(pin))('request', command(pin, 1));
-  const again = as('attention_desk'), host = draftsHost(again, async () => {});
+  const { pool, host } = world.login('attention_desk');
   try {
     const seen = await person(access(pin), host)('status', {});
     assert.deepEqual([seen?.phase, seen?.review], ['requested', 'operations']);
     const duty = access(pin, ['status'], { expires: seen!.deadline + 60_000 });
     const late = await inbox(host, async () => [duty], () => seen!.deadline)();
     assert.deepEqual(late?.map(item => [item.resource, item.review, item.next]), [[pin.target.resource, 'duty-owner', []]]);
-  } finally { await again.end(); }
+  } finally { await pool.end(); }
 });
 
 test('an agent that signed in asks for a review, a person decides, and withdrawing ends the agent at once', async () => {
@@ -183,11 +138,11 @@ test('a restored stage starts no review', async () => {
 test('the whole journey runs as a reader with a temporary queue, and leaves nothing', async () => {
   const { pin } = await uncertain();
   // The same exact reads as the importer, and no queue of its own to keep.
-  await db.query(`CREATE ROLE attention_trial_reader LOGIN NOINHERIT PASSWORD '${password}'; GRANT CONNECT,TEMP ON DATABASE wiblet_test TO attention_trial_reader`);
+  await db.query(`CREATE ROLE attention_trial_reader LOGIN NOINHERIT PASSWORD '${world.password}'; GRANT CONNECT,TEMP ON DATABASE wiblet_test TO attention_trial_reader`);
   const grants = sql('attention-host/roles.sql').split(';').map(s => s.trim()).filter(s => /^GRANT[^]*TO attention_importer$/.test(s.replace(/^--.*$/gm, '').trim()));
   assert.equal(grants.length, 11);
   for (const grant of grants) await db.query(grant.replace(/TO attention_importer$/, 'TO attention_trial_reader'));
-  const client = new Client({ host: '127.0.0.1', port: settings.port, database: 'wiblet_test', user: 'attention_trial_reader', password });
+  const client = new Client(world.at('attention_trial_reader'));
   await client.connect();
   try {
     const { rows: [own] } = await client.query('SELECT pg_backend_pid() AS backend');
