@@ -26,6 +26,56 @@ The service obtains the writer lock before discovery, reads and writes, includin
 
 A review must bind the current directory, contact reference and revision, action, actor, independent reviewer, evidence reference, expiry, source plugin and instance, record, participant slot and expected slot version. The host must verify the evidence and reviewer’s eligibility. Use a new opaque review ID for each decision. The ledger rejects duplicate review use, stale slot versions and transfers without detachment. It never returns evidence or actor IDs.
 
+## Mount it on a Test host
+
+**Not mounted yet.** The [signed-in route](../../apps/server/src/installed-contacts.ts) lets a person use the directory with their Workbench session. It holds that session and the current grant until the answer is delivered and on record. It gives nobody access: the host supplies an `InstalledContactsAuthority`, and there is none in Wiblet yet. Leave the screen out of the navigation until there is.
+
+In `serve.ts`, make the handler once at startup. `testContacts` is a new optional setting with the store, scope, package and authority.
+
+```ts
+const testContacts = settings.testContacts && installedContacts(settings.testContacts);
+```
+
+Then add the route beside the one for `/api/plugins/forms/read`.
+
+```ts
+if (!settings.site && strict && route === `POST ${CONTACTS_PATH}` && testContacts) {
+  const controller = new AbortController(), stop = formsDisconnect(res, controller);
+  res.once('close', stop);
+  try {
+    jsonOnly(req);
+    const headers = new Headers();
+    for (const name of ['cookie', 'origin', 'authorization', 'content-type'])
+      if (req.headers[name] !== undefined) headers.set(name, String(req.headers[name]));
+    const request = new Request(origin + req.url, { method: 'POST', headers, signal: controller.signal });
+    await testContacts(pool, identity, origin, request, await body(req, CONTACTS_LIMIT), formsDelivery(res));
+    return;
+  } catch {
+    if (res.headersSent) { res.destroy(); return; }
+    throw new Refused(403, 'denied');
+  } finally { res.off('close', stop); }
+}
+```
+
+The body is compact JSON of up to 8192 bytes, exactly as `JSON.stringify` writes it. The first of these asks which operations this person may use, for the screen’s `operations`. The second calls one.
+
+```json
+{"v":1,"stage":"test","tools":true}
+{"v":1,"stage":"test","operation":"contacts_directory_list_v1","args":{"query":"","state":"active","offset":0}}
+```
+
+An answer is `{"v":1,"stage":"test","result":…}`. Every refusal is the same 403, without a reason. A change can be saved even though its answer was lost or refused: retry with the same request ID and arguments.
+
+The authority must:
+
+- find the grant from the subject it is given, in the transaction it is given, and keep it from changing until `use` resolves
+- throw without calling `use` when this person has no grant
+- give an access whose actor, installation, site, stage, instance and digest are those of the subject
+- abort `withdrawn` as soon as the grant ends
+- write the audit record without names, tags or evidence, and throw if it can’t.
+
+Run `node --test apps/server/test/installed-contacts.test.ts`. The [six checks](../../apps/server/test/installed-contacts.test.ts) use an invented session, authority and PostgreSQL connection. The route in `serve.ts`, a real grant, a real PostgreSQL session and a browser on an installed Test host remain unchecked.
+
 ## Version 1 tools
 
 Use the [shared inputs and results](../../internal/plugin/contact-contract.mts) and [private MCP adapter](../../apps/server/src/contacts-mcp.ts). The host exposes catalogue bindings separately for the runtime owner. The shared catalogue at f04eefe5 accepted all eight descriptors in a local compatibility check. An empty selection returned none and one approved fingerprint returned one. Each tool needs its own explicit grant. Directory read does not imply access to tags or history. Unrecognised tools and old draft keys give no access.
