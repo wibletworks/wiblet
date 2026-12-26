@@ -344,6 +344,17 @@ test('of two looks at the list that cross, the newer one decides', async () => {
   await form.getByLabel('For how long').selectOption('24'); await make(); await token.waitFor(); assert.equal(posts.length, 1); await close();
 });
 
+test('a slow look at the list isn’t overtaken by the next in turn, so nobody waits for good', async () => {
+  capabilities = { ownerV1: true, neverExpires: true }; const { page, form, fill, make, token, close } = await open(); await page.clock.install(); await page.reload();
+  await fill(); await form.getByLabel('For how long').selectOption('never');
+  let go = () => {}, asked = 0; const wait = new Promise<void>(ok => { go = ok; });
+  await page.route('**/api/agents', async (route: any) => { if (route.request().method() === 'GET') { asked++; await wait; } await route.continue(); });
+  // A request is given up after eight seconds, so the turn at ten comes while this one is still on its way.
+  await page.clock.runFor(6_000); await make(); while (!asked) await page.waitForTimeout(10);
+  await page.clock.runFor(5_000); await page.waitForTimeout(100); assert.equal(asked, 1, 'it waits its turn');
+  go(); await token.waitFor(); await page.clock.runFor(10_000); await page.waitForTimeout(100); assert.ok(asked > 1, 'and looks again after'); await close();
+});
+
 test('what is changed while it looks is never overtaken by what was chosen before', async () => {
   capabilities = { ownerV1: true, neverExpires: true }; const { page, form, fill, make, token, close } = await open(); await fill(); await form.getByLabel('Full Owner').check();
   let go = () => {}; const wait = new Promise<void>(ok => { go = ok; }); await page.route('**/api/agents', async (route: any) => { if (route.request().method() === 'GET') await wait; await route.continue(); });

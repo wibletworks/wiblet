@@ -49,11 +49,11 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   const [left, setLeft] = useState<{ [id: string]: { agent: Agent; how: Old } }>({});
   const [ending, setEnding] = useState(''), [said, setSaid] = useState<{ agent: Agent; how: 'ended' | 'denied' | 'unknown' } | null>(null), [done, setDone] = useState('');
   const turn = useRef(0), going = useRef('');
-  const newest = useRef<Look | null>(null);
+  const newest = useRef<Look | null>(null), looking = useRef(false);
   /** The list as the newest look has it. One that a later look overtook gives the later answer, so nobody acts on what the screen knows to be over. */
   const read = useCallback((): Look => {
-    const mine = ++turn.current;
-    const look: Look = access.list().then(now => { if (mine === turn.current) { setSeen(now); setUnread(false); } return now; }, () => { if (mine === turn.current) setUnread(true); return null; })
+    const mine = ++turn.current; looking.current = true;
+    const look: Look = access.list().then(now => { if (mine === turn.current) { looking.current = false; setSeen(now); setUnread(false); } return now; }, () => { if (mine === turn.current) { looking.current = false; setUnread(true); } return null; })
       .then(now => mine === turn.current ? now : newest.current === look ? null : newest.current);
     return newest.current = look;
   }, [access]);
@@ -62,7 +62,8 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   useEffect(() => {
     const look = () => { if (document.visibilityState === 'visible') { void read(); setLooks(n => n + 1); } };
     look();
-    const every = setInterval(look, 10_000);
+    // Not while one is still on its way: where each takes longer than this, none would ever be the newest, and whoever waits for one would wait for good.
+    const every = setInterval(() => { if (!looking.current) look(); }, 10_000);
     addEventListener('focus', look);
     return () => { turn.current++; clearInterval(every); removeEventListener('focus', look); };
   }, [read]);
