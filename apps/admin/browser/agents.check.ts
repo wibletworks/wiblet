@@ -84,6 +84,8 @@ async function open(size = { width: 1280, height: 900 }, more: object = {}) {
   const make = () => form.getByRole('button', { name: 'Make its token' }).click();
   return { page, context, now, form, log, token, sure, longer, ask, fill, make, errors, text: (): Promise<string> => page.locator('body').innerText(), close: () => context.close() };
 }
+/** What it can do, from the words at the foot. They all go on with where the token works and for how long. */
+const said = async (sum: any) => { const [can, ...rest] = (await sum.innerText()).split(` Its token works at ${new URL(url).host} for 24 hours.`); assert.deepEqual(rest, ['']); return can; };
 const shot = async (page: any, name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`), fullPage: true }); };
 
 test('an owner lets an agent in by keyboard, and its token is shown once', async () => {
@@ -148,7 +150,7 @@ test('a new token takes the place of a lost one, with what the agent has, and th
   const { page, now, token, close } = await open(), form = page.getByRole('dialog', { name: 'A new token for Label writer' });
   const ask = async () => { await now.getByRole('button', { name: 'More for Label writer' }).last().click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await form.getByLabel('Tides').waitFor(); }, make = () => form.getByRole('button', { name: 'Make its token' }).click();
   await ask(); assert.deepEqual([await form.getByLabel('Name of the agent').inputValue(), await form.getByLabel('Artists').isChecked(), await form.getByLabel('Tides').isChecked(), await form.getByLabel('Also add new entries and pages').isChecked()], ['Label writer', true, true, true]);
-  assert.match(await form.locator('.wb-sum').innerText(), /One thing it had can’t be given now\.$/); await shot(page, 'agents-new-token');
+  assert.match(await form.locator('.wb-sum').innerText(), /One thing it had can’t be given now\. Its token works at /); await shot(page, 'agents-new-token');
   says = { 'POST /api/agents': 503 }; await make(); await form.getByText('there may be a second Label writer now. The old token still works.').waitFor(); assert.ok(!posts.some(p => p.path.endsWith('/end')), 'nothing ends before there is a new one');
   posts = []; says = { '/api/agents/a-1/end': 503 }; await make(); await token.getByText('The old token may still work. You can end it after this.').waitFor();
   assert.deepEqual(posts.map(p => p.path), ['/api/agents', '/api/agents/a-1/end']); assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['artists'], entries: ['tides'], saves: true, adds: true, private: false });
@@ -197,8 +199,8 @@ test('a Full Owner is one choice, is never chosen by itself, and says all that i
   await ask(); assert.deepEqual([await form.getByLabel('What you choose here').isChecked(), await form.getByLabel('For how long').inputValue()], [true, '24']);
   await form.getByLabel('Name of the agent').fill('Site keeper'); await form.getByLabel('Only some of it').check(); await form.getByRole('group', { name: 'How much it may do' }).getByLabel('Full Owner').check();
   assert.deepEqual([await form.getByText('Where it may work').count(), await form.getByText('What it may do there').count()], [0, 0]);
-  const all = `On this site, at ${new URL(url).host}, it can do everything you can as an owner, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.`;
-  assert.equal(await sum.innerText(), `${all} Its token works for 24 hours.`); await form.getByLabel('For how long').selectOption({ label: 'Never expires' }); assert.equal(await sum.innerText(), `${all} Its token has no last day, so it works until it is ended.`); await shot(page, 'agents-full-owner');
+  const all = `It can do everything you can as an owner of this site, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.`;
+  assert.equal(await sum.innerText(), `${all} Its token works at ${new URL(url).host} for 24 hours.`); await form.getByLabel('For how long').selectOption({ label: 'Never expires' }); assert.equal(await sum.innerText(), `${all} Its token works at ${new URL(url).host}. It has no last day, so it works until it is ended.`); await shot(page, 'agents-full-owner');
   await make(); await token.getByText('Until it is ended, any program that has it can do everything an owner of this site can, publishing and letting others in too.').waitFor();
   const { operationId, ...body } = posts[0]!.body; assert.match(operationId, /^[0-9a-f-]{36}$/); assert.deepEqual(body, { client: 'Site keeper', preset: 'owner-v1', hours: 'never' }, 'and nothing that says how far');
   await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); await now.getByText('Ends when someone ends it, or when you stop being an owner').waitFor(); await shot(page, 'agents-full-owner-list');
@@ -249,7 +251,7 @@ test('one with less can also never expire, and gets no more by that', async () =
   capabilities = { ownerV1: false, neverExpires: true };
   const { form, token, now, fill, make, close } = await open();
   await fill(); assert.equal(await form.getByLabel('Full Owner').count(), 0); await form.getByLabel('For how long').selectOption('never');
-  assert.equal(await form.locator('.wb-sum').innerText(), 'It can read and change everything on this site except what only owners see, as drafts. It can’t publish. Its token has no last day, so it works until it is ended.');
+  assert.equal(await form.locator('.wb-sum').innerText(), `It can read and change everything on this site except what only owners see, as drafts. It can’t publish. Its token works at ${new URL(url).host}. It has no last day, so it works until it is ended.`);
   await make(); await token.waitFor(); const { operationId: _, ...body } = posts[0]!.body; assert.deepEqual(body, { client: 'Label writer', hours: 'never', reach: { ...NONE, whole: true, saves: true } });
   await now.getByText('Has no last day. Not used yet').waitFor(); await now.getByText('Can read and change drafts').first().waitFor(); await close();
 });
@@ -276,15 +278,15 @@ test('everything is called what the site calls it', async () => {
 
 test('what it may do follows from where it may work, and says so in words', async () => {
   const { form, token, now, ask, fill, make, close } = await open(), sum = form.locator('.wb-sum'), adds = form.getByLabel('Also add new entries and pages'), secret = form.getByLabel('Also what only owners see');
-  await ask(); await adds.check(); assert.equal(await sum.innerText(), 'It can read and change everything on this site except what only owners see, as drafts, and add new entries. It can’t publish.');
+  await ask(); await adds.check(); assert.equal(await said(sum), 'It can read and change everything on this site except what only owners see, as drafts, and add new entries. It can’t publish.');
   await form.getByText('Fee in exhibitions and Lenders').waitFor(); assert.equal(await secret.isChecked(), false, 'never by itself');
-  await secret.check(); assert.equal(await sum.innerText(), 'It can read and change everything on this site and what only owners see, as drafts, and add new entries. It can’t publish.'); await secret.uncheck();
-  await form.getByLabel('Only read').check(); assert.deepEqual([await adds.isDisabled(), await adds.isChecked(), await sum.innerText()], [true, false, 'It can read everything on this site except what only owners see. It can’t publish.']);
+  await secret.check(); assert.equal(await said(sum), 'It can read and change everything on this site and what only owners see, as drafts, and add new entries. It can’t publish.'); await secret.uncheck();
+  await form.getByLabel('Only read').check(); assert.deepEqual([await adds.isDisabled(), await adds.isChecked(), await said(sum)], [true, false, 'It can read everything on this site except what only owners see. It can’t publish.']);
   await form.getByLabel('Read and change drafts').check(); assert.equal(await adds.isChecked(), true, 'what was ticked is still there');
   await form.getByLabel('Only some of it').check(); assert.equal(await adds.isDisabled(), true); await form.getByLabel('Artists').check(); assert.equal(await adds.isChecked(), true);
   await secret.waitFor(); assert.equal(await secret.isDisabled(), true, 'nothing there is kept to them');
   await form.getByLabel('Tides').check(); assert.equal(await form.getByLabel('Iris Calloway').count(), 0, 'in a part that is ticked already');
-  assert.equal(await sum.innerText(), 'It can read and change artists and “Tides” except what only owners see, as drafts, and add new artists. It can’t publish.');
+  assert.equal(await said(sum), 'It can read and change artists and “Tides” except what only owners see, as drafts, and add new artists. It can’t publish.');
   await form.getByLabel('Artists').uncheck(); await form.getByLabel('Untitled artist').waitFor(); await form.getByLabel('Find a single entry').fill('zzz'); await form.getByText('Nothing else is called “zzz”.').waitFor(); assert.equal(await form.getByLabel('Tides').isChecked(), true, 'what is ticked stays in sight');
   await form.getByLabel('Find a single entry').fill(''); await form.getByLabel('Artists').check(); await fill('Label writer'); await make(); await token.waitFor();
   assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['artists'], entries: ['tides'], saves: true, adds: true, private: false });
@@ -296,7 +298,7 @@ test('what only owners see takes the word for it, and is never promised without 
   const { form, token, ask, make, close } = await open(), sum = form.locator('.wb-sum');
   await ask(); await form.getByLabel('Name of the agent').fill('Bookkeeper'); await form.getByLabel('Only some of it').check(); await form.getByLabel('Lenders').check();
   assert.equal(await sum.innerText(), 'Only owners see Lenders. For that, also tick “Also what only owners see”.'); await make(); await form.getByText('or leave that out.').waitFor(); assert.equal(posts.length, 0);
-  await form.getByLabel('Also what only owners see').check(); assert.equal(await sum.innerText(), 'It can read and change lenders and what only owners see, as drafts. It can’t publish.');
+  await form.getByLabel('Also what only owners see').check(); assert.equal(await said(sum), 'It can read and change lenders and what only owners see, as drafts. It can’t publish.');
   await make(); await token.waitFor(); assert.deepEqual(posts[0]!.body.reach, { whole: false, collections: ['lenders'], entries: [], saves: true, adds: false, private: true }); await close();
 });
 
@@ -304,15 +306,15 @@ test('a link to what only owners see takes the word for it too', async () => {
   collections = [{ ...COLLECTIONS[0]!, fields: [field('title', 'Title'), field('lent_by', 'Lent by', { type: 'choice', target: 'lenders' })] }, ...COLLECTIONS.slice(1)];
   const { form, ask, close } = await open(), sum = form.locator('.wb-sum'), secret = form.getByLabel('Also what only owners see');
   await ask(); await form.getByLabel('Only some of it').check(); await form.getByLabel('Exhibitions').check(); await form.getByText('Lent by in exhibitions').waitFor();
-  assert.equal(await sum.innerText(), 'It can read and change exhibitions except what only owners see, as drafts. It can’t publish.');
-  await secret.check(); assert.equal(await sum.innerText(), 'It can read and change exhibitions and what only owners see, as drafts. It also sees what lenders are called, to link to them. It can’t publish.'); await close();
+  assert.equal(await said(sum), 'It can read and change exhibitions except what only owners see, as drafts. It can’t publish.');
+  await secret.check(); assert.equal(await said(sum), 'It can read and change exhibitions and what only owners see, as drafts. It also sees what lenders are called, to link to them. It can’t publish.'); await close();
 });
 
 test('a menu’s names are those of the pages and of the site’s own entries', async () => {
   collections = [...COLLECTIONS, { id: 'pages', label: 'Page', plural: 'Pages', part: 'pages', templates: [], mayAdd: true, seenBy: 'everyone', fields: [field('page_title', 'Title')] }, { id: 'menus', label: 'Menu', plural: 'Menus', part: 'menus', mayAdd: false, seenBy: 'everyone', fields: [field('items', 'Items', { type: 'menu' })] }];
   const { form, ask, close } = await open(), sum = form.locator('.wb-sum');
-  await ask(); await form.getByLabel('Only some of it').check(); await form.getByLabel('Menus').check(); assert.match(await sum.innerText(), /It also sees what exhibitions and pages are called, to link to them\./);
-  await form.getByLabel('Pages', { exact: true }).check(); assert.match(await sum.innerText(), /It also sees what exhibitions are called/); await close();
+  await ask(); await form.getByLabel('Only some of it').check(); await form.getByLabel('Menus').check(); assert.match(await said(sum), /It also sees what exhibitions and pages are called, to link to them\./);
+  await form.getByLabel('Pages', { exact: true }).check(); assert.match(await said(sum), /It also sees what exhibitions are called/); await close();
 });
 
 test('changing one’s mind loses nothing that was ticked, and of very many entries the ticked ones stay in sight', async () => {
@@ -536,7 +538,7 @@ test('what a Full Owner can do has its room before it is said, on a small phone 
     await form.getByText('Full Owner').first().click(); await sum.getByText('everything you can as an owner').waitFor();
     assert.equal(await tall(), small, `the sentence at ${width}`);
     await form.getByLabel('For how long').selectOption('never'); assert.equal(await tall(), small, `and without an end at ${width}`);
-    await sum.evaluate((e: any) => { const at = [...e.childNodes].find((n: any) => n.data === location.host); at.data = 'studio.example-gallery.test'; }); assert.equal(await tall(), small, `and at a longer address at ${width}`);
+    await sum.evaluate((e: any) => { const at = [...e.childNodes].find((n: any) => n.data.includes(location.host)); at.data = at.data.replace(location.host, 'studio.example-gallery.test'); }); assert.equal(await tall(), small, `and at a longer address at ${width}`);
     await close();
   }
 });
