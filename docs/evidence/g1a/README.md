@@ -92,7 +92,7 @@ None was skipped. Three checks failed once each on the way:
 - The sign-out journey couldn’t read an answer the browser had dropped. The check now reads each one itself.
 - The Agents screen took over five seconds to open while three browser suites shared the machine. It then passed 12 runs of 12. No limit was changed.
 
-[GitHub repeats them](../../../.github/workflows/checks.yml) on every pull request, with the Docker path on ARM too. Earlier commits quote the counts of the moment they were made, some from before the parts were joined. This table is the joined result.
+[GitHub repeats them](../../../.github/workflows/checks.yml) on main, on request and for changes requiring the full matrix, with the Docker path on ARM too. Earlier commits quote the counts of the moment they were made, some from before the parts were joined. This table is the joined result.
 
 ## The owner’s run on a Mac
 

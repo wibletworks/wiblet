@@ -149,6 +149,12 @@ export function cleanSource(sha, cwd = '.', fixtures) {
   assert.match(sha, /^[0-9a-f]{40}$/);
   assert.equal(git('rev-parse', 'HEAD').trim(), sha, 'Wrong revision');
   const tree = git('rev-parse', 'HEAD^{tree}').trim();
+  return cleanTree(tree, cwd, fixtures);
+}
+
+export function cleanTree(tree, cwd = '.', fixtures) {
+  const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], { cwd, encoding: 'utf8' });
+  assert.match(tree, /^[0-9a-f]{40}$/);
   assert.equal(git('write-tree').trim(), tree, 'Index changed');
   for (const row of git('ls-tree', '-rz', tree).split('\0').filter(Boolean)) {
     const [, mode, oid, path] = /^(100644|100755) blob ([0-9a-f]{40})\t(.+)$/.exec(row) ?? [];
