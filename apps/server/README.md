@@ -329,10 +329,29 @@ Only where strict sign-in is already on. Nothing here turns it on, and without i
 
 - **Each reading makes another key,** and nothing is stored until its first code comes. So an owner who opened the link first has never seen the key that ends up in use. `setup` is the key, sealed to that link with the installation’s secret. A key that the server didn’t make isn’t taken.
 - **The account, password, authenticator, jobs and spent link are one transaction.** The code that sets it up counts as used, so the first sign-in needs the next one.
-- **No link replaces an authenticator.** Someone who was taken out and invited again keeps theirs. If its record is incomplete, the link refuses. There is no way to replace a lost one yet.
+- **No link replaces an authenticator.** Someone who was taken out and invited again keeps theirs. If its record is incomplete, the link refuses. [Replacing a lost one](#replacing-a-lost-authenticator) isn’t connected yet.
 - **A link is still a way in for whoever holds it** when the person has no authenticator, as it is for a password. Give it only to them.
 
 `test/strict-join.test.ts` tries it on PostgreSQL, and `browser/strict-sign-in.check.ts` in Chromium. To check that a used code is refused, send the same six digits again. `codeFor` may wait for the next step and give a new code, which is rightly accepted.
+
+#### Replacing a lost authenticator
+
+**Not connected yet.** [`src/authenticator-recovery.ts`](src/authenticator-recovery.ts) and its SQL are complete and tested, but no request, command or setup step uses them. Turn on [strict sign-in](src/mcp/installed-issuer.md) for nobody until they do.
+
+This is emergency custody of the whole installation, not something the app offers. Whoever runs the installation checks, outside Wiblet, who is asking, and gives them a code from its terminal. The code alone isn’t enough: it also takes that person’s own password.
+
+1. The operator runs `beginRecovery` for an address. It needs a terminal with someone at it, says who it is for, and asks them to type the address again. It prints a code of 24 characters once.
+2. `readRecovery` with `{email, password, code}` gives `{key, setup}` for a new authenticator. Each reading makes another, and stores nothing.
+3. `useRecovery` with the same, that `setup`, and the first code of the key as `authenticator`, replaces the old one.
+
+- **Only the administrator’s database login can begin.** The two logins that the server uses are denied by PostgreSQL. So no owner, agent or request can begin or approve one, and MCP has no tool for it, because whoever begins one can get past someone’s authenticator.
+- **A code** has 120 random bits. Only its SHA-256 is stored. It ends when it is used, after 15 minutes, after five wrong tries by someone who has it, or when another is made for that person. It counts for this installation, that person and the authenticator they had then.
+- **A wrong code costs nobody anything.** It is looked up by its hash, before any password is checked, so guesses don’t lock anyone out, take no turn, and don’t show who has an account. Every refusal is `refused`. Only someone with the right code and password can hear `authenticator`, for a wrong first code.
+- **The new authenticator, the spent code, and the end of the person’s sessions, links and [owner’s keys](src/members.sql) are one transaction.** If it stops halfway, the old one still works and the code can be used again. The password is stored anew, so that a sign-in under way with the old authenticator ends too.
+- **Someone who lost their password too stays out.** So does whoever lost access. There is no other way in for an owner.
+- `installation.authenticator_recoveries` keeps each one for good: whose, when, wrong tries and how it ended. The list of what was done to access has `recovery-made`, by `operator`, and `recovered`. Neither has a code or a key. PostgreSQL doesn’t know which person was at the terminal, so write that down yourself.
+
+`test/authenticator-recovery.test.ts` tries each of these on PostgreSQL, with nine wrong tries at once, two finishing at once, failures halfway, and a sign-in under way.
 
 `test/people.test.ts` checks these for an owner, a colleague, an agent and nobody, with changes, saves and new entries at the same moment, and starts from an installation that has none of these tables.
 
