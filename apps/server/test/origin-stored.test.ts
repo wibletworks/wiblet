@@ -3,15 +3,18 @@ import { execFile } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
+import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { importSite } from '../src/import.ts';
 import { keepInstallation, nameOf, newClaimCode, type Installation } from '../src/installation.ts';
+import { heard } from '../src/origin/apart.ts';
 import { originCommands } from '../src/origin/commands.ts';
 import { folderAt, origins } from '../src/origin/origin.ts';
 import { NOTHING as NONE } from '../src/origin/records.ts';
 import type { State } from '../src/origin/state.ts';
+import { wasStored } from '../src/stored.ts';
 import { updateSite } from '../src/update.ts';
 import { git, repository, webServer } from './git-kit.ts';
 import { bare, run, stopDatabase } from './installation-kit.ts';
@@ -67,6 +70,8 @@ async function world() {
     site: () => row('SELECT name, digest FROM installation.sites'), from: () => row('SELECT way, folder, branch, commit, before FROM installation.origin'),
     /** The row that says where a site comes from can’t be written once other files came in than those that are here now. */
     async refuse() { await on.admin.query(`CREATE FUNCTION installation.made_up() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF (SELECT max(digest) FROM installation.sites) IS DISTINCT FROM ${(await row("SELECT quote_nullable(max(digest)) AS is FROM installation.sites")).is} THEN RAISE EXCEPTION 'a made-up fault'; END IF; RETURN NEW; END $$; CREATE TRIGGER made_up BEFORE UPDATE ON installation.origin FOR EACH ROW EXECUTE FUNCTION installation.made_up()`); },
+    /** PostgreSQL leaves that change out, and says no word. */
+    async skip() { await on.admin.query('CREATE FUNCTION installation.made_up() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$; CREATE TRIGGER made_up BEFORE UPDATE ON installation.origin FOR EACH ROW EXECUTE FUNCTION installation.made_up()'); },
     async mend() { await on.admin.query('DROP FUNCTION installation.made_up() CASCADE'); },
   };
 }
@@ -75,10 +80,12 @@ const NOTHING = /Nothing was brought in/;
 test('in a browser: where a site came from can’t be stored, so neither is it, the first time and as an update', async () => {
   const w = await world(); await w.does({ do: 'connect', address: w.address }); let s = await w.does({ do: 'fetch', address: w.address, branch: 'main' }); assert.ok(s.found, JSON.stringify(s.trouble)); const first = git(w.repo.work, 'rev-parse', 'HEAD');
   await w.refuse(); s = await w.does({ do: 'bring-in', mark: s.found.mark }); assert.match(s.trouble!.says, NOTHING); assert.equal(s.site, null); assert.equal(await w.site(), undefined);
+  await w.mend(); await w.skip(); s = await w.does({ do: 'bring-in', mark: s.found!.mark }); assert.match(s.trouble!.says, NOTHING); assert.equal(await w.site(), undefined);
   // The same press once more, when it can be.
   await w.mend(); s = await w.does({ do: 'bring-in', mark: s.found!.mark }); assert.equal(s.trouble, undefined); assert.deepEqual(s.site, { name: 'Ninefold Yard' }); assert.deepEqual(await w.from(), { way: 'git', folder: null, branch: 'main', commit: first, before: null });
   const was = await w.site(), second = w.push('Ninefold Yard Two'); s = await w.does({ do: 'look' }); assert.ok(s.found?.plan);
   await w.refuse(); s = await w.does({ do: 'bring-in', mark: s.found.mark }); assert.match(s.trouble!.says, NOTHING); assert.deepEqual(await w.site(), was); assert.equal((await w.from()).commit, first);
+  await w.mend(); await w.skip(); s = await w.does({ do: 'bring-in', mark: s.found!.mark }); assert.match(s.trouble!.says, NOTHING); assert.deepEqual(await w.site(), was);
   await w.mend(); s = await w.does({ do: 'bring-in', mark: s.found!.mark }); assert.equal(s.trouble, undefined); assert.equal(s.site!.name, 'Ninefold Yard Two'); assert.equal((await w.from()).commit, second);
 });
 
@@ -93,6 +100,24 @@ test('with the commands: the same for pull, import and update, and each says so'
   const old = await x.site(), agreed = / update \S+ ([0-9a-f]{8})/.exec((await x.wiblet('update', next)).says)![1]!; await x.refuse(); said = await x.wiblet('update', next, agreed); assert.ok(said.failed); assert.match(said.says, /Nothing was changed/); assert.deepEqual(await x.site(), old);
   await x.mend(); x.line.next = 'never'; said = await x.wiblet('update', next, agreed); assert.ok(said.failed); assert.match(said.says, /Nothing was changed/); assert.deepEqual(await x.site(), old);
   x.line.next = 'lost'; said = await x.wiblet('update', next, agreed); assert.match(said.says, /is updated/); assert.equal(x.line.next, null); assert.equal((await x.site()).name, 'Quarry Steps Two'); assert.equal((await x.from()).way, null, 'that folder isn’t in projects/');
+});
+
+test('a change to where it came from that is left out without a word stops the rest too', async () => {
+  const x = await world(), db = x.real.database, source = { given: { ...NONE, way: 'folder' as const, folder: 'quarry-steps' } }, left = /where it came from wasn’t stored/;
+  await x.skip(); await assert.rejects(importSite(db, steps, { source }), left); assert.equal(await x.site(), undefined); let said = await x.wiblet('import', steps); assert.ok(said.failed); assert.match(said.says, /Nothing was changed/); assert.equal(await x.site(), undefined);
+  // The site is here, and its place isn’t known. Nobody is told that it is now.
+  await importSite(db, steps); const old = await x.site(); await assert.rejects(importSite(db, steps, { source }), left); await assert.rejects(updateSite(db, steps, { source }), left);
+  const next = join(dir, 'left-out'); cpSync(steps, next, { recursive: true }); const m = JSON.parse(readFileSync(join(next, 'wiblet.json'), 'utf8')); writeFileSync(join(next, 'wiblet.json'), JSON.stringify({ ...m, name: 'Quarry Steps Two' }));
+  const shown = await updateSite(db, next); assert.ok('mark' in shown); await assert.rejects(updateSite(db, next, { agreed: shown.mark, source }), left); assert.deepEqual(await x.site(), old);
+  await x.mend(); assert.equal((await updateSite(db, next, { agreed: shown.mark, source })).status, 'done'); assert.equal((await x.from()).folder, 'quarry-steps');
+});
+
+test('the number of a transaction is whole, however it arrives, or it is none', async () => {
+  const line = () => { const l = new PassThrough(); return { l, is: heard(l) }; }, turn = () => new Promise(ok => setImmediate(ok));
+  const a = line(); assert.equal(a.is(), undefined); a.l.write('123'); await turn(); a.l.write('456\n'); await turn(); assert.equal(a.is(), '123456');
+  for (const said of ['123', '12x\n', '1\n2\n', `${'9'.repeat(21)}\n`]) { const b = line(); b.l.write(said); await turn(); assert.equal(b.is(), '', JSON.stringify(said)); }
+  // Nobody is asked about it, so nobody can answer: this database isn’t there.
+  await assert.rejects(wasStored({ host: '127.0.0.1', port: 1, name: 'none', password: 'made up' } as never, ''), /no number/);
 });
 
 test('an answer that gets lost: what is there is what is said, and where it came from is there with it', async () => {
@@ -155,6 +180,10 @@ test('an installation that was left without where its site came from gets it bac
   const missing = { given: { ...NONE, way: 'folder' as const, folder: 'same' } }; await assert.rejects(updateSite(x.real.database, same, { by: 'someone', source: missing }), /Only an owner/); await updateSite(x.real.database, same, { source: { row: missing.given, commit: 'made up' } }); assert.deepEqual([(await x.from()).folder, (await x.from()).commit], ['quarry-steps', null]);
   // Looking at what is as it was waits for nobody.
   const hold = await x.on.admin.connect(); await hold.query('BEGIN; SELECT FROM installation.installation FOR UPDATE'); assert.deepEqual(await updateSite(x.real.database, steps, { source: folderAt({ projects: file('../../../projects') }, steps) }).then(u => u.status), 'already'); await hold.query('COMMIT'); hold.release();
+  // Another version came in just before it was put right. Then these aren’t the site’s files any more, and what would change is said.
+  await x.on.admin.query('UPDATE installation.origin SET way = NULL, folder = NULL'); x.line.before = { says: /^Q[^]{4}ROLLBACK; BEGIN/, does: () => x.on.admin.query("UPDATE installation.sites SET digest = repeat('f', 64), name = 'Another'") };
+  said = await x.wiblet('update', steps); assert.equal(x.line.before, null); assert.doesNotMatch(said.says, /is here already/); assert.match(said.says, / update \S+ [0-9a-f]{8}/); assert.equal((await x.from()).way, null);
   // A repository that someone connected stays the place.
+  await x.on.admin.query('UPDATE installation.sites SET digest = $1, name = $2', [old.digest, old.name]);
   await x.on.admin.query(`UPDATE installation.origin SET way = 'git', folder = NULL, address = '{"ssh":false,"host":"example.test","port":443,"path":"/a/b.git"}'`); said = await x.wiblet('import', steps); assert.match(said.says, /Nothing was changed/); assert.equal((await x.from()).way, 'git');
 });

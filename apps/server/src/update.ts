@@ -297,7 +297,7 @@ async function look(client: PoolClient, p: Project): Promise<{ now: Now; plan: P
 /**
  * Puts a newer version of the installation’s own project in the place of the one it has, and keeps everything people made
  * there. For the operator’s terminal, like the import, and with the same trust in the project’s code. Without `agreed` it
- * only says what would happen. With the mark that gave, it does exactly that, or nothing if it would be something else by now.
+ * only says what would happen, and with the same files puts right where the site is from. With the mark that gave, it does exactly that, or nothing if it would be something else by now.
  */
 export async function updateSite(s: DatabaseSettings, at: string, { agreed, builds, shown: files, by, source, storing }: { agreed?: string | undefined; builds?: string | undefined; /** How the digest of the files starts that someone looked at. */ shown?: string; /** Who asks, where that isn’t whoever has this computer. */ by?: string; /** Where it is from, which is stored with it or not at all. */ source?: Source; /** Hears the number of the transaction before it ends. */ storing?: (number: string) => void } = {}): Promise<Updated> {
   const project = await sound(at), p: Project = project;
@@ -305,12 +305,19 @@ export async function updateSite(s: DatabaseSettings, at: string, { agreed, buil
   const admin = adminPool(s); // Checked before the database is asked for anything.
   try {
     const client = await admin.connect(); client.on('error', () => {}); // What was asked for says so.
+    /** Another version came in meanwhile, so what would change now is said, and nothing is done. */
+    const afresh = async (): Promise<Updated> => {
+      await client.query('ROLLBACK');
+      const again = await look(client, p);
+      return again ? { project: p, status: agreed === undefined ? 'shown' : 'moved', plan: again.whole, mark: again.mark } : await already();
+    };
     /** It is here. Then only where it is from can be missing. */
     const already = async (): Promise<Updated> => {
       if (!source || !await isAmiss(client, source)) return { project: p, status: 'already' };
       await client.query("ROLLBACK; BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '5s'"); await client.query('SELECT FROM installation.installation FOR UPDATE');
       if (by !== undefined && (await client.query('SELECT installation.owned_by($1) AS yes', [by])).rows[0].yes !== true) throw new Stop('Only an owner can bring in a newer version. Nothing was changed.');
-      if ((await client.query('SELECT digest FROM installation.sites')).rows[0]?.digest !== p.digest || !await mendSource(client, source)) return { project: p, status: 'already' };
+      if ((await client.query('SELECT digest FROM installation.sites')).rows[0]?.digest !== p.digest) return await afresh();
+      if (!await mendSource(client, source)) return { project: p, status: 'already' };
       await finish(client, s, storing); return { project: p, status: 'already', mended: true };
     };
     try {
@@ -332,11 +339,7 @@ export async function updateSite(s: DatabaseSettings, at: string, { agreed, buil
       const held = (await read(client))!;
       if (held.digest === p.digest) return await already();
       const last = planUpdate(held, p);
-      if (last.refused.length || markOf(held, p, last.says) !== markOf(now, p, plan.says)) {
-        await client.query('ROLLBACK');
-        const again = await look(client, p);
-        return again ? { project: p, status: 'moved', plan: again.whole, mark: again.mark } : await already();
-      }
+      if (last.refused.length || markOf(held, p, last.says) !== markOf(now, p, plan.says)) return await afresh();
       await store(client, held, taken(held, p));
       await client.query('UPDATE installation.sites SET name = $2, digest = $3, schema = $4, template = $5 WHERE id = $1', [p.id, p.name, p.digest, JSON.stringify(p.schema), p.code]);
       if (source) await keepSource(client, source, false);

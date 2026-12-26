@@ -6,11 +6,12 @@ import { Stop } from './installation.ts';
 
 /** The database said nothing more, and can’t be asked now either. */
 export class Unsure extends Stop {
-  constructor() { super('The database stopped answering while the site was being stored, so Wiblet can’t tell whether it came in. Run the same command once more. If it is in, that says so. If it isn’t, it comes in now.'); }
+  constructor() { super('The database stopped answering while the site was being stored, so Wiblet can’t tell whether it came in. Run the same command once more. It says so if it is in, and goes on if it isn’t.'); }
 }
 
 /** Whether the transaction with this number was stored. PostgreSQL keeps that, whatever happened to the line or to the program that asked. */
 export async function wasStored(s: DatabaseSettings, number: string): Promise<boolean> {
+  if (!/^\d{1,20}$/.test(number)) throw new Error('that is no number of a transaction');
   const until = Date.now() + 12_000; // One whose program is gone ends by itself after eight seconds, as database.ts has it.
   for (let left = 3; ;) {
     const admin = adminPool(s); let is: string | undefined;

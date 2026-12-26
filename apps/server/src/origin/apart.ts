@@ -27,7 +27,12 @@ async function seen(p: Project, more: { mark: string; plan?: string }, first: bo
   return { ...more, name: p.name, pages: pages.map(x => x.path).slice(0, 500), first: top && top.html.length < 8_000_000 ? top.html : '', ...(first && !p.schema.none ? { examples: true as const } : {}), worth: (await worthALook(p)).slice(0, 100) };
 }
 /** Said before the last step, so that whoever asked can find out what became of it, even if this program ends there. It goes out on a pipe of its own, because warnings about the site’s files go to stderr. */
-const storing = (number: string) => { writeSync(3, number); };
+const storing = (number: string) => { writeSync(3, `${number}\n`); };
+/** What was said on that line so far: the number, whole, or nothing at all. It is empty if something came that isn’t one. */
+export function heard(line: Readable): () => string | undefined {
+  let said = ''; line.on('data', (part: Buffer) => { if (said.length < 100) said += part.toString('latin1'); }).on('error', () => {});
+  return () => said ? /^(\d{1,20})\n$/.exec(said)?.[1] ?? '' : undefined;
+}
 async function did({ do: does, at, builds, database, site, source, mark, by }: Work): Promise<Told> {
   try {
     if (does === 'look') {
@@ -45,16 +50,16 @@ async function did({ do: does, at, builds, database, site, source, mark, by }: W
 }
 
 /** Null if it took too long or too much, or was called off. `log` is the kind of error, for whoever looks after Wiblet. */
-export async function apart(work: Work, signal?: AbortSignal, { seconds, memory, answer } = LIMITS): Promise<{ told: Told | null; log?: string; /** The number of the transaction that it was about to end. */ stores?: string }> {
+export async function apart(work: Work, signal?: AbortSignal, { seconds, memory, answer } = LIMITS): Promise<{ told: Told | null; log?: string; /** The number of the transaction that it was about to end, or empty if that can’t be read. */ stores?: string }> {
   const child = spawn(process.execPath, [`--max-old-space-size=${memory}`, '--disable-warning=ExperimentalWarning', fileURLToPath(import.meta.url)], { stdio: ['pipe', 'pipe', 'pipe', 'pipe'], cwd: '/' });
-  const end = () => child.kill('SIGKILL'), timer = setTimeout(end, seconds * 1000), out: Buffer[] = []; let size = 0, log = '', number = '';
+  const end = () => child.kill('SIGKILL'), timer = setTimeout(end, seconds * 1000), out: Buffer[] = []; let size = 0, log = '';
   signal?.addEventListener('abort', end, { once: true }); if (signal?.aborted) end();
   child.stdout.on('data', (part: Buffer) => { if ((size += part.length) > answer) end(); else out.push(part); }); child.stderr.on('data', (part: Buffer) => { log = (log + part.toString('latin1')).slice(-200); });
-  (child.stdio[3] as Readable).on('data', (part: Buffer) => { number = part.toString('latin1'); }).on('error', () => {});
+  const number = heard(child.stdio[3] as Readable);
   child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(work)); // Never on the command line: the database’s password is in it.
   const code = await new Promise<number | null>(ok => { child.once('error', () => ok(null)).once('close', ok); });
   clearTimeout(timer); signal?.removeEventListener('abort', end);
-  const stores = /^\d{1,20}$/.test(number) ? { stores: number } : {};
+  const is = number(), stores = is === undefined ? {} : { stores: is };
   if (code === 0) try { return { told: JSON.parse(Buffer.concat(out).toString('utf8')) as Told, ...stores }; } catch { /* Nothing sensible. */ }
   const kind = /^wiblet:(\w{1,40})$/m.exec(log)?.[1]; return { told: null, ...(kind ? { log: kind } : {}), ...stores };
 }

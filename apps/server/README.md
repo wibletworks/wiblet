@@ -657,7 +657,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 
 ### Updating a site
 
-`updateSite` looks, compares, tries and stores, in that order. Only the last changes anything.
+`updateSite` looks, compares, tries and stores, in that order. Only the last changes anything on the site. With the same files it only puts right where the site is from.
 
 1. **Look.** One query reads the site’s fields, lists, entries, waiting copies and agents. It holds nothing.
 2. **Compare.** `planUpdate` is a plain function of what is here and the project. It gives the lines the operator sees, and each reason to refuse. The rules about fields are [in storage](../../internal/persistence/README.md#a-newer-version-of-the-project) too, so a mistake here can’t break them.

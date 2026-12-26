@@ -24,13 +24,15 @@ export const place = (r: Row | Omit<Row, 'before'>) => JSON.stringify([r.way, r.
 export type Source = { row: Row; commit: string | null } | { given: Row };
 /** Nobody names another place until this transaction is over. */
 const held = async (client: PoolClient): Promise<Row> => { await client.query('SELECT FROM installation.origin FOR UPDATE'); return readRow(client); };
+/** Stores that, or stops everything that goes with it. PostgreSQL can leave a change out without an error. */
+const keep = async (client: PoolClient, now: Partial<Row>): Promise<true> => { if (!await writeRow(client, now)) throw new Error('where it came from wasn’t stored'); return true; };
 /** Keeps it with the site that comes in, in the same transaction, so that neither is ever there without the other. `first` is a site where none was. */
 export async function keepSource(client: PoolClient, source: Source, first: boolean): Promise<void> {
   const is = await held(client);
-  if ('given' in source) { if (first || is.way !== 'git') await writeRow(client, source.given); return; }
+  if ('given' in source) { if (first || is.way !== 'git') await keep(client, source.given); return; }
   // Someone may have named another place meanwhile, in a terminal or another window. A new site is from where it came in. One that was here keeps what they named, and the way back leads to where it is from now.
   const { row, commit } = source, came = { commit, before: null };
-  if (place(is) === place(row)) await writeRow(client, came); else if (first) await writeRow(client, { ...row, ...came }); else { const { before: _, ...was } = row; await writeRow(client, { before: { ...was, commit } }); }
+  if (place(is) === place(row)) await keep(client, came); else if (first) await keep(client, { ...row, ...came }); else { const { before: _, ...was } = row; await keep(client, { before: { ...was, commit } }); }
 }
 /** For the files that are here already, given or found once more: what isn’t kept as it should be, as an older Wiblet could leave it. Nothing if it is right, or if someone chose another place. */
 function amiss(is: Row, source: Source): Partial<Row> | undefined {
@@ -40,7 +42,7 @@ function amiss(is: Row, source: Source): Partial<Row> | undefined {
 /** Asked before anything is held, so that whoever only looks waits for nobody. */
 export const isAmiss = async (client: PoolClient, source: Source): Promise<boolean> => !!amiss(await readRow(client), source);
 /** Puts that right, and says whether it did. The site has to be held, and to have these files. */
-export async function mendSource(client: PoolClient, source: Source): Promise<boolean> { const right = amiss(await held(client), source); return !!right && writeRow(client, right); }
+export async function mendSource(client: PoolClient, source: Source): Promise<boolean> { const right = amiss(await held(client), source); return !!right && keep(client, right); }
 export const readKeys = async (db: Db): Promise<KeyRow[]> => (await db.query('SELECT * FROM installation.git_keys ORDER BY added_at DESC, id')).rows;
 export const readServers = async (db: Db): Promise<ServerRow[]> => (await db.query('SELECT * FROM installation.git_servers ORDER BY server')).rows;
 export const siteHere = async (db: Db): Promise<{ id: string; name: string } | undefined> => (await db.query('SELECT id, name FROM installation.sites')).rows[0];

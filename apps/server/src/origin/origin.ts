@@ -151,8 +151,8 @@ export function origins(here: Here) {
   async function inside(what: Pick<Work, 'do' | 'at' | 'mark' | 'by' | 'source'>, row: Row) {
     const { told, log, stores } = await apart({ ...what, builds: here.builds, database: here.database, site: !!await siteHere(db()) }, what.do === 'look' ? stop.signal : undefined);
     // It can have ended after the site was stored. The database knows, and only if it can’t be asked nobody can tell.
-    if (what.do === 'bring-in' && stores && (!told || 'unsure' in told) && await wasStored(here.database, stores).catch(() => no(others.unsure))) return { done: true as const };
-    if (what.do === 'bring-in' && told && 'unsure' in told && !stores) return no(others.unsure);
+    if (what.do === 'bring-in' && stores !== undefined && (!told || 'unsure' in told) && await wasStored(here.database, stores).catch(() => no(others.unsure))) return { done: true as const };
+    if (what.do === 'bring-in' && told && 'unsure' in told && stores === undefined) return no(others.unsure);
     if (log || told && 'unsure' in told) throw Object.assign(new Error('apart'), { code: log ?? 'unsure' });
     if (!told) return no(others.heavy);
     return 'stop' in told ? no(others.broken(tidy(told.stop.replaceAll(`${what.at}/`, '').replaceAll(what.at, row.way === 'git' ? 'the site' : seenBy(row.folder ?? ''))))) : told;
