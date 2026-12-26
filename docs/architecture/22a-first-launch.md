@@ -206,7 +206,7 @@ In the `installation` schema, added beside what is there. None of the server’s
 | --- | --- |
 | From an empty installation to a page | In Chromium, against a real server: Git, a new site after skipping it, and the example. With Docker, over the same addresses: Git, a new site, and what each container can reach. A folder: the same code, without a browser |
 | A private repository | With a key that was made, one that was added, and one with a passphrase |
-| It goes wrong | Wrong key, no access, no network, a server that never answers, another host key, a broken project. A stop half-way: the program killed during a look, and a reload at each step with made-up answers |
+| It goes wrong | Wrong key, no access, no network, a server that never answers, another host key, a broken project. A stop half-way: the program killed during a look, and a reload at each step with made-up answers. A look that ends in the moment the screen asks how it stands |
 | The database fails while a site is stored | A refused row, and an answer that never comes: for a first site and a newer version, in the browser and with the commands. A row that PostgreSQL leaves out without a word: for both in the browser, and for a first site with `import`. The program ended right after it was stored: for a newer version in the browser |
 | Nothing leaks | A known private key and passphrase, looked for in the database, logs, answers, disks and what Docker shows |
 | Nothing escapes | Each line of the table under [Fetching](#fetching), with a repository made for it |

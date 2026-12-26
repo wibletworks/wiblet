@@ -174,6 +174,10 @@ test('what goes wrong is said, and nothing is left behind', async () => {
   const v = await (async () => { ca = server.ca; const x = await world(); ca = web.ca; return x; })();
   s = await v.ask({ do: 'connect', address: `https://localhost:${server.port}/yard.git` }); s = await v.ask({ do: 'fetch', branch: 'main' }); assert.equal(s.trouble, undefined); assert.ok(s.faults!.length); assert.ok(s.faults!.every(f => !f.file.startsWith('/') && !`${f.says}${f.fix}`.includes(dir)), JSON.stringify(s.faults)); assert.equal(s.repository!.folder, 'site');
   assert.equal((await v.ask({ do: 'bring-in', mark: '' })).trouble?.code, 'changed'); assert.equal((await v.ask({ do: 'fetch', branch: '../x' })).trouble?.code, 'changed'); assert.equal((await v.ask({ do: 'fetch', branch: 'gone' })).trouble?.code, 'no-branch');
+  // It ends just while someone asks how things stand, between what the database says of it and the rest. Then what it found is there, and not a state with nothing in it.
+  const hold = await v.on.admin.connect(); await hold.query('BEGIN; LOCK TABLE identity."user" IN ACCESS EXCLUSIVE MODE'); const asked = v.it.ask({ do: 'fetch', address: s.repository!.address, branch: 'main' }, v.me, 0);
+  for (let i = 0; i < 200 && (await hold.query('SELECT part FROM installation.origin')).rows[0].part !== 'site'; i++) await new Promise(ok => setTimeout(ok, 50)); await new Promise(ok => setTimeout(ok, 4000)); await hold.query('COMMIT'); hold.release();
+  s = (await asked)!; assert.equal(s.busy, undefined); assert.ok(s.faults?.length, JSON.stringify(s)); assert.equal(s.repository!.folder, 'site');
   // Two at once, and a stop half-way.
   s = (await v.it.ask({ do: 'fetch', address: s.repository!.address, branch: 'main' }, v.me, 0))!; assert.equal(s.busy !== undefined || s.faults !== undefined, true); const second = (await v.it.ask({ do: 'look' }, v.me, 0))!; assert.equal(second.trouble?.code, 'busy');
   s = await v.ask({ do: 'back' }); assert.deepEqual([s.busy, s.trouble, s.way, left(v.at)], [undefined, undefined, undefined, []]);
