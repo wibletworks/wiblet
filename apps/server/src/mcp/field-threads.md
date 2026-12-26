@@ -1,6 +1,6 @@
 # Main field discussions
 
-This is a source candidate for [assigned comments](../../../../docs/architecture/10-collaboration.md). The [service](../field-threads.ts), [signed-in adapter](../session-threads.ts) and [MCP operations](field-threads.ts) support one known thread on one Main draft field. They do not install a route, register themselves, or grant permission. There is no editor screen or inbox yet.
+This is a source candidate for [assigned comments](../../../../docs/architecture/10-collaboration.md). The [service](../field-threads.ts), [signed-in adapter](../session-threads.ts) and [MCP operations](field-threads.ts) support one known thread on one Main draft field. The [policy and request for people](../draft-threads.ts) find a draft’s discussions and hold the current access to them. They do not install a route, register themselves, or grant permission. There is no editor screen or inbox yet.
 
 ## What a discussion can change
 
@@ -25,15 +25,38 @@ Each write also supplies a fresh `operationId` and the last observed thread `ver
 
 After a lost reply repeat the same operation ID and exact command as the same principal in this thread. The event is the receipt. A changed payload yields `mismatch` or an anchor refusal. A competing version or wrong revision yields `stale`. Invalid transitions and the 256-event limit return `conflict`. An authorised read of an absent thread yields `missing`. Invalid requests yield `invalid`. Lost permission closes access. The [dispatcher](dispatch.md) also reports transport and execution failures including `unknown` for an uncertain write. Never invent a new operation ID to retry an uncertain write.
 
+## Who can take part
+
+Whoever can read a field now can read and write its discussions, a reviewer too. That is decided by `granted_fields`, the same rule as for the draft, together with whether the field is still in use. A field that was put away takes its discussions out of sight, and brings them back unchanged. The epoch is a digest of the field’s site, collection, ID, owner, type and target. None of these can change for an ID, so only another field has another epoch.
+
+A discussion can be given to anyone with an account who can read the field now, never to an agent. Everyone who could be given it is listed by name for people who can read the field. Someone who loses access keeps their name on what they wrote, and an assignment to them stays in the history but no longer offers them.
+
+## The request for people
+
+`draftThreads(pool, place)` answers one JSON body for a verified session. `place` has the installation’s ID, the stage and the destination. The site is the installed one.
+
+| Body | Answer |
+| --- | --- |
+| `{ "action": "list", "draftId": "…" }` | `context`, the draft’s `revision`, the `fields` this person can read, each with its `epoch` and the `people` who can be given a discussion, and up to 200 `discussions`, open ones first. `more` says that there are others. |
+| `{ "action": "read", "input": { … } }`, or another of the six actions | What the [command](#commands) answers. A read also has `written`: who wrote each event, whether that was an agent, when, and whom it was given to. |
+
+In the list `detached` says that the draft was saved since, and `changed` that this field now holds something else. No earlier value is returned. The MCP result has no names, and is otherwise the same as a person’s. Agents can’t list discussions yet: they need the thread ID.
+
 ## Before installation
 
-1. Have the migration owner create the event table once with `threadTable('drafts')` and grant only SELECT and INSERT on that table to the draft application role. Keep raw event payloads private. They include comments, human or agent identity, creator, client and grant for agent actions, route and command. Review retention and erasure policy before real data.
-2. Bind `sessionThreads` only to a verified server session and an application-owned registration. Use the same READ COMMITTED transaction to hold route, schema epoch, membership, action policy and any recipient rights through commit. The resolver must derive installation, site, Main, Test or Production, exact destination and field from locked records. Deny stale or ambiguous routes. The service locks the same draft row as a save, then checks the current field through `load_draft`. Authorise historical text separately within the discussion policy.
-3. Provide the same held policy and `threadQuery(value)` to the MCP host. Bind `scope.resource` to `threadResource` and restrictions to the current policy digest. Check the live issuer, creator chain, stage, resource and exact descriptor through commit. Use the current installed inventory for dynamic Full Owner. Keep historical and granular selections pinned. An existing draft grant alone cannot select a discussion operation. No approval descriptor is included.
-4. For discovery, `permitted(action)` checks the current action on that field. For assignment calls, `permitted('assign', recipient)` must additionally check that the recipient is an eligible human with current thread access. The service separately checks the recipient can read that field. Roll back on any throw and release output only after commit.
+1. Have the migration owner call `setUpThreads(admin)` after `setUp`. It is safe to repeat. It creates the event table, an index and three functions, and grants the draft login SELECT and INSERT on the table, never UPDATE or DELETE. Raw events hold comments, identities, creator, client and grant for agent actions, route and command. Review retention and erasure policy before real data.
+2. Call `draftThreads(pool, place).answer(session, body)` only for a session that the server verified itself, from its own origin. A session that ended throws `SignedOut`. Keep the same `place` for as long as the discussions should be found: another installation ID, stage or destination has its own.
+3. For the MCP host call `holdField(value, place, agent, { draftId, fieldId })` in its transaction, and pass the result with the agent as owner and `threadQuery(value)` as the lease. It holds the agent’s delegation and the site’s structure, and checks the field and any recipient. Bind `scope.resource` to `threadResource` and restrictions to the current policy digest. Check the live issuer, creator chain, stage, resource and exact descriptor through commit. Use the current installed inventory for dynamic Full Owner. Keep historical and granular selections pinned. An existing draft grant alone cannot select a discussion operation. No approval descriptor is included.
+4. Roll back on any throw and release output only after commit.
 
-## Evidence still needed
+## Evidence
 
-From `apps/server` run `node --test test/mcp/field-threads.test.ts test/mcp/dispatch.test.ts` and `node_modules/.bin/tsc --noEmit`. The tests execute the table, inserts and ordered reads on disposable disk-backed SQLite, including a reopen. They simulate the PostgreSQL locks, visibility and pool. They exercise the session adapter and ordinary dispatcher. They do not prove PostgreSQL concurrency or a live issuer.
+With Docker, from the root run
 
-Before enabling, verify migration privileges, real simultaneous writers, session revocation, stage changes, recipient loss, application restart and the identical human and agent projections in an isolated reviewed installation. Add authorised discovery of thread IDs, a filtered inbox, notifications, keyboard navigation, original-context links, reattachment and frozen-candidate visual review. No browser or device acceptance is claimed here.
+```sh
+node --test apps/server/test/mcp/field-threads.test.ts apps/server/test/draft-threads.test.ts
+```
+
+The first file runs the table on disposable SQLite, with simulated locks, visibility and pool. The second uses PostgreSQL 17, the server’s limited login, real accounts, sessions and grants, and two connections. It covers two people writing at once, a request sent twice at once, a save that comes first, access or a session that ends while a request waits, a field put away and brought back, and an agent that is ended during a call. One case leaves out the turn that people’s requests share, and so depends on the draft’s lock alone. In that file only the MCP grant is a double, so it does not prove a live issuer.
+
+Before enabling, verify a live issuer and a real stage change in an isolated reviewed installation. A filtered inbox, notifications, a list for agents, reattachment and frozen-candidate visual review remain to be built.
