@@ -16,6 +16,11 @@ export interface ContactSource {
   source: string; instance: string;
   /** Whether this person may see this record in the plugin that owns it, now. It can’t wait or change anything. */
   visible(actor: string, participant: Participant): boolean;
+  /**
+   * Erase this person's part of the record, or say with a short code why it has to be kept. It can be asked more than once.
+   * A source without it, or one that throws, stays outstanding.
+   */
+  erase?(participant: Participant): Promise<'erased' | { kept: string }>;
 }
 export interface GrantRequest {
   actor: string;
@@ -30,12 +35,19 @@ export interface GrantRequest {
 export interface ContactGrant extends Omit<GrantRequest, 'hours'> { id: string; sponsor: string; expires: string; /** False once its owner or this person lost their access. */ works: boolean }
 export interface ReviewRequest { action: 'link' | 'detach'; ref: string; participant: Participant; /** A reference to the evidence, never the evidence itself. */ evidence: string }
 export interface OpenReview extends ReviewRequest { id: string; actor: string; expires: string; person: Person }
+export interface Erasure {
+  id: string; ref: string; asked: string;
+  parts: { participant: Participant; state: 'outstanding' | 'erased' | 'kept'; reason: string | null }[];
+  /** Every plugin answered. Some may have kept their part, with a reason. */
+  answered: boolean;
+}
 type Asked = Omit<ReviewRequest, 'participant'> & { id: string; participant: [string, string, string, string]; revision: number; expected: number };
 type Held = Pick<GrantRequest, 'operations' | 'contacts' | 'sources'> & { grant: string; expires: number; turn: number; entries: Entry[] };
 
 export class ContactsPaused extends Error { constructor() { super('Contacts is paused: its store or the management database went back in time'); } }
 function need(ok: unknown): asserts ok { if (!ok) throw new Error('Unavailable'); }
 const binding = (session: Session) => createHash('sha256').update('wiblet/contacts/session/v1\0').update(session.id).digest('hex');
+const partsOf = (p: Participant): Asked['participant'] => [p.source, p.instance, p.record, p.slot];
 const participantOf = ([source, instance, record, slot]: Asked['participant']): Participant => ({ source, instance, record, slot });
 const LONGEST_TIMER = 2 ** 31 - 1;
 
@@ -62,7 +74,7 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
     const readable = sources.filter(s => held.sources.some(g => g.source === s.source && g.instance === s.instance));
     return { ...scope, actor, expires: held.expires, enabled: true, operations: new Set(held.operations),
       visible: ref => !contacts || contacts.has(ref),
-      sourceVisible: p => readable.some(s => s.source === p.source && s.instance === p.instance && s.visible(actor, p) === true),
+      sourceVisible: p => !ledger.withdrawn(partsOf(p)) && readable.some(s => s.source === p.source && s.instance === p.instance && s.visible(actor, p) === true),
       review: id => reviews.get(id) ?? null };
   }
 
@@ -104,7 +116,7 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
       return answer;
     });
   }
-  async function catchUp(session: Session, restored: boolean): Promise<void> {
+  async function catchUp(session: Session, restored: boolean, then: (value: Value) => Promise<void> = async () => {}): Promise<void> {
     // Saved first, and by itself: if this stops half way the store still counts as restored, and everything here can be done again.
     const detached = restored ? await asPerson(session, value => value('SELECT installation.close_contact_reviews($1, $2, $3)::text', [place, session.actor, session.id])) : '[]';
     if (!detached) throw new ContactsPaused();
@@ -114,7 +126,24 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
       if (!answer) throw new ContactsPaused();
       const { turn, entries } = JSON.parse(answer);
       ledger.apply(turn, entries, JSON.parse(detached));
+      await then(value);
     });
+  }
+  /** Ask each plugin that hasn't erased its part, and answer how things stand. */
+  async function askSources(session: Session, id: string): Promise<Erasure> {
+    const read = async () => JSON.parse(await asOwner(session, 'SELECT installation.read_contact_erasure($1, $2, $3, $4)::text', [id])) as
+      Omit<Erasure, 'parts' | 'answered'> & { parts: { participant: Asked['participant']; state: Erasure['parts'][number]['state']; reason: string | null }[] };
+    await catchUp(session, false);
+    for (const part of (await read()).parts) if (part.state !== 'erased') {
+      const p = participantOf(part.participant), source = sources.find(s => s.source === p.source && s.instance === p.instance);
+      let said: 'erased' | { kept: string } | undefined;
+      try { said = await source?.erase?.(p); } catch { /* Still outstanding. The plugin has its own record of what went wrong. */ }
+      const kept = typeof said === 'object' && /^[A-Za-z0-9_-]{1,64}$/.test(said?.kept) ? said.kept : '';
+      if (said === 'erased' || kept) await asOwner(session, 'SELECT installation.answer_contact_erasure($1, $2, $3, $4, $5, $6, $7)',
+        [id, JSON.stringify(part.participant), kept ? 'kept' : 'erased', kept]);
+    }
+    const now = await read();
+    return { ...now, parts: now.parts.map(p => ({ ...p, participant: participantOf(p.participant) })), answered: now.parts.every(p => p.state !== 'outstanding') };
   }
   return {
     authority,
@@ -134,7 +163,7 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
     /** Someone who may link or detach asks for a second person's decision. The answer is the reference they later give to `link` or `detach`. */
     ask: (session: Session, { action, ref, participant: p, evidence }: ReviewRequest): Promise<string> => asPerson(session, async value => {
       const access = accessOf(await open(value, session.actor, 'use'), session.actor);
-      const slot = [p.source, p.instance, p.record, p.slot] as Asked['participant'];
+      const slot = partsOf(p);
       const asked = { action, ref, participant: slot, evidence, revision: ledger.person(ref)?.revision ?? 0, expected: ledger.slot(slot).version };
       need(slot.every(s => /^[A-Za-z0-9_-]{1,128}$/.test(s)) && access.visible(ref) && access.sourceVisible(p) && current({ id: '', ...asked }));
       const id = await value('SELECT installation.ask_contact_review($1, $2, $3)', [place, session.actor, JSON.stringify(asked)]);
@@ -148,6 +177,29 @@ export function contactsAuthority({ db, scope: given, pool, sources }: {
       need((await reviewsOf(value, session)).some(r => r.id === id && r.person.revision === revision));
       need(await value('SELECT installation.decide_contact_review($1, $2, $3, $4)', [place, session.actor, id, String(approve)]) === 't');
     }),
+    /**
+     * Erase a person from Contacts, whatever state they are in, and ask each plugin with a linked record for its part. Ask again
+     * with `erasure` while a part is outstanding.
+     */
+    async erase(session: Session, ref: string): Promise<Erasure> {
+      let id: string | undefined;
+      await catchUp(session, false, async value => {
+        id = await value('SELECT installation.erase_contact($1, $2, $3, $4, $5)', [place, session.actor, session.id, ref, JSON.stringify(ledger.linked(ref))]);
+      });
+      need(id);
+      return askSources(session, id);
+    },
+    erasure: askSources,
+    /**
+     * The person behind one record no longer agrees to be linked. Their links go, and none can be made for that record and slot again.
+     * It is on record once saved, also while Contacts is paused: then this throws, and the store hears when it is reopened.
+     */
+    async withdraw(session: Session, participant: Participant): Promise<void> {
+      await asOwner(session, 'SELECT installation.withdraw_contact_link($1, $2, $3, $4)', [JSON.stringify(partsOf(participant))]);
+      await catchUp(session, false);
+    },
+    /** Remove everyone whose time is over, and answer how many. It also happens before each request. Call it daily, so that a quiet directory is tidied too. */
+    expire: () => ledger.expire(),
     grants: async (session: Session): Promise<ContactGrant[]> => JSON.parse(await asOwner(session, 'SELECT installation.read_contact_grants($1, $2, $3)::text', [])),
   };
 }

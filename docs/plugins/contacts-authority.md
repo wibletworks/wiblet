@@ -12,10 +12,10 @@ Someone whose grant lists exact contacts can’t add people, because a new perso
 
 ## Set it up
 
-As the database administrator, after ordinary setup and strict sign-in, run [contact-authority.sql](../../apps/server/src/contact-authority.sql) and then [contact-reviews.sql](../../apps/server/src/contact-reviews.sql), each once. A file that was run before stops and changes nothing. Ordinary setup runs neither.
+As the database administrator, after ordinary setup and strict sign-in, run [contact-authority.sql](../../apps/server/src/contact-authority.sql), [contact-reviews.sql](../../apps/server/src/contact-reviews.sql) and [contact-erasure.sql](../../apps/server/src/contact-erasure.sql) in that order, each once. A file that was run before stops and changes nothing. Ordinary setup runs none of them.
 
 ```sh
-psql -v ON_ERROR_STOP=1 -f apps/server/src/contact-authority.sql -f apps/server/src/contact-reviews.sql
+psql -v ON_ERROR_STOP=1 -f apps/server/src/contact-authority.sql -f apps/server/src/contact-reviews.sql -f apps/server/src/contact-erasure.sql
 ```
 
 Make the authority once at startup, with the connection that the route uses and nothing else does. `scope.installation` is the full installation ID, not the short name.
@@ -48,6 +48,32 @@ Nobody decides their own request, or one from somebody whose grant they gave. So
 
 An approval lasts until 24 hours after it was asked for. It ends sooner when either person’s grant ends or is replaced, when the contact’s name or state changes, or when the slot is linked or detached meanwhile. The operator then gets `not-applied` and asks again. One person can have 50 open reviews.
 
+## How long people are kept
+
+A person goes 365 days after the last change to their name, tags, state or links, as the package declares. Reading them doesn’t count. For someone who was already in the store, the time starts when this authority first opens it. It happens before each request. The host should also call `control.expire()` once a day, so that a directory nobody opens is tidied too. No plugin is asked to erase anything then.
+
+## Erase a person
+
+Archiving only puts someone away. To erase them, an owner calls `control.erase(session, ref)`. Their name, tags, history and unused approvals go at once, and each plugin with a record linked to them is asked for its part. Records detached earlier belong to somebody else and aren’t touched. Neither is one that was never linked: ask that plugin directly.
+
+The answer lists each part.
+
+| State | Meaning |
+| --- | --- |
+| `erased` | The plugin erased its part. |
+| `kept` | It has to keep it. `reason` is its code, such as `invoice-7-years`. |
+| `outstanding` | No answer yet, or that plugin can’t erase. |
+
+Don’t tell the person it is finished while `answered` is false. Call `control.erasure(session, id)` to ask the rest again. A source’s optional `erase` must be safe to repeat.
+
+What stays, without a name: the reference, who asked and when, the linked record references, past reviews with their evidence references, and an empty receipt that stops a late retry from adding the person again. Backups made earlier still have the person. Delete those on their own schedule.
+
+## Consent to be linked
+
+When the person behind a record no longer agrees, an owner calls `control.withdraw(session, participant)`. The links and link history of that record and slot go, and it can’t be linked to anyone again. There is no undo: a new agreement needs a new record or slot in the plugin that owns it.
+
+This is consent to be linked here and nothing else. Contacts has no email address or subscription, so an unsubscribe belongs to the plugin that sends, which also has to keep it through a restore. Nothing here permits sending mail.
+
 ## What is held and recorded
 
 The route’s transaction holds the session, the grant, the owner behind it and the person’s access until the answer is delivered. Ending a grant waits for that, at most a few seconds, and nothing is answered after it. Each delivered answer is recorded with the grant, person, time and a hash of the session. No record here has a name, tag or evidence in it. The server’s own database login can call the functions but can’t read or change the tables.
@@ -56,12 +82,14 @@ The route’s transaction holds the session, the grant, the owner behind it and 
 
 The management database and the Contacts store are separate, so either can be restored alone. Both keep a count of how often the store was opened, and the management database keeps a ledger of what must not come back. Each entry is sealed to the one before it.
 
-- **The store went back.** Contacts refuses everyone. An owner calls `control.reopen(session)`. It first carries out everything in the ledger that this copy hasn’t seen. A link whose detachment was approved is detached again, even if nobody had carried that out yet. All open reviews and unused approvals end. Other changes since the backup are lost: check them with the people who made them.
-- **The management database went back.** If the store saw a ledger entry that is no longer there, Contacts refuses everyone and `reopen` refuses too, because nothing says which grants were ended since. Restore a newer management backup. Don’t edit either database.
+- **The store went back.** Contacts refuses everyone. An owner calls `control.reopen(session)`. It first carries out everything in the ledger that this copy hasn’t seen: erased people, withdrawn consent and ended grants. Whoever’s time is over goes too. A link whose detachment was approved is detached again, even if nobody had carried that out yet. All open reviews and unused approvals end. Other changes since the backup are lost: check them with the people who made them.
+- **The management database went back.** If the store saw a ledger entry that is no longer there, Contacts refuses everyone and `reopen` refuses too, because nothing says which grants were ended since. Restore a newer management backup. Don’t edit either database. A withdrawal is still recorded while Contacts is paused, though the call fails. Record it again after you replace the management database. An erasure has to wait, because an older copy may miss a linked record.
 - **Both went back together.** Nothing here can show it. Before you start, compare with records kept elsewhere, and end every grant.
 
 A stop between the ledger and the store needs nothing. The next request carries out the waiting entry before it reads.
 
 ## Check it
 
-With Node 24, Docker and [the PostgreSQL image](../setup.md#start-it-with-node), run `node --test --test-concurrency=1 apps/server/test/contact-authority.test.ts apps/server/test/contact-reviews.test.ts`. They use PostgreSQL’s real roles and locks, real session rows, a store in a file and invented people. No route, screen or real sign-in is exercised.
+With Node 24, Docker and [the PostgreSQL image](../setup.md#start-it-with-node), run `node --test --test-concurrency=1 apps/server/test/contact-authority.test.ts apps/server/test/contact-reviews.test.ts apps/server/test/contact-erasure.test.ts`. They use PostgreSQL’s real roles and locks, real session rows, a store in a file and invented people. No route, screen or real sign-in is exercised.
+
+Before an owner can accept it, someone still has to show on an installed Test host: the mounted route with a real browser session, a screen for grants, reviews and erasure, a real source’s `visible` and `erase`, the daily `expire`, and a restore of both databases from real backups. Moving people to a new package version isn’t built either.

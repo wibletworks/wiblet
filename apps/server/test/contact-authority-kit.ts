@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -34,14 +34,16 @@ export async function world() {
   await admin.query("INSERT INTO installation.sites(id,name,digest,schema,template) VALUES ($1,'Studio',$2,'{}','export {}')", [site, 'e'.repeat(64)]);
   await admin.query('INSERT INTO drafts.site_owners(site,actor) VALUES ($1,$2)', [site, 'owner']);
   for (const who of ['operator', 'reviewer']) await admin.query("INSERT INTO drafts.members(site,actor,jobs) VALUES ($1,$2,'{editor}')", [site, who]);
-  for (const name of ['authority', 'reviews']) await admin.query(readFileSync(new URL(`../src/contact-${name}.sql`, import.meta.url), 'utf8'));
+  for (const name of ['authority', 'reviews', 'erasure']) await admin.query(readFileSync(new URL(`../src/contact-${name}.sql`, import.meta.url), 'utf8'));
 
   const root = mkdtempSync(join(tmpdir(), 'contacts-authority-')), file = join(root, 'contacts.sqlite');
   const scope: DirectoryScope = { installation: installation.id, site, stage: 'test', instance: 'directory', digest: validatePlugins([files])[0]!.digest };
   /** What the plugin that owns the records says about them. */
   const bookings: ContactSource & { hidden: Set<string> } = { source: 'bookings', instance: 'tours', hidden: new Set(), visible: (_actor, p) => !bookings.hidden.has(p.record) };
+  /** A plugin that can't erase yet. */
+  const shop: ContactSource = { source: 'shop', instance: 'prints', visible: () => true };
   const start = (db: DatabaseSync) => {
-    const control = contactsAuthority({ db, scope, pool, sources: [bookings] });
+    const control = contactsAuthority({ db, scope, pool, sources: [bookings, shop] });
     return { db, control, handle: installedContacts({ db, scope, files, authority: control.authority }) };
   };
   let now = start(new DatabaseSync(file)), copies = 0;
@@ -62,11 +64,12 @@ export async function world() {
   const all = ['list', 'read', 'create', 'edit', 'tags', 'archive', 'link', 'detach'] as const;
   return {
     admin, pool, scope, sessions, signIn, bookings, send,
-    get db() { return now.db; }, get control() { return now.control; },
+    get db() { return now.db; }, /** Everything the store has on disk. */
+    get bytes() { const at = now.db.location()!; return Buffer.concat([at, at + '-wal'].filter(existsSync).map(f => readFileSync(f))); }, get control() { return now.control; },
     call: (who: Someone, action: typeof all[number], args: object, deliver?: () => Promise<void>) => send(sessions[who], { operation: op(action), args }, deliver),
     names: async (who: Someone) => (await send(sessions[who], { operation: op('list'), args: { query: '', state: 'active', offset: 0 } })).rows.map((r: { name: string }) => r.name),
     grant: (actor: Someone, more: Partial<GrantRequest> = {}) => now.control.grant(sessions.owner, { actor, purpose: 'use', contacts: null, hours: 1,
-      operations: [...all.map(op), 'contacts_directory_read_tags_v1', 'contacts_directory_read_history_v1'], sources: [{ source: 'bookings', instance: 'tours' }], ...more }),
+      operations: [...all.map(op), 'contacts_directory_read_tags_v1', 'contacts_directory_read_history_v1'], sources: [bookings, shop].map(({ source, instance }) => ({ source, instance })), ...more }),
     /** A copy of the store as it is now. The function it answers puts that copy back in its place. */
     backUp() {
       const copy = join(root, `copy-${++copies}.sqlite`);
