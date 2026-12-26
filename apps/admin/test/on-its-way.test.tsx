@@ -17,10 +17,19 @@ test('nothing is said to be anywhere before the server has said so', () => {
 
 test('the next step is the one that is left: turn publishing on, review the design, review the rest, or look at it', () => {
   assert.equal(stepOf({ places: [] }).go?.href, '#/installation');
-  const design = stepOf(known({ answer: said('test', { design: true }), differ: 2 })); assert.match(design.title, /newest page design isn’t on Test site/); assert.match(design.detail, /Tick Use the new page design/); assert.deepEqual(design.go, { label: 'Review and publish', href: '#/changes' });
+  const design = stepOf(known({ answer: said('test', { design: true }), differ: 2 })); assert.match(design.title, /newest page design isn’t on Test site/); assert.match(design.detail, /Tick “Use the new page design”/); assert.deepEqual(design.go, { label: 'Review and publish', href: '#/changes' });
   assert.match(stepOf(known({ differ: 1 })).detail, /^1 thing in the drafts isn’t there yet/); assert.match(stepOf(known({ differ: 2 })).detail, /^2 things in the drafts aren’t/);
   assert.deepEqual(stepOf(known()).go, { label: 'Open Test site', href: 'http://test.example/', out: true });
-  assert.equal(stepOf(known({ answer: said('test', { serving: 0 }) })).title, 'Nothing is on Test site yet', 'an empty stage has no older design to compare with, so nothing says that it has the newest');
+  assert.equal(stepOf(known({ answer: said('test', { serving: 0 }) })).title, 'Nothing is on Test site yet');
+});
+
+test('an empty stage keeps the design it was set up with, so the first release is only said to take the newest when that is the one', () => {
+  assert.match(stepOf(known({ answer: said('test', { serving: 0 }) })).detail, /^The first release takes the newest page design with it/);
+  const late = stepOf(known({ answer: said('test', { serving: 0, design: true }) })); assert.equal(late.title, 'Nothing is on Test site yet'); assert.match(late.detail, /^Tick “Use the new page design”.*goes out with an earlier one/);
+});
+
+test('someone who may no longer compare there is told so, and doesn’t wait for ever', () => {
+  const s = stepOf(known({ answer: said('test', { serving: undefined }), differ: undefined })); assert.match(s.title, /^You can’t compare the drafts with Test site any more/); assert.equal(s.go?.href, '#/releases');
 });
 
 test('with several stages it is about the one their changes go to, names the next, and never leads to publishing on Production by itself', () => {

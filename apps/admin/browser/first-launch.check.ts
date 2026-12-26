@@ -131,11 +131,11 @@ test('Source: what was there before can be had back, and changes that take long,
 test('Source: once changes are in, it leads on to the drafts, the review and what comes after, and no answer moves anything', async () => {
   for (const size of [WIDE, PHONE]) {
     const { page, button, errors, close } = await open('source', size), way = page.getByRole('region', { name: 'On its way to visitors' }), leads = (name: string) => way.getByRole('link', { name, exact: true }).getAttribute('href'), again = () => page.evaluate("dispatchEvent(new Event('focus'))");
-    await way.getByText('Test site has everything').waitFor(); assert.equal(await leads('Look at the pages'), '#/draft/'); assert.equal(await leads('Open Test site'), 'http://test.ninefold.example/');
-    await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await page.evaluate("Object.assign(window.wbLine, { design: true, differ: ['visit'] })");
-    // Nobody waits for the next look: that something came in is enough.
-    await button('Bring them in').click(); await way.getByText('The newest page design isn’t on Test site yet').waitFor({ timeout: 3000 }); assert.equal(await leads('Review and publish'), '#/changes');
-    for (const [now, says, to] of [["{ design: false }", 'Test site has the newest page design', '#/changes'], ["{ serving: 0 }", 'Nothing is on Test site yet', '#/changes'], ["{ serving: 3, down: true }", 'Can’t compare the drafts with Test site', '#/changes']] as const) {
+    await way.getByText('Test site has everything').waitFor(); assert.equal(await leads('Look at the pages in a new tab'), '#/draft/'); assert.equal(await leads('Open Test site in a new tab'), 'http://test.ninefold.example/');
+    await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await page.evaluate("Object.assign(window.wbLine, { design: true, differ: ['visit'], slow: 1500 })");
+    // Nobody waits for the next look: that something came in is enough. What was true before it is gone at once, also while a large site is still compared.
+    await button('Bring them in').click(); await page.getByText('The changes are in.').waitFor(); assert.equal(await way.getByText('Test site has everything').count(), 0); await way.getByText('Comparing the drafts with Test site…').waitFor({ timeout: 1000 }); await way.getByText('The newest page design isn’t on Test site yet').waitFor({ timeout: 4000 }); await page.evaluate('window.wbLine.slow = 0'); assert.equal(await leads('Review and publish'), '#/changes');
+    for (const [now, says, to] of [["{ design: false }", 'Test site has the newest page design', '#/changes'], ["{ serving: 0 }", 'Nothing is on Test site yet', '#/changes'], ["{ design: true }", 'goes out with an earlier one', '#/changes'], ["{ serving: 3, design: false, down: true }", 'Can’t compare the drafts with Test site', '#/changes']] as const) {
       await page.evaluate(`Object.assign(window.wbLine, ${now})`); assert.deepEqual(await moved(page, async () => { await again(); await way.getByText(says).waitFor(); }), [], says); assert.equal(await leads('Review and publish'), to);
     }
     await page.evaluate("Object.assign(window.wbLine, { down: false, design: true }); window.wbLine.stages()");

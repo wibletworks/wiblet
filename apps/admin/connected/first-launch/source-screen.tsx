@@ -24,7 +24,7 @@ export function SourceScreen({ link, tool = 'wiblet', line }: { link: SourceLink
   const agree = async () => { setDone(''); const now = await source.ask({ do: 'trust', server: r!.server, fingerprints: prints!.map(p => p.sha256) }); if (now && !now.trouble) await look(); };
   const shut = () => { setOpen(null); source.mend(); }, looking = busy && (asked === 'look' || s?.busy === 'fetching' || s?.busy === 'checking' || s?.busy === 'reading'), bringing = busy && (asked === 'bring-in' || s?.busy === 'bringing-in'), was = useRef(false);
   // It can take longer than the answer, and ask for the password in between.
-  useEffect(() => { if (bringing) { was.current = true; return; } if (!was.current || busy || source.held) return; was.current = false; if (!trouble && !f?.plan && !s?.faults) { setLooked(false); setCame(n => n + 1); setDone('The changes are in. Visitors see them once you publish.'); } }, [bringing, busy, source.held, trouble, f, s]);
+  useEffect(() => { if (bringing) { was.current = true; return; } if (!was.current || busy || source.held) return; was.current = false; setCame(n => n + 1); /* Also without an answer: they may be in. */ if (!trouble && !f?.plan && !s?.faults) { setLooked(false); setDone(`The changes are in. Visitors see them once you publish.${line ? ' “On its way to visitors” has the next step.' : ''}`); } }, [bringing, busy, source.held, trouble, f, s]);
   return <>
     <PageHead title="Source" actions={can && <button type="button" className="wb-button" data-main={f?.plan || prints ? undefined : ''} aria-disabled={busy} onClick={() => { if (!busy) void look(); }}><Words of={['Look for changes', 'Looking…']} show={looking ? 1 : 0} /></button>} />
     <div className="wb-body"><div className="wb-column">
@@ -47,7 +47,7 @@ export function SourceScreen({ link, tool = 'wiblet', line }: { link: SourceLink
             <div className="wb-changes-foot"><Said>{!open && trouble && trouble.code !== 'unknown-server' && <><strong>{trouble.says}</strong>{trouble.fix && ` ${trouble.fix}`}</>}</Said>
               <button type="button" className="wb-button" data-main={f?.plan || prints ? '' : undefined} aria-disabled={busy || !f?.plan && !prints} onClick={() => { if (busy) return; if (prints) void agree(); else if (f?.plan) bring(); }}><Words of={['Bring them in', 'Bringing them in…', 'Yes, it’s the same']} show={prints ? 2 : bringing ? 1 : 0} /></button></div>
           </Card>}
-          {line && <OnItsWay line={line} when={String(came)} />}
+          {line && s.way !== 'example' && <OnItsWay line={line} when={String(came)} />}
           {(git || s.keys.length > 0) && <Card title="Keys" detail="What Wiblet opens a private repository with. The private halves are sealed, and nobody can see them.">
             {s.keys.map(k => <SettingRow key={k.id} title={k.name} caution={k.lost && 'Its secret is gone, as after a backup was put back, so it opens nothing. Add it again.'} tone="stop"
               detail={<>For {k.server}. {k.made ? 'Made' : 'Added'} {onDay(k.added)}. {k.lastUsed ? `Last used ${onDay(k.lastUsed)}.` : 'Not used yet.'}<br /><code>{print(k.fingerprint)}</code></>}>

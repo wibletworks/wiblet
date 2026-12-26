@@ -111,16 +111,18 @@ You need publishing, which `wiblet publishing` turns on once, and one release on
 
 3. **Bring them in.** What people wrote stays. *Everyone who writes on the site has it now, in the drafts. Visitors don’t.*
 
-4. **Look at the pages.** That is under **On its way to visitors**, on the same screen. It opens the front page in full, with your line and what people wrote. **Edit**, in the corner, changes words right there.
+4. **Look at the pages.** That is under **On its way to visitors**, on the same screen. It opens the front page in a new tab, with your line and what people wrote. **Edit**, in the corner, changes words right there. Close the tab to go on.
 
-5. **Review and publish.** Go back to **Source**. The same card says **The newest page design isn’t on Test site yet**, and leads on. Tick **Use the new page design**. It is never ticked for you, because it can change every page. **Look at the copy before publishing** shows exactly what goes out. Then choose **Publish**. *Visitors to the test site have it once it says* **Published and checked**.
+5. **Review and publish.** On **Source**, the same card says **The newest page design isn’t on Test site yet**, and leads on. Tick **Use the new page design**. It is never ticked for you, because it can change every page. **Look at the copy before publishing** shows exactly what goes out. Then choose **Publish**. *Visitors to the test site have it once it says* **Published and checked**.
 
 6. **See it as they do.** **Source** now says **Test site has everything**, and **Open Test site** is beside it.
 
 | The card says | Do |
 | --- | --- |
-| **Nothing can be published yet** | Whoever runs this Wiblet runs `wiblet publishing`. **General** shows it |
-| **Nothing is on Test site yet** | Publish the first release. It takes the newest page design with it |
+| **You can’t publish from here yet** | Look at **General**. If publishing isn’t on, whoever runs this Wiblet runs `wiblet publishing`. If it is, they give you a part in it |
+| **Can’t tell what is published** | Nothing. It tries again by itself |
+| **Others send changes to Test site** | You can’t prepare a release there. Ask whoever runs this Wiblet |
+| **Nothing is on Test site yet** | Publish the first release. If the card says to tick **Use the new page design**, do: without it, your newest code stays behind |
 | **Can’t compare the drafts with Test site** | Nothing. It tries again by itself. What you brought in is safe |
 | **Test site has the newest page design** | Your code is out. Words that people changed aren’t yet |
 

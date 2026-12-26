@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { readInstallation } from '../src/installation.ts';
 import { compose, freePort } from '../src/local.ts';
 
-// Follows “From your code to the test site” in docs/change-a-site.md. No doubles: the documented commands, a new database, the real server, admin and test site, and a made-up site in a folder of its own.
+// Goes the way of “From your code to the test site” in docs/change-a-site.md, with a folder, one test site and an owner alone. No doubles: the documented commands, a new database, the real server, admin and test site, and a made-up site in a folder of its own.
 const from = process.env.WIBLET_PLAYWRIGHT;
 if (!from) throw new Error('Set WIBLET_PLAYWRIGHT to a folder with playwright in its node_modules.');
 const { chromium } = createRequire(join(from, 'package.json'))('playwright');
@@ -36,36 +36,42 @@ function wipe() {
   rmSync(dir, { recursive: true, force: true });
 }
 before(async () => { wipe(); await serve('start', url); browser = await chromium.launch(); page = await (await browser.newContext({ viewport: { width: 1280, height: 1000 } })).newPage(); page.setDefaultTimeout(15_000); page.on('pageerror', (e: Error) => problems.push(e.message)); });
-after(async () => { await browser?.close(); for (const child of running.reverse()) if (child.exitCode === null) { const gone = once(child, 'close'); child.kill('SIGINT'); await gone; } wipe(); rmSync(folder, { recursive: true, force: true }); });
+after(async () => { await browser?.close(); for (const child of running.reverse()) if (child.exitCode === null) { const gone = once(child, 'close'); child.kill('SIGINT'); await gone; } try { wipe(); } finally { rmSync(folder, { recursive: true, force: true }); } });
 
 const press = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).click(), fill = (label: string, text: string) => page.getByLabel(label, { exact: true }).fill(text).catch(() => { throw new Error(`${label} could not be typed`); });
 const heading = (name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
 const shot = async (name: string) => { if (process.env.WIBLET_SHOTS) await page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) }); };
 const toSource = async () => { await page.goto(`${url}#/source`); await heading('Source'); };
 const way = () => page.getByRole('region', { name: 'On its way to visitors' }), says = (words: string | RegExp) => way().getByText(words).waitFor();
-const visitors = async () => { const said = await fetch(siteUrl); return said.status === 200 ? said.text() : ''; };
+const visitors = async () => { const said = await fetch(siteUrl); assert.equal(said.status, 200, 'the test site answers'); return said.text(); };
+/** What a developer does in their editor: one line under the heading of the front page. */
+const write = (line: string) => { const file = join(folder, 'template/pages/home.tsx'), was = readFileSync(file, 'utf8'); assert.ok(was.includes('<h1>{heading}</h1>')); writeFileSync(file, was.replace('<h1>{heading}</h1>', `<h1>{heading}</h1>\n    <p>${line}</p>`)); };
+const bringIn = async () => { await press('Look for changes'); await page.getByText('Something changed').waitFor(); await press('Bring them in'); await page.getByText('The changes are in.').waitFor(); };
+const design = () => page.getByRole('checkbox', { name: 'Use the new page design' });
 
-test('a site made here is on the test site, from its folder and without a repository', { timeout: 120_000 }, async () => {
+test('a site made here goes to the test site from its folder, with code that is newer than publishing itself', { timeout: 120_000 }, async () => {
   await page.goto(url); await heading('Welcome to Wiblet'); await fill('Code', /^\S+/.exec(await wiblet('claim'))![0]); await press('Go on'); await fill('Your name', ada.name); await fill('Email', ada.email); await fill('Password', ada.password); await press('Claim it');
   await heading('Where does your site come from?'); await page.getByRole('link', { name: /^Start a new site/ }).click(); await fill('Name', NAME); await press('Make it'); await press('See its first page'); await heading(`This is ${NAME}`); await press('Bring it in'); await page.locator('.wb-site').getByText(NAME, { exact: true }).waitFor();
-  await toSource(); await says('Nothing can be published yet'); assert.equal(await way().getByRole('link', { name: 'Open General' }).getAttribute('href'), '#/installation'); await shot('source-no-publishing');
+  await toSource(); await says('You can’t publish from here yet'); assert.equal(await way().getByRole('link', { name: 'Open General' }).getAttribute('href'), '#/installation'); await shot('source-no-publishing');
   await wiblet('publishing'); await serve('site', siteUrl); await page.evaluate("dispatchEvent(new Event('focus'))");
-  await says('Nothing is on Test site yet'); await shot('source-nothing-yet'); await way().getByRole('link', { name: 'Review and publish' }).click(); await heading('Changes');
+  await says('The first release takes the newest page design with it.'); await shot('source-nothing-yet');
+  // The empty stage keeps the design from when publishing was turned on, so this has to be ticked.
+  write('Boats by the wall'); await bringIn(); await says(/first release goes out with an earlier one/); await shot('source-nothing-yet-newer'); await way().getByRole('link', { name: 'Review and publish' }).click(); await heading('Changes');
   for (const box of await page.getByRole('checkbox', { name: /^Everything in/ }).all()) await box.check();
-  await press(/^Publish \d+/); await page.getByRole('heading', { name: 'Published and checked' }).waitFor(); assert.match(await visitors(), /Hello/);
+  await design().waitFor(); assert.equal(await design().isChecked(), false, 'never ticked for anyone'); await design().check();
+  await press(/^Publish \d+/); await page.getByRole('heading', { name: 'Published and checked' }).waitFor(); assert.match(await visitors(), /Hello[^]*Boats by the wall/);
   await toSource(); await says('Test site has everything'); assert.deepEqual(problems, []);
 });
 
 test('a change to its code is looked at, brought in, seen in the drafts, reviewed and published, and visitors have it only then', { timeout: 120_000 }, async () => {
-  const file = join(folder, 'template/pages/home.tsx'), was = readFileSync(file, 'utf8'); assert.ok(was.includes('<h1>{heading}</h1>'));
-  writeFileSync(file, was.replace('<h1>{heading}</h1>', '<h1>{heading}</h1>\n    <p>Open at low tide</p>'));
+  write('Open at low tide');
   await press('Look for changes'); await page.getByText('Something changed').waitFor(); assert.match(await page.getByRole('group', { name: 'What changed there' }).innerText(), /Different, with the same content/); assert.doesNotMatch(await visitors(), /low tide/, 'looking changes nothing');
   await press('Bring them in'); await page.getByText('The changes are in.').waitFor(); await says('The newest page design isn’t on Test site yet'); await shot('source-design-waits');
   await page.reload(); await says('The newest page design isn’t on Test site yet'); assert.doesNotMatch(await visitors(), /low tide/, 'nor does bringing it in');
 
-  await way().getByRole('link', { name: 'Look at the pages' }).click(); await page.frameLocator('iframe').getByText('Open at low tide').waitFor(); await shot('source-draft');
-  await toSource(); await way().getByRole('link', { name: 'Review and publish' }).click(); await heading('Changes');
-  const design = page.getByRole('checkbox', { name: 'Use the new page design' }); await design.waitFor(); assert.equal(await design.isChecked(), false, 'never ticked for anyone'); await design.check(); await shot('source-review');
+  const [pages] = await Promise.all([page.waitForEvent('popup'), way().getByRole('link', { name: 'Look at the pages in a new tab' }).click()]); await pages.frameLocator('iframe').getByText('Open at low tide').waitFor(); await pages.close();
+  await way().getByRole('link', { name: 'Review and publish' }).click(); await heading('Changes');
+  await design().waitFor(); assert.equal(await design().isChecked(), false, 'never ticked for anyone'); await design().check(); await shot('source-review');
   await press(/^Publish/); await page.getByRole('heading', { name: 'Published and checked' }).waitFor(); assert.match(await visitors(), /Open at low tide/);
-  await toSource(); await says('Test site has everything'); assert.equal(await way().getByRole('link', { name: 'Open Test site' }).getAttribute('href'), siteUrl); await shot('source-all-there'); assert.deepEqual(problems, []);
+  await toSource(); await says('Test site has everything'); assert.equal(await way().getByRole('link', { name: 'Open Test site in a new tab' }).getAttribute('href'), siteUrl); await shot('source-all-there'); assert.deepEqual(problems, []);
 });
