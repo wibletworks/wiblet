@@ -17,8 +17,8 @@ export interface Member {
 }
 export interface Invited { id: string; name: string; email: string; jobs: Job[]; endsAt: string; by: string }
 export interface People { people: Member[]; invitations: Invited[] }
-export type Deed = 'invited' | 'joined' | 'took-back' | 'changed' | 'removed' | 'made-link' | 'used-link' | 'approval';
-/** `by` did it, and `about` is whose access it was. */
+export type Deed = 'invited' | 'joined' | 'took-back' | 'changed' | 'removed' | 'made-link' | 'used-link' | 'approval' | 'recovery-made' | 'recovered';
+/** `by` did it, and `about` is whose access it was. Nobody is named for `recovery-made`: that is whoever runs the installation, at its terminal. */
 export interface Happened { id: number; at: string; what: Deed; by?: string; about?: string; jobs?: Job[]; was?: Job[]; /** For `approval`: whether nobody approves what they worked on, and on which stage if there are several. */ independent?: boolean; stage?: string }
 export type PeopleChange =
   | { do: 'invite'; name: string; email: string; jobs: Job[] }
@@ -114,5 +114,23 @@ export async function useCode(code: string, password: string, send: Send = web, 
     if (r.status === 201) return 'joined';
     const why = plain(v) ? v.error : undefined;
     return why === 'code' && r.status === 403 || why === 'password' || why === 'authenticator' || why === 'wait' ? why : 'unknown';
+  } catch { return 'unknown'; }
+}
+
+/** What someone who lost their authenticator has to have: their own password, and a code from whoever runs the installation. */
+export interface Recovering { email: string; password: string; code: string }
+/** `refused` doesn’t say which part was wrong. `off`: sign-ins here need no authenticator, so there is none to replace. */
+export async function readRecovery(given: Recovering, send: Send = web): Promise<{ key: string; setup: string } | 'refused' | 'off' | 'unknown'> {
+  try {
+    const r = await send('/api/recover/read', sent(given)), v: unknown = await r.json();
+    if (r.ok) return plain(v) && isSecond(v) ? { key: String(v.key), setup: String(v.setup) } : 'unknown';
+    return r.status === 403 ? 'refused' : r.status === 404 ? 'off' : 'unknown';
+  } catch { return 'unknown'; }
+}
+/** Asks once. After `unknown` the new authenticator may already count, and the old one no more. */
+export async function useRecovery(given: Recovering & { setup: string; authenticator: string }, send: Send = web): Promise<'recovered' | 'refused' | 'authenticator' | 'unknown'> {
+  try {
+    const r = await send('/api/recover', sent(given)), v: unknown = await r.json(), why = plain(v) ? v.error : undefined;
+    return r.status === 201 ? 'recovered' : r.status === 403 && why === 'refused' || r.status === 422 && why === 'authenticator' ? why : 'unknown';
   } catch { return 'unknown'; }
 }

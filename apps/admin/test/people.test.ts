@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { asTheyAre, named, permits, sameJobs, settled, told } from '../connected/jobs.ts';
-import { codeIn, linkTo, peopleAccess, readLink, useCode, type Happened, type PeopleChange } from '../connected/people-access.ts';
+import { codeIn, linkTo, peopleAccess, readLink, readRecovery, useCode, useRecovery, type Happened, type PeopleChange } from '../connected/people-access.ts';
 
 // What the People screen says and how it reads the server. A stand-in for the transport only: apps/server/test/people.test.ts has the real answers.
 const answers = (value: unknown) => peopleAccess({ request: async () => { if (value instanceof Error) throw value; return value; } });
@@ -39,6 +39,7 @@ test('the record names who, what and about whom', () => {
   assert.deepEqual([line({ what: 'removed' }), line({ what: 'joined', by: 'Bo', jobs: ['reviewer'] }), line({ what: 'took-back', by: undefined as unknown as string })], ['Ada took away Bo’s access', 'Bo joined as Reviewer', 'Someone no longer here took back a link for Bo']);
   assert.deepEqual([true, false].map(independent => line({ what: 'approval', about: undefined, independent })), ['Ada chose who approves changes: someone who didn’t work on the change', 'Ada chose who approves changes: the owner alone']);
   assert.equal(line({ what: 'approval', about: undefined, independent: false, stage: 'Production' }), 'Ada chose who approves changes on Production: the owner alone');
+  assert.deepEqual([line({ what: 'recovery-made', by: undefined }), line({ what: 'recovered', by: 'Bo' })], ['Whoever runs this installation made a code for Bo to replace a lost authenticator', 'Bo replaced a lost authenticator']);
   assert.match(line({ what: 'something new' as Happened['what'] }), /doesn’t know/);
 });
 
@@ -80,4 +81,14 @@ test('a link’s code stays behind the #, and only a clear answer counts', async
   let body: unknown; await useCode(code, 'p', async (_, init) => { body = JSON.parse(String(init!.body)); return web(201, {})('', {}); }, { setup: 's', authenticator: '123456' });
   assert.deepEqual(body, { code, password: 'p', setup: 's', authenticator: '123456' });
   for (const odd of [web(503, { error: 'unavailable' }), web(200, {}), lost, web(500)]) assert.equal(await useCode(code, 'p', odd), 'unknown');
+});
+
+test('replacing a lost authenticator says done only for a clear answer', async () => {
+  const given = { email: bo.email, password: 'p', code: 'c' }, more = { ...given, setup: 's', authenticator: '123456' }, key = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  assert.deepEqual(await readRecovery(given, web(200, { key, setup: 'sealed' })), { key, setup: 'sealed' });
+  assert.deepEqual([await readRecovery(given, web(403, { error: 'refused' })), await readRecovery(given, web(404, { error: 'off' }))], ['refused', 'off']);
+  for (const odd of [web(503, {}), web(200, {}), web(200, 'yours'), web(200, { key: 'javascript:', setup: 's' }), lost]) assert.equal(await readRecovery(given, odd), 'unknown');
+  assert.deepEqual([await useRecovery(more, web(201, { status: 'recovered' })), await useRecovery(more, web(403, { error: 'refused' })), await useRecovery(more, web(422, { error: 'authenticator' }))], ['recovered', 'refused', 'authenticator']);
+  for (const odd of [web(503, { error: 'unavailable' }), web(200, {}), web(403, {}), lost]) assert.equal(await useRecovery(more, odd), 'unknown');
+  let body: unknown; await useRecovery(more, async (_, init) => { body = JSON.parse(String(init!.body)); return web(201, {})('', {}); }); assert.deepEqual(body, more);
 });
