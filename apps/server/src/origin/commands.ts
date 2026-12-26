@@ -2,7 +2,7 @@ import { readAddress, serverOf, shown } from '../git/address.ts';
 import { Stop } from '../installation.ts';
 import { origins, type Here } from './origin.ts';
 import type { Ask, Fault, State, Trouble } from './state.ts';
-import { short } from './words.ts';
+import { others, short } from './words.ts';
 
 // The same as the screens, for a terminal. Whoever types them has this computer, so they need no password. They use the same records: what was begun in one goes on in the other.
 
@@ -41,9 +41,10 @@ export function originCommands({ here, tool, quoted }: { here(): Promise<Here>; 
   const using = async <T>(run: (it: ReturnType<typeof origins>, ask: (what: Ask) => Promise<State>, now: State) => Promise<T>): Promise<T> => {
     const it = origins(await here()); try { return await run(it, async what => (await it.ask(what, 'terminal', Infinity))!, (await it.read('terminal'))!); } finally { await it.end(); }
   };
+  const unsure = `${others.unsure.says}\nTo see whether it is in, run:\n  ${tool} pull`;
   /** With a site here, until something came in from what was named last. */
   const back = (s: State) => s.before === undefined ? '' : `\nThis site came from ${s.before || 'elsewhere'} before. To go back to that, run:\n  ${tool} connect back`;
-  const stop = (s: State): never => { throw new Stop(`${['broken', 'no-folder'].includes(s.trouble!.code) || s.before ? `${THEIRS}\n` : ''}${next(s)}\nNothing was brought in.${back(s)}`); };
+  const stop = (s: State): never => { throw new Stop(`${['broken', 'no-folder'].includes(s.trouble!.code) || s.before ? `${THEIRS}\n` : ''}${s.trouble!.code === 'unsure' ? unsure : `${next(s)}\nNothing was brought in.${back(s)}`}`); };
   /** What went wrong, with the command that goes on from there. */
   const next = (s: State): string => {
     const t = s.trouble!, r = s.repository;
@@ -59,7 +60,7 @@ export function originCommands({ here, tool, quoted }: { here(): Promise<Here>; 
     const f = s.found, r = s.repository;
     if (!f) { if (r?.folders && r.folders.length > 1) throw new Stop(`${THEIRS}\nMore than one folder in it has a wiblet.json${r.folders.length < 100 ? '' : ', and these are the first 100'}. Name the one with your site, and it is checked:\n${r.folders.map(x => `  ${tool} connect ${quoted(r.address)} ${quoted(r.branch ?? r.branches![0]!)} ${quoted(x || '.')}`).join('\n')}${back(s)}`); if (r?.branches && r.branches.length > 1) throw new Stop(`${THEIRS}\nIt has more than one branch. Name one:\n${few(r.branches.map(b => `  ${tool} connect ${quoted(r.address)} ${quoted(b)}`))}${back(s)}`); throw new Stop(`Nothing is chosen yet. Run:\n  ${tool} connect <address>`); }
     const from = r ? ` from ${r.address}${r.branch ? `, ${short(r.branch)}` : ''}${r.folder ? `, in ${short(r.folder)}` : ''}${f.commit ? `, commit ${f.commit.id.slice(0, 7)}` : ''}` : '', extra = `${f.version ? `\n${f.version}` : ''}${f.worth.length ? `\nWorth a look, and it can come in as it is:\n${few(f.worth.map(fault))}` : ''}${left(f.left)}`;
-    if (s.site && !f.plan) return console.log(`${THEIRS}\n“${f.name}” is here already, as it is${from}. Nothing was changed.${extra}`);
+    if (s.site && !f.plan) return console.log(`${THEIRS}\n“${f.name}” is here already, as it is${from}. The site wasn’t changed.${extra}`);
     console.log(`${THEIRS}\n“${f.name}”${from}. Nothing has changed yet.\n\n${s.site ? f.plan : `${f.pages.length} ${f.pages.length === 1 ? 'page' : 'pages'}:\n${f.pages.slice(0, 20).map(p => `  ${short(p)}`).join('\n')}${f.pages.length > 20 ? `\n  and ${f.pages.length - 20} more` : ''}\n${f.examples ? 'The entries on them are its examples, which stay in its folder.\n' : ''}Its code draws what people see, here and online, so only bring in a site that you trust.`}\n${extra}\nTo bring it in, run:\n  ${tool} pull ${f.mark.slice(0, CODE)}${back(s)}`);
   };
   const named = (s: State, name: string) => { const all = s.keys.filter(k => k.name === name || k.id === name); if (all.length === 1) return all[0]!; throw new Stop(all.length ? `More than one key is called ${name}. Use its ID:\n${all.map(k => `  ${k.id}  ${k.server}, ${k.fingerprint}`).join('\n')}` : `No key is called ${name}. ${tool} keys lists them.`); };
@@ -107,12 +108,12 @@ export function originCommands({ here, tool, quoted }: { here(): Promise<Here>; 
       console.log(`${k.public}\n\nThis is the public half. Put it among the deploy keys of the repository, for reading only${r.keysAt ? `:\n  ${r.keysAt}` : '.'}\nThen run:\n  ${tool} keys use ${quoted(name)}`);
     }) },
     pull: { needs: [0, 1], how: 'pull [the code it gave you]', run: mark => using(async (_, ask, now) => {
-      if (!now.way) throw new Stop(now.site ? `This site’s files came from a folder outside projects/, so Wiblet doesn’t know where to look. Run one of:\n  ${tool} update <its folder>\n  ${tool} connect <address of its repository>` : `Nothing is chosen yet. Run:\n  ${tool} connect <address>`);
+      if (!now.way) throw new Stop(now.site ? `Wiblet doesn’t know where to look: this site came in before Wiblet kept that, or from a folder outside projects/. Run one of:\n  ${tool} update <its folder>\n  ${tool} connect <address of its repository>` : `Nothing is chosen yet. Run:\n  ${tool} connect <address>`);
       const s = await ask({ do: 'look' }); if (mark === undefined || s.trouble || s.faults || !s.found) return found(s);
       if (s.site && !s.found.plan) return found(s); // It came in already, as after a line that was lost.
       const same = mark.length === CODE && s.found.mark.slice(0, CODE) === mark;
       if (!same) { console.log('That code isn’t for what is there now. Something has changed since, or it was mistyped. Nothing was changed.\n'); found(s); process.exitCode = 1; return; }
-      const done = await ask({ do: 'bring-in', mark: s.found.mark }); if (done.trouble || done.faults) return found(done);
+      const done = await ask({ do: 'bring-in', mark: s.found.mark }).catch(() => { throw new Stop(unsure); }); if (done.trouble || done.faults) return found(done);
       console.log(`${THEIRS}\n“${short(done.site!.name)}” is ${s.site ? 'up to date, and everything people made here is kept' : 'in'}. Nothing is published by this.`);
     }) },
   };

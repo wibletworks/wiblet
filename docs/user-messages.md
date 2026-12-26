@@ -102,6 +102,7 @@ An owner sees these before there is a site, and under **Settings → Source**. [
 | **Someone brought in a site meanwhile. … is there, and Wiblet doesn’t use it** | Your new folder was made, but another site came in first. One installation has one site | Keep the folder for another installation, or delete it |
 | **It couldn’t be read from …**, **The key couldn’t be used** | Something else stopped it | Try again |
 | **Can’t read where your site comes from**, **Can’t read where this site comes from** | The server didn’t answer. Nothing was changed | **Try again** |
+| **The database stopped answering, so Wiblet can’t tell whether it came in** | The site may be in, whole, or not at all | If you still see **Bring it in**, choose it again. Otherwise it is in if your site is the example. For any other, choose **Look for changes** under **Source**. **Nothing has changed there since** means that it is in. If it lists changes, choose **Bring them in**. Nothing comes in twice |
 | **Something in Wiblet stopped**, **The server didn’t answer, so this may not have been done** | Nothing came in, or nobody knows yet | Look at what it shows now, then try again |
 
 ## Home

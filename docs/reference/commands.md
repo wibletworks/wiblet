@@ -65,7 +65,7 @@ Tries a Git repository, and keeps it as where this site comes from. Without anyt
 
 ### `wiblet pull [code]`
 
-Gets the newest commit, checks it and shows what would come in. **Without a code it changes nothing,** and ends with the same command and a code. That brings in exactly what was shown, or nothing if anything has changed since: the files, the commit, the key, or what is here. It does that the first time as `import` does, then as `update`. Copy the whole code, because a part of it isn’t taken. It also works for a site in a folder of `projects/`. The same code again, after it came in, says that it is here already.
+Gets the newest commit, checks it and shows what would come in. **Without a code it changes nothing on the site,** and ends with the same command and a code. That brings in exactly what was shown, or nothing if anything has changed since: the files, the commit, the key, or what is here. It does that the first time as `import` does, then as `update`. Copy the whole code, because a part of it isn’t taken. It also works for a site in a folder of `projects/`. The same code again, after it came in, says that it is here already. If the database stops answering while a site is stored, `pull`, `import` and `update` ask it again what became of it. If that fails too, they say that Wiblet **can’t tell whether it came in**. Run the same once more: if it is in, that says so, and if it isn’t, it comes in then.
 
 ### `wiblet keys`
 
@@ -88,13 +88,13 @@ Without a server it lists those that someone agreed to. With one it takes that y
 
 ### `wiblet import <project folder>`
 
-Runs `check`, then brings the site in, all or none: its name, fields, lists, pictures, page design and the pages it starts with. No fixtures. One installation has one site, for good. The same files again change nothing. [Import a site](../setup.md#import-a-site).
+Runs `check`, then brings the site in, all or none: its name, fields, lists, pictures, page design and the pages it starts with. No fixtures. One installation has one site, for good. The folder is kept with it as where it came from, in the same step: both are stored, or neither. The same files again don’t change the site. If where it came from is missing, or was another folder, this puts that right and says so, but only for a folder directly in `projects/`, and not if a repository is connected. [Import a site](../setup.md#import-a-site).
 
 ### `wiblet update <project folder> [code]`
 
 Brings a changed version of the same project in. **Without a code it changes nothing on the site:** it says what it would do, and ends with the same command and a code. That does exactly what was shown, or nothing if anything has changed since. What people wrote stays. Visitors see a new design once someone publishes it. [Update a site](../setup.md#update-a-site).
 
-It also keeps the folder as the place where **Settings → Source** looks for changes. With the files that the site has already, it does that at once, without a code. That needs a folder directly in `projects/`, and not the gallery. After an update from a folder elsewhere there is no **Look for changes**, also if there was before. A repository that you connected stays the place.
+In the same step it keeps the folder as the place where **Settings → Source** looks for changes: both are stored, or neither. With the files that the site has already, it does that at once, without a code, and says so. That needs a folder directly in `projects/`, and not the gallery. After an update from a folder elsewhere there is no **Look for changes**, also if there was before. A repository that you connected stays the place.
 
 ### `wiblet fields`
 

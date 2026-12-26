@@ -204,7 +204,7 @@ Not supported: a password or token over `https://`, keys on a device such as a Y
 
 If Wiblet doesn’t know the server, or you chose **Forget**, **Changes there** shows its fingerprints. Compare them, and choose **Yes, it’s the same**.
 
-For a site that started here or came from a folder, [push its folder to a repository](../starter/blank/docs/6-into-wiblet.md#push-it), then run `wiblet connect <address>`. Before that, Wiblet looks for changes in the site’s folder in `projects/`. A site from a folder that isn’t directly in `projects/` has no **Look for changes**, and neither has one that came in before Wiblet kept its folder. Connect a repository, or have the folder in `projects/` and run `wiblet update projects/<its folder>` once. If its files are the same it says that nothing was changed, and **Source** knows the folder from then on. If they aren’t, it shows [what it would do](#update-a-site), and **Source** knows the folder once you ran the line it ends with.
+For a site that started here or came from a folder, [push its folder to a repository](../starter/blank/docs/6-into-wiblet.md#push-it), then run `wiblet connect <address>`. Before that, Wiblet looks for changes in the site’s folder in `projects/`. A site from a folder that isn’t directly in `projects/` has no **Look for changes**, and neither has one that came in before Wiblet kept its folder. Connect a repository, or have the folder in `projects/` and run `wiblet update projects/<its folder>` once. If its files are the same, the site stays as it is, and it says that Wiblet looks for changes there from now on. If they aren’t, it shows [what it would do](#update-a-site), and **Source** knows the folder once you ran the line it ends with.
 
 **If you name the wrong repository,** or the wrong branch or folder in it, nothing is lost. If the repository can’t be read, the site keeps the one it had. If it can, even if that branch or folder isn’t there, or if it only needs a key or a yes to its server, Wiblet goes to the new one. It remembers the one before until something came in from the new one: **Go back to that** under **Source**, or `wiblet connect back`, takes it back. [The same as commands](reference/commands.md#wiblet-connect-address-branch-folder).
 
@@ -226,7 +226,9 @@ This runs the project’s own `check`, then stores its name, fields, artists, pi
 - **The site’s code draws what everyone sees from then on.** It runs [behind a wall](architecture/07c-compiler.md#the-two-walls), on the server and in the browser of whoever is signed in, and can’t do what they can. It still decides what is on the pages that visitors get. In the browser only an owner can bring one in, and is asked for their password if they gave it over ten minutes ago. Whoever can type commands on this computer can too. Bring in only a project from someone you trust with your site.
 - **Git leaves out a site of your own in `projects/`,** so `git add` here doesn’t take it into this repository. Docker still finds it there. If you had already added yours, `git rm -r -f --cached projects/<its folder>` takes it out and keeps the files. If you had committed it too, run `git commit -m "Take my site out"` next. Earlier commits still hold it, so don’t push them anywhere public.
 - **Nothing keeps an earlier version of your site for you.** One that you started here has a repository already. Give any other folder one of its own: run `git init` in it, then `git add -A` and `git commit -m "What changed"` each time something works. Without one, `git clean -fdx` in this repository deletes it.
-- **One site for each installation.** Repeating the import of the same files changes nothing. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
+- **One site for each installation.** Repeating the import of the same files doesn’t change the site. To bring in a changed version of the same project, [update it](#update-a-site). A different project needs a new installation, and a site can’t be removed.
+
+**Where the site came from is kept with it,** in the same step, so that **Settings → Source** can look for changes there. After a fault in an earlier version of Wiblet it can be missing. Then run the import once more with the same files, or `wiblet pull` for a repository. The site stays as it is, and only that is put right. A site from before Wiblet kept this, or from a folder outside `projects/`, works just as well without it.
 
 Go back to the browser. Within a few seconds the site’s name is at the top left and **Exhibitions** is there to use, without a reload. Choose **New exhibition**, give it a title, fill in the fields and see them on the site’s own page. At phone width the page shows as a phone would. A site without entries of its own has none of this: begin with **Pages**.
 
@@ -237,6 +239,7 @@ Go back to the browser. Within a few seconds the site’s name is at the top lef
 | `Nobody owns this installation yet` | Claim it first |
 | `… is here already, from other files than these` | The project has changed since. [Update it](#update-a-site) |
 | `This installation already has a site` | That one stays |
+| `The database stopped answering while the site was being stored, so Wiblet can’t tell whether it came in` | Run the same command once more. If the site is in, it says so. If it isn’t, it comes in now. If the database still doesn’t answer, start Wiblet again first |
 
 **Pages that nobody can edit?** A page such as Visit may be written in the site’s template. [Let people edit it](editable-pages.md), also on a site that is here already.
 
@@ -303,6 +306,7 @@ A site can be updated on an installation made with an earlier copy of Wiblet. [T
 | `… is a field that an owner added in the admin` | Someone made a field with that ID here. The line says how to use theirs, or name yours another way |
 | `That code isn’t for what this would do now` | Something changed since you looked. Read what it says now, and use the new code |
 | `Someone’s work held this up for too long` | Nothing was changed. Run it again |
+| `The database stopped answering while the site was being stored, so Wiblet can’t tell whether it came in` | Run the same command once more. If it is in, it says so. If it isn’t, it comes in now. If the database still doesn’t answer, start Wiblet again first |
 | `this is another project` | The `"id"` in `wiblet.json` is not this site’s. It never changes for a site |
 
 ## Try it with two people

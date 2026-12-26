@@ -3,18 +3,19 @@ import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, utimesSync } 
 import { join, relative, resolve } from 'node:path';
 import type { Pool } from 'pg';
 import { adminPool, type DatabaseSettings } from '../database.ts';
+import { wasStored } from '../stored.ts';
 import { readAddress, serverOf, shown, urlOf, type Address } from '../git/address.ts';
 import { isBranch, isFolder, KIND_NAMES, type Fetched, type Question } from '../git/fetch.ts';
 import type { For, Kept, KeySaid } from '../git/keys.ts';
 import { askOf, type Answered, type Talk } from '../git/programs.ts';
 import { deployKeysAt, hostOf, keysOf, overSsh, type Shown } from '../git/servers.ts';
 import type { Program } from '../git/wire.ts';
-import { isName } from '../installation.ts';
+import { isName, Stop } from '../installation.ts';
 import { tidy, type Problem } from '../project.ts';
 import { madeFor } from '../version.ts';
 import { apart, type Seen, type Work } from './apart.ts';
 import { inSite, layOut, sweep } from './incoming.ts';
-import { isOwner, NOTHING, readKeys, readRow, readServers, siteHere, writeRow, type KeyRow, type Row } from './records.ts';
+import { isOwner, NOTHING, place, readKeys, readRow, readServers, siteHere, writeRow, type KeyRow, type Row, type Source } from './records.ts';
 import type { Ask, Fault, Found, Repository, State, Trouble, Way } from './state.ts';
 import { addressTrouble, ASK_PASSWORD, BUSY, fetchTrouble, keyTrouble, others, short } from './words.ts';
 
@@ -37,21 +38,25 @@ class No extends Error { trouble: Trouble; constructor(trouble: Trouble) { super
 const no = (trouble: Trouble): never => { throw new No(trouble); };
 
 /** What only this program knows: what is under way, what was found last, and what went wrong. All of it can be had again. */
-interface Now { busy?: NonNullable<State['busy']> | undefined; trouble?: Trouble | undefined; prints?: { server: string; shown: Shown[] } | undefined; found?: Found | undefined; faults?: Fault[] | undefined; left?: Found['left'] | undefined; version?: string | undefined; at?: string | undefined; commit?: string | undefined; /** The mark that the program that read it knows it by. */ plain?: string | undefined; /** What `found` and `faults` were found in. */ of?: string | undefined; /** What `trouble` was about. */ about?: string | undefined }
+interface Now { busy?: NonNullable<State['busy']> | undefined; trouble?: Trouble | undefined; prints?: { server: string; shown: Shown[] } | undefined; found?: Found | undefined; faults?: Fault[] | undefined; left?: Found['left'] | undefined; version?: string | undefined; at?: string | undefined; commit?: string | undefined; /** The mark that the program that read it knows it by. */ plain?: string | undefined; /** What `found` and `faults` were found in. */ of?: string | undefined; /** What `trouble` was about. Not there if that couldn’t be read, and then it is said in any case. */ about?: string | undefined }
 /** A command and the server share the row, and each has its own `Now`. What one of them found is of no use once the other chose something else. */
 const chosen = (r: Row) => JSON.stringify([r.way, r.folder, r.address && [serverOf(r.address), urlOf(r.address)], r.branch, r.part, r.way === 'git' ? r.key : null]);
 /** What someone says yes to: these files and this plan, from this repository, key, branch, folder and commit. Any other is another mark. Empty when nothing is new. */
 const markFor = (plain: string, of: string, commit: string | undefined) => plain && createHash('sha256').update(JSON.stringify([plain, of, commit ?? ''])).digest('hex');
-/** Where the files are from, whichever key opens it. */
-const place = (r: Row) => JSON.stringify([r.way, r.folder, r.address && [serverOf(r.address), urlOf(r.address)], r.branch, r.part]);
 const asked = (r: Row) => JSON.stringify([r.way, r.address && [serverOf(r.address), urlOf(r.address)]]);
 const TERMINAL = 'terminal';
 
-/** After `import` or `update` brought a site in from a folder. One in `projects/` is where Wiblet looks for changes from then on, unless someone connected a repository. */
-export async function cameFrom({ database, projects }: Pick<Here, 'database' | 'projects'>, at: string, first = false): Promise<void> {
-  const folder = relative(resolve(projects), resolve(at)), pool = adminPool(database), here = isFolder(folder) && folder !== '' && !folder.includes('/');
-  try { if (first || (await readRow(pool)).way !== 'git') await writeRow(pool, { ...NOTHING, ...(here ? { way: folder === EXAMPLE ? 'example' as const : 'folder' as const, folder } : {}) }); } finally { await pool.end(); }
+/** For `import` and `update`, which bring a site in from a folder. One in `projects/` is where Wiblet looks for changes from then on, unless someone connected a repository. */
+export function folderAt({ projects }: Pick<Here, 'projects'>, at: string): Source {
+  const folder = relative(resolve(projects), resolve(at)), here = isFolder(folder) && folder !== '' && !folder.includes('/');
+  return { given: { ...NOTHING, ...(here ? { way: folder === EXAMPLE ? 'example' as const : 'folder' as const, folder } : {}) } };
 }
+
+/** The site and where it is from are stored together, so whatever stopped it left both as they were. */
+export const unchanged = (error: unknown): never => { throw error instanceof Stop ? error : new Stop(`${String((error as Error)?.message ?? error).split('\n')[0]}\nNothing was changed.`); };
+/** What a command says when only that was missing. */
+export const keptNow = (source: Source) => { const { way, folder } = 'given' in source ? source.given : source.row;
+  return `The site wasn’t changed. ${way === 'folder' ? `Wiblet looks for changes in projects/${folder} from now on.` : way ? 'Wiblet has it as the example from now on.' : 'This folder isn’t directly in projects/, so Wiblet doesn’t look for changes any more.'}`; };
 
 export function origins(here: Here) {
   let pool: Pool | undefined, now: Now = {}, turn = 0, stop = new AbortController(), working: Promise<void> | undefined, can: boolean | undefined;
@@ -83,7 +88,7 @@ export function origins(here: Here) {
       ...(row.folders ? { folders: row.folders } : {}), ...(row.part !== null ? { folder: row.part } : {}), ...(unmet ? { unmet: true as const, ...(now.prints?.server === serverOf(a) ? { fingerprints: now.prints.shown } : {}) } : {}) } : undefined;
     return { site: site ? { name: site.name } : null, ways, projects: projects(), ...(row.way ? { way: row.way } : {}),
       ...((row.way === 'new' || row.way === 'folder') && row.folder ? { folder: { path: seenBy(row.folder), made: existsSync(join(here.projects, row.folder, 'wiblet.json')) } } : {}), ...(repository && (row.way === 'git' || !row.way && !site) ? { repository } : {}), // Before anything is chosen it is what the form starts with.
-      ...(is.found ? { found: is.found } : {}), ...(is.faults ? { faults: is.faults } : {}), ...(is.left ? { left: is.left } : {}), ...(is.faults && is.version ? { version: is.version } : {}), ...(now.trouble && now.about === asked(row) && !(now.trouble.code === 'unknown-server' && !unmet) /* Someone agreed in a terminal. */ ? { trouble: now.trouble } : {}), ...(row.before ? { before: row.before.address ? [shown(row.before.address), row.before.branch && short(row.before.branch), row.before.part && `in ${short(row.before.part)}`].filter(Boolean).join(', ') : row.before.folder ? seenBy(short(row.before.folder)) : '' } : {}), ...(now.busy || working ? { busy: now.busy ?? 'reading' } : {}),
+      ...(is.found ? { found: is.found } : {}), ...(is.faults ? { faults: is.faults } : {}), ...(is.left ? { left: is.left } : {}), ...(is.faults && is.version ? { version: is.version } : {}), ...(now.trouble && (now.about === undefined || now.about === asked(row)) && !(now.trouble.code === 'unknown-server' && !unmet) /* Someone agreed in a terminal. */ ? { trouble: now.trouble } : {}), ...(row.before ? { before: row.before.address ? [shown(row.before.address), row.before.branch && short(row.before.branch), row.before.part && `in ${short(row.before.part)}`].filter(Boolean).join(', ') : row.before.folder ? seenBy(short(row.before.folder)) : '' } : {}), ...(now.busy || working ? { busy: now.busy ?? 'reading' } : {}),
       keys: keys.map(k => ({ id: k.id, name: k.name, server: k.server, public: `${k.public} wiblet`, fingerprint: k.fingerprint, made: k.made, added: k.added_at.toISOString(), ...(k.used_at ? { lastUsed: k.used_at.toISOString() } : {}), used: row.way === 'git' && row.key === k.id, ...(k.lost ? { lost: true as const } : {}) })),
       servers: servers.map(s => ({ server: s.server, fingerprints: s.prints, since: s.agreed_at.toISOString(), by: by(s.agreed_by) })) };
   };
@@ -132,20 +137,23 @@ export function origins(here: Here) {
   // ---- Looking at it whole ----
 
   const faultsOf = (at: string, problems: Problem[]): Fault[] => problems.slice(0, 100).map(p => ({ file: tidy(inSite(at, p.file)), ...(p.line ? { line: p.line } : {}), ...(p.column ? { column: p.column } : {}), ...(p.source ? { source: tidy(p.source).slice(0, 300) } : {}), says: tidy(p.says.replaceAll(`${at}/`, '')).slice(0, 400), fix: tidy(p.fix.replaceAll(`${at}/`, '')).slice(0, 400) }));
-  async function examine(row: Row): Promise<void> {
+  async function examine(row: Row, who: Who): Promise<void> {
     now.found = now.faults = now.left = now.version = now.of = now.commit = undefined; looked = undefined;
     if (row.way === 'git' && !row.branches) { await readBranches(row); row = await readRow(db()); }
     if (row.way === 'git' && !row.branch) { if (row.branches!.length > 1) return; await writeRow(db(), { branch: row.branches![0]! }); row = await readRow(db()); }
     const of = row.way === 'git' ? await take(row) : row, at = row.way === 'git' ? now.at : row.folder ? join(here.projects, row.folder) : undefined;
     if (!of || !at) return;
     now.busy = 'checking'; now.at = at; now.version = madeFor(at); now.of = chosen(of);
-    const told = await inside({ do: 'look', at }, row);
-    if ('faults' in told) now.faults = faultsOf(at, told.faults); else if ('seen' in told && told.seen) { now.found = shownAs(at, told.seen); if (told.seen.plan === '' && row.before) await writeRow(db(), { before: null }); } // It is this site, and as it is here.
+    const told = await inside({ do: 'look', at, source: { row: of, commit: now.commit ?? null }, ...(who === 'terminal' ? {} : { by: who.actor }) }, row);
+    if ('faults' in told) now.faults = faultsOf(at, told.faults); else if ('seen' in told && told.seen) now.found = shownAs(at, told.seen);
   }
   /** Reads the files, or brings them in, in a program that can end without this one. What it stopped at is said as people know the place. */
-  async function inside(what: Pick<Work, 'do' | 'at' | 'mark' | 'by'>, row: Row) {
-    const { told, log } = await apart({ ...what, builds: here.builds, database: here.database, site: !!await siteHere(db()) }, what.do === 'look' ? stop.signal : undefined);
-    if (log) throw Object.assign(new Error('apart'), { code: log });
+  async function inside(what: Pick<Work, 'do' | 'at' | 'mark' | 'by' | 'source'>, row: Row) {
+    const { told, log, stores } = await apart({ ...what, builds: here.builds, database: here.database, site: !!await siteHere(db()) }, what.do === 'look' ? stop.signal : undefined);
+    // It can have ended after the site was stored. The database knows, and only if it can’t be asked nobody can tell.
+    if (what.do === 'bring-in' && stores !== undefined && (!told || 'unsure' in told) && await wasStored(here.database, stores).catch(() => no(others.unsure))) return { done: true as const };
+    if (what.do === 'bring-in' && told && 'unsure' in told && stores === undefined) return no(others.unsure);
+    if (log || told && 'unsure' in told) throw Object.assign(new Error('apart'), { code: log ?? 'unsure' });
     if (!told) return no(others.heavy);
     return 'stop' in told ? no(others.broken(tidy(told.stop.replaceAll(`${what.at}/`, '').replaceAll(what.at, row.way === 'git' ? 'the site' : seenBy(row.folder ?? ''))))) : told;
   }
@@ -153,13 +161,11 @@ export function origins(here: Here) {
   async function bringIn(row: Row, mark: string, who: Who): Promise<void> {
     const { found, at, of } = now; if (!found || !at || found.mark !== mark || of !== chosen(row) || !existsSync(join(at, 'wiblet.json'))) { if (mine(at) && !existsSync(join(at, 'wiblet.json'))) now = {}; /* `sweep` took it, so what was found is of no use. */ return no(others.changed); }
     if (!mark) return; // Nothing is new.
-    const first = !await siteHere(db()); now.busy = 'bringing-in'; const told = await inside({ do: 'bring-in', at, mark: now.plain!, ...(who === 'terminal' ? {} : { by: who.actor }) }, row);
+    now.busy = 'bringing-in'; const told = await inside({ do: 'bring-in', at, mark: now.plain!, source: { row, commit: now.commit ?? null }, ...(who === 'terminal' ? {} : { by: who.actor }) }, row);
     if ('faults' in told) { now.faults = faultsOf(at, told.faults); now.found = undefined; return; }
     if ('changed' in told) { if (told.seen) now.found = shownAs(at, told.seen); return no(others.changed); }
-    // Someone may have named another place meanwhile, in a terminal or another window. A new site is from where it came in. One that was here keeps what they named, and the way back leads to where it is from now.
-    const is = await readRow(db()), came = { commit: now.commit ?? null, before: null };
-    if (place(is) === place(row)) await writeRow(db(), came); else if (first) await writeRow(db(), { ...row, ...came }); else { const { before: _, ...was } = row; await writeRow(db(), { before: { ...was, commit: came.commit } }); }
-    drop(); now = {};
+    // It is in, and where it is from with it. Nothing after this may say otherwise.
+    try { drop(); } catch { /* `sweep` takes it later. */ } now = {};
   }
 
   // ---- What can be asked ----
@@ -200,7 +206,7 @@ export function origins(here: Here) {
       case 'example': case 'folder': {
         first(); const folder = what.do === 'example' ? EXAMPLE : what.folder;
         if (what.do === 'folder' && !projects().some(p => p.folder === folder)) no(others.gone);
-        await writeRow(db(), { ...NOTHING, address: row.address, key: row.key, way: what.do, folder }); return examine(await readRow(db()));
+        await writeRow(db(), { ...NOTHING, address: row.address, key: row.key, way: what.do, folder }); return examine(await readRow(db()), who);
       }
       case 'new': { first(); const folder = await making(what.name); if (await siteHere(db())) return no(others.late(seenBy(folder)));
         drop(); now = { busy: 'making' }; await writeRow(db(), { ...NOTHING, address: row.address, key: row.key, way: 'new', folder }); return; }
@@ -251,9 +257,9 @@ export function origins(here: Here) {
       case 'fetch': {
         if (row.way !== 'git' || !isBranch(what.branch) || what.folder !== undefined && !isFolder(what.folder)) return no(others.gone);
         const { before, ...was } = row, other = !!row.branch && (what.branch !== row.branch || (what.folder ?? null) !== row.part);
-        await writeRow(db(), { branch: what.branch, part: what.folder ?? null, folders: what.folder === undefined ? null : row.folders, ...(site && !before && other ? { before: was } : {}) }, same(what.address)); return examine(await readRow(db()));
+        await writeRow(db(), { branch: what.branch, part: what.folder ?? null, folders: what.folder === undefined ? null : row.folders, ...(site && !before && other ? { before: was } : {}) }, same(what.address)); return examine(await readRow(db()), who);
       }
-      case 'look': return examine(row);
+      case 'look': return examine(row, who);
       case 'bring-in': return bringIn(row, String(what.mark), who);
       default: return;
     }

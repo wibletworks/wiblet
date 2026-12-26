@@ -647,8 +647,9 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 - **`src/styles.ts`** brings a `.css` file into a template as words, in React and in the plain way, and refuses one that is imported and never printed.
 - **`src/worth.ts`** finds what is allowed in a template and probably wrong. It gives the template records and settings that note each ID that is asked for, so an ID that isn’t there is told with its line, whichever way the code reads it. It draws pages with and without each thing that people write, to see what never shows, has no mark or isn’t made safe. It draws, so it runs [away from the passwords](../../internal/publishing/README.md#where-it-runs) like the check. Only `wiblet check` asks for it, and lists it under **Worth a look**. An import and an update don’t, so a site that works goes on working. **A site that is right has to stay out of the list, or nobody reads it.** A list in groups, a date that shows only when it is another day, and words that switch something on are all fine, and `test/worth.test.ts` has them beside the mistakes. When it can’t tell, it says nothing. What the published site’s policy refuses is `refused` in `src/embedded.ts`, so a change of the policy in `apps/site/src/serve.ts` belongs there too.
 - **`Broken`** carries every problem found at that stage, each with its file, line and what to do. Lines inside a bundled template come from its source map.
-- **`src/import.ts`** runs the same check, then stores the site’s name, fields, choices and template in one transaction, as the database administrator. It gives the owner the site, the right to create, and every choice. The server’s own logins can’t change any of it. One address imports, for an owner: `POST /api/source`, and only for what it has shown them. `installation.sites` holds one row, for the one site there is.
+- **`src/import.ts`** runs the same check, then stores the site’s name, fields, choices and template in one transaction, as the database administrator, with [where it came from](src/origin/records.ts). It gives the owner the site, the right to create, and every choice. The server’s own logins can’t change any of it. One address imports, for an owner: `POST /api/source`, and only for what it has shown them. `installation.sites` holds one row, for the one site there is.
 - **`src/update.ts`** puts a newer version of that same project in its place, as [Update a site](../../docs/setup.md#update-a-site) describes for whoever runs it. [More below](#updating-a-site).
+- **`src/stored.ts`** ends the transaction of both. PostgreSQL can have stored everything while its answer gets lost, so without an answer `finish` asks what became of the transaction, by its number. `apart` says that number before the last step, so the program that started it can ask the same if `apart` ends there. Only if that fails too is it `Unsure`, and nobody is told that nothing came in. **What goes with a site belongs in that transaction,** or a fault right after it makes one of the two untrue.
 - **`src/content.ts`** brings [many entries from a file](../../docs/import.md) into that site. It checks the whole folder against what is here, and then stores everything in one transaction: pictures, entries, and one first edit each by the installation’s owner, through `save_draft` like any other. It holds the turn for structure changes, which a save doesn’t need, so nobody’s work waits. `drafts.brought_entries` keeps where each came from. No address does this.
 - **`src/preview.ts`** looks at the folder four times a second, builds one version at a time, and replaces what it shows only with a version that passed every check. Which way someone looks at it, as visitors, as an editor or before anything is written, is kept in that program, because links between the pages don’t say it.
 
@@ -656,7 +657,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 
 ### Updating a site
 
-`updateSite` looks, compares, tries and stores, in that order. Only the last changes anything.
+`updateSite` looks, compares, tries and stores, in that order. Only the last changes anything on the site. With the same files it only puts right where the site is from.
 
 1. **Look.** One query reads the site’s fields, lists, entries, waiting copies and agents. It holds nothing.
 2. **Compare.** `planUpdate` is a plain function of what is here and the project. It gives the lines the operator sees, and each reason to refuse. The rules about fields are [in storage](../../internal/persistence/README.md#a-newer-version-of-the-project) too, so a mistake here can’t break them.
@@ -672,7 +673,7 @@ It covers one field at a time. Only an agent is limited to that: a person’s sa
 - **`installedPublishing`** asks for the digest with each request about publishing, and builds the design again when it is another. The Workbench asks every four seconds.
 - **Not kept:** a picture’s old label or file can’t be replaced under the same ID, and nothing here removes one.
 
-`test/update.test.ts` runs it on an installation with two people, artists an owner added, drafts, an agent, a release and a copy that waits. It stops it half-way, sends it twice at once, saves beside it, publishes afterwards, and goes back.
+`test/update.test.ts` runs it on an installation with two people, artists an owner added, drafts, an agent, a release and a copy that waits. It stops it half-way, sends it twice at once, saves beside it, publishes afterwards, and goes back. `test/origin-stored.test.ts` has PostgreSQL refuse the row that says where a site is from, for an import and an update, in the browser and with the commands, and loses the answer to a `COMMIT`.
 
 ## Libraries
 

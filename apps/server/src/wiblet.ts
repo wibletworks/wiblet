@@ -18,7 +18,7 @@ import { build } from './project.ts';
 import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, openStages, setRunner, setStage, type Ajar, type Folders, type Reach } from './releases/installed.ts';
 import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
 import { originCommands } from './origin/commands.ts';
-import { cameFrom, origins, type Here as OriginHere } from './origin/origin.ts';
+import { folderAt, keptNow, origins, unchanged, type Here as OriginHere } from './origin/origin.ts';
 import { serve } from './serve.ts';
 import { sourceHere } from './source.ts';
 import { endSessions } from './sessions.ts';
@@ -149,18 +149,18 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
       + `\nThat page has to say it is installation ${nameOf(state)}. If it doesn’t, another program has port ${PORT}. docs/setup.md says what to do, under “If another page answers”.`);
   } },
   import: { needs: [1, 1], how: 'import <project folder>', async run(at) {
-    const { dir, state } = await ready(), { project: p, already } = await importSite(state.database, at!); if (!already) await cameFrom(originHere(dir, state), at!, true);
+    const { dir, state } = await ready(), source = folderAt(originHere(dir, state), at!), { project: p, already, mended } = await importSite(state.database, at!, { source }).catch(unchanged);
     const kinds = [...new Set(p.targets.map(t => t.kind))].filter(k => k !== 'asset'), lists = kinds.map(kind => `${kind} (${p.targets.filter(t => t.kind === kind).length})`), { one, several } = called(p.schema);
-    console.log(already ? `${p.name} is here already, from these same files. Nothing was changed.`
+    console.log(already ? `${p.name} is here already, from these same files. ${mended ? keptNow(source) : 'Nothing was changed.'}`
       : `${p.name} is imported${p.schema.none && !p.targets.length ? '' : `: ${p.schema.none ? '' : `${counted(p.schema.fields.length, 'field')}, `}${counted(p.targets.filter(t => t.kind === 'asset').length, 'picture')}${lists.length ? ` and what its fields can choose from: ${lists.join(', ')}` : ''}`}.`
         + `${p.schema.parts?.collections ? `\nIts pages also show ${p.schema.parts.collections.map(c => `${c.plural} (${c.id})`).join(' and ')}, once the owner has made ${p.schema.parts.collections.length > 1 ? 'those collections' : 'that collection'} under Collections and fields. The ID in brackets is made from what one is called there.` : ''}\n${p.schema.none ? `Its pages are there to edit, at http://127.0.0.1:${PORT}/workbench/.` : `It has no ${several} yet, because fixtures aren’t imported. The owner can create the first ${one} at http://127.0.0.1:${PORT}/workbench/.`}`);
     aside(at!);
   } },
   ...originCommands({ here: async () => { const { dir, state } = await ready(); return originHere(dir, state); }, tool: TOOL, quoted }),
   update: { needs: [1, 2], how: 'update <project folder> [the code it gave you]', async run(at, agreed) {
-    const { dir, state } = await ready(), said = await updateSite(state.database, at!, { agreed, builds: folders(dir).builds }), { name } = said.project; if (!('plan' in said)) await cameFrom(originHere(dir, state), at!);
+    const { dir, state } = await ready(), source = folderAt(originHere(dir, state), at!), said = await updateSite(state.database, at!, { agreed, builds: folders(dir).builds, source }).catch(unchanged), { name } = said.project;
     aside(at!);
-    if (!('plan' in said)) return console.log(said.status === 'already' ? `${name} is here already, from these same files. Nothing was changed.`
+    if (!('plan' in said)) return console.log(said.status === 'already' ? `${name} is here already, from these same files. ${said.mended ? keptNow(source) : 'Nothing was changed.'}`
       : `${name} is updated, and everything people made here is kept. A page that is open in a browser has it within a few seconds.`);
     if (said.status === 'moved') console.log('That code isn’t for what this would do now. The project or the site has changed since, or it was mistyped. Nothing was changed.\n');
     console.log(`What this would do to ${name}. Nothing has changed yet.\n\n${planned(said.plan)}\n\nTo do it, run:\n  ${TOOL} update ${quoted(at!)} ${said.mark}`);

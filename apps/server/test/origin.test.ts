@@ -9,13 +9,14 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, nameOf, type Installation } from '../src/installation.ts';
-import { cameFrom, origins, type Origins, type Who } from '../src/origin/origin.ts';
+import { folderAt, origins, type Origins, type Who } from '../src/origin/origin.ts';
 import { apart, LIMITS } from '../src/origin/apart.ts';
 import { layOut } from '../src/origin/incoming.ts';
 import { answerAt } from '../src/git/wire.ts';
 import { originCommands, readSecret } from '../src/origin/commands.ts';
 import type { Ask, State } from '../src/origin/state.ts';
 import { git, madeKey, pressed, put, repository, sshServer, webServer, type Pressed } from './git-kit.ts';
+import { updateSite } from '../src/update.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 
 // Where a site comes from, from the first choice to the site in the database, with a made-up private repository on this computer.
@@ -291,13 +292,13 @@ test('with a site here, naming another repository or branch loses nothing until 
 });
 
 test('a site that came in with a command says where from, and one whose owner is none any more doesn’t come in', async () => {
-  const w = await world(), to = join(w.projects, 'mine'); cpSync(gallery, to, { recursive: true }); await importSite(w.state.database, to); await cameFrom({ database: w.state.database, projects: w.projects }, to, true); let s = (await w.it.read(w.me))!;
-  assert.deepEqual([s.way, s.folder?.path], ['folder', '/Users/ada/wiblet/projects/mine']); s = await w.ask({ do: 'look' }); assert.equal(s.found?.plan, ''); await cameFrom({ database: w.state.database, projects: w.projects }, dir, true); s = (await w.it.read(w.me))!; assert.deepEqual([s.way, s.folder], [undefined, undefined]);
+  const w = await world(), to = join(w.projects, 'mine'), elsewhere = join(dir, 'elsewhere'); cpSync(gallery, to, { recursive: true }); cpSync(gallery, elsewhere, { recursive: true }); { const file = join(elsewhere, 'wiblet.json'); writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), name: 'Newer Yard' })); } await importSite(w.state.database, to, { source: folderAt(w, to) }); let s = (await w.it.read(w.me))!;
+  assert.deepEqual([s.way, s.folder?.path], ['folder', '/Users/ada/wiblet/projects/mine']); s = await w.ask({ do: 'look' }); assert.equal(s.found?.plan, ''); const plan = await updateSite(w.state.database, elsewhere); assert.ok('mark' in plan); await updateSite(w.state.database, elsewhere, { agreed: plan.mark, source: folderAt(w, elsewhere) }); s = (await w.it.read(w.me))!; assert.deepEqual([s.way, s.folder], [undefined, undefined]);
   const x = await world(); await assert.rejects(importSite(x.state.database, join(x.projects, 'gallery'), { by: 'someone' }), /Only an owner/); assert.equal((await x.it.read(x.me))!.site, null);
 });
 
 test('a site that takes too long or too much to read ends the program that reads it, and that is said', async () => {
-  const w = await world(), work = { do: 'look', at: join(w.projects, 'gallery'), builds: join(w.at, 'builds'), database: w.state.database, site: false } as const;
+  const w = await world(), work = { do: 'look', at: join(w.projects, 'gallery'), builds: join(w.at, 'builds'), database: w.state.database, site: false, source: folderAt({ projects: dir }, dir) } as const;
   assert.deepEqual(await apart(work, undefined, { seconds: .2, memory: 320, answer: 60_000_000 }), { told: null }); assert.deepEqual((await apart(work, undefined, { seconds: 60, memory: 320, answer: 1000 })).told, null); assert.equal((await apart(work, undefined, { seconds: 60, memory: 8, answer: 60_000_000 })).told, null);
   const over = new AbortController(), going = apart(work, over.signal); over.abort(); assert.equal((await going).told, null);
   const seen = LIMITS.seconds; LIMITS.seconds = .2; try { const s = await w.ask({ do: 'example' }); assert.match(s.trouble!.says, /too much time or memory/); assert.equal(s.site, null); } finally { LIMITS.seconds = seen; } assert.ok((await w.ask({ do: 'look' })).found);
