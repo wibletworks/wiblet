@@ -645,6 +645,8 @@ Here the stand-in withdraws an artist by dropping it from a list in memory, and 
 - **Single entries that are in a ticked part aren’t offered.** What is ticked stays in sight while you search, and when the list can’t be read again. The list has its own room, so nothing under it moves.
 - **It says what the site calls its own things.** An exhibition is only the example.
 - **The token is shown once.** It is only in this screen’s memory, so leaving or reloading loses it, and nothing can show it again. Escape doesn’t close its window. It isn’t in the settings or the command.
+- **It says connected only when the server has seen the token.** That is `lastUsed` in the list, which the screen asks for every ten seconds anyway, so the steps ask nothing of their own. A list that can’t be read is neither yes nor no, and it says so.
+- **How to connect it** has the same steps for one that is there, without the token. Whoever may see the agent may read them.
 - **More time** counts from now and keeps the token. **End** asks you to confirm.
 - **Who did what** is for the whole site, newest first, with a link to each entry. It opens with agents only, because that is quick on any site, and looks again every ten seconds. **Show older** gives 100 more.
 - **The list never makes an agent’s reach look smaller than it is.** A part whose name can’t be read is counted.

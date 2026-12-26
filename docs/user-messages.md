@@ -471,6 +471,10 @@ Only owners of a site have this screen.
 | **… (put away)** in where an agent may go | An owner put that collection away, so the agent can do nothing in it now | Nothing. It can again if the collection [is brought back](user-guide.md#put-one-away) |
 | **… (not on the site now)** in where an agent may go | The site’s project says nothing of entries, so there is nothing in it | Nothing. It can again if a later version of the project has entries. End it if it shouldn’t |
 | **Nothing you can see** under an agent | Another owner let it into something you can’t open | Ask them. You can still end it |
+| **… hasn’t connected yet**, under the steps | The server hasn’t seen its token. It is asked again every ten seconds | Finish the steps and ask the agent something. If it stays, open **If it doesn’t connect** |
+| **Can’t tell now whether … has connected** | The server didn’t answer | Nothing. It is asked again by itself |
+| **… is connected** | The server has seen its token | Nothing |
+| **… has ended, so it can’t connect** | Someone ended it, or its time is over | Let in another |
 | **Never ends by itself** under an agent | Its token has no last day | End it when the work is done |
 | **Has a kind of access that this page doesn’t know** under an agent | Wiblet was updated after you opened this page. The agent may be able to do more than you see | Load the page again. If it still says so, end the agent or ask whoever looks after Wiblet |
 | **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |

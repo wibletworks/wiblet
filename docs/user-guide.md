@@ -351,6 +351,9 @@ It works on words and pictures, and never on where the site comes from. It can�
 3. Choose **What it may do there**: **Only read**, or **Read and change drafts**. Adding new entries is a tick of its own. So is what only owners see, and its line says what that is. Parts that only owners see need it too.
 4. Choose **For how long**, 30 days at the most. Read the sentence at the foot, which says all of it in words. Then choose **Make its token**.
 5. Follow the four steps in the window: copy the token, put it in a file, run the command for Claude Code, and ask your first question. **It is shown once.** Anyone who has the token can do what you chose, so keep it to yourself. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) has more, also for other programs.
+6. Leave the window open while you ask that first question. Under the steps it says that the agent is connected, within about ten seconds of its first use. **If it doesn’t connect** has what to look at.
+
+To see the steps again, open the three dots beside the agent and choose **How to connect it**. They don’t have the token, which nothing can show again. If you lost it, end that agent and let in another.
 
 **Agents with access** says what each agent can reach and do, when it ends and when it was last used. An agent from before Wiblet kept that shows its last save, or **Not used yet** if it never saved, until it comes again. **More time** lets one go on for up to 30 days from now, with the token it has. **End** stops it at once. What it changed stays, as drafts.
 

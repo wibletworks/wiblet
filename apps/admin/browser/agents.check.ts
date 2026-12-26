@@ -121,6 +121,25 @@ test('an owner lets an agent in by keyboard, and its token is shown once', async
   await close();
 });
 
+test('the steps say when the agent has connected, and only once the server has seen it', async () => {
+  const { page, token, fill, make, close } = await open(), look = () => page.evaluate(() => { dispatchEvent(new Event('focus')); }), joined = token.locator('.wb-joined');
+  await fill(); await make(); await joined.getByText('Label writer hasn’t connected yet. This changes by itself once it has used Wiblet.').waitFor();
+  assert.deepEqual(await moved(page, async () => { says = { '/api/agents': 503 }; await look(); await joined.getByText('Can’t tell now whether Label writer has connected.').waitFor(); }), []);
+  says = {}; agents[0].lastUsed = new Date().toISOString(); assert.deepEqual(await moved(page, async () => { await look(); await joined.getByText('Label writer is connected. Last used just now.').waitFor(); }), []);
+  await shot(page, 'agents-connected');
+  agents[0].ended = true; await look(); await joined.getByText('Label writer has ended, so it can’t connect.').waitFor();
+  await token.getByText('If it doesn’t connect').click(); await token.getByText('It reads the token only when it starts.').waitFor(); await close();
+});
+
+test('the steps can be read again for one that is there, without its token', async () => {
+  owner = false; // Also for someone who only let it in.
+  const { page, now, close } = await open(), again = page.getByRole('dialog', { name: 'Connect Example agent' }), more = now.getByRole('button', { name: 'More for Example agent' });
+  await more.click(); await now.getByRole('button', { name: 'How to connect it' }).click(); await again.getByText('If it is lost, end this agent and let in another.').waitFor();
+  assert.equal(await again.getByLabel('Token', { exact: true }).count(), 0); await again.getByRole('button', { name: 'Copy for Claude Code' }).waitFor(); await again.getByText('Example agent hasn’t connected yet.').waitFor();
+  await shot(page, 'agents-connect'); await page.keyboard.press('Escape'); await again.waitFor({ state: 'detached' }); assert.equal(await more.evaluate((e: any) => e === document.activeElement), true);
+  assert.equal(posts.length, 0); await close();
+});
+
 test('the settings are for the way Wiblet runs', async () => {
   const { page, token, fill, make, close } = await open(undefined, { permissions: ['clipboard-read', 'clipboard-write'] });
   await page.goto(`${url}#contained`); await page.reload(); await page.getByRole('heading', { name: 'Agents', exact: true }).waitFor();

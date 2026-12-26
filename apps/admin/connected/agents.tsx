@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import './agents.css';
 import './pages.css';
-import { Dialog, Empty, Icon, Notice, Notices, PageHead, room, Said, Waiting, Words, type RecordSchema } from '../src/index.ts';
+import { Dialog, Empty, Icon, More, Notice, Notices, PageHead, room, Said, Waiting, Words, type RecordSchema } from '../src/index.ts';
 import { agentAccess, type Act, type Agent, type AgentAccess, type Issued, type Reach } from './agent-access.ts';
 import type { Collection, Connection, Entry, Person } from './connection.ts';
 import { when } from './when.ts';
@@ -46,7 +46,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
   const [unread, setUnread] = useState(false);
   const [token, setToken] = useState<Token | null>(null);
   const [looks, setLooks] = useState(0);
-  const [asking, setAsking] = useState(false), [sure, setSure] = useState<Agent | null>(null), [longer, setLonger] = useState<Agent | null>(null);
+  const [asking, setAsking] = useState(false), [sure, setSure] = useState<Agent | null>(null), [longer, setLonger] = useState<Agent | null>(null), [joining, setJoining] = useState<Agent | null>(null);
   const [ending, setEnding] = useState(''), [said, setSaid] = useState<{ agent: Agent; how: 'ended' | 'denied' | 'unknown' } | null>(null), [done, setDone] = useState('');
   const turn = useRef(0), going = useRef('');
   const read = useCallback(async () => {
@@ -103,7 +103,7 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
 
   return <><PageHead title="Agents" actions={(!seen || seen.owner) && <button type="button" className="wb-button" data-main="" style={seen ? undefined : { visibility: 'hidden' }} onClick={() => { void readKinds(); setAsking(true); }}><Icon name="add" />Let an agent in</button>} /><div className="wb-body"><div className="wb-column wb-agents">
     <p>An agent is a program, such as Claude Code, that works in the drafts of this site. You say how far it may go. It never has more access than the person who let it in, and only people approve, publish and change the site’s structure.</p>
-    <List seen={kinds === undefined ? null : seen} unread={unread} read={again} ending={ending} onEnd={setSure} onLonger={seen?.owner ? setLonger : undefined} about={about} />
+    <List seen={kinds === undefined ? null : seen} unread={unread} read={again} ending={ending} onEnd={setSure} onLonger={seen?.owner ? setLonger : undefined} onJoin={setJoining} about={about} />
     {seen && !seen.owner && <p>Only an owner of this site can let an agent in or see who did what.</p>}
     {seen?.owner && <WhoDidWhat {...{ access, looks }} agents={seen.agents} at={e => editAt(kinds?.find(c => c.id === e.collection), e.id)} />}
   </div></div>
@@ -115,7 +115,10 @@ export function Agents({ person, link, entries, schema, editAt, contained = fals
     <button type="button" className="wb-button" autoFocus onClick={() => setSure(null)}>Cancel</button><button type="button" className="wb-button" data-main="" onClick={() => { setSure(null); void end(sure); }}>End it</button></div></Dialog>}
   {longer && <MoreTime agent={longer} access={access} onClose={() => { setLonger(null); void again(); }} onDone={until => { setLonger(null); setSaid(null); setDone(`${longer.client} now ends ${when(until)}. It keeps its token.`); void again(); }} />}
   {asking && !token && <LetIn {...{ access, link }} kinds={offered} readKinds={readKinds} read={again} onClose={() => setAsking(false)} onIssued={t => { setAsking(false); setDone(''); setToken(t); void again(); }} />}
-  {token && <TokenOnce token={token} contained={contained} onDone={() => setToken(null)} />}</>;
+  {token && <TokenOnce {...{ token, contained, unread }} agent={seen?.agents.find(a => a.id === token.id)} onDone={() => setToken(null)} />}
+  {joining && <Dialog title={`Connect ${joining.client}`} detail="Its token was shown once, when it was made. If you kept it, these steps connect a program with it. If it is lost, end this agent and let in another." onClose={() => setJoining(null)}>
+    <Connect {...{ contained, unread }} client={joining.client} agent={seen?.agents.find(a => a.id === joining.id)} />
+    <div className="wb-actions"><button type="button" className="wb-button" data-main="" onClick={() => setJoining(null)}>Close</button></div></Dialog>}</>;
 }
 
 /** How long ago, roughly. It is looked at again every ten seconds. */
@@ -125,7 +128,7 @@ function ago(iso: string) {
 }
 /** When it ends, or that it doesn’t. One that never would have ended has no time to say when someone ended it. */
 const ends = (a: Agent, [ended, never, end] = ['Ended', 'Never ends by itself', 'Ends']) => a.expiresAt === 'never' ? a.ended ? ended : never : `${a.ended ? ended : end} ${when(a.expiresAt)}`;
-function List({ seen, unread, ending, onEnd, onLonger, read, about }: { seen: { owner: boolean; agents: Agent[] } | null; unread: boolean; ending: string; onEnd(a: Agent): void; onLonger: ((a: Agent) => void) | undefined; read(): Promise<unknown>; about(a: Agent): { where: string; can: string } }) {
+function List({ seen, unread, ending, onEnd, onLonger, onJoin, read, about }: { seen: { owner: boolean; agents: Agent[] } | null; unread: boolean; ending: string; onEnd(a: Agent): void; onLonger: ((a: Agent) => void) | undefined; onJoin(a: Agent): void; read(): Promise<unknown>; about(a: Agent): { where: string; can: string } }) {
   const live = seen?.agents.filter(a => !a.ended) ?? [], over = seen?.agents.filter(a => a.ended) ?? [];
   const words = (a: Agent) => { const { where, can } = about(a); return <div><strong>{a.client}</strong><span data-far="">{where}</span><span>{can}</span>
     <span>Let in by {a.yours ? 'you' : a.by || 'someone no longer here'}. {ends(a)}. {a.lastUsed ? `Last used ${ago(a.lastUsed)}` : 'Not used yet'}</span></div>; };
@@ -134,7 +137,7 @@ function List({ seen, unread, ending, onEnd, onLonger, read, about }: { seen: { 
     {!seen ? unread ? <p role="alert">Can’t read the list of agents. {again}</p> : <div className="wb-card"><Waiting label="Reading the list…" rows={2} /></div>
       : live.length ? <ul className="wb-card">{live.map(a => <li key={a.id}>{words(a)}<span className="wb-agent-acts">
         {onLonger && a.expiresAt !== 'never' && <button type="button" className="wb-button" data-quiet="" aria-label={`More time for ${a.client}`} onClick={() => onLonger(a)}>More time</button>}
-        <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button></span></li>)}</ul>
+        <button type="button" className="wb-button" aria-label={`End ${a.client}`} aria-disabled={!!ending} onClick={() => { if (!ending) onEnd(a); }}><Words of={['End', 'Ending…']} show={ending === a.id ? 1 : 0} /></button><More label={a.client} items={[{ label: 'How to connect it', onSelect: () => onJoin(a) }]} /></span></li>)}</ul>
         : <div className="wb-card"><Empty spot={over.length ? undefined : 'people'} title="No agent has access now.">{seen.owner && 'Let one in to correct words all over the site, fill in what is missing, or draft new entries for you to look over.'}</Empty></div>}
     {over.length > 0 && <details><summary>Ended ({over.length})</summary><ul className="wb-card">{over.map(a => <li key={a.id}>{words(a)}</li>)}</ul></details>}
   </section>;
@@ -246,8 +249,14 @@ function LetIn({ access, link, kinds, readKinds, read, onClose, onIssued }: Pick
 
 /** The first thing to ask, which shows that it works and what it may do. The MCP guide has the same. */
 const FIRST = 'Use Wiblet to tell me what you can see and change on my site.';
-/** The token is only in this screen’s memory. Nothing here stores it or puts it in an address. */
-function TokenOnce({ token, contained, onDone }: { token: Token; contained: boolean; onDone(): void }) {
+/** Whether it has come with its token yet, from the list, which is asked for again every ten seconds. It says connected only if the server has seen it. */
+function Joined({ client, agent, unread }: { client: string; agent: Agent | undefined; unread: boolean }) {
+  return <div className="wb-joined"><p role="status" style={{ minHeight: room(2, 3) }}>{agent?.ended ? `${client} has ended, so it can’t connect.`
+    : agent?.lastUsed ? <><strong>{client} is connected.</strong> Last used {ago(agent.lastUsed)}.</>
+      : unread ? `Can’t tell now whether ${client} has connected. It is asked again by itself.` : `${client} hasn’t connected yet. This changes by itself once it has used Wiblet.`}</p></div>;
+}
+/** The steps that connect a program, and whether it has. With `token`, the steps begin by keeping it. Without, it is taken to be in its file already. */
+function Connect({ token, client, agent, unread, contained }: { token?: string; client: string; agent: Agent | undefined; unread: boolean; contained: boolean }) {
   const [copied, setCopied] = useState({ name: '', said: '' });
   // In Docker the script finds Wiblet and the token by itself. ../../server/src/mcp/README.md has both.
   const settings = JSON.stringify({ mcpServers: { wiblet: contained ? { command: 'sh', args: ['/path/to/wiblet/apps/server/docker/agent.sh'] } : { command: 'node', args: ['/path/to/wiblet/apps/server/src/mcp/stdio.ts'],
@@ -263,17 +272,28 @@ function TokenOnce({ token, contained, onDone }: { token: Token; contained: bool
     }
   };
   const step = (name: string, does: string, text: string) => <div className="wb-copy"><pre>{text}</pre><button type="button" className="wb-button" onClick={e => void copy(text, name, e.currentTarget.previousElementSibling)}>{does}</button><p role="status">{copied.name === name && copied.said}</p></div>;
-  // Escape would lose it for good, so only the button closes this.
-  return <Dialog title={`The token for ${token.client}`} busy onClose={onDone}><div className="wb-token">
-    <p><strong>It is shown once.</strong> Copy it before you leave this page. If you lose it, end this agent and let in another. Until {when(token.expiresAt)}, any program that has it can {token.may}.</p>
-    <ol>
-      <li><div className="wb-copy"><input readOnly value={token.token} aria-label="Token" spellCheck={false} autoComplete="off" onFocus={e => e.target.select()} />
-        <button type="button" className="wb-button" onClick={e => void copy(token.token, 'Token', e.currentTarget.previousElementSibling)}>Copy token</button><p role="status">{copied.name === 'Token' && copied.said}</p></div></li>
-      <li><p>On this computer, put it alone in a file that only your account can read. Run this, paste it, then press Enter and Ctrl+D. It takes the place of another agent’s token there.</p>{step('Command', 'Copy command', '(umask 077 && cat > ~/wiblet-agent-token)')}</li>
+  return <div className="wb-token"><ol>
+      {token && <li><div className="wb-copy"><input readOnly value={token} aria-label="Token" spellCheck={false} autoComplete="off" onFocus={e => e.target.select()} />
+        <button type="button" className="wb-button" onClick={e => void copy(token, 'Token', e.currentTarget.previousElementSibling)}>Copy token</button><p role="status">{copied.name === 'Token' && copied.said}</p></div></li>}
+      <li><p>On this computer, put {token ? 'it' : 'the token'} alone in a file that only your account can read. Run this, paste it, then press Enter and Ctrl+D. It takes the place of another agent’s token there.{!token && ' If it is in that file already, go on.'}</p>{step('Command', 'Copy command', '(umask 077 && cat > ~/wiblet-agent-token)')}</li>
       <li><p>For Claude Code, run this once, in the folder of your copy of Wiblet:</p>{step('Command for Claude Code', 'Copy for Claude Code', claude)}
         <details><summary>For another program</summary><p>Give your MCP client these settings, with {contained ? 'the path of your own copy of Wiblet' : 'your own two paths'}. The token doesn’t go in them.</p>{step('Settings', 'Copy settings', settings)}</details></li>
       <li><p>Start a new session, and ask it for something, such as:</p>{step('Request', 'Copy request', FIRST)}</li></ol>
-    <div className="wb-actions"><button type="button" className="wb-button" data-main="" onClick={onDone}>I’ve kept it, hide it now</button></div></div></Dialog>;
+    <Joined {...{ client, agent, unread }} />
+    <details><summary>If it doesn’t connect</summary><ul>
+      <li>Start a new session of the program. It reads the token only when it starts.</li>
+      <li>If Claude Code says that wiblet is there already, it was added before. Go on with the next step.</li>
+      <li>Put the token in its file again, whole and with nothing else in it.</li>
+      <li>{contained ? 'Look whether Wiblet’s container is running, on the same computer as the program.' : 'Look whether Wiblet is running, on the same computer as the program, and that the two paths are your own.'}</li>
+      <li>If every answer is <code>invalid-proof</code>, the token has ended or belongs to another Wiblet.</li></ul></details></div>;
+}
+/** The token is only in this screen’s memory. Nothing here stores it or puts it in an address. */
+function TokenOnce({ token, onDone, ...more }: { token: Token; contained: boolean; unread: boolean; agent: Agent | undefined; onDone(): void }) {
+  // Escape would lose it for good, so only the button closes this.
+  return <Dialog title={`The token for ${token.client}`} busy onClose={onDone}>
+    <p><strong>It is shown once.</strong> Copy it before you leave this page. If you lose it, end this agent and let in another. {token.expiresAt === 'never' ? 'Until someone ends it' : `Until ${when(token.expiresAt)}`}, any program that has it can {token.may}.</p>
+    <Connect {...more} token={token.token} client={token.client} />
+    <div className="wb-actions"><button type="button" className="wb-button" data-main="" onClick={onDone}>I’ve kept it, hide it now</button></div></Dialog>;
 }
 
 function WhoDidWhat({ access, agents, looks, at }: { access: AgentAccess; agents: Agent[]; looks: number; at(entry: NonNullable<Act['entry']>): string }) {
