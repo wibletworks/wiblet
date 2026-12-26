@@ -28,7 +28,7 @@ A review must bind the current directory, contact reference and revision, action
 
 ## Mount it on a Test host
 
-**Not mounted yet.** The [signed-in route](../../apps/server/src/installed-contacts.ts) lets a person use the directory with their Workbench session. It holds that session and the current grant until the answer is delivered and on record. It gives nobody access: the host supplies an `InstalledContactsAuthority`, and there is none in Wiblet yet. Leave the screen out of the navigation until there is.
+**Not mounted yet.** The [signed-in route](../../apps/server/src/installed-contacts.ts) lets a person use the directory with their Workbench session. It holds that session and the current grant until the answer is delivered and on record. It gives nobody access: the host supplies an `InstalledContactsAuthority`. [Decide who may use Contacts](contacts-authority.md) has one, also unmounted. Leave the screen out of the navigation until it is accepted.
 
 In `serve.ts`, make the handler once at startup. `testContacts` is a new optional setting with the store, scope, package and authority.
 
