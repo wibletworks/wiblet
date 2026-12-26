@@ -10,7 +10,7 @@ The [queue](../attention/README.md) records how an operator handled an uncertain
 - Use [mountAttentionQueue](../../../admin/connected/attention-queue.tsx) in an empty authenticated slot for the whole screen: the list, one open review and the way back. It speaks to the route above. Give it a `session` value that changes with the person or their rights, and call the function it returns before any of those change. A lost answer and a refusal look the same there: nothing is sent again, and **Check again** reads what is true now.
 - For a single review inside another screen, use [mountAttention](../../../admin/connected/attention-mount.tsx) in the same kind of slot. Bind its callback through the host's session and CSRF protections to the native operator. Dispose before changing selection, session or authority. Disposing ignores late replies and cannot undo an already committed action. Refresh current status after a lost reply. The access rules live on the server.
 
-These modules leave the shared assembler and ordinary startup unchanged. No Workbench menu opens the screen yet. A desk made from an installation's own sign-ins and a durable issuer remain pending. The queue sits in the paired Test database while people and their rights sit in the management database, so the host has to hold both through commit.
+These modules leave the shared assembler and ordinary startup unchanged. No Workbench menu opens the screen yet. The [review authority](authority.md) keeps who may review what and makes a desk from an installation's own sessions and agent keys. It isn't mounted either.
 
 ## Service-free verification
 
@@ -45,7 +45,7 @@ The Bridge's journal allows a sent job to become unknown or done, once. It has n
 node --test apps/server/test/attention-postgres.test.ts
 ```
 
-This needs Docker and [the test database's image](../../../../docs/setup.md#start-it-with-node). [database.mts](../../attention-fixture/database.mts) makes and removes the database `wiblet_test` and three logins in the test service, never in a real installation. Another check that needs the queue on PostgreSQL uses the same file. Run one of them at a time, because the names are fixed. [The fixture](../../attention-fixture/stage.mts) runs the Bridge's own SQL, stores an invented visitor's message with the Forms writer and sends it with the Bridge's recorder. The provider is a capture inside the program that stays silent, so the job becomes unknown the way a real one would. Two things are stand-ins: the visitor's table and `plugin_control.prepared`, which Keeper makes while it prepares a package.
+This needs Docker and [the test database's image](../../../../docs/setup.md#start-it-with-node). [database.mts](../../attention-fixture/database.mts) makes and removes the database `wiblet_test` and its logins in the test service, never in a real installation. Another check that needs the queue on PostgreSQL uses the same file. Run one of them at a time, because the names are fixed. [The fixture](../../attention-fixture/stage.mts) runs the Bridge's own SQL, stores an invented visitor's message with the Forms writer and sends it with the Bridge's recorder. The provider is a capture inside the program that stays silent, so the job becomes unknown the way a real one would. Two things are stand-ins: the visitor's table and `plugin_control.prepared`, which Keeper makes while it prepares a package.
 
 On PostgreSQL 17.12 it shows that:
 
@@ -54,7 +54,7 @@ On PostgreSQL 17.12 it shows that:
 - two people who press at once leave one decision, and the same request sent again adds nothing
 - a review outlives the program, and the duty owner sees it after its deadline
 - the [whole journey](../../attention-fixture/journey.mts) passes with a [temporary queue](../../attention-fixture/postgres.mts) for a login with the importer's rights, and its rollback leaves the queue and the job as they were
-- an agent that signs in with [the official MCP client](../../attention-fixture/client.mts) and Wiblet's own OAuth code gets the two tools its owner chose, asks for a review, is refused a third, renews, and is out at once when the owner's access ends. The issuer's storage and the network between them are in memory, and the grant comes from the test, because Wiblet has no durable issuer for this yet
+- an agent that signs in with [the official MCP client](../../attention-fixture/client.mts) and Wiblet's own OAuth code gets the two tools its owner chose, asks for a review, is refused a third, renews, and is out at once when the owner's access ends. The issuer's storage and the network between them are in memory, and the grant comes from the test, because the [review authority](authority.md) doesn't know agents that sign in by browser yet
 
 ## Browser proof
 
