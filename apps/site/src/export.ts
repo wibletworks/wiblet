@@ -4,7 +4,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { readStage } from '../../../internal/publishing/access.ts';
 import { canonical, copyLarge, readDelivery, sha256, type Page } from '../../../internal/publishing/delivery.ts';
 import { folderOf, listed, searchFiles } from '../../../internal/publishing/search-files.ts';
-import { HIDDEN, KEEP, MEDIA, PAGE, pageFor, searches } from './serve.ts';
+import { HIDDEN, KEEP, MEDIA, PAGE, PDF, pageFor, searches } from './serve.ts';
 
 // The live release as plain files, for a web server that knows nothing of Wiblet. It only reads the delivery folder, like the program that serves it.
 
@@ -19,7 +19,7 @@ export interface Exported {
   path: string; approved?: string;
   type: string;
   /** Which of the headers its server should send. */
-  headers: 'page' | 'media' | 'search';
+  headers: 'page' | 'media' | 'pdf' | 'download' | 'search';
 }
 export interface Export { format: 1; release: string; headers: { [kind in Exported['headers']]: { [name: string]: string } }; files: Exported[] }
 
@@ -28,6 +28,8 @@ const HEADERS: Export['headers'] = {
   // The rest of a page’s policy is in the page. This one a browser only takes from a server.
   page: { 'x-content-type-options': PAGE['x-content-type-options'], 'referrer-policy': PAGE['referrer-policy'], [POLICY]: ANCESTORS },
   media: { ...MEDIA, ...HIDDEN, ...KEEP },
+  // As the site program sends a document: a PDF opens, which a stricter policy would stop in some browsers, and any other is saved.
+  pdf: { ...PDF, ...HIDDEN, ...KEEP }, download: { ...MEDIA, ...HIDDEN, ...KEEP, 'content-disposition': 'attachment' },
   search: { 'x-content-type-options': PAGE['x-content-type-options'], ...HIDDEN, ...KEEP },
 };
 
@@ -77,7 +79,7 @@ export async function exportRelease(from: string, bundle: string, to: string): P
       await put(file, Buffer.from(made), { path, approved: page.file, type: 'text/html; charset=utf-8', headers: 'page' });
     }
     for (const { name: file, path, type, file: hash, size } of pictures) {
-      const its = { path, approved: hash, type, headers: 'media' } as const;
+      const its = { path, approved: hash, type, headers: size === undefined ? 'media' : type === 'application/pdf' ? 'pdf' : 'download' } as const;
       if (size === undefined) { await put(file, await site.file(hash), its); continue; }
       await fs.mkdir(dirname(join(inside, file)), { recursive: true });
       await copyLarge({ open: async () => { const open = await site.open(hash, size); return { size, read: () => open.read(0, size - 1), close: open.close }; } }, hash, size, join(inside, file));

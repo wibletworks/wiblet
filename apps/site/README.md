@@ -82,7 +82,28 @@ python3 -m http.server 8080 --directory ./my-site/site                # look at 
 2. **`export.json` stays with you.** It names the release and each file with its SHA-256, and for each page what was approved. Keep the digest that the export prints somewhere else: with it `--check` proves the record too.
 3. **For a newer release, take the old files away and put the new ones there.** If you only copy over them, a page that was taken down stays online. The older folders in `-/search` may stay for a while, for whoever still has an older page open, but not if something had to be taken down: they hold its words. To go back, put the files of that release there again. Every page brings the search that belongs to it.
 
-**What the server has to do:** answer `/exhibitions` with `exhibitions/index.html`, as most do by sending the visitor to `/exhibitions/`, and keep what follows the `?`. Let it give `404.html` for a wrong address. `export.json` has three sets of headers to send, for pages, pictures and search files. The site works without them, but a server has to send the one that keeps other sites from showing yours in a frame.
+**What the server has to do:** answer `/exhibitions` with `exhibitions/index.html`, as most do by sending the visitor to `/exhibitions/`, and keep what follows the `?`. Let it give `404.html` for a wrong address. The site works without anything else, but [there are headers it should send](#set-up-the-other-server).
+
+### Set up the other server
+
+**A server has to send what `export.json` lists under `headers`,** each set for the files that name it: pages, pictures, PDFs, other documents and search files. Most of a page’s policy is in the page itself. The rest only a server can say:
+
+| Without it | What happens |
+| --- | --- |
+| `content-security-policy` with `frame-ancestors 'none'` | Another site can show yours in a frame |
+| `referrer-policy: no-referrer` | Sites that yours links to learn where the visitor came from |
+| The policy on pictures | An SVG opened by itself could run a script |
+| `content-disposition: attachment` | A document may open in the browser and not be saved |
+
+```sh
+node apps/site/src/host.ts nginx ./my-site > my-site.conf              # settings for nginx
+node apps/site/src/host.ts check ./my-site https://example.test/       # does a running server do it all?
+```
+
+- **For nginx,** `include` that file inside `server { }`, beside `root /path/to/my-site/site;` and `absolute_redirect off;`. Make it again for each export. Settings of your own for `/` would clash with it.
+- **For any other server,** set the headers by hand and let `check` say what is missing. It asks for every file once, only reads, and compares the bytes, the kind, the headers, a wrong address and whether what follows the `?` is kept. It ends with `1` if something isn’t right. It doesn’t look at the certificate’s quality or anything else on that server.
+
+### What to know
 
 **What is different from the release:** every page gets its letters (`utf-8`) and its content policy written in, the one this program sends, so a server that was told nothing gives it too. The page with the results also gets its script and the list of pages. Nothing else changes, and the same release always gives the same files.
 
@@ -100,10 +121,11 @@ If it stops, nothing is there under the name you gave. After a crash a folder th
 
 **Not there:** redirects, a sitemap, `robots.txt`, a signature, an export from the Workbench, and sending it to a server. [Moving a site with its live side](../../docs/architecture/31-recovery.md) is separate work. A document is downloaded under its file’s name, and whether it can be read in parts depends on the server.
 
-**Checked** in Chromium with Python’s own web server, which was told nothing: the same answers as this program for eleven questions, the keyboard, no scripts, lost and changed files, and a page kept from an older release. Not checked: other browsers, nginx, Apache, a CDN or a real host.
+**Checked** in Chromium with Python’s own web server, which was told nothing: the same answers as this program for eleven questions, the keyboard, no scripts, lost and changed files, and a page kept from an older release. nginx 1.30.9 with the settings above did all that `check` asks. Not checked: other browsers, Apache, a CDN or a real host.
 
 ```sh
-node --test apps/site/test/export.test.ts
+node --test apps/site/test/export.test.ts apps/site/test/host.test.ts
+WIBLET_NGINX=nginx:stable-alpine node --test apps/site/test/host.test.ts   # the same with a real nginx, in Docker
 WIBLET_PLAYWRIGHT=/path node --test apps/server/browser/static-search.check.ts   # needs Python 3, no database
 ```
 

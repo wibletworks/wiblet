@@ -44,6 +44,7 @@ test('every page keeps its own policy, and only the page with results may run on
   assert.equal(read(to, 'index.html'), site['/'].replace('<head>', () => `<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${strict}'none'">`));
   for (const p of b.manifest.pages) assert.equal(record.files.find(f => f.path === p.path)!.approved, p.file);
   assert.deepEqual(readFileSync(join(to, 'site/files/x/Price list.pdf')), LARGE); assert.equal(read(to, `media/${sha256(PICTURE)}.svg`), PICTURE.toString());
+  const pdf = record.headers[record.files.find(f => f.type === 'application/pdf')!.headers]; assert.equal(pdf['content-security-policy'], "frame-ancestors 'none'", 'as the site program sends it, or a browser wouldn’t open it');
   assert.ok(record.files.filter(f => f.headers === 'search').every(f => f.path.startsWith(folderOf(b.digest))));
 });
 
