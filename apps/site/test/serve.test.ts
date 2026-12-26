@@ -86,7 +86,7 @@ test('nothing it loads can reach a database or the drafts', () => {
     }
   };
   for (const program of ['../src/serve.ts', '../src/copies.ts']) look(new URL(program, import.meta.url).pathname);
-  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/bridge/post.ts', 'internal/bridge/visit.ts', 'internal/files/send.ts', 'internal/publishing/access.ts', 'internal/publishing/copies.ts', 'internal/publishing/delivery.ts', 'internal/publishing/film-frame.ts', 'internal/publishing/players.ts', 'site/src/copies.ts', 'site/src/forms.ts', 'site/src/serve.ts']);
+  assert.deepEqual([...seen].map(f => f.split('/').slice(-3).join('/')).sort(), ['internal/bridge/post.ts', 'internal/bridge/visit.ts', 'internal/files/send.ts', 'internal/publishing/access.ts', 'internal/publishing/copies.ts', 'internal/publishing/delivery.ts', 'internal/publishing/film-frame.ts', 'internal/publishing/players.ts', 'internal/publishing/search.ts', 'site/src/copies.ts', 'site/src/forms.ts', 'site/src/serve.ts']);
 });
 
 test('a document is sent whole or in part, under its own name, and opens no page', async () => {

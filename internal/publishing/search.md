@@ -6,6 +6,43 @@ How the text of one release is searched. [`search.ts`](search.ts) makes an index
 node --test internal/publishing/search.test.ts   # Node 24, no database, no network
 ```
 
+## Give your site a search
+
+A site has a search once one of its pages has a place for results. Any page can have the box that asks.
+
+```html
+<!-- On every page, such as at the top -->
+<form action="/search" role="search">
+  <label>Search <input type="search" name="q"></label>
+  <button>Search</button>
+</form>
+
+<!-- On the page /search -->
+<main>
+  <h1>Search</h1>
+  <div data-wiblet-results><p>Type a word above.</p></div>
+</main>
+```
+
+In React it is the same: `<section data-wiblet-results>…</section>`. The page can have any address of your own. List it among your pages, and give the form that address.
+
+1. **The form sends with GET,** which is what a form does by itself, and the box is called `q`. `post` goes nowhere.
+2. **What you write in the place** shows until someone asks. Then the results take its place, and a box called `q` without a `value` shows the question again.
+3. **Publish it.** The preview and the editor show the page as you wrote it and don’t search.
+
+**It works without a script,** with the keyboard and with the browser’s Back. The address of a question can be shared or bookmarked.
+
+**Your own words** go on the same element. `{q}` is the question and `{n}` how many pages were found. Without them the words are English.
+
+| Attribute | Without it |
+| --- | --- |
+| `data-found` | `{n} pages for “{q}”` |
+| `data-none` | `Nothing found for “{q}”.` |
+| `data-unavailable` | `Search isn’t available just now. The rest of the site is.` |
+| `data-previous`, `data-next` | `Previous`, `Next` |
+
+**Your own look:** `results-count`, `results-list`, `results-more`, `results-none` and `results-unavailable` are classes, and `<mark>` is round each word that matched. The list is an `<ol>` of links, each with a few words of the page in a `<p>`. Nothing is styled for you.
+
 ## What is found
 
 **Each page brings its title and its own words.** The title is the first `<h1>`, or `<title>` if there is none. The words are those in `<main>`, or without a `<main>` those of the whole page but its top and bottom.
@@ -41,7 +78,7 @@ An invented site of 1,000 pages with 800 words each took 480 to 590 ms to index 
 
 ## If a page can’t be read
 
-There is no index at all, and `answer` says that search isn’t available. A gap would look like a page that doesn’t match. `searcher` tries again after five seconds. Put the damaged file right as [the delivery folder](README.md#the-delivery-folder) says.
+There is no index at all, and `answer` says that search isn’t available. A gap would look like a page that doesn’t match. `searcher` tries again after five seconds. The visitor reads your words for that with a `503`, and the terminal of the site names the file. Put it right as [the delivery folder](README.md#the-delivery-folder) says.
 
 ## The mark in a release
 

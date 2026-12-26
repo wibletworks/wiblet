@@ -53,6 +53,21 @@ The folder says so, in [`stage.json`](../../internal/publishing/README.md#who-ma
 
 One test follows every import from both and fails if it reaches a package, a database or the rest of Wiblet. Keep it that way. This is not production hosting: there is no HTTPS, caching, compression or load test.
 
+## Search
+
+A page with [a place for results](../../internal/publishing/search.md) answers `?q=` from the release that is live at that moment. A switch, or going back to an earlier release, changes what is found with it. There is nothing to rebuild.
+
+- **It asks nobody.** Management and the database can be stopped.
+- **On a private stage** the visit is checked first, as for any page. A copy for a limited time searches its own pages.
+- **An answer is never kept** by a browser and always asks search engines to stay away.
+- **What someone looked for is in no log.** It is in the address, so it is in the visitor’s own history, and a server you put in front of this one may write it down.
+- **A form on a page of such a release may send to this site alone.** On any other release pages still can’t send a form.
+
+| You see | It means |
+| --- | --- |
+| **Search isn’t available just now. The rest of the site is.** (`503`) | A page of this release can’t be read, or there are [too many words](../../internal/publishing/search.md#limits). The terminal says which. It never says “nothing found” instead |
+| The page as if nobody had asked | The box isn’t called `q`, or it was empty |
+
 ## A film on a page
 
 A published page can name YouTube or Vimeo in its manifest. Its frame policy permits only those players, while the form policy still depends on whether the page sends a form. A kept preview cannot send a form. The link in the frame is local HTML until a visitor follows it. The provider then learns of the visit. The film stays with that provider and can disappear independently of the release.
