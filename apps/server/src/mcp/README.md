@@ -219,6 +219,7 @@ It needs what the server's own tests need: installed packages, Docker and the Po
 
 - **Adding pictures, removing anything, approving, publishing and changing the structure.** The last three are [decisions for the owner](../../../../docs/architecture/16-identity.md#agent-and-service-access), and no tool offers them.
 - **Where the site comes from.** No tool reads or changes the repository, the SSH keys or the servers that an owner agreed to, or brings a site in. [Why](../../../../docs/architecture/22a-first-launch.md#what-an-agent-may-do). A tool that only looks for changes is to come, behind a switch of its own.
+- **The tour, and Help.** They show a person round the admin. No tool reads or changes how far someone is with it. [Why](../../../../docs/architecture/22b-first-time-tour.md#decisions). To tell someone what to press, read [the user guide](../../../../docs/user-guide.md#find-your-way), or ask what they see.
 - **A client in the checks.** The tests speak the protocol themselves. On 24 December 2026, on Linux and with Docker, the official TypeScript client 2.x connected, listed the two tools there were then, read what a draft holds and saved a field, and Claude Code 2.1.358 connected and listed both. No model has been asked to use any of them, and nothing was tried on a Mac or from an app that isn't started in a terminal.
 - **Windows.** The private file check needs Unix permissions.
 

@@ -22,7 +22,7 @@ Follow this for every screen in the admin. It puts [Admin and preview editing](.
 | When | Do |
 | --- | --- |
 | Something may appear later | Keep its place from the start: the word of state, the sign beside a field, the end of a row, a button that only some people have |
-| There is more to say | Put it above the page, where it covers and pushes nothing: a tip, a menu, a `Notice` over the foot of the sheet, a `Dialog` |
+| There is more to say | Put it above the page, where it covers and pushes nothing: a tip, a menu, a `Notice` over the foot of the sheet, a `Dialog`. [The tour’s card](README.md#the-tour-and-help) too, and what it covers can be scrolled clear of it |
 | A list is being read | Keep the title, the filters and the sidebar. Show `Waiting` rows as tall as the real ones, only in place of the list |
 | It is read again | Leave what is there until the new one has come |
 | A button works | Keep its width with `Words`, and ignore more presses until there is an answer |
@@ -54,7 +54,7 @@ Design and check all of them: **loading, empty, failed, too much, and full.**
   | --- | --- | --- |
   | `caution` | Something is missing or looks wrong, and the work is saved | Add a description for people who can’t see this picture. You can’t publish without it. |
   | `stop` | What was entered wasn’t accepted. Say that first | Not saved. A web address starts with https:// |
-  | `help` | Nothing is wrong. What the field is for, where its name doesn’t say | Visitors see it under the dates. |
+  | `help` | Nothing is wrong. What the field is for, where its name doesn’t say. In the sidebar it stands for **Help** | Visitors see it under the dates. |
 
   It comes when the person leaves the field, never while they type, and goes as soon as it is right. What is missing already shows when the screen opens. One sign a field, the worst first.
 - **A tip is easy to miss, so it is never the only place.** The same problems are counted, in words, on the entry’s row in a list, among the changes, and in the top row of its own screen, where pressing the count goes to the first. What stops publishing is written out where someone publishes.
@@ -158,6 +158,7 @@ An empty screen has one, above its heading, through `spot` on `Empty`. **Where i
 - **None while loading,** in a dialog, in a row, or beside a list that has something in it. One a screen.
 - **A worker is busy with the job, and that is all.** It says nothing, waves at nobody, celebrates nothing and doesn’t move. Use the files as they are, one to a screen. `people` has none, because access isn’t a place for one. Never in a customer’s site or its preview.
 - **One stands beside a list:** the Lamplighter on [Home](README.md#home), with the first steps for a site that has just come in, because that is the end of setting it up. It is there until someone hides it or publishing is on.
+- **One stands in a card:** the Lamplighter, 120px high, where the tour asks someone new whether they want to look round. That is a first step. It isn’t there if the first steps on Home have it already, or during the tour.
 - **It leaves when trouble comes beside it:** `away` on `Empty` keeps the room and shows nobody, while a notice says that something can’t be read, or while a panel beside it can delete.
 - [`browser/empty.check.ts`](browser/empty.check.ts) opens eleven empty screens on a computer and a phone, in Day and in Ink: the words, the right worker or object, one button at most, and nothing that moves when the drawing comes late. Add yours there. Changes and Releases have the Runner, a search and an address with no page the Editor, Media, Menus and a collection with nothing in it the Archivist, and Pages the Compositor.
 

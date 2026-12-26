@@ -16,6 +16,9 @@ import { inFrame } from './site-code/in-frame.ts';
 import { WalledCode } from './site-code/site-code.ts';
 import { SourceCode } from './source.tsx';
 import { KeysScreen } from './secrets.tsx';
+import { HELP } from './tour/at.ts';
+import { HelpScreen } from './tour/help.tsx';
+import { useTour } from './tour/progress.ts';
 import './secrets.css';
 import { ACCOUNT, editAt, settingsList, start, Workbench, type Inside, type Project, type Screen } from './workbench.tsx';
 
@@ -29,7 +32,7 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
   useEffect(() => { const go = () => setHash(location.hash); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
   const loaded = useRef(''), tries = useRef(0), code = useRef<WalledCode>(null), here_ = useRef(true);
   useEffect(() => { here_.current = true; return () => { here_.current = false; code.current?.end(); }; }, []);
-  const from = useMemo(() => sourceLink(link), [link]);
+  const from = useMemo(() => sourceLink(link), [link]), tour = useTour(link);
   const read = useCallback(async () => {
     try {
       const now = await link.installation(), { site } = now;
@@ -64,15 +67,15 @@ function Installed({ person, link, onSignOut, onNamed }: Inside) {
       { label: 'Agents', href: '#/agents', icon: 'agent' as const, under: 'settings' as const, render: (entries: Entry[], schema: RecordSchema) => <Agents person={person} link={link} entries={entries} schema={schema} editAt={editAt} contained={here.contained === true} /> },
       ...(here.secrets ? [{ label: 'Keys', href: '#/keys', icon: 'key' as const, under: 'settings' as const, render: () => <KeysScreen link={link} tool={here.tool} /> }] : [])] : [])] : [];
   if (here.site && project?.code && draftRoute(hash)) return <FullScreen person={person} link={link} code={project.code} editAt={editAt} />;
-  if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} />;
+  if (here.site && project) return <Workbench person={person} link={link} onSignOut={onSignOut} onNamed={onNamed} project={project} screens={screens} tour={tour} />;
   // An owner without a site chooses one first. Their settings are at their own addresses until then.
-  if (here.owner && !here.site && hash !== HERE && hash !== ACCOUNT) return <FirstLaunch link={from} person={person} onOpen={() => void read()} onSignOut={onSignOut} />;
+  if (here.owner && !here.site && hash !== HERE && hash !== ACCOUNT && hash !== HELP) return <FirstLaunch link={from} person={person} onOpen={() => void read()} onSignOut={onSignOut} />;
   // Without a site there are only settings, and nowhere to go back to.
-  const own = hash === ACCOUNT, name = person.name || person.email;
+  const own = hash === ACCOUNT, help = hash === HELP, name = person.name || person.email;
   return <Shell site={{ name: 'No site yet', address: location.host }} person={{ id: person.id, role: person.email }}
     account={<><button type="button" className="wb-button" onClick={onSignOut}>Sign out</button><SourceCode /></>} status={<span role="status">No site yet</span>}
-    sections={settingsList(name, screens.map(x => ({ label: x.label, href: x.href, icon: x.icon, current: !own })), own ? ACCOUNT : undefined)}>
-    {own ? <AccountScreen person={person} link={link} onNamed={onNamed} /> : here.owner ? <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> : <Empty whole spot="begin" title="Nothing here yet">The owner hasn’t brought in a site.</Empty>}
+    sections={settingsList(name, screens.map(x => ({ label: x.label, href: x.href, icon: x.icon, current: !own && !help })), own ? ACCOUNT : undefined)} foot={[{ label: 'Help', href: HELP, icon: 'help', current: help }]}>
+    {own ? <AccountScreen person={person} link={link} onNamed={onNamed} /> : help ? <HelpScreen tour={tour} steps={[]} why="It begins once a site is in." /> : here.owner ? <InstallationScreen here={here} old={old} link={link} onRead={() => void read()} /> : <Empty whole spot="begin" title="Nothing here yet">The owner hasn’t brought in a site.</Empty>}
   </Shell>;
 }
 
