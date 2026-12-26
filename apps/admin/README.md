@@ -404,7 +404,7 @@ To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-
 | Request | Answer |
 | --- | --- |
 | `GET /api/auth/get-session` | `{ user: { id, name, email } }`, or `null` when nobody is signed in |
-| `POST /api/auth/sign-in/email` `{ email, password }` | 2xx and a cookie. 400, 401 or 422 reads as a wrong email or password, 429 as too many tries |
+| `POST /api/auth/sign-in/email` `{ email, password }` or `{ email, password, authenticator }` | 2xx and a cookie, checked with get-session. 400, 401 or 422 means refused, 429 means wait |
 | `POST /api/auth/sign-out` `{}` | 2xx once the session has ended |
 | `GET /api/draft` | 200 with a `ReadResult` from [`src/contracts.ts`](src/contracts.ts) |
 | `POST /api/draft` with a `SaveRequest` | 200 with a `SaveResult`, including `denied` |
@@ -416,6 +416,10 @@ To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-
 | `GET /api/exhibitions` | 200 with `{ entries: [{ id, title }] }`, only those this person may open. 404 on the first read means this server has just the one draft above. Once any read has had a list, even one overtaken by a later read, it counts as a failed read |
 | `POST /api/exhibitions` `{ title, operationId }` | 2xx with `{ id, title }` once it is stored, and the same again for the same request. 400, 409 or 422 if it isn’t accepted, 403 if this person may not create one. None of those may leave a new one behind. `values` can say what else it begins with, by field. A 422 with `{ error: "address" }` or `{ error: "values" }` is about those |
 | `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `denied`, exactly like one this person may not open, so the answer can’t show that a hidden one exists |
+
+On **Sign in to Wiblet**, leave **Authenticator code** blank for ordinary password sign-in. If your installation uses [strict sign-in](../server/src/mcp/installed-issuer.md), enter the current six digits from your authenticator app, including any leading zeros. Each code works once. After setup or a failed attempt wait for a new code and check that your device’s clock is accurate. Contact the installation operator if you need setup or lose your device. Workbench has no self-service enrolment or reset.
+
+[The form](connected/sign-in.tsx) clears the code on submission. It sends a nonempty code as a six-digit string in the same POST and never retries without it. The server enforces the installation’s policy. Showing the field does not activate strict sessions.
 
 An installation’s entry, [`connected/installed.tsx`](connected/installed.tsx), also asks `GET /api/setup` when nobody is signed in, and shows **Welcome to Wiblet** until it has an owner. Whatever either form has to say comes above its button, in a place kept for it, and the field it is about has an outline. [The server’s guide](../server/README.md#claiming-an-installation-and-seeing-what-is-in-it) has the answers. A claim is sent once, and then signs in as anyone would. Inside, [`connected/installation.tsx`](connected/installation.tsx) is **General**, the first of an owner’s settings. It shows what `GET /api/installation` lists. A failed read keeps the last list and says it may be out of date. Then come where the site is published and who may approve there, from [`GET /api/settings`](../server/README.md#who-has-access), which an owner can change. [`connected/asking.tsx`](connected/asking.tsx) sends such a change, here and under **People**, one at a time, and after no clear answer offers only the same one again. Under that is who signed in and out, from [`GET /api/sign-ins`](../server/README.md#who-signed-in-and-out), read on opening and on returning to the window: the newest hundred, and **Show older**. It says who, when and whether they signed in, signed out, or had a session ended for them or removed from the database. It can’t end a session. The card above it has the command that does.
 

@@ -65,7 +65,7 @@ test('sign in, save, restart everything, and reopen the same draft and page', as
   const words = `Synthetic run ${stamp}`, later = `${words}, continued`;
   const { page, frame, errors, context } = await visit();
   await signIn(page, 'not the password');
-  await page.getByText('That email and password don’t match an account.').waitFor();
+  await page.getByText('Check your email, password and any required code.').waitFor();
   await signIn(page);
   const list = await begin(page, title);
   if (list) assert.equal(await field(page, 'Title').inputValue(), title, 'the stored title came back');

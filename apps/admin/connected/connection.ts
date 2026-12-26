@@ -35,9 +35,11 @@ export async function whoIsHere(send: Send = web, signal?: AbortSignal): Promise
   return { id: user.id, name: String(user.name ?? ''), email: String(user.email ?? '') };
 }
 
-export async function signIn(email: string, password: string, send: Send = web): Promise<'in' | 'refused' | 'wait' | 'unknown'> {
+export async function signIn(email: string, password: string, send: Send = web, authenticator = ''): Promise<'in' | 'refused' | 'wait' | 'unknown'> {
   try {
-    const { ok, status } = await send('/api/auth/sign-in/email', options({ email, password }));
+    if (authenticator !== '' && !/^[0-9]{6}$/.test(authenticator)) return 'refused';
+    const credentials = authenticator ? { email, password, authenticator } : { email, password };
+    const { ok, status } = await send('/api/auth/sign-in/email', options(credentials));
     return ok ? 'in' : status === 429 ? 'wait' : [400, 401, 422].includes(status) ? 'refused' : 'unknown';
   } catch { return 'unknown'; }
 }

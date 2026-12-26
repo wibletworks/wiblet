@@ -8,9 +8,10 @@ import './entries.css';
 import './structure.css';
 import './first-launch.css';
 import './tour.css';
-import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Said, Shell, Waiting, Words, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Shell, Waiting, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Welcome } from './first-launch/welcome.tsx';
+import { SignIn } from './sign-in.tsx';
 import { Door } from './door.tsx';
 import { Join } from './join.tsx';
 import { MENU_LIST, MenusScreen, siteItems } from './menus.tsx';
@@ -25,7 +26,7 @@ import { tellOthers } from './elsewhere.ts';
 import { longTexts, pointing } from './open-drafts.ts';
 import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, useServed, type Answered } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
-import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type SiteContent, type Structure, type Use } from './connection.ts';
+import { connect, forget, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type SiteContent, type Structure, type Use } from './connection.ts';
 import { EntryList, Publishing, type Listed, type Seen } from './entry-list.tsx';
 import { choosingWith } from './picture-dialog.tsx';
 import { DocumentsScreen } from './documents.tsx';
@@ -168,33 +169,6 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
       <button type="button" className="wb-button" data-main autoFocus onClick={() => void check()}>Try again</button></Door>;
     default: return <Door title="Wiblet"><p role="status">{where.at === 'leaving' ? 'Signing out…' : 'Checking who is signed in…'}</p></Door>;
   }
-}
-
-function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person: Person): void }) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState(note);
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (busy) return;
-    const form = new FormData(e.currentTarget);
-    setBusy(true); setProblem('');
-    const said = await signIn(String(form.get('email')), String(form.get('password')));
-    // Signed in only once the server recognises the cookie.
-    const person = said === 'in' ? await whoIsHere().catch(() => undefined) : undefined;
-    if (person) return onIn(person);
-    setBusy(false);
-    setProblem(said === 'refused' ? 'That email and password don’t match an account.'
-      : said === 'wait' ? 'Too many tries. Wait a moment, then try again.'
-        : person === null ? 'This browser didn’t keep your sign-in. Allow cookies for this address, then try again.'
-          : 'The server didn’t answer as expected, so we don’t know if you’re signed in. Try again.');
-  };
-  return <Door title="Sign in to Wiblet" foot={what}>
-    <form method="post" onSubmit={e => void submit(e)}>
-      <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>
-      <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-      <Said>{problem}</Said>
-      <button className="wb-button" data-main aria-disabled={busy}><Words of={['Sign in', 'Signing in…']} show={busy ? 1 : 0} /></button>
-    </form></Door>;
 }
 
 /** For words that come later at the foot of a list. A second line would push up all that is above it. */
