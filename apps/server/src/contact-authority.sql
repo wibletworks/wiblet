@@ -181,15 +181,16 @@ BEGIN
   RETURN FOUND;
 END;
 $fn$;
--- What an owner needs to bring the store up to date. Null when the ledger no longer has what the store saw, and also for a
--- store that went back in time, unless the owner asks for exactly that.
+-- What an owner needs to bring the store up to date. Paused when the ledger no longer has what the store saw, and also for a
+-- store that went back in time, unless the owner asks for exactly that. Null for anyone else.
 CREATE FUNCTION installation.reopen_contacts(scope jsonb, who text, held text, store jsonb, restored boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE d installation.contact_directories;
 BEGIN
   IF installation.contact_owner(scope->>'site', who, held) IS NULL THEN RETURN NULL; END IF;
-  d := installation.contact_directory(scope);
-  IF d.id IS NULL OR NOT installation.contact_store_known(d.id, store) OR (NOT restored AND (store->>'turn')::bigint < d.turn) THEN RETURN NULL; END IF;
+  d := installation.contact_directory(scope, true);
+  IF d.id IS NULL THEN RETURN NULL; END IF;
+  IF NOT installation.contact_store_known(d.id, store) OR (NOT restored AND (store->>'turn')::bigint < d.turn) THEN RETURN '{"paused": true}'; END IF;
   RETURN jsonb_build_object('turn', greatest(d.turn, (store->>'turn')::bigint), 'entries', installation.contact_entries(d.id, (store->>'seq')::bigint));
 END;
 $fn$;
