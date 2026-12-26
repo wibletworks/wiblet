@@ -72,6 +72,13 @@ test('a picture or a font of the design goes out as a file, and one that can’t
   assert.equal(files.get(manifest.missing)!.toString(), `<style>@font-face{font-family:a;src:url(${path})}</style>`); assert.equal(manifest.pages[0]!.file, manifest.missing);
 });
 
+test('only a page with a place for search results says so, and any other release keeps the digest it had', async () => {
+  const draw = async (html: string) => (await assemble(oneThatDraws(html, '<div data-wiblet-results></div>'), { records: {}, links: {} }, async () => Buffer.alloc(0))).manifest;
+  assert.deepEqual((await draw('<main><div data-wiblet-results></div></main>')).pages.map(p => p.finds), [true]);
+  const { pages } = await draw('<p>data-wiblet-results</p>');
+  assert.deepEqual(Object.keys(pages[0]!), ['path', 'label', 'file']);
+});
+
 test('editing marks are found however a browser would read them, and words about them aren’t marks', async () => {
   const draw = (html: string) => assemble(oneThatDraws(html, NONE), { records: {}, links: {} }, async () => Buffer.alloc(0));
   for (const html of ['<p data-wb-part="x">', '<p/data-wb-part="x">', '<p title="a"data-wb-part="x">', "<p title=it's data-wb-part=x>", '<p title=">" DATA-WB-PART>', '<img\n  alt=""\n  data-wb-occurrence="x">']) await assert.rejects(draw(html), /editing marks/, html);
