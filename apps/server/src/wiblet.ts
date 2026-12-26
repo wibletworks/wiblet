@@ -19,7 +19,7 @@ import { allowOn, DESTINATION, folderOf, installedPublishing, openPublishing, op
 import { isStage, STAGES, type Right, type StageId, type Terms } from './releases/stages.ts';
 import { originCommands } from './origin/commands.ts';
 import { folderAt, keptNow, origins, unchanged, type Here as OriginHere } from './origin/origin.ts';
-import { serve } from './serve.ts';
+import { prepareInstalled } from './installed-management.ts';
 import { sourceHere } from './source.ts';
 import { endSessions } from './sessions.ts';
 import { a, lower } from '../../admin/connected/words.ts';
@@ -130,10 +130,11 @@ const frontAt = (address: string): string => {
 /** Each takes the words after its name, exactly as many as `needs` allows. */
 const commands: { [name: string]: { needs: [number, number]; how: string; run(...words: string[]): Promise<void> } } = {
   start: { needs: [0, 0], how: 'start', async run() {
+    const startInstalled = prepareInstalled({ ...listening(PORT, 4320), contained: Boolean(CONTAINED) }, process.env.WIBLET_PRIVATE_LOOPBACK);
     const source = sourceHere(), limits = limitsFrom(process.env.DOCUMENT_MB, process.env.DOCUMENTS_MB), { dir, state, stopDatabase } = await ready(), admin = adminPool(state.database);
     const documents = await openMedia(mediaIn(dir), state.id, admin, limits).finally(() => admin.end());
     if (documents.trouble) console.error(`${documents.trouble} None can be added or opened until then. Everything else goes on. ${TOOL} documents says more.`);
-    const origin = origins(originHere(dir, state)), running = await serve({ ...listening(PORT, 4320), secret: state.secret, database: forServing(state.database), tool: TOOL, contained: Boolean(CONTAINED), installation: nameOf(state), origins: origin, source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`, documents.store ?? undefined), intake: { folder: join(dir, 'intake') }, documents, ...bridged(dir, state.id) });
+    const origin = origins(originHere(dir, state)), running = await startInstalled({ secret: state.secret, database: forServing(state.database), tool: TOOL, installation: nameOf(state), origins: origin, source, publishing: installedPublishing(folders(dir), reach, CONTAINED ? undefined : `http://127.0.0.1:${COPIES_PORT}`, documents.store ?? undefined), intake: { folder: join(dir, 'intake') }, documents, ...bridged(dir, state.id) });
     console.log(`Wiblet: ${running.origin}/workbench/${CONTAINED ? '' : '\nStop with Ctrl+C. Everything is kept.'}`);
     let stopping = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
