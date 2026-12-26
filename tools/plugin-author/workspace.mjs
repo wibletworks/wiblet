@@ -57,8 +57,10 @@ function readJson(path, name) {
 
 /** Versions kept earlier. Their pins are worked out again from the bytes and never taken from a note. */
 export function keptPins(root) {
-  const dir = join(root, 'kept');
-  if (!existsSync(dir)) return [];
+  const dir = join(root, 'kept'), info = lstatSync(dir, { throwIfNoEntry: false });
+  if (!info) return [];
+  // New versions are written here, so it can't lead somewhere else.
+  if (!info.isDirectory()) throw new Refused('This has to be an ordinary folder, no link.', 'kept', 'Put the folder itself there.');
   return readdirSync(dir).filter(name => !name.startsWith('.')).sort().map(version => {
     const where = 'kept/' + version;
     let pin, noted;

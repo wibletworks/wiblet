@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -135,6 +135,22 @@ test('the preview holds the pages as data and replaces only its own file', () =>
   no(/Another file/, 'preview', 'guest-notes');
   assert.equal(readFileSync(at('guest-notes/preview.html'), 'utf8'), 'mine');
   rmSync(at('guest-notes/preview.html'));
+});
+
+test('a link in someone’s folder never leads a write out of it', () => {
+  cpSync(at('guest-notes'), at('planted'), { recursive: true });
+  const outside = at('outside.txt'), away = at('away');
+  writeFileSync(outside, 'mine'); mkdirSync(away);
+  symlinkSync(outside, at('planted/preview.html.new'));
+  ok('preview', 'planted');
+  assert.equal(lstatSync(at('planted/preview.html')).isFile(), true);
+  rmSync(at('planted/preview.html')); symlinkSync(outside, at('planted/preview.html'));
+  no(/Another file/, 'preview', 'planted');
+  symlinkSync(away, at('planted/kept'));
+  no(/no link/, 'keep', 'planted');
+  assert.equal(readFileSync(outside, 'utf8'), 'mine');
+  assert.deepEqual(readdirSync(away), []);
+  assert.deepEqual(readdirSync(at('planted')).filter(name => /^\.(preview|wiblet)-/.test(name)), []);
 });
 
 test('a kept version never changes, and a new one stands beside it', () => {
