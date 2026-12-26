@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { betterAuth } from 'better-auth';
+import { memoryAdapter } from 'better-auth/adapters/memory';
+import { Client, StreamableHTTPClientTransport, auth, type OAuthClientProvider } from '@modelcontextprotocol/client';
+import { remoteManagement } from '../../src/mcp/oauth.ts';
+
+export type Exchange = (request: Request) => Promise<Response>;
+
+/** Client, synthetic owner and provider exist only for this invocation. No redirects followed. */
+export async function exerciseClient(origin: string, wire: (local: Exchange) => Exchange) {
+  const db = Object.fromEntries(['user','account','session','verification','oauthClient','oauthResource',
+    'oauthClientResource','oauthAccessToken','oauthRefreshToken','oauthConsent','oauthClientAssertion'].map(k => [k, []]));
+  const base = { database: memoryAdapter(db), baseURL: origin, basePath: '/api/auth', secret: crypto.randomUUID(),
+    emailAndPassword: { enabled: true }, telemetry: { enabled: false }, logger: { disabled: true }, onAPIError: { throw: true } };
+  const identity = betterAuth(base);
+  const body = { email: 'owner@example.org', name: 'Owner', password: crypto.randomUUID() };
+  const person = await identity.api.signUpEmail({ body });
+  const callback = origin + '/synthetic-callback';
+  const resource = new URL('/mcp', origin);
+  let owner = true;
+  let approvedClient: string | undefined;
+  const route = remoteManagement(base, origin, [callback], {
+    async resolve({ creatorId, grantId, clientId }) {
+      return owner && creatorId === person.user.id && grantId === 'narrow' && clientId === approvedClient ? grantId : null;
+    },
+    async list() { return [{ name: 'read', inputSchema: { type: 'object' } }]; },
+    async call(grant) { return { content: [{ type: 'text', text: grant }] }; },
+  });
+  const exchange = wire(async request => {
+    if (request.url === origin + '/api/auth/sign-in/email' && request.method === 'POST') return identity.handler(request);
+    return await route(request) ?? new Response(null, { status: 404 });
+  });
+  const fetchFn = (url: URL | string, init?: RequestInit) => {
+    if (new URL(url).origin !== origin) throw new Error('Unexpected fixture destination');
+    return exchange(new Request(url, init));
+  };
+  let info: Parameters<NonNullable<OAuthClientProvider['saveClientInformation']>>[0] | undefined;
+  let tokens: Parameters<OAuthClientProvider['saveTokens']>[0] | undefined;
+  let verifier = '';
+  let redirect: URL | undefined;
+  const state = crypto.randomUUID();
+  const provider: OAuthClientProvider = {
+    redirectUrl: callback, clientMetadata: { redirect_uris: [callback], client_name: 'Synthetic',
+      token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'], scope: 'mcp offline_access' },
+    clientInformation: () => info, saveClientInformation(value) { info = value; },
+    tokens: () => tokens, saveTokens(value) { tokens = value; },
+    state: () => state, redirectToAuthorization(url) { redirect = url; },
+    saveCodeVerifier(value) { verifier = value; }, codeVerifier: () => verifier,
+    sdkLogger: {},
+  };
+  const challenge = await fetchFn(resource);
+  assert.equal(challenge.status, 401);
+  const discovery = /resource_metadata="([^"]+)"/.exec(challenge.headers.get('www-authenticate') ?? '')?.[1];
+  assert.ok(discovery);
+  const options = { serverUrl: resource, resourceMetadataUrl: new URL(discovery), scope: 'mcp offline_access', fetchFn };
+  assert.equal(await auth(provider, options), 'REDIRECT');
+  assert.ok(redirect && info);
+  const login = await fetchFn(origin + '/api/auth/sign-in/email', { method: 'POST',
+    headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ email: body.email, password: body.password }) });
+  const cookie = login.headers.get('set-cookie')?.split(';')[0];
+  assert.ok(cookie);
+  const response = await fetchFn(redirect, { headers: { cookie } });
+  const consent = new URL(response.headers.get('location') ?? '/', origin);
+  assert.equal(consent.origin, origin);
+  assert.equal(consent.pathname, '/mcp/consent');
+  assert.equal(consent.searchParams.get('client_id'), info.client_id);
+  approvedClient = info.client_id;
+  const decision = await fetchFn(origin + '/api/auth/oauth2/consent', { method: 'POST',
+    headers: { cookie, origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ oauth_query: consent.search.slice(1), grantId: 'narrow', accept: true }) });
+  const result = await decision.json() as { url: string };
+  const returned = new URL(result.url);
+  assert.ok(returned.origin + returned.pathname === callback && returned.searchParams.get('state') === state);
+  const transport = () => new StreamableHTTPClientTransport(resource, { authProvider: provider, fetch: fetchFn });
+  await transport().finishAuth(returned.searchParams);
+  assert.ok(tokens?.refresh_token);
+  for (const version of ['2025-11-25', '2026-07-28'] as const) {
+    const client = new Client({ name: 'fixture', version: '1' }, {
+      versionNegotiation: { mode: version === '2025-11-25' ? 'legacy' : { pin: version } },
+    });
+    try {
+      await client.connect(transport());
+      assert.equal(client.getNegotiatedProtocolVersion(), version);
+      assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['read']);
+      const answer = await client.callTool({ name: 'read', arguments: {} });
+      assert.deepEqual(answer.content, [{ type: 'text', text: 'narrow' }]);
+    } finally { await client.close(); }
+  }
+  const old = tokens.refresh_token;
+  assert.equal(await auth(provider, options), 'AUTHORIZED');
+  assert.ok(tokens.refresh_token && tokens.refresh_token !== old);
+  const current = () => fetchFn(resource, { headers: { authorization: 'Bearer ' + tokens!.access_token } });
+  assert.equal((await current()).status, 405);
+  owner = false;
+  assert.equal((await current()).status, 401);
+}

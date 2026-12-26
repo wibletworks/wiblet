@@ -11,7 +11,7 @@ The intended connection setting is Streamable HTTP at `https://management.exampl
 3. Once connected, list tools and try a permitted read first. If you end the grant or lose owner access, a subsequent request must fail. Reconnect through the browser after a credential expires and cannot refresh. Never paste a token into a conversation or URL.
 4. If a write loses its response, read back the operation status before retrying. Keep the same operation ID.
 
-These steps need the management route, normal browser login and grant picker supplied by the integrated product. No external client has been tested here.
+These steps need the management route, normal browser login and grant picker supplied by the integrated product. Only the official TypeScript client has been exercised, using an in-process Fetch adapter. No installed agent or browser has connected by URL.
 
 ## For the operator and integrator
 
@@ -30,8 +30,10 @@ These steps need the management route, normal browser login and grant picker sup
 With the locked workspace installed and Node 24, from the repository root run
 
 ```sh
-node --test --test-concurrency=1 apps/server/test/mcp/{handler,stdio,network}.test.ts
+node --test --test-concurrency=1 apps/server/test/mcp/{handler,stdio,network,oauth-client}.test.ts
 apps/server/node_modules/.bin/tsc -p apps/server
 ```
 
 The [network fixture](../../test/mcp/network.test.ts) uses Fetch requests and a disposable in-memory Better Auth database. It covers discovery, authorization challenges, signed consent, PKCE, binding, rotation, revocation, simulated demotion, scoped tools and both protocol generations. It opens no listener and retains no registration. PostgreSQL migration, real role transitions, integrated dispatch, browser redirects, proxy streaming and installed-client behavior still need an independently reviewed private fixture. To back out before integration, leave the handler unmounted and discard the isolated fixture.
+
+The [SDK client exercise](../../test/mcp/oauth-client.ts) uses the official TypeScript client 2.6.0 with a synthetic public client, sign-in and explicit consent. The SDK handles discovery, registration, PKCE, token exchange, both protocol negotiations, list and call, and refresh. The test checks that simulated creator loss invalidates access. Its Fetch implementation sends requests only to the in-memory handler. The callback is parsed directly. A browser, PostgreSQL and a real management server are outside this check.
