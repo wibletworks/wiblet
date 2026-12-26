@@ -7,12 +7,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { resourceInventory, type ResourceScope } from '../../../internal/operations/registration.mts';
-import { draftsHost, draftsPool, identityPool, SignedOut } from '../src/database.ts';
+import { adminPool, draftsHost, draftsPool, identityPool, SignedOut } from '../src/database.ts';
 import { draftThreads, holdField, setUpThreads, type Listed } from '../src/draft-threads.ts';
 import { fieldThread, threadResource, type Action } from '../src/field-threads.ts';
 import { addPerson, type Session } from '../src/identity.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
+import { compose, localState } from '../src/local.ts';
 import { composeOperations, type AuthenticatedPrincipal } from '../src/mcp/dispatch.ts';
 import { threadOperations } from '../src/mcp/field-threads.ts';
 import { threadQuery } from '../src/session-threads.ts';
@@ -21,6 +22,7 @@ import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 // Real PostgreSQL, the server's limited login, real accounts and sessions, and two connections where it says so. Everyone is invented.
 const work = mkdtempSync(join(tmpdir(), 'wiblet-threads-')), entry = join(work, 'main.ts'), SITE = 'quarry-steps';
 writeFileSync(entry, '');
+const local = await localState(fileURLToPath(new URL('../../../.wiblet-local/test/', import.meta.url)));
 const PLACE = { installation: 'example', stage: 'test', destination: 'test' } as const, word = 'synthetic password 1';
 type Threads = ReturnType<typeof draftThreads>;
 type Who = 'ada' | 'kit' | 'rea' | 'sam';
@@ -242,4 +244,18 @@ test('a malformed request asks the database for nothing', async () => {
   for (const sent of [null, [], 'list', {}, { action: 'list' }, { action: 'list', draftId: '../x' }, { action: 'list', draftId: id, input: {} }, { action: 'erase', input: a }, { action: 'read', input: a, actor: who.kit.actor }, { action: 'read', draftId: id, input: a },
     { action: 'open', input: next(a, 0, { text: ' ' }) }, { action: 'open', input: next(a, 0, { text: 'x'.repeat(4001) }) }, { action: 'open', input: next(a, 0, { text: 'a\0b' }) }])
     assert.deepEqual(await nothing.answer(who.ada, sent), { status: 'invalid' }, JSON.stringify(sent)?.slice(0, 80));
+});
+
+test('after a dump and a restore the discussions are there, a repeated request still has its receipt, and access is asked again', async () => {
+  const id = await made('Kept'), a = await open('ada', id, 'summary', 'Still here?'), reply = next(a, 1, { text: 'Yes' }); assert.deepEqual(await ask('kit', 'reply', reply), { status: 'saved', version: 2 });
+  const from = state.database.database, to = `${from}_back`, box = (...args: string[]) => compose(local, 'exec', '-T', 'db', ...args), was = await list('ada', id), n = await stored();
+  box('pg_dump', '-U', 'postgres', '-Fc', '-f', '/tmp/kept.dump', from); box('createdb', '-U', 'postgres', to); box('pg_restore', '-U', 'postgres', '-e', '-d', to, '/tmp/kept.dump'); box('rm', '/tmp/kept.dump');
+  const back = { ...state.database, database: to }, limited = draftsPool(back), root = adminPool(back), restored = draftThreads(limited, PLACE);
+  try {
+    await setUpThreads(root); assert.deepEqual(await list('ada', id, restored), was); assert.equal((await root.query('SELECT count(*)::int AS n FROM drafts.field_thread_events')).rows[0].n, n);
+    assert.deepEqual(await ask('kit', 'reply', reply, restored), { status: 'saved', version: 2 }); assert.deepEqual(await ask('kit', 'resolve', next(a, 2), restored), { status: 'saved', version: 3 });
+    assert.equal((await ask('ada', 'read', a)).version, 2, 'the first database is as it was');
+    await root.query('SELECT drafts.give_jobs($1, $2, $3::text[], $4)', [SITE, who.kit.actor, [], who.ada.actor]); assert.deepEqual(await ask('kit', 'read', a, restored), { status: 'denied' });
+    await assert.rejects(limited.query('DELETE FROM drafts.field_thread_events'), /permission denied/); await assert.rejects(limited.query('UPDATE drafts.field_thread_events SET version = 9'), /permission denied/);
+  } finally { await limited.end(); await root.end(); }
 });
