@@ -103,6 +103,22 @@ node apps/site/src/host.ts check ./my-site https://example.test/       # does a 
 - **For nginx,** `include` that file inside `server { }`, beside `root /path/to/my-site/site;` and `absolute_redirect off;`. Make it again for each export. Settings of your own for `/` would clash with it.
 - **For any other server,** set the headers by hand and let `check` say what is missing. It asks for every file once, only reads, and compares the bytes, the kind, the headers, a wrong address and whether what follows the `?` is kept. It ends with `1` if something isn’t right. It doesn’t look at the certificate’s quality or anything else on that server.
 
+### Send it to someone who has to trust it
+
+[`shipment.ts`](src/shipment.ts) is an offline preview with no command, for whoever builds the delivery. It signs an exported folder for one site and one address.
+
+```ts
+const its = { site: 'tide-yard', destination: 'https://example.test' };
+const { digest } = await planShipment(folder, its);        // someone approves this digest
+await signShipment(folder, its, digest, privateKey);       // Ed25519. Writes shipment.json beside export.json
+await checkShipment(folder, its, digest, publicKey);       // where it arrives: the record, or Refused
+```
+
+- **The signature covers** the site, its address, the release and `export.json`, and so every file and the headers. If any of it changed, something is missing or was added, or it is for another place, the answer is `Shipment refused` and nothing more.
+- **The digest and the public key have to arrive another way than the files.** A shipment that brought its own would prove nothing.
+- **It is no permission.** It doesn’t say who may approve, keep keys, send, put anything online or remember which shipment came last. The digest that was approved says which one is meant.
+- **A stage that moves with its Bridge** has a shipment of its own, which is separate work. It can’t carry these files, and neither of the two passes for the other.
+
 ### What to know
 
 **What is different from the release:** every page gets its letters (`utf-8`) and its content policy written in, the one this program sends, so a server that was told nothing gives it too. The page with the results also gets its script and the list of pages. Nothing else changes, and the same release always gives the same files.
@@ -119,7 +135,7 @@ node apps/site/src/host.ts check ./my-site https://example.test/       # does a 
 
 If it stops, nothing is there under the name you gave. After a crash a folder that ends in `.new` can be left, which you can delete.
 
-**Not there:** redirects, a sitemap, `robots.txt`, a signature, an export from the Workbench, and sending it to a server. [Moving a site with its live side](../../docs/architecture/31-recovery.md) is separate work. A document is downloaded under its file’s name, and whether it can be read in parts depends on the server.
+**Not there:** redirects, a sitemap, `robots.txt`, an export from the Workbench, and sending it to a server. [Moving a site with its live side](../../docs/architecture/31-recovery.md) is separate work. A document is downloaded under its file’s name, and whether it can be read in parts depends on the server.
 
 **Checked** in Chromium with Python’s own web server, which was told nothing: the same answers as this program for eleven questions, the keyboard, no scripts, lost and changed files, and a page kept from an older release. nginx 1.30.9 with the settings above did all that `check` asks. Not checked: other browsers, Apache, a CDN or a real host.
 

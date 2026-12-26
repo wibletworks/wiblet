@@ -1,7 +1,8 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { generateKeyPairSync } from 'node:crypto';
+import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,8 +12,9 @@ import { digestOf, sha256, writeDelivery, type Manifest } from '../../../interna
 import { finds } from '../../../internal/publishing/search.ts';
 import { exportLive, type Export } from '../src/export.ts';
 import { checkHost, nginx } from '../src/host.ts';
+import { checkShipment, planShipment, Refused, signShipment } from '../src/shipment.ts';
 
-// An exported site on other servers.
+// An exported site on other servers, and on its way to one.
 const work = mkdtempSync(join(tmpdir(), 'wiblet-host-')), out = join(work, 'out'), servers: Server[] = [];
 let record: Export;
 before(async () => {
@@ -67,4 +69,23 @@ test('nginx with these settings does all of it', { skip: process.env.WIBLET_NGIN
     const open = await fetch(`${at}/tides/high/index.html`); assert.equal(open.headers.get('content-security-policy'), "frame-ancestors 'none'");
     assert.equal((await fetch(`${at}/files/x/gone.pdf`)).status, 404);
   } finally { docker('stop', '--time', '1', name); }
+});
+
+test('a shipment proves which site was approved for which place, and nothing else passes', async () => {
+  const mine = generateKeyPairSync('ed25519'), other = generateKeyPairSync('ed25519'), its = { site: 'tide-yard', destination: 'https://example.test' }, copy = (name: string) => { const to = join(work, name); cpSync(out, to, { recursive: true }); return to; };
+  const one = copy('one'), { digest, shipment } = await planShipment(one, its);
+  assert.equal(shipment.release, record.release);
+  await assert.rejects(signShipment(one, its, sha256('other'), mine.privateKey), Refused); await assert.rejects(signShipment(one, { ...its, site: 'other' }, digest, mine.privateKey), Refused);
+  await signShipment(one, its, digest, mine.privateKey);
+  assert.deepEqual(await checkShipment(one, its, digest, mine.publicKey), record);
+  await assert.rejects(signShipment(one, its, digest, mine.privateKey), /EEXIST/);
+  const elsewhere = { ...its, destination: 'https://other.test' };
+  await assert.rejects(checkShipment(one, its, digest, other.publicKey), Refused); await assert.rejects(checkShipment(one, elsewhere, (await planShipment(one, elsewhere)).digest, mine.publicKey), Refused); await assert.rejects(checkShipment(one, its, sha256('other'), mine.publicKey), Refused);
+  const signed = readFileSync(join(one, 'shipment.json'), 'utf8'), harm: ((at: string) => void)[] = [
+    at => writeFileSync(join(at, 'site/index.html'), 'other'), at => writeFileSync(join(at, 'site/extra.html'), 'x'), at => rmSync(join(at, 'site/404.html')), at => rmSync(join(at, 'shipment.json')), at => writeFileSync(join(at, 'nginx.conf'), 'x'), at => { cpSync(join(at, 'site'), join(at, 'elsewhere'), { recursive: true }); rmSync(join(at, 'site'), { recursive: true }); symlinkSync('elsewhere', join(at, 'site')); },
+    at => writeFileSync(join(at, 'shipment.json'), `${signed} `), at => writeFileSync(join(at, 'shipment.json'), signed.replace('tide-yard', 'tide-yarn')), at => writeFileSync(join(at, 'shipment.json'), 'x'.repeat(5000)),
+    at => writeFileSync(join(at, 'export.json'), JSON.stringify({ ...record, headers: { ...record.headers, page: {} } })),
+  ];
+  for (const [i, hurt] of harm.entries()) { const at = join(work, `hurt-${i}`); cpSync(one, at, { recursive: true }); hurt(at); await assert.rejects(checkShipment(at, its, digest, mine.publicKey), Refused, String(i)); }
+  for (const destination of ['http://example.test', 'https://example.test/', 'https://example.test/a', 'https://a@example.test', 'example.test']) await assert.rejects(planShipment(out, { ...its, destination }), Refused, destination);
 });
