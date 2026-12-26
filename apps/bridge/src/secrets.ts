@@ -308,10 +308,10 @@ export function secretsOf({ stage, folder, epoch, inTurn, inLine, policyIn, tell
     return { must, may };
   }
 
-  void own().catch(error => tell(`${stage}: its own key for secrets isn’t there (${error.message})`));
+  const initialized = own().then(() => {}).catch(error => tell(`${stage}: its own key for secrets isn’t there (${error.message})`));
   // What a service signed with the one before is believed for a while, and then nothing of that one stays, also if nobody looks.
   const sweep = setInterval(() => { void inTurn(client => client.query("DELETE FROM live.secrets WHERE slot = 'before' AND until <= clock_timestamp()")).catch(() => {}); }, 600_000); sweep.unref();
-  return { calls, gate, connect, lacks, stop: () => clearInterval(sweep) };
+  return { calls, gate, connect, lacks, stop() { clearInterval(sweep); return initialized; } };
 }
 export type Gate = ReturnType<typeof secretsOf>['gate'];
 
