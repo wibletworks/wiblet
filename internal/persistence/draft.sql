@@ -1,6 +1,6 @@
 -- Internal storage only. Call after authorisation, one complete draft value per edit.
 -- One statement, so it applies completely or not at all, with or without a transaction around it.
--- It creates what is absent. The one table it ever alters is collection_fields, whose list of types can only grow.
+-- Setup preserves existing grants. Only new delegations receive issuance revisions.
 DO $setup$
 DECLARE
   home text := current_schema();
@@ -368,14 +368,43 @@ CREATE TABLE IF NOT EXISTS %1$I.delegations (
   sponsor text NOT NULL CHECK (sponsor <> ''),
   client text NOT NULL CHECK (client <> ''),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  expires_at timestamptz NOT NULL CHECK (isfinite(expires_at))
+  expires_at timestamptz NOT NULL
 );
+-- sponsor always identifies the human root. issuer identifies the immediate
+-- parent, and own_until keeps the child's requested term while a parent limits it.
+ALTER TABLE %1$I.delegations ADD COLUMN IF NOT EXISTS issuer text REFERENCES %1$I.delegations(actor);
+ALTER TABLE %1$I.delegations ADD COLUMN IF NOT EXISTS own_until timestamptz;
+ALTER TABLE %1$I.delegations ADD COLUMN IF NOT EXISTS owner_epoch bigint;
+ALTER TABLE %1$I.delegations ADD COLUMN IF NOT EXISTS credentials_epoch bigint;
+CREATE INDEX IF NOT EXISTS delegation_children ON %1$I.delegations(issuer) WHERE issuer IS NOT NULL;
+-- Preserve every finite grant. Positive infinity compares after now and is still
+-- shortened by the ordinary end_agent path. NULL and negative infinity are invalid.
+ALTER TABLE %1$I.delegations DROP CONSTRAINT IF EXISTS delegations_expires_at_check;
+ALTER TABLE %1$I.delegations ADD CONSTRAINT delegations_expires_at_check
+  CHECK (isfinite(expires_at) OR expires_at = 'infinity'::timestamptz);
 CREATE OR REPLACE FUNCTION %1$I.start_delegation() RETURNS trigger LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  deadline timestamptz;
 BEGIN
   NEW.actor := gen_random_uuid(); -- never a name someone else has
   IF EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = NEW.sponsor) THEN
     RAISE EXCEPTION 'an agent cannot lend what it was lent';
+  END IF;
+  SELECT o.owner_epoch, o.credentials_epoch INTO NEW.owner_epoch, NEW.credentials_epoch
+    FROM %1$I.site_owners o WHERE o.site=NEW.site AND o.actor=NEW.sponsor FOR SHARE;
+  NEW.issuer := nullif(current_setting('wiblet.issuing_agent', true), '');
+  NEW.own_until := NULL;
+  IF NEW.issuer IS NOT NULL THEN
+    PERFORM %1$I.hold_delegation(NEW.issuer);
+    SELECT d.expires_at INTO deadline FROM %1$I.delegations d
+      JOIN %1$I.agent_reaches r ON r.actor=d.actor AND r.owner_v1
+      JOIN %1$I.site_owners o ON o.site=d.site AND o.actor=d.sponsor
+      WHERE d.owner_epoch=NEW.owner_epoch AND d.credentials_epoch=NEW.credentials_epoch
+        AND d.actor=NEW.issuer AND d.site=NEW.site AND d.sponsor=NEW.sponsor AND d.expires_at > clock_timestamp();
+    IF NOT FOUND THEN RAISE EXCEPTION 'inactive issuing authority'; END IF;
+    NEW.own_until := NEW.expires_at;
+    NEW.expires_at := least(deadline, NEW.own_until);
   END IF;
   RETURN NEW;
 END;
@@ -392,12 +421,26 @@ CREATE TABLE IF NOT EXISTS %1$I.agent_renewals (
 );
 -- Edits name the agent, so this row is what says who stood behind them. It stays, and only its end can move: nearer, or
 -- to what an owner just renewed it to while it still ran. One that has ended never starts again.
-CREATE OR REPLACE FUNCTION %1$I.keep_delegation() RETURNS trigger LANGUAGE plpgsql AS $fn$
+CREATE OR REPLACE FUNCTION %1$I.keep_delegation() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
-  IF TG_OP = 'UPDATE' AND (NEW.expires_at <= OLD.expires_at OR OLD.expires_at > clock_timestamp() AND NEW.expires_at <= clock_timestamp() + interval '30 days'
-       AND EXISTS (SELECT FROM %1$I.agent_renewals r WHERE r.actor = NEW.actor AND r.expires_at = NEW.expires_at))
-     AND (NEW.actor, NEW.site, NEW.sponsor, NEW.client, NEW.created_at) = (OLD.actor, OLD.site, OLD.sponsor, OLD.client, OLD.created_at) THEN
-    RETURN NEW;
+  IF TG_OP = 'UPDATE' AND NEW.owner_epoch IS NOT DISTINCT FROM OLD.owner_epoch
+     AND NEW.credentials_epoch IS NOT DISTINCT FROM OLD.credentials_epoch AND NEW.issuer IS NOT DISTINCT FROM OLD.issuer AND
+     (NEW.actor, NEW.site, NEW.sponsor, NEW.client, NEW.created_at) = (OLD.actor, OLD.site, OLD.sponsor, OLD.client, OLD.created_at) THEN
+    IF NEW.own_until IS NOT DISTINCT FROM OLD.own_until AND NEW.expires_at <= OLD.expires_at THEN RETURN NEW; END IF;
+    IF OLD.expires_at > clock_timestamp() THEN
+      IF NEW.issuer IS NULL AND NEW.own_until IS NULL AND NEW.expires_at <= clock_timestamp() + interval '30 days'
+        AND EXISTS (SELECT FROM %1$I.agent_renewals r WHERE r.actor = NEW.actor AND r.expires_at = NEW.expires_at)
+      THEN RETURN NEW; END IF;
+      -- A child can extend only to its own authorised term and the current
+      -- parent ceiling. An ended child can never revive on a parent renewal.
+      IF NEW.issuer IS NOT NULL AND NEW.own_until IS NOT NULL AND
+        (NEW.own_until = OLD.own_until OR (NEW.own_until <= clock_timestamp() + interval '30 days'
+          AND EXISTS (SELECT FROM %1$I.agent_renewals r WHERE r.actor=NEW.actor AND r.expires_at=NEW.own_until)))
+        AND EXISTS (SELECT FROM %1$I.delegations p WHERE p.actor=NEW.issuer
+          AND NEW.expires_at=least(NEW.own_until,p.expires_at))
+      THEN RETURN NEW; END IF;
+    END IF;
   END IF;
   RAISE EXCEPTION 'a delegation can only be ended or shortened';
 END;
@@ -412,7 +455,12 @@ CREATE OR REPLACE TRIGGER limit_grant_wait BEFORE UPDATE ON %1$I.delegations
 -- decides nothing: granted_fields does, afterwards. It runs with its owner's rights to lock that row.
 CREATE OR REPLACE FUNCTION %1$I.hold_delegation(who text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT FROM %1$I.delegations d WHERE d.actor = who FOR SHARE;
+  WITH RECURSIVE chain AS (
+    SELECT actor, issuer, 0 AS depth FROM %1$I.delegations WHERE actor=who
+    UNION ALL
+    SELECT p.actor, p.issuer, c.depth+1 FROM chain c JOIN %1$I.delegations p ON p.actor=c.issuer
+  )
+  SELECT FROM chain c JOIN %1$I.delegations d USING (actor) ORDER BY c.depth DESC FOR SHARE OF d;
 $fn$;
 REVOKE ALL ON FUNCTION %1$I.hold_delegation FROM PUBLIC;
 
@@ -426,6 +474,19 @@ CREATE TABLE IF NOT EXISTS %1$I.agent_reaches (
   private boolean NOT NULL, -- also what is kept to the owners
   CHECK (saves OR NOT adds)
 );
+-- A separate, explicitly issued owner-audit capability. Existing delegations get false.
+ALTER TABLE %1$I.agent_reaches ADD COLUMN IF NOT EXISTS activity boolean NOT NULL DEFAULT false CHECK (NOT activity OR private);
+-- A reviewed list is immutable under keep_reach. NULL preserves the old contract.
+ALTER TABLE %1$I.agent_reaches ADD COLUMN IF NOT EXISTS permissions jsonb
+  CHECK (permissions IS NULL OR (jsonb_typeof(permissions) = 'object' AND permissions ?& '{mode,operations}'
+    AND permissions ->> 'mode' IN ('full','granular') AND jsonb_typeof(permissions -> 'operations') = 'array'
+    AND jsonb_array_length(permissions -> 'operations') > 0
+    AND activity = ((permissions -> 'operations') ? 'core_entry_activity_v1')
+    AND adds = ((permissions -> 'operations') ? 'core_entry_create_v1')
+    AND saves = (adds OR (permissions -> 'operations') ?| '{core_entry_set_field_v1,core_entry_save_v1}')));
+-- This issuer decision is immutable. A legacy reach or a list of all tools is never upgraded.
+ALTER TABLE %1$I.agent_reaches ADD COLUMN IF NOT EXISTS owner_v1 boolean NOT NULL DEFAULT false
+  CHECK (NOT owner_v1 OR (whole AND saves AND adds AND private AND activity AND permissions IS NULL));
 -- Where one goes that isn't let in to all of it: a collection, with the entries made there later, or a single entry.
 CREATE TABLE IF NOT EXISTS %1$I.agent_places (
   actor text NOT NULL REFERENCES %1$I.agent_reaches(actor),
@@ -1055,6 +1116,44 @@ CREATE TABLE IF NOT EXISTS %1$I.site_owners (
   actor text NOT NULL CHECK (actor <> ''),
   PRIMARY KEY (site, actor)
 );
+-- Separate non-reused revisions for tenure and completed account recovery.
+-- INSERT ... ON CONFLICT DO NOTHING leaves the incumbent revisions unchanged.
+CREATE SEQUENCE IF NOT EXISTS %1$I.owner_revisions;
+ALTER TABLE %1$I.site_owners ADD COLUMN IF NOT EXISTS owner_epoch bigint NOT NULL
+  DEFAULT nextval((quote_ident(%1$L) || '.owner_revisions')::regclass);
+ALTER TABLE %1$I.site_owners ADD COLUMN IF NOT EXISTS credentials_epoch bigint NOT NULL
+  DEFAULT nextval((quote_ident(%1$L) || '.owner_revisions')::regclass);
+
+-- Caller already authenticated the client. Return only an uninterrupted owner
+-- chain, never credentials, scoped grants or a grant predating recorded revisions.
+CREATE OR REPLACE FUNCTION %1$I.held_owner_chain(place text, person text, agent text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  tenure bigint;
+  credentials bigint;
+  checked timestamptz;
+BEGIN
+  SELECT o.owner_epoch, o.credentials_epoch INTO tenure, credentials
+    FROM %1$I.site_owners o WHERE o.site=place AND o.actor=person FOR SHARE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  PERFORM %1$I.hold_delegation(agent);
+  checked := clock_timestamp();
+  RETURN (WITH RECURSIVE chain AS (
+    SELECT d.*, 0 AS depth FROM %1$I.delegations d WHERE d.actor=agent
+    UNION ALL SELECT d.*, c.depth+1 FROM chain c JOIN %1$I.delegations d ON d.actor=c.issuer
+  )
+  SELECT jsonb_build_object('at',floor(extract(epoch FROM checked)*1000),
+    'owner',tenure::text,'credentials',credentials::text,
+    'links',jsonb_agg(jsonb_build_object('agent',c.actor,'issuer',c.issuer,
+      'expires',CASE WHEN isfinite(c.expires_at) THEN to_jsonb(floor(extract(epoch FROM c.expires_at)*1000))
+        ELSE '"never"'::jsonb END) ORDER BY c.depth DESC))::text
+  FROM chain c LEFT JOIN %1$I.agent_reaches r ON r.actor=c.actor
+  HAVING bool_or(c.issuer IS NULL) AND bool_and(r.owner_v1 IS TRUE AND c.site=place
+    AND c.sponsor=person AND c.expires_at>checked AND c.owner_epoch IS NOT DISTINCT FROM tenure
+    AND c.credentials_epoch IS NOT DISTINCT FROM credentials));
+END;
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.held_owner_chain FROM PUBLIC;
 -- What proves an agent: the SHA-256 of a random token the server showed once. It ends with its delegation.
 CREATE TABLE IF NOT EXISTS %1$I.agent_tokens (
   actor text PRIMARY KEY REFERENCES %1$I.delegations(actor),
@@ -1126,7 +1225,7 @@ BEGIN
 END;
 $fn$;
 
--- Lets in one agent with a reach, sponsored by the owner who asks. `asked` is {whole, collections, entries, saves, adds, private}.
+-- Lets in one agent with a reach, sponsored by the owner who asks. `asked` is {whole, collections, entries, saves, adds, private, optional activity and reviewed permissions}.
 -- Gives its ID, 'denied' or 'invalid'. What it may do then is worked out at each call, from this and from what that owner may do.
 CREATE OR REPLACE FUNCTION %1$I.let_in(place text, who text, named text, asked jsonb, hours int, proof text)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
@@ -1137,9 +1236,14 @@ DECLARE
 BEGIN
   PERFORM 1 FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who FOR SHARE;
   IF NOT FOUND OR EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = who) THEN RETURN 'denied'; END IF;
-  IF hours IS NULL OR hours NOT BETWEEN 1 AND 720 OR coalesce(named, '') = '' OR coalesce(proof, '') !~ '^[0-9a-f]{64}$' OR jsonb_typeof(asked) IS DISTINCT FROM 'object'
+  IF asked ? 'preset' AND asked IS DISTINCT FROM
+     '{"preset":"owner-v1","whole":true,"collections":[],"entries":[],"saves":true,"adds":true,"private":true,"activity":true}'::jsonb THEN RETURN 'invalid'; END IF;
+  IF hours IS NULL OR hours NOT BETWEEN 0 AND 720 OR coalesce(named, '') = '' OR coalesce(proof, '') !~ '^[0-9a-f]{64}$' OR jsonb_typeof(asked) IS DISTINCT FROM 'object'
      OR EXISTS (SELECT FROM unnest('{whole,saves,adds,private}'::text[]) k WHERE jsonb_typeof(asked -> k) IS DISTINCT FROM 'boolean')
-     OR EXISTS (SELECT FROM unnest('{collections,entries}'::text[]) k WHERE jsonb_typeof(asked -> k) IS DISTINCT FROM 'array') THEN RETURN 'invalid'; END IF;
+     OR EXISTS (SELECT FROM unnest('{collections,entries}'::text[]) k WHERE jsonb_typeof(asked -> k) IS DISTINCT FROM 'array')
+     OR asked - '{whole,saves,adds,private,collections,entries,activity,permissions,preset}'::text[] <> '{}'::jsonb
+     OR (asked ? 'activity' AND jsonb_typeof(asked -> 'activity') IS DISTINCT FROM 'boolean') THEN RETURN 'invalid'; END IF;
+  IF coalesce((asked -> 'activity')::boolean, false) AND NOT (asked -> 'private')::boolean THEN RETURN 'invalid'; END IF;
   parts := ARRAY(SELECT DISTINCT jsonb_array_elements_text(asked -> 'collections'));
   entries := ARRAY(SELECT DISTINCT jsonb_array_elements_text(asked -> 'entries'));
   -- All of it, or some of it, and never neither. Making entries takes a collection to make them in, and being able to change them.
@@ -1148,9 +1252,9 @@ BEGIN
   IF EXISTS (SELECT FROM unnest(parts) p WHERE NOT EXISTS (SELECT FROM %1$I.collections c WHERE c.site = place AND c.id = p))
      OR EXISTS (SELECT FROM unnest(entries) e WHERE cardinality(%1$I.granted_fields(place, e, who, 'read')) = 0) THEN RETURN 'denied'; END IF;
   INSERT INTO %1$I.delegations (site, sponsor, client, expires_at)
-    VALUES (place, who, named, clock_timestamp() + make_interval(hours => hours)) RETURNING actor INTO agent;
+    VALUES (place, who, named, CASE WHEN hours = 0 THEN 'infinity'::timestamptz ELSE clock_timestamp() + make_interval(hours => hours) END) RETURNING actor INTO agent;
   INSERT INTO %1$I.agent_tokens (actor, hash) VALUES (agent, proof);
-  INSERT INTO %1$I.agent_reaches (actor, whole, saves, adds, private) VALUES (agent, (asked -> 'whole')::boolean, (asked -> 'saves')::boolean, (asked -> 'adds')::boolean, (asked -> 'private')::boolean);
+  INSERT INTO %1$I.agent_reaches (actor, whole, saves, adds, private, activity, permissions, owner_v1) VALUES (agent, (asked -> 'whole')::boolean, (asked -> 'saves')::boolean, (asked -> 'adds')::boolean, (asked -> 'private')::boolean, coalesce((asked -> 'activity')::boolean, false), asked -> 'permissions', asked ? 'preset');
   INSERT INTO %1$I.agent_places (actor, site, collection, name) SELECT agent, place, p, NULL FROM unnest(parts) p UNION ALL SELECT agent, place, NULL, e FROM unnest(entries) e;
   INSERT INTO %1$I.delegation_events (actor, who, what) VALUES (agent, who, 'issued');
   RETURN agent;
@@ -1162,16 +1266,29 @@ CREATE OR REPLACE FUNCTION %1$I.renew_agent(place text, who text, agent text, ho
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
 DECLARE
   until timestamptz;
+  child record;
 BEGIN
   PERFORM 1 FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who FOR SHARE;
   IF NOT FOUND THEN RETURN 'denied'; END IF;
   IF hours IS NULL OR hours NOT BETWEEN 1 AND 720 THEN RETURN 'invalid'; END IF;
+  PERFORM %1$I.hold_delegation(d.issuer) FROM %1$I.delegations d WHERE d.actor=agent AND d.site=place AND d.issuer IS NOT NULL;
   PERFORM 1 FROM %1$I.delegations d WHERE d.actor = agent AND d.site = place FOR UPDATE; -- ending it waits for this, and this for that
   IF NOT FOUND THEN RETURN 'denied'; END IF;
   until := clock_timestamp() + make_interval(hours => hours);
   IF (SELECT d.expires_at FROM %1$I.delegations d WHERE d.actor = agent) <= clock_timestamp() THEN RETURN 'ended'; END IF;
+  IF EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = agent AND NOT isfinite(coalesce(d.own_until,d.expires_at))) THEN RETURN 'invalid'; END IF;
   INSERT INTO %1$I.agent_renewals (actor, who, expires_at) VALUES (agent, who, until);
-  UPDATE %1$I.delegations d SET expires_at = until WHERE d.actor = agent;
+  UPDATE %1$I.delegations d SET own_until = CASE WHEN d.issuer IS NOT NULL THEN until END,
+    expires_at = least(until, (SELECT p.expires_at FROM %1$I.delegations p WHERE p.actor=d.issuer)) WHERE d.actor = agent;
+  -- Parent first, so each lower level sees the newly effective deadline.
+  FOR child IN WITH RECURSIVE tree AS (
+    SELECT actor, 1 AS depth FROM %1$I.delegations WHERE issuer=agent
+    UNION ALL SELECT d.actor, t.depth+1 FROM tree t JOIN %1$I.delegations d ON d.issuer=t.actor
+  ) SELECT actor FROM tree ORDER BY depth, actor LOOP
+    UPDATE %1$I.delegations d SET expires_at=least(d.own_until,p.expires_at)
+      FROM %1$I.delegations p WHERE d.actor=child.actor AND p.actor=d.issuer
+        AND d.expires_at > clock_timestamp() AND d.expires_at <> least(d.own_until,p.expires_at);
+  END LOOP;
   RETURN 'renewed';
 END;
 $fn$;
@@ -1182,8 +1299,16 @@ RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_
 BEGIN
   IF NOT EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor = agent AND d.site = place AND (d.sponsor = who
       OR EXISTS (SELECT FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who))) THEN RETURN 'denied'; END IF;
-  UPDATE %1$I.delegations d SET expires_at = clock_timestamp() WHERE d.actor = agent AND d.expires_at > clock_timestamp();
-  IF FOUND THEN INSERT INTO %1$I.delegation_events (actor, who, what) VALUES (agent, who, 'ended'); END IF;
+  -- Lock before taking the tree snapshot, so any concurrent issuance that
+  -- won the turn is included. All issuers hold the ancestor chain.
+  PERFORM 1 FROM %1$I.delegations d WHERE d.actor=agent AND d.site=place FOR UPDATE;
+  WITH RECURSIVE tree AS (
+    SELECT agent AS actor
+    UNION ALL SELECT d.actor FROM tree t JOIN %1$I.delegations d ON d.issuer=t.actor
+  ), ended AS (
+    UPDATE %1$I.delegations d SET expires_at=clock_timestamp() FROM tree t
+      WHERE d.actor=t.actor AND d.site=place AND d.expires_at>clock_timestamp() RETURNING d.actor
+  ) INSERT INTO %1$I.delegation_events (actor, who, what) SELECT actor, who, 'ended' FROM ended;
   RETURN 'ended';
 END;
 $fn$;
@@ -1199,7 +1324,11 @@ RETURNS text LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_cat
 DECLARE
   found_ record;
 BEGIN
-  SELECT d.actor, d.expires_at > clock_timestamp() AS live INTO found_ FROM %1$I.agent_tokens t JOIN %1$I.delegations d ON d.actor = t.actor WHERE t.hash = proof AND d.site = place;
+  SELECT d.actor, d.expires_at > clock_timestamp() AND
+    ((d.issuer IS NULL AND NOT EXISTS (SELECT FROM %1$I.agent_reaches r WHERE r.actor=d.actor AND r.owner_v1))
+      OR EXISTS (SELECT FROM %1$I.site_owners o WHERE o.site=d.site AND o.actor=d.sponsor
+        AND o.owner_epoch=d.owner_epoch AND o.credentials_epoch=d.credentials_epoch)) AS live
+    INTO found_ FROM %1$I.agent_tokens t JOIN %1$I.delegations d ON d.actor = t.actor WHERE t.hash = proof AND d.site = place;
   IF found_.actor IS NULL THEN RETURN NULL; END IF;
   IF found_.live AND NOT EXISTS (SELECT FROM %1$I.agent_uses u WHERE u.actor = found_.actor AND u.last_at > clock_timestamp() - interval '10 seconds') THEN
     INSERT INTO %1$I.agent_uses AS u VALUES (found_.actor, clock_timestamp()) ON CONFLICT (actor) DO UPDATE SET last_at = greatest(u.last_at, excluded.last_at);
@@ -1215,8 +1344,13 @@ $fn$;
 -- Every agent on the site for an owner, otherwise the ones this person lent access to.
 CREATE OR REPLACE FUNCTION %1$I.list_agents(place text, who text)
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT coalesce(json_agg(json_build_object('id', d.actor, 'client', d.client, 'yours', d.sponsor = who,
-      'expiresAt', to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'ended', d.expires_at <= clock_timestamp())
+  SELECT coalesce(json_agg(jsonb_build_object('id', d.actor, 'client', d.client, 'yours', d.sponsor = who,
+      'expiresAt', CASE WHEN isfinite(d.expires_at) THEN to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ELSE 'never' END,
+      'ended', d.expires_at <= clock_timestamp())
+    || CASE WHEN d.issuer IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('issuer', d.issuer,
+      'neverExpires', NOT isfinite(d.own_until)) END
+    || CASE WHEN EXISTS (SELECT FROM %1$I.agent_reaches r WHERE r.actor=d.actor AND r.owner_v1)
+      THEN jsonb_build_object('preset','owner-v1') ELSE '{}'::jsonb END
     ORDER BY d.created_at DESC, d.actor), '[]')
   FROM %1$I.delegations d WHERE d.site = place AND (d.sponsor = who
     OR EXISTS (SELECT FROM %1$I.site_owners o WHERE o.site = place AND o.actor = who));
