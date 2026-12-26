@@ -1,3 +1,4 @@
+import { installedReleaseCommands, type CommandMount } from './installed-release-commands.ts';
 import {formsExportOperation} from '../forms-export-operation.ts';
 import {installedTestStage,type InstalledStage} from './stage-operations.ts';
 import {guideSeal} from '../installed-manual.ts';
@@ -26,7 +27,7 @@ export type AgentForms = {
     use:(data:Projection|undefined,current:()=>Promise<boolean>)=>Promise<T>):Promise<T>;
 };
 export type InstalledOperations={
-  stageOperations?:InstalledStage|undefined;
+  stageOperations?:(InstalledStage & {commands?:CommandMount|undefined})|undefined;
   installation:string; origin:string; identity:Pick<Identity,'current'>; drafts:Pool;
   seo?:SeoReview;
   forms?:{store:string;registry:GuideRegistry;agent?:AgentForms|undefined}|undefined;
@@ -130,7 +131,14 @@ export async function installedCall(settings:InstalledOperations,database:Host,s
       });
     }}});
   const modules=[...manual.modules];
-  if(settings.stageOperations)modules.push(...installedTestStage(database,settings.stageOperations,current).modules);
+  if(settings.stageOperations) {
+    const registered = installedTestStage(database,settings.stageOperations,current);
+    modules.push(...registered.modules);
+    const mount = settings.stageOperations.commands;
+    if (mount && mount.site === site && mount.installation === installation)
+      modules.push(installedReleaseCommands(database, settings.stageOperations, registered.inventory, mount, current,
+        signature([String(chain.ownerEpoch), String(chain.credentialsEpoch)])));
+  }
   if(forms) {
     modules.push(pluginOperation(database,forms,current,false));
     if(forms.agent)modules.push(pluginOperation(database,forms,current,true));

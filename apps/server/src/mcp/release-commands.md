@@ -34,3 +34,23 @@ Run `node --import tsx --test test/release-commands.test.tsx` from `apps/admin` 
 Run `node --test apps/server/test/mcp/{dispatch,stage-operations,release-commands}.test.ts internal/operations/{registration,catalogue}.test.mts` from the root in Bash or Zsh with Node 24. The [fixture](../../test/mcp/release-commands.test.ts) uses a temporary delivery and synthetic authorization hosts with the actual registry and dispatcher. It covers switching stages, republishing the same bytes, losing creator rights during discovery, hidden commands, stale versions, expiry and a failed lookup.
 
 The shipped launcher, installed HTTP routes, admin interface and credential issuance are unchanged. This adapter still needs their integration and verification under real transaction and restore locks. The fixture does not establish installed Full Owner parity.
+
+## Installed Test
+
+The [installed release mount](../installed-releases.ts) offers the search only with a paired Test delivery folder. A signed-in person posts to `/api/release/commands`. A Test agent uses `/api/agent/test/release/commands`, or the search tool on its MCP connection. Both go through [one adapter](installed-release-commands.ts). There is no Production address. A draft-only credential gains nothing.
+
+The Test stage host must support the search descriptor as its own reviewed read. The adapter asks the existing issuer and stage host about each command and keeps those that the owner's current release roles also allow. Without a pin for the search the tool is hidden. Without a pin for a task, only that task is left out. Approving or publishing a copy still needs its own checks.
+
+The release gateway holds the destination. It compares the live release, generation, candidate, digest, approval and stage terms with their records, and applies the private-stage field check. A mismatch gives no answer. It never reconciles, switches or writes a copy. If someone else has Test's turn, the search gives up after three seconds, like the release screens, and answers unavailable. The version also binds the installation epoch, current policy and role rows and, for an agent, the generations of its owner and credential. Rotate the installation epoch after a restore: the transaction stamp of a role row can't tell a restored database from the original.
+
+### Check it
+
+`node --test apps/server/test/mcp/installed-release-commands.test.ts` covers the selector, raw MCP handler and admin answer with a simulated database. With Docker, [the live test](../../test/release-commands-live.test.ts) runs the real server on PostgreSQL with synthetic people, three stages and an approved release:
+
+```sh
+node --test apps/server/test/release-commands-live.test.ts
+```
+
+It covers what each person and agent finds over HTTP and through the MCP program, refusals, an ended agent, a new release, a role taken back, a new installation epoch and a publish in progress. It also checks that a search changes nothing.
+
+**Not covered:** its agent's saved permissions are a stand-in, because no public issuer for them exists yet. The restore is a new epoch, not a restored database. The remote HTTPS connection has no check of its own.
