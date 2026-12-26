@@ -89,6 +89,10 @@ test('admin and central MCP return identical permitted tasks, never release cont
   const item = await f.admin({ query: 'APPROVE', kind: 'change' });
   assert.equal(item.status, 'ready');
   assert.deepEqual(item.results, [found.results[0]]);
+  // Every word counts, in any order, in the name or in what the task does.
+  for (const [query, names] of [['history release', [history]], ['copy  approve', [approve]], ['approve history', []]] as const) {
+    const words = await f.admin({ query }); assert.equal(words.status, 'ready'); assert.deepEqual(words.results.map(r => r.name), names, query);
+  }
   assert.deepEqual(await f.call({ open: approve, version: agent.version }),
     { ...item, version: agent.version });
   assert.deepEqual(await f.call({ open: approve, version: found.version }), hidden);
