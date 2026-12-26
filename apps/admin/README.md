@@ -11,7 +11,7 @@ pnpm install --offline --frozen-lockfile --ignore-scripts
 pnpm --filter @wiblet-internal/admin test
 ```
 
-`tsx` and `esbuild` remove types without checking them. TypeScript and the React type packages are not among the admin’s own packages, so **there is no typecheck yet**. `tsconfig.json` records the intended strict settings. On 26 December 2026, `connected/agents.tsx` and `connected/agent-access.ts` were checked under them by hand, with TypeScript from `apps/server` and React’s type packages from outside the admin. The only errors were `TS2882`, for the two stylesheets that `agents.tsx` imports, which have no type declarations here. Nothing repeats that check by itself.
+`tsx` and `esbuild` remove types without checking them. TypeScript and the React type packages are not among the admin’s own packages, so **there is no typecheck yet**. `tsconfig.json` records the intended strict settings. On 26 December 2026, `connected/agents.tsx` and `connected/agent-access.ts` were checked under them by hand, with TypeScript from `apps/server` and React’s type packages from outside the admin. The only errors in these two files were `TS2882`, for the two stylesheets that `agents.tsx` imports, which have no type declarations here. Files that they import have a few more. Nothing repeats that check by itself.
 
 ## Dates
 
