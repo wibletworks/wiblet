@@ -22,9 +22,9 @@ and seconds. It assigns Admin to the shorter side.
 These are projections from serial runs. Queue delays, a second database
 setup, runner variation, other jobs and the final aggregation affect wall
 time. A separate Admin runner would save at most 17 seconds in these samples.
-The candidate adds one database runner and a short aggregation job per PR.
+The split adds one database runner and a short aggregation job per PR.
 The [first pilot](https://github.com/wibletworks/wiblet/actions/runs/51892770025)
-finished in 20m06s against 41m59s for #169. All 1,755 cases passed, but both
+finished in 20m06s against 41m59s for #169, from creation to last update. All 1,755 cases passed, but both
 jobs rejected an unexpected output and the aggregate failed. The log omitted
 its path. The server's own private test state reproduced this failure offline.
 The mended pilot then passed whole twice. Times run from the first job's
@@ -114,28 +114,28 @@ allocation is needed. Keep the original commands for local full runs.
   were checked against their definitions to resolve ambiguous boundaries.
   The tour in #170 added 12 Admin and 6 late server cases, and the way to the
   test site in #172 added 6 Admin cases. Newly matched files must
-  report at least one case until they are listed with their own minimum. Review intentional inventory or count changes.
+  report at least one case until they are listed with their own minimum. When you
+  add, rename or remove tests on purpose, change the file's entry in
+  `tools/ci-shards.json`, the totals in `tools/ci-shards.mjs` and the numbers
+  here in the same commit.
 - **Admin and server** always evaluates both named dependencies. Each successful
   result must bind its partition to the event SHA, run ID and current attempt.
   The checked-out tree and partition digest must agree. A partial rerun with
   stale results fails. Investigate first and rerun both shards together in a
   fresh attempt if authorized. Never treat a cancelled workflow as success.
 
-## Verify before adoption
+## Check it and roll it back
 
 From a clean checkout with Node 24, Bash and jq, run
 `node --test tools/ci-shards.test.mjs`. The [offline tests](../../tools/ci-shards.test.mjs)
 exercise inventory, Node reporting and the aggregate shell step without Docker.
-After independent product and architecture, documentation and MCP review,
-compare authorized runs of the original and proposed workflow on matching
-source. Confirm unique job IDs, actual files and case totals, separate
-database cleanup, the original nine check names including documentation,
-and fresh success for both shards. Compare queue wait, total runner minutes,
-slowest job and review-ready-to-merge time under similar load. Stop on
-coverage drift, a failed cleanup, higher contention or unapproved cost.
-Revert this candidate as a unit to restore the serial job.
 
-This candidate shares the Checks workflow with the queue pilot and native
-stage proposals. Integrate them separately, recheck the event guard on both
-shards and review the exact combined tree before any trial. No fixed
-running time, branch enforcement or runner allocation is claimed.
+Before you change the split, have it reviewed independently and see a whole
+hosted run pass on the exact head: both parts, the combined check, the actual
+files and the case totals. Stop on lost coverage or a failed cleanup. No serial
+run on the same source has been compared, so nothing here says what the split
+saves or costs.
+
+To go back to one serial job, revert the workflow, `tools/ci-shards.*` and the
+guides that describe them together. The private copy in `project.test.ts` can
+stay. This guide promises no running time and no branch rule.
