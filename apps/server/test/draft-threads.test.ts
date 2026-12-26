@@ -8,14 +8,14 @@ import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { resourceInventory, type ResourceScope } from '../../../internal/operations/registration.mts';
 import { adminPool, draftsHost, draftsPool, identityPool, SignedOut } from '../src/database.ts';
-import { draftThreads, holdField, setUpThreads, type Listed } from '../src/draft-threads.ts';
-import { fieldThread, threadResource, type Action } from '../src/field-threads.ts';
+import { draftThreads, holdDraft, holdField, setUpThreads, type Listed } from '../src/draft-threads.ts';
+import { fieldThread, threadResource, threadsResource, type Action } from '../src/field-threads.ts';
 import { addPerson, type Session } from '../src/identity.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { compose, localState } from '../src/local.ts';
 import { composeOperations, type AuthenticatedPrincipal } from '../src/mcp/dispatch.ts';
-import { threadOperations } from '../src/mcp/field-threads.ts';
+import { threadDiscovery, threadOperations } from '../src/mcp/field-threads.ts';
 import { threadQuery } from '../src/session-threads.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
 
@@ -118,7 +118,7 @@ test('the same request sent twice at once is stored once, and both get its recei
 });
 
 /** The six MCP operations over the real tables, for a real agent. ONLY THE ISSUER IS A DOUBLE: a grant that has all six on this one field. */
-function connected(agent: string, a: Awaited<ReturnType<typeof anchor>>, from: Pool) {
+function connected(agent: string, a: { draftId: string; fieldId: string; epoch: string }, from: Pool) {
   const p: AuthenticatedPrincipal = { installation: PLACE.installation, stage: PLACE.stage, workspace: 'main', site: SITE, sponsor: who.ada.actor, agent, grant: 'grant', client: 'client' }, core = 'b'.repeat(64);
   const scope: ResourceScope = { ...p, destination: PLACE.destination, restrictions: 'c'.repeat(64), resource: threadResource(a), source: { kind: 'core', revision: core } };
   const modules = threadOperations(core, { hold: (_, descriptor, __, use) => draftsHost(from, async () => {}).transact(async value => {
@@ -128,6 +128,16 @@ function connected(agent: string, a: Awaited<ReturnType<typeof anchor>>, from: P
       transaction: { ...held, owner: { kind: 'agent', actor: agent, sponsor: p.sponsor, client: p.client, grant: p.grant }, schema: 'drafts', query: threadQuery(value) } });
   }) }), saved = resourceInventory(modules.map(m => m.binding)).review(scope, 'full', modules.map(m => m.operation.descriptor), 20);
   return composeOperations(modules.map(m => m.operation), [])(p);
+}
+/** Only the finding of discussions on one draft, as an MCP host would hold it. The grant is a double. */
+function finding(agent: string, draftId: string, from: Pool, stage: 'test' | 'production' = 'test', chosen = draftId) {
+  const p: AuthenticatedPrincipal = { installation: PLACE.installation, stage, workspace: 'main', site: SITE, sponsor: who.ada.actor, agent, grant: 'grant', client: 'client' }, core = 'b'.repeat(64);
+  const scope: ResourceScope = { ...p, destination: PLACE.destination, restrictions: 'c'.repeat(64), resource: threadsResource(chosen), source: { kind: 'core', revision: core } };
+  const found = threadDiscovery(core, { hold: (_, descriptor, __, use) => draftsHost(from, async () => {}).transact(async value => {
+    const held = await holdDraft(value, PLACE, agent, draftId); if (!held) throw new Error('no draft');
+    return use({ scope, grant: p.grant, client: p.client, saved, now: () => 1, allowed: async d => d.fingerprint === descriptor.fingerprint, transaction: held });
+  }) }), saved = resourceInventory([found.binding]).review(scope, 'granular', [found.operation.descriptor], 20);
+  return composeOperations([found.operation], [])(p);
 }
 async function agentOn(draftId: string, ...fields: string[]) {
   const r = await on.http('POST', '/api/agents', { cookie: owner, body: { client: 'Example agent', draftId, fields } }); assert.equal(r.status, 201, r.text);
@@ -258,4 +268,31 @@ test('after a dump and a restore the discussions are there, a repeated request s
     await root.query('SELECT drafts.give_jobs($1, $2, $3::text[], $4)', [SITE, who.kit.actor, [], who.ada.actor]); assert.deepEqual(await ask('kit', 'read', a, restored), { status: 'denied' });
     await assert.rejects(limited.query('DELETE FROM drafts.field_thread_events'), /permission denied/); await assert.rejects(limited.query('UPDATE drafts.field_thread_events SET version = 9'), /permission denied/);
   } finally { await limited.end(); await root.end(); }
+});
+
+test('an agent finds what a person with the same field finds, without a thread ID and without names, and goes on from there', async () => {
+  const id = await made('Finding'), a = await open('ada', id, 'title', `Better name? ${'x'.repeat(400)}`); await open('ada', id, 'summary', 'Not for the agent'); await ask('ada', 'assign', next(a, 1, { assignee: who.kit.actor }));
+  const agent = await agentOn(id, 'title'), api = finding(agent, id, other), tool = 'core_thread_list_v1', { output } = await api.call(tool, { draftId: id }) as any, person = await list('kit', id);
+  assert.deepEqual((await api.list()).map(t => [t.name, t.annotations.readOnlyHint]), [[tool, true]]);
+  assert.deepEqual([output.context, output.revision, output.more, output.fields], [person.context, person.revision, false, { title: { epoch: a.epoch } }]);
+  const { text, assignee, ...same } = person.discussions.find(d => d.fieldId === 'title')!; assert.equal(assignee!.id, who.kit.actor);
+  assert.deepEqual(output.discussions, [{ ...same, beginning: text!.slice(0, 280), assigned: true }]); assert.doesNotMatch(JSON.stringify(output), /Example|Not for the agent|summary/); assert.ok(!JSON.stringify(output).includes(who.kit.actor));
+  // What it found is all it needs to read and to answer.
+  const [d] = output.discussions, at = { context: output.context, draftId: id, fieldId: d.fieldId, threadId: d.threadId, epoch: d.epoch, revision: d.revision };
+  assert.equal(((await connected(agent, at, other).call('core_thread_reply_v1', next(at, d.version, { text: 'Brickyard' }))) as any).output.status, 'saved'); assert.equal((await list('ada', id)).discussions.find(x => x.threadId === a.threadId)!.version, 3);
+  for (const input of [{}, { draftId: id, fieldId: 'summary' }, { draftId: 7 }, { draftId: 'a/b' }]) assert.equal((await api.call(tool, input)).status, 'invalid');
+  assert.equal((await api.call(tool, { draftId: 'another' })).status, 'denied', 'only the draft that was chosen for it');
+  assert.deepEqual([await finding(agent, id, other, 'production').list(), await finding(agent, id, other, 'test', 'another').list()], [[], []], 'another stage, or a choice of another draft');
+});
+
+test('finding ends with the field, the field’s collection and the agent, also while the agent asks', async () => {
+  const id = await made('Losing'); await open('ada', id, 'title', 'One'); await open('ada', id, 'summary', 'Two');
+  const agent = await agentOn(id, 'title', 'summary'), api = finding(agent, id, other), ask = async () => (await api.call('core_thread_list_v1', { draftId: id }).catch(() => ({ status: 'denied' }))) as any;
+  assert.equal((await ask()).output.discussions.length, 2);
+  await admin("DELETE FROM drafts.draft_grants WHERE name = $1 AND actor = $2 AND field = 'summary'", id, agent); assert.deepEqual((await ask()).output.discussions.map((d: any) => d.fieldId), ['title']);
+  const elsewhere = await made('Elsewhere'); assert.notEqual((await finding(agent, elsewhere, other).call('core_thread_list_v1', { draftId: elsewhere }).catch(() => ({ status: 'denied' }))).status, 'ok');
+  // The agent is being ended first: finding waits for that, and then there is nothing.
+  const ending = await holding('SELECT drafts.end_agent($1, $2, $3)', SITE, who.ada.actor, agent), late = ask(); await waiting(1); await ending.end();
+  assert.notEqual((await late).status, 'ok');
+  assert.notEqual((await ask()).status, 'ok');
 });

@@ -56,40 +56,68 @@ export async function holdField(value: Value, place: Place, actor: string, { dra
 const people = async (value: Value, site: string, draft: string, field: string, actor: string) =>
   JSON.parse((await value('SELECT drafts.thread_people($1, $2, $3, $4)', [site, draft, field, actor]))!) as { id: string; name: string }[];
 
+const routeOf = (place: Place, site: string): Route => ({ installation: place.installation, stage: place.stage, destination: place.destination, site, workspace: 'main' });
+/** Every discussion on this draft that this actor can read now, and what opening one takes. Null where there is nothing for them. */
+async function listed(value: Value, place: Place, site: string, draftId: string, actor: string) {
+  const route = routeOf(place, site), fields = await fieldsOf(value, site, draftId, actor), epochs = Object.fromEntries(fields);
+  if (!fields.size) return null;
+  const revision = Number(await value('SELECT revision FROM drafts.load_draft($1, $2, $3)', [site, draftId, actor]));
+  // Those on a field that this actor can’t see are left out before anything is counted.
+  const found = JSON.parse((await value(`WITH opened AS (
+      SELECT o.stream, o.recorded_at, o.payload::jsonb -> 'input' AS i FROM drafts.field_thread_events o WHERE o.place = $1 AND o.version = 1
+    ), seen AS (
+      SELECT o.*, l.version, l.resolved, l.assignee FROM opened o CROSS JOIN LATERAL (
+        SELECT max(e.version) AS version, coalesce((array_agg(e.payload::jsonb ->> 'action' ORDER BY e.version DESC) FILTER (WHERE e.payload::jsonb ->> 'action' IN ('resolve', 'reopen')))[1] = 'resolve', false) AS resolved,
+          (array_agg(e.payload::jsonb #>> '{input,assignee}' ORDER BY e.version DESC) FILTER (WHERE e.payload::jsonb ->> 'action' = 'assign'))[1] AS assignee
+        FROM drafts.field_thread_events e WHERE e.stream = o.stream) l
+      WHERE $2::jsonb ->> (o.i ->> 'fieldId') = o.i ->> 'epoch' ORDER BY l.resolved, o.recorded_at DESC, o.stream LIMIT ${MOST + 1}
+    ), now AS (SELECT d.body FROM drafts.load_draft($3, $4, $5) d)
+    SELECT coalesce(json_agg(json_build_object('fieldId', s.i -> 'fieldId', 'threadId', s.i -> 'threadId', 'epoch', s.i -> 'epoch', 'revision', s.i -> 'revision', 'version', s.version, 'text', s.i -> 'text',
+        'at', to_char(s.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'resolved', s.resolved, 'assignee', s.assignee,
+        'changed', coalesce(nullif((SELECT e.body -> (s.i ->> 'fieldId') FROM drafts.edits e JOIN drafts.site_drafts m ON m.draft = e.draft WHERE m.site = $3 AND m.name = $4 AND e.revision = (s.i ->> 'revision')::bigint), 'null'), '[]')
+          <> coalesce(nullif((SELECT body FROM now) -> (s.i ->> 'fieldId'), 'null'), '[]')) ORDER BY s.resolved, s.recorded_at DESC, s.stream), '[]') FROM seen s`,
+    [threadPlace(route, draftId), JSON.stringify(epochs), site, draftId, actor]))!) as (Omit<Listed, 'detached' | 'assignee'> & { assignee: string | null })[];
+  return { context: threadContext(route), revision, fields, more: found.length > MOST, discussions: found.slice(0, MOST).map(d => ({ ...d, detached: d.revision !== revision })) };
+}
+
+/** What an agent gets of a discussion before it reads it: only the beginning of the first comment, and nobody’s name or ID. */
+const BEGINNING = 280;
+export type DraftListing = Readonly<Route & { draftId: string; actor: string; /** The draft still has a field for this agent. */ permitted(): Promise<boolean>; list(): Promise<AgentListing> }>;
+export type AgentListing = { status: 'denied' } | { status: 'ok'; context: string; revision: number; more: boolean; fields: { [id: string]: { epoch: string } };
+  discussions: { fieldId: string; threadId: string; epoch: string; revision: number; version: number; beginning: string; at: string; resolved: boolean; detached: boolean; changed: boolean; assigned: boolean }[] };
+/**
+ * As holdField, for finding the discussions on one draft. Call it in the transaction that holds the agent’s issuer. The list has what a
+ * person with the same fields would find, and a field that this agent loses meanwhile ends it.
+ */
+export async function holdDraft(value: Value, place: Place, actor: string, draftId: string): Promise<DraftListing | null> {
+  const site = await value('SELECT installation.site()', []);
+  if (!site || !DRAFT.test(draftId)) return null;
+  await value('SELECT drafts.hold_delegation($1)', [actor]);
+  await value('SELECT pg_advisory_xact_lock_shared(drafts.structure_turn($1))', [site]);
+  const permitted = async () => await value('SELECT installation.site()', []) === site && (await fieldsOf(value, site, draftId, actor)).size > 0;
+  if (!await permitted()) return null;
+  return { ...routeOf(place, site), draftId, actor, permitted, async list() {
+    const said = await listed(value, place, site, draftId, actor);
+    if (!said) return { status: 'denied' };
+    const now = await fieldsOf(value, site, draftId, actor);
+    if ([...said.fields].some(([id, epoch]) => now.get(id) !== epoch)) throw Error('Thread authority changed');
+    return { status: 'ok', context: said.context, revision: said.revision, more: said.more, fields: Object.fromEntries([...said.fields].map(([id, epoch]) => [id, { epoch }])),
+      discussions: said.discussions.map(({ text, assignee, ...d }) => ({ fieldId: d.fieldId, threadId: d.threadId, epoch: d.epoch, revision: d.revision, version: d.version, beginning: [...text].slice(0, BEGINNING).join(''), at: d.at, resolved: d.resolved, detached: d.detached, changed: d.changed, assigned: assignee !== null })) };
+  } };
+}
+
 /** For one person at a time. Sessions, fields and people are looked up again in every request. */
 export function draftThreads(pool: Pool, place: Place) {
-  const routeOf = (site: string): Route => ({ ...place, site, workspace: 'main' });
-
-  /** Every discussion on this draft that this person can read, and what opening one takes. */
   const list = (session: Session, draftId: string) => sessionHost(pool, session).transact(async value => {
     await value("SELECT set_config('transaction_timeout', '5s', true)", []);
-    const site = await value('SELECT installation.site()', []);
-    if (!site) return { status: 'denied' } as const;
-    const fields = await fieldsOf(value, site, draftId, session.actor), epochs = Object.fromEntries(fields);
-    if (!fields.size) return { status: 'denied' } as const;
-    const revision = Number(await value('SELECT revision FROM drafts.load_draft($1, $2, $3)', [site, draftId, session.actor]));
-    // Those on a field that this person can’t see are left out before anything is counted.
-    const found = JSON.parse((await value(`WITH opened AS (
-        SELECT o.stream, o.recorded_at, o.payload::jsonb -> 'input' AS i FROM drafts.field_thread_events o WHERE o.place = $1 AND o.version = 1
-      ), seen AS (
-        SELECT o.*, l.version, l.resolved, l.assignee FROM opened o CROSS JOIN LATERAL (
-          SELECT max(e.version) AS version, coalesce((array_agg(e.payload::jsonb ->> 'action' ORDER BY e.version DESC) FILTER (WHERE e.payload::jsonb ->> 'action' IN ('resolve', 'reopen')))[1] = 'resolve', false) AS resolved,
-            (array_agg(e.payload::jsonb #>> '{input,assignee}' ORDER BY e.version DESC) FILTER (WHERE e.payload::jsonb ->> 'action' = 'assign'))[1] AS assignee
-          FROM drafts.field_thread_events e WHERE e.stream = o.stream) l
-        WHERE $2::jsonb ->> (o.i ->> 'fieldId') = o.i ->> 'epoch' ORDER BY l.resolved, o.recorded_at DESC, o.stream LIMIT ${MOST + 1}
-      ), now AS (SELECT d.body FROM drafts.load_draft($3, $4, $5) d)
-      SELECT coalesce(json_agg(json_build_object('fieldId', s.i -> 'fieldId', 'threadId', s.i -> 'threadId', 'epoch', s.i -> 'epoch', 'revision', s.i -> 'revision', 'version', s.version, 'text', s.i -> 'text',
-          'at', to_char(s.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'resolved', s.resolved, 'assignee', s.assignee,
-          'changed', coalesce(nullif((SELECT e.body -> (s.i ->> 'fieldId') FROM drafts.edits e JOIN drafts.site_drafts m ON m.draft = e.draft WHERE m.site = $3 AND m.name = $4 AND e.revision = (s.i ->> 'revision')::bigint), 'null'), '[]')
-            <> coalesce(nullif((SELECT body FROM now) -> (s.i ->> 'fieldId'), 'null'), '[]')) ORDER BY s.resolved, s.recorded_at DESC, s.stream), '[]') FROM seen s`,
-      [threadPlace(routeOf(site), draftId), JSON.stringify(epochs), site, draftId, session.actor]))!) as (Omit<Listed, 'detached' | 'assignee'> & { assignee: string | null })[];
+    const site = await value('SELECT installation.site()', []), said = site && await listed(value, place, site, draftId, session.actor);
+    if (!site || !said) return { status: 'denied' } as const;
     const who: Record<string, { id: string; name: string }[]> = {};
-    for (const field of fields.keys()) who[field] = await people(value, site, draftId, field, session.actor);
-    return { status: 'ok', context: threadContext(routeOf(site)), revision, more: found.length > MOST,
-      fields: Object.fromEntries([...fields].map(([id, epoch]) => [id, { epoch, people: who[id]! }])),
-      discussions: found.slice(0, MOST).map((d): Listed => ({ ...d, detached: d.revision !== revision,
-        // Someone who can’t read the field any more has no name here.
-        assignee: d.assignee === null ? null : { id: d.assignee, name: who[d.fieldId]!.find(p => p.id === d.assignee)?.name ?? null } })) } as const;
+    for (const field of said.fields.keys()) who[field] = await people(value, site, draftId, field, session.actor);
+    return { status: 'ok', context: said.context, revision: said.revision, more: said.more,
+      fields: Object.fromEntries([...said.fields].map(([id, epoch]) => [id, { epoch, people: who[id]! }])),
+      // Someone who can’t read the field any more has no name here.
+      discussions: said.discussions.map((d): Listed => ({ ...d, assignee: d.assignee === null ? null : { id: d.assignee, name: who[d.fieldId]!.find(p => p.id === d.assignee)?.name ?? null } })) } as const;
   });
 
   /** Who wrote each part, and when. In the transaction that read it, after its access was checked. */

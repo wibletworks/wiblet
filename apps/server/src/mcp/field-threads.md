@@ -40,7 +40,18 @@ A discussion can be given to anyone with an account who can read the field now, 
 | `{ "action": "list", "draftId": "…" }` | `context`, the draft’s `revision`, the `fields` this person can read, each with its `epoch` and the `people` who can be given a discussion, and up to 200 `discussions`, open ones first. `more` says that there are others. |
 | `{ "action": "read", "input": { … } }`, or another of the six actions | What the [command](#commands) answers. A read also has `written`: who wrote each event, whether that was an agent, when, and whom it was given to. |
 
-In the list `detached` says that the draft was saved since, and `changed` that this field now holds something else. No earlier value is returned. The MCP result has no names, and is otherwise the same as a person’s. Agents can’t list discussions yet: they need the thread ID.
+In the list `detached` says that the draft was saved since, and `changed` that this field now holds something else. No earlier value is returned. The MCP result has no names, and is otherwise the same as a person’s.
+
+## How an agent finds a discussion
+
+`threadDiscovery(revision, host)` gives one more operation, `core_thread_list_v1`. It takes `{ "draftId": "…" }` and needs no field or thread ID. It answers what a person who can read the same fields finds, in the same order and with the same limit:
+
+- `context`, `revision`, `more`, and `fields` with each one’s `epoch`, which is all that opening a discussion takes
+- `discussions`, each with `fieldId`, `threadId`, `epoch`, `revision`, `version`, `at`, `resolved`, `detached`, `changed`, the `beginning` of the first comment (up to 280 characters) and whether it is `assigned`. That is all that the six operations take for it.
+
+It has no names, no IDs of people and nobody who could be chosen. Fields that the agent can’t read are left out before anything is counted, so `more` doesn’t tell of them. The current fields and epochs are read once more before the answer leaves, and a field lost by then ends the call.
+
+It is chosen by itself, for one draft on one stage: `scope.resource` is `threadsResource(draftId)`. The six operations are chosen for one field with `threadResource`. Neither choice gives the other, and finding a discussion doesn’t let an agent read the rest of it.
 
 ## The screen
 
@@ -60,7 +71,7 @@ In the list `detached` says that the draft was saved since, and `changed` that t
 
 1. Have the migration owner call `setUpThreads(admin)` after `setUp`. It is safe to repeat. It creates the event table, an index and three functions, and grants the draft login SELECT and INSERT on the table, never UPDATE or DELETE. Raw events hold comments, identities, creator, client and grant for agent actions, route and command. Review retention and erasure policy before real data.
 2. Call `draftThreads(pool, place).answer(session, body)` only for a session that the server verified itself, from its own origin. A session that ended throws `SignedOut`. Keep the same `place` for as long as the discussions should be found: another installation ID, stage or destination has its own.
-3. For the MCP host call `holdField(value, place, agent, { draftId, fieldId })` in its transaction, and pass the result with the agent as owner and `threadQuery(value)` as the lease. It holds the agent’s delegation and the site’s structure, and checks the field and any recipient. Bind `scope.resource` to `threadResource` and restrictions to the current policy digest. Check the live issuer, creator chain, stage, resource and exact descriptor through commit. Use the current installed inventory for dynamic Full Owner. Keep historical and granular selections pinned. An existing draft grant alone cannot select a discussion operation. No approval descriptor is included.
+3. For the MCP host call `holdField(value, place, agent, { draftId, fieldId })` in its transaction, and pass the result with the agent as owner and `threadQuery(value)` as the lease. It holds the agent’s delegation and the site’s structure, and checks the field and any recipient. Bind `scope.resource` to `threadResource` and restrictions to the current policy digest. Check the live issuer, creator chain, stage, resource and exact descriptor through commit. For finding, call `holdDraft(value, place, agent, draftId)` in the same way. It takes the same locks in the same order, and its result is the transaction. Use the current installed inventory for dynamic Full Owner. Keep historical and granular selections pinned. An existing draft grant alone cannot select a discussion operation. No approval descriptor is included.
 4. Roll back on any throw and release output only after commit.
 
 ## Evidence
@@ -71,7 +82,7 @@ With Docker, from the root run
 node --test apps/server/test/mcp/field-threads.test.ts apps/server/test/draft-threads.test.ts
 ```
 
-The first file runs the table on disposable SQLite, with simulated locks, visibility and pool. The second uses PostgreSQL 17, the server’s limited login, real accounts, sessions and grants, and two connections. It covers two people writing at once, a request sent twice at once, a save that comes first, access or a session that ends while a request waits, a field put away and brought back, an agent that is ended during a call, and a dump that is restored to another database, where a repeated request still has its receipt and access is asked again. One case leaves out the turn that people’s requests share, and so depends on the draft’s lock alone. In that file only the MCP grant is a double, so it does not prove a live issuer.
+The first file runs the table on disposable SQLite, with simulated locks, visibility and pool. The second uses PostgreSQL 17, the server’s limited login, real accounts, sessions and grants, and two connections. It covers two people writing at once, a request sent twice at once, a save that comes first, access or a session that ends while a request waits, a field put away and brought back, an agent that is ended during a call, an agent that finds a discussion and answers it, for another draft or stage and after it lost a field, and a dump that is restored to another database, where a repeated request still has its receipt and access is asked again. One case leaves out the turn that people’s requests share, and so depends on the draft’s lock alone. In that file only the MCP grant is a double, so it does not prove a live issuer.
 
 The screen’s checks need no server or database. The first covers its requests, the second the screen in Chromium over a transport double:
 
