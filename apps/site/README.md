@@ -61,7 +61,7 @@ A page with [a place for results](../../internal/publishing/search.md) answers `
 - **On a private stage** the visit is checked first, as for any page. A copy for a limited time searches its own pages.
 - **An answer is never kept** by a browser and always asks search engines to stay away.
 - **What someone looked for is in no log.** It is in the address, so it is in the visitor’s own history, and a server you put in front of this one may write it down.
-- **A form on a page of such a release may send to this site alone.** On any other release pages still can’t send a form.
+- **Only a page that has the search form may send one,** and only to this site. It is read from the published page itself. Every other page of the same release keeps `form-action 'none'`, also the one with the results if it has no form.
 
 | You see | It means |
 | --- | --- |

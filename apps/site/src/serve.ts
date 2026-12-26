@@ -7,14 +7,14 @@ import { forms } from './forms.ts';
 import { named, partOf, pour as pourInto } from '../../../internal/files/send.ts';
 import { isPlayer, PLAYERS } from '../../../internal/publishing/players.ts';
 import { readDelivery, type Large, type Page } from '../../../internal/publishing/delivery.ts';
-import { answer, searcher } from '../../../internal/publishing/search.ts';
+import { answer, asks, searcher } from '../../../internal/publishing/search.ts';
 
 // What visitors get from one stage on this computer. It only reads the delivery folder: no database, no management, no drafts. What someone sends
 // with a form goes on to the stage’s live side, at a socket. The pages never wait for that.
 
 const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
 export const PAGE = { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
-/** The same, and a frame for the players that this one page has a film from. `searched` lets a search box on any page of the release ask this site. A page can name one of those two and no other address. */
+/** The same, and a frame for the players that this one page has a film from. `searched` lets its search box ask this site. A page can name one of those two and no other address. */
 export function pageFor({ players = [], sends }: Partial<Page>, searched = false) {
   const page = sends ? { ...PAGE, ...SENDS } : searched ? { ...PAGE, 'content-security-policy': SENDS['content-security-policy'] } : PAGE;
   const hosts = players.filter(isPlayer).map(p => PLAYERS[p].host);
@@ -94,20 +94,20 @@ export async function serveSite(folder: string, port: number, how: Listening = {
     // Its name is its contents, so anyone may keep it for good, unless not everyone may see it.
     if (picture?.size !== undefined) return pourLarge(site, picture as Large, headers, { ...HIDDEN, ...(shut ? NEVER : KEEP) }, send, pour);
     if (picture) return send(200, { ...MEDIA, ...HIDDEN, 'content-type': picture.type, ...(shut ? NEVER : KEEP) }, await site.file(picture.file));
-    const from = { ...pageFor(found ?? {}, pages.some(p => p.finds)), ...listed, 'x-wiblet-release': live.releaseId };
     const asked = found?.finds ? asking(url!, origin) : null;
-    if (asked) {
-      const { status, body } = await results(site, live.bundle, found!, asked, indexes);
-      return send(status, { ...from, ...HIDDEN, ...(shut ? NEVER : { 'cache-control': 'no-store' }) }, body);
-    }
-    if (!found || shut || !stage) return send(found ? 200 : 404, { ...from, ...(shut ? NEVER : { 'cache-control': 'no-store' }) }, await site.file(found ? found.file : missing));
+    const { status, body } = asked ? await results(site, live.bundle, found!, asked, indexes) : { status: found ? 200 : 404, body: await site.file(found ? found.file : missing) };
+    const from = { ...pageFor(found ?? {}, searches(body, path, pages)), ...listed, 'x-wiblet-release': live.releaseId };
+    if (asked) return send(status, { ...from, ...HIDDEN, ...(shut ? NEVER : { 'cache-control': 'no-store' }) }, body);
+    if (!found || shut || !stage) return send(status, { ...from, ...(shut ? NEVER : { 'cache-control': 'no-store' }) }, body);
     // A browser may keep it, and has to ask each time. The mark names the stage as well, so what one gave is never taken for another’s.
-    const mark = `"${stage.id}-${found.file}"`, body = await site.file(found.file), kept = { ...from, 'cache-control': 'no-cache', etag: mark };
+    const mark = `"${stage.id}-${found.file}"`, kept = { ...from, 'cache-control': 'no-cache', etag: mark };
     if (headers['if-none-match']?.split(',').some(m => m.trim().replace(/^W\//, '') === mark)) return send(304, kept, '');
     send(200, kept, body);
   }, path => path.startsWith(OWN));
 }
 
+/** Whether this page may send its search box: only one that has a form to a page of this release that shows results. */
+export const searches = (body: Buffer | string, path: string, pages: readonly Page[]) => { const places = pages.filter(p => p.finds).map(p => p.path); return places.length > 0 && asks(body.toString(), path, places); };
 /** What someone looks for, or null if they only opened the page. */
 export function asking(url: string, origin: string): { q: string; page: string | null } | null {
   const given = new URL(url, origin).searchParams, q = given.get('q');

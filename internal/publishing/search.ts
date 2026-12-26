@@ -121,6 +121,12 @@ function place(html: string) {
 }
 /** Whether a page has a place for results. */
 export const finds = (html: string) => html.toLowerCase().includes(RESULTS) && place(html) !== null;
+/** Whether this page has a form that looks something up on one of the pages in `places`, which show results. */
+export function asks(html: string, path: string, places: readonly string[]): boolean {
+  let one = false;
+  if (places.length && /<form/i.test(html)) through(html, { open(name, has) { one ||= name === 'form' && /^(?:get)?$/i.test(has.get('method') ?? '') && places.includes(has.get('action') || path); }, close() {}, text() {} });
+  return one;
+}
 
 const LETTERS: { [letter: string]: string } = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i' };
 /** The same word in capitals or without its accents is the same. */
