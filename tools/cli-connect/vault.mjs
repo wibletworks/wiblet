@@ -49,7 +49,11 @@ export function secretService({ file = '/usr/bin/secret-tool' } = {}) {
   return {
     get(account) {
       const { status, stdout, stderr } = tool(file, ['lookup', ...item(account)], '', env);
-      if (status === 1 && !stdout && !stderr) return null;
+      if (status === 1 && !stdout && !stderr) {
+        // A locked item looks the same as a missing one. A search names it without unlocking it.
+        const found = tool(file, ['search', ...item(account)], '', env);
+        return found.status === 0 && !found.stdout && !found.stderr ? null : fail();
+      }
       return status === 0 ? stdout.trim() : fail();
     },
     set(account, secret) {
