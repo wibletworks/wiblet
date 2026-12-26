@@ -38,7 +38,7 @@
   ["apps/admin/test/page-writing.test.ts", 13],
   ["apps/admin/test/pages-screen.test.tsx", 8],
   ["apps/admin/test/pages.test.ts", 4],
-  ["apps/admin/test/people.test.ts", 8],
+  ["apps/admin/test/people.test.ts", 9],
   ["apps/admin/test/pictures.test.tsx", 19],
   ["apps/admin/test/places.test.ts", 7],
   ["apps/admin/test/plugin-navigation.test.ts", 14],

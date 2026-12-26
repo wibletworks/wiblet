@@ -48,6 +48,8 @@ const DID: { [what: string]: (e: Happened) => string } = {
   removed: e => `${e.by} took away ${e.about}’s access`,
   'made-link': e => `${e.by} made a new sign-in link for ${e.about}`,
   approval: e => `${e.by} chose who approves changes${e.stage ? ` on ${e.stage}` : ''}: ${e.independent ? 'someone who didn’t work on the change' : 'the owner alone'}`,
+  'recovery-made': e => `Whoever runs this installation made a code for ${e.about} to replace a lost authenticator`,
+  recovered: e => `${e.by} replaced a lost authenticator`,
   'used-link': e => `${e.by} chose a new password with a link`,
 };
 /** One line of the record. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Said, Words } from '../src/index.ts';
+import { AuthenticatorKey } from './authenticator-key.tsx';
 import { signIn, whoIsHere, type Person } from './connection.ts';
 import { Door } from './door.tsx';
 import { named } from './jobs.ts';
@@ -48,9 +49,7 @@ export function Join({ code, here, onIn, onLeave }: { code: string; here: Person
       <p id="wb-length">At least 16 characters. You sign in with this email address and password from now on.</p>
       {fresh && <>
         <h2>Set up your authenticator</h2>
-        <p>Every sign-in here needs a code from an authenticator app. In the app, add an account and type this key. Never give it to anyone.</p>
-        <pre>{fresh.key.replace(/.{4}(?=.)/g, '$& ')}</pre>
-        <p><a href={`otpauth://totp/${encodeURIComponent(`Wiblet:${shown.email}`)}?secret=${fresh.key}&issuer=Wiblet`}>Add it to an app on this device</a></p>
+        <AuthenticatorKey secret={fresh.key} email={shown.email} />
       </>}
       {second && <><label>Authenticator code<input name="authenticator" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" title="Enter six digits without spaces" aria-describedby={problem ? 'wb-code wb-join-said' : 'wb-code'} aria-invalid={problem.startsWith('That code') || undefined} required /></label>
         <p id="wb-code">{fresh ? 'The six digits that the app shows for it now.' : 'The six digits that your app shows now. This link doesn’t change your authenticator.'}</p></>}
