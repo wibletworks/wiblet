@@ -354,21 +354,21 @@ With 800 entries of ten edits each, on the computer this was measured on, a list
 
 | Call | Gives |
 | --- | --- |
-| `issue_agent(site, owner, client, draft, fields, links, hours, hash)` | A new agent's ID. `denied` if that person isn't an owner, or can't read and save every one of those fields and use every one of those links now. `invalid` if a value can't be used, or `hours` isn't 1 to 720 |
-| `let_in(site, owner, client, reach, hours, hash)` | The same for [a reach](#how-far-an-agent-reaches): `{whole, collections, entries, saves, adds, private}`. `denied` if a collection or an entry in it isn't there or isn't theirs to open. `invalid` for the whole site and a part of it, for neither, or for adding without changing or without a collection |
-| `renew_agent(site, owner, agent, hours)` | `renewed`: it ends that many hours from now, sooner or later than before. `ended` if it has, `denied` if this person isn't an owner, `invalid` if `hours` isn't 1 to 720 |
+| `issue_agent(site, owner, client, draft, fields, links, hours, hash)` | A new agent's ID for a finite legacy grant. `denied` if that person isn't an owner, or can't read and save every one of those fields and use every one of those links now. `invalid` if a value can't be used, or `hours` isn't 1 to 720 |
+| `let_in(site, owner, client, reach, hours, hash)` | The same finite term for [a reach](#how-far-an-agent-reaches): `{whole, collections, entries, saves, adds, private}`. `denied` if a collection or an entry in it isn't there or isn't theirs to open. `invalid` for the whole site and a part of it, for neither, or for adding without changing or without a collection |
+| `renew_agent(site, owner, agent, hours)` | `renewed`: the requested deadline is that many hours from now, limited by every ancestor. `ended` if it has, `denied` if this person isn't an owner, `invalid` if `hours` isn't 1 to 720 or the agent’s own term is `never` |
 | `end_agent(site, person, agent)` | `ended`, also when repeated. `denied` unless that person is an owner or the agent's sponsor. An agent that isn't there is `denied` too |
 | `prove_agent(site, hash)` | The agent's ID and `live` or `ended`, or null |
 | `list_agents(site, person)` | Every agent on the site for an owner, otherwise the ones that person sponsors |
 | `count_unproven(site)` | Nothing. Adds one to this minute's count of calls that proved nothing |
 
 - **The owner who asks is the sponsor.** Lending someone else's access has no function. One call of `issue_agent` covers one draft, with `read` and `save` on each named field. Either call is stored whole or not at all.
-- **Renewing keeps the token and the reach.** `agent_renewals` records who did it, when and until when, and the delegation's end moves later only to what such a row says. The most is still 30 days ahead, so an owner has looked at every running agent within the last 30.
+- **Renewing keeps the token and the reach.** `agent_renewals` records who did it, when and until when, and the delegation's end moves later only to what such a row says. The 30-day limit applies to these finite requests. SQL can also store [an explicit `never` term](#creator-bound-issuance-records). The current server refuses issuance with that term or Full Owner access.
 - **`agent_uses` has when each last came with its token,** also only to read, to about ten seconds. It says nothing of what for. What each did is in `delegated_saves`. An agent from before this table has no row until it comes again. The admin then shows the time of its last stored save, and nothing for a refused one.
 - **Only a hash is stored.** The server makes the token, shows it once and passes its SHA-256. A lost token can't be recovered: end that agent and issue another.
 - **The token has no end of its own.** It works while its delegation does. Ending that waits for a save that already holds it, which then stands, and `agent-storage.test.ts` keeps one open to show it. `prove_agent` only says who is calling. The grants, the sponsor's access and the end are checked again in the save itself.
 - **`delegation_events`** records who issued and who ended each agent. Tokens and these records can't be changed. A refused attempt to issue or end is not recorded.
-- **Losing ownership** stops someone issuing. It does not end agents they sponsor, which are still held to what that person may do. They can still end them, and so can any owner.
+- **Losing ownership** stops someone issuing. Independent scoped grants remain subject to the sponsor's current access. The sponsor or any owner can end them. Demotion or completed owner-assisted recovery permanently ends that creator's Full Owner grants and their descendants.
 
 These functions run with their owner's rights, and `PUBLIC` can't call them. Give the server `EXECUTE` and none of the tables. Pass only a person the server's session proved.
 
