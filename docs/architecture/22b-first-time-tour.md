@@ -47,7 +47,7 @@ In one tab the last press wins, and a slow answer can’t bring back an earlier 
 
 **A press never undoes one that its tab didn’t know of.** Each is sent with its own mark and the mark of the one that it was made on. The database takes it in one write, and only if that one is still stored. Otherwise the answer says what is stored, and the tab goes on from there. So a tour that was finished in one tab stays finished, however late another tab’s press arrives. Someone who then wants it again takes it again under **Help**.
 
-If the server doesn’t answer, or with something that can’t be read, the tour goes on, and what was done is sent again after a while. Until the server has said how far someone is, nobody is asked, and nobody can begin: **Start the tour** waits, because nothing could tell what it would undo. The screen asks again by itself, less and less often, down to once a minute.
+If the server doesn’t answer, or its answer can’t be read, the tour goes on, and what was done is sent again after a while. Until the server has said how far someone is, nobody is asked, and nobody can begin: **Start the tour** waits, because nothing could tell what it would undo. The screen asks again by itself, less and less often, down to once a minute.
 
 ## Decisions
 
