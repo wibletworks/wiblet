@@ -8,11 +8,9 @@ Run `node --test internal/bookings-local/registered.test.mts` with Node 26.11.1.
 
 ### Handoff to the central assembler
 
-The five staff calls in the central transaction check below now go through this registry. The check loads the registration, catalogue and Test issuer helpers from `68b741af11b23b713bca8fc113fb3451c217cc0f`. The SDK candidate is a separate module, outside the published kit entry point. No Forms route or existing transport is modified.
+The [typed SDK candidate](../../../tools/plugin-sdk/typed-registration.mts) is a separate module, outside the published kit entry point. No Forms route or existing transport is modified. This source has no check against the platform’s own operation catalogue and Test owner issuer. Whoever mounts it adds that check.
 
-The check runs `testOwnerSponsor` and `ownerLineage` with synthetic owner and credential epochs. A SQLite adapter supplies the Test sponsor and ordered chain, limiting each lifetime to the earliest expiry on its path. The saved grant has explicit null expiry. SQLite’s writer lock covers the transaction. The second human owner sponsors three successive Full Owner keys. The last key runs all five operations. Expiry of the first key blocks sponsor resolution even when both descendants request no expiry. Removing the second owner withdraws discovery while the first owner remains active.
-
-The registry independently walks the same chain before and after an action. Every ancestor must still be an active Full Owner key for the same site and human. A granular child retains only its selected operations. Changing the immediate issuer is prohibited. Ending an intermediate key during an action rolls back approval use, receipt, event and audit.
+The registry walks the chain of keys from the acting agent back to its human owner before and after an action. Every ancestor must still be an active Full Owner key for the same site and human. A granular child retains only its selected operations. Changing the immediate issuer is prohibited. Ending an intermediate key during an action rolls back approval use, receipt, event and audit.
 
 The file-backed test opens two connections. While the first key is being withdrawn, a busy `BEGIN IMMEDIATE` in the local binding gives empty discovery and `unavailable` on calls and downloads. No handler has run. After the withdrawal commits, retry is denied and the outstanding approval stays unused. Reopening the file still blocks export replay and download. A lost acknowledgement after commit remains a separate unknown outcome.
 
@@ -82,48 +80,6 @@ The [application fixture](../../../internal/bookings-local/action.mts) compares 
 Run `node --test internal/bookings-local/credential.test.mts` for seven tests. The three cancellation checks passed on the SQLite dialect adapter. An authorised `sample_bookings_cancel_v1` call changed r1 from confirmed at revision 2 to cancelled at revision 3. A native retry returned the same receipt. The member and native calendar saw the new state. Member and reader credentials could not cancel. Losing the sponsor’s handling right blocked the agent even while the sponsor retained calendar access. Changing the stage copy blocked replay. Withdrawal after the change restored all three effects on both surfaces.
 
 The synthetic fixture revision is `c97d02af4005bbdcf849cf852ac3b285c4634bde47dc899d1810687e0c258228`. A future authorised slot may call `proveActionFixture(client, managementStore, stageStore)` with the exact sources above. It must check rollback and absence of the four read tables plus `booking_cancel_grant`, `booking_cancel_review` and `booking_cancel_event`. This needs independent review. The installed Bridge visitor adapter still handles Forms only. No signed activation, persistent write, real authentication or installed route is claimed.
-
-## Check the SDK against the central host
-
-From the repository root with Node 24.22.1, TypeScript 5.7.3 and Python 3 run `python3 internal/bookings-local/guard.py`. The [source join](../../../internal/bookings-local/guard.py) reads tracked files from the exact local Git objects listed below. It builds the public kit in a temporary directory, runs the [registration checks](../../../internal/bookings-local/guard.check.mjs) and discards the directory. Missing objects or build tools stop this exercise. It never fetches, mounts routes or requests a signature.
-
-| Input | Reviewed by this local comparison |
-| --- | --- |
-| SDK source `8832b2b4595537f8cde69407f11eee4e37e08903` | Generated package report, expected declaration and lock from the public kit 0.2.0 |
-| Central source `eb98de1a6675b13771d52867fd571c4a644040d4` | Historical off store, owner and sponsor checks and inspection result |
-| Synthetic service revision `ef215c0810e831da6933782a01f60d6be7a3a13760673a4a40efbc50cba40d41` | Content hash of the rehearsal source set printed by the check. Separate from the installed package digest and any signed proof |
-
-The first comparison passed against the actual off-store inspection code with synthetic answers at its database boundary. Withdrawal of the owner or sponsor blocked inspection. The package declares only a generic list. Both listed fields are personal. The kit excludes that operation from generated tools. **Zero executable tools are registered by installation.** Never substitute the window-based calendar command for the generic list, even though their labels match.
-
-The two-owner registration test follows a member hold and confirmation through an approved cancellation by the second owner’s agent. The member can replay the historical confirmation and see the current cancellation in `bookings.mine`. Another member sees no matching row. Reassigning the session inside a hold rolls the write back.
-
-Separately, the central registration helper checked five synthetic service bindings under a scoped transaction. The checks rejected changes to agent, sponsor, site, stage, restrictions, binding or source digest. Withdrawing authority on the final check rolled back even the attempted writes. Missing or mismatched approval returned **denied** on all four writes with all six business tables and the audit log unchanged. A deliberately lost acknowledgement after the capacity commit returned **unknown**. Retry the same key to recover that receipt. A fresh approved run and exact replay left four consumed approvals and four events. The native screen projection changed r1 from confirmed to cancelled, withheld r2 and disappeared on revocation. Browser interaction is checked separately below.
-
-For integration the runtime and SDK owners need to agree a new package revision with declared, independently validated input and output contracts for each effect. Keep the rehearsal IDs outside the mounted catalogue. Bind real authenticated identities, approved scopes, exact artifact and operation fingerprints, stage generation, expiry, fresh signed approval and database transaction to that revision. Recheck after the effect before commit. The synthetic decisions here do not supply that authority. The coordinated signing and database allocation remain outstanding. No shared runtime or route is changed.
-
-## Owner route and public schedule contract
-
-The same command runs the [owner route check](../../../internal/bookings-local/owner.check.mjs). It uses the SDK above, project lock planner `f956bc44147e9d0857a72cf64100b587183c6d89` and the SDK’s existing mount on G3 server source `571c6cc8f927fe5801dd4353de79d88125df364e`. Node 24.22.1 passed the mounted handler checks with scripted identity and SQL. No new route or listening service is added.
-
-The [0.2.0 declaration](../../../internal/bookings-local/schedule/plugin.json) has digest `25829147ca074e39cbeb48828d17ba8752df9aa1137b23bec8f0ebd8578b97e6`. The kit generates one **unregistered** read candidate, `bookings.schedule`. Its list input is `{"columns":["state"],"offset":0,"limit":10}`. State belongs to a separate publication record. It never reports capacity or appointment activity. The check refuses memo, slot, window, member, units and capacity. The personal calendar remains excluded.
-
-The SDK owner handler exercised status, intent, exact retry, upgrade conflict, withdrawal, revoked access and missing capture. The test lock includes a separate SDK template to exercise the missing capture case. It is not a Bookings dependency. Recording intent left the store unchanged. A separate installer exercise retained 0.2.0 off. The scoped inspector saw only the schedule declaration. With both inspection rights the central catalogue matched the full SDK plan, with zero executable tools.
-
-This revision does not grant the four reservation writes. Those need reviewed domain capabilities and signed owner authority. Keep the approved 0.1.0 history intact and review the new digest separately. The runtime owner still needs to connect the authenticated stage and approved database transaction before a live mount.
-
-## Signed Test owner decision and receipt
-
-The same guard command runs the [signed channel exercise](../../../internal/bookings-local/signed.check.mjs) on a fresh temporary SQLite file. It loads the SDK owner channel and acquisition verifier at `ff5ce54b9146cecedcb712b12e67b284d81441d9` and the creator lookup at `9366224635fc2217190a612700fb96bf16383933`. These are independent source pins in addition to the planner and server above. The source was restacked onto `402dedd0995a3a04ffb376c3ac66b495f0d5c3d3`. No remote source is fetched.
-
-The signed request covers only the exact 0.2.0 schedule package staying off in Test. The SDK checks a separate human acquisition signature and a channel message bound to the review and job. An explicit Full Owner delegation without expiry resolves to its creating owner while current. It does not sign for the human, grant an additional operation to a granular delegate or extend the review deadline. The fixture translates the held sponsor queries to synthetic rows. Its SQLite trigger ends creator-bound owner keys and clears the decision on role loss. The trigger models the required behaviour independently of the production database.
-
-Node 24.22.1 passed these checks locally.
-
-1. A second process revoked the creator before the receiver acquired its transaction. No package bytes or receipt survived. Restoring the role left the old key ended. A new job rejected the earlier channel message and acquisition signature.
-2. With a new human decision and signature the competing writer encountered SQLite busy while package bytes and receipt were committing together. A deliberately lost acknowledgement returned **reconcile**. Reopen and match job, fingerprint, digest, generation and off state before any retry. The recovered bytes validated under the original digest and duplicate delivery produced no new receipt.
-3. A signed withdrawal fenced the job. A later attempt could not reinstall it. One historical receipt and one withdrawal remained.
-
-This uses ephemeral keys, a simulated management session and in-process message delivery. It checks neither authenticated transport nor the live PostgreSQL lock order. It does not approve reservation writes, dispatch a provider or issue a release signature. Keep those paths closed pending the separate runtime and database rehearsal.
 
 ## Rehearse five staff actions on temporary stage data
 
