@@ -25,8 +25,8 @@ The empty project has the name `My site` and no ID. **The first `npm run dev` or
 
 - **A site that Wiblet made has both already,** from **Start a new site** or `wiblet new`: the folder is a copy of the same project, with its name, its ID and a Git repository with one commit. So nobody names it or runs `git init` again. [What its developer types](../starter/blank/docs/1-start.md#if-wiblet-made-the-folder).
 - Both can still be changed by hand until the site is in a Wiblet. From then on **the ID is for good.** It is how an update knows that this is the same site.
-- With no letters from a to z in the name, the folder’s name counts. If that says nothing either, such as `my-site`, the ID is `site-` and six characters by chance, so that two sites never share one.
-- **An import never makes one up.** It stops, and gives the line to add: `"id": "lighthouse"`. Otherwise the next commit would be another site.
+- If the name has no letters from a to z, or says nothing of the site, such as “My site”, the folder’s name counts. If that says nothing either, such as `my-site`, the ID is `site-` and six characters by chance, so that two sites never share one.
+- **An import never makes one up.** It stops, and gives the line to add: `"id": "lighthouse"`. Otherwise the next commit would be another site. For a site from Git, that line comes from the site’s name alone, never from a folder’s.
 
 ## What a repository has to look like
 

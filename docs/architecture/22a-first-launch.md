@@ -13,7 +13,7 @@ This is the first time that Wiblet reaches the internet, takes code from outside
 | Welcome | The code from `wiblet claim`, as today | They typed one |
 | You | Name, email, password | The code is right too. Then they are the owner, and signed in. If it isn’t, they are back at the code, and what they typed stays |
 | Where your site comes from | **Start a new site**, **Bring one in from Git**, **Use a folder that is here**, **Try the example** | They choose. Back always leads here until a site is in |
-| *New* · Name it | A name. The folder and the ID are made from it and shown | The folder is there |
+| *New* · Name it | A name. The folder and the ID are made from it, and the folder is shown. [When the name gives no ID](../reference/commands.md#wiblet-new-name) | The folder is there |
 | *Git* · Address | An address, as the host shows it | Wiblet has read the list of branches |
 | *Git* · Is this the right server? | Only for a server that Wiblet doesn’t know: its fingerprint | They say yes |
 | *Git* · A key | Only if it is needed: **Add a key you have** or **Make a new key**, side by side, or one that is here already | The key opened the repository |

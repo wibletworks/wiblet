@@ -30,7 +30,7 @@ export function make(name: unknown, { from, projects }: Places): MakeSaid {
   try {
     // Whole or not at all: it is made beside its place first.
     copyListed(from, half, FILES);
-    const settled = settle(half, { name: name.trim() }); if (!settled) return { problem: 'failed' };
+    const settled = settle(half, { name: name.trim(), folder }); if (!settled) return { problem: 'failed' };
     if (!git(half, 'init', '--quiet', '--initial-branch=main', '--template=') || !git(half, 'add', '--all') || !git(half, 'commit', '--quiet', '--message', 'Start from Wiblet’s empty site')) return { problem: 'failed' };
     if (lstatSync(to, { throwIfNoEntry: false })) return { problem: 'taken', folder };
     renameSync(half, to);

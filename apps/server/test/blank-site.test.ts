@@ -1,10 +1,13 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, linkSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, linkSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checked } from '../src/checked.ts';
+import { make } from '../src/git/make.ts';
+import { layOut } from '../src/origin/incoming.ts';
 import { Broken, sound, worthALook } from '../src/project.ts';
 import { asId, idFor, settle, VALID } from '../src/site-id.ts';
 import { wrongTypes } from '../src/types.ts';
@@ -60,6 +63,20 @@ test('naming a site writes an ID that is right, and nothing else changes', async
   }
   const tokyo = named('東京', '東京'); assert.match(tokyo.is.id, /^site-/); assert.equal(tokyo.is.name, '東京');
   for (const words of ['A'.repeat(200), '-- 9 a', 'Ünïcode – dash', 'constructor']) { const id = idFor('/nowhere', words); assert.match(id, VALID); assert.equal(id, asId(words)); }
+});
+
+test('a site that Wiblet makes gets the same ID as one that a developer names, and never one from a folder that is gone', t => {
+  const projects = mkdtempSync(join(tmpdir(), 'wiblet-made-')); t.after(() => rmSync(projects, { recursive: true, force: true }));
+  const made = (name: string) => { const said = make(name, { from: BLANK, projects }); assert.ok('id' in said, JSON.stringify(said)); const at = join(projects, said.folder), is = JSON.parse(read(at, 'wiblet.json')) as { id: string; name: string };
+    assert.deepEqual([is.id, is.name, JSON.parse(read(at, 'package.json')).name], [said.id, name, said.id]); assert.equal(execFileSync('git', ['show', 'HEAD:wiblet.json'], { cwd: at, encoding: 'utf8' }), read(at, 'wiblet.json')); rmSync(at, { recursive: true }); return said; };
+  assert.deepEqual(made('Café “Lighthouse” & Søn'), { folder: 'cafe-lighthouse-s-n', id: 'cafe-lighthouse-s-n' });
+  // These say nothing of the site, or have no letter from a to z.
+  for (const [name, folder] of [['My site', 'my-site'], ['Website', 'website'], ['灯台', 'site'], ['2027', 'site']] as const) { const [one, other] = [made(name), made(name)]; assert.equal(one.folder, folder); assert.match(one.id, /^site-[0-9a-f]{6}$/, name); assert.notEqual(one.id, other.id); }
+});
+
+test('one that comes from Git without an ID is told of one that says nothing of where Wiblet keeps its copy', async t => {
+  const at = copy(t), files = (readdirSync(at, { recursive: true }) as string[]).filter(f => statSync(join(at, f)).isFile() && !f.split('/').some(p => p.startsWith('.'))), { problems: [only] } = await problems(layOut(join(at, '..', 'incoming'), files, files.map(f => readFileSync(join(at, f)))));
+  assert.equal(only!.says, 'The project has no ID yet.'); assert.match(only!.fix, /such as "id": "site-[0-9a-f]{6}"\./);
 });
 
 test('it leaves a project alone that it can’t name without a doubt', t => {
