@@ -90,7 +90,8 @@ export async function start(at, first) {
   // The list is for whoever has no script, and for when search fails.
   list?.remove();
   if (!q) return;
-  const query = cut(q), ask = { query, page: given.get('page'), path: location.pathname, words: name => spot.getAttribute(name) }, state = document.createElement('p'), robots = document.createElement('meta');
+  // An address that begins with two slashes would lead to another site.
+  const query = cut(q), ask = { query, page: given.get('page'), path: location.pathname.replace(/^\/+/, '/'), words: name => spot.getAttribute(name) }, state = document.createElement('p'), robots = document.createElement('meta');
   for (const box of document.querySelectorAll('input[name="q"]:not([value])')) if (!spot.contains(box)) box.defaultValue = query;
   robots.name = 'robots'; robots.content = 'noindex'; document.head.append(robots);
   // It is there before its words are, or a screen reader wouldn’t say them.

@@ -123,3 +123,11 @@ test('no page gets past its policy, however its start is written', async () => {
     assert.deepEqual(ran, []);
   } finally { await close(); }
 });
+
+test('the links to more results stay on this site, however its address was written', async () => {
+  const { visitor, close } = await visit(`${origin}//evil.example/%2e%2e%2fsearch/?q=high+tide`);
+  try {
+    await ready(visitor); assert.equal(new URL(await visitor.getByRole('link', { name: 'Next' }).evaluate((a: any) => a.href)).origin, origin);
+    await visitor.getByRole('link', { name: 'Next' }).click(); await visitor.waitForURL(/page=2/); await ready(visitor); assert.equal(await visitor.locator('ol').getAttribute('start'), '11');
+  } finally { await close(); }
+});

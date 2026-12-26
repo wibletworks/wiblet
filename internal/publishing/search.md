@@ -91,7 +91,7 @@ An invented site of 1,000 pages with 800 words each took 480 to 590 ms to index 
 
 - **It belongs to one release.** Each file is named by its SHA-256, and the page with the results holds that of the first. The browser checks every file. One that is lost, changed or of another release makes search unavailable. It is never “nothing found”.
 - **Only what a question needs is fetched:** the first file, the parts with its words, and the text of the ten pages shown.
-- **Only the page with the results runs a script,** this one, allowed by its exact hash. It may ask only its own site.
+- **Only the page with the results runs a script,** this one, allowed by its exact hash. It may ask only its own site, and its links to more results stay there, also if the address was written with extra slashes in front.
 - **Without a script** the place for results ends with **All pages**, a list that opens. The script takes it out, and puts it back open if search isn’t available. It has the pages that search would find in that language, so a page that is left out of search isn’t in it either.
 - **Everything in these files is public,** as it is in the pages. They hold no draft, label or setting.
 
