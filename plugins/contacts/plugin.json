@@ -1,0 +1,25 @@
+{
+  "publisher": "wiblet-works",
+  "id": "contacts",
+  "version": "0.1.0",
+  "contract": 1,
+  "name": "Contacts",
+  "says": "Find people and review their links to permitted activity.",
+  "needs": [],
+  "guides": ["guides/use.md", "guides/build.md"],
+  "tables": {
+    "contact": {
+      "columns": { "name": "text?", "tags": "text?", "state": ["active", "archived"] },
+      "personal": ["name", "tags"],
+      "list": ["name", "state"],
+      "keep": [{"in": ["active", "archived"], "days": 365}]
+    }
+  },
+  "rights": { "read": "Find contacts", "handle": "Edit contact details and archive contacts" },
+  "operations": {
+    "list": {"by": "read", "do": "list", "of": "contact"},
+    "edit": {"by": "handle", "do": "set", "in": "contact", "columns": ["name"]},
+    "tags": {"by": "handle", "do": "set", "in": "contact", "columns": ["tags"]},
+    "archive": {"by": "handle", "do": "move", "in": "contact", "to": ["archived"]}
+  }
+}
