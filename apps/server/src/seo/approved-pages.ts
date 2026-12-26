@@ -46,7 +46,7 @@ export function approvedPagesBinding(copy:ApprovedPagesSource) {
   return sha256(canonical(['approved-pages-v1',a,t,s.origin,s.policy,s.access,s.search]));
 }
 
-export async function buildPages(copy:ApprovedPagesSource,parse:PageParser) {
+export async function buildPages(copy:ApprovedPagesSource,parse:PageParser,onBroken?:(path:string,position:number)=>void) {
   const {manifest,origin,access,search} = copy.inventory;
   const sources = new Map<string,{html:string;label:string;file:string}>(), media = new Set<string>();
   let bytes=0, links=0;
@@ -85,12 +85,12 @@ export async function buildPages(copy:ApprovedPagesSource,parse:PageParser) {
     }
     const targets=new Set<string>();
     let broken=0;
-    for (const href of d.links) {
+    for (const [index,href] of d.links.entries()) {
       const url=URL.parse(href,address);
-      if (!url) { broken++; continue; }
+      if (!url) { broken++; onBroken?.(path,index+1); continue; }
       if (url.origin!==origin || !['http:','https:'].includes(url.protocol) || media.has(url.pathname) || url.pathname.startsWith('/-/')) continue;
       if (sources.has(url.pathname)) targets.add(url.pathname);
-      else broken++;
+      else { broken++; onBroken?.(path,index+1); }
     }
     if (broken) findings.push('broken-link');
     if (d.invalidJson) findings.push('jsonld-invalid');

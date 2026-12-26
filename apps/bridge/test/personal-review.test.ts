@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { duplexPair } from 'node:stream';
+import type { TLSSocket } from 'node:tls';
+import { privateManagementAddress } from '../../../internal/bridge/personal-transport.ts';
+import { acceptPersonalControl, controlledPersonal } from '../../../internal/bridge/personal-control.ts';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { canonical, sha256 } from '../../../internal/publishing/delivery.ts';
@@ -13,9 +19,9 @@ import { rehearsePersonal } from '../../../internal/bridge/personal-rehearsal.ts
 import { fingerprint, personalRegistry, reviewWire, scopeOf, type Proposal } from '../../../internal/bridge/personal-review.ts';
 
 const example = JSON.parse(readFileSync(new URL('../../../tools/personal-bridge-example.json', import.meta.url), 'utf8'));
-function fixture() {
+function fixture(build = example.request.buildSha256) {
   const owner = generateKeyPairSync('ed25519'), developer = generateKeyPairSync('ed25519'), device = generateKeyPairSync('ed25519');
-  const proposal: Proposal = { format: 1, request: { ...example.request, deviceSha256: fingerprint(device.publicKey) },
+  const proposal: Proposal = { format: 1, request: { ...example.request, buildSha256: build, deviceSha256: fingerprint(device.publicKey) },
     owner: 'lake', ownerSha256: fingerprint(owner.publicKey), developerSha256: fingerprint(developer.publicKey), expiresAt: 200 };
   const binding = { scope: scopeOf(proposal.request), owner: proposal.owner, ownerKey: owner.publicKey,
     developerKey: developer.publicKey, deviceKey: device.publicKey, deadline: 250 };
@@ -196,9 +202,8 @@ test('a registration disabled or replaced during the registry clock cannot relea
   }
 });
 
-function prepared() {
-  const f = fixture();
-  const pins = { management: 'c'.repeat(64), bridge: 'd'.repeat(64) };
+function prepared(pins = { management: 'c'.repeat(64), bridge: 'd'.repeat(64) }, build?: string) {
+  const f = fixture(build);
   const binding = 'e'.repeat(64);
   const host = personalHost(f.binding, binding, pins, () => f.now.value);
   const pending = host.request(f.ask());
@@ -273,8 +278,8 @@ test('public review command requires a separate decision-bound confirmation and 
   assert.equal(spawnSync(process.execPath, [cli, '--confirm', '--stage=production'], { input: '', timeout: 5000 }).status, 2);
 });
 
-function local() {
-  const f = prepared();
+function local(pins?: { management: string; bridge: string }, build?: string) {
+  const f = prepared(pins, build);
   const approved = f.host.approve(f.approve, f.approval);
   assert.ok(approved.ok);
   const { decision } = approved;
@@ -398,4 +403,133 @@ test('a running session cannot redirect preview to another loopback service', as
   controls.port++;
   assert.deepEqual(await command('status'), { ok: false, error: 'denied' });
   assert.equal(controls.closed, 1);
+});
+
+// Real duplex streams and detached signatures. Only TLS certificate/exporter access is simulated.
+function linked(build?: string) {
+  const management = generateKeyPairSync('ed25519'), server = generateKeyPairSync('ed25519').publicKey;
+  const client = generateKeyPairSync('ed25519').publicKey;
+  const { f, controls, driver, decision, selected } = local({ management: fingerprint(server), bridge: fingerprint(client) }, build);
+  const admission = () => {
+    const result = f.host.confirm(f.status, f.confirmation);
+    return result.ok ? result.decision : null;
+  };
+  const clock = () => f.now.value;
+  const commands = controlledPersonal(f.proposal, f.m, decision, driver, { privateKey: f.device.privateKey,
+    peerKey: management.publicKey, managementKey: management.publicKey }, admission, clock);
+  const plan = { kind: 'fixture', publishable: false, sourceFreshness: 'unchecked', pages: 1,
+    buildSha256: f.proposal.request.buildSha256, stage: 'dev', capability: 'preview-synthetic', canPair: false,
+    connected: false, preview: '127.0.0.1', transport: 'private-mtls',
+    requires: ['verified-installation', 'developer-and-device', 'personal-environment-and-epoch',
+      'private-origin', 'owner-review', 'isolated-runtime-and-storage', 'fresh-credentials'] };
+  let serial = 0;
+  function connection(change = {}) {
+    const pair = duplexPair();
+    const id = ++serial;
+    function view(index: number) {
+      return Object.assign(pair[index]!, { authorized: true, isSessionReused: () => false, getProtocol: () => 'TLSv1.3',
+        getX509Certificate: () => ({ publicKey: index ? server : client }),
+        getPeerX509Certificate: () => ({ publicKey: index ? client : server }),
+        exportKeyingMaterial: () => Buffer.alloc(32, id) }, index ? {} : change) as unknown as TLSSocket;
+    }
+    const remote = view(1), socket = view(0);
+    const accept = () => acceptPersonalControl(remote, 'management', { privateKey: management.privateKey,
+      managementKey: management.publicKey, peerKey: f.device.publicKey }, f.m, decision, admission, () => {}, clock);
+    return { remote, socket, accept, plan };
+  }
+  return { connection, commands, controls, f, start: ['start','--bridge',...selected], selected };
+}
+
+test('control uses fresh mutual proofs, disconnect stops work, reconnect preserves the database', async () => {
+  const { connection, commands, controls, f, start, selected } = linked();
+  const first = connection();
+  const [remote, opened] = await Promise.all([first.accept(), commands.cli(start, first)]);
+  assert.ok(remote && opened.ok && opened.state === 'running');
+  const left = once(first.socket, 'close');
+  remote.close();
+  await left;
+  assert.equal(controls.closed, 1);
+  const resume = ['reconnect', ...selected];
+  assert.equal((await commands.cli(resume, first)).ok, false);
+  const second = connection();
+  const [again, resumed] = await Promise.all([second.accept(), commands.cli(resume, second)]);
+  assert.ok(again && resumed.ok && resumed.state === 'running');
+  assert.deepEqual([controls.paired, controls.opened], [1, 2]);
+  assert.ok(f.host.withdraw(f.revoke).ok);
+  assert.equal((await commands.cli(['status', ...selected])).ok, false);
+  assert.equal(controls.closed, 2);
+  again.close();
+  await commands.cli(['stop', ...selected]);
+});
+
+test('control rejects build drift, unauthorized or resumed TLS, changed pins and a different exporter', async () => {
+  const { connection, commands, controls, start } = linked();
+  const wrong = connection();
+  assert.equal((await commands.cli(start, { ...wrong, plan: { ...wrong.plan, stage: 'production' } })).ok, false);
+  assert.equal((await commands.cli(start, { ...wrong, plan: { ...wrong.plan, buildSha256: 'a'.repeat(64) } })).ok, false);
+  wrong.socket.destroy(); wrong.remote.destroy();
+  for (const change of [{ authorized: false }, { isSessionReused: () => true }, { getProtocol: () => 'TLSv1.2' },
+    { getPeerX509Certificate: () => ({ publicKey: generateKeyPairSync('ed25519').publicKey }) }]) {
+    const bad = connection(change);
+    assert.equal((await commands.cli(start, bad)).ok, false);
+    assert.ok(bad.socket.destroyed);
+    bad.remote.destroy();
+  }
+  const split = connection({ exportKeyingMaterial: () => Buffer.alloc(32, 99) });
+  const [remote, result] = await Promise.all([split.accept(), commands.cli(start, split)]);
+  assert.equal(remote, null);
+  assert.equal(result.ok, false);
+  assert.equal(controls.paired, 0);
+});
+
+test('developer CLI plan from a temporary project feeds the accepted build, unexpected commands disconnect', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'private-plan-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const site = example.request.site, project = sha256('synthetic project');
+  const page = '<p>Fixture only</p>';
+  const files = { 'index.html': sha256(page) };
+  const digest = sha256(JSON.stringify([project, files]));
+  mkdirSync(join(cwd, 'dist'));
+  writeFileSync(join(cwd, 'template.tsx'), '');
+  writeFileSync(join(cwd, 'wiblet.json'), JSON.stringify({ format: 1, id: site, name: 'Private example', template: 'template.tsx' }));
+  writeFileSync(join(cwd, 'dist/index.html'), page);
+  writeFileSync(join(cwd, 'dist/wiblet-build.json'), JSON.stringify({
+    format: 1, kind: 'fixture', publishable: false, site, project, digest, files }, null, 2) + '\n');
+  const cli = fileURLToPath(new URL('../../../tools/developer-cli/cli.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [cli, 'bridge', 'plan', '--json'], {
+    cwd, env: { HOME: cwd }, encoding: 'utf8', timeout: 5000 });
+  assert.equal(result.status, 0, result.stdout);
+  const { connection, commands, controls, start } = linked(digest);
+  const c = connection();
+  const [remote, running] = await Promise.all([c.accept(), commands.cli(start, { socket: c.socket, plan: JSON.parse(result.stdout).result })]);
+  assert.ok(remote && running.ok && running.build === digest);
+  const closed = once(c.socket, 'close');
+  c.remote.write('publish');
+  await closed;
+  assert.equal(controls.closed, 1);
+  remote.close();
+});
+
+test('idle personal control closes on authoritative withdrawal without another CLI call', { timeout: 4000 }, async () => {
+  const { connection, commands, controls, start, f } = linked();
+  const c = connection();
+  const [remote, running] = await Promise.all([c.accept(), commands.cli(start, c)]);
+  assert.ok(remote && running.ok);
+  const closed = once(c.socket, 'close');
+  assert.ok(f.host.withdraw(f.revoke).ok);
+  const keepAlive = setTimeout(() => assert.fail('withdrawal did not stop the private session'), 3000);
+  try { await closed; } finally { clearTimeout(keepAlive); remote.close(); }
+  assert.equal(controls.closed, 1);
+});
+
+test('personal transport takes only an enrolled private management IP and the correct port', () => {
+  assert.ok(privateManagementAddress('127.0.0.1', 52000));
+  for (const address of ['10.0.0.3', '192.168.0.1', '172.16.0.9', '172.31.255.1']) {
+    assert.ok(privateManagementAddress(address, 443));
+    assert.equal(privateManagementAddress(address, 52000), false);
+  }
+  for (const address of ['172.32.1.1', '127.0.0.1', '0.0.0.0', '169.254.1.1', '192.0.2.3',
+    'https://10.0.0.1', '::ffff:10.0.0.1', '10.1', 'localhost', 'example.invalid']) {
+    assert.equal(privateManagementAddress(address, 443), false);
+  }
 });

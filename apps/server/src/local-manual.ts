@@ -2,12 +2,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Pool } from 'pg';
 import type { Value } from '../../../internal/persistence/gateway.ts';
-import type { PackageGuideReview } from '../../../internal/plugin/installation-manual.mts';
 import { withInputSchema, type Binding } from '../../../internal/operations/catalogue.mts';
 import { resourceInventory } from '../../../internal/operations/registration.mts';
 import type { Identity } from './identity.ts';
 import { coreCatalogue, coreGuideDigest, coreManualHost } from './manual-core.ts';
-import { installedManual, type Consent, type GuideRegistry } from './installed-manual.ts';
+import { installedManual, type Consent, type GuideRegistration, type GuideRegistry } from './installed-manual.ts';
 import { installationManual } from './installation-manual-reader.ts';
 import { defineOperation, type OperationHost } from './mcp/dispatch.ts';
 import { manualContracts, manualTools, type ManualAgentReview } from './mcp/manual-tools.ts';
@@ -32,7 +31,7 @@ export function manualReader(origin: string, identity: Pick<Identity,'current'>,
 
 export function localManual(settings: {
   origin: string; identity: Pick<Identity, 'current'>; drafts: Pool;
-  store: string; reviews: readonly PackageGuideReview[]; registry: GuideRegistry;
+  store: string; reviews: readonly GuideRegistration[]; registry: GuideRegistry;
   operations: ManualOperationHost;
 }) {
   const { origin, identity, drafts, store, reviews, registry, operations } = settings;

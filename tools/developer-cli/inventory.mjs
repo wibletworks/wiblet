@@ -1,3 +1,5 @@
+import { verbs } from './session.mjs';
+
 // Only local syntax is offered for completion. Other owners are guidance, never dispatch targets.
 export const inventory = {
   local: [
@@ -6,6 +8,7 @@ export const inventory = {
     'bridge doctor', 'bridge plan', 'starter copy <new-folder> --from <blank-folder> [--dry-run]',
     'starter verify <folder>', 'completion <bash|zsh|fish|powershell>',
   ],
+  hosted: verbs.map(v => 'remote ' + v + ' --json'),
   siteScripts: ['name', 'dev', 'check'],
   operator: ['new', 'connect', 'trust', 'forget', 'keys', 'pull'],
   held: {
@@ -20,6 +23,7 @@ export const inventory = {
 
 export const roots = [...new Set(inventory.local.map(line => line.split(' ')[0]))];
 const details = {
+  remote: 'Requires a trusted installation host. No tokens, URLs or configuration from the project.',
   source: 'Check local configuration and site wiring only. Git state and remote access remain unknown. For a private repository use the installation Workbench. Review trust and the pull plan there.',
   auth: 'Report client capabilities only. Sign in through the installation UI. Never pass a token, key or password on the command line.',
   bridge: 'Verify a local synthetic fixture or list prerequisites. No connection or pairing.',
@@ -39,6 +43,7 @@ export function help(topic) {
   }
   if (!topic) lines.push('Help topics: ' + topics.join(', '));
   if (topic && details[topic]) lines.push(details[topic]);
+  if (!topic || topic === 'remote') lines.push('Installation host only:', ...inventory.hosted.map(s => '  ' + s));
   if (!topic || topic === 'source') {
     lines.push('Trusted site scripts: ' + inventory.siteScripts.map(s => 'npm run ' + s).join(', '),
       'Separate installation operator: ' + inventory.operator.map(s => 'wiblet ' + s).join(', '));

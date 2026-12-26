@@ -2,6 +2,7 @@ import {testStagePaths} from './stage-paths.ts';
 // Fixed selectors only. The server decides which operations exist for this connection.
 export const installedPaths:Readonly<Record<string,string>>=Object.freeze({
   ...testStagePaths,
+  seo_release_audit_v1:'/api/agent/seo/audit',
   seo_release_pages_v1:'/api/agent/seo/pages',
   seo_release_opportunities_v1:'/api/agent/seo/opportunities',
   seo_metadata_inspect_v1:'/api/agent/seo/metadata/inspect',

@@ -75,6 +75,12 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   assert.deepEqual(json(cli, ['auth', 'status']), {
     client: 'offline', signInSupported: false, identity: 'unchecked', grants: 'unchecked',
   });
+  for (const syntax of inventory.hosted) {
+    assert.ok(help.includes(syntax));
+    assert.equal(json(cli, syntax.split(' ').slice(0, -1), 2).code, 'host_required');
+  }
+  assert.equal(json(cli, ['remote', 'auth', 'login', '--token', 'never-print-me'], 2).code, 'usage');
+  assert.equal(json(cli, ['remote', 'doctor', '--origin', 'never-print-me'], 2).code, 'usage');
   assert.equal(json(cli, ['source', 'status'], 2).code, 'missing_config');
   for (const args of [['auth', 'login'], ['auth', 'status', '--token', 'never-print-me'],
     ['help', 'constructor'], ['source', 'pull'], ['core'], ['plugin', 'submit'], ['export'], ['bridge', 'pair']]) {
@@ -138,6 +144,9 @@ test('offline archives, clean npm consumer and separate launcher', t => {
   for (const bin of [cli, launcher]) assert.deepEqual(json(bin, ['inspect']), summary);
   assert.match(exec(cli, ['inspect']).stdout, /may assign an ID/);
   assert.equal(readFileSync(config, 'utf8'), blank);
+  for (const syntax of inventory.hosted) {
+    assert.equal(json(launcher, syntax.split(' ').slice(0, -1), 2).code, 'host_required');
+  }
   assert.equal(json(cli, ['source', 'status'], 1).code, 'config_id');
   mkdirSync(join(site, '.git'));
   write('.git/config', 'never-print-me');

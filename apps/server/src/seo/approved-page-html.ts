@@ -38,5 +38,9 @@ export function readApprovedHtml(html:string) {
     structured++;
     try { JSON.parse(tag.textContent ?? ''); } catch { invalidJson++; }
   }
-  return {titles,descriptions,preferred,noindex,restricted,links,imagesWithoutAlt,structured,invalidJson};
+  const images=[...doc.querySelectorAll('img[src]')].map(n=>n.getAttribute('src')!);
+  const headings=[...doc.querySelectorAll('h1')].filter(n=>clean(n.textContent)).length;
+  const language=!!clean(doc.querySelectorAll('html')[0]?.getAttribute('lang')??null);
+  return {titles,descriptions,preferred,noindex,restricted,links,imagesWithoutAlt,structured,invalidJson,
+    images,headings,language};
 }

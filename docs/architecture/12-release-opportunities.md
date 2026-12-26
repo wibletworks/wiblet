@@ -1,5 +1,7 @@
 # Review a released page and change draft metadata
 
+Start with the [whole site audit](12-site-audit.md) to prioritize findings across all approved private Test pages. Use the page operations below for evidence and authorized edits.
+
 This integration is available in the offline rehearsal. The Workbench shell, HTTP routes, OAuth issuer, persistent field mapping and publication renderer still need integration. No tool is installed by adding these files.
 
 ## Review a page

@@ -3,13 +3,37 @@
 import { canonical, sha256 } from '../../../internal/publishing/delivery.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { Value } from '../../../internal/persistence/gateway.ts';
-import { installedOff } from '../../../internal/plugin/store.mts';
+import { captureStoredPackage, installedOff } from '../../../internal/plugin/store.mts';
 import type { ManualCatalogue, ManualPin, PackageGuideReview } from '../../../internal/plugin/installation-manual.mts';
 import { coreCatalogue } from './manual-core.ts';
 import type { ManualAgentReview, ManualToolHost } from './mcp/manual-tools.ts';
 
 // Include titles, audience, contracts, links and asset digests as well as package bytes.
 export const guideSeal = (review: PackageGuideReview) => sha256(canonical(['wiblet-guide-v1', review]));
+// Trusted host registrations only. Compact registrations let the package supply
+// the topic list without letting its manifest select the pin, seal or audience.
+export type GuideRegistration = PackageGuideReview | {
+  pin: ManualPin; manifestDigest: string; guideSeal: string;
+};
+
+async function resolveReview(store: string, registration: GuideRegistration, seal: string) {
+  if ('topics' in registration) return guideSeal(registration) === seal ? registration : undefined;
+  const { pin, manifestDigest } = registration;
+  if (registration.guideSeal !== seal || !/^[a-f0-9]{64}$/.test(seal)) return;
+  const snapshot = await captureStoredPackage(store, pin.digest);
+  if (!isDeepStrictEqual(snapshot.pin, pin)) return;
+  const bytes = snapshot.files.get('manual.json');
+  if (!bytes || bytes.length > 65536 || sha256(bytes) !== manifestDigest) return;
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
+  const { contract, topics } = JSON.parse(text);
+  if (contract !== 1 || !Array.isArray(topics) || topics.length < 2 || topics.length > 32 ||
+      text !== JSON.stringify({ contract, topics })) return;
+  const review: PackageGuideReview = { pin, manifestDigest, contract, topics };
+  // prepare() independently captures and checks declarations, contracts, body
+  // and asset hashes, canonical metadata and the full package digest again.
+  return guideSeal(review) === seal ? review : undefined;
+}
+
 export type GuideBinding = {
   guideSeal: string;
   state: 'active'; site: string; stage: string; generation: number; release: string; pin: ManualPin;
@@ -30,7 +54,7 @@ export interface HeldManualGrants {
     Promise<T | undefined>): Promise<T | undefined>;
 }
 
-export function installedManual(store: string, reviews: readonly PackageGuideReview[], registry: GuideRegistry) {
+export function installedManual(store: string, reviews: readonly GuideRegistration[], registry: GuideRegistry) {
   const index = structuredClone(reviews);
   if (index.length > 32 || new Set(index.map(({ pin }) =>
     JSON.stringify([pin.publisher, pin.id, pin.version]))).size !== index.length) throw Error('Ambiguous guide registration');
@@ -42,8 +66,10 @@ export function installedManual(store: string, reviews: readonly PackageGuideRev
       const { pin, generation, release } = binding;
       if (binding.state !== 'active' || binding.site !== site || binding.stage !== stage || !Number.isSafeInteger(generation) || generation < 1 ||
           !/^[a-f0-9]{64}$/.test(release) || (expected && !isDeepStrictEqual(binding, expected))) return;
-      const review = index.find(item => isDeepStrictEqual(item.pin, pin));
-      if (!review || binding.guideSeal !== guideSeal(review)) return;
+      const registration = index.find(item => isDeepStrictEqual(item.pin, pin));
+      if (!registration) return;
+      const review = await resolveReview(store, registration, binding.guideSeal).catch(() => undefined);
+      if (!review) return;
       const catalogue = coreCatalogue(store);
       const prepared = await catalogue.prepare({ site, stage, release, siteVersion: '1', siteGuides: [],
         siteContracts: [], packages: [{ pin, review, state: 'active' }] }).catch(() => undefined);
