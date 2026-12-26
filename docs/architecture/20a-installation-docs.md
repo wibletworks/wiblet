@@ -6,7 +6,7 @@ G0 · Product requirement: a living, local manual spanning Wiblet, installed ext
 
 ## One search, several ways in
 
-Ship the core manual with every installation. Give it a stable authenticated entry point in the admin and contextual Help links. Default to the current screen, installed version and selected destination. Allow switching between user tasks, developer guides and reference without losing the topic. These are reading preferences, not permission grants. The user can search by task, error message, field label, plugin or operation. Include keyboard navigation, accessible headings, copyable examples and links back to the correct permitted screen.
+Ship the core manual with every installation. In the admin its way in is a row under **Help**, where [the tour](22b-first-time-tour.md) is already. Give it a stable authenticated entry point in the admin and contextual Help links. Default to the current screen, installed version and selected destination. Allow switching between user tasks, developer guides and reference without losing the topic. These are reading preferences, not permission grants. The user can search by task, error message, field label, plugin or operation. Include keyboard navigation, accessible headings, copyable examples and links back to the correct permitted screen.
 
 An editor searches “Why didn't the quote email arrive?” from a receipt. One page should lead through:
 

@@ -103,7 +103,7 @@ test('an editor and the owner have what the other makes, without anything being 
   await menu(phone, 'Exhibitions'); await phone.locator('.wb-entries').getByRole('link', { name: 'Salt paper' }).waitFor();
   await press(phone, 'New exhibition'); await fill(phone, 'Title of the new exhibition', 'Rope and tar'); await press(phone, 'Create exhibition'); await phone.locator('.wb-bar h1').getByText('Rope and tar', { exact: true }).waitFor();
   await menu(phone, 'Settings'); await heading(phone, 'Your account'); await press(phone, 'Menu');
-  assert.deepEqual(await phone.getByRole('navigation', { name: 'Admin' }).getByRole('link').allTextContents(), ['Back to the site', 'Your account'], 'an editor has nothing else to set');
+  assert.deepEqual(await phone.getByRole('navigation', { name: 'Admin' }).getByRole('link').allTextContents(), ['Back to the site', 'Your account', 'Help'], 'an editor has nothing else to set');
   await nav(phone, 'Back to the site').click(); await phone.locator('.wb-bar h1').getByText('Rope and tar', { exact: true }).waitFor(); // Where they were.
   await nav(owner, 'Back to the site').click(); await nav(owner, 'Exhibitions').click(); await owner.evaluate("void dispatchEvent(new Event('focus'))"); await owner.locator('.wb-entries').getByRole('link', { name: 'Rope and tar' }).click();
   await owner.locator('.wb-bar h1').getByText('Rope and tar', { exact: true }).waitFor();

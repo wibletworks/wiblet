@@ -41,6 +41,8 @@ export interface RecordEditorProps {
   /** A question of the screen around it, such as about leaving. It is asked where the editor asks its own. */
   ask?: React.ReactNode;
   onReview?(fieldId: string): void;
+  /** The word beside the title where nothing is stored, such as while someone practises. Otherwise it says how saving stands. */
+  standing?: string | undefined;
 }
 
 /** What is said where there is no page: what is so, and what puts it right. One thing can be offered with it: the fields to fill in, of which the first can be gone to, or a screen. */
@@ -198,7 +200,7 @@ export function RecordEditor(p: RecordEditorProps) {
 
   return (
     <div className="wb-editor" ref={root} data-room={room} data-view={view} data-fields={showSheet ? '' : undefined}>
-      <PageHead crumb={p.listing} title={ready ? title : schema.label} state={stateWord(state)} actions={ready && <>
+      <PageHead crumb={p.listing} title={ready ? title : schema.label} state={p.standing ?? stateWord(state)} actions={ready && <>
         {/* First, so that nothing beside it moves when it goes. */}
         {none && !bare && <Caution id={noneId} about="The page">{none.title}. {none.says} {fix}</Caution>}
         {/* Keeps its place while there is nothing to say. */}

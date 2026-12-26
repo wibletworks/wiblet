@@ -377,6 +377,18 @@ For anyone signed in, also in the local example, and before there is a site. Not
 - **The others end with the change,** in one transaction, and are `signed-out` in [the record](#who-signed-in-and-out). They take turns with [changes about people](#who-has-access). An open [new way in](#who-has-access) ends too, because it would undo the change.
 - **`src/account.ts`** has it, with the accounts login. `test/account.test.ts` tries it. An email address can’t be changed, and nobody can remove their own account.
 
+### How far someone is with the tour
+
+For anyone signed in to an installation. [What the tour is](../../docs/architecture/22b-first-time-tour.md). Nothing in a request can name someone else, and there is no way to ask about others, for an owner or an agent either.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/tour` | `{tour: null}` for someone who was never asked, else `{tour: {state, step, mark}}`. `state` is `going`, `left` or `done`. `step` is `home`, `content`, `media`, `changes`, `help` or `null`. `mark` is a UUID, another one after every press |
+| `POST /api/tour` with `{state, step, mark, after}` | `mark` is a new UUID, and `after` the mark that was read last, or `null` if `tour` was. It is taken only if `after` is still what is stored. `200` with what is stored then, as for `GET`: with the mark that was sent, it was taken. The same request again changes nothing. `422` for any other state, step, mark or key. `going` needs a step. `401`, `403`, `400`, `413` and `415` as for every request |
+
+- **`src/tour.sql`** has the one table, `installation.tours`, and the two functions that the accounts login may call. That login can’t read the table itself. When the table is first made, everyone who has an account already is put down as `left`, so that an update asks nobody.
+- **`src/tour.ts`** passes the person of the session, and checks that session in the same transaction. `test/tour.test.ts` tries it, and `browser/tour.check.ts` goes through the whole tour in Chromium as an owner, an editor, a reviewer, someone with a few entries and someone with nothing.
+
 ## How access is decided
 
 - **The server decides who and where.** The actor is the signed-in person's ID, and the site is fixed in `src/fixture.ts`. The same names in a request are ignored.

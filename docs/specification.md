@@ -56,6 +56,7 @@ Start with the [accepted decisions](decisions/direction.md) and P1–P12 below. 
 | [21b · Building a site: what gets in the way](architecture/21b-building-a-site.md) | What two trial sites showed, and the round that mends it. |
 | [22 · Installation, hosting and recovery](architecture/22-installation.md) | Start bare on one prepared host, with no vendor account. |
 | [22a · The first launch, and a site from Git](architecture/22a-first-launch.md) | From a claim code to a first page. What fetches never holds a key, and what holds keys never fetches. |
+| [22b · The first look round](architecture/22b-first-time-tour.md) | A short tour for each new person, from their own places. It writes nothing but how far they are. |
 | [23 · Security architecture](architecture/23-security.md) | Separate trust zones and test recovery without weakening policy. |
 | [24 · Admin and preview editing](architecture/24-admin.md) | Edit pages in preview and records in fields. Show exclusions. |
 | [24a · Editing on the page](architecture/24a-editing-on-the-page.md) | Type where the words are printed. Only the draft session writes. |
@@ -138,6 +139,7 @@ Open pages in Preview and collection records in Fields. Follow the [admin contra
 The editor should always be able to answer: **Where am I? Is my work saved? Who can see it? What will this action change?**
 
 - Start on recent work, review requests and problems that require action. Offer Pages, Collections, Media and Navigation as everyday destinations. Keep release controls, integrations, users and developer settings available by role. Plugins contribute contextual actions before adding more navigation.
+- Show each new person round once, in three to five steps through the places that they can use, whatever their job. Keep this apart from setting an installation up. They can leave it, carry on later and take it again. Practising never touches the site. [How it works](architecture/22b-first-time-tour.md).
 - Keep the site, stage and draft/published status visible. Use text as well as colour. Distinguish work saved in the draft (“Saved”), “Waiting to sync” and “Live”. Label a release action with its actual destination. Never imply that autosave publishes.
 - Give editors the generated form and an accurate preview of the real template. Remember selection, filters, scroll and unsent edits across interruptions. Make search, keyboard shortcuts and a command palette optional accelerators, never the only path.
 - Use shared tokens and components for typography, spacing, contrast, focus, tables, dialogs, pickers and motion. Cover compact screens, keyboard-only use, reduced motion and screen readers. Target WCAG 2.2 AA for first-party surfaces. Support light and dark appearance without weakening state cues.

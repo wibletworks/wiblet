@@ -8,7 +8,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { useAbove } from './parts.tsx';
 import { isKey, KEY, lettersFor, sidebar } from './sidebar.ts';
 
-export interface NavItem { label: string; href: string; icon?: IconName; count?: number | undefined; current?: boolean; /** Read out in place of `label`, and begins with it. */ name?: string }
+export interface NavItem { label: string; href: string; icon?: IconName; count?: number | undefined; current?: boolean; /** The tour is about this place now. It is only marked for the eye, because the tour names it. */ toured?: boolean; /** Read out in place of `label`, and begins with it. */ name?: string }
 export interface ShellProps {
   site: { name: string; address: string };
   /** Where one can go, in groups. Without a label, a group is just a list. One without items isn’t drawn. */
@@ -20,6 +20,8 @@ export interface ShellProps {
   /** Below the person, such as a way to sign out. */
   account?: React.ReactNode;
   status: React.ReactNode;
+  /** The first look round, in a corner over the sheet. It comes before the work for the keyboard, so that one step back leads to it. */
+  tour?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -40,7 +42,7 @@ function SideTip({ at, words, more, onShut }: { at: HTMLElement; words: string; 
   return <span ref={box} popover="manual" className="wb-tip" data-beside="" aria-hidden="true">{words}{more && <small>{more}</small>}</span>;
 }
 
-export function Shell({ site, sections, foot = [], person, account, status, children }: ShellProps) {
+export function Shell({ site, sections, foot = [], person, account, status, tour, children }: ShellProps) {
   const [menu, setMenu] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const side = useRef<HTMLElement>(null);
@@ -78,7 +80,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
   const general = [...sections.flatMap(s => s.items), ...foot].filter(i => !i.icon || GENERAL[i.icon]), named = JSON.stringify(general.map(i => i.label));
   const letters = useMemo(() => lettersFor(JSON.parse(named) as string[]), [named]);
   const list = (items: NavItem[]) => <ul>{items.map(i => (
-    <li key={i.href + i.label}><a href={i.href} aria-current={i.current ? 'page' : undefined} aria-label={i.name} data-tip={`${i.href} ${i.label}`}>
+    <li key={i.href + i.label}><a href={i.href} aria-current={i.current ? 'page' : undefined} aria-label={i.name} data-tip={`${i.href} ${i.label}`} data-toured={i.toured ? '' : undefined}>
       {general.includes(i) && <i className="wb-letter" data-letter={letters[general.indexOf(i)]} aria-hidden="true" />}{i.icon && <Icon name={i.icon} />}<span className="wb-place"><span>{i.label}</span>{i.count !== undefined && <span className="wb-count">{i.count}</span>}</span>{!!i.count && <i className="wb-tally" data-tally={i.count > 99 ? '99+' : i.count} aria-hidden="true" />}</a></li>))}</ul>;
   const who = <><p>{person.name}<span>{person.role}</span></p>{account}</>, does = collapsed ? 'Expand sidebar' : 'Collapse sidebar', behind = account ? 'Sign out and source code' : 'Who is signed in';
   // What the tip says is what is so now, and not what stood there when it opened: a number or a whole place can go while someone points at it.
@@ -101,6 +103,7 @@ export function Shell({ site, sections, foot = [], person, account, status, chil
         <button ref={fold} type="button" className="wb-fold" data-tip="does" aria-keyshortcuts={KEY.said} onClick={turn}><Icon name="sidebar" /><span className="wb-place"><span>{does}</span><kbd aria-hidden="true">{KEY.shown}</kbd></span></button>
         {collapsed && tipped && tip && <SideTip key={tipped.dataset.tip} at={tipped} {...tip} onShut={() => setTipped(null)} />}
       </aside>
+      {tour}
       <main id="wb-main" tabIndex={-1}>{children}</main>
       <footer className="wb-status">{status}</footer>
     </div>
