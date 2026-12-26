@@ -6,6 +6,7 @@
   ["apps/admin/test/choice-lists.test.ts", 16],
   ["apps/admin/test/claim-connection.test.ts", 2],
   ["apps/admin/test/collection-list.test.tsx", 17],
+  ["apps/admin/test/components.test.tsx", 8],
   ["apps/admin/test/compose.test.ts", 12],
   ["apps/admin/test/connection.test.ts", 53],
   ["apps/admin/test/crop.test.ts", 2],

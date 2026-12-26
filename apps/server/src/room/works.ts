@@ -1,5 +1,6 @@
 import { check, pagesAs, publicPages, seen, type Drawable, type Template, type View } from '../checking.ts';
 import { drawAll, vanishing, type Content, type Drawn, type SiteDesign } from '../releases/drawing.ts';
+import { componentLines } from '../../../admin/src/components.ts';
 import { worthALook } from '../worth.ts';
 
 // What can be asked of a site’s own code. Each gets the modules that came along and what is given, both as copies.
@@ -22,15 +23,11 @@ export const works: { [work: string]: Work } = {
     const value = check({ ...p, template }, real);
     if (!catalogue || real || value.problems.length) return { value };
     // Only a local check asks for this diagnostic. Leave it out of schemas, imports and live checks.
-    const report = Object.getOwnPropertyDescriptor(Object(template.parts), 'componentReport');
-    if (!report || report.enumerable || !Array.isArray(report.value)) return { value };
-    const componentReport: string[] = [];
-    for (let i = 0; i < Math.min(report.value.length, 201); ++i) {
-      const line: unknown = report.value[i];
-      componentReport.push(typeof line === 'string' && line.length <= 400 ? line : '');
-    }
-    return { value: { ...value, componentReport } };
+    const componentReport = componentLines(template.parts)?.slice(0, 201);
+    return { value: componentReport ? { ...value, componentReport } : value };
   },
+  /** What the code says of its components, for whoever may read that on a site that is here. */
+  components: ([site]) => ({ value: componentLines((site as Partial<Template>).parts) }),
   public: ([site], { p }: { p: Drawable }) => ({ value: publicPages({ ...p, template: site as unknown as Template }) }),
   view: ([site], { p, as }: { p: Drawable; as: View }) => ({ value: pagesAs({ ...p, template: site as unknown as Template }, as) }),
   worth: ([site], { p, manifest }: { p: Drawable; manifest: string }) => ({ value: worthALook({ ...p, template: site as unknown as Template }, { manifest }) }),
