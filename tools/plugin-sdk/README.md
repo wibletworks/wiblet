@@ -1,4 +1,4 @@
-# Plugin kit 0.4.0
+# Plugin kit 0.5.0
 
 Local Node 24 rehearsal for contract 1. Keep this package private. Its example reads the four fixed files of the supplied Guestbook template. Any other file requires an updated inventory. The host must independently inspect every file before retaining a package.
 
@@ -26,6 +26,10 @@ The optional admin.json uses the exact compact property order in the example, on
 Each MCP candidate requests its own declared human right and scope. Tools remain empty. Never register candidates, infer grants, expose private fields to agents or execute a request from this report. Unsupported operations and visitor submissions appear only as exclusions. A provider has no send tool. Missing authority, disabled plugins, incompatible versions and uncertain writes must stop execution.
 
 Generated reports always start off. Activation, migration, removal, recovery, public exports, identity, provider selection, MCP transport and live operations require separate host review. No credentials or personal records belong in this exercise.
+
+## Declare an analytics offer
+
+With the usual identity, name, summary and two guides, supply empty `needs` and `"provides":[{"service":"analytics.events","major":1}]`. Omit all other optional fields. `planProject` returns one provider service with status off and no operations for this package. The kit accepts no analytics consumer, activation or endpoint. `generate` emits no candidate tools. A site must retain an exact reviewed package and independently authorise any use.
 
 ## Plan a local project and compare discovery
 

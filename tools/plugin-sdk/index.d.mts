@@ -9,7 +9,7 @@ export type Candidate = {
   agents: false;
 };
 export type Report = {
-  format: 1; sdk: '0.4.0'; pin: Pin; contract: 1;
+  format: 1; sdk: '0.5.0'; pin: Pin; contract: 1;
   navigation: null | { version: 1; icon: 'entries'; place: 'visitors'; pages: {
     all: { title: string; right: 'read'; read: string; actions: [string] };
   }};
@@ -31,9 +31,12 @@ export type ProjectPlan = {
     right: 'visitor' | 'read' | 'handle' | 'export' | 'delete';
     effect: 'read' | 'write' | 'disclosure' | 'destructive'; actor: 'visitor' | 'delegable';
     approval: 'checked-visitor-attempt' | 'current-grant' | 'separate-review'; status: 'off';
-  }[]; services: {
-    role: 'consumer' | 'provider'; service: 'email.transactional'; major: 1; pin: Pin; status: 'off';
-  }[] };
+  }[]; services: ({
+    major: 1; pin: Pin; status: 'off';
+  } & (
+    | { role: 'consumer' | 'provider'; service: 'email.transactional' }
+    | { role: 'provider'; service: 'analytics.events' }
+  ))[] };
 };
 export function planProject(packages: readonly Files[], history?: readonly Pin[]): ProjectPlan;
 export function checkRegistration(packages: readonly Files[], history: readonly Pin[], lock: unknown,

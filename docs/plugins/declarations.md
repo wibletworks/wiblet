@@ -1,6 +1,6 @@
 # Plugin declarations for offline checks
 
-Contract 1 has a small, closed set of declarations. This is the reference for the [in-memory validator](../../internal/plugin/validate.mts). It covers the [Forms example](../architecture/02a-plugin-system.md#a-package) and the transactional mail roles below. Other features in the design remain proposals.
+Contract 1 has a small, closed set of declarations. This is the reference for the [in-memory validator](../../internal/plugin/validate.mts). It covers the [Forms example](../architecture/02a-plugin-system.md#a-package) and the transactional mail and analytics roles below. Other features in the design remain proposals.
 
 For site owners and agents, passing this check changes nothing on a site. It grants no rights and sends no email. There is no install command or new setting to use yet. Never put credentials, actual addresses of recipients or submission data in a package.
 
@@ -45,7 +45,7 @@ The [service binding](../architecture/14-services.md) is separate from package d
 
 ## Provider registration contract
 
-A `provides` item offers a capability. A `uses` item requests one. For this subset both identify `service` as `email.transactional` and `major` as 1. Version matching is exact. The only supported purpose is `submission.notice`. It is explicit on the request and fixed by this limited provider profile on the offer. Support for other purposes needs a reviewed extension. The provider example is independent of its package name. Two providers may offer the same service under distinct IDs.
+A `provides` item offers a capability. A `uses` item requests one. For transactional mail both identify `service` as `email.transactional` and `major` as 1. Version matching is exact. The only supported purpose is `submission.notice`. It is explicit on the request and fixed by this limited provider profile on the offer. Support for other purposes needs a reviewed extension. The provider example is independent of its package name. Two providers may offer the same service under distinct IDs.
 
 The provider's `sender` references its own email setting. Its `secret` references a bearer credential declaration bound to a single POST endpoint. The consumer references only its own `office` email setting. Neither package can name the chosen provider, approve a stage, declare an active binding or confer a send right. A visitor, member, agent or person with a table right gains no service authority. A package version is independent of a service major.
 
@@ -125,3 +125,10 @@ Call `validatePlugins(packages, history)` once per stage. Supply up to 32 privat
 A publisher conflict, cycle, missing dependency or different bytes at the same version throws before returning any records. Restore the original bytes or assign a new version and update dependents. A different version still needs compatibility and approval checks. Unsupported declarations require a contract change before use. No data migration or rollback runs here.
 
 The existing folder inspector remains an envelope check and cannot yet admit the mail fields. Maps cannot prove the absence of links, empty directories, source changes or overwritten entries. The [offline store](offline-store.md) adds capture and verified copies for a trusted stationary directory. Runtime integration still needs independent approval, authenticated stage history, recovery and secret controls. Keep runtime keys separate per stage. Sharing an external credential requires a deliberate owner override and warning. Neither a credential nor an override belongs in this contract.
+
+
+## Analytics event offer
+
+Kit 0.5.0 accepts a provider with the ordinary identity, name, summary and two guides, empty `needs` and exactly one offer in `provides` matching `[{"service":"analytics.events","major":1}]`. The [reference package](../../plugins/posthog/package/plugin.json) is one example. No settings, secrets, addresses, site, tables, operations, rights or service requests are allowed. No consumer role is defined for this service.
+
+The project lock records the offer by complete package pin. An OFF receipt gives no authority to collect, activate, send, inspect events or add a tool to an existing key. Keep the stage choice, actor and sponsor permissions, and occurrence consent separate. The frozen alpha image has a different validator checksum and requires independent review before integration.

@@ -18,6 +18,6 @@ for (const name of ['index.mjs', 'registration.mjs', 'project', 'plan.mjs', 'sta
 }
 await copyFile(join(here, '../../LICENSE'), join(out, 'LICENSE'));
 await writeFile(join(out, 'package.json'), JSON.stringify({
-  name: '@wiblet/plugin-kit', version: '0.4.0', private: true, type: 'module',
+  name: '@wiblet/plugin-kit', version: '0.5.0', private: true, type: 'module',
   license: 'AGPL-3.0-only', engines: { node: '24.x' }, exports: './index.mjs'
 }, null, 2) + '\n');

@@ -21,7 +21,7 @@ Record the source revision, compiler and archive hash with the review. Compare t
 mkdir "$out/author"
 cd "$out/author"
 printf '%s\n' '{"private":true,"type":"module"}' > package.json
-npm install --offline --ignore-scripts --no-audit --no-fund ../wiblet-plugin-kit-0.4.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ../wiblet-plugin-kit-0.5.0.tgz
 ```
 
 Follow the [packaged guide](../../tools/plugin-sdk/README.md) inside node_modules/@wiblet/plugin-kit. The [consumer test](../../tools/plugin-sdk/consumer.mts) illustrates a second publisher using only package exports and generated files. The [harness](../../tools/plugin-sdk/author.test.mjs) checks the archive inventory, cold installation, example, strict types and refusal cases outside the checkout.

@@ -84,7 +84,7 @@ export function generate(files, history = []) {
   const validator = readFileSync(new URL('./inputs.mjs', import.meta.url), 'utf8').replace('export function accepts', 'function accepts') +
     '\nconst rules = ' + JSON.stringify(rules) + ';\nexport const valid = (id, text) => accepts(rules, id, text);\n';
   return {
-    report: { format: 1, sdk: '0.4.0', pin, contract: 1, navigation,
+    report: { format: 1, sdk: '0.5.0', pin, contract: 1, navigation,
       lifecycle: { initial: 'off', activation: false, migration: false, removal: false },
       mcp: { tools: [], candidates, excluded } },
     declarations, validator, valid: (id, text) => accepts(rules, id, text),

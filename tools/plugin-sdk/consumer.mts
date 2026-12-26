@@ -117,3 +117,16 @@ for (const change of [{ digest: '2'.repeat(64) }, { registration: '3'.repeat(64)
   await denied(() => extend(view, change));
 }
 await denied(() => extend({ ...view, plugin: 'other' }));
+
+// A standalone provider is discoverable as an OFF offer only.
+const analytics = new Map([
+  ['plugin.json', json({ id: 'counter', publisher: 'example', version: '1.0.0', contract: 1,
+    name: 'Counter', says: 'Count eligible events.', guides: ['use.md', 'build.md'], needs: [],
+    provides: [{ service: 'analytics.events', major: 1 }] })],
+  ['use.md', json('Keep off')], ['build.md', json('Review both copies')],
+]);
+const offer = planProject([analytics], []);
+const [analyticsOffer] = offer.expected.services;
+check(analyticsOffer.service === "analytics.events" && analyticsOffer.role === "provider" && analyticsOffer.status === 'off');
+check(offer.expected.operations.length === 0 && !generate(analytics).report.mcp.candidates.length);
+check(!checkRegistration([analytics], [], offer.lock, offer.expected).registered);
