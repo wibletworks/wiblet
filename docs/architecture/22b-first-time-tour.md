@@ -23,13 +23,13 @@ The steps are worked out from the places in the person’s own sidebar, anew eac
 | Home | **Home** | Anyone with a Home |
 | Content | **Pages**. If the pages’ words are in the site’s code, or this person can only read them, the first collection that they can write in | Anyone who can open one. It says whether they can change it, and whether there are any |
 | Media | **Media** | Anyone with it |
-| What goes out | **Changes**, **Releases** or, while publishing is off, **General**. An owner whom someone took out of every stage has none of them | Someone who prepares, someone who only checks or publishes, and an owner, in that order |
+| What goes out | **Changes**, **Releases** or, while publishing is off, **General**. An owner whom someone took out of every stage doesn’t have this step | Someone who prepares, someone who only checks or publishes, and an owner, in that order |
 | Help | **Help** | Everyone |
 
-- **Once publishing is on, an owner and an editor have five steps,** and a reviewer has five with **Releases** in place of **Changes**. Before that, only the owner has the fourth. An owner whom someone took out of every stage has four, without it. Someone who has only been given a few entries has three or four.
+- **Once publishing is on, an owner and an editor have five steps,** and a reviewer has five with **Releases** in place of **Changes**. Before that, only the owner has the fourth. An owner whom someone took out of every stage has four, without it. If all the stages are private, the server doesn’t tell them that there are any, and then the tour and **General** both say that publishing is off. Someone who has only been given a few entries has three or four.
 - **The words fit what they may do.** An owner who may publish alone reads that they publish it, and an editor that someone else approves it. Where that differs between stages, it says which is which. The stages are named only for someone who takes part there, or for an owner who can turn them on. Only an owner reads about other people.
 - **Fewer than three steps is no tour.** Someone who has been given nothing yet isn’t asked. They are asked once something is shared with them. A tour that is under way waits, at its step, if so little is left, and goes on by itself when there is enough again.
-- **Nobody is asked or led before all of it is known.** While the server hasn’t said where someone takes part in publishing, or what is on the site, there is no card. For an owner without a stage it waits until the server has said whether publishing is on at all. A tour that is under way comes back at its own step.
+- **Nobody is asked or led before all of it is known.** While the server hasn’t said where someone takes part in publishing, or what is on the site, there is no card. For an owner without a stage it waits until the server has said whether publishing is on at all. If they turn it on while the tour is at that step, it goes from there to **Changes**. A tour that is under way comes back at its own step.
 - **People who worked here before there was a tour aren’t asked.** They have it under **Help**.
 - **Without a site** nobody is asked. **Help** says that the tour begins once a site is in.
 

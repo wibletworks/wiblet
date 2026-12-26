@@ -289,7 +289,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const releases = useMemo(() => releaseConnection(link), [link]);
   /** Where this person may publish, if anywhere, and where their changes go unless they choose. That is remembered in this tab. */
   const places = usePlaces(releases), [last, setLast] = useState(() => link.keep('place').load('changes'));
-  const place = places && usual(places, last), apart = !!tour && !!structure?.mayChange && places?.length === 0, published = usePublished(link, apart);
+  const place = places && usual(places, last), apart = !!tour && !!structure?.mayChange && places?.length === 0, published = usePublished(link, releases, apart);
   /** `sift` is which entries of a list are asked for. It is no part of where someone is: what is open stays, and so does the keyboard. */
   const [full, setHash] = useState(hashNow), [, listAt, sift = ''] = fewer.exec(full) ?? [], hash = listAt ?? full;
   useEffect(() => { const go = () => setHash(hashNow()); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
