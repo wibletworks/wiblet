@@ -93,10 +93,13 @@ export function vault(store, folder) {
           store.remove(name(key));
           return read(key) === null || fail();
         }
-        const { bearer, until } = next;
-        if (next.key !== key || typeof bearer !== 'string' || !bearer || !Number.isSafeInteger(until) ||
-            until <= Date.now() || until > Date.now() + 300_000) fail();
-        const record = { revision: randomUUID(), value: { key, bearer, until } };
+        // Either a sign-in, or the note session.mjs leaves while one process renews it.
+        const { bearer, refresh, claim, until } = next;
+        const text = value => typeof value === 'string' && value.length > 0;
+        if (next.key !== key || !Number.isSafeInteger(until) || until <= Date.now() || until > Date.now() + 300_000 ||
+            (claim === undefined ? !text(bearer) || (refresh !== undefined && !text(refresh))
+              : !text(claim) || bearer !== undefined || refresh !== undefined)) fail();
+        const record = { revision: randomUUID(), value: { key, bearer, refresh, claim, until } };
         store.set(name(key), Buffer.from(JSON.stringify(record)).toString('base64'));
         return read(key)?.revision === record.revision || fail();
       } finally { lock.close(); }

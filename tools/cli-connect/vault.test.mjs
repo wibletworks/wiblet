@@ -33,7 +33,15 @@ test('the contract, on a stand-in store', t => {
   const v = vault(store, folder);
   for (const bad of [{ key: 'b' }, { bearer: '' }, { until: Date.now() - 1 }, { until: Date.now() + 400_000 }])
     assert.throws(() => v.compareAndSwap('a', null, { ...value('a'), ...bad }));
+  const note = { key: 'a', claim: 'one', until: Date.now() + 60_000 };
+  for (const bad of [{ ...value('a'), refresh: '' }, { ...value('a'), refresh: 1 }, { ...note, bearer: 'x' }, { ...note, refresh: 'x' }, { ...note, claim: '' }])
+    assert.throws(() => v.compareAndSwap('a', null, bad));
   assert.equal(store.items.size, 0);
+  assert.equal(v.compareAndSwap('a', null, { ...value('a'), refresh: 'synthetic-refresh' }), true);
+  assert.equal(v.read('a').value.refresh, 'synthetic-refresh');
+  assert.equal(v.compareAndSwap('a', v.read('a').revision, note), true);
+  assert.deepEqual(v.read('a').value, note);
+  assert.equal(v.compareAndSwap('a', v.read('a').revision, null), true);
   v.compareAndSwap('a', null, value('a'));
   const [[account, text]] = store.items;
   assert.match(account, /^[0-9a-f]{64}$/);

@@ -38,12 +38,14 @@ function readable(command, r) {
   if (command === 'profile add') return 'Saved ' + r.profile + ': ' + r.site + ' (' + r.stage + ') at ' + r.origin + '.';
   if (command === 'profile list') return r.profiles.join('\n') || 'No profiles yet.';
   if (command === 'doctor') return 'The address answers and its sign-in details match. You aren’t signed in by this check.';
-  if (command === 'auth logout') return 'Signed out on this computer. To end the agent’s access itself, use Agents in the Workbench.';
+  if (command === 'auth logout') return 'Signed out on this computer.' + (r.remoteRevoked ? '' : ' Couldn’t end this sign-in at the server, or there was none.') +
+    ' To end the agent’s access itself, use Agents in the Workbench.';
   if (command === 'mcp list') return r.tools.join('\n');
   if (command === 'source inspect') return Object.entries(r).map(([k, v]) => k + ': ' + v).join('\n');
   if (!r.active) return 'Not signed in.';
   const t = r.configuredTarget;
-  return 'Signed in. Profile ' + r.profile + ' is set to ' + t.site + ' (' + t.stage + '), until ' + new Date(r.expiresAt).toLocaleTimeString() + '.';
+  return 'Signed in. Profile ' + r.profile + ' is set to ' + t.site + ' (' + t.stage + ')' +
+    (r.renews ? ', and stays signed in while you use it.' : ', until ' + new Date(r.expiresAt).toLocaleTimeString() + '.');
 }
 
 /** `parts` replaces what this file would otherwise set up. The installed command passes nothing. */
@@ -69,8 +71,11 @@ export async function connect(argv, { sdk, out, say, signal, ...parts }) {
       return finish('usage', 'Run wiblet-connect --help for the commands.');
     const { ca, callback: registered, ...slot } = profiles.open(folder, options.profile);
     const keep = command === 'doctor' ? null : vault(parts.store ?? systemStore(), folder);
+    // Ctrl+C must not cut off a request that spends a token. Each still ends within 30 seconds.
+    const send = exchanger(slot.origin, { ca, signal }), spend = exchanger(slot.origin, { ca });
+    const exchange = request => (/\/oauth2\/(token|revoke)$/.test(new URL(request.url).pathname) ? spend : send)(request);
     const response = await sessionCommand([...words, '--json'], {
-      ...slot, registered, profile: options.profile, sdk, vault: keep, exchange: exchanger(slot.origin, { ca, signal }),
+      ...slot, registered, profile: options.profile, sdk, renew: true, vault: keep, exchange, signal,
       reserve: reserver({ origin: slot.origin, signal,
         present: parts.present ?? presenter({ open: options.browser, registered, say }) }),
     });
