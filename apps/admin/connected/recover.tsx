@@ -22,6 +22,7 @@ export function Recover({ onLeave }: { onLeave(note: string): void }) {
     setBusy(false);
     if (typeof said === 'object') { given.current = typed; unsure.current = false; return setFresh({ ...said, email: typed.email.trim() }); }
     setProblem(said === 'refused' ? 'Those three don’t go together, or the code doesn’t work any more. Check all three. After five wrong tries, or 15 minutes, you need a new code.'
+      : said === 'wait' ? 'Too many tries. Wait a moment, then try again.'
       : said === 'off' ? 'Sign-ins here don’t need an authenticator. Sign in with your email and password.' : 'The server didn’t answer as expected. Nothing was changed. Try again.');
   };
   const replace = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -35,7 +36,7 @@ export function Recover({ onLeave }: { onLeave(note: string): void }) {
     if (said === 'refused' && unsure.current) return onLeave('Your recovery code was used, perhaps by you just now. Wait until your app shows a new code. Then sign in.');
     setBusy(false); unsure.current ||= said === 'unknown';
     if (said === 'refused') return again('The recovery code doesn’t work any more. Nothing was changed. Ask for a new one.');
-    setProblem(said === 'authenticator' ? 'That code wasn’t accepted. Nothing was changed. Enter the one your app shows now, or the next one.' : 'No clear answer, so this may be done. Keep the key in your app, and try again with a new code.');
+    setProblem(said === 'authenticator' ? 'That code wasn’t accepted. Nothing was changed. Enter the one your app shows now, or the next one.' : said === 'wait' ? 'Too many tries. Wait a moment, then try again.' : 'No clear answer, so this may be done. Keep the key in your app, and try again with a new code.');
   };
 
   const back = <button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onLeave(''); }}>Back to sign-in</button>;

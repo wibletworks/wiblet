@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { draftsPool, identityPool, PEOPLE_TURN } from '../src/database.ts';
-import { beginRecovery, readRecovery, useRecovery, type Terminal } from '../src/authenticator-recovery.ts';
+import { beginRecovery, readRecovery, unhurried, useRecovery, type Terminal } from '../src/authenticator-recovery.ts';
 import { importSite } from '../src/import.ts';
 import { newClaimCode, type Installation } from '../src/installation.ts';
 import { bare, run, stopDatabase, type Running } from './installation-kit.ts';
@@ -156,6 +156,16 @@ test('the requests answer the same way, and tell nobody more', async () => {
   const off = await post('/api/recover', { ...given, setup, authenticator: await wrongCode(key) }); assert.deepEqual([off.status, off.json], [422, { error: 'authenticator' }]);
   const done = await post('/api/recover', { ...given, setup, authenticator: await codeFor(key) }); assert.deepEqual([done.status, done.json, done.headers['set-cookie']], [201, { status: 'recovered' }, undefined], 'and signs nobody in');
   keys[bo.email] = key; await enters(bo);
+});
+
+test('one address can’t flood it, whatever it sends, and holds up no other', async () => {
+  const code = await begin(bo), given = { email: bo.email, password: bo.password, code }, ask = (from: string, body: unknown, path = '/api/recover/read') => on.http('POST', path, { body, from });
+  const all = await Promise.all(Array.from({ length: 30 }, (_, n) => ask('127.0.10.1', n % 2 ? given : {}, n % 3 ? '/api/recover/read' : '/api/recover')));
+  // A window can end between them, so up to twice ten go on.
+  const held = all.filter(r => r.status === 429); assert.ok(held.length >= 10 && held.length <= 20, String(held.length)); assert.deepEqual(held[0]!.json, { error: 'wait' });
+  assert.equal((await ask('127.0.10.2', given)).status, 200, 'also with that person’s own code');
+  assert.ok((await ask('127.0.10.2', 'x'.repeat(100_000))).status >= 400);
+  const calm = unhurried(2, 50); assert.deepEqual([calm('a'), calm('a'), calm('a'), calm('b')], [true, true, false, true]); await new Promise(r => setTimeout(r, 60)); assert.equal(calm('a'), true, 'it opens by itself');
 });
 
 test('whoever claimed the installation can be recovered too, and nobody whose access was taken away', async () => {

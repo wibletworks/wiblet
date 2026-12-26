@@ -120,17 +120,17 @@ export async function useCode(code: string, password: string, send: Send = web, 
 /** What someone who lost their authenticator has to have: their own password, and a code from whoever runs the installation. */
 export interface Recovering { email: string; password: string; code: string }
 /** `refused` doesn’t say which part was wrong. `off`: sign-ins here need no authenticator, so there is none to replace. */
-export async function readRecovery(given: Recovering, send: Send = web): Promise<{ key: string; setup: string } | 'refused' | 'off' | 'unknown'> {
+export async function readRecovery(given: Recovering, send: Send = web): Promise<{ key: string; setup: string } | 'refused' | 'off' | 'wait' | 'unknown'> {
   try {
     const r = await send('/api/recover/read', sent(given)), v: unknown = await r.json();
     if (r.ok) return plain(v) && isSecond(v) ? { key: String(v.key), setup: String(v.setup) } : 'unknown';
-    return r.status === 403 ? 'refused' : r.status === 404 ? 'off' : 'unknown';
+    return r.status === 403 ? 'refused' : r.status === 404 ? 'off' : r.status === 429 ? 'wait' : 'unknown';
   } catch { return 'unknown'; }
 }
 /** Asks once. After `unknown` the new authenticator may already count, and the old one no more. */
-export async function useRecovery(given: Recovering & { setup: string; authenticator: string }, send: Send = web): Promise<'recovered' | 'refused' | 'authenticator' | 'unknown'> {
+export async function useRecovery(given: Recovering & { setup: string; authenticator: string }, send: Send = web): Promise<'recovered' | 'refused' | 'authenticator' | 'wait' | 'unknown'> {
   try {
     const r = await send('/api/recover', sent(given)), v: unknown = await r.json(), why = plain(v) ? v.error : undefined;
-    return r.status === 201 ? 'recovered' : r.status === 403 && why === 'refused' || r.status === 422 && why === 'authenticator' ? why : 'unknown';
+    return r.status === 201 ? 'recovered' : r.status === 403 && why === 'refused' || r.status === 422 && why === 'authenticator' || r.status === 429 && why === 'wait' ? why : 'unknown';
   } catch { return 'unknown'; }
 }
