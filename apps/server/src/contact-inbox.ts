@@ -59,10 +59,12 @@ export function contactInbox(db: DatabaseSync, binding: Source, directory: Direc
       if (!a) return null;
       return { ...a, review(id) {
         const r = a.review(id);
-        if (!r || r.action !== 'link') return r;
+        // The sponsor answers for this operator, so they can't be the independent reviewer of a link or a correction.
+        if (!r || r.reviewer === p.sponsor) return null;
+        if (r.action !== 'link') return r;
         // A claim cannot substitute for the independent review supplied by the directory host.
         const item = queue.claimed(p,id);
-        if (!item || r.reviewer === p.sponsor || r.source !== source.source || r.instance !== source.instance ||
+        if (!item || r.source !== source.source || r.instance !== source.instance ||
           r.record !== item.record || r.slot !== item.slot) return null;
         return r;
       } };
