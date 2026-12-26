@@ -34,7 +34,7 @@ await use('guestbook', JSON.stringify({ operation: 'guestbook.browse', input: { 
 - Personal columns and visitors’ answers are refused unless the caller may see them. An agent never gets them by default.
 - Each change is kept with who made it, whether that was a person or an agent, and the operation. Reading isn’t kept here, so the caller should record it.
 
-The plugin’s login can reach only its own tables, and only with what its declared operations need. Its rows also ask whether the plugin is on, so that login sees nothing once it is off.
+The plugin’s login can reach only its own tables. It can change only what the declared operations change, but it can read every column of them, personal ones too. PostgreSQL doesn’t hide those from it: the Bridge’s code leaves them out of an answer. Its rows also ask whether the plugin is on, so that login sees nothing once it is off.
 
 ## When a database is put back
 
