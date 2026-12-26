@@ -2,6 +2,8 @@
 
 Everything on a published site that isn’t a page will come here: forms first, then plugins. **So far it runs, is paired with the admin and can take what a visitor sends, exactly once. No form leads there yet, so nothing is open.** It has a database of its own, apart from the admin’s. [What the Bridge is made of](../../docs/architecture/07a-bridge-runtime.md) has the whole design, and [what G3 builds](../../docs/architecture/07d-what-g3-builds.md#order-of-work) the order. This is its second piece and the beginning of the third.
 
+Live opens its private admin socket before the visitor socket. If either fails, Live closes any listener it opened and waits for its initial sealing key setup before releasing its stage pools. Repeated shutdown requests wait for the same cleanup. A failed start does not close a listener owned by another process.
+
 It starts by itself with [Docker](../../docs/setup.md#start-it-with-docker) and with `pnpm wiblet site`. To see how it is:
 
 ```sh
