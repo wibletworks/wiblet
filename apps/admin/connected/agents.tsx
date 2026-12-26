@@ -195,13 +195,10 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
   const here = useRef(true), turn = useRef(0), id = useId();
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  /** Only while the server says it can. */
-  const everything = offers.owner && full, term = hours === 'never' && !offers.never ? 24 : hours;
-  // Once it doesn’t, the choice is gone for good. It would come back by itself with the offer, over what was chosen since.
-  useEffect(() => {
-    if (everything === full && term === hours) return;
-    setFull(everything); setHours(term); setProblem('The server doesn’t offer what you chose now. Look at what is chosen before you go on.');
-  }, [everything, full, term, hours]);
+  /** What can be chosen stays as it was when the form opened, so that nothing moves or changes by itself while someone fills it in. */
+  const [had] = useState(offers);
+  /** The server took back what is chosen. The choice stays as it is, and nothing is made with it. */
+  const gone = full && !offers.owner || hours === 'never' && !offers.never;
   const set = (more: Partial<Reach>) => setReach(r => ({ ...r, ...more }));
   // The site’s own collection is asked for by the address it always had. What was read before stays until the new list has come.
   const look = async () => {
@@ -209,7 +206,7 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
     const got = await Promise.all((kinds ?? []).map(async c => [c.id, await link.entries(c.main ? undefined : c.id) ?? []] as const)).then(Object.fromEntries, () => null) as All | null;
     if (here.current && mine === turn.current) { if (got) setAll(got); else setFailed(true); }
   };
-  const wanted = !everything && !reach.whole && !!kinds, ids = kinds?.map(c => c.id).join();
+  const wanted = !full && !reach.whole && !!kinds, ids = kinds?.map(c => c.id).join();
   useEffect(() => { if (wanted) void look(); }, [wanted, ids]);
 
   const named = (c: Collection, e: Entry) => e.title || `Untitled ${lower(c.label)}`;
@@ -233,8 +230,8 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
     f.type === 'image' || f.type === 'document' ? ['media'] : kinds!.filter(k => (f.type === 'menu' ? k.part === 'pages' || k.main : k.id === f.target) && !asked.collections.includes(k.id) && (!isPrivate(k) || asked.private)).map(k => lower(k.plural)))))];
   const owners = asked.private ? ' and what only owners see' : kept.length || reach.whole && !kinds ? ' except what only owners see' : '';
   const place = asked.whole ? 'everything on this site' : some ? `${few([...chosen.map(c => c.part === 'details' || c.part === 'design' ? `the ${lower(c.plural)}` : lower(c.plural)), ...single.map(e => `“${e.title}”`)])}` : '';
-  const may = everything ? 'do everything an owner of this site can, publishing and letting others in too' : asked.saves ? `read and change ${place}${owners}, as drafts${asked.adds ? `, and add new ${asked.whole ? 'entries' : few(addable.map(c => lower(c.plural)))}` : ''}` : `read ${place}${owners}`;
-  const forever = term === 'never' && ' Its token has no last day, so it works until it is ended.';
+  const may = full ? 'do everything an owner of this site can, publishing and letting others in too' : asked.saves ? `read and change ${place}${owners}, as drafts${asked.adds ? `, and add new ${asked.whole ? 'entries' : few(addable.map(c => lower(c.plural)))}` : ''}` : `read ${place}${owners}`;
+  const forever = hours === 'never' && ' Its token has no last day, so it works until it is ended.';
   const toggled = (list: string[], value: string) => list.includes(value) ? list.filter(v => v !== value) : [...list, value];
   const called = (e: Entry & { of: Collection }) => `${e.title} ${e.of.label}`.toLowerCase().includes(find.trim().toLowerCase()), found = entries.filter(e => reach.entries.includes(e.id) || called(e)), shown = found.filter((e, n) => n < 100 || reach.entries.includes(e.id));
 
@@ -243,19 +240,20 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
     if (busy) return;
     const name = client.trim();
     if (!name) return setProblem('Give the agent a name, so you can recognise it later.');
-    if (from?.preset === OWNER && !everything) return setProblem(`${from.client} is a Full Owner, and its new token has to be one too. To let it in for less, end it and let in another.`);
-    if (!everything) {
+    if (from?.preset === OWNER && !full) return setProblem(`${from.client} is a Full Owner, and its new token has to be one too. To let it in for less, end it and let in another.`);
+    if (gone) return; // It says so already.
+    if (!full) {
       if (early || from && !kinds) return setProblem(failed || kinds === null ? 'Can’t read what is on the site, so what it had can’t be given again yet. Choose “Try again” above.' : 'Still reading what is on the site. Try again in a moment.');
       if (!asked.whole && !some) return setProblem('Tick at least one part or entry it may work on, or choose the whole site.');
       if (shut.length) return setProblem(`Only owners see ${few(shut)}. Tick “Also what only owners see”, or leave that out.`);
       if (asked.entries.length > 500) return setProblem('That is more than 500 single entries. Tick whole parts in their place.');
     }
     setBusy(true); setProblem('');
-    const said = await access.issue({ client: name, hours: term, ...(everything ? { preset: OWNER } : { reach: asked }) });
+    const said = await access.issue({ client: name, hours, ...(full ? { preset: OWNER } : { reach: asked }) });
     if (!here.current) return; // They left. The list shows it if it was made.
     setBusy(false);
     if (said.status === 'issued') return onIssued({ ...said, client: name, may });
-    setProblem(said.status === 'refused' ? 'That wasn’t accepted, and nothing was made. The name needs a letter or a number, on one line.'
+    setProblem(said.status === 'refused' ? `That wasn’t accepted, and nothing was made. ${full || hours === 'never' ? 'The server may not offer what you chose now, or the name' : 'The name'} needs a letter or a number, on one line.`
       : said.status === 'denied' ? 'That was refused, and nothing was made. Something you chose may have changed, so look at it again.'
         : from ? `No clear answer came back, so there may be a second ${name} now. The old token still works. If the list has a new one that isn’t used yet, end that one. Then try again.`
           : `No clear answer came back, so ${name} may have been let in. If it is in the list, end it. Then try again.`);
@@ -265,27 +263,27 @@ function LetIn({ access, link, offers, from, kinds, readKinds, read, onClose, on
   return <Dialog title={from ? `A new token for ${from.client}` : 'Let an agent in'} detail={from && 'For a token that is lost, or that someone else may have seen. It begins with what this agent was let in for, and you are the one who lets it in now. Once the new token is made, the old one ends.' + (from.preset === undefined ? '' : ' Agents that it let in end with it, and the new one doesn’t bring them back.')} busy={busy} onClose={onClose}>
     <form className="wb-create wb-letin" onSubmit={e => void submit(e)}><div>
       <label>Name of the agent<input value={client} onChange={e => setClient(e.target.value)} autoComplete="off" maxLength={100} autoFocus /></label>
-      {offers.owner && <fieldset><legend>How much it may do</legend>
+      {(had.owner || full) && <fieldset><legend>How much it may do</legend>
         <label className="wb-pick"><input type="radio" name={`${id}-all`} checked={!full} onChange={() => setFull(false)} /><span>What you choose here<small>It works in drafts, and people publish</small></span></label>
         <label className="wb-pick"><input type="radio" name={`${id}-all`} checked={full} onChange={() => setFull(true)} /><span>Full Owner<small>Everything an owner can do, now and later</small></span></label></fieldset>}
-      {!everything && <fieldset><legend>Where it may work</legend>
+      {!full && <fieldset><legend>Where it may work</legend>
         <label className="wb-pick"><input type="radio" name={`${id}-where`} checked={reach.whole} onChange={() => set({ whole: true })} /><span>The whole site<small>Everything on it, with what is made later</small></span></label>
         <label className="wb-pick"><input type="radio" name={`${id}-where`} checked={!reach.whole} onChange={() => set({ whole: false })} /><span>Only some of it<small>Whole parts, with what is made there later, or single entries</small></span></label></fieldset>}
-      {!everything && !reach.whole && <div className="wb-parts">
+      {!full && !reach.whole && <div className="wb-parts">
         <input type="search" aria-label="Find a single entry" placeholder="Find a single entry" value={find} onChange={e => setFind(e.target.value)} />
         <div>{kinds === null ? <p role="alert">Can’t read what is on the site. <button type="button" className="wb-button" onClick={() => void readKinds()}>Try again</button></p> : <>
           {kinds && !find.trim() && <fieldset><legend>Whole parts</legend>{kinds.map(c => <label key={c.id} className="wb-tick"><input type="checkbox" checked={reach.collections.includes(c.id)} onChange={() => set({ collections: toggled(reach.collections, c.id) })} />{c.plural}{isPrivate(c) && <small>Only owners see it</small>}</label>)}</fieldset>}
           {failed && <p role="alert">Can’t read the single entries. <button type="button" className="wb-button" onClick={() => void look()}>Try again</button></p>}
           {!all ? !failed && <p role="status">Reading what is on the site…</p> : <fieldset><legend>Single entries</legend>{shown.map(e => <label key={e.id} className="wb-tick"><input type="checkbox" checked={reach.entries.includes(e.id)} onChange={() => set({ entries: toggled(reach.entries, e.id) })} />{e.title}<small>{e.of.label}</small></label>)}
             {!entries.some(called) ? <p>{find.trim() ? `Nothing${single.length ? ' else' : ''} is called “${find.trim()}”.` : chosen.length ? 'All of them are in the parts you ticked.' : 'There are none yet.'}</p> : found.length > shown.length && <p>{found.length - shown.length} more. Find one by its name.</p>}</fieldset>}</>}</div></div>}</div>
-      <div>{!everything && <fieldset><legend>What it may do there</legend>
+      <div>{!full && <fieldset><legend>What it may do there</legend>
         <label className="wb-pick"><input type="radio" name={`${id}-may`} checked={!reach.saves} onChange={() => set({ saves: false })} /><span>Only read</span></label>
         <label className="wb-pick"><input type="radio" name={`${id}-may`} checked={reach.saves} onChange={() => set({ saves: true })} /><span>Read and change drafts<small>Visitors see nothing of it until a person publishes</small></span></label>
         <label className="wb-pick"><input type="checkbox" checked={adds} disabled={!reach.saves || !mayAdd} onChange={() => set({ adds: !reach.adds })} /><span>Also add new entries and pages<small>{!reach.saves ? 'Only with changing drafts' : !mayAdd ? 'Tick a whole part that it can add to' : 'As drafts, and at most 100 a day'}</small></span></label>
         <label className="wb-pick"><input type="checkbox" checked={asked.private} disabled={!keeps} onChange={() => set({ private: !reach.private })} /><span>Also what only owners see<small style={{ minHeight: room(2, 2) }}>{few(kept) || (kinds ? 'There is nothing of the kind where it may work' : kinds === null ? 'Can’t read what that is now' : '')}</small></span></label></fieldset>}
-      <label>For how long<select value={term} onChange={e => setHours(e.target.value === 'never' ? 'never' : Number(e.target.value))}>{lengths}{offers.never && <option value="never">Never expires</option>}</select></label>
-      <p className="wb-sum" role="status" style={{ minHeight: room(6, 10) }}>{everything ? <>On this site, at {location.host}, it can do everything you can as an owner, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.{forever || ` Its token works for ${TERMS.find(([hours]) => hours === term)?.[1]}.`}</> : shut.length ? <>Only owners see {few(shut)}. For that, also tick “Also what only owners see”.</> : asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.{lost > 0 && ` ${lost === 1 ? 'One thing' : `${lost} things`} it had can’t be given now.`}{forever}</> : 'Tick what it may work on.'}</p></div>
-      <Said>{problem}</Said>
+      <label>For how long<select value={hours} onChange={e => setHours(e.target.value === 'never' ? 'never' : Number(e.target.value))}>{lengths}{(had.never || hours === 'never') && <option value="never">Never expires</option>}</select></label>
+      <p className="wb-sum" role="status" style={{ minHeight: room(6, 10) }}>{full ? <>On this site, at {location.host}, it can do everything you can as an owner, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.{forever || ` Its token works for ${TERMS.find(([n]) => n === hours)?.[1]}.`}</> : shut.length ? <>Only owners see {few(shut)}. For that, also tick “Also what only owners see”.</> : asked.whole || some ? <>It can {may}.{names.length > 0 && ` It also sees what ${few(names, 3)} are called, to link to them.`} It can’t publish.{lost > 0 && ` ${lost === 1 ? 'One thing' : `${lost} things`} it had can’t be given now.`}{forever}</> : 'Tick what it may work on.'}</p></div>
+      <Said>{[problem, gone && 'The server doesn’t offer what you chose now, so its token can’t be made. Choose something else, or try again later.'].filter(Boolean).join(' ')}</Said>
       <div className="wb-actions"><button type="button" className="wb-button" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Cancel</button>
         <button className="wb-button" data-main="" aria-disabled={busy}><Words of={['Make its token', 'Making its token…']} show={busy ? 1 : 0} /></button></div>
     </form></Dialog>;

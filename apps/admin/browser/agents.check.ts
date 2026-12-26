@@ -207,18 +207,31 @@ test('a Full Owner is one choice, is never chosen by itself, and says all that i
   posts = []; await again.getByRole('button', { name: 'Make its token' }).click(); await token.getByText('The old token has ended.').waitFor(); assert.deepEqual([posts[0]!.body.preset, posts[1]!.path], ['owner-v1', '/api/agents/a-2/end']); await close();
 });
 
-test('a choice that the server stops offering is gone, and doesn’t come back by itself', async () => {
-  const both = capabilities = { ownerV1: true, neverExpires: true }, look = (page: any) => page.evaluate(() => { dispatchEvent(new Event('focus')); });
-  const { page, form, token, now, fill, make, close } = await open();
-  await fill(); await form.getByLabel('Full Owner').check(); await form.getByLabel('For how long').selectOption('never');
-  capabilities = undefined; await look(page); await form.getByText('The server doesn’t offer what you chose now.').waitFor(); await form.getByLabel('Only read').check();
-  capabilities = both; await look(page); await form.getByLabel('Full Owner').waitFor(); assert.deepEqual([await form.getByLabel('Full Owner').isChecked(), await form.getByLabel('For how long').inputValue()], [false, '24']);
-  await make(); await token.waitFor(); const { operationId: _, ...body } = posts[0]!.body; assert.deepEqual(body, { client: 'Label writer', hours: 24, reach: { ...NONE, whole: true } }); await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
+test('a choice that the server stops offering stays as it is, and nothing is made with it, or with less', async () => {
+  const both = capabilities = { ownerV1: true, neverExpires: true }, look = (page: any) => page.evaluate(() => { dispatchEvent(new Event('focus')); }), GONE = 'The server doesn’t offer what you chose now, so its token can’t be made.';
+  const { page, form, token, now, fill, make, close } = await open(), chosen = async () => [await form.getByLabel('Full Owner').isChecked(), await form.getByLabel('For how long').inputValue()];
+  await fill(); await form.getByLabel('For how long').selectOption('never'); await form.getByLabel('Full Owner').check();
+  // The first words of the page behind it say less then, in their own room.
+  assert.deepEqual((await moved(page, async () => { capabilities = undefined; await look(page); await form.getByText(GONE).waitFor(); })).filter(m => !m.includes('An agent is a program')), []);
+  assert.deepEqual([...await chosen(), await form.getByLabel('Full Owner').evaluate((e: any) => e === document.activeElement)], [true, 'never', true], 'and the keyboard is where it was');
+  await make(); await page.waitForTimeout(100); assert.equal(posts.length, 0);
+  capabilities = both; await look(page); await form.getByText(GONE).waitFor({ state: 'detached' }); assert.deepEqual(await chosen(), [true, 'never']);
+  // The offer goes while the answer is on its way, and the answer is lost: neither hides the other, and the next press sends nothing less.
+  says = { 'POST /api/agents': 503 }; capabilities = undefined; await make(); await form.getByText('No clear answer came back, so Label writer may have been let in.').waitFor(); await form.getByText(GONE).waitFor();
+  assert.equal(posts.length, 1); assert.equal(posts[0]!.body.preset, 'owner-v1'); says = {}; await make(); await page.waitForTimeout(100); assert.equal(posts.length, 1); await form.getByText('may have been let in').waitFor();
+  // Something else can be chosen, and is what is made.
+  await form.getByLabel('What you choose here').check(); await form.getByText(GONE).waitFor(); await form.getByLabel('For how long').selectOption('24'); await form.getByText(GONE).waitFor({ state: 'detached' }); await form.getByLabel('Only read').check();
+  await make(); await token.waitFor(); const { operationId: _, ...body } = posts[1]!.body; assert.deepEqual(body, { client: 'Label writer', hours: 24, reach: { ...NONE, whole: true } }); await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click();
   // Nor does a Full Owner turn into one with less because its new token was asked for just then.
-  agents = [{ ...one, client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', reach: { ...NONE, whole: true, saves: true, adds: true, private: true, activity: true } }]; posts = []; await look(page);
+  capabilities = both; agents = [{ ...one, client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', reach: { ...NONE, whole: true, saves: true, adds: true, private: true, activity: true } }]; posts = []; await look(page);
   await now.getByRole('button', { name: 'More for Site keeper' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); const again = page.getByRole('dialog', { name: 'A new token for Site keeper' }); await again.waitFor();
-  capabilities = undefined; await look(page); await again.getByText('The server doesn’t offer what you chose now.').waitFor(); await again.getByRole('button', { name: 'Make its token' }).click();
+  capabilities = undefined; await look(page); await again.getByText(GONE).waitFor(); await again.getByLabel('What you choose here').check(); await again.getByLabel('For how long').selectOption('24'); await again.getByRole('button', { name: 'Make its token' }).click();
   await again.getByText('Site keeper is a Full Owner, and its new token has to be one too.').waitFor(); assert.equal(posts.length, 0); await close();
+});
+
+test('a server that refuses one of the new choices isn’t said to dislike the name', async () => {
+  capabilities = { ownerV1: true, neverExpires: true }; says = { 'POST /api/agents': 422 }; const { form, fill, make, close } = await open();
+  await fill(); await make(); await form.getByText('nothing was made. The name needs a letter or a number').waitFor(); await form.getByLabel('Full Owner').check(); await make(); await form.getByText('The server may not offer what you chose now, or the name needs a letter').waitFor(); await close();
 });
 
 test('a new token has neither less nor more than can be known of the old one', async () => {
