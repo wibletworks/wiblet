@@ -62,5 +62,6 @@ export function installedReleases(scope:Scope,input:TestReleasePorts,signal:Abor
       });
     }};
   }};
-  return {publishing,stageOperations};
+  const commands = publishing.folder ? { installation, site, epoch, publishing, signal } : undefined;
+  return {publishing,stageOperations:{...stageOperations,commands}};
 }

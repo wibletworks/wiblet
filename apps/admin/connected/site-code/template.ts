@@ -17,6 +17,8 @@ interface Asked { path: string; records: Records; purpose: 'preview' | 'public';
 export interface Template {
   pages(records: Records, site: Site): PageLink[];
   render(request: Asked): RenderedPage;
+  /** What people edit of it. The server read that when the site came in, so only the list of components is taken from here. */
+  parts?: unknown;
   /** What its code asks for of the collections that an owner makes. The server says so with the site. */
   draws?: DrawnCollection[] | undefined;
 }

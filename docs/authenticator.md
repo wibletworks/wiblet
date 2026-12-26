@@ -19,6 +19,17 @@ A link for a new password, or a second invitation, doesn’t change your authent
 
 Under your name, **Change password** also asks for the code your app shows now. If you just signed in, wait for the next one. You stay signed in here, and are signed out everywhere else. Your authenticator stays the same.
 
+## If you lost it
+
+1. Contact whoever runs the installation. They have to make sure that it’s you, and then give you a **recovery code**. It works once, for 15 minutes. An owner can’t make one.
+2. On the sign-in page, open **Lost your authenticator?** and choose **I have a recovery code**. Type your email address, your password and that code.
+3. Add the new key to your app, type the code that it shows, and choose **Replace my authenticator**.
+4. Wait until the app shows a new code, then sign in with it.
+
+Your old authenticator works until step 3 is done. After that it doesn’t, and you are signed out everywhere. If you are an owner, connect your agents again. After five wrong tries you need another recovery code. **If you lost your password too, nobody can let you back in yet.**
+
+For whoever runs the installation: [the command, and what to check first](reference/commands.md#wiblet-recover-authenticator-email).
+
 ## If something goes wrong
 
 | What happened | What to do |
@@ -26,7 +37,7 @@ Under your name, **Change password** also asks for the code your app shows now. 
 | A code isn’t accepted | Each works once and for 30 seconds. Use the next one. If none works, set the clock of that device to change by itself |
 | **Too many wrong codes** | Wait 5 minutes |
 | There was no clear answer | Try again with the same password and a new code. If the link was used by then, you are asked to sign in |
-| You lost the app or the device | Tell whoever runs the installation. A link from an owner can’t replace an authenticator, and Wiblet has no other way to do it yet |
+| You lost the app or the device | [Get a recovery code](#if-you-lost-it). A link from an owner can’t replace an authenticator |
 
 For owners: give someone their link yourself, and only to them. Until they use it, whoever holds it can join in their place. [Everything else about people](user-guide.md#people).
 

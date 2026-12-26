@@ -1,0 +1,11 @@
+{
+  "id": "posthog",
+  "publisher": "wiblet-works",
+  "version": "0.1.0",
+  "contract": 1,
+  "name": "Analytics",
+  "says": "Review local page views and server-confirmed conversions using synthetic events.",
+  "guides": ["use.md", "setup.md"],
+  "needs": [],
+  "provides": [{"service": "analytics.events", "major": 1}]
+}

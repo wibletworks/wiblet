@@ -8,7 +8,7 @@ import { framed, unframed, whole } from './room/frame.ts';
 
 /** What of a project is needed to bundle it. */
 export interface Asked { at: string; entry: string; collection: Parameters<typeof forReact>[1] }
-export interface Bundled { code: string; map: object; /** The project’s own files that are in it, but for pictures and fonts. */ sources: { [file: string]: string } }
+export interface Bundled { code: string; map: object; /** The project’s own files that are in it, but for pictures and fonts. */ sources: { [file: string]: string }; /** Which of the project’s own files each of them takes in directly. `unknown` are those that work out a path while they run, so nobody can say what they take. */ imports: { [file: string]: string[] }; unknown: string[] }
 
 const SECONDS = 60, LARGEST = 200_000_000;
 /**

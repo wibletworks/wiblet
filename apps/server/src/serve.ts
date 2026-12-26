@@ -1,3 +1,4 @@
+import { installedAdminCommands } from './mcp/installed-release-commands.ts';
 import { unifiedDrafts } from './mcp/unified-drafts.ts';
 import {providerSettingsRoute} from './provider-settings-route.ts';
 import type {ProviderTurn} from './provider-settings.ts';
@@ -35,6 +36,7 @@ import { claim, isClaimed } from './installation.ts';
 import type { Origins } from './origin/origin.ts';
 import { sourceRoutes } from './origin/routes.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
+import { readRecovery, unhurried, useRecovery } from './authenticator-recovery.ts';
 import { askDocuments, documentsOf, keepDocuments, LIBRARY, LIMITS, USUAL, type Documents } from './document-library.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
@@ -118,7 +120,7 @@ export async function serve(settings: ServerSettings) {
   try {
     strict=await strictSessions(accounts,Boolean(settings.testForms || settings.seo));
   } catch(error) {await Promise.all([accounts.end(),pool.end()]); throw error;}
-  const own = ownAccount(accounts, strict ? settings.secret : undefined), second = strict ? { secret: settings.secret, wrong: tries() } : undefined;
+  const own = ownAccount(accounts, strict ? settings.secret : undefined), second = strict ? { secret: settings.secret, wrong: tries() } : undefined, calm = unhurried();
   const { tool = 'pnpm wiblet' } = settings, page = pageWith(settings.source ?? { is: 'unknown', address: UPSTREAM });
   let site = settings.site; // An imported one never changes, so ask only until there is one.
   const siteNow = async () => site ??= (await pool.query('SELECT installation.site() AS id')).rows[0].id ?? undefined;
@@ -262,6 +264,15 @@ export async function serve(settings: ServerSettings) {
         jsonOnly(req);
         const given = parse(await body(req)), said = route === 'POST /api/join' ? await useLink(accounts, settings.secret, given, second) : await readLink(accounts, given, second) ?? 'code';
         if (typeof said === 'string' && said !== 'joined') throw new Refused({ code: 403, password: 422, authenticator: 422, wait: 429 }[said as 'code'], said);
+        return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);
+      }
+      // For someone who lost their authenticator and has a code from the operator’s terminal. No request can begin this.
+      case 'POST /api/recover/read': case 'POST /api/recover': {
+        jsonOnly(req);
+        if (!second) throw new Refused(404, 'off');
+        if (!calm(req.socket.remoteAddress ?? '')) throw new Refused(429, 'wait');
+        const given = parse(await body(req)), said = route === 'POST /api/recover' ? await useRecovery(accounts, settings.secret, given) : await readRecovery(accounts, settings.secret, given);
+        if (said === 'refused' || said === 'authenticator') throw new Refused(said === 'refused' ? 403 : 422, said);
         return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);
       }
       case 'GET /api/people': case 'GET /api/people/events': case 'GET /api/settings': case 'POST /api/people': {
@@ -456,8 +467,12 @@ export async function serve(settings: ServerSettings) {
       return send(200, 'text/plain; charset=utf-8', withNotice(found as string));
     }
     if (req.method === 'POST' && path.startsWith(RELEASES)) {
-      const { people: ask } = await signedIn(req);
+      const { people: ask, commands } = await signedIn(req);
       jsonOnly(req);
+      if (path === RELEASES + 'commands') {
+        if (!commands) throw new Refused(404, 'not-found');
+        return reply(await commands(parse(await body(req, 2048))));
+      }
       const people = await ask(), large = Number(req.headers['content-length']) > LIMIT && !!people && await mayBeLarge(people, path);
       const input = parse(await body(req, large ? LARGEST_COPY : LIMIT, large ? 'over-5mb' : 'over-200kb'));
       if (!people && path === `${RELEASES}destinations`) return reply([]);
@@ -465,6 +480,8 @@ export async function serve(settings: ServerSettings) {
       if (said === null) throw new Refused(404, 'not-found');
       if (said === 'invalid') throw new Refused(400, 'invalid');
       if (typeof said === 'string') throw new Refused(413, said);
+      if (commands && path === RELEASES + 'destinations' && Array.isArray(said.answer))
+        return reply(said.answer.map(place => place.id === 'test' ? { ...place, commands: true } : place));
       return reply(said.answer);
     }
     const opened = req.method === 'GET' && /^\/open\/(copy\/)?([\w-]{1,100})$/.exec(path);
@@ -541,7 +558,10 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), lastChanges: lastChangesOf(host, session.actor, site), agents: installedAgentAccess(host, session, site, settings.site ? undefined : sessionHost(pool, session, PEOPLE_TURN)), pictures: picturesOf(host, session.actor, site), documents: documentsOf(host, session.actor, site, settings.documents ?? { store: null, limits: LIMITS }), ...entriesOf(host, session.actor, site, !settings.site), whole: (have: string | null) => readSite(host, session.actor, site, have),
+    const mount = settings.testForms?.stageOperations?.commands;
+    const commands = !settings.site && mount && mount.site === site && mount.installation === settings.installationId &&
+      !mount.signal.aborted ? (input: unknown) => installedAdminCommands(host, session, mount, input) : undefined;
+    return { commands, drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), lastChanges: lastChangesOf(host, session.actor, site), agents: installedAgentAccess(host, session, site, settings.site ? undefined : sessionHost(pool, session, PEOPLE_TURN)), pictures: picturesOf(host, session.actor, site), documents: documentsOf(host, session.actor, site, settings.documents ?? { store: null, limits: LIMITS }), ...entriesOf(host, session.actor, site, !settings.site), whole: (have: string | null) => readSite(host, session.actor, site, have),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = await publishing(); return p && releases(host, session, site, p); } };
   }

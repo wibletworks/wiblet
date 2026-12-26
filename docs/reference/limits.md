@@ -58,6 +58,7 @@ There is no limit to the number of entries. [Publishing](#publishing) sets one.
 | Being signed in | 12 hours, then sign in again |
 | Trying to sign in | 3 tries in 10 seconds, then wait a moment |
 | A code from `wiblet claim` | 15 minutes, five wrong tries, one use |
+| A recovery code from `wiblet recover-authenticator` | 15 minutes, five wrong tries, one use |
 | An invitation, or a new sign-in link | 7 days, one use |
 
 ## A site from Git

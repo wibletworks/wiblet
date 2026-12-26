@@ -137,6 +137,9 @@ test('private kit checks five signed Forms files, separates SQL and runs the off
   const out=resolve(folder,'new');
   const record=prepare(out);
   assert.equal(record.state,'inputs-only');
+  assert.equal(record.declarationSource,'8b82d22e6beb08ff445ca8cb95b9ad1224cc89e5');
+  assert.deepEqual(readFileSync(join(root,'internal/plugin/declarations.mts')),execFileSync('git',['show',record.declarationSource+':internal/plugin/declarations.mts'],{cwd:root}));
+  assert.deepEqual(readFileSync(join(out,'host-check/internal/plugin/declarations.mts')),signedHostFile('internal/plugin/declarations.mts'));
   assert.deepEqual(Object.keys(record.imageOwnerSigner).sort(),['apps/server/src/test-owner-resume.sql','apps/server/src/test-owner-resume.ts','apps/server/src/test-owner-signer.sql','apps/server/src/test-owner-signer.ts']);
   for(const [file,digest] of Object.entries(record.imageOwnerSigner))
     assert.equal(createHash('sha256').update(readFileSync(join(root,file))).digest('hex'),digest);

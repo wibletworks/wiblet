@@ -115,13 +115,13 @@ The counts here are those of main `04a06187`, with the list as it is in
 `ci-shards.json`. Files added since then run too. A checkout older than that
 main lacks some of them, so join it with main before you run a part.
 
-- Early runs all 64 Admin files in the Admin directory with the tsx loader,
-  then 60 server files sorting before `project.test.ts`, including MCP.
+- Early runs all 65 Admin files in the Admin directory with the tsx loader,
+  then 62 server files sorting before `project.test.ts`, including MCP.
 - Late runs the other 47 server files beginning with `project.test.ts`.
   Each server process keeps concurrency one and the original 60-minute job limit.
 - Node 24 must report passing cases for each entry file, a matching
-  overall total and no skips, cancellations or TODOs. The minimums are 662, 680 and
-  547 cases respectively. Every existing file also has its own minimum.
+  overall total and no skips, cancellations or TODOs. The minimums are 678, 731 and
+  552 cases respectively. Every existing file also has its own minimum.
   Admin counts come from service-free runs. Server counts
   come from the serial job for PR 169, matching case titles in source
   order. The last Bridge secrets case and first two generated room cases
@@ -132,7 +132,18 @@ main lacks some of them, so join it with main before you run a part.
   server cases. #224, #225, #226 and #231, landed together with #220, #228 and
   #229, added 32 early and 5 late ones, and #233 in the same batch 13 early and 7
   late ones. #236 added 27 early ones and #232 added 2. These were counted in a run of their
-  files on the joined source. Newly matched files must
+  files on the joined source.
+  The search for release tasks added 2 Admin, 7 early and 4 late cases.
+  Many searches at once added 1 late case.
+  The Components screen added 8 Admin cases.
+  The unconnected component read added 6 early ones.
+  Replacing a lost authenticator added 9 early ones.
+  Its page added 1 Admin case.
+  Connecting it added 1 early case.
+  Its request limit added 1 early case.
+  The analytics offer added 2 Admin cases and 4 early ones.
+  Field discussions added 3 Admin and 23 early server cases.
+  Newly matched files must
   report at least one case until they are listed with their own minimum. When you
   add, rename or remove tests on purpose, change the file's entry in
   `tools/ci-shards.json`, the totals in `tools/ci-shards.mjs` and the numbers

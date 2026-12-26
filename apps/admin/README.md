@@ -417,7 +417,9 @@ To undo a release, [go back to an earlier one](../../docs/user-guide.md#go-back-
 | `POST /api/exhibitions` `{ title, operationId }` | 2xx with `{ id, title }` once it is stored, and the same again for the same request. 400, 409 or 422 if it isn’t accepted, 403 if this person may not create one. None of those may leave a new one behind. `values` can say what else it begins with, by field. A 422 with `{ error: "address" }` or `{ error: "values" }` is about those |
 | `GET` and `POST /api/exhibitions/<id>/draft` | As for `/api/draft`. An exhibition that isn’t there is 200 `denied`, exactly like one this person may not open, so the answer can’t show that a hidden one exists |
 
-On **Sign in to Wiblet**, leave **Authenticator code** blank for ordinary password sign-in. If your installation uses [strict sign-in](../server/src/mcp/installed-issuer.md), enter the current six digits from your authenticator app, including any leading zeros. A refusal with the code left blank shows the same email and password message for everyone. If you set up an authenticator, you still need a code. Each code works once. After setup or a failed attempt wait for a new code and check that your device’s clock is accurate. Contact the installation operator if you need setup or lose your device. Workbench has no self-service enrolment or reset.
+On **Sign in to Wiblet**, leave **Authenticator code** blank for ordinary password sign-in. If your installation uses [strict sign-in](../server/src/mcp/installed-issuer.md), enter the current six digits from your authenticator app, including any leading zeros. A refusal with the code left blank shows the same email and password message for everyone. If you set up an authenticator, you still need a code. Each code works once. After setup or a failed attempt wait for a new code and check that your device’s clock is accurate. Contact the installation operator if you need setup or lose your device.
+
+`connected/recover.tsx` is the page on which someone replaces a lost authenticator with a code from the operator. **Lost your authenticator?** on the sign-in page opens it. Without such a code it does nothing: Workbench has no self-service reset. [What the requests do](../server/README.md#replacing-a-lost-authenticator). It keeps the password and the recovery code only until it closes, and in nothing that it draws. When an answer is lost it says that it may be done, and a used code then sends the person to sign in.
 
 [The form](connected/sign-in.tsx) clears the code on submission. The field only stops taking text while it waits: turning it off would put the keyboard back at the top of the page after a refusal. It sends a nonempty code as a six-digit string in the same POST and never retries without it. The server enforces the installation’s policy. Showing the field does not activate strict sessions.
 
@@ -506,6 +508,17 @@ The site’s own collection is at `#/exhibitions`, under whatever name the site 
 - **On a server without `/api/schema`,** there is one collection, with the fields the entry gives.
 
 [`collections.check.ts`](../server/README.md#test-it) does the whole journey in Chromium on an imported site, up to the pages visitors get. `browser/structure.check.ts` goes through the screens over a stand-in, at 1280, 390 and 320px, with refusals, lost answers and a colleague who was quicker. The check’s site is in `browser/structure-world.ts`. The screen looks for news by itself every four seconds, and that can fall at any point in a check. So one that needs it not to know something yet holds that look back (`unread`).
+
+### Components
+
+An owner of a site whose code [declares components](../server/src/react/README.md#a-shared-frame-on-two-cards) finds **Components** in Settings, under Collections and fields. Each component has its variants, each variant the Design settings it follows, and below it the places it stands in and the pages that use that template now. A page opens in its editor, and **Open Design** leads to the settings. Nothing is changed on this screen. A site without declared components has no such entry, and `#/components` says that there are none.
+
+- **The site’s code is asked where it always runs,** [behind its wall](#where-the-sites-code-runs). `SiteCode.components()` gets lines of text from there. [`src/components.ts`](src/components.ts) reads only the four kinds of line that the compiler writes, with IDs in the form a declaration allows. Anything else is left out, and the screen says that there are more than are listed. At most 400 lines count.
+- **`componentsFor` decides what someone gets.** Without the whole site there are no page addresses, only templates and settings that person has, and always the word that there may be more. A setting they can’t see is never named, also not beside a page field that changes it. The screen is for owners, so it shows everything.
+- **A place is known from trying the code,** so one that is drawn only now and then can be missing. The screen says so. **Not seen on a page** isn’t proof that a component can go.
+- **There are no drawings of the variants yet,** and no list of components that carry pictures or films.
+
+`test/components.test.tsx` holds the rules and what each state says. [`browser/components.check.ts`](browser/components.check.ts) opens the screen at 1280 and 390 pixels, with a stand-in for the server and Quarry Steps’ code made to declare components.
 
 ### The list of a collection
 

@@ -1,0 +1,18 @@
+.wb-dialog:has(>.wb-talk){width:min(620px,calc(100vw - 24px))}
+.wb-talk{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:16px}
+.wb-talk h3{font-size:14px;font-weight:600;line-height:20px}.wb-talk h3:focus{outline:0}
+.wb-talk ul,.wb-talk ol{display:grid;grid-template-columns:minmax(0,1fr);margin:0;padding:0;list-style:none}
+.wb-talk h3+ul{margin-top:8px}
+.wb-talk li{border-top:1px solid var(--rule)}
+.wb-talk li>button{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;width:calc(100% + 16px);margin:0 -8px;padding:10px 8px;border:0;border-radius:var(--round);background:none;text-align:start;cursor:pointer}
+.wb-talk li>button:hover{background:var(--tint)}
+.wb-talk li>button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-talk small{color:var(--ink-2);font-size:12px;line-height:18px}
+.wb-talk ol>li{padding:10px 0}
+.wb-talk .wb-words-of{white-space:pre-wrap;overflow-wrap:anywhere}
+.wb-talk form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.wb-talk .wb-ask{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.wb-talk :is(textarea,select){width:100%;min-height:34px;padding:6px 10px;border:1px solid var(--edge);border-radius:var(--round);background:var(--sheet)}
+.wb-talk textarea{min-height:84px;max-height:40dvh;resize:vertical}
+.wb-talk .wb-give{display:flex;flex-wrap:wrap;align-items:end;gap:8px}.wb-talk .wb-give>.wb-ask{flex:1 1 180px}
+@media (max-width:820px){.wb-talk :is(textarea,select){min-height:44px;font-size:16px}.wb-talk .wb-button{min-height:44px}}

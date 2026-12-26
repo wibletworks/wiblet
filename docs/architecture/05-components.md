@@ -4,6 +4,10 @@ G0 design proposal · [Shells and site design](04-site-design.md) · [Frontends 
 
 **Each site owns its components.** Templates and shells import the same local source. A registry distributes starting points. Wiblet catalogues the result of a reviewed build, not the latest registry listing. No hosted registry, React, Tailwind or component metadata required to serve ordinary HTML.
 
+## What the React author can use today
+
+[Declare a shared frame and its placements](../../apps/server/src/react/README.md#a-shared-frame-on-two-cards) with `componentDesign`. Site colours and widths use existing Design fields. A body placement can expose a width as a page option. The author wires each placement to its component and supplies the fixed defaults. The compiler checks declarations and renders the selected values in preview and public HTML. Native disclosures work without client code. [Aliases and the local component report](../../apps/server/src/react/README.md#follow-a-setting-across-components) let developers trace design dependencies and see which placements the compiler encountered on sample routes. It also follows imports from each of the site’s files to every file that uses it, and names those it can’t follow. The report is advisory. An owner reads the same declarations under [Settings → Components](../../apps/admin/README.md#components), with the pages that each placement is on now. An agent’s [read of the same](../../apps/server/src/mcp/README.md#components-not-connected), limited to what it was let in for, is written and tested but not connected to an address or MCP. The screen has names, not drawings: previews of each variant with synthetic fixtures, components that carry media, registry integration and client islands remain separate work.
+
 ## One card, two templates
 
 A gallery designer starts with a Card and Button, then builds `ArtworkCard` with an image, artist credit and exhibition link. Home uses the featured variant. The exhibition archive uses a compact grid. Both pass different records into the same component. Neither duplicates the component or the artwork record.

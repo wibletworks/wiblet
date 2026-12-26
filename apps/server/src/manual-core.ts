@@ -20,7 +20,7 @@ const sources = [
   ['limits', 'Installation limits', 'reference/limits.md'],
   ['recovery', 'Installation manual and recovery', 'reference/installed-manual.md'],
 ] as const;
-const seal = '94294942b9e55dcbd3b3f0f7d5eb56f47f8aa930d4a67d139a813c82efed82bc';
+const seal = 'c33b5356a04382ab1fb205e911de6ab842b65fae44109129278a6366d1e7cb94';
 const hash = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 function inventory() {
   const guides: { topic: string; title: string; source: string; sourceDigest: string; digest: string; text: string }[] = sources.map(([topic, title, source]) => {

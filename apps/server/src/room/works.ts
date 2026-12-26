@@ -1,5 +1,6 @@
 import { check, pagesAs, publicPages, seen, type Drawable, type Template, type View } from '../checking.ts';
 import { drawAll, vanishing, type Content, type Drawn, type SiteDesign } from '../releases/drawing.ts';
+import { componentLines } from '../../../admin/src/components.ts';
 import { worthALook } from '../worth.ts';
 
 // What can be asked of a site’s own code. Each gets the modules that came along and what is given, both as copies.
@@ -17,7 +18,16 @@ export const works: { [work: string]: Work } = {
     // Written down, `where` would be left out: it isn’t part of what people edit.
     return { value: { pages: typeof pages === 'function', render: typeof render === 'function', ...(parts === undefined ? {} : { parts: Object(parts) === parts ? { ...JSON.parse(JSON.stringify(parts) ?? 'null'), where } : parts }), again: JSON.stringify(parts) === JSON.stringify(again!.parts) } };
   },
-  check: ([site], { p, real }: { p: Drawable; real: boolean }) => ({ value: check({ ...p, template: site as unknown as Template }, real) }),
+  check([site], { p, real, catalogue }: { p: Drawable; real: boolean; catalogue?: boolean }) {
+    const template = site as unknown as Template;
+    const value = check({ ...p, template }, real);
+    if (!catalogue || real || value.problems.length) return { value };
+    // Only a local check asks for this diagnostic. Leave it out of schemas, imports and live checks.
+    const componentReport = componentLines(template.parts)?.slice(0, 201);
+    return { value: componentReport ? { ...value, componentReport } : value };
+  },
+  /** What the code says of its components, for whoever may read that on a site that is here. */
+  components: ([site]) => ({ value: componentLines((site as Partial<Template>).parts) }),
   public: ([site], { p }: { p: Drawable }) => ({ value: publicPages({ ...p, template: site as unknown as Template }) }),
   view: ([site], { p, as }: { p: Drawable; as: View }) => ({ value: pagesAs({ ...p, template: site as unknown as Template }, as) }),
   worth: ([site], { p, manifest }: { p: Drawable; manifest: string }) => ({ value: worthALook({ ...p, template: site as unknown as Template }, { manifest }) }),

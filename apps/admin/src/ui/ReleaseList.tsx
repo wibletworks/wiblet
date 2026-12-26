@@ -15,6 +15,8 @@ export interface ReleaseListProps {
   /** Remembers a request whose answer never came, so coming back asks about it instead of making a second copy. */
   recovery?: RecoveryStore;
   newId?: () => string;
+  /** What comes last on this screen, below the releases. */
+  children?: React.ReactNode;
 }
 /** `over` is the release served when it was chosen, which it would replace. */
 type Choice = { release: PastRelease; part: RestorePart; over: number };
@@ -24,7 +26,7 @@ export const when = (iso: string) => { const d = new Date(iso); return Number.is
 
 
 /** What a destination has served, newest first, and a way back to any of it. Going back only makes a fixed copy. */
-export function ReleaseList({ destination, back, gateway, mayPrepare, onFrozen, recovery, newId }: ReleaseListProps) {
+export function ReleaseList({ destination, back, gateway, mayPrepare, onFrozen, recovery, newId, children }: ReleaseListProps) {
   const place = destination.label, key = destination.id, on = back ? ` on ${place}` : '';
   /** Undefined until first read. Null: no access. */
   const [list, setList] = useState<PastRelease[] | null | undefined>(undefined);
@@ -131,6 +133,7 @@ export function ReleaseList({ destination, back, gateway, mayPrepare, onFrozen, 
             return <SettingRow key={r.generation} title={r.releaseId} detail={<>{r.by} published it, {when(r.at)}.{r.otherDesign ? ' It has another page design.' : ''}{r.note && ` “${r.note}”`}</>}>
               {r.current ? <Status tone="ok">Served now</Status> : mayPrepare && now && <span className="wb-acts">{r.otherDesign && <More label={r.releaseId} items={[{ label: `Use only the page design of ${r.releaseId}`, disabled: busy || !!lost, onSelect: () => choose('design') }]} />}
                 {button('Bring back', () => choose('all'), { 'aria-label': `Bring back ${r.releaseId}${on}`, disabled: busy || !!lost })}</span>}</SettingRow>; })}</Card>}
+      {children}
     </div></div>
     {asking && now && <Dialog title={choice.part === 'all' ? `Bring back ${choice.release.releaseId}` : `Use the page design of ${choice.release.releaseId}`} busy={busy} onClose={() => pick(null)}
       detail={choice.part === 'all' ? `Every page goes back to how it was in ${choice.release.releaseId}. The copy shows you exactly what that changes.` : `The content stays as ${place} has it now. Only the design of the pages goes back.`}>
