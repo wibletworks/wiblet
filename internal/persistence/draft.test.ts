@@ -1354,11 +1354,27 @@ test('who an agent is and who lent it the right never change', () => {
   assert.notEqual(sql("INSERT INTO delegations (actor, site, sponsor, client, expires_at) VALUES ('owner','lend-fixed','ed','x',now() + interval '1 hour') RETURNING actor"), 'owner');
   assert.throws(() => lend('lend-fixed', agent), /cannot lend/);
   assert.throws(() => lend('lend-fixed', 'ed', 'NULL'), /not-null/);
-  assert.throws(() => lend('lend-fixed', 'ed', "'infinity'"), /check constraint/);
-  for (const change of [`UPDATE delegations SET sponsor='owner'`, `UPDATE delegations SET site='lend-other'`, `UPDATE delegations SET client='y'`, `UPDATE delegations SET actor='ed'`]) {
+  assert.throws(() => lend('lend-fixed', 'ed', "'-infinity'"), /check constraint/);
+  for (const change of [`UPDATE delegations SET sponsor='owner'`, `UPDATE delegations SET site='lend-other'`, `UPDATE delegations SET client='y'`, `UPDATE delegations SET actor='ed'`, `UPDATE delegations SET expires_at='infinity'`]) {
     assert.throws(() => sql(`${change} WHERE actor='${agent}'`), /only be ended or shortened/, change);
   }
   for (const change of [`DELETE FROM delegations WHERE actor='${agent}'`, 'TRUNCATE delegations CASCADE']) assert.throws(() => sql(change), /only be ended or shortened/, change);
+});
+
+test('an owner can choose never expires without giving a scoped agent Full Owner', () => {
+  sql("INSERT INTO site_owners (site, actor) VALUES ('lend-never','owner')");
+  const issue = (who: string, hours: number) => sql(`SELECT let_in('lend-never','${who}','Example agent',
+    '{"whole":true,"collections":[],"entries":[],"saves":false,"adds":false,"private":false}'::jsonb,
+    ${hours},repeat('a',64))`);
+  assert.equal(issue('ed', 0), 'denied');
+  assert.equal(issue('owner', -1), 'invalid');
+  assert.equal(issue('owner', 721), 'invalid');
+  const agent = issue('owner', 0);
+  assert.equal(sql(`SELECT d.expires_at::text, r.owner_v1, r.saves FROM delegations d
+    JOIN agent_reaches r USING (actor) WHERE d.actor='${agent}'`), 'infinity|f|f');
+  assert.equal(sql(`SELECT held_owner_chain('lend-never','owner','${agent}') IS NULL`), 't');
+  assert.equal(sql(`SELECT end_agent('lend-never','owner','${agent}')`), 'ended');
+  assert.throws(() => sql(`UPDATE delegations SET expires_at='infinity' WHERE actor='${agent}'`), /only be ended or shortened/);
 });
 
 test('setting one field changes only that field, and a lost reply is settled after later edits', { timeout: 60000 }, async t => {
