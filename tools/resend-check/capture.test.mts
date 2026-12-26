@@ -61,3 +61,12 @@ test('stage and owner restrictions precede deduplication and no arbitrary conten
   assert.equal(await lab.test('owner', 3, 'overflow'), 'full');
   assert.equal(lab.captures('owner').length, 30);
 });
+
+test('status hides mismatched evidence, inspector errors and a concurrent owner change', () => {
+  const unavailable = { v: 1, status: 'unavailable' };
+  for (const inspect of [() => ({ status: 'ok', extra: 'unexpected' }), () => { throw Error('internal'); }])
+    assert.deepEqual(captureLab('test', inspect).status('owner'), unavailable);
+  const stale = captureLab('test').status('owner');
+  const lab = captureLab('test', () => { lab.change('owner', 1, 'configure'); return stale; });
+  assert.deepEqual(lab.status('owner'), unavailable);
+});

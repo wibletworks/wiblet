@@ -1,5 +1,6 @@
 // Trusted local fixture only. No network, loader for user packages, credentials or durable job.
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -70,8 +71,11 @@ export function captureLab(stage: Stage, inspect?: Inspector) {
     if (inspect) {
       const args = structuredClone([registry(), { ...current, actor, owner: true }, files,
         { ...current, senderConfigured: configured, credentialConfigured: configured }, stage] as const);
-      assert.deepEqual(inspect(...args), projected);
-      assert.equal(current.generation, generation);
+      try {
+        const checked = inspect(...args);
+        if (isDeepStrictEqual(checked, projected) && current.generation === generation) return projected;
+      } catch { /* Never expose an inspector exception or its input. */ }
+      return { v: 1, status: 'unavailable' } as const;
     }
     return projected;
   }
