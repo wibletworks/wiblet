@@ -17,10 +17,10 @@ const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], 
 });
 export const signedHostFile = file => git('show', host + ':' + file);
 export const modules = 'acquisition dispatch-owner intent-writer management off-dispatch off-transaction owner-channel owner-mount owner-session paired-off postgres-off reserved-receiver signed-sender stage-exchange stage-receipt'.split(' ').map(name=>'tools/plugin-sdk/'+name+'.mts');
-const runtimeTree = '309c43375f3aabb883107acd895f2aafd86797c1';
+const runtimeTree = '61d896aa6b25c7320b9da6c74b915d5b75a6030e';
 // Pin every non-packaging Git entry, including mode and raw pathname. The
 // original staged runtime tree need not exist in a later offline checkout.
-const runtimeDigest = '02d2ad57e037c553334eaaacd741e43ec3ce8d65add0df9dae5c00d3bdc3f444';
+const runtimeDigest = '71dd3e7cf6797dd80bca553207106a18ae30efec4a3a90d492e01a91874f161b';
 const packageFiles = new Set(['.dockerignore','Dockerfile','compose.yaml',
   ...['README.md','prepare.mjs','plan.test.mjs','check-runtime.mjs'].map(name=>'tools/alpha-package/'+name)]);
 export function verifyRuntime(entries) {
@@ -154,7 +154,13 @@ export function prepare(out) {
   assert.equal(hashes[supervisorKit+'/LICENSE'],sha(signedHostFile('LICENSE')));
   const sdkVersion=JSON.parse(readFileSync(join(out,supervisorKit,'package.json'))).version;
   assert.equal(sdkVersion,'0.4.0');
-  const record = {supervisorKit,sdkVersion,head, tree, runtimeTree, runtimeDigest, host, release, pin, imagePlugins, imageSDK:Object.fromEntries([...modules,...scripts.management,...scripts.test].map(file=>[file,sha(signedHostFile(file))])), scripts, compiler:version, hashes, state:'inputs-only'};
+  const imageOwnerSigner = {};
+  for (const file of ['apps/server/src/test-owner-signer.ts','apps/server/src/test-owner-signer.sql']) {
+    const bytes=git('show',tree+':'+file);
+    assert.deepEqual(readFileSync(join(root,file)),bytes,file);
+    imageOwnerSigner[file]=sha(bytes);
+  }
+  const record = {imageOwnerSigner,supervisorKit,sdkVersion,head, tree, runtimeTree, runtimeDigest, host, release, pin, imagePlugins, imageSDK:Object.fromEntries([...modules,...scripts.management,...scripts.test].map(file=>[file,sha(signedHostFile(file))])), scripts, compiler:version, hashes, state:'inputs-only'};
   put('manifest.json',JSON.stringify(record,null,2)+'\n');
   return record;
 }

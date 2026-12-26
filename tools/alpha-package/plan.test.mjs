@@ -80,7 +80,7 @@ test('joined launcher, Live, Keeper and supervised Test imports fit the Docker c
   const {build}=createRequire(join(root,'apps/server/package.json'))('esbuild');
   const entryPoints=['apps/server/src/wiblet.ts','apps/bridge/src/main.ts','apps/bridge/src/keep.ts',
     'apps/bridge/src/test-off-repository.ts','apps/bridge/src/installed-stage.ts'];
-  const privateEntries=['apps/server/src/test-off-supervisor.ts','apps/server/src/test-off-approval.ts'];
+  const privateEntries=['apps/server/src/test-off-supervisor.ts','apps/server/src/test-off-approval.ts','apps/server/src/test-owner-signer.ts'];
   const ordinary=await build({absWorkingDir:root,entryPoints:entryPoints.slice(0,3),packages:'external',
     bundle:true,write:false,outdir:'unused',platform:'node',format:'esm',metafile:true,logLevel:'silent'});
   for(const file of privateEntries) assert.ok(!ordinary.metafile.inputs[file],file);
@@ -92,7 +92,8 @@ test('joined launcher, Live, Keeper and supervised Test imports fit the Docker c
     assert.ok(files.includes(file),file);
   assert.deepEqual(files.filter(f=>f.startsWith('tools/plugin-sdk/')).sort(),modules);
   const excluded=read('.dockerignore').split('\n').filter(line=>line && !/[!*#]/.test(line));
-  for(const file of files) {
+  assert.ok(read('apps/server/src/test-owner-signer.ts').includes("new URL('./test-owner-signer.sql',import.meta.url)"));
+  for(const file of [...files,'apps/server/src/test-owner-signer.sql']) {
     assert.ok(allowed.some(path=>path===file || file.startsWith(path+'/')),file);
     assert.ok(!excluded.includes(file) && !file.endsWith('.test.ts'),file);
   }
@@ -124,6 +125,10 @@ test('private kit checks five signed Forms files, separates SQL and runs the off
   const out=resolve(folder,'new');
   const record=prepare(out);
   assert.equal(record.state,'inputs-only');
+  assert.deepEqual(Object.keys(record.imageOwnerSigner).sort(),['apps/server/src/test-owner-signer.sql','apps/server/src/test-owner-signer.ts']);
+  for(const [file,digest] of Object.entries(record.imageOwnerSigner))
+    assert.equal(createHash('sha256').update(readFileSync(join(root,file))).digest('hex'),digest);
+  assert.ok(!Object.keys(record.hashes).some(file=>file.includes('test-owner-signer')));
   assert.equal(Object.keys(record.imageSDK).length,25);
   for(const [file,digest] of Object.entries(record.imageSDK))
     assert.equal(createHash('sha256').update(readFileSync(join(root,file))).digest('hex'),digest);
