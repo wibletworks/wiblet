@@ -83,7 +83,8 @@ const partsSql = readFileSync(new URL('../../../internal/persistence/parts.sql',
 const activitySql = readFileSync(new URL('activity.sql', import.meta.url), 'utf8');
 
 /** Safe to repeat. Creates what is missing: roles, schemas, tables and functions. No people and no content. */
-export async function setUp(s: DatabaseSettings, secret: string): Promise<void> {
+export async function setUp(s: DatabaseSettings, secret: string, oauthOrigin?: string): Promise<void> {
+  if (oauthOrigin !== undefined) (await import('./mcp/network.ts')).endpoints(oauthOrigin);
   const admin = adminPool(s), identity = identityPool(s);
   try {
     for (const [role, password] of [['wiblet_identity', s.identityPassword], ['wiblet_drafts', s.draftsPassword]] as const) {
@@ -93,7 +94,7 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
     }
     await admin.query('CREATE SCHEMA IF NOT EXISTS drafts; CREATE SCHEMA IF NOT EXISTS identity AUTHORIZATION wiblet_identity');
     await admin.query(draftSql);
-    await createIdentityTables(identity, secret);
+    await createIdentityTables(identity, secret, oauthOrigin);
     // The draft role learns only whether one session still exists. It cannot read accounts or tokens.
     await identity.query(`
       CREATE OR REPLACE FUNCTION identity.hold_session(held text, who text) RETURNS boolean
@@ -111,7 +112,7 @@ export async function setUp(s: DatabaseSettings, secret: string): Promise<void> 
       GRANT USAGE ON SCHEMA drafts TO wiblet_drafts;
       GRANT SELECT ON drafts.drafts, drafts.site_drafts, drafts.draft_fields, drafts.draft_grants, drafts.edits, drafts.edit_requests, drafts.link_targets, drafts.link_fields, drafts.link_grants, drafts.delegations, drafts.agent_reaches, drafts.agent_places,
         drafts.collections, drafts.collection_fields, drafts.schema_revisions, drafts.entry_collections, drafts.edit_schemas, drafts.entry_links, drafts.menu_links, drafts.site_parts, drafts.picture_words, drafts.documents, drafts.document_names, drafts.document_ends TO wiblet_drafts;
-      GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation, drafts.issue_agent, drafts.let_in, drafts.renew_agent, drafts.end_agent, drafts.prove_agent, drafts.count_unproven, drafts.list_agents TO wiblet_drafts;
+      GRANT EXECUTE ON FUNCTION drafts.create_own_draft, drafts.hold_link, drafts.hold_delegation, drafts.held_owner_chain, drafts.issue_agent, drafts.let_in, drafts.renew_agent, drafts.end_agent, drafts.prove_agent, drafts.count_unproven, drafts.list_agents TO wiblet_drafts;
       GRANT INSERT ON drafts.edits, drafts.edit_requests, drafts.delegated_saves TO wiblet_drafts;
       GRANT UPDATE (id) ON drafts.drafts TO wiblet_drafts`);
     await admin.query(activitySql);

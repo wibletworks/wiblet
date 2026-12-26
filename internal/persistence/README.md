@@ -354,21 +354,21 @@ With 800 entries of ten edits each, on the computer this was measured on, a list
 
 | Call | Gives |
 | --- | --- |
-| `issue_agent(site, owner, client, draft, fields, links, hours, hash)` | A new agent's ID. `denied` if that person isn't an owner, or can't read and save every one of those fields and use every one of those links now. `invalid` if a value can't be used, or `hours` isn't 1 to 720 |
-| `let_in(site, owner, client, reach, hours, hash)` | The same for [a reach](#how-far-an-agent-reaches): `{whole, collections, entries, saves, adds, private}`. `denied` if a collection or an entry in it isn't there or isn't theirs to open. `invalid` for the whole site and a part of it, for neither, or for adding without changing or without a collection |
-| `renew_agent(site, owner, agent, hours)` | `renewed`: it ends that many hours from now, sooner or later than before. `ended` if it has, `denied` if this person isn't an owner, `invalid` if `hours` isn't 1 to 720 |
+| `issue_agent(site, owner, client, draft, fields, links, hours, hash)` | A new agent's ID for a finite legacy grant. `denied` if that person isn't an owner, or can't read and save every one of those fields and use every one of those links now. `invalid` if a value can't be used, or `hours` isn't 1 to 720 |
+| `let_in(site, owner, client, reach, hours, hash)` | The same finite term for [a reach](#how-far-an-agent-reaches): `{whole, collections, entries, saves, adds, private}`. `denied` if a collection or an entry in it isn't there or isn't theirs to open. `invalid` for the whole site and a part of it, for neither, or for adding without changing or without a collection |
+| `renew_agent(site, owner, agent, hours)` | `renewed`: the requested deadline is that many hours from now, limited by every ancestor. `ended` if it has, `denied` if this person isn't an owner, `invalid` if `hours` isn't 1 to 720 or the agent’s own term is `never` |
 | `end_agent(site, person, agent)` | `ended`, also when repeated. `denied` unless that person is an owner or the agent's sponsor. An agent that isn't there is `denied` too |
 | `prove_agent(site, hash)` | The agent's ID and `live` or `ended`, or null |
 | `list_agents(site, person)` | Every agent on the site for an owner, otherwise the ones that person sponsors |
 | `count_unproven(site)` | Nothing. Adds one to this minute's count of calls that proved nothing |
 
 - **The owner who asks is the sponsor.** Lending someone else's access has no function. One call of `issue_agent` covers one draft, with `read` and `save` on each named field. Either call is stored whole or not at all.
-- **Renewing keeps the token and the reach.** `agent_renewals` records who did it, when and until when, and the delegation's end moves later only to what such a row says. The most is still 30 days ahead, so an owner has looked at every running agent within the last 30.
+- **Renewing keeps the token and the reach.** `agent_renewals` records who did it, when and until when, and the delegation's end moves later only to what such a row says. The 30-day limit applies to these finite requests. SQL can also store [an explicit `never` term](#creator-bound-issuance-records). The current server refuses issuance with that term or Full Owner access.
 - **`agent_uses` has when each last came with its token,** also only to read, to about ten seconds. It says nothing of what for. What each did is in `delegated_saves`. An agent from before this table has no row until it comes again. The admin then shows the time of its last stored save, and nothing for a refused one.
 - **Only a hash is stored.** The server makes the token, shows it once and passes its SHA-256. A lost token can't be recovered: end that agent and issue another.
 - **The token has no end of its own.** It works while its delegation does. Ending that waits for a save that already holds it, which then stands, and `agent-storage.test.ts` keeps one open to show it. `prove_agent` only says who is calling. The grants, the sponsor's access and the end are checked again in the save itself.
 - **`delegation_events`** records who issued and who ended each agent. Tokens and these records can't be changed. A refused attempt to issue or end is not recorded.
-- **Losing ownership** stops someone issuing. It does not end agents they sponsor, which are still held to what that person may do. They can still end them, and so can any owner.
+- **Losing ownership** stops someone issuing. Independent scoped grants remain subject to the sponsor's current access. The sponsor or any owner can end them. Demotion or completed owner-assisted recovery permanently ends that creator's Full Owner grants and their descendants.
 
 These functions run with their owner's rights, and `PUBLIC` can't call them. Give the server `EXECUTE` and none of the tables. Pass only a person the server's session proved.
 
@@ -691,3 +691,15 @@ An earlier draft of this test hung. Keep these rules:
 - Bound every wait. PostgreSQL cancels statements and ends idle transactions after 10 seconds, child processes stop after 30, and session tests time out after 40. Cleanup belongs in test hooks, not after an await that might not settle.
 
 If a run fails, the hooks close its sessions and stop the service. A killed test process cannot run hooks: its sessions close, or at most finish the running statement within its 10-second limit. The container stays up until you stop it as described above. To find it, run `docker compose ls -a` and match the config file path to this checkout.
+
+## Creator-bound issuance records
+
+A new Full Owner grant is explicit. A pre-existing grant, an ordinary scoped selection and a field-only key never become Full Owner through migration. A key issued by an agent records the same human sponsor and its immediate issuing agent. Its effective end is the earliest deadline on that path. A personal term of `never` still ends with a parent. Ending a key ends its descendants. A finite renewal may update live descendants within their own deadlines. It cannot reopen an ended key.
+
+The [storage setup](draft.sql) assigns durable revisions to each ownership tenure and credential generation. New delegations capture those revisions at creation. No earlier delegation is backfilled with current authority. Completing owner-assisted recovery advances the credential revision and ends the owner's trees. Removing and restoring ownership assigns a new tenure. Signing out changes neither revision. Existing independent scoped keys retain their own rules.
+
+The [installed reader](../../apps/server/src/owner-lineage.ts) uses `held_owner_chain` within the caller's transaction. It returns only a live chain of explicit owner grants, ordered from the human-issued root. It rejects missing revisions, mixed creators, stale terms and scoped links. The caller still verifies the authenticated client, current account, installation, workspace, stage and operation. This storage change alone mounts no endpoint. The [storage tests](../../apps/server/test/agent-storage.test.ts) need isolated PostgreSQL before promotion.
+
+At the storage boundary, an owner can explicitly request Never expires by passing zero hours to `let_in`. PostgreSQL represents that term as positive `infinity`. The [draft tests](draft.test.ts) check that a scoped grant stays scoped and revocable, that the database rejects `NULL` and negative infinity, and that a direct edit cannot make a finite or ended grant permanent.
+
+The installed agent list can display records with `preset: 'owner-v1'` and `expiresAt: 'never'`. Reading them does not enable either issuance option. The current [server issuer](../../apps/server/src/agents.ts) accepts finite scoped requests only. The [compatibility test](../../apps/server/test/owner-lineage-compat.test.ts) passes scripted rows through both list adapters and checks that unsupported requests stop before a transaction. It does not exercise PostgreSQL. Before enabling issuance, verify the migration against existing finite grants and repeat the database tests for renewal, revocation, recovery and changes of ownership.

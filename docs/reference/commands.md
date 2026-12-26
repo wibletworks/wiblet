@@ -149,6 +149,8 @@ With Node only: serves the test site, or `dev`, `test`, `production`, `copies`, 
 
 With Node: starts Wiblet and its database at <http://127.0.0.1:4320/workbench/>. Ctrl+C stops both and keeps everything. With Docker, `docker compose up -d` does this.
 
+A supervisor running a pre-provisioned local installation with `WIBLET_PRIVATE` can also set `WIBLET_PRIVATE_LOOPBACK=1`. Management then listens only on `127.0.0.1` at a port selected by the operating system. Use the Workbench address printed at startup from the same network namespace. Compose port forwarding will not reach that listener. Leave the variable unset for normal Compose use. This option does not change the Pages or preview listener. See [installed management](../plugins/installed-management.md) for the startup boundary.
+
 ### `wiblet claim`
 
 Prints a code that makes whoever types it in the browser the owner. It lasts 15 minutes, works once and replaces an earlier one. After that nobody can claim this installation again. [Claim it](../setup.md#claim-it).
