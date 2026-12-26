@@ -4,6 +4,8 @@ Contract 1 has a small, closed set of declarations. This is the reference for th
 
 For site owners and agents, passing this check changes nothing on a site. It grants no rights and sends no email. There is no install command or new setting to use yet. Never put credentials, actual addresses of recipients or submission data in a package.
 
+For a complete local exercise, [build Guestbook from the template](build-a-plugin.md), compare its admin page with a site view and generate a project lock.
+
 ## Try the examples
 
 From the repository root with Node 24 run

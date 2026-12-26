@@ -1,8 +1,10 @@
 # Reading the core manual through Help and MCP
 
-Sign in to an installed Workbench and open `/docs` on the same origin. The [native reader](installation-manual-reader.md) and [MCP adapter](src/mcp/manual-tools.ts) use the same six English guides, catalogue rules, topic IDs and revision digests. The [local adapter](src/local-manual.ts) supplies the route and four registered operations. The installed listener serves the six core topics. Package topics require a current stage host. Open the manual from Help. Agent registration remains separate. Existing keys receive no new permissions.
+Sign in to an installed Workbench and open `/docs` on the same origin. The [native reader](installation-manual-reader.md) and [MCP adapter](src/mcp/manual-tools.ts) use the same seven English guides, catalogue rules, topic IDs and revision digests. The [local adapter](src/local-manual.ts) supplies the route and four registered operations. The installed listener serves the seven core topics. Package topics require a current stage host. Open the manual from Help. Agent registration remains separate. Existing keys receive no new permissions.
 
 ## Find and read a guide
+
+Open **Help → Installation manual** and choose **Build a plugin** under Core manual. The [short topic](../../docs/reference/build-plugin.md) points to the [repository walkthrough](../../docs/plugins/build-a-plugin.md). An authorised agent can search for “Build a plugin” or describe `core/wiblet/build-plugin/en`. Reading the guide and following related topics require read access.
 
 In a host using these adapters, search for “recovery” in Help. An authorised agent can call `core_docs_search_v1` with `{"query":"recovery"}` and then `core_docs_describe_v1` with `{"topic":"core/wiblet/recovery/en"}`. Use the exact returned topic ID and digest with `core_docs_read_v1` or `core_docs_related_v1`. After a stale response, describe the topic again and review the new version. The [recovery guide](../../docs/reference/installed-manual.md) explains missing results and access checks.
 

@@ -2,7 +2,7 @@
 
 The [installation manual contract](../../docs/architecture/20a-installation-docs.md) calls for one local, version-aware manual. The native reader is intended to be **`SERVERURL.TLD/docs`, on the same origin and admin server as the Workbench**. It does not need its own service, port, Docusaurus rebuild, public deployment or outside search.
 
-The installed admin launcher serves the six core guides for signed-in users. The fixed example server does not mount them. [The route](src/installation-manual-reader.ts) accepts a read-only projection of an installation's verified catalogue. It takes no installation data from its own filesystem, makes no changes to an installation and gives nobody a new right.
+The installed admin launcher serves the seven core guides for signed-in users. The fixed example server does not mount them. [The route](src/installation-manual-reader.ts) accepts a read-only projection of an installation's verified catalogue. It takes no installation data from its own filesystem, makes no changes to an installation and gives nobody a new right.
 
 ## Read it
 

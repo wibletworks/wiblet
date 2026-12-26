@@ -1,6 +1,6 @@
 # Installation manual and package selection
 
-Open **Help → Installation manual** in the installed Workbench. The same signed-in server serves six English guides at `/docs`. The fixed example server has no installation manual. The [repository guide site](../../tools/docs-site/README.md) has a separate public index.
+Open **Help → Installation manual** in the installed Workbench. The same signed-in server serves seven English guides at `/docs`. The fixed example server has no installation manual. The [repository guide site](../../tools/docs-site/README.md) has a separate public index.
 
 The optional [Test host](../../apps/server/src/forms-stage.ts) uses the stage author’s transaction and confirmed SDK receipt. It checks the exact Forms 1.1.1 digest against the private store. A stored copy stays OFF. After independent selection, the owner can read the reviewed guides under a current release and visitor lease. Withdrawal closes that read. The provider preview verifies a proposed binding only and cannot authorize a delivery.
 
