@@ -50,7 +50,7 @@ BEGIN
   RETURN made;
 END;
 $fn$;
--- What this person may decide: never their own request, and never one from somebody they gave the grant to.
+-- What this person may decide: never their own request, and never one from somebody who gave them the grant or has it from them.
 CREATE FUNCTION installation.contact_reviews_for(scope jsonb, who text, bound text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE d installation.contact_directories; mine installation.contact_grants;
@@ -62,7 +62,7 @@ BEGIN
   RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'action', r.action, 'ref', r.ref, 'participant', r.participant, 'revision', r.revision,
       'expected', r.expected, 'evidence', r.evidence, 'actor', g.actor, 'expires', installation.told(r.expires)) ORDER BY r.created, r.id), '[]')
     FROM installation.contact_reviews r JOIN installation.contact_grants g ON g.id = r.grant_id
-    WHERE r.directory = d.id AND r.closed IS NULL AND r.approved IS NULL AND r.expires > clock_timestamp() AND who NOT IN (g.actor, g.sponsor)
+    WHERE r.directory = d.id AND r.closed IS NULL AND r.approved IS NULL AND r.expires > clock_timestamp() AND who NOT IN (g.actor, g.sponsor) AND mine.sponsor <> g.actor
       AND installation.contact_grant_reaches(mine, r.ref, r.participant)
       AND (installation.live_contact_grant(d.id, scope->>'digest', g.actor, 'use')).id = g.id);
 END;
