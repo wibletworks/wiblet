@@ -90,6 +90,7 @@ Your client may show the program's standard error, or keep it in a log. It has o
 | `site-tools.ts` | The five tools for a site, what they tell an agent, and what every client gets at the start |
 | `transport.ts` | `httpAsk` sends one question or change to the server. `httpSetField` and `httpReadSchema` do that for the two older tools. `readToken` reads the private file |
 | `stdio.ts` | The program. It connects them if both settings are right. With `-` it runs in the container and reads the token from its input |
+| [`dispatch.ts`](dispatch.ts) | Not in use yet. Private groundwork for registering more operations. It adds no tool, route or listener. See [composing MCP operations](dispatch.md) |
 | [`../../docker/agent.sh`](../../docker/agent.sh) | Runs on your computer. It checks the token file, starts the program in the container and passes the token and then the client's messages |
 
 ## The tools

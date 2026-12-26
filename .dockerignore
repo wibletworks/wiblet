@@ -7,6 +7,8 @@
 !internal/publishing
 !internal/bridge
 !internal/files
+!internal/operations/catalogue.mts
+!internal/operations/registration.mts
 !apps/admin/package.json
 !apps/admin/src
 !apps/admin/connected
