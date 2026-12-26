@@ -71,7 +71,7 @@
   ["apps/server/test/agent-reach.test.ts", 24],
   ["apps/server/test/agent-storage.test.ts", 7],
   ["apps/server/test/agents.test.ts", 5],
-  ["apps/server/test/authenticator-recovery.test.ts", 9],
+  ["apps/server/test/authenticator-recovery.test.ts", 10],
   ["apps/server/test/authority.test.ts", 18],
   ["apps/server/test/blank-site.test.ts", 9],
   ["apps/server/test/bridge-command.test.ts", 1],

@@ -11,8 +11,8 @@ test('ordinary sign-in labels the optional code and explains setup and lost acce
     assert.ok(input.includes(attr), attr);
   assert.doesNotMatch(input, /required|value=/);
   assert.match(html, /id="code-help".*leave this blank/);
-  assert.match(html, /lost access/);
-  assert.match(html, /can’t set up or reset/);
+  assert.match(html, /Lost your authenticator\?/);
+  assert.match(html, /They check that it’s you/);
 });
 
 function attempt(value: string, status = 200) {

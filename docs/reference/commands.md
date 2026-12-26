@@ -163,6 +163,12 @@ Makes Kit Example, an invented second person, for trying two people on one compu
 
 Signs that person out of every browser at once. They can sign in again. What they hadn’t saved is lost.
 
+### `wiblet recover-authenticator <email>`
+
+For someone who lost the authenticator they sign in with, only where every sign-in needs one. **It lets a person past their second factor, so check who is asking first, outside Wiblet:** in person, or by calling a number that you already had. The command asks you to type their address again if you did, then prints a code. It lasts 15 minutes, works once, and replaces an earlier one. Give it only to them. They also need their own password, so if they lost that too, this can’t help.
+
+Until they finish, nothing changes for them. Then they are signed out everywhere, and agents that they connected as an owner need connecting again. **People** lists both steps, without who was at the terminal, so write that down yourself. Only this command can begin it. Nobody can in the browser, also not an owner, and no agent can. Run it yourself in a terminal: it refuses a script. [What they do then](../authenticator.md#if-you-lost-it).
+
 ### `wiblet bridge`
 
 Shows whether each stage’s Bridge is running. For a stage that you never set up it says so, and nothing is wrong. Use `wiblet bridge go-on <stage>` only when [the recovery instructions](../setup.md#if-a-bridge-is-lost) call for it.

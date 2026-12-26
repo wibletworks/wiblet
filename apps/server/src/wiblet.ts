@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { beginRecovery } from './authenticator-recovery.ts';
 import { STAGES as BRIDGED, type Stage } from '../../bridge/src/folder.ts';
 import { goOnFrom, standing, type Bridges, type Standing } from './bridge.ts';
 import { bridgesHere, liveBeside } from './bridge-local.ts';
@@ -148,6 +150,11 @@ const commands: { [name: string]: { needs: [number, number]; how: string; run(..
     console.log(`${code}\n\nType it at http://127.0.0.1:${PORT}/workbench/ within 15 minutes. It works once, and replaces any earlier code.`
       // The container can’t see what this computer’s port leads to, so a person has to compare.
       + `\nThat page has to say it is installation ${nameOf(state)}. If it doesn’t, another program has port ${PORT}. docs/setup.md says what to do, under “If another page answers”.`);
+  } },
+  // Only here: no request, owner or agent can begin it. authenticator-recovery.ts has why.
+  'recover-authenticator': { needs: [1, 1], how: 'recover-authenticator <email>', async run(email) {
+    const { state } = await ready(), reader = createInterface({ input: process.stdin, output: process.stdout });
+    try { await beginRecovery(state.database, email!, { interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY), ask: question => reader.question(question), say: text => { console.log(text); } }); } finally { reader.close(); }
   } },
   import: { needs: [1, 1], how: 'import <project folder>', async run(at) {
     const { dir, state } = await ready(), source = folderAt(originHere(dir, state), at!), { project: p, already, mended } = await importSite(state.database, at!, { source }).catch(unchanged);

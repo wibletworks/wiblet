@@ -36,6 +36,7 @@ import { claim, isClaimed } from './installation.ts';
 import type { Origins } from './origin/origin.ts';
 import { sourceRoutes } from './origin/routes.ts';
 import { peopleOf, readLink, useLink } from './people.ts';
+import { readRecovery, useRecovery } from './authenticator-recovery.ts';
 import { askDocuments, documentsOf, keepDocuments, LIBRARY, LIMITS, USUAL, type Documents } from './document-library.ts';
 import { askPictures, PICTURES, picturesOf } from './pictures.ts';
 import { releases, type Publishing } from './releases/gateway.ts';
@@ -263,6 +264,14 @@ export async function serve(settings: ServerSettings) {
         jsonOnly(req);
         const given = parse(await body(req)), said = route === 'POST /api/join' ? await useLink(accounts, settings.secret, given, second) : await readLink(accounts, given, second) ?? 'code';
         if (typeof said === 'string' && said !== 'joined') throw new Refused({ code: 403, password: 422, authenticator: 422, wait: 429 }[said as 'code'], said);
+        return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);
+      }
+      // For someone who lost their authenticator and has a code from the operator’s terminal. No request can begin this.
+      case 'POST /api/recover/read': case 'POST /api/recover': {
+        jsonOnly(req);
+        if (!second) throw new Refused(404, 'off');
+        const given = parse(await body(req)), said = route === 'POST /api/recover' ? await useRecovery(accounts, settings.secret, given) : await readRecovery(accounts, settings.secret, given);
+        if (said === 'refused' || said === 'authenticator') throw new Refused(said === 'refused' ? 403 : 422, said);
         return typeof said === 'string' ? reply({ status: said }, 201) : reply(said);
       }
       case 'GET /api/people': case 'GET /api/people/events': case 'GET /api/settings': case 'POST /api/people': {
