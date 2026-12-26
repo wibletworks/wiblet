@@ -108,7 +108,39 @@ Later, `fixtures capture /visit` proposes a minimal reproducible dataset. Requir
 
 ## Personal Development Bridges
 
-**Future requirement.** The [owner’s decision](../decisions/direction.md#personal-development-bridges--25122026) lets developers test a real local Bridge with their existing Wiblet admin. The commands below are proposals and do not run today. Plain `wiblet dev` keeps its lightweight preview. The disposable lab above remains available in the design for work without a management server.
+**Future requirement.** The [owner’s decision](../decisions/direction.md#personal-development-bridges--25122026) lets developers test a real local Bridge with their existing Wiblet admin. The `wiblet dev` commands under “Try a change” are proposals and do not run today. Plain `wiblet dev` keeps its lightweight preview. The disposable lab above remains available in the design for work without a management server.
+
+### Check a synthetic plan offline
+
+From this checkout with Node 24, compare a developer’s request with a simulated owner decision. Use only invented identifiers and fingerprints. The [example](../../tools/personal-bridge-example.json) contains both sides so you can rehearse a refusal without an installation.
+
+```sh
+node tools/personal-bridge-plan.mts - < tools/personal-bridge-example.json
+```
+
+Expect one JSON object with `format: 1`, `ok: true`, `status: "review_matches"` and **`canPair: false`**. Change only the first epoch to 2 in a copy and run it again. Expect `changed_request` and exit 4. Discard the copy to reset. The [checker](../../internal/bridge/personal-plan.ts) takes parsed JSON and returns the same typed `PersonalStatus`. Run `node --test apps/bridge/test/personal-plan.test.ts` for cross-stage refusals and the stdin exercise.
+
+- Format 1 accepts exactly the example fields. Use plain ASCII strings and decimal integers as shown. Duplicate keys, escape spellings and exponent notation fail closed. Use lowercase slugs for installation, site and people, a personal ID of `dev-` plus 4–32 lowercase hex digits, a positive integer pairing epoch and two lowercase SHA-256 digests. The build digest stands for a proposed manifest. No files or signatures are verified. Only synthetic preview is in scope.
+- Model the owner inspecting the entire request and recording an independent copy, a different owner ID, decision and expiry in Unix milliseconds. Use `review: null` while awaiting review. Exit 3 means `owner_required` or `revoked`. Stop and ask the owner. Exit 4 means `expired` or `changed_request`. Compare again and seek a fresh decision. Exit 2 means `invalid_plan`. Check the schema, Dev scope and input size (16,384 UTF-16 units maximum). Exit 0 means the records match.
+- The proposed destination for management is a literal private RFC 1918 IPv4 HTTPS origin on default port 443, without a path. The output calls for mutual TLS and loopback preview. This checks syntax only. It cannot establish reachability, identity or who controls that address. Stay on local fixtures when a private path is unavailable.
+- Runtime, data volume and credential names derive from installation, site, developer, personal Dev ID and device. A new epoch changes the key namespace while preserving the data name. Names use a 128-bit digest prefix and fit within 63 ASCII bytes including the epoch suffix. Discard earlier offline names and regenerate the plan. These are proposed names only. The checker creates nothing, contacts no host and accepts no storage, route or credential overrides.
+
+Both records are untrusted. A match never proves approval, revocation freshness or permission. This local comparison has no management operation, API or MCP grant. Editors see no shared change. The existing `wiblet bridge` reports shared stages and `wiblet preview` renders a project. Neither pairs a personal device. Real pairing still needs owner authentication, a device registry, isolated services and keys, authenticated transport, expiry and revocation checks on both sides, plus equivalent scoped API and MCP access before use.
+
+### Review and confirm a synthetic request
+
+Use Node 24 from the repository root. These exercises use one process with disposable signing keys and an in-memory registry. They never contact the proposed private origin. Every successful result keeps `canPair` false.
+
+1. Run `node tools/personal-review.mts --confirm`. Compare the request, receipt, expiry, Dev environment, device and both proposed TLS public key fingerprints. The host supplies the binding and fingerprints independently of the proposed address.
+2. As the synthetic owner, enter `approve` to sign this exact request and private preview manifest. Enter `revoke` instead to withdraw it. The owner signature by itself cannot stage the plan.
+3. As the synthetic developer, compare the decision digest and enter `confirm` followed by a space and its first twelve characters. The tool signs the same manifest separately as developer and device and checks fresh signed status. Alternatively enter `revoke` to withdraw before confirmation. Expect `staged` with `active` false or `revoked`. The tool creates no persistent admission, keys, storage or listener. Starting again always creates a fresh binding.
+4. Exit 0 means the selected exercise completed. Exit 1 means verification failed. Exit 2 means cancellation, timeout after five minutes, incorrect input or unsupported arguments. Do not supply real keys or installation data.
+
+For request review alone run `node tools/personal-review.mts` and enter `approve` or `revoke`. For a separate storage check use `--exercise`. Approval there runs a fixed offline worker with temporary synthetic storage and a throwaway key. Expect `removed` and the same receipt after cleanup. Withdrawal skips the worker. Forced termination can leave a private `personal-dev-` temporary directory. Verify its origin before cleanup.
+
+The [host contract](../../internal/bridge/personal-host.ts) accepts canonical signed inputs and keeps one admission for one epoch. It checks role-specific proofs, rejects changed pins, and refuses later confirmation after withdrawal, disablement or observed expiry. Real admission history, authority after restart, separate devices, authenticated transport and provisioning remain unproven. The [review verifier](../../internal/bridge/personal-review.ts) accepts an explicit, exact-scope grant for request or status only. No installed key, management route or MCP inventory changes here. Installed owner approval needs the same business authorization for the owner and their current creator-bound Full Owner key. Developer and device confirmation still require independent evidence.
+
+Run `node --test apps/bridge/test/personal-plan.test.ts apps/bridge/test/personal-review.test.ts` for the offline checks. A normal installed join needs independent review of a separate sealed profile. The earlier `reserved17-personal` profile at `eb2f027f` requires its exact signed parent, a fresh private export, pinned dependencies, separate management, Test and Production databases, synthetic MFA identities and a new single-use allocation. Its witness must cover the enrolled identity, request, approval, loopback mutual TLS, confirmation, withdrawal and unchanged stage state. A new integrated tree requires fresh pins and review. This checkout cannot authorize that run.
 
 ### Try a change
 

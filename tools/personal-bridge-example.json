@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "request": {
+    "installation": "studio", "site": "gallery", "developer": "river",
+    "stage": "dev", "environment": "dev-7f32", "epoch": 1,
+    "deviceSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "buildSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "capability": "preview-synthetic", "privateBridgeOrigin": "https://192.168.50.2"
+  },
+  "review": {
+    "owner": "lake", "decision": "approved", "expiresAt": 2208988800000,
+    "request": {
+      "installation": "studio", "site": "gallery", "developer": "river",
+      "stage": "dev", "environment": "dev-7f32", "epoch": 1,
+      "deviceSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "buildSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "capability": "preview-synthetic", "privateBridgeOrigin": "https://192.168.50.2"
+    }
+  }
+}

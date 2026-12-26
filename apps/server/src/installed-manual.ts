@@ -1,0 +1,85 @@
+// The central host owns the stage lock, registry and consent. This module
+// can materialise a held release but cannot select, persist or activate one.
+import { isDeepStrictEqual } from 'node:util';
+import type { Value } from '../../../internal/persistence/gateway.ts';
+import { installedOff } from '../../../internal/plugin/store.mts';
+import type { ManualCatalogue, ManualPin, PackageGuideReview } from '../../../internal/plugin/installation-manual.mts';
+import { coreCatalogue } from './manual-core.ts';
+import type { ManualAgentReview, ManualToolHost } from './mcp/manual-tools.ts';
+
+export type GuideBinding = {
+  state: 'active'; site: string; stage: string; generation: number; release: string; pin: ManualPin;
+};
+export interface GuideRegistry {
+  // Under the caller's management transaction, hold the authenticated current
+  // release through use(). A disabled, unverified or absent release returns
+  // undefined. Recheck delivery, writer and expiry before releasing the result.
+  withCurrent<T>(value: Value, site: string, stage: string,
+    use: (binding: GuideBinding) => Promise<T>): Promise<T | undefined>;
+}
+export type GuideView = { catalogue: ManualCatalogue; pin: ManualPin };
+type Consent = { agent: string; access: ManualAgentReview['access']; binding: GuideBinding };
+export interface HeldManualGrants {
+  // The same transaction must check the stage, delegation, sponsor and exact
+  // owner decision before and after the asynchronous read. No decision carry.
+  hold<T>(use: (review: ManualAgentReview, now: number, value: Value, approval?: Consent) =>
+    Promise<T | undefined>): Promise<T | undefined>;
+}
+
+export function installedManual(store: string, reviews: readonly PackageGuideReview[], registry: GuideRegistry) {
+  const index = structuredClone(reviews);
+  if (index.length > 32 || new Set(index.map(({ pin }) =>
+    JSON.stringify([pin.publisher, pin.id, pin.version]))).size !== index.length) throw Error('Ambiguous guide registration');
+
+  async function read<T>(value: Value, site: string, stage: string, expected: GuideBinding | undefined,
+      use: (view: GuideView) => T) {
+    return registry.withCurrent(value, site, stage, async held => {
+      const binding = structuredClone(held);
+      const { pin, generation, release } = binding;
+      if (binding.state !== 'active' || binding.site !== site || binding.stage !== stage || !Number.isSafeInteger(generation) || generation < 1 ||
+          !/^[a-f0-9]{64}$/.test(release) || (expected && !isDeepStrictEqual(binding, expected))) return;
+      const review = index.find(item => isDeepStrictEqual(item.pin, pin));
+      if (!review) return;
+      const catalogue = coreCatalogue(store);
+      const prepared = await catalogue.prepare({ site, stage, release, siteVersion: '1', siteGuides: [],
+        siteContracts: [], packages: [{ pin, review, state: 'active' }] }).catch(() => undefined);
+      if (!prepared) return;
+      // This commit is local to one read and never writes the installed registry.
+      catalogue.commit(prepared);
+      if (!isDeepStrictEqual(binding, held)) return;
+      return use({ catalogue, pin });
+    });
+  }
+
+  function agents(grants: HeldManualGrants): ManualToolHost {
+    return {
+      withManual(use) {
+        return grants.hold(async (review, now, value, approval) => {
+          const core = () => use(review, now);
+          if (!approval || approval.agent !== review.agent || approval.access !== review.access ||
+              !approval.binding) return core();
+          const expected = structuredClone(approval.binding);
+          const answer = await read(value, review.site, review.stage, expected, view => use(review, now, view));
+          return answer ?? core();
+        });
+      },
+    };
+  }
+  return {
+    agents,
+    async owner<T>(value: Value, site: string, stage: string, actor: string, use: (view: GuideView) => T) {
+      const owns = async () => await value('SELECT releases.owns($1,$2)', [site, actor]) === 't';
+      if (!await owns()) return;
+      const answer = await read(value, site, stage, undefined, use);
+      return await owns() ? answer : undefined;
+    },
+    async recovery(value: Value, actor: string) {
+      const owner = async () => await value("SELECT installation.inventory($1) ->> 'owner'", [actor]) === 'true';
+      if (!await owner()) return;
+      const copies = await installedOff(store);
+      const text = copies.map(p => p.publisher + '/' + p.id + ' ' + p.version + ' — stored OFF').join('\n');
+      return await owner() ? coreCatalogue('', text || 'No copies stored OFF.') : undefined;
+    },
+  };
+}
+export type InstalledManual = ReturnType<typeof installedManual>;
