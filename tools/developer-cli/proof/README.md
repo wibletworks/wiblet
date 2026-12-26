@@ -1,6 +1,6 @@
 # Selected Test health through an installed CLI
 
-This private proof exercises the [installed OAuth client](../README.md#installed-oauth-proof) against the server's existing grant picker and diagnostics. The package bytes and two standalone executables are unchanged from ea0cf868. The archive digest is in [archive.sha256](archive.sha256).
+This private proof exercises the [installed OAuth client](../README.md#installed-oauth-proof) against the server's existing grant picker and diagnostics. The packaged guide changed after ea0cf868, so the archive digest changed. Both standalone executables are unchanged. The archive digest is in [archive.sha256](archive.sha256).
 
 ## Reproduce without starting services
 
