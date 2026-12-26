@@ -92,6 +92,7 @@ Your client may show the program's standard error, or keep it in a log. It has o
 | `site-tools.ts` | The five tools for a site, what they tell an agent, and what every client gets at the start |
 | `transport.ts` | `httpAsk` sends one question or change to the server. `httpSetField` and `httpReadSchema` do that for the two older tools. `readToken` reads the private file |
 | `stdio.ts` | The program. It connects them if both settings are right. With `-` it runs in the container and reads the token from its input |
+| [`component-tools.ts`](#components-not-connected) | Not in use yet. What an agent may read of the components that the site's code declares |
 | [`dispatch.ts`](dispatch.ts) | Not in use yet. Private groundwork for registering more operations. It adds no tool, route or listener. See [composing MCP operations](dispatch.md) |
 | [`../../docker/agent.sh`](../../docker/agent.sh) | Runs on your computer. It checks the token file, starts the program in the container and passes the token and then the client's messages |
 
@@ -197,6 +198,21 @@ An agent can't change a site's structure. That stays in the admin, for owners.
 ## An agent that was lent single fields
 
 Every agent was let in that way at first: for some fields of one draft, and with a list of what it may choose. Those tokens work as they did, with the two older tools. The other five answer `fields-only`, or `denied` for a change, and say why. The person has to tell such an agent the draft's ID, which was on the screen with the token, and its revision, which is at the foot of the editor, such as `r4`. After `stale`, they have to tell it again. A field an owner adds later isn't there for it, because nothing lends it.
+
+## Components, not connected
+
+`component-tools.ts` has a read-only tool, `core_components_read_v1`, for the address `/api/agent/components`. **No address leads to it and no client is told of it.** It is ready to be connected, and an installation without that is as before.
+
+It takes no arguments and answers `{ status: 'ok', components, partial }`: the variants of each component that [the site's code declares](../react/README.md#a-shared-frame-on-two-cards), the design settings that each follows, the templates it was seen on, and the page fields that change it in one place. An agent and the owner's [Components screen](../../../admin/README.md#components) are told by the same function.
+
+- **An agent hears only what it was let in for.** One with the whole site gets every component, with addresses of the pages that are in the code. A setting it can't read is never named, and `more` says that there is one. One with part of the site gets the variants that were seen on its templates or follow its settings, never an address, and always `partial: true`. One that was lent single fields gets `fields-only`. One that has ended gets `denied`.
+- **The site's code runs in [the room](../room/ask.ts), and never while a transaction is open.** First the reach and the version are read, then the code runs for at most ten seconds, then both are read again. Only that second reading decides the answer. If the site was updated meanwhile, the new version is read.
+- **It runs once for each version.** What it declares is kept for the last four versions, and callers that ask together share a run. Code that stopped is left alone for a minute, and the agent hears `unavailable` and nothing of why.
+- **What comes from the code is content.** Only the four kinds of line that the compiler writes count, and MCP puts the same warning before them as before a draft.
+
+To connect it, make one `componentCatalogues()` for the server, add `COMPONENTS_TOOL` to `SITE_TOOLS`, a `core.components.read` route to `draft-routes.ts` with the action `readComponents`, that action to `agentDrafts`, and its condition to `visible` in `unified-drafts.ts`. **Over registered HTTPS the issuer's transaction is already open around the call,** so the first read of a version would hold it while the code runs. Read the catalogue before that transaction, or leave the tool out there.
+
+`apps/server/test/mcp/component-tools.test.ts` tries it with real agents, PostgreSQL and the room: whole and partial reach, lent fields, an agent that ends or a site that changes while the code runs, and code that stops.
 
 ## Test it
 

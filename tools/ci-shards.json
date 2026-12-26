@@ -107,6 +107,7 @@
   ["apps/server/test/intake.test.ts", 9],
   ["apps/server/test/inventory.test.ts", 3],
   ["apps/server/test/many.test.ts", 4],
+  ["apps/server/test/mcp/component-tools.test.ts", 6],
   ["apps/server/test/mcp/dispatch.test.ts", 11],
   ["apps/server/test/mcp/handler.test.ts", 7],
   ["apps/server/test/mcp/installed-release-commands.test.ts", 2],
