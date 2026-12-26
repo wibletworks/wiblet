@@ -114,7 +114,7 @@ export function recordDraftRefusal(value: Value, agent: string, site: string, dr
  * must have proved which agent is calling: never take either value from a tool argument, a request body or
  * a person's session. Every call asks again what the agent and its sponsor may do now.
  */
-export function agentDrafts(pool: Pool, agent: string, site: string, database = draftsHost(pool, async () => {})) {
+export function agentDrafts(pool: Pool, agent: string, site: string, database = draftsHost(pool, async () => {}), onDecision?: () => void) {
   const host = agentDraftHost(database, agent, site);
   const { read, choices } = draftGateway(host, agent, site);
   /** Which kind it is: 'fields' for one that was lent single fields, or whether it may 'change' things, 'add' them too, or only 'read'. */
@@ -185,6 +185,7 @@ export function agentDrafts(pool: Pool, agent: string, site: string, database = 
     async saveFields(sent: unknown): Promise<Saved> {
       const given = Object(sent) as { [name: string]: unknown }, may = await kind();
       const said = await recorded(given, isExactly(sent, 'baseRevision', 'draftId', 'fields', 'operationId'), async d => may === 'fields' ? { status: 'denied' } : d.setFields(sent as SetFieldsRequest)); // One lent single fields sets them one at a time, as before.
+      onDecision?.(); // Any remaining reads are advice about an already recorded result.
       if (said.status === 'denied' && (may === 'change' || may === 'add')) {
         // Mostly a mistyped field. It names only what is missing from the ones that reading the draft gives this agent.
         const seen = await ask<{ mayChange: string[] }>(true, 'SELECT agent_entry($1, $2, $3)', [site, String(given.draftId), agent]).catch(() => null);
@@ -213,7 +214,10 @@ export function agentDrafts(pool: Pool, agent: string, site: string, database = 
         kept = false;
         return run((statement, values) => { if (statement.startsWith('SELECT save_draft')) kept = true; return value(statement, values); });
       }) }, agent, site).create(title, operationId, collection as string, fields, issues => { wrong = inItsWords(issues); }).catch(error => { if (error instanceof Full) return 'denied' as const; throw error; });
-      if (typeof made !== 'string') return { status: 'created', draftId: made.id, revision: 1, ...await look(made.id) };
+      if (typeof made !== 'string') {
+        onDecision?.();
+        return { status: 'created', draftId: made.id, revision: 1, ...await look(made.id) };
+      }
       if (full) return no('limit', `Not made. You have added ${MOST} entries in the last 24 hours, which is the most. Stop, and tell the person who let you in.`);
       switch (made) {
         case 'mismatch': if (!kept) await refused(null, operationId, made); return { status: made, next: 'Not made. You used this operationId before, for something else. Choose a new one for a new entry.' };

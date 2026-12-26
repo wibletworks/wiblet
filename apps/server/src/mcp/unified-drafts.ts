@@ -14,7 +14,9 @@ const tools=draftTools();
 // Reach flags alone do not prove the sponsor still has a writable field.
 // EXISTS only asks whether any authorized target remains. Never return counts.
 async function visible(v:Value,site:string,actor:string,issued?:AuthenticatedPrincipal){
-  const raw=await v(`SELECT json_build_object(
+  // A valid local proof may have waited past its deadline in the request queue.
+  // Return only an audit marker for that exact independent non-owner delegation.
+  const raw=await v(`SELECT CASE WHEN d.expires_at>clock_timestamp() THEN json_build_object(
     'sponsor',d.sponsor,'owner',coalesce(r.owner_v1,false),'reach',r.actor IS NOT NULL,
     'pins',r.permissions->'operations',
     'independent',d.issuer IS NULL AND r.permissions IS NULL,
@@ -24,10 +26,13 @@ async function visible(v:Value,site:string,actor:string,issued?:AuthenticatedPri
           AND cardinality(granted_fields($1,s.name,$2,'read'))>0),
     'save',EXISTS(SELECT FROM site_drafts s WHERE s.site=$1
           AND granted_fields($1,s.name,$2,'save') && granted_fields($1,s.name,$2,'read')))
+    WHEN d.issuer IS NULL AND NOT coalesce(r.owner_v1,false)
+      THEN json_build_object('expiredIndependent',true) END
     FROM delegations d LEFT JOIN agent_reaches r USING(actor)
-    WHERE d.site=$1 AND d.actor=$2 AND d.expires_at>clock_timestamp()`,[site,actor]);
+    WHERE d.site=$1 AND d.actor=$2`,[site,actor]);
   if(!raw)return;
   const row=JSON.parse(raw);
+  if(!issued && row?.expiredIndependent===true)return {selected:[],ordinary:false,restricted:true};
   if(!row?.sponsor || issued && (row.sponsor!==issued.sponsor || row.owner!==true))return;
   const allowed:Record<Action,boolean>={
     readSite:row.reach===true,find:row.reach===true,
@@ -64,7 +69,8 @@ export function unifiedDrafts(pool:InstalledOperations['drafts'],database:Host,s
     const name=draftName(action);
     // Re-authorize inside each actual gateway transaction. The existing gateway
     // checks the specific draft, collection, fields, revision and replay key.
-    let advice=true;
+    // Expiry while reading optional guidance must not add a second outcome.
+    let advice=true,decided=false;
     const guarded:Host={transact:async run=>{
       const result=await held.transact(async v=>{
         const grant=await visible(v,site,agent,issued);
@@ -73,7 +79,7 @@ export function unifiedDrafts(pool:InstalledOperations['drafts'],database:Host,s
         // enforces field loans and read-only reaches and records their refusals.
         if(grant.ordinary)return run(v);
         if(!grant.selected.some(t=>t.name===name)){
-          if(grant.restricted && (action==='setField'||action==='saveFields'||action==='create')){
+          if(!decided && grant.restricted && (action==='setField'||action==='saveFields'||action==='create')){
             const given=Object(input);
             await recordDraftRefusal(v,agent,site,action==='create'?null:given.draftId,given.operationId,'denied');
           }
@@ -87,7 +93,7 @@ export function unifiedDrafts(pool:InstalledOperations['drafts'],database:Host,s
       return result;
     }};
     try{
-      const result=await agentDrafts(pool,agent,site,guarded)[action](input);
+      const result=await agentDrafts(pool,agent,site,guarded,()=>{decided=true;})[action](input);
       // A write pin does not authorize field guidance or revision history.
       if(!advice && (action==='saveFields'||action==='create')){
         if(result.status==='saved')return {status:result.status,revision:result.revision};
