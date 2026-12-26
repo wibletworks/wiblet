@@ -20,3 +20,72 @@ This is the trusted host that [session.mjs](../developer-cli/session.mjs) asks f
 [browser.mjs](browser.mjs) opens the approval address with the system’s own opener and always prints it too. The address holds no secret: its code is useless without the verifier, which stays in this process.
 
 [exchange.mjs](exchange.mjs) reaches one HTTPS origin. It checks certificates against Node’s own list, plus the profile’s `ca` if there is one. It ignores proxy and certificate environment variables, never follows a redirect, drops cookies and stops after 30 seconds or 4 MiB. **Limit:** it can’t go through a company proxy.
+
+## Install it and sign in
+
+You need Node 24, and a client registered for this installation. From a reviewed checkout, build the package into a new folder, then install it into another:
+
+```sh
+node tools/cli-connect/pack.mjs ../connect-package
+mkdir ../connect && cd ../connect && npm init -y
+npm install --ignore-scripts ../connect-package/wiblet-connect-rehearsal-0.0.1.tgz
+```
+
+The package carries [npm-shrinkwrap.json](npm-shrinkwrap.json), so npm fetches the exact MCP client and dependencies checked here, by hash. The build prints the package’s own hash. It’s unsigned: compare the hash with one from the person who reviewed it.
+
+Copy the values from **Agents** in the Workbench into a file outside any project:
+
+```json
+{
+  "origin": "https://management.example",
+  "clientId": "registered-client",
+  "callback": "http://127.0.0.1/callback",
+  "installation": "local",
+  "workspace": "main",
+  "site": "museum",
+  "stage": "test"
+}
+```
+
+`ca` is optional: one PEM certificate authority, for an installation with a private one. Stages are `dev` and `test`. Live is refused.
+
+```sh
+npx --no-install wiblet-connect profile add museum profile.json
+npx --no-install wiblet-connect --profile museum doctor
+npx --no-install wiblet-connect --profile museum auth login
+npx --no-install wiblet-connect --profile museum whoami
+npx --no-install wiblet-connect --profile museum mcp list
+npx --no-install wiblet-connect --profile museum auth logout
+```
+
+Every command names its profile. Nothing is read from the current folder. `profile add` never replaces a profile: to change one, sign out, delete its file in `~/.wiblet-connect/profiles` and add it again. The installation and site in a profile are what you typed. `source inspect` is the command that checks the site against the server.
+
+Add `--json` for one line in the format of `wiblet-dev`. Exit codes: 0 done, 2 usage or profile, 3 refused, 4 unavailable, 5 cancelled.
+
+### On a computer you reach over SSH
+
+`auth login --no-browser` prints the approval address and an `ssh -L` command. Run that command on the computer with the browser, then open the address there. The other computer still needs a credential store that is unlocked. A bare server usually has none, and then the command stops.
+
+There is no device code to type in: Wiblet’s sign-in service doesn’t offer that yet.
+
+### When something fails
+
+| You see | Do this |
+| --- | --- |
+| Exit 3 | The five minutes are over, you’re already signed in, or access was ended. Try `auth status`, then sign in again or look under Agents. |
+| Exit 4 | Run `doctor`. If it passes, check that Keychain or your keyring is unlocked and that `~/.wiblet-connect` is yours with mode 0700. |
+| Exit 5 | You or the approval page cancelled. Nothing was saved. |
+
+`auth logout` removes the sign-in from this computer. It doesn’t end the agent’s access: do that under Agents.
+
+An SDK can wrap a refusal from `session.mjs`, which then reports `unavailable`. [connect.mjs](connect.mjs) watches for the server’s 401 or 403 and reports `denied` instead.
+
+## Run the checks
+
+```sh
+cd tools/cli-connect && node --test *.test.mjs
+```
+
+This needs Node 24 and OpenSSL. It skips the real credential store, and the ::1 cases on a computer without IPv6. `WIBLET_CONNECT_STORE=keychain` or `secret-service` requires them all. The Keychain check makes and deletes its own keychain.
+
+`node tools/cli-connect/installed.check.mjs <path to wiblet-connect>` runs the installed command in separate processes against Wiblet’s own sign-in code over TLS, with the real store. It needs the workspace installed, and it writes to the account’s own `~/.wiblet-connect` and store. Use a throwaway account: it stops if that folder exists.
