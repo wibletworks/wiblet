@@ -1,5 +1,6 @@
 // The central host owns the stage lock, registry and consent. This module
 // can materialise a held release but cannot select, persist or activate one.
+import { canonical, sha256 } from '../../../internal/publishing/delivery.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { Value } from '../../../internal/persistence/gateway.ts';
 import { installedOff } from '../../../internal/plugin/store.mts';
@@ -7,7 +8,10 @@ import type { ManualCatalogue, ManualPin, PackageGuideReview } from '../../../in
 import { coreCatalogue } from './manual-core.ts';
 import type { ManualAgentReview, ManualToolHost } from './mcp/manual-tools.ts';
 
+// Include titles, audience, contracts, links and asset digests as well as package bytes.
+export const guideSeal = (review: PackageGuideReview) => sha256(canonical(['wiblet-guide-v1', review]));
 export type GuideBinding = {
+  guideSeal: string;
   state: 'active'; site: string; stage: string; generation: number; release: string; pin: ManualPin;
 };
 export interface GuideRegistry {
@@ -18,7 +22,7 @@ export interface GuideRegistry {
     use: (binding: GuideBinding) => Promise<T>): Promise<T | undefined>;
 }
 export type GuideView = { catalogue: ManualCatalogue; pin: ManualPin };
-type Consent = { agent: string; access: ManualAgentReview['access']; binding: GuideBinding };
+export type Consent = { agent: string; access: ManualAgentReview['access']; binding: GuideBinding };
 export interface HeldManualGrants {
   // The same transaction must check the stage, delegation, sponsor and exact
   // owner decision before and after the asynchronous read. No decision carry.
@@ -39,7 +43,7 @@ export function installedManual(store: string, reviews: readonly PackageGuideRev
       if (binding.state !== 'active' || binding.site !== site || binding.stage !== stage || !Number.isSafeInteger(generation) || generation < 1 ||
           !/^[a-f0-9]{64}$/.test(release) || (expected && !isDeepStrictEqual(binding, expected))) return;
       const review = index.find(item => isDeepStrictEqual(item.pin, pin));
-      if (!review) return;
+      if (!review || binding.guideSeal !== guideSeal(review)) return;
       const catalogue = coreCatalogue(store);
       const prepared = await catalogue.prepare({ site, stage, release, siteVersion: '1', siteGuides: [],
         siteContracts: [], packages: [{ pin, review, state: 'active' }] }).catch(() => undefined);

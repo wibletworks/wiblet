@@ -143,6 +143,7 @@ test('it asks once, only on Home, and only where there is something to show', ()
 
 test('Help says where someone is with it, and never offers what isn’t there', () => {
   const steps = stepsFor(around()), help = (kept: Known, of = steps, why?: string) => words(<HelpScreen tour={tour(kept)} steps={of} why={why} />);
+  assert.match(renderToStaticMarkup(<HelpScreen tour={tour(null)} steps={steps} />), /href="\/docs" target="_blank" rel="noopener noreferrer"/);
   assert.match(help(null), /Five short steps .* Start the tour A page to practise on .* Open it/); assert.match(help({ state: 'left', step: null }), /Start the tour/);
   assert.match(help({ state: 'left', step: 'media' }), /You left at step 3 of 5, Media\. Carry on Start again/); assert.match(help({ state: 'done', step: null }), /Take it again/); assert.match(help({ state: 'going', step: 'help' }), /You are at step 5 of 5\. Start again/);
   assert.match(help('unknown'), /Wiblet hasn’t said how far you are with it\. It asks again by itself\. Start the tour/); for (const early of ['unknown', undefined] as const) assert.match(renderToStaticMarkup(<HelpScreen tour={tour(early)} steps={steps} />), /aria-disabled="true">Start the tour/); assert.match(renderToStaticMarkup(<HelpScreen tour={tour(null)} steps={steps} />), /aria-disabled="false">Start the tour/); assert.match(help({ state: 'going', step: 'help' }, steps.slice(-2)), /It goes on once you can use more of this site again\.$/); assert.match(help(null, steps.slice(-2)), /It begins once you can use more of this site\.$/);

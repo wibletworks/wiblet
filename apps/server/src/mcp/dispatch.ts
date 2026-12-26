@@ -1,3 +1,4 @@
+import { draftDescriptors } from './draft-routes.ts';
 import { withInputSchema, type Binding, type Descriptor } from '../../../../internal/operations/catalogue.mts';
 import { registeredService, type HeldResource, type Principal, type ResourceScope } from '../../../../internal/operations/registration.mts';
 
@@ -73,7 +74,7 @@ export function defineOperation<T, I, O extends Json>(options: OperationHost<T, 
 /** Compose once per installed inventory. Bind one fresh principal per transport request. */
 export function composeOperations(modules: readonly Operation[], reservedNames: readonly string[]) {
   const registry = new Map<string, Service>();
-  const reserved = new Set(reservedNames);
+  const reserved = new Set([...draftDescriptors.map(d => d.name), ...reservedNames]);
   for (const operation of modules) {
     const service = services.get(operation);
     if (!service) throw Error('Unknown operation binding');

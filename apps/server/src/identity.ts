@@ -8,7 +8,7 @@ import type { Pool, PoolClient } from 'pg';
 export interface Session { id: string; actor: string; name: string }
 export interface Identity {
   /** Answers sign-in, get-session and sign-out. The server decides which paths reach it. */
-  handle(request: Request): Promise<Response>;
+  handle(request: Request, code?: unknown): Promise<Response>;
   /** Asks the database every time. Null means signed out; a rejection means it could not find out. */
   current(headers: Headers): Promise<Session | null>;
 }
@@ -95,4 +95,19 @@ const OWN: { [statement: string]: string } = { begin: 'SAVEPOINT person', commit
 export function within(client: PoolClient): Pool {
   const query = (statement: string, values?: unknown[]) => client.query(OWN[statement] ?? statement, values);
   return { query, connect: async () => ({ query, release() {} }) } as unknown as Pool;
+}
+
+// A previously upgraded database may never fall back to password-only
+// admission, including when its HTTPS capability has been turned off.
+export async function strictSessions(pool:Pool,required=false){
+  const state=await pool.query(`SELECT to_regclass('identity.wiblet_strict_sessions') IS NOT NULL AS enabled,
+    to_regclass('identity.wiblet_authenticator') IS NOT NULL AS enrolment,
+    EXISTS(SELECT FROM information_schema.columns WHERE table_schema='identity'
+      AND table_name='session' AND column_name='wiblet_mfa') AS marker`);
+  const row=state.rows[0];
+  if(row?.enabled===false && row.enrolment===false && row.marker===false && !required)return false;
+  if(row?.enabled!==true || row.enrolment!==true || row.marker!==true ||
+     (await pool.query('SELECT 1 FROM identity.wiblet_strict_sessions WHERE singleton')).rowCount!==1)
+    throw Error('Verified session admission unavailable');
+  return true;
 }

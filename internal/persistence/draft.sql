@@ -543,6 +543,14 @@ END;
 $fn$;
 
 -- Every answered save an agent tried, refused ones too. Never what it wrote. The outcome is save_draft's reply.
+CREATE TABLE IF NOT EXISTS %1$I.seo_edits (
+  site text NOT NULL, actor text NOT NULL REFERENCES %1$I.delegations(actor),
+  sponsor text NOT NULL, request text NOT NULL CHECK(request ~ '^[0-9a-f]{64}$'),
+  digest text NOT NULL CHECK(digest ~ '^[0-9a-f]{64}$'),
+  revision bigint NOT NULL CHECK(revision>0),
+  PRIMARY KEY(site,actor,request)
+);
+
 CREATE TABLE IF NOT EXISTS %1$I.delegated_saves (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -1318,6 +1326,118 @@ CREATE TABLE IF NOT EXISTS %1$I.agent_uses (
   actor text PRIMARY KEY REFERENCES %1$I.delegations(actor),
   last_at timestamptz NOT NULL
 );
+-- The original verifier stays immutable. Replacements name the same delegation.
+-- Lock that original row through the entire operation, including queued draft calls.
+CREATE TABLE IF NOT EXISTS %1$I.agent_replacements (
+  actor text NOT NULL REFERENCES %1$I.agent_tokens(actor),
+  generation bigint NOT NULL CHECK (generation > 0),
+  hash text NOT NULL UNIQUE CHECK (hash ~ '^[0-9a-f]{64}$'),
+  who text NOT NULL, caller text NOT NULL, operation text NOT NULL,
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (actor, generation), UNIQUE (actor, operation)
+);
+CREATE OR REPLACE TRIGGER keep_agent_records BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.agent_replacements
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_agent_records();
+
+CREATE OR REPLACE FUNCTION %1$I.hold_agent_proof(agent text, proof text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+BEGIN
+  PERFORM 1 FROM %1$I.agent_tokens t WHERE t.actor=agent FOR SHARE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  RETURN proof = coalesce((SELECT r.hash FROM %1$I.agent_replacements r WHERE r.actor=agent
+      ORDER BY r.generation DESC LIMIT 1), (SELECT t.hash FROM %1$I.agent_tokens t WHERE t.actor=agent));
+END;
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.hold_agent_proof FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION %1$I.hold_credential_owner(place text, person text)
+RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT o.owner_epoch::text || ':' || o.credentials_epoch::text FROM %1$I.site_owners o
+    WHERE o.site=place AND o.actor=person FOR SHARE
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.hold_credential_owner FROM PUBLIC;
+
+-- An immediate caller and a human actor are distinct even for a revocation.
+CREATE TABLE IF NOT EXISTS %1$I.credential_events (
+  site text NOT NULL, person text NOT NULL, caller text NOT NULL,
+  operation text NOT NULL, action text NOT NULL CHECK (action IN ('issue','rotate','revoke')),
+  target text NOT NULL REFERENCES %1$I.delegations(actor),
+  at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY(site,caller,operation)
+);
+CREATE OR REPLACE TRIGGER keep_agent_records BEFORE UPDATE OR DELETE OR TRUNCATE ON %1$I.credential_events
+  FOR EACH STATEMENT EXECUTE FUNCTION %1$I.keep_agent_records();
+CREATE OR REPLACE FUNCTION %1$I.record_credential_event(place text, human text, by_actor text,
+    attempt text, what text, grant_actor text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  INSERT INTO %1$I.credential_events(site,person,caller,operation,action,target)
+    SELECT place,human,by_actor,attempt,what,d.actor FROM %1$I.delegations d
+      WHERE d.site=place AND d.actor=grant_actor AND (what='revoke' OR d.sponsor=human)
+      ON CONFLICT DO NOTHING;
+  RETURN FOUND;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.record_credential_event FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION %1$I.credential_status(place text, human text, by_actor text, attempt text)
+RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT json_build_object('action',e.action,'id',e.target)::text FROM %1$I.credential_events e
+    WHERE e.site=place AND e.person=human AND e.caller=by_actor AND e.operation=attempt
+      AND %1$I.held_owner_chain(place,human,by_actor) IS NOT NULL
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.credential_status FROM PUBLIC;
+
+-- A separately authenticated issuer supplies the person and immediate caller.
+-- No replacement may change the grant, recipient, lifetime or parental links.
+CREATE OR REPLACE FUNCTION %1$I.replace_agent_token(place text, person text, caller_id text,
+    agent text, expected bigint, attempt text, proof text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $fn$
+DECLARE
+  current_generation bigint;
+  target record;
+BEGIN
+  IF expected IS NULL OR expected < 0 OR expected >= 9223372036854775807 OR caller_id IS NULL
+    OR coalesce(attempt,'') !~ '^[A-Za-z0-9_.:-]{1,100}$' OR coalesce(proof,'') !~ '^[0-9a-f]{64}$'
+    THEN RETURN 'invalid'; END IF;
+  PERFORM 1 FROM %1$I.site_owners o WHERE o.site=place AND o.actor=person FOR SHARE;
+  IF NOT FOUND THEN RETURN 'denied'; END IF;
+  PERFORM %1$I.hold_delegation(agent);
+  SELECT d.issuer, coalesce(r.owner_v1,false) AS full_owner INTO target
+    FROM %1$I.delegations d LEFT JOIN %1$I.agent_reaches r USING (actor)
+    WHERE d.actor=agent AND d.site=place AND d.sponsor=person AND d.expires_at>clock_timestamp();
+  IF NOT FOUND THEN RETURN 'denied'; END IF;
+  IF target.full_owner OR target.issuer IS NOT NULL THEN
+    IF %1$I.held_owner_chain(place,person,CASE WHEN target.full_owner THEN agent ELSE target.issuer END)
+      IS NULL THEN RETURN 'denied'; END IF;
+  END IF;
+  -- An agent can receive only a replacement bounded by its own uninterrupted chain.
+  IF caller_id <> person THEN
+    IF %1$I.held_owner_chain(place,person,caller_id) IS NULL OR NOT EXISTS (
+      WITH RECURSIVE parents AS (
+        SELECT d.issuer FROM %1$I.delegations d WHERE d.actor=agent
+        UNION ALL SELECT d.issuer FROM parents p JOIN %1$I.delegations d ON d.actor=p.issuer
+      ) SELECT FROM parents WHERE issuer=caller_id
+    ) THEN RETURN 'denied'; END IF;
+  END IF;
+  -- A registered OAuth grant uses its own reference family, never a raw key.
+  IF to_regclass('installation.owner_enrolments') IS NOT NULL THEN
+    IF EXISTS (SELECT FROM installation.owner_enrolments e WHERE e.actor=agent) THEN RETURN 'denied'; END IF;
+  END IF;
+  PERFORM 1 FROM %1$I.agent_tokens t WHERE t.actor=agent FOR UPDATE;
+  IF NOT FOUND OR NOT EXISTS (SELECT FROM %1$I.delegations d WHERE d.actor=agent
+    AND d.expires_at>clock_timestamp()) THEN RETURN 'denied'; END IF;
+  SELECT coalesce(max(r.generation),0) INTO current_generation FROM %1$I.agent_replacements r WHERE r.actor=agent;
+  IF current_generation<>expected OR EXISTS (SELECT FROM %1$I.agent_replacements r
+    WHERE r.actor=agent AND r.operation=attempt) THEN RETURN 'repeated'; END IF;
+  IF EXISTS (SELECT FROM %1$I.agent_tokens t WHERE t.hash=proof) THEN RETURN 'invalid'; END IF;
+  INSERT INTO %1$I.agent_replacements(actor,generation,hash,who,caller,operation)
+    VALUES (agent,expected+1,proof,person,caller_id,attempt);
+  RETURN 'rotated';
+END;
+$fn$;
+REVOKE ALL ON FUNCTION %1$I.replace_agent_token FROM PUBLIC;
+
 -- Whose token this is, and whether its time is up. Null: nobody's here. It allows nothing by itself.
 CREATE OR REPLACE FUNCTION %1$I.prove_agent(place text, proof text)
 RETURNS text LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
@@ -1328,7 +1448,11 @@ BEGIN
     ((d.issuer IS NULL AND NOT EXISTS (SELECT FROM %1$I.agent_reaches r WHERE r.actor=d.actor AND r.owner_v1))
       OR EXISTS (SELECT FROM %1$I.site_owners o WHERE o.site=d.site AND o.actor=d.sponsor
         AND o.owner_epoch=d.owner_epoch AND o.credentials_epoch=d.credentials_epoch)) AS live
-    INTO found_ FROM %1$I.agent_tokens t JOIN %1$I.delegations d ON d.actor = t.actor WHERE t.hash = proof AND d.site = place;
+    INTO found_ FROM (
+      SELECT t.actor FROM %1$I.agent_tokens t WHERE t.hash=proof
+      UNION ALL SELECT r.actor FROM %1$I.agent_replacements r WHERE r.hash=proof
+    ) candidate JOIN %1$I.delegations d USING (actor) WHERE d.site=place
+      AND %1$I.hold_agent_proof(d.actor, proof);
   IF found_.actor IS NULL THEN RETURN NULL; END IF;
   IF found_.live AND NOT EXISTS (SELECT FROM %1$I.agent_uses u WHERE u.actor = found_.actor AND u.last_at > clock_timestamp() - interval '10 seconds') THEN
     INSERT INTO %1$I.agent_uses AS u VALUES (found_.actor, clock_timestamp()) ON CONFLICT (actor) DO UPDATE SET last_at = greatest(u.last_at, excluded.last_at);
@@ -1347,6 +1471,8 @@ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, 
   SELECT coalesce(json_agg(jsonb_build_object('id', d.actor, 'client', d.client, 'yours', d.sponsor = who,
       'expiresAt', CASE WHEN isfinite(d.expires_at) THEN to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ELSE 'never' END,
       'ended', d.expires_at <= clock_timestamp())
+    || coalesce((SELECT jsonb_build_object('generation',r.generation::text) FROM %1$I.agent_replacements r
+      WHERE r.actor=d.actor ORDER BY r.generation DESC LIMIT 1), '{}'::jsonb)
     || CASE WHEN d.issuer IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('issuer', d.issuer,
       'neverExpires', NOT isfinite(d.own_until)) END
     || CASE WHEN EXISTS (SELECT FROM %1$I.agent_reaches r WHERE r.actor=d.actor AND r.owner_v1)

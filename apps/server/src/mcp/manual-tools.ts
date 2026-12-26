@@ -99,8 +99,13 @@ function discover(catalogue: ManualCatalogue, context: ManualContext, query: str
   return { available: true, count: hits.length, hits };
 }
 
-export function manualTools(scope: Scope, host: ManualToolHost) {
-  const core = coreCatalogue();
+// The dispatcher and direct adapter use exactly the same schema and validation.
+export function manualContracts() {
+  return actions.map(action => ({ action, ...structuredClone(describe(action)),
+    decode: (raw: unknown) => fits(action, raw) ? raw : undefined }));
+}
+
+export function manualTools(scope: Scope, host: ManualToolHost, core = coreCatalogue()) {
   const connected = Object.freeze({ ...scope });
   function allowed(r: ManualAgentReview, now: number) {
     const { agent, site, stage, access } = r;

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Pool } from 'pg';
-import { installationManual } from '../../src/installation-manual-reader.ts';
-import { coreManualHost } from '../../src/manual-core.ts';
+import { manualReader } from '../../src/local-manual.ts';
+
 import { manualTools, type ManualAgentReview } from '../../src/mcp/manual-tools.ts';
 
 const scope = { site: 'workshop', stage: 'test' as const, agent: 'helper' };
@@ -35,7 +35,7 @@ function fixture() {
       },
     };
   } } as unknown as Pool;
-  const host = coreManualHost({ async current(headers) {
+  const route = manualReader('http://localhost',{ async current(headers) {
     assert.equal(headers.get('cookie'), 'fixture=only');
     assert.equal(headers.has('authorization'), false);
     return state.signedIn ? { id: 'session', actor: 'person', name: 'Example' } : null;
@@ -47,7 +47,7 @@ function fixture() {
     const res = { writeHead(n: number, headers: Record<string, string>) {
       code = n; cache = headers['cache-control']!; return this;
     }, end(text: string) { body = text; } } as unknown as ServerResponse;
-    assert.ok(await installationManual(req, res, 'http://localhost', host));
+    assert.ok(await route(req,res));
     assert.equal(code, status);
     assert.equal(cache, 'private, no-store');
     assert.doesNotMatch(body, /fixture=only|Bearer synthetic|identity\.hold_session/);

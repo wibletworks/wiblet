@@ -37,7 +37,7 @@ const id = (s: unknown): s is string => typeof s === 'string' && /^[a-z][a-z0-9-
   !['prototype', 'constructor', 'settings', 'site', 'plugins', 'admin', 'project'].includes(s);
 const opaque = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
 
-function queryOf(text: string): Query {
+export function queryOf(text: string): Query {
   need(Buffer.byteLength(text) <= 2048);
   const q = JSON.parse(text);
   need(q?.v === 1 && q.stage === 'test' && JSON.stringify(q) === text);

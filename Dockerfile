@@ -1,6 +1,7 @@
 # The three images compose.yaml uses. Building needs a network once; running them doesn't. See docs/setup.md.
 
 FROM postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 AS database
+COPY LICENSE NOTICE.md /usr/share/wiblet/
 COPY --chmod=755 apps/server/docker/database.sh /usr/local/bin/wiblet-database
 COPY --chmod=755 apps/server/docker/ready.sh /docker-entrypoint-initdb.d/ready.sh
 ENV PGDATA=/var/lib/postgresql/data/pgdata POSTGRES_PASSWORD_FILE=/var/lib/postgresql/data/password
@@ -24,11 +25,41 @@ FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=packages /app ./
+COPY LICENSE NOTICE.md /usr/share/wiblet/
+# Test runtime and role-specific migration inputs. No approval tools or fixture data.
+COPY tools/plugin-sdk/intent-writer.mts \
+     tools/plugin-sdk/management.mts \
+     tools/plugin-sdk/postgres-off.mts \
+     tools/plugin-sdk/management.sql \
+     tools/plugin-sdk/intent-management.sql \
+     tools/plugin-sdk/owner-delivery.sql \
+     tools/plugin-sdk/postgres-off.sql \
+     tools/plugin-sdk/intent-stage.sql \
+     tools/plugin-sdk/paired-stage.sql \
+     tools/plugin-sdk/stage-exchange.sql \
+     tools/plugin-sdk/receiver-claim.sql \
+     tools/plugin-sdk/dispatch-owner.sql tools/plugin-sdk/
+COPY tools/plugin-sdk/acquisition.mts \
+     tools/plugin-sdk/dispatch-owner.mts \
+     tools/plugin-sdk/off-dispatch.mts \
+     tools/plugin-sdk/off-transaction.mts \
+     tools/plugin-sdk/owner-channel.mts \
+     tools/plugin-sdk/owner-mount.mts \
+     tools/plugin-sdk/owner-session.mts \
+     tools/plugin-sdk/paired-off.mts \
+     tools/plugin-sdk/reserved-receiver.mts \
+     tools/plugin-sdk/signed-sender.mts \
+     tools/plugin-sdk/stage-exchange.mts \
+     tools/plugin-sdk/stage-receipt.mts tools/plugin-sdk/
 COPY internal/persistence internal/persistence
 COPY internal/publishing internal/publishing
 COPY internal/bridge internal/bridge
 COPY internal/files internal/files
 COPY internal/operations/catalogue.mts internal/operations/registration.mts internal/operations/
+COPY internal/plugin/operations.mts internal/plugin/provider-stage.mts internal/plugin/form-notice-worker.mts internal/plugin/form-notifications.mts internal/plugin/
+COPY internal/plugin/stage-host.mts internal/plugin/stage-transition.mts internal/plugin/provider-preview.mts internal/plugin/providers.mts internal/plugin/store.mts internal/plugin/declarations.mts internal/plugin/validate.mts internal/plugin/installation-manual.mts internal/plugin/
+COPY docs/README.md docs/user-guide.md docs/agents.md docs/import.md docs/
+COPY docs/reference/limits.md docs/reference/installed-manual.md docs/reference/
 COPY apps/admin/src apps/admin/src
 COPY apps/admin/connected apps/admin/connected
 COPY apps/server/src apps/server/src

@@ -2,7 +2,7 @@
 
 The [installation manual contract](../../docs/architecture/20a-installation-docs.md) calls for one local, version-aware manual. The native reader is intended to be **`SERVERURL.TLD/docs`, on the same origin and admin server as the Workbench**. It does not need its own service, port, Docusaurus rebuild, public deployment or outside search.
 
-This is a **synthetic HTTP and rendering prototype**, not yet mounted in the ordinary admin launcher. [The route](src/installation-manual-reader.ts) accepts a read-only projection of an installation's verified catalogue. It takes no installation data from its own filesystem, makes no changes to an installation and gives nobody a new right.
+The installed admin launcher serves the six core guides for signed-in users. The fixed example server does not mount them. [The route](src/installation-manual-reader.ts) accepts a read-only projection of an installation's verified catalogue. It takes no installation data from its own filesystem, makes no changes to an installation and gives nobody a new right.
 
 ## Read it
 
@@ -12,11 +12,12 @@ This is a **synthetic HTTP and rendering prototype**, not yet mounted in the ord
 | `/docs?q=quote` | Search the permitted current manual without knowing a provider name |
 | `/docs/topic?id=example/forms/use/en` | A stable qualified topic, its approved version, context, readable blocks, attachments and related guides |
 | `/docs/api/search?q=quote` | The same search results as JSON, including the permitted match count, not a downloadable index |
+| `/docs/api/describe?id=example/forms/use/en` | Current visible topic metadata and guide digest |
 | `/docs/api/read?id=example/forms/use/en` | One permitted topic's metadata, safe text blocks and stable references |
 | `/docs/api/related?id=example/forms/use/en` | Its currently permitted related topics |
 | `/docs/asset?id=example/forms/use/en&asset=notice-example` | A verified, approved local text attachment, downloaded rather than run or opened as HTML |
 
-The IDs above are synthetic. The host may default to the current screen, stage and language, or choose another authorised reading preference. A link preserves the host's approved stage, language and audience. An opaque receipt handle can retain the exact older release guide; a prepared version is explicitly labelled, never shown as active. A request supplies only preferences: `stage`, `locale`, `audience`, `receipt` and `pending=1` if authorised. It cannot supply a site, grant, package digest or release digest. The reader displays the exact applicable version and state. It never falls back to a latest online guide, follows a remote link, or invokes a contract.
+The IDs above are synthetic. Search groups the visible results by source. Try a topic ID, operation name, version or a phrase from the guide. Use the topic digest from search or describe as the optional `digest` query parameter on read or related. A changed permitted topic returns 409. An absent or hidden topic returns 404 even with an old digest. Omitting the digest keeps ordinary direct links on the current topic. The host may default to the current screen, stage and language, or choose another authorised reading preference. A link preserves the host's approved stage, language and audience. An opaque receipt handle can retain the exact older release guide; a prepared version is explicitly labelled, never shown as active. A request supplies only preferences: `stage`, `locale`, `audience`, `receipt` and `pending=1` if authorised. It cannot supply a site, grant, package digest or release digest. The reader displays the exact applicable version and state. It never falls back to a latest online guide, follows a remote link, or invokes a contract.
 
 Rendering is intentionally unstyled so the reading contract can be compared with the existing design library separately. It emits semantic headings, paragraphs, lists, escaped code blocks and ordinary local links. There is no executable Markdown, raw HTML, script, remote resource or browser index. Contract IDs are text references, not buttons to act. Attachments come from the catalogue's verified bytes, are checked against the approved digest again, and are sent with `attachment` and `nosniff`. Query length is at most 160 characters, with 50 result hits, a 240-character snippet, a topic ID of at most 240 characters and a 65,536-byte text attachment. The reader also caps its own projection and response size.
 

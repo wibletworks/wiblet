@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
 import { draftGateway, NOT_THEIRS, type Host, type Json, type SaveResult, type SetFieldRequest, type SetFieldsRequest } from '../../../internal/persistence/gateway.ts';
 import { aboutFile } from '../../../internal/files/kinds.ts';
+import { credentialHost } from './agent-credentials.ts';
+import { agentDraftHost } from './agent-draft-host.ts';
 import { draftsHost } from './database.ts';
 import { entriesOf } from './entries.ts';
 import { isDate } from '../../admin/src/dates.ts';
@@ -12,10 +14,14 @@ const hashed = (token: string) => createHash('sha256').update(token).digest('hex
  * Which agent sent this `Authorization` header, or null for anything but one token issued here. It reads
  * nothing else, so a cookie never counts. One that has ended is still named, so its refusal can be recorded.
  */
-export async function proveAgent(pool: Pool, header: string | undefined, site: string): Promise<{ agent: string; live: boolean } | null> {
+export async function proveAgent(pool: Pool, header: string | undefined, site: string): Promise<{ agent: string; live: boolean; database: Host } | null> {
   const token = /^Bearer (wiblet_agent_[\w-]{43})$/i.exec(header ?? '')?.[1];
   const found = token && (await pool.query({ text: 'SELECT prove_agent($1, $2)', values: [site, hashed(token)], rowMode: 'array' })).rows[0]?.[0] as string | null;
-  if (found) { const [agent, state] = found.split(' '); return { agent: agent!, live: state === 'live' }; }
+  if (token && found) {
+    const [agent, state] = found.split(' ');
+    const database = credentialHost(draftsHost(pool, async () => {}), agent!, token);
+    return { agent: agent!, live: state === 'live', database };
+  }
   await pool.query('SELECT count_unproven($1)', [site]);
   return null;
 }
@@ -76,7 +82,7 @@ function reachOf(given: unknown): object | null {
 }
 
 /** This ID is not an agent on this site. The caller's proof of who is calling is wrong, so nothing was done. */
-export class NotAnAgent extends Error {}
+export { NotAnAgent } from './agent-draft-host.ts';
 
 /** How many entries one agent may make in a day. Nothing here can be removed, so a program that goes wrong must not fill the site. */
 export const MOST = 100;
@@ -102,11 +108,8 @@ const SHAPE = 'Nothing was done. Send exactly the parts this takes, each of its 
  * must have proved which agent is calling: never take either value from a tool argument, a request body or
  * a person's session. Every call asks again what the agent and its sponsor may do now.
  */
-export function agentDrafts(pool: Pool, agent: string, site: string) {
-  const host = draftsHost(pool, async value => {
-    // An ended delegation passes, so that its refusals are on the record. The grants refuse it.
-    if (await value('SELECT EXISTS (SELECT FROM delegations WHERE actor = $1 AND site = $2)', [agent, site]) !== 't') throw new NotAnAgent();
-  });
+export function agentDrafts(pool: Pool, agent: string, site: string, database = draftsHost(pool, async () => {})) {
+  const host = agentDraftHost(database, agent, site);
   const { read, choices } = draftGateway(host, agent, site);
   /** Which kind it is: 'fields' for one that was lent single fields, or whether it may 'change' things, 'add' them too, or only 'read'. */
   const kind = () => host.transact(value => value("SELECT coalesce((SELECT CASE WHEN r.adds THEN 'add' WHEN r.saves THEN 'change' ELSE 'read' END FROM agent_reaches r WHERE r.actor = $1), 'fields')", [agent]));

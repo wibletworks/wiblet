@@ -1,7 +1,13 @@
-import { mkdirSync, rmSync } from 'node:fs';
+import { testIntake, type InstalledIntake } from './installed-visitor.ts';
+import { chmodSync, lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server as Http } from 'node:http';
 import { connect } from 'node:net';
-import { dirname } from 'node:path';
+import { dirname, isAbsolute, resolve } from 'node:path';
+import { mountedOwner, type StageOwner } from '../../../tools/plugin-sdk/owner-mount.mts';
+import { bindDispatch } from '../../../tools/plugin-sdk/dispatch-owner.mts';
+import { decideOff, ownerCall } from './off-owner.ts';
+import { routeOff } from '../../../tools/plugin-sdk/off-dispatch.mts';
+import { receivePluginOff } from './stage-plugin.ts';
 import { Pool, type PoolClient } from 'pg';
 import { HURRY, isFrom, MOST, proof, proves, Refusal, signed, SIGNATURE, type Answer, type Ask } from '../../../internal/bridge/link.ts';
 import { ageOf, instant, moments, type Clock, type Instant } from './clock.ts';
@@ -33,6 +39,8 @@ interface Options {
   visitors?: string;
   /** What forms can lead to. */
   acts?: Acts;
+  owner?: StageOwner;
+  testForms?: InstalledIntake;
   at?: (moment: Moment | Step) => Promise<void> | void;
   /** The folder where the server supplies secrets as files. */
   files?: string | undefined;
@@ -40,7 +48,13 @@ interface Options {
   way?: Way;
 }
 
-export async function runLive(stage: Stage, folder: string, link: string, { clock = instant, tell = console.log, visitors, acts = {}, at, files, way }: Options = {}) {
+export async function runLive(stage: Stage, folder: string, link: string, { clock = instant, tell = console.log, visitors, acts = {}, owner, testForms, at, files, way }: Options = {}) {
+  if (testForms && (stage !== 'test' || !visitors || testForms.binding.stage !== stage ||
+      Object.hasOwn(acts,'forms.send'))) throw Error('Expected a single private Test Forms intake');
+  if (owner && (stage !== 'test' || visitors || testForms || Object.keys(acts).length))
+    throw Error('Expected a private Test installation listener');
+  const mounted=owner && mountedOwner(owner);
+  const off=mounted?.off, decisions=mounted?.decisions;
   const self = (): Self => selfFile.first(folder, () => newSelf(stage));
   if (self().stage !== stage) throw new Error(`${folder} belongs to ${self().stage}`);
   const times = moments(clock);
@@ -115,9 +129,41 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
   };
 
   const taking = visits({ acts, secret: self().key.private, inTurn: run => inTurn(run, 'visitors'), policyIn: client => policyIn(client, true), at });
+  const approved = testForms && structuredClone(testForms.binding);
+  const forms = testForms && approved && visits({
+    acts:testIntake(testForms), secret:self().key.private, at,
+    policyIn:async db => {
+      const current=await policyIn(db,true);
+      return current?.number===approved.policy ? current : null;
+    },
+    async inTurn(work) {
+      const paired=()=>{
+        const local=self(), reach=reachFile.read(folder);
+        if (local.stage!=='test' || local.epoch!==approved.epoch || local.key.public!==approved.bridge ||
+            local.admin!==approved.admin || !reach?.established || reach.stage!=='test' ||
+            reach.name!==approved.database || reach.database!=='wiblet_test') throw Error('Forms pairing changed');
+      };
+      paired();
+      const db=await testForms.connect();
+      try {
+        await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+        await db.query("SET LOCAL search_path=pg_catalog,pg_temp");
+        await db.query("SET LOCAL lock_timeout='3s'");
+        await db.query("SET LOCAL transaction_timeout='8s'");
+        const result=await work(db);
+        paired();
+        if ((await db.query('COMMIT')).command!=='COMMIT') throw Error('Forms commit unavailable');
+        return result;
+      } finally { db.release(true); }
+    },
+  });
   /** For the pages of this stage, which alone have this socket. No signature, because nobody else is in the folder. */
   const front: typeof paths = {
-    '/take': async text => said(await taking.take(JSON.parse(text)).catch(unlessAway({ is: 'away' }))),
+    '/take': async text => {
+      const body=JSON.parse(text);
+      const target=forms && (body?.form==='enquiry' || body?.form==='question') ? forms : taking;
+      return said(await target.take(body).catch(target===forms ? () => ({is:'away' as const}) : unlessAway({is:'away'})));
+    },
     '/received': async text => said(await taking.received(JSON.parse(text)).catch(unlessAway(undefined))),
   };
   const said = (value: unknown) => value === undefined ? { status: 503, text: '{}' } : { status: 200, text: JSON.stringify(value) };
@@ -134,7 +180,50 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
     const then = typeof moment === 'string' ? times.take(moment, once) : null;
     if (!then) return say({ refused: 'moment', says: 'That is too old.' });
     tokenFile.drop(folder); // Whoever signs has the pairing, so nobody needs the token again.
-    if (!Object.hasOwn(calls, call)) return say({ refused: 'unknown', says: `This Bridge doesn’t know ${call}.` });
+    if (call === ownerCall) {
+      try {
+        if (stage!=='test' || !off || !decisions) throw Error();
+        const value=await inTurn(async client=>{
+          const policy=await policyIn(client,true);
+          const ready=async()=>{
+            const local=selfFile.read(folder), reach=reachFile.read(folder), r=off.review;
+            const age=policy?.age() ?? NaN;
+            if (!policy || policy.number!==r.policy || !Number.isSafeInteger(policy.seconds) || policy.seconds<=0 ||
+                !Number.isFinite(age) || age<0 || age>policy.seconds*1000 ||
+                !local || local.stage!==stage || local.epoch!==epoch || local.admin!==admin ||
+                r.epoch!==epoch || r.admin!==admin || r.bridge!==local.key.public ||
+                !reach?.established || reach.name!==r.database || reach.stage!==stage) return false;
+            const {rows}=await client.query('SELECT name, stage FROM live.bridge');
+            return rows.length===1 && rows[0].stage===stage && rows[0].name===r.database;
+          };
+          return decideOff(off,decisions,given,ready);
+        });
+        return say({value});
+      } catch { return say({refused:'package',says:'Decision unavailable.'}); }
+    }
+    if (call === 'plugins.installOff' || call === 'plugin.off.exchange.v1') {
+      try {
+        let active: PoolClient | undefined;
+        const runtime = stage === 'test' && off ? bindDispatch(off, {
+          folder, write: receivePluginOff,
+          async ready() {
+            if (!active) return false;
+            const { rows } = await active.query('SELECT name, stage FROM live.bridge');
+            return rows.length === 1 && rows[0].stage === stage && rows[0].name === off.review.database;
+          },
+          withPolicy: run => inTurn(async client => {
+            const policy = await policyIn(client, true);
+            if (!policy) throw new Error('No policy');
+            active = client;
+            try { await run(policy); } finally { active = undefined; }
+          }),
+        }) : undefined;
+        const routed = routeOff(runtime, call, text, signature);
+        if (!routed) throw new Error('Dispatch unavailable');
+        return say({ value: await routed });
+      } catch { return say({ refused: 'package', says: 'Installation unavailable.' }); }
+    }
+    if (typeof call !== 'string' || !Object.hasOwn(calls, call)) return say({ refused: 'unknown', says: `This Bridge doesn’t know ${call}.` });
     try { return say({ value: await calls[call]!(given, then) }); } catch (error) {
       if (error instanceof Refusal) return say({ refused: error.refused, says: error.message });
       tell(`${stage}: ${call} failed (${String((error as { code?: string }).code ?? (error as Error).message).slice(0, 80)})`);
@@ -153,10 +242,10 @@ export async function runLive(stage: Stage, folder: string, link: string, { cloc
   }
 
   const paths: { [path: string]: (text: string, signature: unknown) => Promise<{ status: number; text: string; signature?: string }> } = { '/ask': ask, '/pair': pair };
-  const listen = (socket: string, to: typeof paths) => listenIn(socket, async (path, text, signature) => Object.hasOwn(to, path) ? to[path]!(text, signature) : { status: 404, text: '{}' }, error => tell(`${stage}: ${String((error as { code?: string }).code ?? (error as Error).message).slice(0, 80)}`));
+  const listen = (socket: string, to: typeof paths) => listenIn(socket, async (path, text, signature) => Object.hasOwn(to, path) ? to[path]!(text, signature) : { status: 404, text: '{}' }, error => tell(`${stage}: ${String((error as { code?: string }).code ?? (error as Error).message).slice(0, 80)}`), Boolean(owner || testForms));
   const stop = await startListeners([
     () => listen(link, paths), ...(visitors ? [() => listen(visitors, front)] : []),
-  ], secrets.stop, done);
+  ], async () => { mounted?.close(); await secrets.stop(); }, done);
   return { look, gate: secrets.gate, lacks: secrets.lacks, stop };
 }
 
@@ -196,7 +285,7 @@ const opens = ([form, rule]: [string, unknown]) => {
 export class Taken extends Error {}
 const answers = (socket: string) => new Promise<boolean>(ok => { const c = connect(socket, () => { c.destroy(); ok(true); }).on('error', () => ok(false)); });
 /** At a socket in a folder that only this account can open. What an earlier one left there is taken away, but not from one that still runs. */
-async function listenIn(socket: string, answer: (path: string, text: string, signature: unknown) => Promise<{ status: number; text: string; signature?: string }>, failed: (error: unknown) => void): Promise<Http> {
+async function listenIn(socket: string, answer: (path: string, text: string, signature: unknown) => Promise<{ status: number; text: string; signature?: string }>, failed: (error: unknown) => void, restricted=false): Promise<Http> {
   const server = createServer(HURRY, (req, res) => {
     void (async () => {
       const text = await whole(req);
@@ -204,13 +293,42 @@ async function listenIn(socket: string, answer: (path: string, text: string, sig
       res.writeHead(said.status, { 'content-type': 'application/json', ...(said.signature ? { [SIGNATURE]: said.signature } : {}) }).end(said.text);
     })().catch(error => { failed(error); if (res.headersSent) res.destroy(); else res.writeHead(400).end('{}'); });
   });
-  if (await answers(socket)) throw new Taken(`${socket} is taken`);
-  mkdirSync(dirname(socket), { recursive: true, mode: 0o700 }); rmSync(socket, { force: true });
+  const check=restricted ? privateSocket(socket) : undefined;
+  if (!check) {
+    if (await answers(socket)) throw new Taken(`${socket} is taken`);
+    mkdirSync(dirname(socket), { recursive: true, mode: 0o700 }); rmSync(socket, { force: true });
+  }
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen(socket, ok); });
+  try { check?.(); }
+  catch (error) { await new Promise<void>(done=>server.close(()=>done())); throw error; }
   return server;
 }
 async function whole(req: IncomingMessage): Promise<string | null> {
   const parts: Buffer[] = []; let size = 0;
   for await (const part of req) if ((size += part.length) <= MOST) parts.push(part);
   return size > MOST ? null : Buffer.concat(parts).toString();
+}
+
+// Keeper has already allocated this directory. Never remove a prior socket,
+// follow an alias or relax permissions in the supervised Test path.
+export function privateSocket(path:string) {
+  const folder=dirname(path), uid=process.getuid?.();
+  const refusal=()=>new Error('Expected an unused private Test socket');
+  const directory=()=>{
+    const st=lstatSync(folder);
+    if(!isAbsolute(path)||resolve(path)!==path||realpathSync(folder)!==folder||
+       !st.isDirectory()||st.uid!==uid||(st.mode&0o7777)!==0o700)throw refusal();
+    return st;
+  };
+  const before=directory();
+  if(lstatSync(path,{throwIfNoEntry:false}))throw refusal();
+  return ()=>{
+    const after=directory(), socket=lstatSync(path);
+    if(before.dev!==after.dev||before.ino!==after.ino||!socket.isSocket()||
+       socket.uid!==uid||socket.nlink!==1)throw refusal();
+    chmodSync(path,0o600);
+    const sealed=lstatSync(path);
+    if(sealed.ino!==socket.ino||sealed.dev!==socket.dev||!sealed.isSocket()||
+       sealed.uid!==uid||sealed.nlink!==1||(sealed.mode&0o7777)!==0o600)throw refusal();
+  };
 }

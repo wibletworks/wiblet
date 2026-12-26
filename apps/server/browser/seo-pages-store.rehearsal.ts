@@ -10,7 +10,8 @@ import type {Value} from '../../../internal/persistence/gateway.ts';
 import {canonical,sha256,digestOf} from '../../../internal/publishing/delivery.ts';
 import {approvedPagesBinding,type ApprovedPagesSource,type PageParser} from '../src/seo/approved-pages.ts';
 import {approvedPagesOperation,approvedPagesReaders} from '../src/seo/approved-pages-contract.ts';
-import {readStoredPages,type PagesHost} from '../src/seo/approved-pages-store.ts';
+import {seoContracts} from '../src/seo/release-opportunities.ts';
+import {readStoredPages,storedPagesTransaction,type PagesHost} from '../src/seo/approved-pages-store.ts';
 import {readApprovedHtml} from '../src/seo/approved-page-html.ts';
 
 const from=process.env.WIBLET_PLAYWRIGHT;
@@ -173,3 +174,20 @@ test('first-slice release dispatcher and stored reader agree on approved identit
     assert.deepEqual(result.pages.map(({path,label,title,description,preferred,hidden,links})=>
       ({path,label,title,description,preferred,hidden,links})),answer.report.pages);
   });
+
+test('the release audit reuses the held SQL reader under its own revision',async()=>{
+  const f=fixture(true), audit=seoContracts.audit;
+  const scope={...f.scope,source:{kind:'core' as const,revision:audit.binding.revision}};
+  const {limit,cursor,...site}=f.body;
+  const input=audit.decode({...site,path:'/'})!;
+  await f.host.database.transact(async v=>{
+    const held=await storedPagesTransaction(f.host,v,f.person,scope,scope.restrictions);
+    const result=await audit.run({...held,field:async()=>undefined,previous:async()=>undefined,
+      save:async()=>assert.fail('no draft change'),record:async event=>{assert.equal(event.operation,audit.binding.id);}},
+      scope,input);
+    assert.equal(result.status,'ok');
+    assert.ok('imagesWithoutAlt' in result.result);
+    assert.equal(result.result.imagesWithoutAlt,1);
+    assert.equal(f.state.reads,1);
+  });
+});

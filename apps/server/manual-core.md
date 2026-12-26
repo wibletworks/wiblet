@@ -1,6 +1,6 @@
 # Reading the core manual through Help and MCP
 
-This is an unmounted source exercise. The [native reader](installation-manual-reader.md) and [MCP adapter](src/mcp/manual-tools.ts) use the same six English guides, catalogue rules, topic IDs and revision digests. No listener, Help menu entry or MCP dispatcher registration is included. Existing keys receive no new permissions.
+Sign in to an installed Workbench and open `/docs` on the same origin. The [native reader](installation-manual-reader.md) and [MCP adapter](src/mcp/manual-tools.ts) use the same six English guides, catalogue rules, topic IDs and revision digests. The [local adapter](src/local-manual.ts) supplies the route and four registered operations. The installed listener serves the six core topics. Package topics require a current stage host. Open the manual from Help. Agent registration remains separate. Existing keys receive no new permissions.
 
 ## Find and read a guide
 
@@ -33,16 +33,23 @@ Compare the independent synthetic Production projection at every step. The durab
 
 An owner with access to the selected stage can search Help for **Using Forms**. An agent needs an explicit stage key and separate package approval to find **Building Forms**. Reading permission also allows a body search. Both readers use the current release and their own audience. An installation owner can open `/docs/topic?id=core%2Fwiblet%2Foff-custody%2Fen` to inspect stored OFF copies. This installation-wide topic is available only by direct request. It never appears in suggestions or MCP. The label describes custody, so a copy can be stored OFF while a separate stage binding uses that version.
 
-The central route owner can compose these modules inside the existing host. No entry point invokes them in this change.
+## Register the local reader and operations
+
+The central route owner creates the adapter once with the configured admin origin and ordinary identity and drafts dependencies. Only the host can supply the private store, verified current registry and held grants.
 
 ```ts
-const guides = installedManual(privatePackageStore, formsGuideReviews, registry);
-const human = coreManualHost(identity, draftsPool, guides);
-const tools = manualTools(authenticatedScope, guides.agents(heldGrants));
+const help = localManual({ origin, identity, drafts, store, reviews: formsGuideReviews, registry, operations });
+const bind = composeOperations([...otherModules, ...help.modules], reservedNames);
+// Inside the existing dispatcher, after its host check and before Workbench fallback
+if (await help.route(req, res)) return;
 ```
 
-- Register the [reviewed pins and guide digests](src/forms-manual-index.ts) at the host. The [package reader](../../internal/plugin/store.mts) verifies stored bytes for each read. A registration alone cannot make a release current.
-- Implement `GuideRegistry.withCurrent` under the existing held management transaction. Verify the paired stage, current approved delivery, immutable switch writer, exact package and enabled generation. Supply one active binding with site, stage, generation, release digest and full pin. Keep the registry locked until the callback returns. Discard its result if the binding changes or expires. Return undefined when closed. Never derive a binding from a directory, pending build or request argument.
+Use the [shared dispatcher](src/mcp/dispatch.md) to bind each authenticated principal. Never mount a second copy of these names. The dispatcher returns the direct adapter's structured result in `output` on success. Check both the dispatch status and the manual result status. Guide text is untrusted content. The four operations are read-only.
+
+The host's `ManualOperationHost.hold` supplies the current verified principal, saved operation pins, clock, held transaction value function, current documentation review and optional exact package approval. Use resource `core/docs`, the installation, workspace, selected destination, stage and agent, and a core source revision equal to the sealed core digest. Use `help.pins` for explicit new selections. The [author contract](src/mcp/manual-tools.ts) supplies the same schemas and input validation for registered and direct calls. A search with reading rights also checks the saved read pin and live read permission. For title-only discovery, explicitly select discovery access. An old selection does not automatically expand. No database migration or grant backfill is included.
+
+- Register the [reviewed pins and guide digests](src/forms-manual-index.ts) at the host. The [package reader](../../internal/plugin/store.mts) verifies stored bytes for each read. Compute `guideSeal(review)` from the independently reviewed registration at approval time. Persist that exact seal with the binding and the separate package consent. It covers package identity, titles, audience, contracts, guide and asset digests and links. A changed review requires a new decision. Missing or mismatched seals give core-only results. A registration alone cannot make a release current.
+- Implement `GuideRegistry.withCurrent` under the existing held management transaction. Verify the paired stage, current approved delivery, immutable switch writer, exact package and enabled generation. Supply one active binding with site, stage, generation, release digest, guide seal and full pin. Keep the registry locked until the callback returns. Discard its result if the binding changes or expires. Return undefined when closed. Never derive a binding from a directory, pending build or request argument.
 - Implement `HeldManualGrants.hold` with the central lock order above. Supply an owner decision for the exact agent, access level and binding. Recheck the decision, sponsor, key and expiry after the callback. A stale package decision leaves only core guides. Revoking the key removes all tools. A Forms record grant cannot substitute for guide consent.
 - The adapter builds a fresh local catalogue inside each held read. Its in-memory commit cannot switch a stage. The same two stable topic IDs follow the next approved release without a process restart. Stage owners see the maintainer guide. The agent sees only its approved audience. Missing package bytes leave the sealed core available.
 

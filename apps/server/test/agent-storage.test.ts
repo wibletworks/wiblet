@@ -205,3 +205,49 @@ test('owner descendants retain the human root, parent and earliest deadline acro
   await end('own', nextTenure.id);
   await end('own', independent!);
 });
+
+test('rotation preserves live descendants, refuses another root and invalidates only the replaced proof', async () => {
+  const scope = JSON.stringify({ preset: 'owner-v1', whole: true, collections: [], entries: [],
+    saves: true, adds: true, private: true, activity: true });
+  await admin.query("INSERT INTO site_owners(site, actor) VALUES ($1,'rotation-a'),($1,'rotation-b')",[SITE]);
+  async function grantFor(who: string, parent = '') {
+    const client = await pool.connect(), proof = hash();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('wiblet.issuing_agent',$1,true)", [parent]);
+      const id = (await client.query('SELECT let_in($1,$2,$3,$4::jsonb,0,$5) AS id',
+        [SITE,who,'Rotation test',scope,proof])).rows[0].id as string;
+      assert.match(id,uuid);
+      await client.query('COMMIT');
+      return { id, proof };
+    } finally { client.release(true); }
+  }
+  const a = await grantFor('rotation-a'), b = await grantFor('rotation-b');
+  const child = await grantFor('rotation-a',a.id);
+  const rotate = (human: string, caller: string, target: string, replacement: string, expected = '0', op = 'step') =>
+    one('SELECT replace_agent_token($1,$2,$3,$4,$5::bigint,$6,$7)',[SITE,human,caller,target,expected,op,replacement]);
+  assert.equal(await rotate('rotation-a','rotation-a',b.id,hash()),'denied');
+  assert.equal(await rotate('rotation-b','rotation-b',a.id,hash()),'denied');
+  assert.equal(await rotate('rotation-a',child.id,a.id,hash()),'denied');
+  assert.equal(await rotate('rotation-a',b.id,child.id,hash()),'denied');
+  const next = hash();
+  assert.equal(await rotate('rotation-a','rotation-a',a.id,next),'rotated');
+  assert.equal(await proven(a.proof),null);
+  assert.equal(await proven(next),a.id+' live');
+  assert.equal(await proven(child.proof),child.id+' live');
+  assert.equal(await rotate('rotation-a','rotation-a',a.id,hash(),'0','new'),'repeated');
+  assert.equal(await rotate('rotation-a','rotation-a',a.id,hash(),'1','step'),'repeated');
+  const another = hash();
+  assert.equal(await rotate('rotation-a',a.id,child.id,another),'rotated');
+  assert.equal(await proven(child.proof),null);
+  assert.equal(await proven(another),child.id+' live');
+  const state = (await admin.query('SELECT sponsor,issuer,isfinite(expires_at) AS finite FROM delegations WHERE actor=$1',[child.id])).rows[0];
+  assert.deepEqual(state,{ sponsor: 'rotation-a', issuer: a.id, finite: false });
+  assert.equal(await end('rotation-b',a.id),'ended');
+  assert.equal(await proven(next),a.id+' ended');
+  assert.equal(await proven(another),child.id+' ended');
+  assert.equal(await rotate('rotation-a','rotation-a',a.id,hash(),'1','again'),'denied');
+  assert.equal(await end('rotation-b',b.id),'ended');
+  await assert.rejects(pool.query('SELECT * FROM agent_replacements'), /permission denied/);
+  await assert.rejects(admin.query('DELETE FROM agent_replacements'), /cannot change/);
+});

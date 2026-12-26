@@ -46,7 +46,7 @@ export interface ManualHost<C extends ReaderContext> {
   withManual<T>(request: IncomingMessage, selection: ManualSelection, read: (session: Session<C>) => T): Promise<Opened<T>>;
 }
 type Reply = { status: number; type: string; body: string | Uint8Array; attachment?: boolean; allow?: string };
-const ROUTES = ['/docs', '/docs/', '/docs/topic', '/docs/api/search', '/docs/api/read', '/docs/api/related', '/docs/asset'] as const;
+const ROUTES = ['/docs', '/docs/', '/docs/topic', '/docs/api/search', '/docs/api/describe', '/docs/api/read', '/docs/api/related', '/docs/asset'] as const;
 type Route = typeof ROUTES[number];
 const preferences = ['stage', 'locale', 'audience', 'receipt', 'pending'];
 const STAGE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -67,10 +67,11 @@ const escape = (s: string) => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) 
 function checked(ok: unknown): asserts ok { if (!ok) throw new Error('invalid reader projection'); }
 const string = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max && !value.includes('\0');
 
-type Asked = { selection: ManualSelection; id?: string; asset?: string; q: string };
+type Asked = { selection: ManualSelection; id?: string; asset?: string; digest?: string; q: string };
 function parse(route: Route, url: URL): Asked | undefined {
   const action = route === '/docs' || route === '/docs/' || route === '/docs/api/search' ? ['q'] : route === '/docs/asset' ? ['id', 'asset'] : ['id'];
-  const allowed = new Set([...preferences, ...action]), seen = new Set<string>();
+  const guarded = route === '/docs/api/read' || route === '/docs/api/related';
+  const allowed = new Set([...preferences, ...action, ...(guarded ? ['digest'] : [])]), seen = new Set<string>();
   for (const [name] of url.searchParams) {
     if (!allowed.has(name) || seen.has(name)) return;
     seen.add(name);
@@ -80,13 +81,15 @@ function parse(route: Route, url: URL): Asked | undefined {
   if (stage !== undefined && !STAGE.test(stage) || locale !== undefined && !LOCALE.test(locale) ||
       audience !== undefined && !isAudience(audience) || receipt !== undefined && !RECEIPT.test(receipt) ||
       pending !== undefined && pending !== '1' || receipt && pending) return;
+  const digest = get('digest');
+  if (digest !== undefined && !DIGEST.test(digest)) return;
   const id = get('id'), asset = get('asset'), q = get('q') ?? '';
   if (action.includes('id') && (id === undefined || !validTopic(id)) ||
       action.includes('asset') && (asset === undefined || !validAsset(asset)) ||
       q.length > 160 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(q)) return;
   return { selection: { ...(stage ? { stage } : {}), ...(locale ? { locale } : {}),
     ...(isAudience(audience) ? { audience } : {}), ...(receipt ? { receipt } : {}), ...(pending ? { pending: true } : {}) },
-    ...(id ? { id } : {}), ...(asset ? { asset } : {}), q: q.trim() };
+    ...(digest ? { digest } : {}), ...(id ? { id } : {}), ...(asset ? { asset } : {}), q: q.trim() };
 }
 
 /** Use the host's approved selection for links, not raw context or proof data. No silent change of stage or receipt. */
@@ -159,8 +162,16 @@ function searchForm(scope: Scope, query: string): string {
     '<button type="submit">Search</button></form>';
 }
 function searchPage(scope: Scope, query: string, result: ManualSearch): Reply {
-  const content = result.available ? '<h2>Results</h2><p>' + result.count + ' matching topics.</p><ul>' +
-    result.hits.map(hit => '<li>' + topicLink(scope, hit) + ' <small>' + label(hit) + '</small><p>' + escape(hit.snippet) + '</p></li>').join('') + '</ul>'
+  const list = (title: string, hits: ManualSearch['hits']) => hits.length
+    ? '<section><h2>' + title + '</h2><ul>' + hits.map(hit =>
+      '<li>' + topicLink(scope, hit) + ' <small>' + label(hit) + '</small><p>' + escape(hit.snippet) + '</p></li>'
+    ).join('') + '</ul></section>' : '';
+  const content = result.available
+    ? '<p role="status">' + result.count + ' matching topics.</p>' +
+      (result.count ? list('Installed guides', result.hits.filter(h => h.state === 'active')) +
+        list('Site and release guides', result.hits.filter(h => h.state !== 'active' && h.state !== 'core')) +
+        list('Core manual', result.hits.filter(h => h.state === 'core')) :
+        '<p>Try a topic ID, operation name or fewer words.</p><a href="' + link('/docs', scope) + '">Clear search</a>')
     : '<h2>Search unavailable</h2><p>Try a direct link to a guide you may read, or ask the operator to restore the verified catalogue.</p>';
   return html('Installation manual', nav(scope) + '<main><h1>Installation manual</h1>' + where(scope) +
     searchForm(scope, query) + content + '</main>', result.available ? 200 : 503);
@@ -174,7 +185,7 @@ function renderBlock(block: Block): string {
 }
 function topicPage(scope: Scope, topic: ManualTopic): Reply {
   return html(topic.title, nav(scope) + '<main><h1>' + escape(topic.title) + '</h1>' + where(scope) +
-    '<p>' + label(topic) + '</p><p>Topic: <code>' + escape(topic.id) + '</code></p>' +
+    searchForm(scope, '') + '<p>' + label(topic) + '</p><p>Topic: <code>' + escape(topic.id) + '</code></p>' +
     topic.blocks.map(renderBlock).join('') +
     (topic.contracts.length ? '<h2>Contract references</h2><ul>' + topic.contracts.map(c => '<li><code>' + escape(c) + '</code></li>').join('') + '</ul>' : '') +
     (topic.assets.length ? '<h2>Attachments</h2><ul>' + topic.assets.map(asset => '<li><a href="' +
@@ -199,6 +210,8 @@ function answer<C extends ReaderContext>(route: Route, asked: Asked, session: Se
   }
   const found = catalogue.read(context, asked.id!);
   if (!found || found.id !== asked.id) return fault(route, 404, 'not-found');
+  if (route === '/docs/api/describe') return json(summary(found));
+  if (asked.digest && found.digest !== asked.digest) return json({ error: 'stale' }, 409);
   if (route === '/docs/asset') {
     if (!found.assets.includes(asked.asset!)) return fault(route, 404, 'not-found');
     const asset = catalogue.asset(context, found.id, asked.asset!); // Current access + exact verified asset, not a direct disk path.

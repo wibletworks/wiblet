@@ -415,6 +415,7 @@ These are for signed-in people and use their cookie. The `POST`s must come from 
 | `POST /api/agents` | `201` with `{id, token, expiresAt}`. `403` `denied` if this person isn't an owner, or can't use everything they asked to lend. `409` `repeated` if this request already let one in. `422` if a value can't be used, `400` if the body isn't JSON, `413` if it is over 200 kB |
 | `GET /api/agents` | `{owner, agents: [{id, client, yours, by, reach, lent, choices, expiresAt, ended, lastUsed}]}`: all of them for an owner, otherwise the ones this person issued. Never a token |
 | `POST /api/agents/<id>/end` with `{}` | `200` with `{status: "ended"}`, also when repeated. `403` `denied` for anyone but an owner or the person who issued it, and for an agent that isn't there |
+| `POST /api/agents/<id>/rotate` with `{operationId, generation}` | Installed only. The verified human root receives one new raw token and the unchanged expiry. Use the decimal generation string from the list, or `"0"` before first rotation. A stale or repeated request gets `409`. Another owner gets `403`. |
 | `POST /api/agents/<id>/renew` with `{hours}` | `200` with `{status: "renewed", expiresAt}`: it ends that long from now, with the token it has. `403` `denied` for anyone but an owner, `409` `ended` if it has, `422` if `hours` can't be used |
 | `GET /api/agents/activity?by=` | [What was done on the whole site](#who-did-what), for an owner |
 
@@ -431,7 +432,8 @@ These are for signed-in people and use their cookie. The `POST`s must come from 
 
 - **The person who issues it is its sponsor.** It never has more than that person has at the moment it saves.
 - **`client`** is the agent's name, for people to recognise: 1 to 100 characters on one line, with a letter or a number.
-- **`hours`** is a whole number from 1 to 720. Left out, it is 24. **`links`** can be left out too. Any other key, such as a permission or a site, is `422`.
+- **Permanent granular access** requires `capabilities.neverExpires` on the installed owner list. Send an explicit reach, `hours: "never"` and a new UUID as `operationId`. [Credential admission](src/agent-credentials.md) requires the installed MFA session. The password-only server leaves this option off. No Full Owner preset is available here.
+- **Finite `hours`** is a whole number from 1 to 720. Left out, it is 24. **`links`** can be left out too. Any other key, such as a permission or a site, is `422`.
 - **`operationId`** is the sender's own ID for this one request, up to 200 characters. Send one from a browser: Chromium sends a `POST` again by itself when a reused connection drops, and without an ID each one lets in another agent. With one, only the first does. The rest are `409`, because the token can't be shown again. A refused request doesn't use it up.
 - **In the list,** `owner` says whether this person owns the site. `by` is who issued that agent. `reach` is there for one that has it, with an `id` and `title` for each of its entries. For any other, `lent` is `[{draftId, fields}]`, and `choices` names the artists it may use. What this person may not see is left out, and nothing says that it was.
 - **The token is in that one answer and nowhere else.** The database keeps its SHA-256. If it is lost, or the `201` never arrived, end that agent and issue another. `GET /api/agents` shows it.
@@ -519,7 +521,7 @@ await drafts.setField({ draftId: 'tides', operationId: 'edit-85', baseRevision: 
 | `missing` | Correct the draft ID. No draft could have that one |
 
 - **The caller chooses the operation ID** before the first try, one for each intended change.
-- **In server code `setField` can also throw.** `NotAnAgent` means the ID isn't an agent on this site, such as a person's. Anything else is an unknown outcome. The address answers `503` for both and prints only the error's kind, because the error itself can quote the draft.
+- **In server code `setField` can also throw.** `NotAnAgent` means the ID isn't an agent on this site, such as a person's. Anything else is an unknown outcome. The agent address answers `401 invalid-proof` for an expired or withdrawn creator chain. An unexpected identity mismatch or a database failure still gives `503`. The server prints only the error's kind, because the error itself can quote the draft.
 - **`setField` takes exactly those five arguments.** With one missing or any other, such as `actor`, `site` or a permission, the answer is `invalid`.
 - **Never use a person's cookie or session for an agent.** The person signing out does not end what they lent. Ending the delegation or their grants does, and so does [taking their access away](#who-has-access).
 - **A program the agent starts must not hold the database password.** It could then skip all of this. An adapter on standard input and output has to pass calls to the address above.

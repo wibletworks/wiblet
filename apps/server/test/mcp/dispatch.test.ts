@@ -54,11 +54,13 @@ function fixture(expires: number | null = 20) {
   const old = make(read), next = make(write);
   const snapshot = resourceInventory([withInputSchema(read,schema)]).review(scope, 'full', [old.descriptor], expires);
   const bind = composeOperations([old, next], []);
-  return { old, next, state, bind };
+  return { old, next, state, bind, make };
 }
 
 test('composition rejects collisions, legacy name reuse and descriptors without registered services', async () => {
   const { old } = fixture();
+  const shadow = fixture().make({ ...read, id: 'core.site.read' });
+  assert.throws(() => composeOperations([shadow], []), /collision/);
   assert.throws(() => composeOperations([old, old], []), /collision/);
   assert.throws(() => composeOperations([old], [old.descriptor.name]), /collision/);
   assert.throws(() => composeOperations([{ ...old }], []), /Unknown operation/);

@@ -4,10 +4,14 @@
 
 ## One composition point
 
-The installation supplies reviewed modules and reserves all names already served by the existing handler. Build this once per installed inventory. Reject a duplicate at startup. When a feature is absent, omit its module. Do not infer a service from a guide, manifest, URL, tool argument or OAuth scope.
+The [draft route catalogue](draft-routes.ts) binds the seven existing HTTP selectors to the input schemas shown by the [stdio handler](handler.ts). The server uses those selectors for POST requests. The dispatcher automatically reserves their names even when the installation passes no additional reservations. These descriptors identify existing operations. They never grant access.
+
+[Draft transactions](../agent-draft-host.ts) read the proved agent's grant from storage. An independent scoped key keeps the same field and reach checks. A Full Owner key must also hold its current [creator chain](../owner-lineage.ts). A scoped child holds its issuing owner's chain and its own shorter term. The service still runs as that child. After the service returns, a failed check rolls back the transaction before the result can leave. A missing or stale chain raises a specific subtype of `NotAnAgent`. Only the agent boundary maps this refusal to `401 invalid-proof`. A database failure still yields `503`. An uncertain write must be reconciled using the original operation ID. Run the lineage migration before starting this server. The [offline checks](../../test/mcp/draft-routes.test.ts) use a scripted database connection. They do not verify PostgreSQL locks or installed migration.
+
+This change enables neither Full Owner issuance nor remote OAuth. The installation supplies reviewed modules. Build this once per installed inventory. Reject a duplicate at startup. When a feature is absent, omit its module. Do not infer a service from a guide, manifest, URL, tool argument or OAuth scope.
 
 ```ts
-const dispatch = composeOperations(installedModules, existingToolNames);
+const dispatch = composeOperations(installedModules, additionalReservedNames);
 const tools = operationTools(dispatch, resolveGrant);
 ```
 
@@ -23,7 +27,7 @@ The issuer's `resolveGrant` reads the current grant and creator and returns `{ i
 | Transport | Proposed network and development adapters | Authenticate every request, pass the verified binding, call the shared object |
 | Issuer | Grant resolver and transactional authority | Bind installation, workspace, creator, grant and client. End Full Owner permanently on loss of ownership. Preserve scoped snapshots |
 | Feature | Its own adapter, guide and tests | Export a module using `defineOperation`. Include a reviewed binding, exact schema and decoder, hold, domain service and public projection |
-| Runtime | Installation composition and signed source | Provide the explicit inventory and reserved names. Verify migrations, matching signed source and rollback before activation |
+| Runtime | Installation composition and signed source | Provide the explicit inventory and any additional reserved names. Verify migrations, matching signed source and rollback before activation |
 
 Only the composition owner changes the installed module list. Feature authors need no changes to `serve.ts`, `agents.ts` or `mcp/handler.ts`.
 
@@ -45,7 +49,7 @@ An explicit null deadline removes only the time limit. The host still checks the
 
 ## Open limits before route activation
 
-The registry is inert. Packaging the catalogue and registration modules with the dispatcher installs no route or listener, registers no operations by default and enables no production access. Resolve these limits before connecting a transport.
+The server uses the draft catalogue for its existing paths. No additional module is mounted. The dispatcher adds no listener and enables no production access. Resolve these limits before connecting a transport.
 
 - **Stage selection.** Each resolved connection is fixed to one server-selected stage. A stage change closes that binding. Full Owner should cover every stage where the creator has authority, subject to the same business rules. The dispatcher has no way to select among those stages on one connection. The host must resolve and verify the intended stage for each request.
 - **Visibility and outages.** [`registeredService.discover`](../../../../internal/operations/registration.mts) catches failures during the visibility check. A store outage can hide one tool or leave the list empty. A direct call can return `denied` just as it would for a hidden or missing tool. An empty list or denial alone cannot establish that permissions changed. After visibility succeeds, a failure entering the execution hold can return `unavailable`.
@@ -56,4 +60,3 @@ The registry is inert. Packaging the catalogue and registration modules with the
 - **Reasons for a refusal.** `invalid` does not say which field is wrong, and no status says that a revision is stale or in conflict. A person sees both. The existing tools return `issues` and `next`, and the [operations design](../../../../docs/architecture/13-operations.md) asks for a code, path, message and next step. Return the same reasons before an agent depends on this.
 - **Timing.** A hidden name opens a hold and a missing name does not, so the answers match but the time they take can differ. Decide whether that matters before names can be guessed over a network.
 - **Long lists.** `list` opens one hold for each operation, one after another. Measure it with a full owner catalogue.
-- **Reserved names.** The composing code passes the names already in use by hand. With an empty list an operation could take the name of an existing tool. Take the list from the handler itself.

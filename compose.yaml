@@ -52,9 +52,9 @@ services:
   # Runs once at each `up`, before the database. It makes the secrets and stops if the two volumes don't belong together.
   prepare:
     <<: *app
-    command: [wiblet, prepare]
+    command: ["/bin/sh", "-ec", '[ "$$WIBLET_MANAGEMENT" = local-demo ] || exit 64; exec wiblet prepare']
     network_mode: none
-    environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DATABASE: /database, WIBLET_BRIDGE: /var/lib/wiblet-bridge }
+    environment: { WIBLET_MANAGEMENT: "${WIBLET_MANAGEMENT-local-demo}", WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DATABASE: /database, WIBLET_BRIDGE: /var/lib/wiblet-bridge }
     volumes: ["private:/var/lib/wiblet", "database:/database", "bridge-keeper:/var/lib/wiblet-bridge/keeper:ro", "bridge-database:/var/lib/wiblet-bridge/database:ro",
       "seed-dev:/var/lib/wiblet-bridge/seed/dev", "seed-test:/var/lib/wiblet-bridge/seed/test", "seed-production:/var/lib/wiblet-bridge/seed/production",
       # These only so that they are made for the right user.
@@ -70,11 +70,12 @@ services:
 
   wiblet:
     <<: *app
+    command: ["/bin/sh", "-ec", '[ "$$WIBLET_MANAGEMENT" = local-demo ] || exit 64; exec wiblet start']
     depends_on: { db: { condition: service_healthy }, draw: { condition: service_started } }
     restart: unless-stopped
     networks: [inside, front, front-dev, front-production]
     ports: ["127.0.0.1:${PORT:-4320}:4320"]
-    environment: { WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DRAW: /var/lib/wiblet-draw/draw.sock, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}",
+    environment: { WIBLET_MANAGEMENT: "${WIBLET_MANAGEMENT-local-demo}", WIBLET_PRIVATE: /var/lib/wiblet, WIBLET_DRAW: /var/lib/wiblet-draw/draw.sock, WIBLET_PUBLISHED: /var/lib/wiblet-published, WIBLET_SITE_REACH: "http://site:4322", PORT: "${PORT:-4320}", SITE_PORT: "${SITE_PORT:-4322}",
       WIBLET_LINKS: /var/lib/wiblet-links, WIBLET_STAGES: /var/lib/wiblet-stages, WIBLET_DEV_REACH: "http://site-dev:4322", WIBLET_PRODUCTION_REACH: "http://site-production:4322", DEV_PORT: "${DEV_PORT:-4323}", PRODUCTION_PORT: "${PRODUCTION_PORT:-4324}",
       WIBLET_SOURCE: "${WIBLET_SOURCE:-}",
       WIBLET_FETCH: /var/lib/wiblet-ask/fetch/fetch.sock, WIBLET_KEYS: /var/lib/wiblet-ask/keys/keys.sock, WIBLET_MAKE: /var/lib/wiblet-ask/make/make.sock, WIBLET_PLACE: "${PWD:-}",

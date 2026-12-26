@@ -1,6 +1,10 @@
-# A living installation manual — catalogue exercise
+# Installation manual and package selection
 
-**Local backend preview, not a new screen yet.** Wiblet’s [repository guide site](../../tools/docs-site/README.md) still has fixed pages and a public search file. The [installation manual design](../architecture/20a-installation-docs.md) instead calls for one manual on the installed admin’s own address, at `/docs`. Its core guides are unrestricted, while the current plugin and site guides are private, versioned and assembled on the host. Installing or changing a package must not require rebuilding Docusaurus or contacting a vendor. This exercise implements the catalogue underneath that reader, not the authenticated route or live activation.
+Open **Help → Installation manual** in the installed Workbench. The same signed-in server serves six English guides at `/docs`. The fixed example server has no installation manual. The [repository guide site](../../tools/docs-site/README.md) has a separate public index.
+
+The optional [Test host](../../apps/server/src/forms-stage.ts) uses the stage author’s transaction and confirmed SDK receipt. It checks the exact Forms 1.1.1 digest against the private store. A stored copy stays OFF. After independent selection, the owner can read the reviewed guides under a current release and visitor lease. Withdrawal closes that read. The provider preview verifies a proposed binding only and cannot authorize a delivery.
+
+The ordinary launcher has no Keeper authority configured. Leave package selection disabled until an authorized SDK installer, a dedicated Test database and a current visitor transaction are connected. The scripted stage tests use the rehearsal schema and do not prove a database migration or a running installation. Do not provision that schema on a user site.
 
 ## Try it without a service
 
