@@ -227,8 +227,8 @@ test('a choice that the server stops offering stays as it is, and nothing is mad
   assert.deepEqual([...await chosen(), await form.getByLabel('Full Owner').evaluate((e: any) => e === document.activeElement)], [true, 'never', true], 'and the keyboard is where it was');
   await make(); await page.waitForTimeout(100); assert.equal(posts.length, 0);
   capabilities = both; await look(page); await form.getByText(GONE).waitFor({ state: 'detached' }); assert.deepEqual(await chosen(), [true, 'never']);
-  // The offer goes while the answer is on its way, and the answer is lost: neither hides the other, and the next press sends nothing less.
-  says = { 'POST /api/agents': 503 }; capabilities = undefined; await make(); await form.getByText('No clear answer came back, so Label writer may have been let in.').waitFor(); await form.getByText(GONE).waitFor();
+  // An answer is lost and then the offer goes: neither hides the other, and the next press sends nothing less.
+  says = { 'POST /api/agents': 503 }; await make(); await form.getByText('No clear answer came back, so Label writer may have been let in.').waitFor(); capabilities = undefined; await look(page); await form.getByText(GONE).waitFor();
   assert.equal(posts.length, 1); assert.equal(posts[0]!.body.preset, 'owner-v1'); says = {}; await make(); await page.waitForTimeout(100); assert.equal(posts.length, 1); await form.getByText('may have been let in').waitFor();
   // Something else can be chosen, and is what is made.
   await form.getByLabel('What you choose here').check(); await form.getByText(GONE).waitFor(); await form.getByLabel('For how long').selectOption('24'); await form.getByText(GONE).waitFor({ state: 'detached' }); await form.getByLabel('Only read').check();
@@ -237,7 +237,7 @@ test('a choice that the server stops offering stays as it is, and nothing is mad
   capabilities = both; agents = [{ ...one, client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', reach: { ...NONE, whole: true, saves: true, adds: true, private: true, activity: true } }]; posts = []; await look(page);
   await now.getByRole('button', { name: 'More for Site keeper' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); const again = page.getByRole('dialog', { name: 'A new token for Site keeper' }); await again.waitFor();
   capabilities = undefined; await look(page); await again.getByText(`${GONE} Try again later.`).waitFor(); await again.getByLabel('What you choose here').check(); await again.getByLabel('For how long').selectOption('24'); await again.getByRole('button', { name: 'Make its token' }).click();
-  await again.getByText('Site keeper is a Full Owner, and its new token has to be one too.').waitFor(); await again.getByText('Nothing was sent. The words above say why.').waitFor(); assert.equal(posts.length, 0);
+  await again.getByText('Site keeper is a Full Owner, and its new token has to be one too.').waitFor(); await again.getByText('Nothing was sent just now. The words above say why.').waitFor(); assert.equal(posts.length, 0);
   await again.getByLabel('Full Owner').check(); assert.equal(await again.getByText('has to be one too').count(), 0, 'one reason at a time'); await close();
 });
 
@@ -286,7 +286,7 @@ test('one that someone else ended meanwhile isn’t let in again by a new token'
   agents = [{ ...one, reach: { ...NONE, whole: true, saves: true } }]; const { page, now, close } = await open(), again = page.getByRole('dialog', { name: 'A new token for Example agent' });
   await now.getByRole('button', { name: 'More for Example agent' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await again.waitFor();
   agents[0].ended = true; await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await again.getByText('Example agent has ended since you opened this, so it gets no new token.').waitFor();
-  await again.getByRole('button', { name: 'Make its token' }).click(); await again.getByText('Nothing was sent.').waitFor(); assert.equal(posts.length, 0); await close();
+  await again.getByRole('button', { name: 'Make its token' }).click(); await again.getByText('Nothing was sent just now').waitFor(); assert.equal(posts.length, 0); await close();
 });
 
 test('a new token that can’t add any more says so', async () => {
@@ -306,15 +306,18 @@ test('what a new token can’t have is counted when nothing is left, and not whe
 test('just before a new token is made, it looks whether the old one has ended', async () => {
   agents = [{ ...one, reach: { ...NONE, whole: true, saves: true } }]; const { page, now, close } = await open(), again = page.getByRole('dialog', { name: 'A new token for Example agent' }), make = again.getByRole('button', { name: 'Make its token' });
   await now.getByRole('button', { name: 'More for Example agent' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await again.waitFor();
-  says = { 'GET /api/agents': 503 }; await make.click(); await again.getByText('Can’t read the list of agents, so it isn’t known whether the old one has ended. Nothing was sent.').waitFor();
-  says = {}; agents[0].ended = true; await make.click(); await again.getByText('Example agent has ended since you opened this').waitFor(); await again.getByText('Nothing was sent. The words above say why.').waitFor(); assert.equal(posts.length, 0); await close();
+  // A token that may have been made is not forgotten, whatever is said after it.
+  const unsure = again.getByText('No clear answer came back, so there may be a second Example agent now.'); says = { 'POST /api/agents': 'done, then lost' }; await make.click(); await unsure.waitFor(); const sent = posts.length;
+  says = { 'GET /api/agents': 503 }; await make.click(); await again.getByText('Nothing was sent just now, because the list of agents can’t be read now. Try again.').waitFor(); await unsure.waitFor();
+  says = {}; await again.getByLabel('Name of the agent').fill(''); await make.click(); await again.getByText('Give the agent a name').waitFor(); await unsure.waitFor(); await again.getByLabel('Name of the agent').fill('Example agent');
+  agents.find(a => a.id === 'a-1').ended = true; await make.click(); await again.getByText('Nothing was sent just now, because Example agent has ended.').waitFor(); await again.getByText('Example agent has ended since you opened this').waitFor(); await unsure.waitFor(); assert.equal(posts.length, sent); await close();
 });
 
 test('why nothing was sent goes when it is no longer so', async () => {
   capabilities = { ownerV1: true, neverExpires: false }; agents = [{ ...one, client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', reach: { ...NONE, whole: true, saves: true, adds: true, private: true, activity: true } }];
   const { page, now, token, close } = await open(), again = page.getByRole('dialog', { name: 'A new token for Site keeper' }), make = again.getByRole('button', { name: 'Make its token' });
   await now.getByRole('button', { name: 'More for Site keeper' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click(); await again.getByText('its token can’t be made. Choose something else, or try again later.').waitFor();
-  await make.click(); await again.getByText('Nothing was sent.').waitFor(); await again.getByLabel('For how long').selectOption('24'); await again.getByText('Nothing was sent.').waitFor({ state: 'detached' }); await make.click(); await token.waitFor(); assert.equal(posts[0]!.body.preset, 'owner-v1'); await close();
+  await make.click(); await again.getByText('Nothing was sent just now').waitFor(); await again.getByLabel('For how long').selectOption('24'); await again.getByText('Nothing was sent just now').waitFor({ state: 'detached' }); await make.click(); await token.waitFor(); assert.equal(posts[0]!.body.preset, 'owner-v1'); await close();
 });
 
 test('one with less can also never expire, and gets no more by that', async () => {
