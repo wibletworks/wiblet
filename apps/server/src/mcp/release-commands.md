@@ -21,6 +21,14 @@ For a saved filter, store only the validated output of `releaseFilter`. Do not s
 
 The current delivery must be marked, have the expected stage ID and have an approved activation after initialization. The adapter checks it again before returning results. The version changes with the viewer, authority epoch, stage policy, activation or permitted descriptors. A private stage can be searched only by a currently authorized viewer. No public search index is created.
 
+## The panel for people
+
+[The panel](../../../admin/connected/release-commands.tsx) and [its styles](../../../admin/connected/release-commands.css) aren’t on any screen yet, and no server answers it. The change that adds `POST /api/release/commands` puts it on the Test release screen, imports its styles and adds its steps to the editor’s guide.
+
+It takes a signed-in connection’s `request` and sends only a query, or a name with its version. It asks nothing until someone presses **Find tasks**. **Check access** looks one task up again, shows its operation name and does nothing else. The keyboard then goes on from the status line, because the pressed button is gone. Any answer for another stage or workspace, of another shape or with a repeated name shows as **Tasks unavailable. Search again.** Closing the panel, hiding the tab, typing or switching connection drops the results. Nothing is stored.
+
+Run `node --import tsx --test test/release-commands.test.tsx` from `apps/admin` for its markup and the answers it refuses. The browser check comes with the screen.
+
 ## Offline verification
 
 Run `node --test apps/server/test/mcp/{dispatch,stage-operations,release-commands}.test.ts internal/operations/{registration,catalogue}.test.mts` from the root in Bash or Zsh with Node 24. The [fixture](../../test/mcp/release-commands.test.ts) uses a temporary delivery and synthetic authorization hosts with the actual registry and dispatcher. It covers switching stages, republishing the same bytes, losing creator rights during discovery, hidden commands, stale versions, expiry and a failed lookup.
