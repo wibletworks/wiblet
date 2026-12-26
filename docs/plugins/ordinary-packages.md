@@ -40,7 +40,7 @@ This is source with tests. No route, screen, command or MCP tool reaches it yet.
 2. `review({ action, files })`, or `review({ action, id })` to withdraw or remove, gives the words to sign, what is there now and what the package brings.
 3. The owner signs the words outside this process. `send(review, signature)` checks the signature, holds the owner’s session and role while Test answers, and returns `done` with the receipt.
 
-A lost answer is asked for once more by itself. `unsure` means that it may have happened: keep the review and signature, and send the same two again. A refusal is thrown, and then nothing happened.
+A lost answer is asked for once more by itself. `unsure` means that it may have happened: keep the review and signature, and send the same two again. That is also the answer if the pairing, session or role is lost after the words were sent. A refusal is thrown, and then nothing happened.
 
 An agent can’t do this yet. When a route is added, a Full Owner agent’s tool belongs beside it with the same check.
 

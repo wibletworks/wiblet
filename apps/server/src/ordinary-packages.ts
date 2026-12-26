@@ -68,15 +68,14 @@ export function ordinaryPackages(owner: Owner) {
       const { publisher, id, version, digest, action, once, revision, ...rest } = signedDecision(message, signature, ownerSpki);
       const { issued: _, expires: __, ...where } = rest;
       if (!same(where, scope)) throw refuse('That decision was for another stage or owner.');
-      let asked = 0;
-      for (;;) {
-        let receipt: Receipt;
-        try { receipt = await ask<Receipt>({ do: 'change', message, signature, files }, () => { asked++; }); } catch (error) {
-          if (!asked) throw error; // Nothing was sent.
+      for (let again = false; ; again = true) {
+        let receipt: Receipt, asked = false;
+        try { receipt = await ask<Receipt>({ do: 'change', message, signature, files }, () => { asked = true; }); } catch (error) {
+          if (!asked && !again) throw error; // Nothing was ever sent.
           const no = error instanceof Refusal ? error.refused : '';
           // The Bridge looks for an earlier answer to this same decision before it refuses for any other reason than these.
-          if (no && no !== 'failed' && (asked === 1 || !['plugin-binding', 'plugin-owner', 'pairing', 'moment', 'unknown'].includes(no))) throw error;
-          if (asked > 1 || no === 'plugin-owner') return { is: 'unsure' };
+          if (asked && no && no !== 'failed' && (!again || !['plugin-binding', 'plugin-owner', 'pairing', 'moment', 'unknown'].includes(no))) throw error;
+          if (again) return { is: 'unsure' };
           continue; // The same decision can't happen twice, so this only asks for its answer.
         }
         if (!same([receipt.publisher, receipt.id, receipt.version, receipt.digest, receipt.action, receipt.once, receipt.revision], [publisher, id, version, digest, action, once, revision + 1])) return { is: 'unsure' };

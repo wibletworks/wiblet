@@ -25,7 +25,7 @@ async function setting(t: TestContext) {
   const scope = { installation: randomUUID(), site: 'garden', stage: 'test' as const, database: randomUUID(), epoch: 1, owner: 'jo' };
   const peer = { ...newPeer('test'), bridge: bridge.public, name: scope.database };
   peerFile.keep(at, peer);
-  const here = { owns: true, open: 0, lose: 0, says: '', changes: 0 }, answers = new Map<string, object>(), instance = randomUUID();
+  const here = { owns: true, open: 0, lose: 0, lost: () => {}, says: '', changes: 0 }, answers = new Map<string, object>(), instance = randomUUID();
   let record = nothing();
   const drafts = { async connect() {
     here.open++;
@@ -46,7 +46,7 @@ async function setting(t: TestContext) {
       const d = readDecision(given.message);
       if (!answers.has(d.once)) { record = decide(record, d, instance); here.changes++; answers.set(d.once, { ...record.family, once: d.once, action: d.action }); }
       said = { value: answers.get(d.once) };
-      if (here.lose-- > 0) return void res.destroy();
+      if (here.lose-- > 0) { here.lost(); return void res.destroy(); }
     }
     const answer = JSON.stringify({ format: 1, once, moment: 'now', ...said });
     res.writeHead(200, { [SIGNATURE]: signed(bridge, 'answer', answer) }).end(answer);
@@ -95,4 +95,14 @@ test('another signature, a lost role, another person or a changed pairing sends 
   peerFile.keep(at, peer, true); lost.abort();
   await assert.rejects(packages.send(review, signature), /pairing/);
   assert.equal(here.changes, 0);
+});
+
+test('once it was sent, losing the pairing, the session or the role is unsure and never tried for ever', async t => {
+  for (const how of ['pairing', 'role', 'signal']) {
+    const { here, lost, peer, at, packages, approve } = await setting(t), review = await packages.review({ action: 'install', files: guestbook() });
+    here.lose = 1;
+    here.lost = () => { if (how === 'pairing') peerFile.keep(at, { ...peer, epoch: 2 }, true); else if (how === 'role') here.owns = false; else lost.abort(); };
+    assert.deepEqual(await packages.send(review, approve(review.message)), { is: 'unsure' }, how);
+    assert.equal(here.changes, 1);
+  }
 });
