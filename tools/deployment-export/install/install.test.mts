@@ -4,7 +4,7 @@ import test from 'node:test';
 import { canonical, sha256 } from '../../../internal/publishing/delivery.ts';
 import { release } from '../stage.fixture.mts';
 import { closure, verifyImport, type Host } from './recipe.mts';
-import { context, example, installer, files, shared } from './example.fixture.mts';
+import { context, example, installer, inventory, files, shared, source } from './example.fixture.mts';
 
 test('each stage round trips with dependency-first private verification and held status only', () => {
   for (const stage of ['dev', 'test', 'production'] as const) {
@@ -78,4 +78,19 @@ test('import rehashes every independent local artifact and refuses extras', () =
   artifacts.set(sha256('live'), Buffer.from('live'));
   artifacts.set(sha256('extra'), Buffer.from('extra'));
   assert.throws(() => verifyImport(shipment, { ...destination, artifacts }));
+});
+
+test('only the source that this destination approved passes, never the rehearsal by default', () => {
+  const { destination: d, shipment } = example();
+  const approve = (commit: string, bytes = inventory) => ({ ...source, commit, inventory: sha256(bytes) });
+  const newer = 'a'.repeat(40);
+  const record = Buffer.from(JSON.stringify({ ...JSON.parse(inventory.toString()), commit: newer }));
+  const { source: _, ...none } = d;
+  for (const change of [
+    { source: approve(newer) }, // The right bytes under another commit's name.
+    { source: approve(newer, record), inventory: record }, // A shipment of the old source where a newer one is approved.
+    { source: { ...source, tree: source.commit } }, { source: { ...source, context: sha256('other') } },
+  ]) assert.throws(() => verifyImport(shipment, { ...d, ...change }), /Install held/);
+  assert.throws(() => verifyImport(shipment, none as typeof d), /Install held/);
+  assert.equal(verifyImport(shipment, d).state, 'verified-held');
 });
