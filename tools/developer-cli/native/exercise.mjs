@@ -133,8 +133,18 @@ for (const callback of registered) {
   await run('source inspect', false);
   site = 'museum';
   active = false;
-  await run('whoami', false);
+  assert.equal((await run('whoami', false)).code, 'denied');
   active = true;
+  for (const [status, code] of [[401, 'denied'], [403, 'denied'], [503, 'unavailable'], [null, 'unavailable']]) {
+    let attempts = 0;
+    const failure = await run('whoami', false, { exchange() {
+      attempts++;
+      if (status === null) throw Error('private-marker 401 denied');
+      return new Response('private-marker', { status });
+    } });
+    assert.equal(failure.code, code);
+    assert.equal(attempts, 1);
+  }
   await run('auth logout');
   assert.equal(records.size, 0);
 }
