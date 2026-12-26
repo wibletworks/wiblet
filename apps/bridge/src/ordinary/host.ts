@@ -1,11 +1,15 @@
 import { isDeepStrictEqual as same } from 'node:util';
 import type { PoolClient } from 'pg';
 import { Refusal } from '../../../../internal/bridge/link.ts';
-import { CALL, decide, inspectOrdinary, nothing, signedDecision, type Family, type Files, type Receipt, type Scope } from '../../../../internal/plugin/ordinary.mts';
+import { CALL, CARRIES, decide, inspectOrdinary, layoutOf, nothing, signedDecision, type Family, type Files, type Receipt, type Scope } from '../../../../internal/plugin/ordinary.mts';
+import { closed, expecting, follow, inOrder, keepFence, newFence, readFence, type Fence, type Point, type Step } from '../../../../internal/plugin/ordinary-fence.mts';
 import { reachFile, selfFile } from '../folder.ts';
+import { areaOf } from './keeper.ts';
+import { operate, planned, type Answer, type Who } from './operate.ts';
 
 // The Bridge's part for ordinary plugins on Test. It takes a decision that the owner signed, over the paired link, and keeps the
-// package with it in one transaction. It runs nothing from a package, and has no way to turn one on.
+// package with it in one transaction. It runs nothing from a package. Only the owner's decision to turn one on does that, and only
+// if the host supplied `on`.
 
 export interface Stage {
   folder: string; scope: Scope; ownerSpki: string;
@@ -13,9 +17,21 @@ export interface Stage {
   signal: AbortSignal;
   /** A connection of `ordinary_writer`. */
   connect(): Promise<PoolClient>;
+  /** Without this, no plugin can be turned on here, and one that was on is closed. */
+  on?: {
+    /** A connection of one plugin's own login, from `prepareTables`. */
+    connect(area: string): Promise<PoolClient>;
+    /** Whether this stage still allows this exact plugin to be on. Asked again before each commit. */
+    allows(plugin: Family): Promise<boolean>;
+    /** 32 bytes from the vault that stay the same, for telling a repeated act from another one. */
+    key: Uint8Array;
+  };
 }
-/** What is here, without any file. `damaged` means that the record or the package didn't pass its checks. It can still be withdrawn. */
-export type Listed = Family & { damaged: boolean };
+/** What is here, without any file. `damaged` means that the record or the package didn't pass its checks. It can still be withdrawn.
+ * `ready` means that its operations are answered now. It can be on and not ready, such as after a new pairing. */
+export type Listed = Family & { damaged: boolean; ready: boolean };
+/** For the admin, which remembers the steps too. */
+export type Look = { at: Point; /** The next ones after what it knew, at most 100. */ steps: Step[]; plugins: Listed[] };
 const says: { [word: string]: string } = {
   binding: 'That decision was for another installation, owner or pairing.',
   once: 'That decision was used for something else.',
@@ -29,6 +45,12 @@ const says: { [word: string]: string } = {
   older: 'An update needs a newer version of an installed plugin.',
   full: 'This stage has 32 plugins, which is the most it takes.',
   package: 'The package isn’t the one that was signed.',
+  on: 'Turn the plugin off first.',
+  earlier: 'Going back needs an earlier version that was here.',
+  tables: 'The plugin’s own tables aren’t ready for exactly this package.',
+  closed: 'This plugin can’t be used on this stage now.',
+  restored: 'Test’s record of plugins isn’t the one that was here before. All plugins stay closed.',
+  request: 'The plugin refused this request.',
 };
 const refuse = (word: string) => new Refusal('plugin-' + word, says[word]!);
 const bounded = (value: unknown, fields: string[]): value is Record<string, unknown> =>
@@ -54,11 +76,11 @@ export function ordinaryStage(stage: Stage) {
     if (signal.aborted || scope.stage !== 'test' || self?.stage !== 'test' || self.epoch !== scope.epoch || !self.admin ||
       reach?.stage !== 'test' || !reach.established || reach.name !== scope.database || reach.database !== 'wiblet_test') throw refuse('binding');
   }
-  async function inTurn<T>(begin: string, run: (db: PoolClient) => Promise<T>): Promise<T> {
+  async function inTurn<T>(begin: string, run: (db: PoolClient) => Promise<T>, connect = stage.connect, seconds = 12): Promise<T> {
     held();
-    const db = await stage.connect(); let done = false;
+    const db = await connect(); let done = false;
     try {
-      await db.query(`${begin}; SET LOCAL search_path = pg_catalog; SET LOCAL statement_timeout = '8s'; SET LOCAL transaction_timeout = '12s'; SET LOCAL synchronous_commit = on`);
+      await db.query(`${begin}; SET LOCAL search_path = pg_catalog; SET LOCAL statement_timeout = '8s'; SET LOCAL transaction_timeout = '${seconds}s'; SET LOCAL synchronous_commit = on`);
       const got = await run(db);
       held();
       done = true; // From here on nobody can tell, unless it answers. The same decision may be sent again.
@@ -71,26 +93,13 @@ export function ordinaryStage(stage: Stage) {
     } finally { db.release(true); }
   }
 
-  async function change(given: Record<string, unknown>): Promise<Receipt> {
-    const { message, signature, files } = given;
-    let decision, bytes: Files | null = null;
-    try { decision = signedDecision(message as string, signature as string, ownerSpki); } catch { throw new Refusal('plugin-signature', 'That isn’t a decision by this stage’s owner.'); }
-    if (decision.action === 'install' || decision.action === 'update') {
-      bytes = unpack(files);
-      const { publisher, id, version, digest } = decision;
-      try { if (!same(inspectOrdinary(bytes).pin, { publisher, id, version, digest })) throw new Error(); } catch { throw refuse('package'); }
-    } else if (files !== null) throw refuse('package');
-    return inTurn('BEGIN', async db => (await db.query('SELECT ordinary.apply($1, $2, $3, $4, $5) AS receipt',
-      [message, signature, ownerSpki, bytes && [...bytes.keys()], bytes && [...bytes.values()]])).rows[0].receipt);
-  }
-
   /** Every signature and step again, from nothing, and for an installed one its bytes. One that fails says so and hides no other. */
-  async function look(db: PoolClient): Promise<{ listed: Listed; files: Files | null }[]> {
+  async function look(db: PoolClient): Promise<{ family: Family; ready: boolean; damaged: boolean; files: Files | null; kept: Set<string> }[]> {
     const record = (await db.query('SELECT ordinary.record() AS record')).rows[0].record;
     if (!record || record.current.owner_spki !== ownerSpki || record.current.owner_id !== scope.owner || record.current.epoch !== scope.epoch ||
       record.current.installation !== scope.installation || record.current.site !== scope.site || record.current.database_id !== scope.database) throw refuse('binding');
     const found = [];
-    for (const { changes, ...family } of record.families) {
+    for (const { changes, ready, ...family } of record.families) {
       let files: Files | null = null, damaged = false;
       try {
         let at = nothing();
@@ -110,24 +119,121 @@ export function ordinaryStage(stage: Stage) {
         if ((error as { code?: string }).code) throw error; // The database, and not what is in it.
         damaged = true; files = null;
       }
-      found.push({ listed: { ...family, damaged }, files });
+      found.push({ family, ready, damaged, files, kept: new Set<string>(changes.map(({ message }: Step) => message)) });
     }
     return found;
   }
-  const looking = () => inTurn('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', look);
+  /** The record while no change can happen, held against what this Bridge remembers. A change with a lost answer has ended by then. */
+  const looking = (since?: number) => inOrder(folder, () => seen(since));
+  async function seen(since?: number) {
+    const got = await inTurn('BEGIN READ ONLY', async db => {
+      await db.query('SELECT pg_advisory_xact_lock_shared(7224)');
+      const found = await look(db), at: Point = (await db.query('SELECT ordinary.point() AS at')).rows[0].at;
+      const after = async (number: number): Promise<Step[]> => (await db.query('SELECT ordinary.steps($1) AS steps', [number])).rows[0].steps;
+      // A stage that never had a decision starts it. Any other needs what was remembered.
+      const known = readFence(folder) ?? (at.number === 0 ? newFence(scope.database) : null);
+      const steps: Step[] = [];
+      while (known && known.number + steps.length < at.number) {
+        const more = await after(known.number + steps.length);
+        if (!more.length) break;
+        steps.push(...more);
+      }
+      let fence: Fence | null = null;
+      try {
+        for (const { message, signature, spki } of steps) signedDecision(message, signature, spki);
+        fence = known && follow(known, scope.database, at, steps);
+      } catch { /* A step that nobody signed. */ }
+      if (!fence) throw refuse('restored');
+      return { found, at, known, fence, steps: since === undefined ? [] : await after(since) };
+    });
+    if (!same(got.known, got.fence) || !readFence(folder)) keepFence(folder, got.fence);
+    return got;
+  }
+  const usable = ({ family, ready, damaged }: Awaited<ReturnType<typeof look>>[number], fence: Fence) => !!stage.on && ready && !damaged && !closed(fence, family);
+
+  const change = (given: Record<string, unknown>) => inOrder(folder, async (): Promise<Receipt> => {
+    const { files, message, signature } = given as { files: unknown; message: string; signature: string };
+    let d, bytes: Files | null = null;
+    try { d = signedDecision(message, signature, ownerSpki); } catch { throw new Refusal('plugin-signature', 'That isn’t a decision by this stage’s owner.'); }
+    if (CARRIES.includes(d.action)) {
+      bytes = unpack(files);
+      const { publisher, id, version, digest } = d;
+      try { if (!same(inspectOrdinary(bytes).pin, { publisher, id, version, digest })) throw new Error(); } catch { throw refuse('package'); }
+    } else if (files !== null) throw refuse('package');
+    const { found, fence } = await seen(), here = found.find(({ family }) => family.id === d.id);
+    let allowed = async () => true;
+    if (!here?.kept.has(message)) {
+      if ((bytes || d.action === 'turn-on') && fence.withdrawn.includes(`${d.id}@${d.version}`)) throw refuse('withdrawn');
+      if (d.action === 'turn-on') {
+        const { on } = stage;
+        if (!here?.files || here.damaged || here.family.digest !== d.digest) throw refuse('installed');
+        const { digest, open } = layoutOf(here.files), { services } = inspectOrdinary(here.files).brings;
+        if (digest !== d.layout) throw refuse('tables');
+        // Nothing here gives a plugin a service or an answer to a visitor, so one that is promised either stays off.
+        if (!on || services.length || !d.allows!.every(operation => open.includes(operation))) throw refuse('closed');
+        const plugin = { ...here.family, allows: d.allows! };
+        allowed = async () => await on.allows(structuredClone(plugin)) === true;
+      }
+    }
+    if (!await allowed()) throw refuse('closed');
+    // Kept first. If the answer is lost, the plugin stays closed and a withdrawal counts, also if the database is then put back.
+    keepFence(folder, expecting(fence, message));
+    let receipt: Receipt;
+    try {
+      receipt = await inTurn('BEGIN', async db => {
+        const got = (await db.query('SELECT ordinary.apply($1, $2, $3, $4, $5) AS receipt', [message, signature, ownerSpki, bytes && [...bytes.keys()], bytes && [...bytes.values()]])).rows[0].receipt;
+        if (!await allowed()) throw refuse('closed');
+        return got;
+      });
+    } catch (error) {
+      if (error instanceof Refusal) keepFence(folder, fence); // It certainly didn't happen.
+      throw error;
+    }
+    // It did, and that is the answer, whatever happens to this next look.
+    await seen().then(({ at }) => { if (at.number === fence.number) keepFence(folder, fence); }).catch(() => {});
+    return receipt;
+  });
+
+  async function use(given: Record<string, unknown>): Promise<Answer> {
+    const { id, instance, revision, at, who, request } = given as { id: string; instance: string; revision: number; at: Point; who: Who; request: string };
+    const { on } = stage, now = await looking(), here = now.found.find(({ family }) => family.id === id);
+    if (!on || !here?.files || !usable(here, now.fence)) throw refuse('closed');
+    if (!same(at, now.at) || here.family.instance !== instance || here.family.revision !== revision) throw refuse('revision');
+    const { publisher, version, digest, allows } = here.family, pin = { publisher, id, version, digest }, area = areaOf(scope.database, instance);
+    let ready;
+    try { ready = planned({ site: scope.site, pin, files: here.files, allows }, who, request); } catch { throw refuse('request'); }
+    const allowed = async () => { if (await on.allows(structuredClone(here.family)) !== true) throw refuse('closed'); };
+    await allowed();
+    // Shorter than a change waits, so turning off always gets its turn.
+    return inTurn('BEGIN', async db => {
+      const open = await db.query('SELECT ordinary.hold($1, $2, $3, $4, $5, $6, $7) AS open', [id, instance, revision, digest, ready.operation, at.number, at.head]);
+      if (open.rows[0].open !== true) throw refuse('closed');
+      let got;
+      try { got = await operate(db, area, on.key, revision, who, request, ready); } catch (error) {
+        if ((error as { code?: string }).code) throw error;
+        throw refuse('request');
+      }
+      await allowed();
+      return got;
+    }, () => on.connect(area), 4);
+  }
 
   return {
     /** For the table of what the paired admin may ask. The link has checked who asks. */
     calls: { async [CALL](given: unknown): Promise<unknown> {
-      if (bounded(given, ['do']) && given.do === 'list') return (await looking()).map(({ listed }) => listed);
+      if (bounded(given, ['do', 'since']) && given.do === 'list' && Number.isSafeInteger(given.since) && (given.since as number) >= 0) {
+        const { at, steps, found, fence } = await looking(given.since as number);
+        return { at, steps, plugins: found.map(one => ({ ...one.family, damaged: one.damaged, ready: usable(one, fence) })) } satisfies Look;
+      }
       if (bounded(given, ['do', 'files', 'message', 'signature']) && given.do === 'change') return change(given);
+      if (bounded(given, ['at', 'do', 'id', 'instance', 'request', 'revision', 'who']) && given.do === 'use') return use(given);
       throw refuse('package');
     } },
     /** Inside this Bridge only: the installed package, checked, with copies of its files. For reviewing a later step, not for running it. */
     async reopen(id: string) {
-      const found = (await looking()).find(({ listed }) => listed.id === id);
-      if (!found?.files || found.listed.state !== 'off') throw refuse('installed');
-      return { ...found.listed, files: found.files };
+      const here = (await looking()).found.find(({ family }) => family.id === id);
+      if (!here?.files || here.damaged || here.family.state !== 'off') throw refuse('installed');
+      return { ...here.family, files: here.files };
     },
   };
 }
