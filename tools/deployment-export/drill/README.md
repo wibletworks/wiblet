@@ -4,7 +4,7 @@ This extends the [portable shipment drill](../README.md). It runs on one compute
 
 ## Repeat locally
 
-From a clean candidate checkout with Node 24 and Python 3, run the following command. No database service, container engine, user input or network connection is needed.
+From a clean candidate checkout with full Git history, Node 24 and Python 3, run the following command. No database service, container engine, user input or network connection is needed.
 
 ```sh
 node --test tools/deployment-export/drill/host.test.mts

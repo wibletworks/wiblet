@@ -43,7 +43,7 @@ function open(bytes: Buffer, d: Destination) {
   const identities = [pair.database, pair.managementSigning, pair.bridgeSigning, pair.clientCertificate,
     pair.serverCertificate, pair.sealing, ...Object.values(volumes)].sort();
   const content = hash({ installation: pair.installation, site, stage, release, candidate, delivery,
-    contract, plugins, lock: runtime.lock, platform: runtime.platform });
+    contract, plugins, lock: runtime.lock, platform: runtime.platform, source: d.source });
   return { status, content, epoch, identities, target, runtime, ownerDecision: pair.ownerDecision,
     graph: hash(d.local.runtime), storage: hash({ pair, volumes }) };
 }

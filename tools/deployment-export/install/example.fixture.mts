@@ -9,14 +9,20 @@ import { pack, plan } from '../archive.mts';
 import { binding, graph } from '../envelope.mts';
 import { bridge, evidence, observation, release } from '../stage.fixture.mts';
 import { fixture } from '../fixture.mts';
-import { closure, exportRecipe, propose, type Destination, type Host } from './recipe.mts';
+import { closure, exportRecipe, propose, type Destination, type Host, type Source } from './recipe.mts';
 
 export const installer = generateKeyPairSync('ed25519');
 const script = fileURLToPath(new URL('../portable/context.py', import.meta.url));
 const data = execFileSync('python3', ['-I', '-B', '-c',
-  "import runpy,sys,base64; a,b=runpy.run_path(sys.argv[1])['context']();print(base64.b64encode(a).decode());print(base64.b64encode(b).decode())",
+  "import runpy,sys,base64; a,b=runpy.run_path(sys.argv[1])['rehearsal']();print(base64.b64encode(a).decode());print(base64.b64encode(b).decode())",
   script], { encoding: 'utf8' }).trim().split('\n');
 export const context = Buffer.from(data[0]!, 'base64'), inventory = Buffer.from(data[1]!, 'base64');
+// The rehearsal's own approval, for the old files that context.py reads from Git.
+export const source: Source = {
+  commit: '68b741af11b23b713bca8fc113fb3451c217cc0f', tree: '511d6a031166da2ea4c8d6faf665bf0abf76a6c3',
+  context: '2165b210326b8c5faae1d3f98a3701f710d15c567ac921186fda32873aa1e115',
+  inventory: 'd0e81da95fbbdd44c3be8c30fade38fbb7b42eebb027053e11336f6203138d3e',
+};
 const forms = JSON.parse(readFileSync(new URL('../../../plugins/forms/plugin.json', import.meta.url), 'utf8'));
 export const shared = { publisher: forms.publisher, id: 'private-shared', version: '1.0.0' };
 export function files(change: object) {
@@ -58,8 +64,8 @@ export function example(stage: keyof Host = 'test', replacement = false, upgrade
   local.archive = pack(input, local.releasePlan, release.privateKey);
   local.effective = graph(local.pairing, local.runtime, input.runtime.platform);
   const status = observation(local, endpoint);
-  const approved = sha256(canonical(propose(local, status.envelope, host, shelf)));
-  const shipment = exportRecipe(local, status, host, shelf, approved, installer.privateKey);
+  const approved = sha256(canonical(propose(local, status.envelope, host, shelf, source)));
+  const shipment = exportRecipe(local, status, host, shelf, source, approved, installer.privateKey);
   const blobs = ['source', 'settings', 'notices', 'inventory', 'compose', 'template', 'builder', 'config', 'worker',
     'recipe', 'schema', 'base', ...['site', 'live', 'keeper', 'db', 'relay', 'bootstrap']
       .flatMap(role => [role, role + '-config', role + '-layer', role + '-archive'])];
@@ -68,7 +74,7 @@ export function example(stage: keyof Host = 'test', replacement = false, upgrade
     artifacts.delete(sha256('live'));
     artifacts.set(input.runtime.live, Buffer.from('live-next'));
   }
-  const destination: Destination = { host, stage, shelf, artifacts, target: input.target, approved, context, inventory,
+  const destination: Destination = { source, host, stage, shelf, artifacts, target: input.target, approved, context, inventory,
     installer: installer.publicKey, local: { releasePlan: local.releasePlan, releaseKey: local.releaseKey,
       runtime: local.runtime, effective: local.effective }, observation: { response: status.response,
       exporter: status.exporter, bridge: status.bridge, challenge: status.challenge, review: status.review } };

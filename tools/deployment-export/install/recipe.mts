@@ -12,7 +12,11 @@ type Slot = { pair: Pairing; volumes: Record<typeof roles[number], string> };
 export type Host = Record<Stage, Slot>;
 export type Shelf = { files: Parameters<typeof validatePlugins>[0]; history: NonNullable<Parameters<typeof validatePlugins>[1]> };
 export interface Shipment { archive: Buffer; envelope: Buffer; recipe: Buffer }
+// The independently approved source of this export. There is no default: a caller
+// that has no approval of its own cannot fall back to the rehearsal's old files.
+export interface Source { commit: string; tree: string; context: string; inventory: string }
 export interface Destination {
+  source: Source;
   host: Host;
   stage: Stage;
   target: Inputs['target'];
@@ -65,12 +69,20 @@ function isolation(host: Host, stage: Stage) {
   return hash({ binding: binding(selected), volumes: host[stage].volumes });
 }
 
-const source = Object.freeze({
-  commit: '68b741af11b23b713bca8fc113fb3451c217cc0f', tree: '511d6a031166da2ea4c8d6faf665bf0abf76a6c3',
-  context: '2165b210326b8c5faae1d3f98a3701f710d15c567ac921186fda32873aa1e115',
-  inventory: 'd0e81da95fbbdd44c3be8c30fade38fbb7b42eebb027053e11336f6203138d3e',
-});
-export function propose(evidence: Evidence, envelope: Buffer, host: Host, shelf: Shelf) {
+function sourcePins(source: Source) {
+  exact(source, ['commit', 'tree', 'context', 'inventory']);
+  for (const pin of [source.commit, source.tree]) check(typeof pin === 'string' && /^[0-9a-f]{40}$/.test(pin));
+  for (const pin of [source.context, source.inventory]) check(typeof pin === 'string' && /^[0-9a-f]{64}$/.test(pin));
+  return { ...source };
+}
+// The bytes must be the approved ones and must name the approved commit themselves.
+function sourceBytes(source: Source, context: Buffer, inventory: Buffer) {
+  check(Buffer.isBuffer(context) && Buffer.isBuffer(inventory) &&
+    sha256(context) === source.context && sha256(inventory) === source.inventory);
+  const record = JSON.parse(inventory.toString());
+  check(record.commit === source.commit && record.tree === source.tree && record.archive === source.context);
+}
+export function propose(evidence: Evidence, envelope: Buffer, host: Host, shelf: Shelf, source: Source) {
   const { manifest } = inspect(evidence.archive, evidence.releasePlan, evidence.releaseKey);
   const target = manifest.target;
   const storage = isolation(host, target.stage);
@@ -79,7 +91,7 @@ export function propose(evidence: Evidence, envelope: Buffer, host: Host, shelf:
   check(canonical(packages.order) === canonical(manifest.plugins) && packages.lock === manifest.runtime.lock);
   const review = hash(requirements(evidence));
   return {
-    format: 'wiblet.private-install.preview.1', source, target, storage,
+    format: 'wiblet.private-install.preview.1', source: sourcePins(source), target, storage,
     envelope: sha256(envelope), review, archive: sha256(evidence.archive),
     packages: packages.lock, runtime: hash(evidence.runtime),
     steps: ['verify-release', 'check-isolation', 'verify-private-dependencies', 'hold'],
@@ -89,9 +101,9 @@ export function propose(evidence: Evidence, envelope: Buffer, host: Host, shelf:
 const message = (recipe: object) => Buffer.from('wiblet private install preview 1\n' + canonical(recipe));
 
 export function exportRecipe(evidence: Evidence, observation: Observation, host: Host, shelf: Shelf,
-  approved: string, signer: KeyObject): Shipment {
+  source: Source, approved: string, signer: KeyObject): Shipment {
   observe(evidence, observation);
-  const recipe = propose(evidence, observation.envelope, host, shelf);
+  const recipe = propose(evidence, observation.envelope, host, shelf, source);
   check(hash(recipe) === approved && signer.type === 'private' && signer.asymmetricKeyType === 'ed25519');
   const signature = sign(null, message(recipe), signer).toString('base64url');
   return { archive: Buffer.from(evidence.archive), envelope: Buffer.from(observation.envelope),
@@ -120,11 +132,10 @@ function runtimeBytes(runtime: Evidence['runtime'], pins: Inputs['runtime'], art
 export function verifyImport(shipment: Shipment, destination: Destination) {
   try {
     exact(shipment, ['archive', 'envelope', 'recipe']);
-    const { host, stage, target, shelf, local, observation, installer, approved, context, inventory } = destination;
+    const { source, host, stage, target, shelf, local, observation, installer, approved, context, inventory } = destination;
     const { archive, envelope, recipe } = shipment;
     check(Buffer.isBuffer(recipe) && recipe.length <= 8192 && Buffer.isBuffer(envelope) && envelope.length <= 8192);
-    check(Buffer.isBuffer(context) && Buffer.isBuffer(inventory) &&
-      sha256(context) === source.context && sha256(inventory) === source.inventory);
+    sourceBytes(source, context, inventory);
     check(installer.type === 'public' && installer.asymmetricKeyType === 'ed25519' &&
       [local.releaseKey, observation.exporter, observation.bridge].every(key => !installer.equals(key)));
     const record = JSON.parse(recipe.toString());
@@ -135,7 +146,7 @@ export function verifyImport(shipment: Shipment, destination: Destination) {
     check(signature.toString('base64url') === record.signature && verify(null, message(record.recipe), installer, signature));
     const evidence = { ...local, pairing: host[stage].pair, archive };
     observe(evidence, { ...observation, envelope });
-    const expected = propose(evidence, envelope, host, shelf);
+    const expected = propose(evidence, envelope, host, shelf, source);
     check(canonical(expected) === canonical(record.recipe));
     runtimeBytes(local.runtime, inspect(archive, local.releasePlan, local.releaseKey).manifest.runtime, destination.artifacts);
     return { state: 'verified-held', stage, review: approved, packages: 'off', activation: false, execute: false } as const;
