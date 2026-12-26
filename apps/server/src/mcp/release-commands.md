@@ -23,11 +23,11 @@ The current delivery must be marked, have the expected stage ID and have an appr
 
 ## The panel for people
 
-[The panel](../../../admin/connected/release-commands.tsx) and [its styles](../../../admin/connected/release-commands.css) aren’t on any screen yet, and no server answers it. The change that adds `POST /api/release/commands` puts it on the Test release screen, imports its styles and adds its steps to the editor’s guide.
+[The panel](../../../admin/connected/release-commands.tsx) sits last on the [Test release screen](../../../admin/releases.md#find-a-test-release-task), and only when the server says it answers the search.
 
 It takes a signed-in connection’s `request` and sends only a query, or a name with its version. It asks nothing until someone presses **Find tasks**. **Check access** looks one task up again, shows its operation name and does nothing else. The keyboard then goes on from the status line, because the pressed button is gone. Any answer for another stage or workspace, of another shape or with a repeated name shows as **Tasks unavailable. Search again.** Closing the panel, hiding the tab, typing or switching connection drops the results. Nothing is stored.
 
-Run `node --import tsx --test test/release-commands.test.tsx` from `apps/admin` for its markup and the answers it refuses. The browser check comes with the screen.
+Run `node --import tsx --test test/release-commands.test.tsx` from `apps/admin` for its markup and the answers it refuses. [The browser check](../../browser/release-commands.check.ts) opens the real admin on the real server: searching, checking with the keyboard, a narrow phone, and Production without the panel. Run `WIBLET_PLAYWRIGHT=/path/to/a/folder/with/playwright node --test apps/server/browser/release-commands.check.ts` from the root, with Docker.
 
 ## Offline verification
 
