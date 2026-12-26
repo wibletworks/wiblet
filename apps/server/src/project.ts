@@ -310,8 +310,9 @@ const meant = (p: Project, { file, line }: Problem): boolean => {
 /** `worthALook` in worth.ts. It goes further than the check, into pages that nobody asked for. Whatever happens there, a site that is sound is sound. */
 export const worthALook = (p: Project): Promise<Problem[]> => drawn<Problem[]>(p, 'worth', { manifest: readOwn(resolve(p.at), join(resolve(p.at), 'wiblet.json')).toString('utf8') }).then(all => [...all, ...p.loose.filter(l => l.perhaps).map(({ perhaps: _, ...l }) => l)].filter(q => !meant(p, q))).catch(error => { if (error instanceof Broken) return []; throw error; });
 /** `check` in checking.ts. */
-export async function check(p: Project, real = false, seconds?: number): Promise<ReturnType<typeof checking>> {
-  const { problems, ...more } = await drawn<ReturnType<typeof checking>>(p, 'check', { real }, seconds);
+export async function check(p: Project, real = false, seconds?: number, report?: (lines: unknown) => void): Promise<ReturnType<typeof checking>> {
+  const { problems, componentReport, ...more } = await drawn<ReturnType<typeof checking> & { componentReport?: unknown }>(p, 'check', { real, catalogue: !real && !!report }, seconds);
+  if (!real) report?.(componentReport);
   const entry = p.schema.none && more.pages.find(path => path.split('/').includes(Object.keys(NONE.fixtures)[0]!));
   if (entry) problems.push({ file: join(p.at, p.entry), says: `There is a page for each entry, under ${entry.slice(0, entry.lastIndexOf('/')) || '/'}, and wiblet.json says nothing of what an entry is.`, fix: inReact(p.entry) ? "say which collection they are of: entryPages('/events', EventPage, { of: collection('event') }). Or write its fields under \"schema\" in wiblet.json." : 'write what one is called and its fields under "schema" in wiblet.json.' });
   return { problems: real ? problems : [...problems, ...p.loose.filter(l => !l.perhaps && !problems.some(q => q.says === l.says)).map(({ perhaps: _, ...l }) => l)], ...more };
@@ -319,9 +320,9 @@ export async function check(p: Project, real = false, seconds?: number): Promise
 /** `seen` in checking.ts, for any template that was bundled once. */
 export const seen = async (code: string, given: Parameters<typeof seeing>[1]) => (await ask<Seen[]>('seen', [code], given, LONGEST)).value;
 /** Loads it and refuses anything `check` finds. */
-export async function sound(at: string, seconds?: number): Promise<Project & { pages: string[] }> {
+export async function sound(at: string, seconds?: number, report?: (lines: unknown) => void): Promise<Project & { pages: string[] }> {
   try {
-    const project = await load(at), { problems, pages } = await check(project, false, seconds);
+    const project = await load(at), { problems, pages } = await check(project, false, seconds, report);
     if (problems.length) throw new Broken(problems);
     return { ...project, pages };
   } catch (error) { const other = error instanceof Broken && madeFor(at); throw other ? new Broken((error as Broken).problems, other) : error; }

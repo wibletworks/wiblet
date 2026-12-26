@@ -117,12 +117,22 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
     if (into.start[f.id] && JSON.stringify(into.start[f.id]!.start) !== JSON.stringify(f.start)) stop(`${f.id} starts as two different things on one page.`, 'give one of them another ID, or write what it starts with once.', f.at, into.start[f.id]!.at);
     into.start[f.id] ??= f;
   };
+  // Only synthetic discovery contributes usage. Rendering visitor or editor data must never change it.
+  const declarations = new Set<string>(), observed = new Set<string>();
+  const libraries = new WeakSet<readonly string[]>();
   const none = (): Seen => ({ fields: [], used: new Set(), start: Object.create(null) });
   /**
    * Draws it to find what is asked for: with nothing written, with everything, and with each option in turn. The first has to work,
    * as a new site is like that. What goes wrong in the others is for the check to say, which draws the site’s real pages.
    */
-  const read = (inside: (records: Records, full: boolean) => ReactNode, { id: name, path, title, page, entry }: { id: string; path: string; title: string; page?: string; entry?: true }, seen: Seen = none()): Seen => {
+  const read = (inside: (records: Records, full: boolean) => ReactNode, { id: name, path, title, page, entry, route }: { id: string; path: string; title: string; page?: string; entry?: true; route?: string }, seen: Seen = none()): Seen => {
+    const component = (catalogue: readonly string[], placement: string) => {
+      if (!libraries.has(catalogue)) {
+        libraries.add(catalogue);
+        for (const line of catalogue) { if (declarations.size >= 201) break; declarations.add(line); }
+      }
+      if (observed.size < 201) observed.add('Observed ' + placement + ' on ' + name + (route ? ' at ' + route : ''));
+    };
     const once = (full: boolean, chosen?: { id: string; part: Part; value: string }) => {
       let into: Seen | undefined, nowhere: { of: string; at: Error } | undefined;
       // Several, so that what comes between two or after the second one is found too. The page of an entry always has that one.
@@ -151,7 +161,7 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
         const at = f.part === 'pages' ? values : f.part === 'details' ? details : styles;
         at[f.id] = chosen?.id === f.id && chosen.part === f.part ? chosen.value : full ? f.start ?? sample(f.kind.type) : null;
       };
-      const html = draw({ path, records, purpose: 'preview', look: (_, value) => ({ label: value || 'Sample', src: 'data:,' }), site: { pages: {}, menus: links, details, design: styles }, title, own: entry && { id: 'sample', field: TITLE, title: full ? title : null }, page: page === undefined ? null : { id: page, path, title, template: name, values }, occurrences: [], knows: () => true, addressOf, leave, used, entriesOf: home => { homeOf(home); return full ? [1, 2, 3].map(n => stand(n, home, true)) : []; }, has: () => true, reading: { note, full, nowhere: (of, at) => { nowhere ??= { of, at }; } } },
+      const html = draw({ path, records, purpose: 'preview', look: (_, value) => ({ label: value || 'Sample', src: 'data:,' }), site: { pages: {}, menus: links, details, design: styles }, title, own: entry && { id: 'sample', field: TITLE, title: full ? title : null }, page: page === undefined ? null : { id: page, path, title, template: name, values }, occurrences: [], knows: () => true, addressOf, leave, used, entriesOf: home => { homeOf(home); return full ? [1, 2, 3].map(n => stand(n, home, true)) : []; }, has: () => true, reading: { component, note, full, nowhere: (of, at) => { nowhere ??= { of, at }; } } },
         inside(records, full), () => { into = page === undefined ? undefined : seen; }, () => { into = undefined; });
       // An empty address leads to the page that it stands on.
       if (nowhere && /<a\b[^>]*? href=""/.test(html)) { const [of, how] = nowhere.of.split('\n'); stop(`A link goes to a page of ${of}, and they have no pages of their own.`, `write ${how} in the pages of site(…), or take the link out.`, nowhere.at); }
@@ -193,7 +203,7 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
     const seen = seenOf.get(t);
     if (!(thing instanceof Page)) { if (!seen) seenOf.set(t, read(() => body(t.body), { id: t.id, path: '/', title: t.label, page: t.id })); }
     // What it starts with is that page’s own, as `Welcome to ${usePage().title}` is.
-    else { const its = read(() => body(t.body), { id: t.id, path: thing.path, title: thing.title, page: thing.id }, { ...seen ?? none(), start: Object.create(null) }); seenOf.set(t, its); startOf.set(thing, its.start); }
+    else { const its = read(() => body(t.body), { id: t.id, path: thing.path, route: thing.path, title: thing.title, page: thing.id }, { ...seen ?? none(), start: Object.create(null) }); seenOf.set(t, its); startOf.set(thing, its.start); }
     if (thing instanceof Page) { pages.push(thing); place(thing.id, thing.at); for (const [id, f] of Object.entries(startOf.get(thing)!)) place(`${thing.id} ${id}`, f.at); for (const id of Object.keys(thing.values)) place(`${thing.id} ${id}`, thing.at); }
   }
   read(() => body(notFound), { id: 'not-found', path: '/not-found', title: 'Page not found' });
@@ -218,6 +228,7 @@ export function site({ layout, pages: given, notFound = h('h1', null, 'Page not 
     return { id, label, plural, ...(own ? { path: own.path, ...(address === undefined ? {} : { address }) } : {}),
       fields: all.map(f => ({ id: f.id, label: f.more.label!, ...f.kind, ...(f.sample === undefined ? {} : { sample: f.sample }) })), ...(all.length ? { sometimes: all.map(f => f.id) } : {}) };
   });
+  if (declarations.size) Object.defineProperty(parts, 'componentReport', { value: [...declarations, ...observed] });
   Object.defineProperties(parts, { where: { value: where }, leftOut: { value: leftOut }, unused: { get: () => [...asked.values(), ...[...fields.values(), ...menus.values(), ...entries.values(), ...[...homes.values()].flatMap(its => [...its.fields.values()])].filter(c => !used.has(c.id)).map(c => ({ says: `${c.id} is asked for, and nothing is drawn or decided with it on any page.`, fix: `print it, {${idIn(c.id)}}, or decide something with ${idIn(c.id)}.value or .filled. Compared by itself, it is never equal to a word and never empty.`, stack: c.at.stack }))] } });
 
   /** `open` is the design of the page that is drawn. A field that another page has isn’t on this one. */
