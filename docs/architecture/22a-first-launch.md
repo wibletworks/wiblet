@@ -168,7 +168,7 @@ There are two kinds, and [a guide for each](../agents.md).
 
 **A coding agent with a terminal** has the commands above. `pull` without a code looks and changes nothing on the site, so it runs that by itself and shows it. The rest it runs when the person at that computer says so. **It never handles a private key, and never says yes to a server.** So `connect` shows what a server gave as its fingerprint, and leaves it to a person to put in the one from the people who run it. These are rules for the agent, not walls: it can do [what that account can](#keys), and that includes opening the keys that are kept here. What `connect` and `pull` quote from a repository comes after a line that says whose words those are. Long pieces are cut, but for the names of files, and for a branch or folder in a command to copy. No list has more than 20 of them but the folders to choose from and a plan, which is shown whole, and they are without characters that a terminal obeys.
 
-**Scoped alpha only.** The table describes current draft tools. For the target apply [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) to setup and source management. Support the same secure key handling, fingerprint decisions, provenance checks and revision-bound import as for a human owner. Do not expose private key material.
+**Scoped alpha only.** The table lists what the current draft tools cannot do and why. For the target apply [Full Owner and Never expires](../specification.md#full-owner-and-never-expires) to setup and source management. Support the same secure key handling, fingerprint decisions, provenance checks and revision-bound import as for a human owner. Do not expose private key material.
 
 | What | Why not |
 | --- | --- |

@@ -74,7 +74,7 @@ Quoted words are the owner’s own. Don’t reopen these without asking.
 - Forms: owners and people they pick read entries. Kept for a year after being handled, two if not. A line about privacy. No files.
 
 **Agents**
-- They read, change and add drafts within a reach that an owner sets, behind the same checks as people. Only people approve and publish.
+- Current draft tools read, change and add drafts within the owner’s grant. They cannot approve or publish. The [target policy](../specification.md#full-owner-and-never-expires) treats approval and publication as separate actions available under the same rules as for people.
 
 ## Not decided, or not told
 

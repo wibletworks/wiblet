@@ -75,13 +75,13 @@ The last two are written by the database as an edit is stored, so no way of savi
 
 **Existing sites.** When the server starts, one function records the imported fields as revision 1 of the project’s collection and puts existing drafts in it, once. It gives and takes no right. An installation reads its fields from `installation.sites`. The local example has them in code.
 
-**Access is worked out when an entry is made, then copied to it.** Owners get everything. Whoever can create exhibitions then, or see one then, gets what the collection’s two choices say, with the same end date. A scoped agent does not acquire that access by implication. Full Owner follows owner access. After that each entry has its own grants, so one artist can be hidden from one person. The cost: someone who later loses every exhibition keeps the artists they had until those are taken away too. There is no screen for either in G1.
+**Access is worked out when an entry is made, then copied to it.** Owners get everything. Whoever can create exhibitions then, or see one then, gets what the collection’s two choices say, with the same end date. An agent never does. After that each entry has its own grants, so one artist can be hidden from one person. The cost: someone who later loses every exhibition keeps the artists they had until those are taken away too. There is no screen for either in G1.
 
 ## Changing the structure
 
 One database function, `change_structure`, makes a collection, adds a field, renames something or puts fields in order. Everything else calls it.
 
-1. Require current owner authority for this owner operation, including [Full Owner and Never expires](../specification.md#full-owner-and-never-expires). Recheck it at commit. A draft grant alone never includes this right.
+1. Refuse an agent, and anyone who doesn’t own the site. Hold that ownership until the end. Editing entries, or every field of one, doesn’t include this right.
 2. Take the site’s turn for structure changes. Two at once, or one request sent twice, go one after the other. Making an entry shares that turn, so it sees the structure from before or after, never half.
 3. Find the operation ID. The same request again gets the same answer and changes nothing. A different one gets `mismatch`.
 4. If the request was made from an older revision, answer `stale`. A new collection is made from revision 0.

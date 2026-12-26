@@ -15,7 +15,7 @@ Imagine a workshop whose staff need a short list of new questions. A project dev
 | Optional controls | Offer **Mark handled** only to an authorised handler. Keep note editing in the standard view until draft recovery is available. |
 | Fallback | Remove this registration to return to the standard list. Keep Forms and its records in place. |
 
-A site developer can design this page with invented rows without permission to see a single enquiry. An owner still chooses readers and handlers separately on each stage. An editor has no implied right. An agent may prepare project code with synthetic examples and cannot read or act on enquiries.
+A site developer can design this page with invented rows without permission to see a single enquiry. An owner still chooses readers and handlers separately on each stage. An editor has no implied right. The current draft tools cannot read or act on enquiries. An agent can prepare code with synthetic examples. The [target policy](../specification.md#full-owner-and-never-expires) requires the same stage and action checks as for an equivalent person.
 
 ## Bind to the public operations
 
