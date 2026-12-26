@@ -96,12 +96,12 @@ All other steps are the same, also for [a site with a repository of its own](sit
 
 The same way in the browser, for an owner. It takes one line on the front page from the code to a visitor, and says at each step who can see it. Try it first on a new site that holds nothing yet: choose **Start a new site** [the first time you open Wiblet](setup.md), and it makes the folder in `projects/`. [`source-to-test.check.ts`](../apps/server/browser/source-to-test.check.ts) goes this way on a real server, for a site in a folder with one test site and an owner who publishes alone.
 
-You need two things first. The card in step 4 says which one is missing.
+You need two things first. The card in step 4 says if one of them is missing, but not whether the test site runs.
 
 - **Publishing.** `wiblet publishing` turns it on, once. With Node, also keep `pnpm wiblet site` running in another terminal. With Docker the test site runs already.
 - **A first release** on the test site. Choose **Changes**, tick what should go out, and publish. If **Use the new page design** is there, tick it too.
 
-The example, and a site from a folder outside `projects/`, have no **Look for changes**. [What to do then](setup.md#connect-a-repository-later).
+The example has no **Look for changes**, because it is part of Wiblet. Use a site of your own. A site from a folder that isn’t directly in `projects/`, or that came in before Wiblet kept its folder, has none either. [What to do then](setup.md#connect-a-repository-later).
 
 1. **Change the code.** In `template/pages/home.tsx`, put a line under the heading:
 
@@ -110,15 +110,15 @@ The example, and a site from a folder outside `projects/`, have no **Look for ch
    <p>Open at low tide</p>
    ```
 
-   Run `wiblet check` and `wiblet preview` on the folder, as in [step 6](#add-a-field). If the site comes from a repository, commit and push. *Only you have it.*
+   Run `wiblet check` and `wiblet preview` on the folder, as in [step 6](#add-a-field). With Docker, the preview is `PROJECT=projects/<its folder> docker compose up preview`. If the site comes from a repository, commit and push. *Nobody has it in Wiblet yet.*
 
 2. **Look for changes.** Open **Settings → Source** and choose **Look for changes**. Under **Changes there** it lists what would change. Here that is `Different, with the same content`, with the front page’s address. *Nothing has changed on the site.*
 
-3. **Bring them in.** What people wrote stays. *Everyone who writes on the site has it now, in the drafts. Visitors don’t.*
+3. **Bring them in.** Wiblet may ask for your password first. What people wrote stays. *Everyone who writes on the site has it now, in the drafts. Visitors don’t.*
 
 4. **Look at the pages.** That is under **On its way to visitors**, on the same screen. It opens the front page in a new tab, with your line and what people wrote. **Edit**, in the corner, changes words right there. Close the tab to go on.
 
-5. **Review and publish.** On **Source**, the same card says **The newest page design isn’t on Test site yet**, and leads on. Tick **Use the new page design**. It is never ticked for you, because it can change every page. Then choose **Publish**. To see whole pages first, choose **Look at the copy before publishing** instead: that makes a fixed copy, and on its screen you choose **Approve**, then **Publish**. *Visitors to the test site have it once it says* **Published and checked**.
+5. **Review and publish.** On **Source**, the same card says **The newest page design isn’t on Test site yet**, and leads on. Tick **Use the new page design**. It is never ticked for you, because it can change every page. What you changed yourself in the drafts is ticked already: take the tick off what should stay behind. Then choose **Publish**. To see whole pages first, choose **Look at the copy before publishing** instead: that makes a fixed copy, and on its screen you choose **Approve**, then **Publish**. *Visitors to the test site have it once it says* **Published and checked**.
 
 6. **See it as they do.** **Source** now says **Test site has everything**, and **Open Test site** is beside it. If other changes still wait in the drafts, it says **Test site has the newest page design** instead.
 
@@ -129,13 +129,14 @@ The example, and a site from a folder outside `projects/`, have no **Look for ch
 | **Others send changes to Test site** | You can’t prepare a release there. Ask whoever runs this Wiblet |
 | **Nothing is on Test site yet** | Publish the first release. If the card says to tick **Use the new page design**, do: without it, your newest code stays behind |
 | **Can’t compare the drafts with Test site** | Nothing. It tries again by itself. What you brought in is safe |
+| **You can’t compare the drafts with Test site any more** | What you may do there has changed. Ask whoever runs this Wiblet |
 | **Test site has the newest page design** | Your code is out. Words that people changed aren’t yet |
 
-With [several stages](user-guide.md#several-stages) the card is about the one you chose last in this tab, or Test site if you chose none. **Releases** then shows how the next stage stands beside it.
+With [several stages](user-guide.md#several-stages) the card is about the one you chose last in this tab, or Test site if you chose none. `wiblet stages` turns publishing on there, and with Node you keep `pnpm wiblet site all` running. If another stage comes next, step 6 has **Releases** in place of **Open Test site**: it shows how the next stage stands, and opens each.
 
 If someone else has to approve, the button is **Review changes**. Tick the new page design there, and choose **Send**. Then [they approve and publish it](user-guide.md#approve-and-publish).
 
-If the new look is wrong, open **Releases**. Under the three dots of the release before, choose [**Use only the page design**](user-guide.md#go-back-to-an-earlier-release) of that release, then approve and publish the copy it makes. Then put the code right, and go from step 1 again.
+If the new look is wrong, open **Releases**, and with several stages the stage’s own **Releases**. Find the last release that says **It has another page design**. Under its three dots, choose [**Use only the page design**](user-guide.md#go-back-to-an-earlier-release) of that release. Then approve and publish the copy it makes. Then put the code right, and go from step 1 again.
 
 ## Other changes
 
