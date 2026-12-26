@@ -32,6 +32,18 @@ This is source with tests. No route, screen, command or MCP tool reaches it yet.
 
 `list` replays every signed step and checks the stored files. A plugin that fails says `damaged: true`, hides no other, and can still be withdrawn and removed. `reopen(id)` gives a checked copy of the files inside the Bridge only.
 
+## On the server
+
+[`ordinaryPackages`](../../apps/server/src/ordinary-packages.ts) is for a trusted caller that has the owner’s authenticated session, their credential epoch, the enrolled signer’s public key and the paired folder. It holds no signing key and adds no route.
+
+1. `list()` shows what is on Test.
+2. `review({ action, files })`, or `review({ action, id })` to withdraw or remove, gives the words to sign, what is there now and what the package brings.
+3. The owner signs the words outside this process. `send(review, signature)` checks the signature, holds the owner’s session and role while Test answers, and returns `done` with the receipt.
+
+A lost answer is asked for once more by itself. `unsure` means that it may have happened: keep the review and signature, and send the same two again. A refusal is thrown, and then nothing happened.
+
+An agent can’t do this yet. When a route is added, a Full Owner agent’s tool belongs beside it with the same check.
+
 ### When something goes wrong
 
 - **No answer came back.** Send the same words and signature again. The Bridge gives the receipt it gave the first time, also after the 15 minutes, and nothing happens twice.
@@ -52,4 +64,5 @@ The second check needs Linux, a local Docker socket and `postgres:17.11`. It run
 ```sh
 node --test apps/bridge/test/ordinary.test.ts
 node --test apps/bridge/test/ordinary.check.ts
+node --test apps/server/test/ordinary-packages.test.ts
 ```
