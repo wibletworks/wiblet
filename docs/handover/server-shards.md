@@ -29,6 +29,24 @@ jobs rejected an unexpected output and the aggregate failed. The log omitted
 its path. The server's own private test state reproduced this failure offline.
 Acceptance still requires a successful run on the current integration tree.
 
+## Keep preview output outside the checkout
+
+In the [second late partition](https://github.com/wibletworks/wiblet/actions/runs/51895628739/job/160447003183),
+528 cases passed before the final guard reported name digest `6b3af550c9c2`.
+That digest matches `starter/site/wiblet-env.d.ts`. The [project test](../../apps/server/test/project.test.ts)
+previewed the checked-in starter. [Preview](../../apps/server/src/preview.ts)
+calls [keepTypes](../../apps/server/src/types.ts), which writes that declaration
+beside the project. The file is ignored by Git and still fails the output check.
+
+The test now previews a private copy without any pre-existing declaration,
+checks that the editor types are generated there and removes the copy after
+stopping preview. On a fresh disposable checkout after dependency setup, run
+`node --test apps/server/test/project.test.ts` and inspect
+`git ls-files --others --directory`. Only the dependency directories below
+should remain. The guard labels the known starter declaration and reports
+a fixed location, filesystem type and name digest for other checkout output.
+It never prints arbitrary names or file contents.
+
 ## Coverage contract
 
 The [runner](../../tools/ci-shards.mjs) checks the original package scripts

@@ -168,3 +168,25 @@ test('fixture files must be present, private and unique, and directories must re
   rmSync(moved, { recursive: true });
   assert.throws(check, /Changed fixture directory/);
 });
+
+test('a starter declaration still fails proof and unknown checkout paths stay private', t => {
+  const { cwd, git, sha } = repository(t);
+  const dir = join(cwd, 'starter/site');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, '.gitignore'), 'wiblet-env.d.ts\n');
+  git('add', 'starter/site/.gitignore');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Starter');
+  const revision = git('rev-parse', 'HEAD');
+  assert.notEqual(sha, revision);
+  const check = () => cleanSource(revision, cwd);
+  check();
+  const file = join(dir, 'wiblet-env.d.ts');
+  writeFileSync(file, 'private-payload');
+  assert.throws(check, e => e.message.includes('starter/site (preview declaration) [file]') &&
+    e.message.includes('6b3af550c9c2') && !e.message.includes('private'));
+  rmSync(file);
+  const name = join(dir, 'private-name\n::warning::');
+  symlinkSync('private-target', name);
+  assert.throws(check, e => e.message.includes('starter/site [symlink]') &&
+    !/private|warning|\n/.test(e.message));
+});
