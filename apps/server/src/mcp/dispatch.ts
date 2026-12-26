@@ -102,7 +102,7 @@ export function composeOperations(modules: readonly Operation[], reservedNames: 
   };
 }
 
-/** Matches the network adapter's verified binding. A development adapter can supply
+/** Matches the binding that the proposed network adapter must verify. A development adapter can supply
  * the equivalent server-resolved binding. No client may populate it from tool arguments. */
 export type VerifiedBinding = Readonly<{ creatorId: string; grantId: string; clientId: string }>;
 export function operationTools(bind: ReturnType<typeof composeOperations>,

@@ -40,7 +40,8 @@ function requireThat(ok: unknown): asserts ok {
   if (!ok) throw Error('Invalid operation binding.');
 }
 // Executable bindings pin the complete public JSON schema. Text-only catalogue
-// references retain their existing fingerprints but cannot approve execution.
+// references retain their existing fingerprints. registeredService does not refuse
+// them yet, so register anything executable through defineOperation.
 export function withInputSchema(binding: Binding, schema: object): Binding {
   const text = JSON.stringify(schema, (_key, value) => {
     requireThat(value === null || typeof value === 'string' || typeof value === 'boolean' ||
