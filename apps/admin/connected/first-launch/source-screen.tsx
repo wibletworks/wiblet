@@ -3,7 +3,9 @@ import { Card, Dialog, Empty, More, Notice, Notices, PageHead, Said, SettingRow,
 import { onDay, when } from '../when.ts';
 import type { Key, SourceLink } from './contract.ts';
 import { Copyable } from './frame.tsx';
+import type { Line } from '../release-connection.ts';
 import { KeyFields, NOTHING, PublicHalf, type Typed } from './keys.tsx';
+import { OnItsWay } from './on-its-way.tsx';
 import { PasswordAgain, useSource, type Asking } from './use-source.tsx';
 import { HOSTS, howMany, leftSays, placeIn, print, shortOf } from './where.ts';
 
@@ -11,9 +13,9 @@ import { HOSTS, howMany, leftSays, placeIn, print, shortOf } from './where.ts';
  * Settings, Source: where this site comes from, what has changed there since, and the keys and servers that it uses.
  * Looking changes nothing. What is brought in goes into the drafts, never onto the site that visitors see.
  */
-export function SourceScreen({ link, tool = 'wiblet' }: { link: SourceLink; /** How a command starts here. */ tool?: string }) {
+export function SourceScreen({ link, tool = 'wiblet', line }: { link: SourceLink; /** How a command starts here. */ tool?: string; /** What publishing is asked through. Left out, nothing is said of it. */ line?: Line }) {
   const source = useSource(link), { state: s, busy, trouble, asked } = source, [done, setDone] = useState(''), [open, setOpen] = useState<{ what: 'add' | 'make' } | { what: 'show' | 'remove'; key: Key } | null>(null);
-  const r = s?.repository, f = s?.found, git = s?.way === 'git' && !!r, can = git || s?.way === 'folder' || s?.way === 'new', [looked, setLooked] = useState(false);
+  const r = s?.repository, f = s?.found, git = s?.way === 'git' && !!r, can = git || s?.way === 'folder' || s?.way === 'new', [looked, setLooked] = useState(false), [came, setCame] = useState(0);
   useEffect(() => { document.getElementById('wb-main')?.focus(); }, []);
   const look = async () => { setDone(''); setLooked(false); if (await source.ask({ do: 'look' })) setLooked(true); };
   const bring = () => { setDone(''); void source.ask({ do: 'bring-in', mark: f!.mark }); };
@@ -22,7 +24,7 @@ export function SourceScreen({ link, tool = 'wiblet' }: { link: SourceLink; /** 
   const agree = async () => { setDone(''); const now = await source.ask({ do: 'trust', server: r!.server, fingerprints: prints!.map(p => p.sha256) }); if (now && !now.trouble) await look(); };
   const shut = () => { setOpen(null); source.mend(); }, looking = busy && (asked === 'look' || s?.busy === 'fetching' || s?.busy === 'checking' || s?.busy === 'reading'), bringing = busy && (asked === 'bring-in' || s?.busy === 'bringing-in'), was = useRef(false);
   // It can take longer than the answer, and ask for the password in between.
-  useEffect(() => { if (bringing) { was.current = true; return; } if (!was.current || busy || source.held) return; was.current = false; if (!trouble && !f?.plan && !s?.faults) { setLooked(false); setDone('The changes are in. Visitors see them once you publish.'); } }, [bringing, busy, source.held, trouble, f, s]);
+  useEffect(() => { if (bringing) { was.current = true; return; } if (!was.current || busy || source.held) return; was.current = false; if (!trouble && !f?.plan && !s?.faults) { setLooked(false); setCame(n => n + 1); setDone('The changes are in. Visitors see them once you publish.'); } }, [bringing, busy, source.held, trouble, f, s]);
   return <>
     <PageHead title="Source" actions={can && <button type="button" className="wb-button" data-main={f?.plan || prints ? undefined : ''} aria-disabled={busy} onClick={() => { if (!busy) void look(); }}><Words of={['Look for changes', 'Looking…']} show={looking ? 1 : 0} /></button>} />
     <div className="wb-body"><div className="wb-column">
@@ -45,6 +47,7 @@ export function SourceScreen({ link, tool = 'wiblet' }: { link: SourceLink; /** 
             <div className="wb-changes-foot"><Said>{!open && trouble && trouble.code !== 'unknown-server' && <><strong>{trouble.says}</strong>{trouble.fix && ` ${trouble.fix}`}</>}</Said>
               <button type="button" className="wb-button" data-main={f?.plan || prints ? '' : undefined} aria-disabled={busy || !f?.plan && !prints} onClick={() => { if (busy) return; if (prints) void agree(); else if (f?.plan) bring(); }}><Words of={['Bring them in', 'Bringing them in…', 'Yes, it’s the same']} show={prints ? 2 : bringing ? 1 : 0} /></button></div>
           </Card>}
+          {line && <OnItsWay line={line} when={String(came)} />}
           {(git || s.keys.length > 0) && <Card title="Keys" detail="What Wiblet opens a private repository with. The private halves are sealed, and nobody can see them.">
             {s.keys.map(k => <SettingRow key={k.id} title={k.name} caution={k.lost && 'Its secret is gone, as after a backup was put back, so it opens nothing. Add it again.'} tone="stop"
               detail={<>For {k.server}. {k.made ? 'Made' : 'Added'} {onDay(k.added)}. {k.lastUsed ? `Last used ${onDay(k.lastUsed)}.` : 'Not used yet.'}<br /><code>{print(k.fingerprint)}</code></>}>

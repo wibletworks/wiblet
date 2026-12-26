@@ -128,6 +128,22 @@ test('Source: what was there before can be had back, and changes that take long,
   await type('Password', 'synthetic words for jo'); await page.keyboard.press('Enter'); await button('Bringing them in…').waitFor().catch(() => {}); await page.waitForTimeout(1300); assert.equal(await page.getByText('The changes are in.').count(), 0, 'not before they are'); await page.evaluate('window.finish()'); await page.getByText('The changes are in.').waitFor(); await close();
 });
 
+test('Source: once changes are in, it leads on to the drafts, the review and what comes after, and no answer moves anything', async () => {
+  for (const size of [WIDE, PHONE]) {
+    const { page, button, errors, close } = await open('source', size), way = page.getByRole('region', { name: 'On its way to visitors' }), leads = (name: string) => way.getByRole('link', { name, exact: true }).getAttribute('href'), again = () => page.evaluate("dispatchEvent(new Event('focus'))");
+    await way.getByText('Test site has everything').waitFor(); assert.equal(await leads('Look at the pages'), '#/draft/'); assert.equal(await leads('Open Test site'), 'http://test.ninefold.example/');
+    await button('Look for changes').click(); await page.getByText('Visit has a new version').waitFor(); await page.evaluate("Object.assign(window.wbLine, { design: true, differ: ['visit'] })");
+    // Nobody waits for the next look: that something came in is enough.
+    await button('Bring them in').click(); await way.getByText('The newest page design isn’t on Test site yet').waitFor({ timeout: 3000 }); assert.equal(await leads('Review and publish'), '#/changes');
+    for (const [now, says, to] of [["{ design: false }", 'Test site has the newest page design', '#/changes'], ["{ serving: 0 }", 'Nothing is on Test site yet', '#/changes'], ["{ serving: 3, down: true }", 'Can’t compare the drafts with Test site', '#/changes']] as const) {
+      await page.evaluate(`Object.assign(window.wbLine, ${now})`); assert.deepEqual(await moved(page, async () => { await again(); await way.getByText(says).waitFor(); }), [], says); assert.equal(await leads('Review and publish'), to);
+    }
+    await page.evaluate("Object.assign(window.wbLine, { down: false, design: true }); window.wbLine.stages()");
+    assert.deepEqual(await moved(page, async () => { await again(); await way.getByText('Releases shows how Production stands beside it').waitFor(); }), []); assert.equal(await leads('Review and publish'), '#/changes/to/test');
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true); assert.deepEqual(errors, []); await close();
+  }
+});
+
 test('Getting: a branch that has gone is looked for again, and nothing else is', async () => {
   for (const [code, does] of [['no-branch', 'connect'], ['too-long', 'look']] as const) { const { page, button, asked, close } = await open('getting'); await page.evaluate(`{ const { busy, ...s } = window.wbLink.state; window.wbLink.state = { ...s, trouble: { code: '${code}', says: 'Made up.' } }; }`); await button('Try again').waitFor(); await button('Try again').click(); assert.deepEqual((await asked()).slice(0, 1), [does]); await close(); }
 });
