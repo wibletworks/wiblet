@@ -20,7 +20,7 @@ export async function rehearse(slot: Slot, pin: NoticePin) {
         AND session_user=current_user AND rolname=current_user AND rolcanlogin
         AND NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
         AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members WHERE member=pg_roles.oid)
-        AND current_setting('server_version_num')='170011' AND NOT pg_is_in_recovery()
+        AND current_setting('server_version_num')::int BETWEEN 170000 AND 179999 AND NOT pg_is_in_recovery()
         AND current_setting('transaction_read_only')='off' AND current_setting('default_transaction_read_only')='off'
         AND pg_backend_pid()=$1 AND (SELECT system_identifier::text FROM pg_catalog.pg_control_system())=$2
         AND (NOT $3::boolean OR pg_my_temp_schema()=0)

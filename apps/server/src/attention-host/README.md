@@ -22,10 +22,31 @@ apps/server/node_modules/.bin/tsc -p apps/server --noEmit
 
 The [host tests](../../test/attention-host.test.ts) substitute a synthetic Bridge projection and in-memory SQLite. The [journey](../../attention-fixture/journey.mts) uses in-process MCP Requests with synthetic verification, two explicit pins, replay, withheld actions, human acknowledgement and handling, then revocation. The [UI tests](../../../admin/test/attention-mount.test.tsx) inject a rendering root and build a browser bundle. The earlier deadline regression on d488feea is covered separately by 31be3e72. Historical diagnostics database results do not cover this host.
 
-## Separate PostgreSQL allocation required
+## Database logins
 
-The [rollback fixture](../../attention-fixture/postgres.mts) is a callable test body only. Do not connect it to an existing installation. It neither starts a database nor chooses its own target. Require a separately reviewed signed driver, independently verified disposable cluster, nonce barrier, bounded resources and global deadline, positive final PID 1 and writable SQL checks, exact outside inventory reconciliation and exclusive lock retained on uncertainty.
+Keeper runs [queue.sql](../attention/queue.sql) in a schema named `attention`, then [roles.sql](roles.sql), once and in one transaction in the paired Test database. Neither login owns anything, creates anything or can change or remove a row.
 
-Before entry, provision one isolated synthetic Test installation with a previously committed unknown Forms job and matching admission. Supply its trusted pin with sufficient unexpired time. Use a fresh dedicated PostgreSQL 17.11 connection as attention_trial_reader in wiblet_test. Pin the backend and independently observed system identifier. The independent verify callback must work while this connection is in a transaction. Grant only temporary table creation, control-system identity inspection and the required source reads, including journal xmin. Exclude job request access, inherited roles, permanent creation and source writes. The allocator must independently verify exact ACLs and function rights.
+| Login | May do | May not do |
+| --- | --- | --- |
+| `attention_importer` | Read the columns that the evidence query names, and add to the queue | Read a job's request, a visitor's words or the provider's settings |
+| `attention_desk` | Read the queue and add to it, for people and agents | Read anything of the Bridge, so it can't start a review |
 
-The fixture uses a temporary queue and per-operation savepoints. Expect four audit entries and one unchanged unknown job before rollback. Check idle state and absence of the temporary table afterwards. Any failure, including cleanup uncertainty, holds the allocation for independent reconciliation. Offline tests exercise refusal and simulated rollback only. The SQL joins, real role privileges, live transport and actual rollback remain unverified.
+Both arrive without a password and can't sign in. Keeper gives each its own and `CONNECT` on this one database. To take them away, end their connections, then run `DROP OWNED BY` and `DROP ROLE` for each. The queue and its history stay.
+
+The Bridge's journal allows a sent job to become unknown or done, once. It has no step from unknown to done, so a review of an unknown job is closed by a person and a later confirmation can't reach it yet. The queue accepts one if the Bridge ever offers it.
+
+## PostgreSQL proof
+
+```sh
+node --test apps/server/test/attention-postgres.test.ts
+```
+
+This needs Docker and [the test database's image](../../../../docs/setup.md#start-it-with-node). It makes and removes the database `wiblet_test` and three logins in the test service, never in a real installation. [The fixture](../../attention-fixture/stage.mts) runs the Bridge's own SQL, stores an invented visitor's message with the Forms writer and sends it with the Bridge's recorder. The provider is a capture inside the program that stays silent, so the job becomes unknown the way a real one would. Two things are stand-ins: the visitor's table and `plugin_control.prepared`, which Keeper makes while it prepares a package.
+
+On PostgreSQL 17.12 it shows that:
+
+- a waiting or claimed job, another receipt, a wrong pairing and a restored stage start no review
+- each login is refused what the table above says
+- two people who press at once leave one decision, and the same request sent again adds nothing
+- a review outlives the program, and the duty owner sees it after its deadline
+- the [whole journey](../../attention-fixture/journey.mts) passes with a [temporary queue](../../attention-fixture/postgres.mts) for a login with the importer's rights, and its rollback leaves the queue and the job as they were
