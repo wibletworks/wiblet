@@ -1,3 +1,4 @@
+import { installedAdminCommands } from './mcp/installed-release-commands.ts';
 import { unifiedDrafts } from './mcp/unified-drafts.ts';
 import {providerSettingsRoute} from './provider-settings-route.ts';
 import type {ProviderTurn} from './provider-settings.ts';
@@ -456,8 +457,12 @@ export async function serve(settings: ServerSettings) {
       return send(200, 'text/plain; charset=utf-8', withNotice(found as string));
     }
     if (req.method === 'POST' && path.startsWith(RELEASES)) {
-      const { people: ask } = await signedIn(req);
+      const { people: ask, commands } = await signedIn(req);
       jsonOnly(req);
+      if (path === RELEASES + 'commands') {
+        if (!commands) throw new Refused(404, 'not-found');
+        return reply(await commands(parse(await body(req, 2048))));
+      }
       const people = await ask(), large = Number(req.headers['content-length']) > LIMIT && !!people && await mayBeLarge(people, path);
       const input = parse(await body(req, large ? LARGEST_COPY : LIMIT, large ? 'over-5mb' : 'over-200kb'));
       if (!people && path === `${RELEASES}destinations`) return reply([]);
@@ -465,6 +470,8 @@ export async function serve(settings: ServerSettings) {
       if (said === null) throw new Refused(404, 'not-found');
       if (said === 'invalid') throw new Refused(400, 'invalid');
       if (typeof said === 'string') throw new Refused(413, said);
+      if (commands && path === RELEASES + 'destinations' && Array.isArray(said.answer))
+        return reply(said.answer.map(place => place.id === 'test' ? { ...place, commands: true } : place));
       return reply(said.answer);
     }
     const opened = req.method === 'GET' && /^\/open\/(copy\/)?([\w-]{1,100})$/.exec(path);
@@ -541,7 +548,10 @@ export async function serve(settings: ServerSettings) {
     if (!session) throw new SignedOut();
     const host = sessionHost(pool, session), site = await siteNow();
     if (!site) throw new Refused(404, 'no-site');
-    return { drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), lastChanges: lastChangesOf(host, session.actor, site), agents: installedAgentAccess(host, session, site, settings.site ? undefined : sessionHost(pool, session, PEOPLE_TURN)), pictures: picturesOf(host, session.actor, site), documents: documentsOf(host, session.actor, site, settings.documents ?? { store: null, limits: LIMITS }), ...entriesOf(host, session.actor, site, !settings.site), whole: (have: string | null) => readSite(host, session.actor, site, have),
+    const mount = settings.testForms?.stageOperations?.commands;
+    const commands = !settings.site && mount && mount.site === site && mount.installation === settings.installationId &&
+      !mount.signal.aborted ? (input: unknown) => installedAdminCommands(host, session, mount, input) : undefined;
+    return { commands, drafts: personDrafts(host, session.actor, site), activity: activityOf(host, session.actor, site), lastChanges: lastChangesOf(host, session.actor, site), agents: installedAgentAccess(host, session, site, settings.site ? undefined : sessionHost(pool, session, PEOPLE_TURN)), pictures: picturesOf(host, session.actor, site), documents: documentsOf(host, session.actor, site, settings.documents ?? { store: null, limits: LIMITS }), ...entriesOf(host, session.actor, site, !settings.site), whole: (have: string | null) => readSite(host, session.actor, site, have),
       // Asked for only by the addresses about releases, so an error there can’t stop anyone’s editing. A page design that never ends would: it draws in this process.
       people: async () => { const p = await publishing(); return p && releases(host, session, site, p); } };
   }
