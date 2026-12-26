@@ -49,6 +49,9 @@ test('an independent decision and matching active claim are both necessary for t
   k.directory.operations.delete('contacts_directory_read_history_v1');
   assert.deepEqual(await k.call('inspect',{ ref: review }),hidden);
   k.directory.operations.add('contacts_directory_read_history_v1');
+  k.directory.reviews.set('correction',{ ...k.directory.review(ref,'detach',1), reviewer: 'owner' });
+  assert.equal(k.contacts().call(op('detach'),{ ref, request: 'detach', review: 'correction' }).status,'not-applied','a sponsor is not independent of their operator');
+  assert.equal(k.count(),1);
   k.directory.reviews.set('correction',k.directory.review(ref,'detach',1));
   assert.equal(k.contacts().call(op('detach'),{ ref, request: 'detach', review: 'correction' }).status,'saved');
   assert.deepEqual(await k.call('inspect',{ ref: review }),hidden);
