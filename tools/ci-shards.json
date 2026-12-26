@@ -1,5 +1,6 @@
 [
   ["apps/admin/test/account.test.ts", 3],
+  ["apps/admin/test/agent-access.test.ts", 5],
   ["apps/admin/test/brand.test.ts", 2],
   ["apps/admin/test/bring.test.ts", 10],
   ["apps/admin/test/choice-lists.test.ts", 16],
@@ -59,7 +60,7 @@
   ["apps/admin/test/stage-status.test.ts", 2],
   ["apps/admin/test/status.test.ts", 6],
   ["apps/admin/test/text-merge.test.ts", 41],
-  ["apps/admin/test/tour.test.tsx", 12],
+  ["apps/admin/test/tour.test.tsx", 13],
   ["apps/admin/test/use-site-code.test.tsx", 1],
   ["apps/admin/test/whole-site.test.ts", 7],
   ["apps/server/test/account.test.ts", 6],
@@ -95,6 +96,7 @@
   ["apps/server/test/intake.test.ts", 9],
   ["apps/server/test/inventory.test.ts", 3],
   ["apps/server/test/many.test.ts", 4],
+  ["apps/server/test/mcp/dispatch.test.ts", 11],
   ["apps/server/test/mcp/handler.test.ts", 7],
   ["apps/server/test/mcp/server.test.ts", 7],
   ["apps/server/test/mcp/site-tools.test.ts", 7],
