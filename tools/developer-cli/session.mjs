@@ -117,14 +117,21 @@ async function query(host, slot, credential, verb) {
   const { sdk } = host;
   const client = new sdk.Client({ name: 'wiblet-dev', version: '1' },
     { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  // The SDK can wrap a fetch rejection. Remember only an observed HTTP
+  // refusal for this query, never infer it from exception text or response data.
+  let refused = false;
   const fetch = async (input, init) => {
+    if (refused) throw denied;
     const req = new Request(input, { ...init, redirect: 'manual', credentials: 'omit' });
     if (req.url !== resource || req.headers.has('cookie') || req.headers.has('authorization') ||
         req.headers.has('proxy-authorization') || Date.now() >= credential.until) invalid();
     req.headers.set('authorization', 'Bearer ' + credential.bearer);
     const res = await host.exchange(req);
     if (res.redirected || (res.url && res.url !== resource) || res.headers.has('location')) invalid();
-    if (res.status === 401 || res.status === 403) throw denied;
+    if (res.status === 401 || res.status === 403) {
+      refused = true;
+      throw denied;
+    }
     if (!res.ok && res.status !== 405) invalid();
     return res;
   };
@@ -151,6 +158,8 @@ async function query(host, slot, credential, verb) {
     return { active: true, clientId: slot.clientId, profile: slot.profile, resource,
       configuredTarget: { installation: slot.installation, workspace: slot.workspace, site: slot.site, stage: slot.stage },
       principal: 'unavailable', expiresAt: new Date(credential.until).toISOString() };
+  } catch (error) {
+    throw refused ? denied : error;
   } finally { await client.close(); }
 }
 
