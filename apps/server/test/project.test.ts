@@ -564,8 +564,20 @@ test('the preview follows changes, keeps the last good page when one breaks it, 
 });
 
 test('the preview shows the pages as an editor has them, with nothing in them, and the project’s own page for an address that isn’t there', async t => {
-  const at = join(root, 'starter/site'), shown = await preview(at, { port: 0, tell() {} }); t.after(() => shown.stop());
-  const get = async (path: string) => { const r = await fetch(`${shown.origin}${path}`), text = await r.text(); return { status: r.status, text, body: text.replace(/<div id="wiblet-bar".*?<\/div>/s, '') }; };
+  // Preview writes editor declarations. Start from a private copy even when
+  // a developer has already previewed the starter in the checkout.
+  const starter = join(root, 'starter/site'), types = 'wiblet-env.d.ts';
+  const at = mkdtempSync(join(tmpdir(), 'wiblet-preview-site-'));
+  let shown: Awaited<ReturnType<typeof preview>> | undefined;
+  t.after(async () => {
+    try { await shown?.stop(); } finally { rmSync(at, { recursive: true, force: true }); }
+  });
+  cpSync(starter, at, { recursive: true, filter: file => file !== join(starter, types) });
+  assert.equal(existsSync(join(at, types)), false);
+  shown = await preview(at, { port: 0, tell() {} });
+  assert.match(readFileSync(join(at, types), 'utf8'), /^\/\/ Wiblet writes this from wiblet\.json/);
+  const { origin } = shown;
+  const get = async (path: string) => { const r = await fetch(`${origin}${path}`), text = await r.text(); return { status: r.status, text, body: text.replace(/<div id="wiblet-bar".*?<\/div>/s, '') }; };
   const visitors = await get('/'); assert.doesNotMatch(visitors.body, /data-wb-|outline:2px dashed/); assert.match(visitors.text, /<b>as visitors<\/b>/);
   const lost = await get('/nowhere/<b>'); assert.equal(lost.status, 404); assert.match(lost.body, /<h1>There is no page here<\/h1>/); assert.match(lost.text, /There is no page \/nowhere\/(%3Cb%3E|&#60;b&#62;)\./);
   const editor = await get('/about?as=editor'); assert.match(editor.text, /<b>as an editor<\/b>/); assert.match(editor.body, /outline:2px dashed/); assert.match(editor.body, /data-wb-occurrence="body:about"/);

@@ -170,7 +170,17 @@ export function cleanSource(sha, cwd = '.', fixtures) {
     if (fixtures && path === scratch + '/') continue;
     if (!allowed.includes(path) || !lstatSync(join(cwd, path.slice(0, -1))).isDirectory()) {
       if (path === scratch + '/') throw Error('Unexpected output at ' + scratch);
-      unexpected('checkout', path);
+      // Report only reviewed names or a fixed location and type. Never
+      // interpolate arbitrary Git paths, payloads or filesystem exceptions.
+      const known = path === 'starter/site/wiblet-env.d.ts' ? 'starter/site (preview declaration)' :
+        ['starter/site', 'starter/blank', 'apps/server', 'apps/admin', 'apps/bridge', 'projects', 'tools']
+          .find(dir => path.startsWith(dir + '/')) ?? 'checkout';
+      let kind = 'unknown type';
+      try {
+        const stat = lstatSync(join(cwd, path.replace(/\/$/, '')));
+        kind = stat.isSymbolicLink() ? 'symlink' : stat.isDirectory() ? 'directory' : stat.isFile() ? 'file' : 'special';
+      } catch { /* A vanished or unreadable output still fails the job. */ }
+      unexpected(known + ' [' + kind + ']', path);
     }
   }
   return tree;
