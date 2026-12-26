@@ -120,8 +120,8 @@ main lacks some of them, so join it with main before you run a part.
 - Late runs the other 47 server files beginning with `project.test.ts`.
   Each server process keeps concurrency one and the original 60-minute job limit.
 - Node 24 must report passing cases for each entry file, a matching
-  overall total and no skips, cancellations or TODOs. The minimums are 662, 651 and
-  547 cases respectively. Every existing file also has its own minimum.
+  overall total and no skips, cancellations or TODOs. The minimums are 664, 658 and
+  551 cases respectively. Every existing file also has its own minimum.
   Admin counts come from service-free runs. Server counts
   come from the serial job for PR 169, matching case titles in source
   order. The last Bridge secrets case and first two generated room cases
@@ -131,9 +131,9 @@ main lacks some of them, so join it with main before you run a part.
   early server cases, and #194 added 1 Admin case. #221 added 7 late
   server cases. #224, #225, #226 and #231, landed together with #220, #228 and
   #229, added 32 early and 5 late ones, and #233 in the same batch 13 early and 7
-  late ones. These were counted in a run of their
-  files on the joined source. Newly matched files must
-  report at least one case until they are listed with their own minimum. When you
+  late ones. The search for release tasks added 2 Admin, 7 early and 4 late
+  cases. These were counted in a run of their files on the joined source.
+  Newly matched files must report at least one case until they are listed with their own minimum. When you
   add, rename or remove tests on purpose, change the file's entry in
   `tools/ci-shards.json`, the totals in `tools/ci-shards.mjs` and the numbers
   here in the same commit.

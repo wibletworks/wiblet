@@ -199,11 +199,11 @@ if (process.argv[1] === import.meta.filename) {
   const plan = inventory();
   const digest = createHash('sha256').update(JSON.stringify({ plan, minima })).digest('hex');
   if (job === 'early') {
-    assert.ok(run(plan.admin, true) >= 662, 'Admin coverage fell');
+    assert.ok(run(plan.admin, true) >= 664, 'Admin coverage fell');
     assert.equal(cleanSource(sha), tree);
   }
   const fixtures = reserveFixtures();
-  assert.ok(run(plan[job]) >= (job === 'early' ? 651 : 547), 'Server coverage fell');
+  assert.ok(run(plan[job]) >= (job === 'early' ? 658 : 551), 'Server coverage fell');
   assert.equal(cleanSource(sha, '.', fixtures), tree);
   appendFileSync(GITHUB_OUTPUT, 'proof=' + [job, sha, id, attempt, tree, digest].join('/') + '\n');
 }
