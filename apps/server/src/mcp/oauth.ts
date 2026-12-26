@@ -73,20 +73,39 @@ export function oauthOptions(base: BetterAuthOptions, origin: string, documents 
 }
 
 export type BrowserPage = { page: 'login' } | {
-  page: 'consent'; creatorId: string; clientId: string; redirectUri: string; resource: string; scopes: string[];
+  page: 'consent'; creatorId: string; clientId: string; redirectUri: string; loopback: boolean; resource: string; scopes: string[];
 };
 
+// The installed identity must check the current second factor and exact session.
+export type AdmitSession = (headers: Headers) => Promise<{ actor: string; id: string } | null>;
+
+// Compare only. The provider receives the original URI and binds it to the code.
+function nativeKey(uri: string) {
+  const match = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::([1-9]\d{0,4}))?(\/.*)$/.exec(uri);
+  if (!match || Number(match[2]) > 65535 || /[#*\s\\]/.test(uri)) return null;
+  const key = 'http://' + match[1] + match[3];
+  return new URL(key).href === key ? key : null;
+}
+
 export function remoteManagement<A>(base: BetterAuthOptions, origin: string, callbacks: readonly string[],
-  tools: RemoteTools<A>, documents = clientDocuments([]), render?: (page: BrowserPage) => Promise<string>) {
+  tools: RemoteTools<A>, documents = clientDocuments([]), render?: (page: BrowserPage) => Promise<string>,
+  admit?: AdmitSession) {
   const { options, choice } = oauthOptions(base, origin, documents);
   const { resource, issuer } = endpoints(origin);
-  const allowed = new Set(callbacks.map(uri => {
-    const url = new URL(uri);
-    if (url.href !== uri || uri.includes('#') || url.username || url.password ||
-        (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname))))
-      throw new Error('Invalid configured redirect');
-    return uri;
-  }));
+  const allowed = new Set(callbacks);
+  const native = new Set<string>();
+  for (const uri of allowed) {
+    const key = nativeKey(uri);
+    if (key) native.add(key);
+    else {
+      const url = URL.parse(uri);
+      if (!url || url.href !== uri || /[#*]/.test(uri) || url.username || url.password || url.protocol !== 'https:')
+        throw new Error('Invalid configured redirect');
+    }
+  }
+  function callback(uri: string) {
+    return allowed.has(uri) || native.has(nativeKey(uri) ?? '');
+  }
   const auth = betterAuth(options);
   const verify = async (token: string) => {
     const claims = await auth.api.inspectMcp({ headers: new Headers({ authorization: 'Bearer ' + token }) });
@@ -100,13 +119,17 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
     if (!await verifyOAuthQueryParams(raw, base.secret!)) return null;
     const query = new URLSearchParams(raw);
     const clientId = query.get('client_id'), redirectUri = query.get('redirect_uri');
-    if (!clientId || !documents.permits(clientId) || !redirectUri || !allowed.has(redirectUri) ||
+    if (!clientId || !documents.permits(clientId) || !redirectUri || !callback(redirectUri) ||
         query.get('resource') !== resource || query.get('prompt') !== 'consent') return null;
     return { query, clientId, redirectUri };
   }
 
-  const current = (headers: Headers) =>
-    auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } });
+  async function current(headers: Headers) {
+    const live = await admit?.(new Headers(headers));
+    if (!live) return null;
+    const found = await auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } });
+    return found && found.user.id === live.actor && found.session.id === live.id ? found : null;
+  }
 
   async function browser(req: Request, url: URL) {
     if (req.method !== 'GET' || !render) return error('invalid_request', 404);
@@ -131,7 +154,7 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
     } else {
       // Better Auth 1.7.31 signs ba_pl with the session ID on consent redirects.
       if (!session || query.get('ba_pl') !== session.session.id) return error('access_denied', 403);
-      page = { page: 'consent', creatorId: session.user.id, clientId, redirectUri, resource,
+      page = { page: 'consent', creatorId: session.user.id, clientId, redirectUri, loopback: !!nativeKey(redirectUri), resource,
         scopes: query.get('scope')?.split(' ') ?? [...scopes] };
     }
     return new Response(await render(page), { headers: {
@@ -164,7 +187,7 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
       if (!q.get('client_id') || !documents.permits(q.get('client_id')!) ||
           (q.has('scope') && !q.get('scope')?.split(' ').includes('mcp')) ||
           new Set(q.keys()).size !== q.size || q.get('resource') !== resource ||
-          !allowed.has(q.get('redirect_uri') ?? '') || q.get('code_challenge_method') !== 'S256' ||
+          !callback(q.get('redirect_uri') ?? '') || q.get('code_challenge_method') !== 'S256' ||
           !/^[\w-]{43}$/.test(q.get('code_challenge') ?? '') || q.get('response_type') !== 'code' ||
           (q.has('prompt') && q.get('prompt') !== 'consent')) return error();
       q.set('prompt', 'consent');
@@ -186,16 +209,22 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
       if (typeof grantId !== 'string' || !grantId) return error('access_denied', 403);
       const binding = { creatorId: session.user.id, clientId, grantId };
       if (!await tools.resolve(binding)) return error('access_denied', 403);
+      const confirmed = await current(headers);
+      if (confirmed?.session.id !== session.session.id || confirmed.user.id !== binding.creatorId)
+        return error('access_denied', 403);
       return choice.run(binding, forward);
     }
     // This deployment only supports public clients and bearer credentials.
     if (headers.has('dpop') || headers.has('authorization')) return error();
     headers.delete('cookie');
     if (route === 'register' && mime === 'application/json') {
-      const { redirect_uris, token_endpoint_auth_method, client_name } = await req.json() as Record<string, unknown>;
+      const { redirect_uris, token_endpoint_auth_method, client_name, application_type } = await req.json() as Record<string, unknown>;
       if (token_endpoint_auth_method !== 'none' || !Array.isArray(redirect_uris) || !redirect_uris.length ||
           !redirect_uris.every(uri => allowed.has(uri))) return error('invalid_redirect_uri');
+      const kind = redirect_uris.some(uri => nativeKey(uri)) ? 'native' : 'web';
+      if (application_type !== undefined && application_type !== kind) return error('invalid_client_metadata');
       return auth.handler(new Request(url, { method: 'POST', headers, body: JSON.stringify({
+        application_type: kind,
         redirect_uris, token_endpoint_auth_method, client_name, grant_types: ['authorization_code','refresh_token'],
         response_types: ['code'], scope: scopes.join(' '),
       }) }));
@@ -204,7 +233,7 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
     const form = new URLSearchParams(await req.text());
     if (new Set(form.keys()).size !== form.size || !form.get('client_id') || !documents.permits(form.get('client_id')!)) return error();
     if (route === 'token' && (form.get('resource') !== resource ||
-        (form.get('grant_type') === 'authorization_code' && !allowed.has(form.get('redirect_uri') ?? '')))) return error();
+        (form.get('grant_type') === 'authorization_code' && !callback(form.get('redirect_uri') ?? '')))) return error();
     const result = await auth.handler(new Request(url, { method: 'POST', headers, body: form }));
     if (!result.ok || route === 'revoke') return result;
     // Check the exact resulting subject and reference before releasing any credentials.

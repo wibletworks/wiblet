@@ -13,7 +13,7 @@ type Stage = 'setup' | 'challenge' | 'registration' | 'sign-in' | 'authorization
 
 /** Client, synthetic owner and provider exist only for this invocation. No redirects followed. */
 export async function exerciseClient(origin: string, wire: (local: Exchange) => Exchange, mode: Registration = 'dynamic',
-  progress: (stage: Stage) => void = () => {}) {
+  progress: (stage: Stage) => void = () => {}, native?: { registered: string; selected: string }) {
   progress('setup');
   const cimd = mode === 'document';
   const db: Record<string, Record<string, unknown>[]> = Object.fromEntries(['user','account','session','verification','oauthClient','oauthResource',
@@ -25,7 +25,8 @@ export async function exerciseClient(origin: string, wire: (local: Exchange) => 
   const person = await identity.api.signUpEmail({ body });
   // The client owns the callback. HTTPS loopback is invalid for both web and native registration.
   // This reserved address is parsed only. fetchFn will reject any attempt to visit it.
-  const callback = 'https://agent.example/synthetic-callback';
+  const callback = native?.selected ?? 'https://agent.example/synthetic-callback';
+  const registered = native?.registered ?? callback;
   const resource = new URL('/mcp', origin);
   let owner = true;
   let approvedClient: string | undefined;
@@ -35,23 +36,27 @@ export async function exerciseClient(origin: string, wire: (local: Exchange) => 
     assert.equal(input, documentUrl);
     assert.equal(init?.redirect, 'manual');
     loads++;
-    return Response.json({ client_id: documentUrl, client_name: 'Synthetic', redirect_uris: [callback],
+    return Response.json({ client_id: documentUrl, client_name: 'Synthetic', redirect_uris: [registered],
       response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'],
       token_endpoint_auth_method: 'none', scope: 'mcp offline_access' }, { headers: { 'cache-control': 'max-age=300' } });
   });
   if (mode === 'existing') {
     db.oauthClient!.push({ id: 'row', clientId: 'registered', name: 'Existing', scopes: ['mcp', 'offline_access'],
-      redirectUris: [callback], tokenEndpointAuthMethod: 'none', grantTypes: ['authorization_code', 'refresh_token'],
+      redirectUris: [registered], tokenEndpointAuthMethod: 'none', grantTypes: ['authorization_code', 'refresh_token'],
       responseTypes: ['code'], requirePKCE: true, disabled: false, createdAt: new Date(), updatedAt: new Date() });
     db.oauthClientResource!.push({ id: 'link', clientId: 'registered', resourceId: resource.href, createdAt: new Date() });
   }
-  const route = remoteManagement(base, origin, [callback], {
+  const route = remoteManagement(base, origin, [registered], {
     async resolve({ creatorId, grantId, clientId }) {
       return owner && creatorId === person.user.id && grantId === 'narrow' && clientId === approvedClient ? grantId : null;
     },
     async list() { return [{ name: 'read', inputSchema: { type: 'object' } }]; },
     async call(grant) { return { content: [{ type: 'text', text: grant }] }; },
-  }, documents);
+  }, documents, undefined, async headers => {
+    // Scripted admission for protocol tests only.
+    const found = await identity.api.getSession({ headers });
+    return found && { actor: found.user.id, id: found.session.id };
+  });
   const exchange = wire(async request => {
     if (request.url === origin + '/api/auth/sign-in/email' && request.method === 'POST') return identity.handler(request);
     return await route(request) ?? new Response(null, { status: 404 });
@@ -68,7 +73,7 @@ export async function exerciseClient(origin: string, wire: (local: Exchange) => 
   const state = crypto.randomUUID();
   const provider: OAuthClientProvider = {
     ...(cimd ? { clientMetadataUrl: documentUrl } : {}),
-    redirectUrl: callback, clientMetadata: { redirect_uris: [callback], client_name: 'Synthetic',
+    redirectUrl: callback, clientMetadata: { redirect_uris: [registered], client_name: 'Synthetic',
       token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'], scope: 'mcp offline_access' },
     clientInformation: () => info, saveClientInformation(value) { info = value; },
@@ -112,6 +117,7 @@ export async function exerciseClient(origin: string, wire: (local: Exchange) => 
     body: JSON.stringify({ oauth_query: consent.search.slice(1), grantId: 'narrow', accept: true }) });
   const result = await decision.json() as { url: string };
   const returned = new URL(result.url);
+  assert.equal(returned.searchParams.get('iss'), origin + '/api/auth');
   assert.ok(returned.origin + returned.pathname === callback && returned.searchParams.get('state') === state);
   const transport = () => new StreamableHTTPClientTransport(resource, { authProvider: provider, fetch: fetchFn });
   progress('exchange');

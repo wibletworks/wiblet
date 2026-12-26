@@ -85,13 +85,22 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
     attempted = true;
     return Response.json({ client_id: documentId + '/different', client_name: 'Mismatch', redirect_uris: [callback] });
   });
+  const admitted = { actor: session!.user.id, id: session!.session.id };
+  let live: typeof admitted | null = admitted;
+  let withdrawDuringResolution = false;
   const pages: BrowserPage[] = [];
-  const handle = remoteManagement(base, origin, [callback], { ...tools, async resolve(binding) {
+  const registered = 'http://localhost:4711/callback?client=test';
+  const selected = 'http://localhost:53412/callback?client=test';
+  for (const bad of ['http://user@localhost/callback','http://localhost/callback#','http://localhost/*',
+    'http://127.1/callback','http://localhost./callback','http://localhost:65536/callback','https://*.example/callback'])
+    assert.throws(() => remoteManagement(base, origin, [bad], tools), /Invalid configured redirect/);
+  const handle = remoteManagement(base, origin, [callback, registered], { ...tools, async resolve(binding) {
+    if (withdrawDuringResolution) live = null;
     return owner && binding.creatorId === session!.user.id ? tools.resolve(binding) : null;
   } }, documents, async page => {
     pages.push(page);
     return '<main>Fixture</main>';
-  });
+  }, async () => live);
   const get = async (url: string) => (await handle(new Request(url, { headers: { cookie } })))!;
   const post = async (path: string, body: object, form = false) => (await handle(new Request(server + path, {
     method: 'POST', headers: { origin, cookie, 'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json' },
@@ -121,6 +130,13 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
   assert.ok(attempted);
   assert.ok(!rejected.headers.get('location')?.includes('/mcp/consent'));
   assert.equal(db.oauthClient!.length, 1);
+  for (const uri of [selected.replace('localhost','127.0.0.1'), selected.replace('localhost','[::1]'),
+    selected.replace('test','other'), selected.replace('callback','other'), selected + '#',
+    callback.replace('example/', 'example:53412/')]) {
+    const invalid = new URLSearchParams(query);
+    invalid.set('redirect_uri', uri);
+    assert.equal((await get(server + 'authorize?' + invalid)).status, 400);
+  }
   const signedOut = await handle(new Request(server + 'authorize?' + query));
   assert.equal(new URL(signedOut!.headers.get('location')!, origin).pathname, '/mcp/login');
   const login = new URL(signedOut!.headers.get('location')!, origin);
@@ -144,7 +160,7 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
   assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
   assert.match(page.headers.get('content-security-policy')!, /frame-ancestors 'none'/);
   assert.deepEqual(pages[1], { page: 'consent', creatorId: session!.user.id, clientId: client_id,
-    redirectUri: callback, resource, scopes: ['mcp', 'offline_access'] });
+    redirectUri: callback, loopback: false, resource, scopes: ['mcp', 'offline_access'] });
   const approve = { oauth_query: consent.search.slice(1), accept: true, grantId: 'narrow' };
   assert.equal((await post('consent', { ...approve, grantId: 'other' })).status, 403);
   assert.equal((await post('consent', { ...approve, oauth_query: approve.oauth_query.replace('fixture', 'changed') })).status, 400);
@@ -155,6 +171,42 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
     body: JSON.stringify(approve) })))?.status, 403);
   assert.equal((await post('consent', { ...approve, oauth_query: login.search.slice(1) })).status, 403);
   assert.equal(pages.length, 2);
+  for (live of [null, { ...admitted, id: 'other' }, { ...admitted, actor: 'other' }]) {
+    assert.equal((await get(consent.href)).status, 403);
+    assert.equal((await post('consent', approve)).status, 403);
+  }
+  live = admitted;
+  const missingAdmission = remoteManagement(base, origin, [callback], tools, documents, async () => 'Unavailable');
+  assert.equal((await missingAdmission(new Request(consent, { headers: { cookie } })))?.status, 403);
+  withdrawDuringResolution = true;
+  assert.equal((await post('consent', approve)).status, 403);
+  withdrawDuringResolution = false;
+  live = admitted;
+  // A configured native callback is still registered to one specific client.
+  assert.equal((await post('register', { ...registration, application_type: 'web', redirect_uris: [registered] })).status, 400);
+  const native = await fields(await post('register', { ...registration, redirect_uris: [registered] }));
+  assert.ok(native.client_id);
+  const request = new URLSearchParams(query);
+  request.set('redirect_uri', selected);
+  const wrongClient = await get(server + 'authorize?' + request);
+  assert.ok(!wrongClient.headers.get('location')?.includes('/mcp/consent'));
+  request.set('client_id', native.client_id!);
+  const location = (await get(server + 'authorize?' + request)).headers.get('location');
+  assert.ok(location);
+  const choice = new URL(location, origin);
+  assert.equal(choice.pathname, '/mcp/consent');
+  assert.equal(choice.searchParams.get('redirect_uri'), selected);
+  assert.equal((await get(choice.href)).status, 200);
+  const shown = pages.at(-1);
+  assert.ok(shown?.page === 'consent' && shown.loopback && shown.redirectUri === selected);
+  const decision = await fields(await post('consent', { ...approve, oauth_query: choice.search.slice(1) }));
+  const returned = new URL(decision.url!);
+  assert.equal(returned.port, '53412');
+  assert.equal(returned.searchParams.get('iss'), issuer);
+  const changed = await post('token', { grant_type: 'authorization_code', client_id: native.client_id,
+    resource, code: returned.searchParams.get('code'), code_verifier, redirect_uri: registered }, true);
+  assert.equal(changed.status, 400);
+  assert.ok(!('access_token' in await fields(changed)));
   const reply = await fields(await post('consent', approve));
   const code = new URL(reply.url!).searchParams.get('code');
   assert.ok(code);

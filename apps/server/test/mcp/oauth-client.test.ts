@@ -46,3 +46,13 @@ test('A failed registration stops at a fixed milestone without reporting provide
   }, 'dynamic', stage => stages.push(stage)));
   assert.deepEqual(stages, ['setup', 'challenge', 'registration']);
 });
+
+test('Official client selects a native port for each registered literal host in both revisions', async () => {
+  for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+    const port = 49152 + crypto.getRandomValues(new Uint16Array(1))[0]! % 16384;
+    for (const mode of ['existing', 'dynamic', 'document'] as const)
+      await exerciseClient('https://management.example', local => local, mode, undefined, {
+        registered: `http://${host}/callback`, selected: `http://${host}:${port}/callback`,
+      });
+  }
+});
