@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
-import { draftGateway, NOT_THEIRS, type Host, type Json, type SaveResult, type SetFieldRequest, type SetFieldsRequest } from '../../../internal/persistence/gateway.ts';
+import { draftGateway, NOT_THEIRS, type Host, type Value, type Json, type SaveResult, type SetFieldRequest, type SetFieldsRequest } from '../../../internal/persistence/gateway.ts';
 import { aboutFile } from '../../../internal/files/kinds.ts';
 import { credentialHost } from './agent-credentials.ts';
 import { agentDraftHost } from './agent-draft-host.ts';
@@ -103,6 +103,12 @@ const inItsWords = (issues: { [part: string]: string }) => Object.fromEntries(Ob
 const AHEAD = 'Not saved. This draft never had that revision, so it isn’t one that you read. Read it now, look at what is there, and decide again. Then save with the revision that it gives and a new operationId.';
 const SHAPE = 'Nothing was done. Send exactly the parts this takes, each of its own kind.';
 
+// The operation gate and the draft service record the same bounded identifiers, never draft values.
+export function recordDraftRefusal(value: Value, agent: string, site: string, draftId: unknown, operationId: unknown, outcome: string) {
+  return value(`INSERT INTO delegated_saves (actor, site, name, operation, outcome)
+    SELECT $1, $2, named ->> 0, named ->> 1, $4 FROM (SELECT $3::jsonb AS named) n`, [agent, site, JSON.stringify([usable(draftId), usable(operationId)]), outcome]);
+}
+
 /**
  * What one external agent may do on one site. `agent` is the `actor` of a row in `delegations`. The server
  * must have proved which agent is calling: never take either value from a tool argument, a request body or
@@ -120,8 +126,8 @@ export function agentDrafts(pool: Pool, agent: string, site: string, database = 
     if (!asked) await refused(given.draftId, given.operationId, said.status);
     return said;
   }
-  const refused = (draftId: unknown, operationId: unknown, outcome: string) => host.transact(value => value(`INSERT INTO delegated_saves (actor, site, name, operation, outcome)
-    SELECT $1, $2, named ->> 0, named ->> 1, $4 FROM (SELECT $3::jsonb AS named) n`, [agent, site, JSON.stringify([usable(draftId), usable(operationId)]), outcome]));
+  const refused = (draftId: unknown, operationId: unknown, outcome: string) =>
+    host.transact(value => recordDraftRefusal(value, agent, site, draftId, operationId, outcome));
   const isExactly = (sent: unknown, ...parts: string[]) => isPlain(sent) && Object.keys(sent).sort().join() === parts.sort().join();
   /** One question that changes nothing, for an agent with a reach. Null from the database is out of reach. */
   async function ask<T>(ok: boolean, statement: string, values: string[]): Promise<Told<{ status: 'ok' } & T>> {

@@ -3,7 +3,7 @@
 import type {CallToolResult,Tool} from '@modelcontextprotocol/server';
 import type {Host,Value} from '../../../../internal/persistence/gateway.ts';
 import {agentDraftHost} from '../agent-draft-host.ts';
-import {agentDrafts} from '../agents.ts';
+import {agentDrafts,recordDraftRefusal} from '../agents.ts';
 import {draftByName,draftName} from './draft-routes.ts';
 import {draftTools,presentDraft,type SchemaResult,type SetFieldResult} from './handler.ts';
 import type {AuthenticatedPrincipal} from './dispatch.ts';
@@ -17,6 +17,7 @@ async function visible(v:Value,site:string,actor:string,issued?:AuthenticatedPri
   const raw=await v(`SELECT json_build_object(
     'sponsor',d.sponsor,'owner',coalesce(r.owner_v1,false),'reach',r.actor IS NOT NULL,
     'pins',r.permissions->'operations',
+    'independent',d.issuer IS NULL AND r.permissions IS NULL,
     'add',coalesce(r.adds AND EXISTS(SELECT FROM jsonb_array_elements(agent_site($1,$2)->'collections') c
           WHERE c->>'mayAdd'='true'),false),
     'read',EXISTS(SELECT FROM site_drafts s WHERE s.site=$1
@@ -25,9 +26,9 @@ async function visible(v:Value,site:string,actor:string,issued?:AuthenticatedPri
           AND granted_fields($1,s.name,$2,'save') && granted_fields($1,s.name,$2,'read')))
     FROM delegations d LEFT JOIN agent_reaches r USING(actor)
     WHERE d.site=$1 AND d.actor=$2 AND d.expires_at>clock_timestamp()`,[site,actor]);
-  if(!raw)return [];
+  if(!raw)return;
   const row=JSON.parse(raw);
-  if(!row?.sponsor || issued && (row.sponsor!==issued.sponsor || row.owner!==true))return [];
+  if(!row?.sponsor || issued && (row.sponsor!==issued.sponsor || row.owner!==true))return;
   const allowed:Record<Action,boolean>={
     readSite:row.reach===true,find:row.reach===true,
     readEntry:row.reach===true&&row.read===true,
@@ -35,8 +36,13 @@ async function visible(v:Value,site:string,actor:string,issued?:AuthenticatedPri
     setField:row.save===true,saveFields:row.reach===true&&row.save===true,
     create:row.reach===true&&row.add===true,
   };
-  return tools.filter(t=>allowed[draftByName(t.name)!] &&
+  const selected=tools.filter(t=>allowed[draftByName(t.name)!] &&
     (row.pins===null || Array.isArray(row.pins)&&row.pins.includes(t.name)));
+  return {
+    selected,
+    ordinary:!issued && row.owner===false && row.independent===true && row.pins===null,
+    restricted:!!issued || row.owner===true || row.independent===false || row.pins!==null,
+  };
 }
 
 class Outside extends Error {}
@@ -50,7 +56,7 @@ export function unifiedDrafts(pool:InstalledOperations['drafts'],database:Host,s
   async function list():Promise<Tool[]>{
     if(!bound)return [];
     const extra=installed && await installedCall(installed,database,site,agent,'list',{},issued);
-    const current=await offered();
+    const current=(await offered())?.selected??[];
     return [...structuredClone(current),...(extra && 'tools' in extra?extra.tools:[])] as Tool[];
   }
   async function raw(action:Action,input:unknown){
@@ -59,12 +65,27 @@ export function unifiedDrafts(pool:InstalledOperations['drafts'],database:Host,s
     // Re-authorize inside each actual gateway transaction. The existing gateway
     // checks the specific draft, collection, fields, revision and replay key.
     let advice=true;
-    const guarded:Host={transact:run=>held.transact(async v=>{
-      const allowed=await visible(v,site,agent,issued);
-      if(!allowed.some(t=>t.name===name))throw new Outside();
-      if(!allowed.some(t=>t.name==='core_entry_read_v1'))advice=false;
-      return run(v);
-    })};
+    const guarded:Host={transact:async run=>{
+      const result=await held.transact(async v=>{
+        const grant=await visible(v,site,agent,issued);
+        if(!grant)return new Outside();
+        // Discovery is not the legacy refusal protocol. The original gateway
+        // enforces field loans and read-only reaches and records their refusals.
+        if(grant.ordinary)return run(v);
+        if(!grant.selected.some(t=>t.name===name)){
+          if(grant.restricted && (action==='setField'||action==='saveFields'||action==='create')){
+            const given=Object(input);
+            await recordDraftRefusal(v,agent,site,action==='create'?null:given.draftId,given.operationId,'denied');
+          }
+          return new Outside();
+        }
+        if(!grant.selected.some(t=>t.name==='core_entry_read_v1'))advice=false;
+        return run(v);
+      });
+      // Let the held transaction commit its refusal before stopping dispatch.
+      if(result instanceof Outside)throw result;
+      return result;
+    }};
     try{
       const result=await agentDrafts(pool,agent,site,guarded)[action](input);
       // A write pin does not authorize field guidance or revision history.
