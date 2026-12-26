@@ -11,7 +11,7 @@ pnpm install --offline --frozen-lockfile --ignore-scripts
 pnpm --filter @wiblet-internal/admin test
 ```
 
-`tsx` and `esbuild` remove types without checking them. TypeScript and the React type packages are not in the prepared offline store, so **there is no typecheck yet**. `tsconfig.json` records the intended strict settings.
+`tsx` and `esbuild` remove types without checking them. TypeScript and the React type packages are not in the prepared offline store, so **there is no typecheck yet**. `tsconfig.json` records the intended strict settings. `connected/agents.tsx` and `connected/agent-access.ts` had no errors under them on 26 December 2026, with TypeScript from `apps/server` and React’s type packages from outside the repository. Nothing repeats that by itself.
 
 ## Dates
 

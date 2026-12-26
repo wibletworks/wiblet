@@ -363,7 +363,7 @@ function Connect({ token, client, agent, unread, contained }: { token?: string; 
       <li>If every answer is <code>invalid-proof</code>, the token has ended or belongs to another Wiblet.</li></ul></details></div>;
 }
 /** The token is only in this screen’s memory. Nothing here stores it or puts it in an address. */
-function TokenOnce({ token, old, onDone, ...more }: { token: Token; /** What became of the one before it. */ old?: Old; contained: boolean; unread: boolean; agent: Agent | undefined; onDone(): void }) {
+function TokenOnce({ token, old, onDone, ...more }: { token: Token; /** What became of the one before it, if there was one. */ old: Old | undefined; contained: boolean; unread: boolean; agent: Agent | undefined; onDone(): void }) {
   // Escape would lose it for good, so only the button closes this.
   return <Dialog title={`The token for ${token.client}`} busy onClose={onDone}>
     <p><strong>It is shown once.</strong> Copy it before you leave this page. If you lose it, you can give this agent a new one from its three dots. {token.expiresAt === 'never' ? 'Until it is ended' : `Until ${when(token.expiresAt)}`}, any program that has it can {token.may}.</p>
