@@ -98,7 +98,7 @@ Raise these when they matter.
 ## How to work on it
 
 - **One branch for each outcome,** from today’s `main`, with small commits that carry their tests and docs.
-- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, which took 21 and 25 minutes in the two whole runs so far. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
+- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, which took 21 and 25 minutes in the first two whole runs with the split. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
 - **Several agents at once:** give each file one writer. These are the busy ones: `contracts.ts`, `shapes.ts`, `project.ts`, `update.ts`, `content.ts`, `compose.yaml`, `Dockerfile`, `prepare.ts` and `structure-forms.tsx`.
 - **Checks:** [the commands and what they need](../../CONTRIBUTING.md#run-the-checks). A few measure time and can fail on a busy computer: read the failure before you run it again.
 - **Only people pass a person’s check.** Never mark one from an automated run.
