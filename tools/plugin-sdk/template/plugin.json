@@ -1,0 +1,19 @@
+{
+  "contract": 1, "id": "guestbook", "publisher": "example", "version": "1.0.0",
+  "name": "Guestbook", "says": "Review visitor messages.", "needs": [],
+  "guides": ["guides/use.md", "guides/build.md"],
+  "tables": {
+    "entry": {
+      "columns": {"state": ["new", "handled", "spam"], "form": "form", "message": "long?", "more": "answers", "like": "entry?"},
+      "personal": ["message", "more"], "list": ["form", "state"],
+      "keep": [{"in": "handled", "days": 365}, {"in": "new", "days": 730}, {"in": "spam", "days": 30}]
+    }
+  },
+  "operations": {
+    "submit": {"by": "visitor", "do": "add", "to": "entry", "from": "form",
+      "spam": {"trap": true, "then": {"state": "spam"}}, "same": {"days": 1, "as": "like"}},
+    "browse": {"by": "read", "do": "list", "of": "entry"},
+    "mark": {"by": "handle", "do": "move", "in": "entry", "to": ["new", "handled", "spam"]}
+  },
+  "rights": {"read": "Review entries", "handle": "Change entry state"}
+}
