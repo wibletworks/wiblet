@@ -1,0 +1,20 @@
+{
+  "id": "bookings",
+  "publisher": "sample",
+  "version": "0.1.0",
+  "contract": 1,
+  "name": "Bookings calendar",
+  "says": "Lists synthetic reservations in the offline calendar exercise.",
+  "needs": [],
+  "guides": ["use.md", "build.md"],
+  "tables": {
+    "reservations": {
+      "columns": { "slot": "text?", "window": "text?", "state": ["held", "confirmed", "cancelled", "expired"] },
+      "personal": ["slot", "window"],
+      "list": ["slot", "window"],
+      "keep": [{ "in": ["held", "confirmed", "cancelled", "expired"], "days": 1 }]
+    }
+  },
+  "rights": { "read": "Read the approved calendar" },
+  "operations": { "calendar": { "do": "list", "of": "reservations", "by": "read" } }
+}

@@ -17,10 +17,10 @@ const MOST = 16 * 1024 * 1024, WAIT = 20_000;
 export function seoTransport({ revision, withdrawn, lost, refused, send = (path, init) => fetch(path, init) }: {
   revision: string; withdrawn: AbortSignal; lost(): void; refused(): void; send?: Send;
 }): SeoActions & { pages(input: PagesAsked): Promise<PagesSaid>; siteAudit: SiteAudit } {
-  async function ask(what: string, input: unknown) {
+  async function ask(path: string, input: unknown) {
     withdrawn.throwIfAborted();
     const signal = AbortSignal.any([withdrawn, AbortSignal.timeout(WAIT)]);
-    const r = await send(`/api/seo/${what}`, { method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    const r = await send(path, { method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       headers: { 'content-type': 'application/json', 'x-seo-revision': revision }, body: JSON.stringify(input), signal });
     withdrawn.throwIfAborted();
     if (r.status === 401) lost();
@@ -37,5 +37,5 @@ export function seoTransport({ revision, withdrawn, lost, refused, send = (path,
     if (!said || typeof said !== 'object' || !STATES.includes(said.status as string)) throw new Error('Unavailable');
     return said as never;
   }
-  return { pages: input => ask('pages', input), audit: input => ask('audit', input), inspect: input => ask('inspect', input), edit: input => ask('edit', input), siteAudit: input => ask('site-audit', input) };
+  return { pages: input => ask('/api/release/seo-pages', input), audit: input => ask('/api/seo/audit', input), inspect: input => ask('/api/seo/inspect', input), edit: input => ask('/api/seo/edit', input), siteAudit: input => ask('/api/seo/site-audit', input) };
 }

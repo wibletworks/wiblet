@@ -28,6 +28,9 @@ type Grant = Subject & {
   detail?: { thing: string; ref: string; version: number };
 };
 export interface InstalledFormsAuthority {
+  // The opaque revision that hold would accept from this same session now, or nothing.
+  // Asked for with every look at the installation. It only decides whether Forms is listed.
+  offer?(value: Value, subject: Readonly<Omit<Subject, 'revision'>>): Promise<string | undefined>;
   // Separate operation. No fallback to an ordinary reader, even for a metadata export.
   holdExport?(value:Value, subject:Readonly<Subject>, query:ReturnType<typeof exportQuery>,
     accept:(page:ExportPage,grant:ExportGrant,current:()=>Promise<boolean>,
@@ -134,6 +137,9 @@ export function formsDelivery(res: ServerResponse) {
   });
 }
 
+/** What stands for one session at the Bridge, which never gets the session itself. */
+export const formsSession = (session: Pick<Session, 'id'>) => createHash('sha256').update('wiblet/forms/session/v1\0').update(session.id).digest('hex');
+
 // The central owner supplies the bounded body of this same request, configured origin and held Bridge reader.
 export async function installedFormsRead(pool: Pool, identity: Pick<Identity, 'current'>, source: InstalledFormsAuthority,
   origin: string, request: Request, wire: string, finish: ReturnType<typeof formsDelivery>) {
@@ -147,7 +153,7 @@ export async function installedFormsRead(pool: Pool, identity: Pick<Identity, 'c
   const query = exporting ? exportQuery(wire) : Object.freeze(queryOf(wire));
   const session: Session | null = await identity.current(headers);
   need(session?.actor && session.id && !signal.aborted);
-  const binding = createHash('sha256').update('wiblet/forms/session/v1\0').update(session.id).digest('hex');
+  const binding = formsSession(session);
   await sessionHost(pool, session, PEOPLE_TURN).transact(async value => {
     const site = await value('SELECT installation.site()', []);
     need(site && !signal.aborted);

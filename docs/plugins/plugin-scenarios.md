@@ -64,3 +64,5 @@ The trusted envelope binds site, stage, producer and audience. With permission t
 | Specify recovery alongside each replacement surface | Crash Counter after commit but before acknowledgement. Recover the receipt without repeating the action. |
 
 Keep G1 to the internal field. In G3 use forms to prove a durable receipt, filtered event and alternative inbox against the published operations. Replace the inbox without changing the form handler. Then try a synthetic last-item race before committing to transactional storage APIs. Test A1 alongside G4 only if authorised. None of this requires a real payment, production analytics or a general plugin marketplace.
+
+For the next plugin after Forms, see the [Bookings contract exercise](bookings/README.md) for member scope, competing holds and independent recovery.

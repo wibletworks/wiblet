@@ -1,0 +1,32 @@
+name: Portability
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/portability.yml
+      - tools/deployment-export/**
+      - internal/**
+      - plugins/forms/**
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    name: Portability rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # The rehearsal reads its files from an old commit.
+          fetch-depth: 0
+          persist-credentials: false
+      # Already on the runner. The rehearsal uses no packages.
+      - run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - run: python3 -I -B tools/deployment-export/portable/context.py rehearsal
+      - run: python3 -I -B tools/deployment-export/portable/test_context.py
+      - run: node --test tools/deployment-export/*.test.mts tools/deployment-export/install/*.test.mts tools/deployment-export/drill/*.test.mts

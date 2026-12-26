@@ -2,7 +2,7 @@
 
 This local preview gives a developer a template and a byte-level manifest check before asking a site owner for review. The package is private. No installation command, activation, new MCP tool or provider is available on a site through this kit.
 
-Follow [Build a plugin from the Guestbook template](build-a-plugin.md) to generate a local lock and prepare a handoff for review.
+Follow [Build a plugin from the Guestbook template](build-a-plugin.md) to generate a local lock and prepare a handoff for review. For a plugin of your own, [make it with one command](author-tool.md).
 
 ## Build the author archive
 
