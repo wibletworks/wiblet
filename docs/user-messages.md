@@ -488,7 +488,7 @@ Only owners of a site have this screen.
 | **… has ended since you opened this, so it gets no new token** | Someone ended the agent, or its time ran out, while you had the form open. Nothing is made | Find out who ended it and why. If it should have access again, let it in as a new agent |
 | **… is a Full Owner, and its new token has to be one too** | You chose something smaller for a Full Owner’s new token. Nothing is made with that, and the old token stays as it was | Choose **Full Owner** again. To let the agent in for less, end it and let in another |
 | **This page doesn’t know all that was chosen for it** under an agent | Wiblet was updated after you opened this page | Load the page again. If it still says so, that agent can’t have a new token here |
-| **Has no last day** under an agent | Time doesn’t end its token. Someone can, and it ends with the agent that let it in, if one did | End it when the work is done |
+| **Has no last day** under an agent | Time doesn’t end its token. Someone can, and it ends when the person or the agent that let it in loses access | End it when the work is done |
 | **Has a kind of access that this page doesn’t know** under an agent | Wiblet was updated after you opened this page. The agent may be able to do more than you see | Load the page again. If it still says so, end the agent or ask whoever looks after Wiblet |
 | **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |
 | **Couldn’t copy. It is selected, so copy it yourself.** | The browser didn’t let Wiblet put the token or setup text on the clipboard | Copy the selection yourself. Keep the token private; it is only shown once |
