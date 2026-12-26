@@ -10,6 +10,8 @@ import {validatePlugins} from '../../internal/plugin/validate.mts';
 export const root = resolve(import.meta.dirname, '../..');
 const host = 'dbccb542f67d066c09580d237b9905dfd506a729';
 const release = 'e62b1b031573e6920c529674d46a073c13143e32';
+// Current OFF declaration provenance; the historical host-check fixture stays unchanged.
+const declarationSource = '8b82d22e6beb08ff445ca8cb95b9ad1224cc89e5';
 const sha = data => createHash('sha256').update(data).digest('hex');
 const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], {
   cwd: root, env: {PATH:process.env.PATH, HOME:process.env.HOME, GIT_NO_LAZY_FETCH:'1', GIT_TERMINAL_PROMPT:'0'},
@@ -17,10 +19,10 @@ const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], 
 });
 export const signedHostFile = file => git('show', host + ':' + file);
 export const modules = 'acquisition dispatch-owner intent-writer management off-dispatch off-transaction owner-channel owner-mount owner-session paired-off postgres-off reserved-receiver signed-sender stage-exchange stage-receipt'.split(' ').map(name=>'tools/plugin-sdk/'+name+'.mts');
-const runtimeTree = '6de45b5b4dd240dc7c7baafa7b5de909a4db228d';
+const runtimeTree = 'a418ce42f335b9b5127e9a93e6e66a554e208c12';
 // Pin every non-packaging Git entry, including mode and raw pathname. The
 // original staged runtime tree need not exist in a later offline checkout.
-const runtimeDigest = '2efe231b0c23691a8a247fa5a38c01729d6d8e294101b78d659aba092603b068';
+const runtimeDigest = '9041d3537509bc5c7837ef2becb8ea84fcb8767cb9bc7868b6d91f23a2a45c60';
 const packageFiles = new Set(['.dockerignore','Dockerfile','compose.yaml',
   ...['README.md','prepare.mjs','plan.test.mjs','check-runtime.mjs'].map(name=>'tools/alpha-package/'+name)]);
 export function verifyRuntime(entries) {
@@ -33,7 +35,7 @@ export function verifyRuntime(entries) {
 
 // These reviewed inputs stay in the image context, outside the author kit.
 export const imagePlugins = Object.freeze({
-  "internal/plugin/declarations.mts": "fd77f2fea7399a78dcf39367d3194e484a0e552e60644500d1b72fcb9f1b156c",
+  "internal/plugin/declarations.mts": "38b6d289927ba0d72a269be247ff14b757a34d9f4cae16895a1387d8501bc793",
   "internal/plugin/form-notice-worker.mts": "c5b463977aa9be7775f4ffa813fd0928bc8dc86ce30cc58d3326c4b441972aa2",
   "internal/plugin/form-notifications.mts": "16d3a3e6651f107f4607d3b26999fbd0683d3acc7d0c929aa8d81d7859ead7da",
   "internal/plugin/installation-manual.mts": "9a62800e5de1b0d4c6fe39763f44461b80e7190d7c439ec7bbd217c2bf8f6445",
@@ -77,15 +79,17 @@ export function prepare(out) {
   };
   check();
   verifyRuntime(git('ls-tree','-rz',tree));
-  for (const ref of [host,release]) git('verify-commit',ref);
+  for (const ref of [host,release,declarationSource]) git('verify-commit',ref);
   const forms = new Map(git('ls-tree','--name-only','-r',release+':plugins/forms-1.1.1').toString().trim().split('\n')
     .map(name=>[name, git('show',release+':plugins/forms-1.1.1/'+name)]));
   const pin = checkForms(forms);
   verifyImagePlugins(path=>readFileSync(join(root,path)));
   for (const [name,bytes] of forms) assert.deepEqual(readFileSync(join(root,'plugins/forms-1.1.1',name)),bytes,name);
-  for (const file of [...modules,'internal/plugin/validate.mts','internal/plugin/declarations.mts','LICENSE','NOTICE.md']) {
+  for (const file of [...modules,'internal/plugin/validate.mts','LICENSE','NOTICE.md']) {
     assert.deepEqual(readFileSync(join(root,file)), signedHostFile(file), file);
   }
+  const declaration = 'internal/plugin/declarations.mts';
+  assert.deepEqual(readFileSync(join(root,declaration)), git('show',declarationSource+':'+declaration), declaration);
   mkdirSync(out,{mode:0o700});
   function put(path, bytes) {
     const file = join(out,path);
@@ -162,7 +166,7 @@ export function prepare(out) {
     assert.deepEqual(readFileSync(join(root,file)),bytes,file);
     imageOwnerSigner[file]=sha(bytes);
   }
-  const record = {imageOwnerSigner,supervisorKit,sdkVersion,head, tree, runtimeTree, runtimeDigest, host, release, pin, imagePlugins, imageSDK:Object.fromEntries([...modules,...scripts.management,...scripts.test].map(file=>[file,sha(signedHostFile(file))])), scripts, compiler:version, hashes, state:'inputs-only'};
+  const record = {imageOwnerSigner,supervisorKit,sdkVersion,head, tree, runtimeTree, runtimeDigest, host, release, declarationSource, pin, imagePlugins, imageSDK:Object.fromEntries([...modules,...scripts.management,...scripts.test].map(file=>[file,sha(signedHostFile(file))])), scripts, compiler:version, hashes, state:'inputs-only'};
   put('manifest.json',JSON.stringify(record,null,2)+'\n');
   return record;
 }
