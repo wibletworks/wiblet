@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { betterAuth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
-import { clientDocuments, remoteManagement } from '../../src/mcp/oauth.ts';
+import { clientDocuments, remoteManagement, type BrowserPage } from '../../src/mcp/oauth.ts';
 import { network, type RemoteTools } from '../../src/mcp/network.ts';
 
 async function fields(response: Response) {
@@ -85,9 +85,13 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
     attempted = true;
     return Response.json({ client_id: documentId + '/different', client_name: 'Mismatch', redirect_uris: [callback] });
   });
+  const pages: BrowserPage[] = [];
   const handle = remoteManagement(base, origin, [callback], { ...tools, async resolve(binding) {
     return owner && binding.creatorId === session!.user.id ? tools.resolve(binding) : null;
-  } }, documents);
+  } }, documents, async page => {
+    pages.push(page);
+    return '<main>Fixture</main>';
+  });
   const get = async (url: string) => (await handle(new Request(url, { headers: { cookie } })))!;
   const post = async (path: string, body: object, form = false) => (await handle(new Request(server + path, {
     method: 'POST', headers: { origin, cookie, 'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json' },
@@ -119,12 +123,38 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
   assert.equal(db.oauthClient!.length, 1);
   const signedOut = await handle(new Request(server + 'authorize?' + query));
   assert.equal(new URL(signedOut!.headers.get('location')!, origin).pathname, '/mcp/login');
-  const redirect = await get(server + 'authorize?' + query);
+  const login = new URL(signedOut!.headers.get('location')!, origin);
+  const signInPage = await handle(new Request(login));
+  assert.equal(signInPage?.status, 200);
+  assert.deepEqual(pages, [{ page: 'login' }]);
+  const resumed = await get(login.href);
+  assert.equal(resumed.status, 303);
+  const resumeUrl = new URL(resumed.headers.get('location')!);
+  assert.equal(resumeUrl.origin + resumeUrl.pathname, server + 'authorize');
+  assert.equal(resumeUrl.searchParams.get('state'), 'fixture');
+  assert.equal(resumeUrl.searchParams.has('sig'), false);
+  const redirect = await get(resumeUrl.href);
   const consent = new URL(redirect.headers.get('location')!, origin);
   assert.equal(consent.pathname, '/mcp/consent');
+  assert.equal((await handle(new Request(consent)))?.status, 403);
+  assert.equal((await get(consent.href + '&extra=1')).status, 400);
+  const page = await get(consent.href);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(page.headers.get('content-security-policy')!, /frame-ancestors 'none'/);
+  assert.deepEqual(pages[1], { page: 'consent', creatorId: session!.user.id, clientId: client_id,
+    redirectUri: callback, resource, scopes: ['mcp', 'offline_access'] });
   const approve = { oauth_query: consent.search.slice(1), accept: true, grantId: 'narrow' };
   assert.equal((await post('consent', { ...approve, grantId: 'other' })).status, 403);
   assert.equal((await post('consent', { ...approve, oauth_query: approve.oauth_query.replace('fixture', 'changed') })).status, 400);
+  const other = await identity.api.signUpEmail({ body: { email: 'second@example.org', name: 'Other', password: crypto.randomUUID() }, asResponse: true });
+  const otherHeaders = { cookie: other.headers.get('set-cookie')!.split(';')[0]!, origin, 'content-type': 'application/json' };
+  assert.equal((await handle(new Request(consent, { headers: otherHeaders })))?.status, 403);
+  assert.equal((await handle(new Request(server + 'consent', { method: 'POST', headers: otherHeaders,
+    body: JSON.stringify(approve) })))?.status, 403);
+  assert.equal((await post('consent', { ...approve, oauth_query: login.search.slice(1) })).status, 403);
+  assert.equal(pages.length, 2);
   const reply = await fields(await post('consent', approve));
   const code = new URL(reply.url!).searchParams.get('code');
   assert.ok(code);

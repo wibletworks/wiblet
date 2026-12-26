@@ -72,7 +72,12 @@ export function oauthOptions(base: BetterAuthOptions, origin: string, documents 
   return { options: { ...base, plugins: [provider, local] }, choice };
 }
 
-export function remoteManagement<A>(base: BetterAuthOptions, origin: string, callbacks: readonly string[], tools: RemoteTools<A>, documents = clientDocuments([])) {
+export type BrowserPage = { page: 'login' } | {
+  page: 'consent'; creatorId: string; clientId: string; redirectUri: string; resource: string; scopes: string[];
+};
+
+export function remoteManagement<A>(base: BetterAuthOptions, origin: string, callbacks: readonly string[],
+  tools: RemoteTools<A>, documents = clientDocuments([]), render?: (page: BrowserPage) => Promise<string>) {
   const { options, choice } = oauthOptions(base, origin, documents);
   const { resource, issuer } = endpoints(origin);
   const allowed = new Set(callbacks.map(uri => {
@@ -91,11 +96,56 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
   const transport = network(origin, verify, tools);
   const metadata = oauthProviderAuthServerMetadata(auth);
 
+  async function signed(raw: string) {
+    if (!await verifyOAuthQueryParams(raw, base.secret!)) return null;
+    const query = new URLSearchParams(raw);
+    const clientId = query.get('client_id'), redirectUri = query.get('redirect_uri');
+    if (!clientId || !documents.permits(clientId) || !redirectUri || !allowed.has(redirectUri) ||
+        query.get('resource') !== resource || query.get('prompt') !== 'consent') return null;
+    return { query, clientId, redirectUri };
+  }
+
+  const current = (headers: Headers) =>
+    auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } });
+
+  async function browser(req: Request, url: URL) {
+    if (req.method !== 'GET' || !render) return error('invalid_request', 404);
+    const checked = await signed(url.search.slice(1));
+    if (!checked) return error();
+    const { query, clientId, redirectUri } = checked;
+    const session = await current(req.headers);
+    let page: BrowserPage;
+    if (url.pathname === '/mcp/login') {
+      if (query.has('ba_pl')) return error();
+      if (session) {
+        // Re-enter the provider to obtain a new signed consent query bound to this login.
+        const resume = new URL(issuer + '/oauth2/authorize');
+        for (const name of ['client_id', 'redirect_uri', 'resource', 'scope', 'state', 'response_type',
+          'code_challenge', 'code_challenge_method', 'prompt']) {
+          const value = query.get(name);
+          if (value !== null) resume.searchParams.set(name, value);
+        }
+        return new Response(null, { status: 303, headers: { location: resume.href } });
+      }
+      page = { page: 'login' };
+    } else {
+      // Better Auth 1.7.31 signs ba_pl with the session ID on consent redirects.
+      if (!session || query.get('ba_pl') !== session.session.id) return error('access_denied', 403);
+      page = { page: 'consent', creatorId: session.user.id, clientId, redirectUri, resource,
+        scopes: query.get('scope')?.split(' ') ?? [...scopes] };
+    }
+    return new Response(await render(page), { headers: {
+      'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
+      'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    } });
+  }
+
   async function handle(req: Request): Promise<Response | null> {
     const response = await transport(req);
     if (response) return response;
     const url = new URL(req.url);
     if (url.origin !== origin) return error('invalid_request', 403);
+    if (url.pathname === '/mcp/login' || url.pathname === '/mcp/consent') return browser(req, url);
     if (url.pathname === '/.well-known/oauth-authorization-server/api/auth' && req.method === 'GET') {
       const data = await (await metadata(req)).json() as Record<string, unknown>;
       if (data.issuer !== issuer) return error('server_error', 500);
@@ -125,15 +175,15 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
     if (route === 'consent') {
       if (headers.get('origin') !== origin || mime !== 'application/json') return error('access_denied', 403);
       const { accept, oauth_query, grantId } = await req.json() as Record<string, unknown>;
-      if (typeof accept !== 'boolean' || typeof oauth_query !== 'string' ||
-          !await verifyOAuthQueryParams(oauth_query, base.secret!)) return error();
-      const query = new URLSearchParams(oauth_query);
-      const clientId = query.get('client_id');
-      if (!clientId || !documents.permits(clientId) || query.get('resource') !== resource || !allowed.has(query.get('redirect_uri') ?? '')) return error();
+      if (typeof accept !== 'boolean' || typeof oauth_query !== 'string') return error();
+      const checked = await signed(oauth_query);
+      if (!checked) return error();
+      const { query, clientId } = checked;
+      const session = await current(headers);
+      if (!session || query.get('ba_pl') !== session.session.id) return error('access_denied', 403);
       const forward = () => auth.handler(new Request(url, { method: 'POST', headers, body: JSON.stringify({ accept, oauth_query }) }));
       if (!accept) return forward();
-      const session = await auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } });
-      if (!session || typeof grantId !== 'string' || !grantId) return error('access_denied', 403);
+      if (typeof grantId !== 'string' || !grantId) return error('access_denied', 403);
       const binding = { creatorId: session.user.id, clientId, grantId };
       if (!await tools.resolve(binding)) return error('access_denied', 403);
       return choice.run(binding, forward);
@@ -166,7 +216,8 @@ export function remoteManagement<A>(base: BetterAuthOptions, origin: string, cal
   return async (req: Request) => {
     try {
       const result = await handle(req);
-      if (result && new URL(req.url).pathname.startsWith('/api/auth/oauth2/')) {
+      const path = new URL(req.url).pathname;
+      if (result && (path.startsWith('/api/auth/oauth2/') || path === '/mcp/login' || path === '/mcp/consent')) {
         result.headers.set('cache-control', 'no-store');
         result.headers.set('referrer-policy', 'no-referrer');
       }
