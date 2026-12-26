@@ -26,7 +26,7 @@ const tools: RemoteTools<string> = {
 function rpc(token: string, method: string, params: object, version = '2025-11-25') {
   return new Request(resource, { method: 'POST',
     headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json',
-      accept: 'application/json, text/event-stream', 'mcp-protocol-version': version, 'mcp-method': method },
+      accept: 'application/json, text/event-stream', 'mcp-protocol-version': version, 'mcp-method': method, ...('name' in params ? { 'mcp-name': String(params.name) } : {}) },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });
 }
@@ -178,4 +178,37 @@ test('Local OAuth provider with signed owner consent, PKCE, rotation and live gr
   assert.equal((await list(final.access_token))?.status, 401);
   assert.equal((await refresh(final.refresh_token)).status, 400);
   assert.equal((await post('token', exchange, true)).ok, false);
+});
+
+test('scope challenges follow current discovery, never guessed names or a cached list', async () => {
+  let mode = 'open', calls = 0;
+  const handle = network(origin, async () => ({ ...claims, scope: 'offline_access' }), {
+    ...tools,
+    async list(authority) {
+      if (mode === 'outage') throw Error('unavailable');
+      return mode === 'open' ? tools.list(authority) : [];
+    },
+    async call() { calls++; throw Error('must not execute'); },
+  });
+  for (const version of ['2025-11-25', '2026-07-28']) {
+    const meta = version === '2026-07-28' ? { _meta: { 'io.modelcontextprotocol/protocolVersion': version,
+      'io.modelcontextprotocol/clientCapabilities': {} } } : {};
+    async function ask(name?: string) {
+      const result = await handle(rpc('fake', name ? 'tools/call' : 'tools/list',
+        name ? { ...meta, name, arguments: { unexpected: true } } : meta, version));
+      assert.equal(result?.status, 403);
+      assert.equal(result.headers.get('cache-control'), 'no-store');
+      assert.equal(await result.text(), '');
+      return result.headers.get('www-authenticate');
+    }
+    mode = 'open';
+    assert.match((await ask('read'))!, /insufficient_scope/);
+    assert.equal(await ask('publish'), null);
+    assert.equal(await ask('missing'), null);
+    for (mode of ['withdrawn', 'outage']) {
+      assert.equal(await ask('read'), null);
+      assert.equal(await ask(), null);
+    }
+  }
+  assert.equal(calls, 0);
 });
