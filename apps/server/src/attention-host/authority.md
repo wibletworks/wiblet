@@ -40,7 +40,7 @@ People and grants are in the management database, reviews in the Test database. 
 1. The request is written down in management first and committed.
 2. A management transaction holds the session or key, the grant, the owner and the person’s access. Anyone who wants to change those waits.
 3. Meanwhile the Test transaction holds the latest confirmed change of who may review, asks management again right before it ends, and saves the decision.
-4. Management writes down whether it was saved, as the Test database answers it.
+4. Management writes down whether it was saved, as the Test database answers it. A request on record as not saved is never saved after that, even if an owner looked it up while it was waiting for its turn. Asking again takes a new request.
 
 When an owner ends a grant, management saves that first. Then the Test database is told, which waits for every decision under way. `confirmed: true` means that nothing decided under the old grant can still be saved.
 

@@ -118,10 +118,13 @@ export function reviewAuthority({ management, desk, authority, scope: given }: {
               const command: Command | null | undefined = decode(action, input);
               if (command === undefined || command && command.resource !== resource) return null;
               const asked = command && { request: command.request, ticket: ticketOf(target(resource)), command: commandOf(command.request) };
+              const ask = async (value: Value) => !asked || await value('SELECT installation.ask_review($1,$2,$3)',
+                [place, proof(who), JSON.stringify({ ...asked, action, resource, base: String(command!.version) })]) === 't';
               // On record before the Test database hears of it, so no decision there is without one.
-              if (asked && await people.transact(value => value('SELECT installation.ask_review($1,$2,$3)',
-                [place, proof(who), JSON.stringify({ ...asked, action, resource, base: String(command.version) })])) !== 't') return null;
+              if (!await people.transact(ask)) return null;
               return await holding(who, async (held, authorize, value) => {
+                // Asked again in this turn: since the first time, an owner may have looked it up and had it recorded as not saved.
+                if (!await ask(value)) return null;
                 const view = await operator(desk, authorize(resource))(action, input);
                 // No answer can mean that it was refused, or that it was saved and the answer was lost. The Test database knows which.
                 if (asked) try { await settle(value, held.mark, asked); } catch { /* Stays open. `settle` below asks again. */ }

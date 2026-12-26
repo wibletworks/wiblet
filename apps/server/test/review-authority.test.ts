@@ -213,6 +213,28 @@ test('even when the management connection is lost at the last moment, a withdraw
   assert.deepEqual(await requests(resource), [['request', true]]);
 });
 
+test('a request looked up as not saved before its turn is never saved later', async () => {
+  await give(ada);
+  const resource = await uncertain(), who = { session: await signIn(ada) }, connect = pool.connect;
+  const real = connect.bind(pool) as () => Promise<unknown>;
+  let arrive = () => {}, go = () => {}, turns = 0;
+  const there = new Promise<void>(ok => { arrive = ok; }), gate = new Promise<void>(ok => { go = ok; });
+  // The first is for the record, the second for the decision. An owner gets in between.
+  pool.connect = (async () => { if (++turns === 2) { arrive(); await gate; } return real(); }) as never;
+  try {
+    const request = randomUUID(), pressing = press(who, resource, 'request', 1, request);
+    await there;
+    assert.equal(await reviews.settle(boss), 0);
+    assert.deepEqual(await requests(resource), [['request', false]]);
+    go();
+    assert.equal(await pressing, null);
+    assert.equal(await versions(resource), 1, 'as its record says');
+    assert.equal(await press(who, resource, 'request', 1, request), null, 'nor by asking the same again');
+  } finally { go(); pool.connect = connect; }
+  assert.equal((await press(who, resource, 'request', 1))?.phase, 'requested', 'a new request works');
+  assert.deepEqual(await requests(resource), [['request', true], ['request', false]]);
+});
+
 test('a connection lost before the last check saves nothing', async () => {
   await give(ada);
   const resource = await uncertain(), who = { session: await signIn(ada) };
