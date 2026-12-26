@@ -20,14 +20,19 @@ export interface Act {
   entry?: { id: string; collection: string | null; title: string };
   person: { id: string; name?: string }; agent?: { id: string; client: string };
 }
-export interface Wish { client: string; reach: Reach; hours: number }
+/** Everything an owner may do on this installation, now and later. The server names it, and decides on each request what that is. */
+export const OWNER = 'owner-v1';
+/** `hours` is 'never' for one that goes on until someone ends it. With `preset` nothing else says how far it goes. */
+export type Wish = { client: string; hours: number | 'never' } & ({ reach: Reach } | { preset: typeof OWNER });
+/** What this server says it can do for an owner. One from before it said so can do neither. */
+export interface Offers { owner: boolean; never: boolean }
 /** `unknown`: it may exist, and its token is lost. */
 export type Issued = { status: 'issued'; id: string; token: string; expiresAt: string } | { status: 'refused' | 'denied' | 'unknown' };
 export type Activity = { status: 'ok'; activity: Act[]; more: boolean } | { status: 'denied' };
 
 export interface AgentAccess {
   /** Rejects when we can’t tell. */
-  list(): Promise<{ owner: boolean; agents: Agent[] }>;
+  list(): Promise<{ owner: boolean; agents: Agent[]; offers: Offers }>;
   /** Asks once. Only `issued` holds the token, and nothing can show it again. */
   issue(wish: Wish): Promise<Issued>;
   /** `unknown`: it may still have access. Safe to repeat. */
@@ -67,7 +72,8 @@ export function agentAccess({ person, lost, send = (path, init) => fetch(path, i
       const { said } = await ask('/api/agents');
       await stillUs(); // After a read and before a change, as for a draft.
       if (!plain(said) || typeof said.owner !== 'boolean' || !Array.isArray(said.agents) || !said.agents.every(isAgent)) throw new Error('Unexpected list answer');
-      return { owner: said.owner, agents: said.agents };
+      const can = plain(said.capabilities) ? said.capabilities : {};
+      return { owner: said.owner, agents: said.agents, offers: { owner: can.ownerV1 === true, never: can.neverExpires === true } };
     },
     async issue(wish) {
       try {

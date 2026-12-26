@@ -342,14 +342,14 @@ What came with the site’s project, and the field that says what an entry is ca
 
 ## Let an agent work on your site
 
-For owners of a site. An agent is a program, such as Claude Code, that works in the drafts of your site for you. It can find its way around by itself, so you can ask for things like “change our opening hours everywhere” or “draft an entry for each of these six shows”. It never has more access than you, and only people approve, publish and change the site’s structure.
+For owners of a site. An agent is a program, such as Claude Code, that works in the drafts of your site for you. It can find its way around by itself, so you can ask for things like “change our opening hours everywhere” or “draft an entry for each of these six shows”. It never has more access than you, and only people approve, publish and change the site’s structure, unless you make it a [Full Owner](#full-owner-and-never-expires).
 
-It works on words and pictures, and never on where the site comes from. It can’t choose or change a repository, touch an SSH key, say yes to a server or bring in a new version of the site. Those decide what runs for everyone, so they stay with you, under [Source](#where-the-site-comes-from).
+Otherwise it works on words and pictures, and never on where the site comes from. It can’t choose or change a repository, touch an SSH key, say yes to a server or bring in a new version of the site. Those decide what runs for everyone, so they stay with you, under [Source](#where-the-site-comes-from).
 
 1. Choose **Settings**, then **Agents**, then **Let an agent in**. Fill in **Name of the agent**.
 2. Choose **Where it may work**. **The whole site** includes what is made later. For **Only some of it**, tick whole parts, such as Pages, or find single entries by name.
 3. Choose **What it may do there**: **Only read**, or **Read and change drafts**. Adding new entries is a tick of its own. So is what only owners see, and its line says what that is. Parts that only owners see need it too.
-4. Choose **For how long**, 30 days at the most. Read the sentence at the foot, which says all of it in words. Then choose **Make its token**.
+4. Choose **For how long**. A set time is 30 days at the most. Read the sentence at the foot, which says all of it in words. Then choose **Make its token**.
 5. Follow the four steps in the window: copy the token, put it in a file, run the command for Claude Code, and ask your first question. **It is shown once.** Anyone who has the token can do what you chose, so keep it to yourself. [Connecting the program](../apps/server/src/mcp/README.md#connect-it) has more, also for other programs.
 6. Leave the window open while you ask that first question. Under the steps it says that the agent is connected, within about ten seconds of its first use. **If it doesn’t connect** has what to look at.
 
@@ -358,6 +358,15 @@ To see the steps again, open the three dots beside the agent and choose **How to
 **Agents with access** says what each agent can reach and do, when it ends and when it was last used. An agent from before Wiblet kept that shows its last save, or **Not used yet** if it never saved, until it comes again. **More time** lets one go on for up to 30 days from now, with the token it has. **End** stops it at once. What it changed stays, as drafts.
 
 **Who did what** lists what agents added and changed on the whole site, and the changes they were refused. What they only looked at isn’t there. Under **Show** you can choose one agent, or everyone. Before you publish, **Changes** says beside each change who made it, with the agent and the person who let it in.
+
+### Full Owner and Never expires
+
+These two choices are there only once your Wiblet can do them. The server says so itself. If you don’t see them, everything above is all there is, and choosing the whole site doesn’t make an agent an owner.
+
+- **Full Owner**, under **How much it may do**, lets an agent do everything an owner of this site can, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It is one choice, with nothing else to tick. It needs another person’s yes only where you would. It belongs to the owner who made it, and ends for good if that person stops being an owner. Signing out doesn’t end it.
+- **Never expires**, under **For how long**, gives a token without a last day. Any agent can have it, and it lets none of them do more. It works until someone ends it, so look at **Agents with access** now and then, and end what nobody uses. **More time** isn’t there for it.
+
+Neither is ever chosen for you, and an agent that was let in before keeps exactly what it had. Keep a Full Owner’s token as safe as your own password: whoever has it can do what you can.
 
 An agent can be fooled by what it reads, on your site or elsewhere. Give it no more than the work needs, and look over what it drafted before you publish.
 

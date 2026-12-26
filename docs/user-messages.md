@@ -480,6 +480,8 @@ Only owners of a site have this screen.
 | **… there may be a second … now** | The server didn’t give a clear answer when you asked for a new token. The old one still works | If the list has a new one that isn’t used yet, end that one. Then try again |
 | **One thing it had can’t be given now** | Something the agent could work on is put away, isn’t on the site, or can’t be read by you | Nothing, if it can do without. Otherwise bring it back first |
 | **Can’t read what is on the site, so what it had can’t be given again yet**, or **Still reading what is on the site** | The form doesn’t know yet what the agent had, and would leave it out | Wait, or choose **Try again** above |
+| **Ends only when someone ends it, or when … being an owner** under an agent | It is a Full Owner without a last day | End it when the work is done |
+| **Full Owner** or **Never expires** isn’t there when you let an agent in | The server didn’t say that it can do that | [Bring Wiblet up to date](setup.md#start-it-with-docker). If it still isn’t there, this version doesn’t have it |
 | **Never ends by itself** under an agent | Its token has no last day | End it when the work is done |
 | **Has a kind of access that this page doesn’t know** under an agent | Wiblet was updated after you opened this page. The agent may be able to do more than you see | Load the page again. If it still says so, end the agent or ask whoever looks after Wiblet |
 | **You can’t end …. It still has access.** | Ending that agent was refused | An owner can check which agent it is and end it. Don’t assume access has ended |

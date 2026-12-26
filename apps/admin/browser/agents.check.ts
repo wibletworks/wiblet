@@ -17,7 +17,7 @@ const { chromium } = createRequire(join(from, 'package.json'))('playwright');
 const jo = { id: 'u-jo', name: 'Jo Example', email: 'jo@example.test' }, TOKEN = `wiblet_agent_${'Ab3_-'.repeat(9).slice(0, 43)}`;
 const tomorrow = '2027-01-02T10:00:00Z', later = '2027-01-31T10:00:00Z';
 type Says = number | 'lost' | 'done, then lost';
-let browser: any, url = '', stop = () => {}, putAway = '', who: typeof jo | null, owner: boolean, agents: any[], did: any[], collections: any[], many: any[], posts: { path: string; body: any }[], says: { [path: string]: Says }, held: Promise<void> | null, made: Set<string>;
+let browser: any, url = '', stop = () => {}, putAway = '', who: typeof jo | null, owner: boolean, agents: any[], did: any[], collections: any[], many: any[], posts: { path: string; body: any }[], says: { [path: string]: Says }, held: Promise<void> | null, made: Set<string>, capabilities: object | undefined;
 
 before(async () => {
   const out = await build({ entryPoints: [fileURLToPath(new URL('agents-page.tsx', import.meta.url))], bundle: true, write: false, outdir: '/', format: 'esm', jsx: 'automatic', target: 'es2022', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning' });
@@ -41,10 +41,13 @@ before(async () => {
     if (ending) { agents.find(a => a.id === ending).ended = true; did.unshift({ id: `9-${did.length}`, at: tomorrow, what: 'ended', person: jo, agent: { id: ending, client: 'Example agent' } }); return reply({ status: 'ended' }); }
     if (path === '/api/agents' && req.method === 'POST') {
       if (made.has(body.operationId)) return reply({}, 409);
-      made.add(body.operationId); agents.unshift({ ...one, id: `a-${agents.length + 1}`, client: body.client, reach: { ...body.reach, entries: body.reach.entries.map((id: string) => ({ id, title: 'Tides' })) }, lent: [], choices: [] }); return reply({ id: agents[0].id, token: TOKEN, expiresAt: tomorrow }, 201);
+      made.add(body.operationId); if (body.preset ? 'reach' in body || !capabilities : !body.reach || body.hours === 'never' && !capabilities) return reply({}, 422);
+      const expiresAt = body.hours === 'never' ? 'never' : tomorrow;
+      if (body.preset) { agents.unshift({ ...one, id: `a-${agents.length + 1}`, client: body.client, preset: body.preset, expiresAt, reach: { ...NONE, whole: true, saves: true, adds: true, private: true, activity: true } }); return reply({ id: agents[0].id, token: TOKEN, expiresAt }, 201); }
+      agents.unshift({ ...one, expiresAt, id: `a-${agents.length + 1}`, client: body.client, reach: { ...body.reach, entries: body.reach.entries.map((id: string) => ({ id, title: 'Tides' })) }, lent: [], choices: [] }); return reply({ id: agents[0].id, token: TOKEN, expiresAt }, 201);
     }
     switch (path) {
-      case '/api/agents': return send({ owner, agents });
+      case '/api/agents': return send({ owner, agents, ...(capabilities && { site: 'example', capabilities }) });
       case '/api/exhibitions': return send({ entries: [{ id: 'tides', title: 'Tides' }, { id: 'banks', title: 'Banks' }, ...many] });
       case '/api/schema': return send({ mayChange: true, mark: 'm', collections: collections.filter((c: any) => c.id !== putAway), ...(putAway ? { away: collections.filter((c: any) => c.id === putAway).map((c: any) => ({ ...c, at: '2027-01-04T09:30:00Z', entries: 2 })) } : {}) });
       case '/api/collections/artists/entries': return send({ entries: [{ id: 'iris', title: 'Iris Calloway' }, { id: 'nameless', title: '' }] });
@@ -68,7 +71,7 @@ const field = (id: string, label: string, more = {}) => ({ id, label, type: 'tex
 const COLLECTIONS = [{ id: 'exhibition', label: 'Exhibition', plural: 'Exhibitions', main: true, mayAdd: true, nameField: 'title', seenBy: 'everyone', fields: [field('title', 'Title'), field('artist', 'Artist', { type: 'choice', target: 'artists' }), field('fee', 'Fee', { shared: false })] },
   { id: 'artists', label: 'Artist', plural: 'Artists', mayAdd: true, nameField: 'name', seenBy: 'everyone', fields: [field('name', 'Name')] },
   { id: 'lenders', label: 'Lender', plural: 'Lenders', mayAdd: true, nameField: 'who', seenBy: 'owners', fields: [field('who', 'Who')] }];
-beforeEach(() => { putAway = ''; who = jo; owner = true; agents = [{ ...one }]; did = []; collections = COLLECTIONS; many = []; posts = []; says = {}; held = null; made = new Set(); });
+beforeEach(() => { putAway = ''; who = jo; owner = true; agents = [{ ...one }]; did = []; collections = COLLECTIONS; many = []; posts = []; says = {}; held = null; made = new Set(); capabilities = undefined; });
 
 async function open(size = { width: 1280, height: 900 }, more: object = {}) {
   const context = await browser.newContext({ viewport: size, ...more }), page = await context.newPage();
@@ -162,6 +165,38 @@ test('a new token is only made with all that the agent had in sight, and only wh
   await form.getByText('so what it had can’t be given again yet').waitFor(); assert.equal(posts.length, 0);
   owner = false; await page.keyboard.press('Escape'); await page.evaluate(() => { dispatchEvent(new Event('focus')); }); await page.getByText('Only an owner of this site can let an agent in').waitFor();
   await now.getByRole('button', { name: 'More for Example agent' }).click(); assert.equal(await now.getByRole('button', { name: 'Give it a new token' }).count(), 0); await close();
+});
+
+test('a server that doesn’t say it can is never asked for a Full Owner or a token that never ends', async () => {
+  for (const says of [undefined, { ownerV1: false, neverExpires: false }]) {
+    capabilities = says; const { page, form, ask, close } = await open(); await ask();
+    assert.deepEqual([await form.getByLabel('Full Owner').count(), await form.getByRole('option', { name: 'Never expires' }).count()], [0, 0]); await page.getByText('and only people approve, publish and change').waitFor(); await close();
+  }
+});
+
+test('a Full Owner is one choice, is never chosen by itself, and says all that it means', async () => {
+  capabilities = { ownerV1: true, neverExpires: true };
+  const { page, form, token, now, ask, make, close } = await open(), sum = form.locator('.wb-sum');
+  await ask(); assert.deepEqual([await form.getByLabel('What you choose here').isChecked(), await form.getByLabel('For how long').inputValue()], [true, '24']);
+  await form.getByLabel('Name of the agent').fill('Site keeper'); await form.getByLabel('Only some of it').check(); await form.getByRole('group', { name: 'How much it may do' }).getByLabel('Full Owner').check();
+  assert.deepEqual([await form.getByText('Where it may work').count(), await form.getByText('What it may do there').count()], [0, 0]);
+  const all = 'On this site, it can do everything you can as an owner, now and as Wiblet gains more: publish, let people and other agents in, and change the site’s structure. It needs another person’s yes only where you would. It ends if you stop being an owner.';
+  assert.equal(await sum.innerText(), all); await form.getByLabel('For how long').selectOption({ label: 'Never expires' }); assert.equal(await sum.innerText(), `${all} Its token has no last day, so it works until someone ends it.`); await shot(page, 'agents-full-owner');
+  await make(); await token.getByText('Until someone ends it, any program that has it can do everything an owner of this site can, publishing and letting others in too.').waitFor();
+  const { operationId, ...body } = posts[0]!.body; assert.match(operationId, /^[0-9a-f-]{36}$/); assert.deepEqual(body, { client: 'Site keeper', preset: 'owner-v1', hours: 'never' }, 'and nothing that says how far');
+  await token.getByRole('button', { name: 'I’ve kept it, hide it now' }).click(); await now.getByText('Ends only when someone ends it, or when you stop being an owner').waitFor(); await shot(page, 'agents-full-owner-list');
+  await now.getByRole('button', { name: 'More for Site keeper' }).click(); await now.getByRole('button', { name: 'Give it a new token' }).click();
+  const again = page.getByRole('dialog', { name: 'A new token for Site keeper' }); assert.deepEqual([await again.getByLabel('Full Owner').isChecked(), await again.getByLabel('For how long').inputValue()], [true, 'never'], 'as it was');
+  posts = []; await again.getByRole('button', { name: 'Make its token' }).click(); await token.getByText('The old token has ended.').waitFor(); assert.deepEqual([posts[0]!.body.preset, posts[1]!.path], ['owner-v1', '/api/agents/a-2/end']); await close();
+});
+
+test('one with less can also never expire, and gets no more by that', async () => {
+  capabilities = { ownerV1: false, neverExpires: true };
+  const { form, token, now, fill, make, close } = await open();
+  await fill(); assert.equal(await form.getByLabel('Full Owner').count(), 0); await form.getByLabel('For how long').selectOption('never');
+  assert.equal(await form.locator('.wb-sum').innerText(), 'It can read and change everything on this site except what only owners see, as drafts. It can’t publish. Its token has no last day, so it works until someone ends it.');
+  await make(); await token.waitFor(); const { operationId: _, ...body } = posts[0]!.body; assert.deepEqual(body, { client: 'Label writer', hours: 'never', reach: { ...NONE, whole: true, saves: true } });
+  await now.getByText('Never ends by itself. Not used yet').waitFor(); await now.getByText('Can read and change drafts').first().waitFor(); await close();
 });
 
 test('the settings are for the way Wiblet runs', async () => {
@@ -277,7 +312,7 @@ test('one that never ends, and one with a kind of access that is newer than the 
   agents = [{ ...preset, id: 'a-9', client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never' }, { ...preset, id: 'a-8', client: 'From later', preset: 'owner-v7' }, { ...one, id: 'a-7', client: 'Reader', expiresAt: 'never' }, { ...preset, id: 'a-6', client: 'Site keeper', preset: 'owner-v1', expiresAt: 'never', ended: true }];
   did = [{ id: '2', at: tomorrow, what: 'published', person: jo, agent: { id: 'a-9', client: 'Site keeper' } }, { id: '1', at: tomorrow, what: 'issued', person: jo, agent: { id: 'a-9', client: 'Site keeper' } }];
   const { now, log, close } = await open(), row = (name: string) => now.locator('.wb-card').first().getByRole('listitem').filter({ hasText: name });
-  await row('Site keeper').getByText('Full Owner. Can do everything an owner can, publishing too').waitFor(); await row('Site keeper').getByText(/^Let in by you\. Never ends by itself\. Not used yet$/).waitFor();
+  await row('Site keeper').getByText('Full Owner. Can do everything an owner can, publishing too').waitFor(); await row('Site keeper').getByText(/^Let in by you\. Ends only when someone ends it, or when you stop being an owner\. Not used yet$/).waitFor();
   await row('From later').getByText('Has a kind of access that this page doesn’t know.').waitFor(); assert.equal(await now.getByText('Nothing you can see').count(), 0);
   assert.deepEqual([await now.getByRole('button', { name: 'More time for Site keeper' }).count(), await now.getByRole('button', { name: 'More time for Reader' }).count(), await now.getByRole('button', { name: 'More time for From later' }).count()], [0, 0, 1], 'nothing to give more of');
   await now.getByRole('button', { name: 'End Site keeper' }).waitFor();
@@ -420,6 +455,7 @@ test('when the browser won’t copy, the token is selected instead', async () =>
 
 test('it fits a phone, with targets big enough to touch', async () => {
   did = [{ id: '1', at: tomorrow, what: 'saved', revision: 5, person: jo, agent: { id: 'a-1', client: 'Example agent' }, operation: 'edit-with-a-rather-long-identifier-0123456789-0123456789' }];
+  capabilities = { ownerV1: true, neverExpires: true };
   agents[0].client = 'A program with quite a long name, as people do give them';
   const { page, now, form, token, fill, make, close } = await open({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
   const fits = async (what: string) => {
@@ -427,7 +463,7 @@ test('it fits a phone, with targets big enough to touch', async () => {
     const small = await page.locator('.wb-app').evaluate((e: any) => [...e.querySelectorAll('button,select,summary,.wb-tick,.wb-pick,input:not([type=checkbox],[type=radio])')].filter((x: any) => x.getBoundingClientRect().height < 44).map((x: any) => x.outerHTML.slice(0, 80)));
     assert.deepEqual(small, [], what);
   };
-  await now.getByText('A program with quite a long name').waitFor(); await fill(); await form.getByLabel('Only some of it').check(); await form.getByLabel('Tides').check(); await fits('the form'); await shot(page, 'agents-phone');
+  await now.getByText('A program with quite a long name').waitFor(); await fill(); await form.getByLabel('Full Owner').check(); await form.getByLabel('For how long').selectOption('never'); await fits('a Full Owner'); await shot(page, 'agents-phone-owner'); await form.getByLabel('What you choose here').check(); await form.getByLabel('Only some of it').check(); await form.getByLabel('Tides').check(); await fits('the form'); await shot(page, 'agents-phone');
   assert.ok((await page.getByRole('button', { name: /^End/ }).first().boundingBox()).width < 160, 'a button in a card is as wide as its word');
   await make(); await token.waitFor(); await fits('the token'); await shot(page, 'agents-phone-token');
   await close();

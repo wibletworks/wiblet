@@ -9,7 +9,7 @@ const answering = (path: string, said: unknown, status = 200) => agentAccess({ p
 
 test('a list with one that never ends, or of a kind made later, is read whole and as it came', async () => {
   const agents = [{ ...agent, preset: 'owner-v1', expiresAt: 'never' }, { ...agent, id: 'a-2', preset: 'owner-v7' }, agent];
-  assert.deepEqual(await answering('/api/agents', { owner: true, agents }).list(), { owner: true, agents });
+  assert.deepEqual(await answering('/api/agents', { owner: true, agents }).list(), { owner: true, agents, offers: { owner: false, never: false } });
 });
 
 test('an end that is neither a time nor never, or a kind without a name, is no list', async () => {
@@ -27,4 +27,9 @@ test('one act that this page doesn’t know leaves the others readable', async (
   const activity = [{ id: '2', what: 'published', person: { id: 'u-jo' }, agent: { id: 'a-1', client: 'Example agent' } }, { id: '1', what: 'issued', person: { id: 'u-jo' } }];
   assert.deepEqual(await answering('/api/agents/activity', { status: 'ok', activity, more: false }).activity(''), { status: 'ok', activity, more: false });
   await assert.rejects(answering('/api/agents/activity', { status: 'ok', activity: [{ id: '1', person: { id: 'u-jo' } }], more: false }).activity(''));
+});
+
+test('what a server offers counts only when it says exactly that', async () => {
+  for (const [capabilities, offers] of [[{ ownerV1: true, neverExpires: true }, [true, true]], [{ ownerV1: false, neverExpires: true }, [false, true]], [{ ownerV1: 'yes', neverExpires: 1 }, [false, false]], [null, [false, false]], [[true], [false, false]]] as const)
+    assert.deepEqual(Object.values((await answering('/api/agents', { owner: true, agents: [], capabilities }).list()).offers), offers);
 });
