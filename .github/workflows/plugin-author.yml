@@ -1,0 +1,33 @@
+name: Plugin author tools
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/plugin-author.yml
+      - tools/plugin-author/**
+      - tools/plugin-sdk/**
+      - internal/plugin/**
+      - plugins/**
+      - apps/admin/**
+      - pnpm-lock.yaml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  author:
+    name: Author kit, command and preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: .github/prepare.sh browser
+      # The kit's own test takes the compiler from the path. This is the one the workspace pins.
+      - run: PATH="$PWD/apps/server/node_modules/.bin:$PATH" node --test tools/plugin-sdk/author.test.mjs internal/plugin/validate.test.mts
+      - run: node --test tools/plugin-author/author.test.mjs
+      - run: node --test tools/plugin-author/preview.check.mjs
