@@ -4,6 +4,8 @@ G0 · Accepted product direction, 22/12/2026. Implementation and proof pending. 
 
 **Make the safe path automatic and the exceptions visible.** Core owns URL identity, HTML metadata, indexing policy, internal link checks, sitemaps, redirects and release comparisons. Optional providers supply search performance reports and specialist analysis. No analytics account, agent, browser JavaScript or Bridge required for baseline public SEO.
 
+See the [offline technical audit](12-technical-audit.md) for the synthetic candidate report, limits and proposed MCP read.
+
 ## Editor experience
 
 An editor opens Search & sharing on a bespoke page, a template-backed page or a routed entry. Show the resolved title, description, URL, canonical, indexing intent, social image and structured data alongside the source of each value. Let the editor reset a field to inheritance. Distinguish a missing value from an intentional omission. Search and social cards are illustrative previews, not guarantees of snippets or ranking. Provide textual equivalents.
