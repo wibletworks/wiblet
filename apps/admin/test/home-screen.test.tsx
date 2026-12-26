@@ -24,6 +24,7 @@ test('what is said about publishing fits what this person may do', () => {
 test('an owner whose site is nowhere yet is told that it is in, and what people do next', () => {
   const first = words({ place: null }); assert.match(first, /Quarry Steps is in It is in Wiblet, and not on the internet yet\..*Edit a page .*Invite someone .*Turn on publishing .*Let an agent in .*Hide this/);
   assert.doesNotMatch(first, /Ready to publish|Done/); for (const other of [{ place: null, owns: false }, { place: undefined }, {}]) assert.doesNotMatch(words(other), /is in It is in Wiblet/);
+  assert.doesNotMatch(words({ place: null, published: true }), /not on the internet yet|Turn on publishing/, 'publishing is on, and they take part in none of it');
   assert.doesNotMatch(words({ place: null, settings: ['#/agents'] }), /Invite someone|Turn on publishing/, 'a step leads only to what is there');
 });
 

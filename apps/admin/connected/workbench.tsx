@@ -245,7 +245,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const site = useSite(link, !!project.code), { content } = site.state, late = useSyncExternalStore(site.store.pictures.subscribe, site.store.pictures.count);
   /** Every page and every menu of the site, for a server that gives all of it in one answer. */
-  const pages: Screen[] = project.code && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, places, place, stage }} changes={compared?.of === place?.id ? changes : undefined} compared={answer?.of === place?.id ? answer : undefined} late={waited} owns={structure.mayChange} name={project.name} settings={given.map(x => x.href)} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
+  const pages: Screen[] = project.code && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, stage, published }} {...(unsaid ? { places: undefined, place: undefined } : { places, place })} changes={compared?.of === place?.id ? changes : undefined} compared={answer?.of === place?.id ? answer : undefined} late={unsaid ? slow : waited} owns={structure.mayChange} name={project.name} settings={given.map(x => x.href)} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
     { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} {...drawn} changes={changes} stage={stage} /> }] : [];
   /** Where a use of a picture or a document is. */
   const used: Place = use => {
@@ -289,7 +289,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const releases = useMemo(() => releaseConnection(link), [link]);
   /** Where this person may publish, if anywhere, and where their changes go unless they choose. That is remembered in this tab. */
   const places = usePlaces(releases), [last, setLast] = useState(() => link.keep('place').load('changes'));
-  const place = places && usual(places, last), apart = !!tour && !!structure?.mayChange && places?.length === 0, published = usePublished(link, releases, apart);
+  const place = places && usual(places, last), apart = !!structure?.mayChange && places?.length === 0 && given.some(x => x.href === '#/installation'), published = usePublished(link, releases, apart), unsaid = apart && published === undefined, [slow, setSlow] = useState(false);
+  /** It is asked only once their stages are known, which may be long after the start. So it has three seconds of its own. */
+  useEffect(() => { if (!unsaid) return; const enough = setTimeout(() => setSlow(true), 3000); return () => { clearTimeout(enough); setSlow(false); }; }, [unsaid]);
   /** `sift` is which entries of a list are asked for. It is no part of where someone is: what is open stays, and so does the keyboard. */
   const [full, setHash] = useState(hashNow), [, listAt, sift = ''] = fewer.exec(full) ?? [], hash = listAt ?? full;
   useEffect(() => { const go = () => setHash(hashNow()); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
@@ -441,7 +443,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     return [c.part ? PAGES : c.main ? LIST : `${IN}${c.id}`, { some: inIt && inIt.length > 0, adds: c.mayAdd, changes: !inIt?.length ? false : inIt.every(id => content!.mayChange?.includes(id)) || inIt.some(id => content!.mayChange?.includes(id)) && 'some' }];
   }));
   /** The server has said all that the steps go by. Half of it would lead someone to the wrong step. */
-  const sure = known && !!structure && !!places && (!apart || published !== undefined) && (!project.code || content !== undefined);
+  const sure = known && !!structure && !!places && !unsaid && (!project.code || content !== undefined);
   /** Nothing until then, and for someone who has been given nothing. */
   const steps = tour && sure && structure && main ? stepsFor({ sections: everywhere, settings: at('settings').map(x => x.href), places, lists: held, owns: !!structure.mayChange, published }) : [], toured = tour && stepOf(tour, steps);
   /** Only someone who can change something on the site has a page to practise on, also if they come by its address. */
