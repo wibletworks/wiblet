@@ -22,6 +22,8 @@ await initialize({ wasmModule: new Module(readFileSync(here.resolve('esbuild-was
 const STRANGE = { text: 'An import takes in a file that isn’t of this project.', detail: 'write the whole path of each file in its import, as one string. Copy what you need into the project.' };
 /** What the bundler says when it looks for files itself, for a path that isn’t written whole. It found none. */
 const LOOKED = /^(?:Could not resolve (?:import|require)\(|The glob pattern |Cannot read directory )/;
+/** What the bundler only says when asked: an import of something that isn’t written as one string. */
+const UNSAID = ['unsupported-dynamic-import', 'unsupported-require-call', 'indirect-require'];
 const read = new Set<string>();
 /** Goes round the others: whichever hands over a file, it is one of this project, and an ordinary one. */
 const own = (plugins: Plugin[]): Plugin => ({ name: 'own', async setup(b) {
@@ -48,7 +50,7 @@ try {
   const { outputFiles, warnings, metafile } = await build({
     // Settings of an editor don’t count, as they could only be read for some files and not for what they build on.
     ...(react ? reactOptions : {}), tsconfigRaw: {}, absWorkingDir: dir, entryPoints: ['site'], bundle: true, write: false, outdir: '.', format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8',
-    metafile: true, sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [own([styles(dir, react), ...(react ? [forReact(dir, collection)] : []), ownFiles(dir, at)])],
+    metafile: true, logOverride: Object.fromEntries(UNSAID.map(id => [id, 'warning' as const])), sourcemap: 'external', sourcesContent: false, logLevel: 'silent', plugins: [own([styles(dir, react), ...(react ? [forReact(dir, collection)] : []), ownFiles(dir, at)])],
   });
   const looked = warnings.filter(w => LOOKED.test(w.text)); if (looked.length) throw { errors: looked };
   const lost = unused(dir, metafile!, react);
@@ -65,8 +67,11 @@ try {
       return read.has(file) ? file : '';
     } catch { return ''; }
   });
+  // Only the names of files that were read here. Types alone leave no trace, as nothing of them is in a page.
+  const imports = Object.fromEntries(Object.entries(metafile!.inputs).filter(([name]) => read.has(name)).map(([name, { imports }]) => [name, [...new Set(imports.map(i => i.path).filter(path => read.has(path) && path !== name))].sort()]));
+  const unknown = [...new Set(warnings.flatMap(w => UNSAID.includes(w.id) && w.location && read.has(w.location.file) ? [w.location.file] : []))].sort();
   // A file can bring a map of its own, which can name any other. Only what was read here has lines to show.
-  say({ code: file('.js'), map, sources: Object.fromEntries(map.sources.filter((name): name is string => name !== null && !name.startsWith(`${OWN}:`) && read.has(name) && !/\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(name)).map(name => [name, readOwn(dir, join(dir, name)).toString('utf8')])) });
+  say({ code: file('.js'), map, imports, unknown, sources: Object.fromEntries(map.sources.filter((name): name is string => name !== null && !name.startsWith(`${OWN}:`) && read.has(name) && !/\.(?:woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(name)).map(name => [name, readOwn(dir, join(dir, name)).toString('utf8')])) });
 } catch (error) {
   const { errors } = error as { errors?: Message[] };
   if (!errors?.length) throw error;
