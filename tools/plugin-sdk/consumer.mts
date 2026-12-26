@@ -78,3 +78,42 @@ await denied(() => generate(edit({ tables: hidden })));
 await denied(() => generate(new Map(local).set('../outside', json('no'))));
 await denied(() => generate(new Map(local).set('plugin.json', new TextEncoder().encode(
   JSON.stringify(manifest).replace('{', '{"contract":1,')))));
+
+import { previewRegistration } from '@wiblet/plugin-kit';
+import type { Registration, NativePage, ProjectPages } from '@wiblet/plugin-kit';
+const page: NativePage = { version: 1, id: 'journal.entries', title: 'Entries', read: 'browse', right: 'read',
+  blocks: [{ kind: 'heading', words: 'Entries' }, { kind: 'text', words: 'Check the form name' },
+    { kind: 'table', size: 8, columns: [{ field: 'form', label: 'Form' }] }],
+  move: { operation: 'mark', right: 'handle' } };
+const descriptor: Registration = { version: 1, pin, table: 'entry', exports: ['browse'], pages: [page] };
+const preview = (value: unknown) => previewRegistration(local, [pin], JSON.stringify(value));
+const proposal = preview(descriptor);
+check(!proposal.registered && !proposal.provider && !proposal.grants && proposal.state === 'off');
+check(proposal.reference[0].operations[1].effect === 'write' && !proposal.reference[0].operations[1].exported);
+for (const change of [{ pin: report.pin }, { version: 2 }, { table: 'missing' }, { exports: ['submit'] },
+  { exports: ['browse', 'browse'] }, { pages: [page, page] }, { pages: [] }, { grants: true }]) {
+  await denied(() => preview({ ...descriptor, ...change }));
+}
+for (const change of [{ id: 'site.journal.entries' }, { read: 'mark' }, { right: 'handle' },
+  { move: { right: 'read', operation: 'mark' } }, { html: '<input>' }, { custom: { element: 'badge', tokens: 2 } },
+  { blocks: [{ kind: 'list', size: 31, columns: [{ field: 'form', label: 'Form' }] }] },
+  ...['state', 'message', 'more'].map(field => ({ blocks: [{ kind: 'table', size: 1, columns: [{ field, label: 'No' }] }] }))]) {
+  await denied(() => preview({ ...descriptor, pages: [{ ...page, ...change }] }));
+}
+await denied(() => previewRegistration(local, [], JSON.stringify(descriptor).replace('{', '{"table":"entry",')));
+const view: ProjectPages = { version: 1, plugin: 'journal', pages: [{ ...page, id: 'site.journal.entries' }] };
+declare const cryptoModule: { hash(name: string, text: string): string };
+const digest = (text: string) => (process.getBuiltinModule('crypto') as unknown as typeof cryptoModule).hash('sha256', text);
+function extend(value: ProjectPages, change = {}) {
+  const file = JSON.stringify(value);
+  return previewRegistration(local, [pin], JSON.stringify(descriptor), {
+    file, digest: digest(file), registration: proposal.registration, revision: '1'.repeat(40), ...change,
+  });
+}
+await denied(() => extend(view)); // The project cannot use the package-private move.
+delete view.pages[0].move;
+check(extend(view).reference[1].operations.length === 1);
+for (const change of [{ digest: '2'.repeat(64) }, { registration: '3'.repeat(64) }, { revision: 'latest' }]) {
+  await denied(() => extend(view, change));
+}
+await denied(() => extend({ ...view, plugin: 'other' }));

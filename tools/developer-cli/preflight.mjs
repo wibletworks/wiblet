@@ -68,7 +68,7 @@ function configuration(read) {
 }
 
 // Match apps/server/src/project.ts build(). Traverse only the exact fixture inventory.
-function fixture(site, read) {
+function fixture(site, read, pack) {
   if (!lstatSync('dist').isDirectory()) throw Error();
   const bytes = read('dist/wiblet-build.json');
   const m = JSON.parse(bytes.toString('utf8'));
@@ -78,11 +78,17 @@ function fixture(site, read) {
       !bytes.equals(Buffer.from(JSON.stringify(m, null, 2) + '\n')) ||
       hash(JSON.stringify([m.project, m.files])) !== m.digest) throw Error();
   const paths = Object.keys(m.files);
+  const folded = new Map();
   const tree = new Map([['dist', new Set(['wiblet-build.json'])]]);
   for (const [i, path] of paths.entries()) {
     if ((i && paths[i - 1] >= path) || !/^(?:[A-Za-z0-9_-]+\/)*index\.html$/.test(path) || !hex(m.files[path])) throw Error();
     let directory = 'dist';
     for (const name of path.split('/')) {
+      if (pack) {
+        const key = directory + '/' + name.toLowerCase();
+        if (folded.has(key) && folded.get(key) !== name) throw Error();
+        folded.set(key, name);
+      }
       tree.get(directory).add(name);
       if (name === 'index.html') break;
       directory = join(directory, name);
@@ -94,11 +100,24 @@ function fixture(site, read) {
     const actual = readdirSync(directory);
     if (actual.length !== names.size || !actual.every(name => names.has(name))) throw Error();
   }
+  const files = [];
+  let size = 0;
+  function capture(path, data) {
+    if (!pack) return;
+    size += data.length;
+    if (size > 4 * 1024 * 1024) throw Error();
+    files.push({ path, base64: data.toString('base64') });
+  }
+  capture('wiblet-build.json', bytes);
   for (const path of paths) {
     const file = join('dist', path);
-    if (!localFile(file) || hash(read(file)) !== m.files[path]) throw Error();
+    if (!localFile(file)) throw Error();
+    const data = read(file);
+    if (hash(data) !== m.files[path]) throw Error();
+    capture(path, data);
   }
-  return { kind: 'fixture', publishable: false, sourceFreshness: 'unchecked', pages: paths.length, buildSha256: m.digest };
+  return { kind: 'fixture', publishable: false, sourceFreshness: 'unchecked', pages: paths.length, buildSha256: m.digest,
+    ...(pack ? { encoding: 'base64', files } : {}) };
 }
 
 export function preflight(command, action, read) {
@@ -108,11 +127,11 @@ export function preflight(command, action, read) {
   if (command === 'config') return { configFormat: 1, fields: config.fields, compiled: false };
   let build;
   try {
-    build = fixture(config.site, read);
+    build = fixture(config.site, read, command === 'export');
   } catch {
-    return problem('fixture_invalid', 'Rebuild a clean fixture in dist with the trusted site compiler. Check site ID, inventory and file digests.');
+    return problem('fixture_invalid', 'Rebuild a clean fixture in dist with the trusted site compiler. Check site ID, inventory and file digests. Exports require unique case-insensitive paths and at most 4 MiB.');
   }
-  if (command === 'build') return build;
+  if (command === 'build' || command === 'export') return build;
   const report = { ...build, stage: 'dev', capability: 'preview-synthetic', canPair: false, connected: false };
   if (action === 'doctor') return report;
   return { ...report, preview: '127.0.0.1', transport: 'private-mtls',

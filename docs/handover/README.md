@@ -93,13 +93,14 @@ Raise these when they matter.
 - Tested on Linux. The owner runs it on a Mac with OrbStack, and each update there has shown something Linux didn’t.
 - `pnpm typecheck` doesn’t cover `apps/admin`, because React’s types aren’t installed.
 - The admin and server checks run on GitHub as [two jobs side by side](server-shards.md). Two whole runs took 21 and 25 minutes, too few to promise a time.
-- The admin has no Help link, because the docs aren’t on the web.
+- **Help** in the admin has the tour and a page to practise on, and no link to the guides, because they aren’t on the web.
 - On a phone, the edit bubble in the full screen preview can cover the last lines of a page.
 
 ## How to work on it
 
 - **One branch for each outcome,** from today’s `main`, with small commits that carry their tests and docs.
-- **Before a merge:** a review by someone who didn’t write it, a join with today’s `main`, and the whole GitHub run green, which took 21 and 25 minutes in the first two whole runs with the split. GitHub enforces only **Documentation per commit**. The rest is on you. Merge one at a time where files overlap.
+- **Before a merge**, have someone who didn’t write the change review it. Require **Documentation per commit** and [**Merge evidence**](../../CONTRIBUTING.md#merge-and-release-evidence) on the current integration with `main`. GitHub enforces the documentation check. Verify the selected scope yourself. Require the full matrix before merging sensitive or unmapped changes, even if a sensitive change is in a file that usually gets focused checks. Recheck when `main` moves. Merge one at a time where files overlap.
+- **Before a release**, require the complete Checks workflow and **Full regression evidence** to succeed on the exact release commit, then seek separate owner approval. A focused pass alone cannot clear a release.
 - **Several agents at once:** give each file one writer. These are the busy ones: `contracts.ts`, `shapes.ts`, `project.ts`, `update.ts`, `content.ts`, `compose.yaml`, `Dockerfile`, `prepare.ts` and `structure-forms.tsx`.
 - **Checks:** [the commands and what they need](../../CONTRIBUTING.md#run-the-checks). A few measure time and can fail on a busy computer: read the failure before you run it again.
 - **Only people pass a person’s check.** Never mark one from an automated run.

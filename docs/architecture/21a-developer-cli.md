@@ -142,19 +142,29 @@ The [host contract](../../internal/bridge/personal-host.ts) accepts canonical si
 
 Run `node --test apps/bridge/test/personal-plan.test.ts apps/bridge/test/personal-review.test.ts` for the offline checks. A normal installed join needs independent review of a separate sealed profile. The earlier `reserved17-personal` profile at `eb2f027f` requires its exact signed parent, a fresh private export, pinned dependencies, separate management, Test and Production databases, synthetic MFA identities and a new single-use allocation. Its witness must cover the enrolled identity, request, approval, loopback mutual TLS, confirmation, withdrawal and unchanged stage state. A new integrated tree requires fresh pins and review. This checkout cannot authorize that run.
 
+### Personal lifecycle adapter
+
+The [typed CLI adapter](../../internal/bridge/personal-lifecycle.ts) takes arguments after `wiblet dev`. The commands below show the intended syntax. The installed executable still needs a dispatcher and a private runtime driver. The focused tests call `personalLifecycle(...).cli(argv)` with a synthetic driver. No installed pairing or live preview is claimed.
+
+- Review the installation, device, build, environment, expiry and pins before confirming. Supply the exact approved decision digest from the trusted host. The controller checks the digest against the manifest and signed request receipt. A digest alone gives no authority. The installed driver must verify fresh management admission and mutual device proof, protocol and runtime compatibility, package hashes and isolated storage before effects, and enforce expiry and revocation while running.
+- Choose `--stage dev` and the exact personal ID every time. The adapter rejects missing or duplicate options, other stages and credential overrides. It derives private names from the plan and allows only synthetic fixtures, local capture and loopback preview. It sends no input keys or private addresses to the runtime. A session returns a preview only after its identity, stable port, health and current admission pass.
+- Stop retains the database identity. Reconnect opens that identity only. If a pairing outcome is uncertain, reconcile with the host before retrying. If cleanup fails, retry stop. The host must close any partial resources when opening fails and call `disconnect()` when authority or connectivity is lost. This controller holds state in memory. Durable recovery, independent process supervision and installed API and MCP parity remain integration work.
+- For **shared external services only**, separate credentials are the default. The [owner decision](../decisions/direction.md) permits explicit reuse for one named connection and destination. The adapter supplies a warning and a confirmation plan. Reuse can affect real Production orders or consume quota. A verified owner must supply the value again and the service must seal it separately for the destination. The plan grants no access. There is no Production lookup, automatic propagation, or reuse of pairing, signing, database or sealing keys.
+
 ### Try a change
 
 After linking the worktree, a developer could request a personal environment called “Gallery enquiries”. The owner would see the developer, site, device fingerprint, requested capabilities and expiry before granting access. The admin would assign a unique environment ID such as `dev-7f32`. A second developer could use the same display name and would receive a different ID. The shared Development stage would keep its own address, pairing and release.
 
 ```sh
-wiblet dev start --bridge --environment dev-7f32
-wiblet dev test --environment dev-7f32 --plugin ./plugins/enquiries
-wiblet dev stop --environment dev-7f32
-wiblet dev reconnect --environment dev-7f32
+wiblet dev start --bridge --stage dev --environment dev-7f32
+wiblet dev status --stage dev --environment dev-7f32
+wiblet dev test --stage dev --environment dev-7f32 --plugin ./plugins/enquiries
+wiblet dev stop --stage dev --environment dev-7f32
+wiblet dev reconnect --stage dev --environment dev-7f32
 ```
 
 - **Start** would verify the linked installation and owner grant, pair the device once, then show the environment ID, build, fixture set, expiry and loopback preview URL. Change a local page or form setting and preview the resulting build here. Saving a file cannot change the shared workspace or deploy a release.
-- **Test** would run the enquiries plugin against synthetic visitors and a local mail capture service. Submit a form twice with the same attempt key and expect one receipt and one captured message. Disable the form in the local configuration and check that a new attempt is refused. Keep visitor records, messages and diagnostics local.
+- **Test** remains a proposal outside the lifecycle adapter. It would run the enquiries plugin against synthetic visitors and a local mail capture service. Submit a form twice with the same attempt key and expect one receipt and one captured message. Disable the form in the local configuration and check that a new attempt is refused. Keep visitor records, messages and diagnostics local.
 - **Stop** would end this environment’s processes, listener and session while retaining its local state. **Reconnect** would reopen that same environment only after the admin verifies the binding, grant, versions and build again. A missing database, changed device or expired grant must stop the operation. Never silently create a replacement or fall back to shared Development.
 
 ### Scope and connection

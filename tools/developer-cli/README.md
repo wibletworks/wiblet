@@ -1,6 +1,6 @@
 # Developer CLI offline rehearsal
 
-Use this private local package to check the start of a site project. The name `wiblet-dev-rehearsal`, version 0.0.12 and executable names are provisional. Nothing is published or reserved. It can sit beside the merged `wiblet` site package. Keep the existing preview and check scripts. Installation management remains with the operator CLI.
+Use this private local package to check the start of a site project. The name `wiblet-dev-rehearsal`, version 0.0.13 and executable names are provisional. Nothing is published or reserved. It can sit beside the merged `wiblet` site package. Keep the existing preview and check scripts. Installation management remains with the operator CLI.
 
 ## Choose the right command
 
@@ -33,7 +33,7 @@ Run these from the folder containing the named site's wiblet.json, using the ins
 ./node_modules/.bin/wiblet-dev auth status --json
 ```
 
-In version 0.0.12, `commands` lists runnable syntax under `local`. The `siteScripts` and `operator` arrays identify separate tools. The `held` object describes unavailable functionality. Use `help` for the topic list. A help topic such as `help export` documents a gap. Trying to run `export` returns usage error 2.
+In version 0.0.13, `commands` lists runnable syntax under `local`. The `siteScripts` and `operator` arrays identify separate tools. The `held` object describes unavailable functionality. Use `help` for the topic list. A help topic such as `help export` documents a gap. Trying to run `export` returns usage error 2.
 
 - `source status` combines the same checks as `inspect` and `config validate`. Read `project` for package wiring and `config` for validated configuration. A missing adapter is reported even if configuration passes. An unnamed blank returns `config_id` (exit 1). Use the trusted site's name script first. No Git commands run. Repository state, remote access and freshness remain `unchecked`. Use the installation Workbench for a private repository and review the fingerprint and pull plan there.
 - `auth status` reports an offline client with `signInSupported: false`. Exit 0 only means the report was produced. Identity and grants remain `unchecked`. Sign in through the installation UI. Keep passwords, keys and tokens out of arguments. The client never reads an installation session or a Git credential.
@@ -100,11 +100,12 @@ Expect a list of relative files and the exact starter revision. The copy command
 
 ## Check an edited site and plan a personal preview
 
-Work from a trusted, stationary site root. These four read-only commands always use the current folder. They do not invoke the compiler or load any site code.
+Work from a trusted, stationary site root. These five read-only commands always use the current folder. They do not invoke the compiler or load any site code.
 
 | Command | What it checks | What to do next |
 | --- | --- | --- |
 | `wiblet-dev config validate` | Format 1, known top-level keys, ID, name, local template, paired schema and fixtures, basic field declarations and text title field | Correct the named category. Run the site compiler separately for types, field options, collections, pictures, content and rendering. |
+| `wiblet-dev export fixture --json` | Verify the same build and emit its manifest and HTML in a single JSON document | Keep stdout private. This includes rendered data. |
 | `wiblet-dev build verify` | The compiler’s format 1 fixture record in dist, site ID, exact inventory, HTML SHA-256 values and aggregate digest | Rebuild from trusted source in a clean folder before relying on the snapshot. |
 | `wiblet-dev bridge doctor` | Both checks above and the resulting local fixture digest for personal Development | No daemon, port, device, credentials, transport or runtime is probed. |
 | `wiblet-dev bridge plan --json` | Adds the loopback preview, private mutual TLS requirement and remaining owner and environment prerequisites | Compare `buildSha256`, `stage` and `capability` with the intended synthetic request. No request, approval or pairing occurs. |
@@ -112,6 +113,12 @@ Work from a trusted, stationary site root. These four read-only commands always 
 The diagnostic profile accepts normal JSON.stringify spelling with flexible spacing. Duplicate keys, alternate escapes or numeric spellings can fail `config_shape`. For `config_id`, give the blank starter its own ID before validation. For `config_name`, use a short single-line name. For `config_template` or `config_fixtures`, use regular files with portable relative paths, no links, hidden segments or traversal. Only their metadata is checked. For `config_schema`, check labels, unique field identifiers, supported field types and title selection. This is a subset of the [site compiler](../../apps/server/src/project.ts).
 
 For `fixture_invalid`, use a clean dist from the same site. This reader accepts the compiler’s exact JSON layout with index.html at the root and under simple route segments using ASCII letters, digits, underscores or dashes. Extra files, changed bytes, links, wrong-site and publishable records fail. A consistent fixture can still be stale or untrusted. The digest proves neither current source nor authorship. Never serve or ship a fixture based on these checks. The plan is a local checklist with `canPair: false`. The [personal Bridge workflow](../../docs/architecture/21a-developer-cli.md#personal-development-bridges) separately owns review, revocation and credentials.
+
+### Carry a synthetic snapshot between local tools
+
+Run `./node_modules/.bin/wiblet-dev export fixture --json` from a trusted site root with a clean synthetic build. Use a private output destination outside the project and avoid CI logs. The command creates no files. The format 1 result adds `encoding` set to `base64` and a `files` array to the build report. Each entry has a relative `path` and `base64` data. The manifest comes first, then the sorted pages. The payload uses the bytes checked during verification. Treat HTML as untrusted data. Base64 offers no secrecy.
+
+Export requires JSON and caps the combined raw bytes at 4 MiB including the manifest. Case collisions among sibling names fail. Every file retains the 1 MiB limit. A failure returns no partial snapshot. The output includes no separate source, credentials or Bridge runtime. Rendered pages may themselves contain sensitive information. Only use synthetic inputs.
 
 ### Reproduce a clean fixture build
 
@@ -140,7 +147,7 @@ The integration test packs and installs the CLI offline. It edits the name in di
 
 ### Repository handover
 
-Keep site source, fixture output and approved deployment bundles separate. The export workstream at `7d5b4aa2` handles a reviewed synthetic release. This CLI has no repository writer and refuses export commands. A future private repository handover requires the [deployment export review](../../docs/architecture/21a-cli-roadmap.md#gate-4--portable-frontend-and-remote-bridge), a verified destination and expected ref, independent grants and checks for release hooks. No fixture digest grants source or deployment access.
+Keep site source, fixture output and approved deployment bundles separate. The export workstream at `7d5b4aa2` handles a reviewed synthetic release. This CLI has no repository writer and refuses deployment export commands. A future private repository handover requires the [deployment export review](../../docs/architecture/21a-cli-roadmap.md#gate-4--portable-frontend-and-remote-bridge), a verified destination and expected ref, independent grants and checks for release hooks. No fixture digest grants source or deployment access.
 
 ## Pin a disposable project
 
@@ -154,10 +161,10 @@ cp starter/site/wiblet.json "$demo/"
 (
   cd "$demo" || exit 1
   echo '{"private":true,"scripts":{"diagnose":"wiblet-dev doctor"}}' > package.json
-  npm install --offline --ignore-scripts --no-audit --save-dev --save-exact ./wiblet-dev-rehearsal-0.0.12.tgz
+  npm install --offline --ignore-scripts --no-audit --save-dev --save-exact ./wiblet-dev-rehearsal-0.0.13.tgz
   npm ci --offline --ignore-scripts --no-audit
   npm run --silent diagnose -- --json
-  npm install --offline --ignore-scripts --no-audit --global --prefix "$demo/prefix" ./wiblet-dev-rehearsal-0.0.12.tgz
+  npm install --offline --ignore-scripts --no-audit --global --prefix "$demo/prefix" ./wiblet-dev-rehearsal-0.0.13.tgz
   "$demo/prefix/bin/wiblet-dev-launch" doctor --json
 )
 printf '%s\n' "$demo"
@@ -165,7 +172,7 @@ printf '%s\n' "$demo"
 
 The last install and launch are optional. Remove the printed temporary directory after inspection. The copied header works even without a template on disk. A real project must retain the reviewed tarball and commit its relative devDependency and lockfile together. Restore with offline npm ci from trusted inputs.
 
-The optional global command `wiblet-dev-launch` also requires a matching install in the current folder, including for help. It checks the exact devDependency (version or local tarball), npm lock entry, SHA-512 integrity field shape and matching installed version. It compares the manifest and all six runtime files byte for byte with its own copy and runs its own identical code. npm ci verifies archive integrity. The launcher does not authenticate the lockfile or verify signatures. Use only trusted tools and stationary local directories. Linked installs and workspaces with hoisted dependencies are outside this rehearsal.
+The optional global command `wiblet-dev-launch` also requires a matching install in the current folder, including for help. It checks the exact devDependency (version or local tarball), npm lock entry, SHA-512 integrity field shape and matching installed version. It compares the manifest and all eight runtime files byte for byte with its own copy and runs its own identical code. npm ci verifies archive integrity. The launcher does not authenticate the lockfile or verify signatures. Use only trusted tools and stationary local directories. Linked installs and workspaces with hoisted dependencies are outside this rehearsal.
 
 ## Optional shell completion
 
@@ -173,13 +180,35 @@ Run `node tools/developer-cli/cli.mjs completion bash` from the checkout or `wib
 
 The script suggests a fixed list of commands and flags for both executable names at any position. It does not check argument order or suggest paths, targets or projects. The CLI writes no startup files. Completion never runs the CLI or queries a project when you press Tab. Generating the script through the launcher still requires its usual pin checks. With `--json`, result contains `shell` and `script`. An absent or unsupported shell returns usage error 2.
 
-## Current contract
+## Standalone command contract
 
 - No arguments, `help` and `--help` print usage. `--version` reports the package version. `doctor` checks Node 24 and only the current folder’s `wiblet.json`. There is no parent walk or fallback to another project. It checks format 1 and a nonblank template string using JSON.parse semantics. An ID, schema and fixtures are optional here. No path is followed from JSON. It does not validate the full schema, render, create an ID or check the referenced file.
 - `inspect` adds a read-only inventory of the merged site tooling. It reports whether an ID is declared, whether the project names a wiblet dependency and whether its name, dev and check scripts exactly match the starter. An unset ID matters because running the site tool can assign one. No ID value, script text, dependency source or path is printed.
 - `siteAdapter` is `absent` when the local node_modules/wiblet folder is missing, `present` when its package declares the expected wiblet bin and lib/start.js exists as a regular unlinked file, or `unrecognized` for an incomplete or different layout. Presence says nothing about version compatibility, authenticity, npm shims or runtime behaviour. Inspection never executes those scripts or follows bin paths from package metadata. A standalone project may lack package.json. For `invalid_site_package`, check JSON and use a regular local install without linked directories or files. Use the site tool separately for actual preview and checking in a trusted project.
 - All commands accept one `--json` before or after the verb. They never prompt. Exit 0 means success. Exit 1 means starter drift, failed configuration or fixture checks, or installation failure. Exit 2 means invalid usage, unsupported installation, runtime, project input or launcher mismatch. Exit 6 means an uncertain installation outcome. Plain errors go to stderr. JSON always writes one format 1 object to stdout with ok and exactly one of result or error. A failure carries a stable code and corrective message. Unknown arguments are never echoed.
 - For `usage` check help. For `node_version` switch to Node 24. For `missing_config` change to the project root. For `invalid_config` check encoding, JSON syntax, links and permissions. For `invalid_header` check format and template. For `pin_mismatch` compare the launcher and locked release and restore the reviewed installation. The 1 MiB per-file limit applies to JSON inputs (including the lockfile), starter files and fixture HTML read for verification, and files the launcher compares byte for byte. These must be regular files without links. For the site package’s `lib/start.js`, `inspect` checks only file metadata with `lstat`. It never opens that entrypoint and imposes no size limit on it.
-- The CLI uses no network, authentication, caches or project code. Only installation needs a helper process. The commands grant no access and register no HTTP or MCP operations. Preview servers, the SDK, Bridge connections, pairing, remote writes, JSONL and releases remain outside this package. Future remote verbs require the same registered operation, granular scope, validation and receipt as the admin, HTTP and MCP. See the [comparison and delivery tests](../../docs/architecture/21a-cli-roadmap.md). Independent product and architecture, docs and MCP review remains required on the exact revision.
+- The standalone executables use no network, authentication, caches or project code. Only installation needs a helper process. The commands grant no access and register no HTTP or MCP operations. Preview servers, the SDK, Bridge connections, pairing, remote writes, JSONL and releases remain outside this package. Future remote verbs require the same registered operation, granular scope, validation and receipt as the admin, HTTP and MCP. See the [comparison and delivery tests](../../docs/architecture/21a-cli-roadmap.md). Independent product and architecture, docs and MCP review remains required on the exact revision.
 
 The package test targets POSIX npm shims and symlinks. Bash and zsh registration and PowerShell completion were exercised on macOS. Fish output is covered by package tests only. Windows, other Node versions, provenance and live host compatibility remain unverified.
+
+## Private session adapter for the installation owner
+
+The packed `session.mjs` module exports `sessionCommand(args, host)`. Neither executable imports it. A trusted host must supply the following inputs directly, outside the project.
+
+- Pin a canonical HTTPS origin, registered public client ID, profile, installation, workspace, site, stage (`dev` or `test`) and registered callback. Supply the installation’s locked MCP client SDK (tested with 2.6.0). Keep all network access inside an allowlisted, TLS-verifying `exchange(Request)` with bounded time and response sizes, manual redirects, no cookies and no request logging.
+- Implement `reserve(registered)` before opening a system browser. Bind only the exact loopback address on an ephemeral port. Return `port`, literal `url`, `authorize(url)` resolving the single callback URL or null on cancellation, and `close()`. Enforce Host, path and a five-minute timeout in the listener. The signed issuer accepts HTTP /callback on localhost, 127.0.0.1 or [::1] with the same literal host throughout. Authorization uses discovery, PKCE S256, state, issuer and the exact /mcp resource. No device-code endpoint is advertised. No pasted tokens.
+- Supply a user-private OS vault with `read(key)` returning null or an immutable snapshot of `{revision,value}`. Implement atomic `compareAndSwap(key, revision, value)` returning true only on success. Null revision requires absence, null value deletes, and each write needs a unique nonempty revision. Keys partition by every target field. Never fall back to a plaintext file or project config. Store only the key, short-lived bearer and expiry after successful MCP discovery.
+
+Pass each word separately followed by `--json`. The adapter returns the format 1 envelope. Errors are usage, cancelled, denied or unavailable.
+
+| Host command | Behaviour |
+| --- | --- |
+| `auth login` | Browser consent for a selected existing grant. Refuses an active slot. No refresh token. |
+| `whoami`, `auth status` | Recheck current MCP access. Return configured client and target, expiry and principal unavailable. Only status returns inactive for a missing or expired credential. |
+| `mcp list` | Return sorted visible names for one bounded page. |
+| `source inspect` | Require visible core_project_read_v1 and a successful call. Return only matching site, base and digest. The read can contain private source in memory. |
+| `auth logout` | Clear just this vault slot. Remote revocation remains separate. |
+
+For a macOS proof with Node 24, prepare a clean worktree at signed `c3301ee77c87323e588dc500d80df8b728784f01` with its frozen offline dependencies. Run `sh tools/developer-cli/native/check.sh /path/to/issuer-worktree` from this checkout. It verifies the issuer commit, packs and installs offline, then runs the real issuer and SDK in memory under a network denial. Browser, listener, vault, grant resolution and source operation are fixtures.
+
+Central integration still needs a trusted browser, real listener, OS vault and verified grant-to-principal and target binding before enabling commands. Configured fields alone prove no site or stage authority. Exercise the ordinary dispatcher against narrower grants, creator changes, revocation and wrong stages with the same decisions as HTTP and MCP. No new permissions, database migration, login endpoint or standalone sign-in ships here.

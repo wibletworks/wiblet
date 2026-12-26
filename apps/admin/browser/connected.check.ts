@@ -138,6 +138,28 @@ const saved = (page: any) => state(page, 'Saved');
 const asks = (page: any) => page.locator('.wb-notice');
 const shot = (page: any, name: string) => process.env.WIBLET_SHOTS && page.screenshot({ path: join(process.env.WIBLET_SHOTS, `${name}.png`) });
 
+test('sign-in clears a refused authenticator code and accepts a fresh one', async () => {
+  const { page, context, text } = await arrive();
+  try {
+    await door(page);
+    let attempts = 0;
+    await page.route('**/api/auth/sign-in/email', (route: any) => {
+      attempts++;
+      const code = route.request().postDataJSON().authenticator;
+      return code === '001234' ? route.continue() : route.fulfill({ status: 401, json: {} });
+    });
+    const field = page.getByLabel('Authenticator code');
+    await field.fill('001233'); await enter(page);
+    await page.getByText('Check your email and password. Try a fresh code.').waitFor();
+    assert.equal(await field.inputValue(), '');
+    assert.equal((await text()).includes('001233'), false);
+    await field.fill('001234'); await enter(page);
+    await page.locator('.wb-person').getByText('jo@example.test').waitFor();
+    assert.equal(attempts, 2);
+    assert.equal((await text()).includes('001234'), false);
+  } finally { await context.close(); }
+});
+
 test('sign in, correct a date, see it on the page, and find it again after a reload', async () => {
   const { page, frame, errors, context } = await arrive();
   await door(page); await shot(page, 'sign-in');

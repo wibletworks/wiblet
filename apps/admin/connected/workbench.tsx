@@ -8,9 +8,10 @@ import './entries.css';
 import './structure.css';
 import './first-launch.css';
 import './tour.css';
-import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Said, Shell, Waiting, Words, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
+import { Caution, ChoiceLists, DraftLine, DraftSession, Empty, MENU, More, Notice, PAGE, pageFields, PageHead, PictureLibrary, RecordEditor, Shell, Waiting, withChoices, type IconName, type MoreItem, type NavItem, type ShellProps, type Body, type ChoiceState, type Json, type Field, type PageLink, type PreviewAdapter, type RecordSchema, type RenderedPage, type SessionState } from '../src/index.ts';
 import { AccountScreen } from './account.tsx';
 import { Welcome } from './first-launch/welcome.tsx';
+import { SignIn } from './sign-in.tsx';
 import { Door } from './door.tsx';
 import { Join } from './join.tsx';
 import { MENU_LIST, MenusScreen, siteItems } from './menus.tsx';
@@ -25,7 +26,7 @@ import { tellOthers } from './elsewhere.ts';
 import { longTexts, pointing } from './open-drafts.ts';
 import { ReleaseArea, justThis, onStage, servedPreview, useChanges, usePlaces, useServed, type Answered } from './release-area.tsx';
 import { releaseConnection, type Releases } from './release-connection.ts';
-import { connect, forget, signIn, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type SiteContent, type Structure, type Use } from './connection.ts';
+import { connect, forget, signOut, whoIsHere, type Cleared, type Collection, type Connection, type Entry, type Ownership, type Person, type SiteContent, type Structure, type Use } from './connection.ts';
 import { EntryList, Publishing, type Listed, type Seen } from './entry-list.tsx';
 import { choosingWith } from './picture-dialog.tsx';
 import { DocumentsScreen } from './documents.tsx';
@@ -170,33 +171,6 @@ function App({ inside, ownership, what: given = '' }: Entrance) {
   }
 }
 
-function SignIn({ note, what, onIn }: { note: string; what: string; onIn(person: Person): void }) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState(note);
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (busy) return;
-    const form = new FormData(e.currentTarget);
-    setBusy(true); setProblem('');
-    const said = await signIn(String(form.get('email')), String(form.get('password')));
-    // Signed in only once the server recognises the cookie.
-    const person = said === 'in' ? await whoIsHere().catch(() => undefined) : undefined;
-    if (person) return onIn(person);
-    setBusy(false);
-    setProblem(said === 'refused' ? 'That email and password don’t match an account.'
-      : said === 'wait' ? 'Too many tries. Wait a moment, then try again.'
-        : person === null ? 'This browser didn’t keep your sign-in. Allow cookies for this address, then try again.'
-          : 'The server didn’t answer as expected, so we don’t know if you’re signed in. Try again.');
-  };
-  return <Door title="Sign in to Wiblet" foot={what}>
-    <form method="post" onSubmit={e => void submit(e)}>
-      <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>
-      <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-      <Said>{problem}</Said>
-      <button className="wb-button" data-main aria-disabled={busy}><Words of={['Sign in', 'Signing in…']} show={busy ? 1 : 0} /></button>
-    </form></Door>;
-}
-
 /** For words that come later at the foot of a list. A second line would push up all that is above it. */
 const ONE_LINE = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
 /** Where the site’s own collection is. An owner’s are under `#/in/<collection>`. */
@@ -245,7 +219,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const [others, setOthers] = useState<{ [collection: string]: Entry[] }>({});
   const site = useSite(link, !!project.code), { content } = site.state, late = useSyncExternalStore(site.store.pictures.subscribe, site.store.pictures.count);
   /** Every page and every menu of the site, for a server that gives all of it in one answer. */
-  const pages: Screen[] = project.code && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, places, place, stage }} changes={compared?.of === place?.id ? changes : undefined} compared={answer?.of === place?.id ? answer : undefined} late={waited} owns={structure.mayChange} name={project.name} settings={given.map(x => x.href)} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
+  const pages: Screen[] = project.code && structure && content !== null ? [{ label: 'Home', href: HOME, icon: 'home', under: 'site', render: () => <Home {...whole!} {...{ person, releases, stage, published }} {...(unsaid ? { places: undefined, place: undefined } : { places, place })} changes={compared?.of === place?.id ? changes : undefined} compared={answer?.of === place?.id ? answer : undefined} late={unsaid ? slow : waited} owns={structure.mayChange} name={project.name} settings={given.map(x => x.href)} /> }, { label: 'Pages', href: PAGES, icon: 'page', under: 'content', deep: true, render: (_, __, at) => <PagesScreen {...whole!} {...(at === PAGES ? drawn : {})} link={link} changes={changes} stage={stage} at={at} /> },
     { label: 'Menus', href: MENU_LIST, icon: 'menu', under: 'site', render: () => <MenusScreen {...whole!} {...drawn} changes={changes} stage={stage} /> }] : [];
   /** Where a use of a picture or a document is. */
   const used: Place = use => {
@@ -289,7 +263,9 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
   const releases = useMemo(() => releaseConnection(link), [link]);
   /** Where this person may publish, if anywhere, and where their changes go unless they choose. That is remembered in this tab. */
   const places = usePlaces(releases), [last, setLast] = useState(() => link.keep('place').load('changes'));
-  const place = places && usual(places, last), apart = !!tour && !!structure?.mayChange && places?.length === 0, published = usePublished(link, releases, apart);
+  const place = places && usual(places, last), apart = !!structure?.mayChange && places?.length === 0 && given.some(x => x.href === '#/installation'), published = usePublished(link, releases, apart), unsaid = apart && published === undefined, [slow, setSlow] = useState(false);
+  /** It is asked only once their stages are known, which may be long after the start. So it has three seconds of its own. */
+  useEffect(() => { if (!unsaid) return; const enough = setTimeout(() => setSlow(true), 3000); return () => { clearTimeout(enough); setSlow(false); }; }, [unsaid]);
   /** `sift` is which entries of a list are asked for. It is no part of where someone is: what is open stays, and so does the keyboard. */
   const [full, setHash] = useState(hashNow), [, listAt, sift = ''] = fewer.exec(full) ?? [], hash = listAt ?? full;
   useEffect(() => { const go = () => setHash(hashNow()); addEventListener('hashchange', go); return () => removeEventListener('hashchange', go); }, []);
@@ -441,7 +417,7 @@ export function Workbench({ person, link, onSignOut, onNamed, project, screens: 
     return [c.part ? PAGES : c.main ? LIST : `${IN}${c.id}`, { some: inIt && inIt.length > 0, adds: c.mayAdd, changes: !inIt?.length ? false : inIt.every(id => content!.mayChange?.includes(id)) || inIt.some(id => content!.mayChange?.includes(id)) && 'some' }];
   }));
   /** The server has said all that the steps go by. Half of it would lead someone to the wrong step. */
-  const sure = known && !!structure && !!places && (!apart || published !== undefined) && (!project.code || content !== undefined);
+  const sure = known && !!structure && !!places && !unsaid && (!project.code || content !== undefined);
   /** Nothing until then, and for someone who has been given nothing. */
   const steps = tour && sure && structure && main ? stepsFor({ sections: everywhere, settings: at('settings').map(x => x.href), places, lists: held, owns: !!structure.mayChange, published }) : [], toured = tour && stepOf(tour, steps);
   /** Only someone who can change something on the site has a page to practise on, also if they come by its address. */

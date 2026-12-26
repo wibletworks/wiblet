@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { canonical, sha256 } from '../../../internal/publishing/delivery.ts';
+import { externalKeyPlan, externalKeyWarning, personalLifecycle, type PersonalDriver } from '../../../internal/bridge/personal-lifecycle.ts';
 import { personalHost, decisionBytes } from '../../../internal/bridge/personal-host.ts';
 import { rehearsePersonal } from '../../../internal/bridge/personal-rehearsal.ts';
 import { fingerprint, personalRegistry, reviewWire, scopeOf, type Proposal } from '../../../internal/bridge/personal-review.ts';
@@ -270,4 +271,131 @@ test('public review command requires a separate decision-bound confirmation and 
     assert.equal(rows.at(-1).active, false);
   }
   assert.equal(spawnSync(process.execPath, [cli, '--confirm', '--stage=production'], { input: '', timeout: 5000 }).status, 2);
+});
+
+function local() {
+  const f = prepared();
+  const approved = f.host.approve(f.approve, f.approval);
+  assert.ok(approved.ok);
+  const { decision } = approved;
+  const controls = { port: 5001, paired: 0, opened: 0, closed: 0, lost: false, drift: false, unavailable: false,
+    revoke: false, badClose: false, pause: async () => {} };
+  const identity = '7'.repeat(64);
+  const driver: PersonalDriver = {
+    admitted(target) {
+      const result = f.host.confirm(f.status, f.confirmation);
+      return !controls.lost && result.ok && target.decision === result.decision;
+    },
+    async pair(target) {
+      assert.ok(Object.isFrozen(target) && target.stage === 'dev' && target.effects === 'capture');
+      assert.equal(target.listen, '127.0.0.1');
+      controls.paired++;
+      await controls.pause();
+      return identity;
+    },
+    async open(target, database, current) {
+      assert.equal(database, identity);
+      assert.equal(target.decision, decision);
+      assert.ok(current());
+      controls.opened++;
+      if (controls.unavailable) throw Error('private failure');
+      return { get port() { return controls.port; }, database: controls.drift ? '8'.repeat(64) : identity,
+        async healthy() {
+          if (controls.revoke) f.host.withdraw(f.revoke);
+          return true;
+        },
+        async close() {
+          controls.closed++;
+          if (controls.badClose) throw Error('private failure');
+        } };
+    },
+  };
+  const controller = personalLifecycle(f.proposal, f.m, decision, driver, () => f.now.value);
+  const selected = ['--stage', 'dev', '--environment', f.m.scope.environment];
+  const start = () => controller.cli(['start', '--bridge', ...selected]);
+  const command = (op: string) => controller.cli([op, ...selected]);
+  return { f, controller, controls, start, command, selected, driver, decision };
+}
+
+test('explicit local CLI target pairs once, stops, reconnects to retained data and closes on withdrawal', async () => {
+  const { start, command, controls, f } = local();
+  assert.deepEqual(await command('reconnect'), { ok: false, error: 'invalid_transition' });
+  const running = await start();
+  assert.ok(running.ok && running.preview === 'http://127.0.0.1:5001' && running.fixtures === 'synthetic');
+  assert.equal((await start()).ok, false);
+  assert.deepEqual(await command('status'), running);
+  const stopped = await command('stop');
+  assert.ok(stopped.ok && stopped.state === 'stopped' && !stopped.preview);
+  assert.deepEqual(await command('reconnect'), running);
+  assert.ok(f.host.withdraw(f.revoke).ok);
+  assert.equal((await command('status')).ok, false);
+  assert.equal((await command('reconnect')).ok, false);
+  assert.deepEqual([controls.paired, controls.opened, controls.closed], [1, 2, 2]);
+});
+
+test('explicit selection rejects shared stages, duplicate flags, different builds, personal IDs and key overrides', async () => {
+  const { selected, controller, controls, f, driver, decision } = local();
+  const [, , , id] = selected;
+  for (const flags of [[], ['--environment', id!], [...selected, '--stage', 'dev'], [...selected, '--use-production-key'],
+    ['--stage', 'dev', '--environment', 'dev-ffaa'], ...['test','production','shared','prod'].map(s => ['--stage',s,'--environment',id!])]) {
+    assert.equal((await controller.cli(['start','--bridge',...flags])).ok, false);
+  }
+  const changed = { ...f.proposal, request: { ...f.proposal.request, buildSha256: 'a'.repeat(64) } };
+  assert.throws(() => personalLifecycle(changed, f.m, decision, driver, () => 100));
+  assert.equal(controls.paired, 0);
+});
+
+test('stop racing pairing cancels launch and a retained database is never replaced implicitly', async () => {
+  const { controller, controls, start, command } = local();
+  let release!: () => void;
+  controls.pause = () => new Promise<void>(resolve => { release = resolve; });
+  const pending = start();
+  assert.deepEqual(await start(), { ok: false, error: 'busy' });
+  await controller.disconnect();
+  release();
+  assert.equal((await pending).ok, false);
+  assert.equal(controls.opened, 0);
+  controls.unavailable = true;
+  assert.deepEqual(await command('reconnect'), { ok: false, error: 'denied' });
+  controls.unavailable = false;
+  controls.drift = true;
+  assert.equal((await command('reconnect')).ok, false);
+  assert.equal(controls.closed, 1);
+  assert.equal(controls.paired, 1);
+});
+
+test('final revocation, cleanup failure and expiry rollback never disclose a preview', async () => {
+  const { f, controls, start, command } = local();
+  controls.revoke = controls.badClose = true;
+  assert.deepEqual(await start(), { ok: false, error: 'cleanup_required' });
+  assert.deepEqual(await command('status'), { ok: false, error: 'cleanup_required' });
+  controls.badClose = false;
+  assert.ok((await command('stop')).ok);
+  assert.equal(controls.closed, 2);
+  const second = local();
+  assert.ok((await second.start()).ok);
+  second.f.now.value = f.proposal.expiresAt;
+  assert.equal((await second.command('status')).ok, false);
+  second.f.now.value = 100;
+  assert.equal((await second.command('reconnect')).ok, false);
+});
+
+test('shared external service reuse requires owner confirmation for exactly one stage and connection', () => {
+  const warning = externalKeyWarning('test', 'mailer', true);
+  assert.ok(warning);
+  const confirmed = { ...warning, acceptProductionEffects: true };
+  assert.equal(externalKeyPlan('test','mailer', true)?.mode, 'separate');
+  assert.equal(externalKeyPlan('test','mailer', true, confirmed)?.mode, 'resupply');
+  assert.equal(externalKeyPlan('test','mailer', false, confirmed), null);
+  assert.equal(externalKeyPlan('dev','mailer', true, confirmed), null);
+  assert.equal(externalKeyPlan('test','other', true, confirmed), null);
+  assert.equal(externalKeyPlan('test','mailer', true, { ...confirmed, key: 'never' }), null);
+});
+
+test('a running session cannot redirect preview to another loopback service', async () => {
+  const { start, controls, command } = local();
+  assert.ok((await start()).ok);
+  controls.port++;
+  assert.deepEqual(await command('status'), { ok: false, error: 'denied' });
+  assert.equal(controls.closed, 1);
 });

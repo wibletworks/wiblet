@@ -271,7 +271,7 @@ Until there is a site, every other request that needs one is `404` `no-site`. `i
 
 ### Who has access
 
-Only an installation answers these. An owner uses them under [**People**](../../docs/user-guide.md#people) and [**Settings**](../../docs/user-guide.md#settings) in the Workbench. The local example has no such address.
+Only an installation answers these. An owner uses them under [**People**](../../docs/user-guide.md#people) and [**Settings**](../../docs/user-guide.md#settings) in the Workbench. For an owner who takes part in no stage, the tour asks `GET /api/settings` too, to know whether publishing is on. The local example has no such address.
 
 | Request | Answer |
 | --- | --- |
@@ -387,7 +387,7 @@ For anyone signed in to an installation. [What the tour is](../../docs/architect
 | `POST /api/tour` with `{state, step, mark, after}` | `mark` is a new UUID, and `after` the mark that was read last, or `null` if `tour` was. It is taken only if `after` is still what is stored. `200` with what is stored then, as for `GET`: with the mark that was sent, it was taken. The same request again changes nothing. `422` for any other state, step, mark or key. `going` needs a step. `401`, `403`, `400`, `413` and `415` as for every request |
 
 - **`src/tour.sql`** has the one table, `installation.tours`, and the two functions that the accounts login may call. That login can’t read the table itself. When the table is first made, everyone who has an account already is put down as `left`, so that an update asks nobody.
-- **`src/tour.ts`** passes the person of the session, and checks that session in the same transaction. `test/tour.test.ts` tries it, and `browser/tour.check.ts` goes through the whole tour in Chromium as an owner, an editor, a reviewer, someone with a few entries and someone with nothing.
+- **`src/tour.ts`** passes the person of the session, and checks that session in the same transaction. `test/tour.test.ts` tries it, and `browser/tour.check.ts` goes through the whole tour in Chromium as an owner, an owner without a stage, an editor, a reviewer, someone with a few entries and someone with nothing.
 
 ## How access is decided
 
@@ -818,6 +818,8 @@ It does not cover power loss, a crash of PostgreSQL itself, a network that drops
 `browser/documents.check.ts` checks that opening a document after uploading it gives keyboard focus to its named heading. The browser check waits for the focused element itself without relaxing the installed Workbench’s script policy.
 
 `browser/pictures.check.ts` adds pictures from files on an imported site: a wide one that has to be made smaller, a photograph on its side with a place in its details, an SVG with a script in it and a program with a picture’s name, with one answer lost on its way. It corrects the words, chooses the picture in two exhibitions by keyboard, replaces it in one of them, and has a colleague add one from inside an exhibition at phone width. Last it adds a drawing with a picture inside it, and opens a hostile one as the public site would send it. It uses the tests’ own copy too.
+
+The concurrent correction check holds the successful rename response for that picture while the editor types a credit and a colleague saves a description against the returned revision. The editor then receives the real response and must preserve both edits. Keep list polling outside that interception. Otherwise the poll can start the second edit after the editor has finished saving. Run `node --test apps/server/test/picture-rename.test.ts` to check the ordering without starting a service.
 
 `browser/pages.check.ts` imports [Quarry Steps](../../projects/quarry-steps/README.md) and changes the site itself. Its owner corrects the front page, makes a page, changes its template and puts it in the menu, changes the phone number and a colour once, publishes it all and reads every page as a visitor. Then they take the page away again, which a menu that still leads there stops, and bring the release with it back. A second person may only read. Last it looks at the pages of [Ninefold Yard](../../projects/gallery/README.md), which are in its code.
 

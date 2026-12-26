@@ -15,6 +15,7 @@ import { png } from '../test/picture-kit.ts';
 import { MEDIA } from '../../site/src/serve.ts';
 import { moved } from '../../admin/browser/still.ts';
 import { saved } from './editor.ts';
+import { duringRename } from './picture-rename.ts';
 
 // Pictures in Chromium, on an imported site: added from files, described, found, chosen in an entry and replaced. The real
 // server and a new database. Nothing is a double but one lost answer.
@@ -128,15 +129,19 @@ test('two people who correct the same picture both keep their words, and settle 
   await name.fill('Port'); await credit.fill('Iris Calloway'); await owner.getByRole('textbox', { name: 'Suggested description' }).fill('Red above blue.'); await owner.keyboard.press('Tab'); await tells(owner, 'Saved'); now = await listed('Port'); assert.deepEqual([now.credit, now.alt], ['Iris Calloway', 'Red above blue.']);
 
   // They go on typing while their words are on the way, and a colleague's arrive before the answer has been looked at.
-  let meet = true, asking = false; // An earlier save can still be reading its list, so the first one after this name is there counts.
-  await owner.route('**/api/pictures', async (route: any) => {
-    if (meet && !asking) {
-      asking = true; const at = await listed('Old port'); asking = false;
-      if (at && meet) { meet = false; await credit.fill('Oona Blyth'); assert.equal((await colleague({ base: at.revision, label: 'Old port', credit: at.credit, alt: 'Red above blue, at noon.' })).status, 'saved'); }
-    }
-    await route.fallback();
+  let meet = true;
+  const target = '**/api/pictures/' + port.id;
+  const rename = duringRename('Old port', async (revision, previousCredit) => {
+    await credit.fill('Oona Blyth');
+    assert.equal((await colleague({ base: revision, label: 'Old port', credit: previousCredit, alt: 'Red above blue, at noon.' })).status, 'saved');
+    meet = false;
   });
-  await name.fill('Old port'); await name.press('Enter'); await until(async () => (await listed('Old port'))?.credit === 'Oona Blyth'); await owner.unroute('**/api/pictures'); await tells(owner, 'Saved');
+  await owner.route(target, rename);
+  try {
+    await name.fill('Old port'); await name.press('Enter');
+    await until(async () => (await listed('Old port'))?.credit === 'Oona Blyth');
+    await tells(owner, 'Saved');
+  } finally { await owner.unroute(target, rename); }
   now = await listed('Old port'); assert.deepEqual([meet, now.credit, now.alt], [false, 'Oona Blyth', 'Red above blue, at noon.'], 'theirs is not undone');
   await name.fill('Port'); await credit.fill('Iris Calloway'); await owner.getByRole('textbox', { name: 'Suggested description' }).fill('Red above blue.'); await owner.keyboard.press('Tab'); await tells(owner, 'Saved'); now = await listed('Port');
 

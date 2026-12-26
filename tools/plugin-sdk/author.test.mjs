@@ -22,7 +22,7 @@ test('cold offline author project consumes only the packed public interface', t 
   const [pack] = JSON.parse(run(dir, 'npm', 'pack', './kit', '--json'));
   assert.deepEqual(pack.files.map(x => x.path).sort(), ['LICENSE', 'README.md', 'package.json',
     'declarations.mjs', 'validate.mjs', 'index.mjs', 'index.d.mts', 'inputs.mjs', 'plan.mjs',
-    'stage.mjs', 'example.mjs', 'template/admin.json', 'template/plugin.json',
+    'stage.mjs', 'registration.mjs', 'plugin-pages.js', 'project/review.mjs', 'project/views.json', 'example.mjs', 'template/admin.json', 'template/plugin.json',
     'template/guides/use.md', 'template/guides/build.md'].sort());
   const archive = join(dir, pack.filename);
   t.diagnostic(createHash('sha256').update(readFileSync(archive)).digest('hex'));
@@ -36,4 +36,14 @@ test('cold offline author project consumes only the packed public interface', t 
   cpSync(new URL('consumer.mts', import.meta.url), join(author, 'consumer.mts'));
   run(author, 'tsc', '--strict', '--module', 'nodenext', '--target', 'es2022', '--noEmit', 'consumer.mts');
   run(author, process.execPath, 'consumer.mts');
+  cpSync(join(kit, 'project'), join(author, 'project'), { recursive: true });
+  const preview = JSON.parse(run(author, process.execPath, 'project/review.mjs'));
+  assert.deepEqual(preview.reference.map(row => row.operations.map(op => [op.name, op.right, op.exported])), [
+    [['guestbook.browse', 'read', true], ['guestbook.mark', 'handle', false]],
+    [['guestbook.browse', 'read', true]],
+  ]);
+  assert.equal(preview.extension.pages[0].id, 'site.guestbook.queue');
+  assert.equal(preview.guides.length, 2);
+  assert.deepEqual(preview.mcp.tools, []);
+  assert.equal(preview.state, 'off');
 });

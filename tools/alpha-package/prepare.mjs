@@ -17,10 +17,10 @@ const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], 
 });
 export const signedHostFile = file => git('show', host + ':' + file);
 export const modules = 'acquisition dispatch-owner intent-writer management off-dispatch off-transaction owner-channel owner-mount owner-session paired-off postgres-off reserved-receiver signed-sender stage-exchange stage-receipt'.split(' ').map(name=>'tools/plugin-sdk/'+name+'.mts');
-const runtimeTree = '2963eae3022f7c13a8e751d62f753ad9633570a5';
+const runtimeTree = '1e48d96a4b0ddcb2617d47fbb9d3b12e2ea2891f';
 // Pin every non-packaging Git entry, including mode and raw pathname. The
 // original staged runtime tree need not exist in a later offline checkout.
-const runtimeDigest = '65212deff6e2b9ef329298da87854bd7b86c37c55ada9a521eed6e3c2b03df23';
+const runtimeDigest = 'c6a7f637a61e9f2c54ed96118b5a3eb1973c623c4d0fd4025d627adc750319ba';
 const packageFiles = new Set(['.dockerignore','Dockerfile','compose.yaml',
   ...['README.md','prepare.mjs','plan.test.mjs','check-runtime.mjs'].map(name=>'tools/alpha-package/'+name)]);
 export function verifyRuntime(entries) {
@@ -38,6 +38,7 @@ export const imagePlugins = Object.freeze({
   "internal/plugin/form-notifications.mts": "16d3a3e6651f107f4607d3b26999fbd0683d3acc7d0c929aa8d81d7859ead7da",
   "internal/plugin/installation-manual.mts": "a301c848fd98dd9daf381eaafcdf47556487dfb62671a1d56627efbc70dcbefa",
   "internal/plugin/operations.mts": "b437ba01bee19d066ceebd24e0de2a0d749112ece2f159fda30c87f5156d472c",
+  "internal/plugin/project-lock.mts": "461567d9b093fd18817c4f046f1981007207a7399a7fefdfd83e8f1e518a2699",
   "internal/plugin/provider-preview.mts": "1ac0c2df7454881e66c02bb9be7e1fcdeb143311fed59881d866d0ca4e5b38b6",
   "internal/plugin/provider-stage.mts": "be38115bea36d0b752833f24013f2c8e60e2235c455cc65d30b6dd3a52ce148b",
   "internal/plugin/providers.mts": "575df8b656483fd3672262d352062aa3ef87ed1e48dea2ada3ef09620df3cae0",
@@ -119,6 +120,25 @@ export function prepare(out) {
   assert.equal(version, JSON.parse(readFileSync(join(root,'apps/server/package.json'))).devDependencies.typescript);
   execFileSync(compiler,['--noCheck','--rewriteRelativeImportExtensions','--target','es2022','--module','nodenext',
     '--outDir',join(out,kit),join(root,'internal/plugin/validate.mts')],{cwd:root,stdio:'inherit'});
+  // Keep the current supervisor SDK separate from the historical author fixture.
+  const supervisorKit = 'supervisor-kit';
+  const kitFiles = ['index.mjs','registration.mjs','project/review.mjs','project/views.json',
+    'plan.mjs','stage.mjs','index.d.mts','inputs.mjs','README.md','example.mjs',
+    'template/admin.json','template/plugin.json','template/guides/build.md','template/guides/use.md'];
+  for (const dir of ['project','template']) {
+    const base=join(root,'tools/plugin-sdk',dir);
+    assert.ok(lstatSync(base).isDirectory());
+    const paths=readdirSync(base,{recursive:true}).map(name=>dir+'/'+name);
+    assert.deepEqual(paths.sort(),kitFiles.filter(name=>name.startsWith(dir+'/'))
+      .concat(dir==='template'?['template/guides']:[]).sort());
+    for (const name of paths) {
+      const st=lstatSync(join(root,'tools/plugin-sdk',name));
+      assert.ok(name==='template/guides'?st.isDirectory():st.isFile(),name);
+    }
+  }
+  execFileSync(process.execPath,['tools/plugin-sdk/build.mjs',join(out,supervisorKit)],
+    {cwd:root,stdio:'inherit',env:{PATH:dirname(compiler)+':'+process.env.PATH}});
+  put(supervisorKit+'/NOTICE.md',signedHostFile('NOTICE.md'));
   const hashes = {};
   for (const path of readdirSync(out,{recursive:true}).sort()) {
     const file = join(out,path), st = lstatSync(file);
@@ -127,7 +147,20 @@ export function prepare(out) {
     hashes[path]=sha(readFileSync(file));
   }
   check();
-  const record = {head, tree, runtimeTree, runtimeDigest, host, release, pin, imagePlugins, imageSDK:Object.fromEntries([...modules,...scripts.management,...scripts.test].map(file=>[file,sha(signedHostFile(file))])), scripts, compiler:version, hashes, state:'inputs-only'};
+  const generated=['LICENSE','NOTICE.md','package.json','declarations.mjs','validate.mjs','plugin-pages.js'];
+  assert.deepEqual(Object.keys(hashes).filter(path=>path.startsWith(supervisorKit+'/')).sort(),
+    [...kitFiles,...generated].map(path=>supervisorKit+'/'+path).sort());
+  for(const file of kitFiles) assert.equal(hashes[supervisorKit+'/'+file],sha(git('show',tree+':tools/plugin-sdk/'+file)),file);
+  assert.equal(hashes[supervisorKit+'/LICENSE'],sha(signedHostFile('LICENSE')));
+  const sdkVersion=JSON.parse(readFileSync(join(out,supervisorKit,'package.json'))).version;
+  assert.equal(sdkVersion,'0.4.0');
+  const imageOwnerSigner = {};
+  for (const file of ['apps/server/src/test-owner-signer.ts','apps/server/src/test-owner-signer.sql']) {
+    const bytes=git('show',tree+':'+file);
+    assert.deepEqual(readFileSync(join(root,file)),bytes,file);
+    imageOwnerSigner[file]=sha(bytes);
+  }
+  const record = {imageOwnerSigner,supervisorKit,sdkVersion,head, tree, runtimeTree, runtimeDigest, host, release, pin, imagePlugins, imageSDK:Object.fromEntries([...modules,...scripts.management,...scripts.test].map(file=>[file,sha(signedHostFile(file))])), scripts, compiler:version, hashes, state:'inputs-only'};
   put('manifest.json',JSON.stringify(record,null,2)+'\n');
   return record;
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -47,6 +48,12 @@ test('offline installed CLI preflights real clean fixture builds and rejects dri
     const second = await build(site, join(root, 'repeat', project));
     assert.equal(second.digest, built.digest);
     const report = json(site, 'build verify');
+    const packed = json(site, 'export fixture');
+    assert.deepEqual(packed, json(site, 'export fixture'));
+    const buildRecord = JSON.parse(readFileSync(join(output, 'wiblet-build.json')));
+    assert.deepEqual(packed, { ...report, encoding: 'base64',
+      files: ['wiblet-build.json', ...Object.keys(buildRecord.files)].map(path =>
+        ({ path, base64: readFileSync(join(output, path)).toString('base64') })) });
     assert.deepEqual(report, { kind: 'fixture', publishable: false, sourceFreshness: 'unchecked', pages: built.files.length, buildSha256: built.digest });
     assert.deepEqual(json(site, 'bridge doctor'), { ...report, stage: 'dev', capability: 'preview-synthetic', canPair: false, connected: false });
     const plan = json(site, 'bridge plan');
@@ -82,6 +89,7 @@ test('offline installed CLI preflights real clean fixture builds and rejects dri
     writeFileSync(record, clean);
     const extra = join(output, 'never-print-me');
     writeFileSync(extra, 'private');
+    assert.equal(json(site, 'export fixture', 1).code, 'fixture_invalid');
     assert.equal(json(site, 'build verify', 1).code, 'fixture_invalid');
     rmSync(extra);
     const page = join(output, 'index.html');
@@ -89,7 +97,26 @@ test('offline installed CLI preflights real clean fixture builds and rejects dri
     assert.equal(json(site, 'bridge plan', 1).code, 'fixture_invalid');
     rmSync(page);
     symlinkSync(join(second.out, 'index.html'), page);
+    assert.equal(json(site, 'export fixture', 1).code, 'fixture_invalid');
     assert.equal(json(site, 'build verify', 1).code, 'fixture_invalid');
+    if (project === 'projects/gallery') {
+      // A valid build can exceed the export budget. Never emit a partial payload.
+      rmSync(output, { recursive: true });
+      mkdirSync(output);
+      const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+      const data = Buffer.alloc(1024 * 1024, 65);
+      const files = {};
+      for (const dir of ['a/', 'b/', 'c/', '']) {
+        if (dir) mkdirSync(join(output, dir));
+        const path = dir + 'index.html';
+        writeFileSync(join(output, path), data);
+        files[path] = hash(data);
+      }
+      const digest = hash(JSON.stringify([buildRecord.project, files]));
+      writeFileSync(record, JSON.stringify({ ...buildRecord, digest, files }, null, 2) + '\n');
+      assert.equal(json(site, 'build verify').buildSha256, digest);
+      assert.equal(json(site, 'export fixture', 1).code, 'fixture_invalid');
+    }
     rmSync(join(site, config.template));
     symlinkSync(manifest, join(site, config.template));
     assert.equal(json(site, 'config validate', 1).code, 'config_template');

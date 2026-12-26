@@ -71,3 +71,39 @@ pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/installe
 ```
 
 The 31 offline checks include [slot withdrawal](../../apps/admin/test/installed-forms-slot.test.ts), [bounded response handling](../../apps/admin/test/installed-forms-transport.test.ts) and a two-form static rendering exercise with denied and withdrawn detail access. Synthetic responses never leave the test process. The client has no authority to choose another stage or grant itself a field. No browser, database, production service or actual mounted endpoint was exercised.
+
+## Find submissions and add a site view
+
+**Offline source only.** In a connected host, choose a form and a state tab. **Search submissions** matches the form label, the displayed submission number or a version such as **Version 2**. Search runs locally on the visible tab. It never searches messages, names, email addresses or opaque references. Use **Clear the search** to restore the list. Changing address clears the search. No search text goes into the address or an operation.
+
+A site developer can place a separate declaration in reviewed project source, for example `admin/forms.json`. Leave the installed plugin and its pin unchanged. This file needs a host binding. There is no automatic file loader.
+
+```json
+{
+  "version": 1,
+  "plugin": "forms",
+  "pages": [{
+    "version": 1,
+    "id": "site.forms.followup",
+    "title": "Follow-up",
+    "right": "read",
+    "read": "read",
+    "blocks": [
+      {"kind": "heading", "words": "Workshop requests"},
+      {"kind": "table", "size": 10, "columns": [{"field": "form", "label": "Source form"}]}
+    ]
+  }]
+}
+```
+
+Once bound, open **Follow-up** under the site's name or use `/workbench/#/plugins/forms/site.forms.followup?stage=test`. For example, the host may select enquiry and question. Only permitted forms appear. Use the state tabs, search and **Show more** to narrow or expand the combined list. Opening a row goes to its original form and requests a fresh authorised detail. A summary alone never supplies a message. If a read fails, discard the entire combined result. Check access again before reopening it.
+
+### Binding the view
+
+1. The central owner verifies project ownership and approved source against the site, package digest and Test release. Call [extendPages](../../apps/admin/src/plugin-pages.ts) on a private snapshot with a registration that explicitly exposes read. An invalid addition must leave the original catalogue intact.
+2. Supply the optional project prop on [InstalledFormsView](../../apps/admin/connected/installed-forms-view.tsx). [FormsProject](../../apps/admin/connected/forms-project.ts) takes the extended catalogue, current viewer access, siteName, revision from the authenticated host and one to eight approved form IDs in forms. Access must independently match the approved project revision. Keep this snapshot immutable. Withdraw the host on any change and replace it before showing new data.
+3. The central route guard can accept either the native formsAt result or projectRoute(hash, project, host.revision) while the slot is current. A project route never carries a selected record. The standard menu receives a final site group derived from the native menu. Unknown or withdrawn views receive no data. Removing the addition restores native navigation.
+4. The supported profile ends with a table containing just the form field, with optional text and heading. Wiblet adds state, submission number and version. Actions and private columns are excluded. Custom requests use their native fallback only. No project code runs. Each selected authorised form has a separate bounded summary request. Show more uses already authorised lines and cannot bypass the 25-row limit per form.
+5. For MCP use the same authorised per-form summaries and separate detail checks described above. Search and display limits are local presentation choices. This extension adds no MCP tool or permission. No stored records or settings change and there is no migration.
+
+Run `pnpm --filter @wiblet-internal/admin exec node --import tsx --test test/forms-project.test.tsx`. The [three offline checks](../../apps/admin/test/forms-project.test.tsx) verify summary-only composition, filtering and native links, refusal on withdrawal or hidden fields, and native fallback for stale or invalid extensions. No browser, mounted Workbench or real project approval was tested.
