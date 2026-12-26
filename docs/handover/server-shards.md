@@ -116,11 +116,11 @@ The counts here are those of main `04a06187`, with the list as it is in
 main lacks some of them, so join it with main before you run a part.
 
 - Early runs all 65 Admin files in the Admin directory with the tsx loader,
-  then 60 server files sorting before `project.test.ts`, including MCP.
+  then 61 server files sorting before `project.test.ts`, including MCP.
 - Late runs the other 47 server files beginning with `project.test.ts`.
   Each server process keeps concurrency one and the original 60-minute job limit.
 - Node 24 must report passing cases for each entry file, a matching
-  overall total and no skips, cancellations or TODOs. The minimums are 670, 651 and
+  overall total and no skips, cancellations or TODOs. The minimums are 670, 657 and
   547 cases respectively. Every existing file also has its own minimum.
   Admin counts come from service-free runs. Server counts
   come from the serial job for PR 169, matching case titles in source
@@ -132,7 +132,8 @@ main lacks some of them, so join it with main before you run a part.
   server cases. #224, #225, #226 and #231, landed together with #220, #228 and
   #229, added 32 early and 5 late ones, and #233 in the same batch 13 early and 7
   late ones. These were counted in a run of their
-  files on the joined source. The Components screen added 8 Admin cases. Newly matched files must
+  files on the joined source. The Components screen added 8 Admin cases, and
+  the unconnected component read 6 early ones. Newly matched files must
   report at least one case until they are listed with their own minimum. When you
   add, rename or remove tests on purpose, change the file's entry in
   `tools/ci-shards.json`, the totals in `tools/ci-shards.mjs` and the numbers
