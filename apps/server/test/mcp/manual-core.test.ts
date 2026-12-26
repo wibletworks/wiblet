@@ -71,7 +71,7 @@ test('native reader and MCP return identical core hits, revisions, safe blocks a
   const { get, call, tools } = fixture();
   assert.equal((await tools.list()).length, 4);
   const { hits, count } = JSON.parse(await get('/docs/api/search?stage=test&q='));
-  assert.equal(count, 6);
+  assert.equal(count, 7);
   const result = await call('search', { query: '' });
   assert.deepEqual(result.hits, hits);
   assert.equal(result.count, count);
@@ -152,4 +152,38 @@ test('a late refusal or failed authority returns no prepared content or tools', 
     assert.equal(reply.structuredContent.status, failure === 'error' ? 'unavailable' : 'denied');
     assert.doesNotMatch(JSON.stringify(reply), /synthetic authority detail|core\/wiblet|Installation manual and recovery/);
   }
+});
+
+test('Build a plugin opens from the manual and leads to the same next guide through MCP', async () => {
+  const { get, call, grant } = fixture();
+  const id = 'core/wiblet/build-plugin/en';
+  const link = (html: string, title: string) => {
+    const match = [...html.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].find(m => m[2] === title);
+    assert.ok(match);
+    return match[1]!.replaceAll('&#38;', '&');
+  };
+  const page = await get(link(await get('/docs'), 'Build a plugin'));
+  assert.match(page, /node --test tools\/plugin-sdk\/author.test.mjs/);
+  const next = link(page, 'Agent access and permissions');
+  assert.match(decodeURIComponent(next), /id=core\/wiblet\/agents\/en/);
+  assert.match(await get(next), /core\/wiblet\/agents\/en/);
+  const fromStart = await get('/docs/topic?id=core%2Fwiblet%2Fstart%2Fen');
+  assert.equal(await get(link(fromStart, 'Build a plugin')), page);
+
+  const result = await call('search', { query: 'Guestbook' });
+  const native = JSON.parse(await get('/docs/api/search?stage=test&q=Guestbook'));
+  assert.deepEqual(result.hits, native.hits);
+  const hit = native.hits.find((item: {id: string}) => item.id === id);
+  assert.ok(hit);
+  const args = { topic: id, digest: hit.digest };
+  const read = JSON.parse(await get('/docs/api/read?stage=test&id=' + encodeURIComponent(id)));
+  assert.deepEqual((await call('read', args)).topic, read);
+  assert.ok(read.related.some((item: {id: string}) => item.id === 'core/wiblet/agents/en'));
+  assert.deepEqual((await call('related', args)).related, read.related);
+  grant.access = 'discover';
+  assert.equal((await call('search', { query: 'Guestbook' })).count, 0);
+  const visible = await call('search', { query: 'Build a plugin' });
+  assert.ok(Array.isArray(visible.hits) && visible.hits.some(hit => hit.id === id));
+  assert.equal((await call('describe', { topic: id })).status, 'ok');
+  assert.equal((await call('read', args)).status, 'denied');
 });
