@@ -70,6 +70,9 @@ apps/server/src/releases/gallery.ts
 !docs/user-guide.md
 !docs/agents.md
 !docs/import.md
+!docs/authenticator.md
+!docs/plugins/author-tool.md
+!docs/reference/test-tools.md
 !docs/reference/build-plugin.md
 !docs/reference/limits.md
 !docs/reference/installed-manual.md

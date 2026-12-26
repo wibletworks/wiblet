@@ -1,3 +1,4 @@
+import { stageReader } from './installed-forms-read.ts';
 import {installedReleases,type TestReleasePorts} from './installed-releases.ts';
 import {installedNotices,type NoticePorts} from './test-notice-host.ts';
 // Trusted supervisor entry point. The authority ports are never deserialized.
@@ -62,16 +63,7 @@ export async function installedTestRuntime(installation:Parameters<Start>[0],sou
       });
       if(!ok)throw Error('Test release unavailable');
     }}:{}),
-    async hold(value,subject,query,use){
-      const ok=await forms.registry.withCurrent(value,subject.site,subject.stage,async()=>{
-        signal.throwIfAborted();
-        await reader.hold(value,subject,query,(data,grant,current,audit)=>
-          use(data,{...grant,withdrawn:AbortSignal.any([grant.withdrawn,signal])},current,audit));
-        signal.throwIfAborted();
-        return true;
-      });
-      if(!ok)throw Error('Test release unavailable');
-    },
+    ...stageReader(reader,forms.registry,signal),
   }}:{})};
   let remote:Awaited<ReturnType<typeof installedHttps>>|undefined;
   let parser:Awaited<ReturnType<typeof detachedPages>>|undefined;

@@ -8,6 +8,15 @@ function need(ok:unknown):asserts ok{if(!ok)throw Error('Test vault unavailable'
 // Only the independent Keeper supplies the already measured Unix socket.
 // No password, URI, user selection or privileged connection crosses into Live.
 export async function testVisitorVault(s:Supervisor,connect:()=>Promise<Client>,directory:string,port:number){
+  return privateVault(s,connect,directory,port,false);
+}
+
+// A reader uses a separate vault and cannot create visitor or Keeper logins.
+export async function testReaderVault(s:Supervisor,connect:()=>Promise<Client>,directory:string,port:number){
+  const {provisionScram,open,close}=await privateVault(s,connect,directory,port,true);
+  return {provisionScram,open,close};
+}
+async function privateVault(s:Supervisor,connect:()=>Promise<Client>,directory:string,port:number,reader:boolean){
   const held=heldPlan(s),r=held.plan.review;
   need(Number.isInteger(port)&&port>=1024&&port<=65535&&directory.startsWith('/')&&directory.length<90&&
     await realpath(directory)===directory);
@@ -25,7 +34,7 @@ export async function testVisitorVault(s:Supervisor,connect:()=>Promise<Client>,
   async function check(){need(!closed&&await sample()===original);}
   return {connect,async provisionScram(db:Client,login:string){
     await check();
-    need(!pools.has(login)&&(login==='wiblet_test_keeper'||/^login_[0-9a-f]{44}$/.test(login)));
+    need(!pools.has(login)&&(reader?login==='wb_forms_test_reader':login==='wiblet_test_keeper'||/^login_[0-9a-f]{44}$/.test(login)));
     need((await db.query(`SELECT 1 WHERE current_database()='wiblet_test' AND current_user=session_user
       AND session_user='postgres' AND current_setting('listen_addresses')='' AND inet_server_addr() IS NULL
       AND current_setting('port')::int=$1 AND current_setting('unix_socket_directories')=$2

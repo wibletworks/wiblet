@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { PEOPLE_TURN } from '../src/database.ts';
 import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
-import { formsDisconnect, formsDelivery, installedFormsRead, type InstalledFormsAuthority } from '../src/installed-forms-read.ts';
+import { stageReader, formsOffer, formsPin, formsDisconnect, formsDelivery, installedFormsRead, type InstalledFormsAuthority } from '../src/installed-forms-read.ts';
 
 const origin = 'https://workbench.invalid';
 const revision = 'a'.repeat(64);
@@ -284,4 +284,53 @@ test('Forms response close after finish preserves audit, premature close cancels
     }
     assert.equal(host.controller.signal.aborted, !completed);
   }
+});
+
+function offered(live=true,change:Record<string,unknown>={}){
+  const entry={thing:'question',label:'Questions',tabs:[{id:'new',label:'New',tone:'busy'}]};
+  const t=trial({action:'menu',items:[entry]},live,true,'normal',change);
+  const state={raw:revision,generation:1,active:true,signal:new AbortController()};
+  const reader=stageReader({...t.source,async offer(){return state.raw;}},{
+    async withCurrent(_value,site,stage,use){
+      if(!state.active)return;
+      return use({site,stage,state:'active',pin:{...formsPin,id:'forms'},generation:state.generation,release:'b'.repeat(64),guideSeal:'c'.repeat(64)});
+    }
+  },state.signal.signal);
+  const discover=(id=session.id)=>formsOffer(async()=>undefined,{...session,id},'example',reader);
+  const read=(rev:string)=>installedFormsRead(t.db,{async current(){return session;}},reader,origin,
+    post({'x-forms-revision':rev}),JSON.stringify({v:1,stage:'test',action:'menu'}),async()=>{});
+  return {state,discover,read,t};
+}
+test('Test tool offer is usable, session-specific and stale after a release or grant change',async()=>{
+  const {state,discover,read,t}=offered();
+  const first=await discover();
+  assert.ok(first);
+  assert.deepEqual(Object.keys(first),['revision']);
+  assert.match(first.revision,/^[a-f0-9]{64}$/);
+  assert.notEqual(first.revision,state.raw);
+  assert.deepEqual(first,await discover());
+  assert.notDeepEqual(first,await discover('other'));
+  await read(first.revision);
+  assert.ok(t.steps.includes('audit'));
+  await assert.rejects(read(state.raw));
+  state.generation++;
+  await assert.rejects(read(first.revision));
+  const next=await discover();
+  assert.ok(next);
+  state.raw='d'.repeat(64);
+  await assert.rejects(read(next.revision));
+  assert.notDeepEqual(next,await discover());
+});
+test('no offer without a current, permitted and validated menu',async()=>{
+  const {state,discover}=offered();
+  state.active=false;
+  assert.equal(await discover(),undefined);
+  state.active=true;state.raw='bad';
+  assert.equal(await discover(),undefined);
+  state.signal.abort();
+  await assert.rejects(discover());
+  await assert.rejects(offered(false).discover());
+  await assert.rejects(offered(true,{forms:['enquiry']}).discover());
+  await assert.rejects(offered(true,{binding:revision}).discover());
+  await assert.rejects(offered(true,{revision:'0'.repeat(64)}).discover());
 });

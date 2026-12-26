@@ -100,6 +100,17 @@ test('joined launcher, Live, Keeper and supervised Test imports fit the Docker c
 });
 
 test('the image pins the manual, visitor and supervisor modules',async ()=>{
+  const guides=['docs/README.md','docs/user-guide.md','docs/agents.md','docs/import.md','docs/authenticator.md',
+    'docs/plugins/author-tool.md','docs/reference/build-plugin.md','docs/reference/limits.md',
+    'docs/reference/installed-manual.md','docs/reference/test-tools.md'].sort();
+  const copies=docker.split('\n').filter(line=>line.startsWith('COPY docs/')).flatMap(line=>{
+    const words=line.trim().split(/\s+/), to=words.pop();
+    for(const file of words.slice(1)) assert.equal(to,posix.dirname(file)+'/');
+    return words.slice(1);
+  });
+  assert.deepEqual(copies.sort(),guides);
+  assert.deepEqual(allowed.filter(path=>path.startsWith('docs/')).sort(),guides);
+  for(const file of guides) assert.ok(read(file).trim(),file);
   const expected=Object.keys(imagePlugins).sort();
   const copied=docker.split('\n').filter(line=>line.startsWith('COPY internal/plugin'))
     .flatMap(line=>line.trim().split(/\s+/).slice(1,-1));

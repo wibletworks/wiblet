@@ -7,7 +7,9 @@ import {sessionHost,PEOPLE_TURN} from './database.ts';
 import type {Session} from './identity.ts';
 import {sendOwnerChange} from './off-owner.ts';
 import {heldPlan,type Supervisor,type Login} from '../../bridge/src/keeper-off.ts';
-import {prepareTestPackage,deliverTestPackage} from '../../bridge/src/test-runtime.ts';
+import {testReaderVault} from '../../bridge/src/test-visitor-vault.ts';
+import {firstReader} from '../../bridge/src/first-reader.ts';
+import {openTestStage,prepareTestPackage,deliverTestPackage} from '../../bridge/src/test-runtime.ts';
 import {listenTestOwner,type TestTLS} from './test-owner-https.ts';
 import {installedStage} from '../../bridge/src/installed-stage.ts';
 import {installedTestRuntime} from './installed-test.ts';
@@ -129,6 +131,35 @@ export async function beginOff(source:OffSupervisor){
       });
       const exchange={owner,folder,managementStore,receipt};
       return {receipt:structuredClone(receipt),
+        async reviewReader(keeper:Runtime['keeper'],location:{directory:string;port:number},expires:number,signal:AbortSignal){
+          await current();
+          await auth.current();
+          need(expires<=r.expires*1000&&!signal.aborted);
+          const stage=await openTestStage(supervisor,exchange);
+          try{
+            const host=stage.supervise(keeper),selection=await host.current();
+            need(selection&&'stamp' in selection&&selection.stamp.active&&same(selection.stamp.scope,stage.scope)&&
+              same(selection.stamp.active.receipt,receipt)&&same(selection.stamp.active.pin,r.pin));
+            const stop=AbortSignal.any([signal,stage.signal,host.signal,supervisor.signal]);
+            const login=await testReaderVault(supervisor,()=>vault.connect(),location.directory,location.port);
+            const review=firstReader({owner:{installation:r.installation,database:r.database,site:r.site,
+              actor:session.actor,session:session.id,epoch:source.owner.epoch,signal:stop},
+              management:held,host,stamp:selection.stamp,witness:selection.witness,expires,
+              keeper:()=>vault.connect()},plan.systems.test,login);
+            let used=false;
+            return {message:review.message,async approve(signature:Buffer){
+              need(!used&&!stop.aborted);
+              used=true;
+              try{
+                await current();
+                const reader=await review.approve(signature);
+                return {reader,async revoke(){
+                  try{await review.revoke();}finally{stage.close();await login.close();}
+                }};
+              }catch(error){stage.close();await login.close();throw error;}
+            },cancel(){need(!used);used=true;stage.close();}};
+          }catch(error){stage.close();throw error;}
+        },
         async prepareLayout(input:import('./prepare-layout.ts').LayoutSource){
           await current();
           await auth.current();

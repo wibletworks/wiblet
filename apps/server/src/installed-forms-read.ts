@@ -1,4 +1,4 @@
-// Unmounted management contract. The stage repository must hold the exact current
+// Management contract. The stage repository must hold the exact current
 // grant and row mappings until accept resolves, including the HTTP finish event.
 import { exportQuery, projectExport, type ExportGrant, type ExportPage } from './forms-export.ts';
 import type { ServerResponse } from 'node:http';
@@ -27,10 +27,12 @@ type Grant = Subject & {
   forms: readonly string[];
   detail?: { thing: string; ref: string; version: number };
 };
+type Applicant = Readonly<Omit<Subject,'revision'>>;
 export interface InstalledFormsAuthority {
-  // The opaque revision that hold would accept from this same session now, or nothing.
-  // Asked for with every look at the installation. It only decides whether Forms is listed.
-  offer?(value: Value, subject: Readonly<Omit<Subject, 'revision'>>): Promise<string | undefined>;
+  // Trusted reader's current grant revision, never accepted from a request.
+  // It must change on any grant change. The host additionally binds the public
+  // revision to this session, exact package and active stage selection.
+  offer?(value:Value, applicant:Applicant):Promise<string|undefined>;
   // Separate operation. No fallback to an ordinary reader, even for a metadata export.
   holdExport?(value:Value, subject:Readonly<Subject>, query:ReturnType<typeof exportQuery>,
     accept:(page:ExportPage,grant:ExportGrant,current:()=>Promise<boolean>,
@@ -205,4 +207,65 @@ export async function installedFormsRead(pool: Pool, identity: Pick<Identity, 'c
       need(finished);
     } finally { scope.abort(); }
   });
+}
+
+// The stage and grant are resolved again on every read. A public revision
+// selects no data on its own. Legacy readers can still read but never advertise.
+export function stageReader(reader:InstalledFormsAuthority,registry:import('./installed-manual.ts').GuideRegistry,
+    signal:AbortSignal):InstalledFormsAuthority {
+  async function scope(value:Value,subject:Applicant,release:import('./installed-manual.ts').GuideBinding){
+    signal.throwIfAborted();
+    const applicant=Object.freeze({...formsPin,site:subject.site,actor:subject.actor,stage:subject.stage,binding:subject.binding});
+    const raw=await reader.offer!(value,applicant);
+    if(typeof raw!=='string'||!/^[a-f0-9]{64}$/.test(raw))return;
+    const revision=createHash('sha256').update(JSON.stringify(['forms-menu-v1',applicant,release.generation,release.release,raw])).digest('hex');
+    signal.throwIfAborted();
+    return {raw,revision};
+  }
+  return {
+    ...(reader.offer?{async offer(value:Value,subject:Applicant){
+      return registry.withCurrent(value,subject.site,subject.stage,async release=>
+        (await scope(value,subject,release))?.revision);
+    }}:{}),
+    async hold(value,subject,query,use){
+      const ok=await registry.withCurrent(value,subject.site,subject.stage,async release=>{
+        signal.throwIfAborted();
+        const proof=reader.offer?await scope(value,subject,release):undefined;
+        if(reader.offer)need(proof&&proof.revision===subject.revision);
+        const inner=proof?Object.freeze({...subject,revision:proof.raw}):subject;
+        await reader.hold(value,inner,query,(data,grant,current,audit)=>{
+          need(grant.revision===inner.revision);
+          return use(data,{...grant,revision:subject.revision,withdrawn:AbortSignal.any([grant.withdrawn,signal])},current,audit);
+        });
+        signal.throwIfAborted();
+        return true;
+      });
+      need(ok);
+    }
+  };
+}
+
+export async function formsOffer(value:Value,session:Session,site:string,reader:InstalledFormsAuthority){
+  if(!reader.offer||!session.actor||!session.id||!site)return;
+  const binding=createHash('sha256').update('wiblet/forms/session/v1\0').update(session.id).digest('hex');
+  const applicant=Object.freeze({...formsPin,site,actor:session.actor,stage:'test' as const,binding});
+  const revision=await reader.offer(value,applicant);
+  if(typeof revision!=='string'||!/^[a-f0-9]{64}$/.test(revision))return;
+  const subject=Object.freeze({...applicant,revision});
+  const query=Object.freeze({action:'menu' as const});
+  let called=false,verified=false,open=true;
+  try{
+    await reader.hold(value,subject,query,async(data,g,current)=>{
+      need(open&&!called);
+      called=true;
+      need(Object.entries(subject).every(([k,v])=>g[k as keyof Subject]===v)&&
+        g.operation==='forms.read'&&g.major===1&&g.enabled===true&&!g.withdrawn.aborted);
+      need(Array.isArray(g.forms)&&g.forms.every(id)&&new Set(g.forms).size===g.forms.length);
+      need(data.action==='menu'&&data.items.every(item=>g.forms.includes(item.thing)));
+      need(Buffer.byteLength(JSON.stringify(project(query,structuredClone(data))))<=131072);
+      need(await current()===true&&!g.withdrawn.aborted&&open);
+      verified=true;
+    });
+    if(verified)return {revision};
+  }finally{open=false;}
 }
