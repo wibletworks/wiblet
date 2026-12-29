@@ -38,9 +38,10 @@ export function PluginPart({ plugin, place, params: first = {}, quiet }: { plugi
       return true
     } catch (error) { setFailure(error as ApiError); return false } finally { setBusy(false) }
   }
-  if (!blocks) return failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : quiet ? null : <div className="waiting" />
+  if (quiet && !blocks?.length) return null
+  if (!blocks) return failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />
   return (
-    <div className="plugin">
+    <div className={place === 'page' ? 'plugin of-page' : 'plugin'}>
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p>{Object.keys(params).length > 0 && <button type="button" className="button" onClick={() => open({})}>Go back</button>}</Notice>}
       {blocks.map((block, index) => <Piece key={index} block={block} open={open} use={use} busy={busy} />)}
     </div>

@@ -7,6 +7,7 @@ import { Address, Form, OneField } from './Fields.tsx'
 import { join, say } from './live.ts'
 import { Preview, type OnPage, type Spot } from './Preview.tsx'
 import { ago, exactly, Icon, initials, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
+import { PluginPart } from './Plugin.tsx'
 import { Search } from './Search.tsx'
 import { SharedDraft, type Other } from './shared-draft.ts'
 
@@ -23,7 +24,7 @@ function useDraft(id: string, me: Me) {
   return draft
 }
 
-export function Editor({ id, go, me }: { id: string; go: (path: string) => void; me: Me }) {
+export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: string) => void; me: Me; /** The ones that have something to say about a page. */ plugins?: string[] }) {
   const draft = useDraft(id, me)
   const [view, setView] = useState<'edit' | 'preview' | 'history'>('edit')
   const [checked, setChecked] = useState(false)
@@ -153,6 +154,7 @@ export function Editor({ id, go, me }: { id: string; go: (path: string) => void;
         <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()} {...inForm}>
           <Form fields={Object.fromEntries(Object.entries(page.fields).filter(([name]) => !isSeo(name)))} content={content} editing={editing} />
           <Search page={page} seo={seo} content={content} editing={editing} open={searching} setOpen={setSearching} />
+          {page.state !== 'not_published' && plugins.map((one) => <PluginPart key={one} plugin={one} place="page" params={{ page: id, path: page.path }} quiet />)}
           <Visibility page={page} draft={draft} remove={() => void call('delete_entry', { entry: id }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
         </form>
       </div>

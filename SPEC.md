@@ -50,8 +50,9 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - Not built, because they need data from outside: rankings, search volumes, backlinks and what competitors do
 10. Plugins, whose server code runs with the website:
     - **Done:** how plugins work, Forms, and Email through Resend, which other plugins can use
-    - A small PostHog plugin, and Google Search Console
+    - **Done:** a small PostHog plugin, which counts visits without cookies unless the code says to ask for them
+    - Google Search Console
 
 ## Not in the first version
 
-Approval chains and signed releases, isolating plugins from the core, bookings, contacts, visitor statistics of its own, a plugin marketplace, and many websites on one install.
+Approval chains and signed releases, isolating plugins from the core, bookings, contacts, visitor statistics of its own (the PostHog plugin does that), a plugin marketplace, and many websites on one install.
