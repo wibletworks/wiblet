@@ -2,17 +2,19 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Content } from 'wiblet'
 import type { Redirect } from 'wiblet/addresses'
+import { searchKey } from 'wiblet/http'
 import { readHead, type Head } from 'wiblet/seo'
 import type { PageState } from './operations.ts'
+import { Problem } from './problem.ts'
 import type { Website } from './website.ts'
 
 /** A page or entry, as the admin has it. */
-export interface SeoItem { id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean }
+export interface SeoItem { publishedAt?: string | undefined; id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean }
 
 /** What the live page says. */
 export interface Reading extends Head { id: string; status: number; headings: number; /** Pictures with no description at all. An empty one is fine, for a picture that adds nothing. */ undescribed: string[]; /** Every address on this website that it links to. */ links: string[]; /** The ones in the page's own part, and not in what every page has around it. */ own: string[]; text: string }
 
-const KINDS = ['failing', 'broken_link', 'no_title', 'same_title', 'no_description', 'same_description', 'redirected_link', 'undescribed_picture', 'no_heading', 'no_links_to'] as const
+const KINDS = ['failing', 'broken_link', 'no_title', 'same_title', 'no_description', 'same_description', 'redirected_link', 'undescribed_picture', 'no_heading', 'almost_the_same', 'no_links_to'] as const
 export interface SeoProblem {
   /** Stays the same for as long as the problem does. */
   key: string
@@ -29,8 +31,9 @@ export interface SeoProblem {
   ignored: boolean
 }
 export interface LinkIdea { page: string; title: string; words: string; to: string; toTitle: string; toPath: string }
-export interface SeoPage { id: string; title: string; path: string; state: PageState; collection?: string; /** What someone wrote for search engines, in the draft. */ written?: { title: string; description: string; hidden: boolean }; /** What search engines get now, if it's live. */ live?: Pick<Head, 'title' | 'description' | 'picture' | 'hidden'>; /** Only its search words differ from what's live, so publishing changes nothing else. */ onlySeo: boolean; linksIn: number; linksOut: number }
-export interface SeoReport { checkedAt?: string; checking: boolean; trouble?: string; pages: SeoPage[]; problems: SeoProblem[]; ideas: LinkIdea[] }
+export interface SeoPage { id: string; title: string; path: string; state: PageState; collection?: string; /** What someone wrote for search engines, in the draft. */ written?: { title: string; description: string; hidden: boolean }; /** What search engines get now, if it's live. */ live?: Pick<Head, 'title' | 'description' | 'picture' | 'hidden'>; /** Only its search words differ from what's live, so publishing changes nothing else. */ onlySeo: boolean; linksIn: number; linksOut: number; /** When its words last went live. */ publishedAt?: string }
+export interface SeoReport { checkedAt?: string; checking: boolean; trouble?: string; pages: SeoPage[]; problems: SeoProblem[]; ideas: LinkIdea[]; /** Telling search engines about each change. It's missing where they couldn't open the website anyway. */ telling?: Telling }
+export interface Telling { on: boolean; /** The last time it told them. */ last?: { at: string; pages: number; trouble?: string } }
 
 const readable = (html: string) => html.replaceAll(/<(script|style|template)\b[\s\S]*?<\/\1>/gi, ' ').replaceAll(/<[^>]+>/g, ' ').replaceAll('&amp;', '&').replaceAll(/&#x27;|&#39;/g, "'").replaceAll('&quot;', '"').replaceAll(/\s+/g, ' ').trim()
 
@@ -90,8 +93,18 @@ export function findProblems(items: SeoItem[], readings: Reading[], redirects: P
     const item = items.find(({ id }) => id === one.id)
     if (item && item.path !== '/' && !linked.has(item.path)) add('no_links_to', one.id, 'No other page links to it, so people and search engines are unlikely to find it.')
   }
+  // Search engines show one of two pages that say the same, and choose which themselves.
+  const words = shown.map((one) => ({ id: one.id, parts: phrases(one.text) })).filter(({ parts }) => parts.size > 40)
+  words.forEach((one, index) => {
+    const twin = words.find((other, at) => at < index && alike(one.parts, other.parts) > 0.9)
+    if (twin) add('almost_the_same', one.id, `It says almost the same as ${titleOf(twin.id)}. Search engines usually show only one of them.`, { about: twin.id })
+  })
   return found.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind))
 }
+
+const phrases = (text: string) => { const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []; return new Set(words.slice(0, 5000).map((_, at) => words.slice(at, at + 4).join(' '))) }
+/** How much two pages share, from 0 to 1. */
+const alike = (a: Set<string>, b: Set<string>) => { if (Math.min(a.size, b.size) < Math.max(a.size, b.size) * 0.9) return 0; let both = 0; for (const one of a) if (b.has(one)) both++; return both / (a.size + b.size - both) }
 
 /** Pages that name another page and don't link to it. */
 export function linkIdeas(items: SeoItem[], readings: Reading[]): LinkIdea[] {
@@ -113,9 +126,13 @@ export function linkIdeas(items: SeoItem[], readings: Reading[]): LinkIdea[] {
 
 interface Checked { at: string; readings: Omit<Reading, 'text'>[]; problems: Found[]; ideas: LinkIdea[]; fresh: string[] }
 
-export function openSeo(db: DatabaseSync, website: Website, everything: () => Promise<SeoItem[]>, changed: () => void) {
+/** Where the search engines that take part hear of changes. They pass it on to each other. */
+const INDEX_NOW = 'https://api.indexnow.org/indexnow'
+
+export function openSeo({ db, website, siteKey, everything, changed, indexNow = INDEX_NOW }: { db: DatabaseSync; website: Website; siteKey: string; everything: () => Promise<SeoItem[]>; changed: () => void; indexNow?: string | undefined }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS seo_check (one INTEGER PRIMARY KEY CHECK (one = 1), result TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS seo_telling (one INTEGER PRIMARY KEY CHECK (one = 1), is_on INTEGER NOT NULL, last TEXT);
     CREATE TABLE IF NOT EXISTS seo_ignored (key TEXT PRIMARY KEY, by TEXT NOT NULL, at TEXT NOT NULL);
   `)
   const last = () => { const row = db.prepare('SELECT result FROM seo_check').get() as { result: string } | undefined; return row && JSON.parse(row.result) as Checked }
@@ -153,9 +170,40 @@ export function openSeo(db: DatabaseSync, website: Website, everything: () => Pr
   }
   const run = () => (working ??= check().then(() => { trouble = undefined }, (error) => { trouble = (error as Error).message }).finally(() => { working = undefined; if (!stopped) changed() }))
 
+  // Search engines can only open a website that's on the internet.
+  const canTell = new URL(website.url).protocol === 'https:' && !new URL(website.url).hostname.endsWith('localhost')
+  function telling(): Telling | undefined {
+    if (!canTell) return
+    const row = db.prepare('SELECT is_on, last FROM seo_telling').get() as { is_on: number; last: string | null } | undefined
+    return { on: !!row?.is_on, ...(row?.last && { last: JSON.parse(row.last) }) }
+  }
+  const moved = new Set<string>()
+  async function tell() {
+    const paths = [...moved]
+    moved.clear()
+    if (!paths.length || !telling()?.on) return
+    const { origin, host } = new URL(website.url)
+    const key = searchKey(siteKey)
+    let trouble: string | undefined
+    try {
+      const { status } = await fetch(indexNow, { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ host, key, keyLocation: `${origin}/${key}.txt`, urlList: paths.map((path) => origin + encodeURI(path)) }), signal: AbortSignal.timeout(20_000) })
+      if (status === 403) trouble = `They couldn’t read ${origin}/${key}.txt, which shows that the website is yours.`
+      else if (status >= 400) trouble = `They answered with an error (${status}).`
+    } catch { trouble = 'They didn’t answer.' }
+    db.prepare('UPDATE seo_telling SET last = ?').run(JSON.stringify({ at: new Date().toISOString(), pages: paths.length, ...(trouble && { trouble }) }))
+  }
+
   return {
-    /** Checks once everything that's being published has been. */
-    soon() { clearTimeout(soon); soon = setTimeout(() => void run(), 4000).unref() },
+    /** Checks once everything that's being published has been. The paths are the ones where visitors see something else now. */
+    soon(paths: string[] = []) {
+      for (const path of paths) moved.add(path)
+      clearTimeout(soon)
+      soon = setTimeout(() => void tell().catch(console.error).then(run), 4000).unref()
+    },
+    tellSearchEngines(on: boolean) {
+      if (!canTell) throw new Problem('invalid', 'Search engines can’t open this website yet. It needs a public address that starts with https://.')
+      db.prepare('INSERT INTO seo_telling VALUES (1, ?, NULL) ON CONFLICT DO UPDATE SET is_on = excluded.is_on').run(on ? 1 : 0)
+    },
     async now() { clearTimeout(soon); await working; await run() },
     ignore(key: string, ignored: boolean, by: string) { if (ignored) db.prepare('INSERT OR IGNORE INTO seo_ignored VALUES (?, ?, ?)').run(key, by, new Date().toISOString()); else db.prepare('DELETE FROM seo_ignored WHERE key = ?').run(key) },
     async report(): Promise<SeoReport> {
@@ -173,10 +221,11 @@ export function openSeo(db: DatabaseSync, website: Website, everything: () => Pr
             id: one.id, title: one.title, path: one.path, state: one.state, onlySeo: one.onlySeo, ...(one.collection && { collection: one.collection }),
             ...(title !== undefined && { written: { title: String(title), description: String(description), hidden: hidden === true } }),
             ...(live && { live: { title: live.title, description: live.description, picture: live.picture, hidden: live.hidden } }),
-            linksIn: linksIn(one.path, one.id), linksOut: live?.own.length ?? 0,
+            linksIn: linksIn(one.path, one.id), linksOut: live?.own.length ?? 0, ...(one.publishedAt && { publishedAt: one.publishedAt }),
           }
         }),
         problems: (checked?.problems ?? []).flatMap((one) => { const page = known.get(one.page); return page ? [{ ...one, title: page.title, path: page.path, isNew: checked!.fresh.includes(one.key), ignored: ignored.has(one.key) }] : [] }).sort((a, b) => Number(b.isNew) - Number(a.isNew)),
+        ...(telling() && { telling: telling()! }),
         ideas: (checked?.ideas ?? []).filter((one) => known.has(one.page) && known.has(one.to)),
       }
     },

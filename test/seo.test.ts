@@ -1,5 +1,7 @@
 // What search engines and share previews get.
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { test } from 'node:test'
 import { createElement } from 'react'
 import { defineCollection, definePage, defineSite, field, type LayoutProps } from 'wiblet'
@@ -89,6 +91,9 @@ test('the live website is read like a search engine would, and only real problem
     'failing down', 'broken_link home more', 'same_title about', 'same_title news', 'same_description about', 'same_description news', 'redirected_link about', 'undescribed_picture home', 'no_heading news',
   ], 'a page that’s kept out of search engines isn’t held to the rest')
   assert.deepEqual(linkIdeas(items, readings).map(({ page, words, toPath }) => [page, words, toPath]), [['home', 'About the Harbour', '/about']], 'the menu isn’t a link from the page itself')
+  const long = Array.from({ length: 80 }, (_, at) => `word${at}`).join(' ')
+  const twins = [readPage('home', 200, page('A', `<h1>A</h1>${long}`), '/', origins), readPage('about', 200, page('B', `<h1>B</h1>${long} more`), '/about', origins), readPage('news', 200, page('C', `<h1>C</h1>${long.replaceAll('word', 'other')}`), '/news', origins)]
+  assert.deepEqual(findProblems(items, twins, [], new Set()).filter(({ kind }) => kind === 'almost_the_same').map(({ page, message }) => [page, message]), [['about', 'It says almost the same as Home. Search engines usually show only one of them.']])
 })
 
 test('a check follows what’s published, says what’s new, and remembers what nobody minds', async (t) => {
@@ -116,4 +121,59 @@ test('a check follows what’s published, says what’s new, and remembers what 
   assert.deepEqual(saved.pages.filter((one: { state: string }) => one.state === 'changed').map(({ id, onlySeo, written }: any) => [id, onlySeo, written.title]), [['home', true, 'Start here'], [other.id, true, '']])
   assert.ok(!(await it.visit()).html.includes('Start here'))
   assert.equal((await it.call('save_seo', { pages: [{ page: 'signing-in', title: 'X' }] })).status, 422, 'a page that’s in code says where')
+})
+
+test('a post says that it’s an article, where it is and when it changed, and the code can say what else something is', async (t) => {
+  const data = (html: string) => JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)?.[1] ?? '{"@graph":[]}')['@graph'] as Record<string, any>[]
+  const it = await install(t)
+  const post = (await it.call('create_entry', { collection: 'posts', title: 'Fun </script><b>' })).body
+  const saved = (await it.call('save_draft', { page: post.id, revision: post.revision, changes: { summary: 'What happened.', body: 'B' } })).body
+  await it.call('publish_page', { page: post.id, revision: saved.revision })
+  await it.call('publish_page', { page: 'home', revision: 0 })
+  const page = (await it.visit(post.path)).html
+  assert.equal(page.match(/<\/script>/g)!.length, 1)
+  const [article, crumbs] = data(page)
+  assert.deepEqual([article!['@type'], article!.headline, article!.description, article!.publisher.name, article!.datePublished], ['Article', 'Fun </script><b>', 'What happened.', 'Wiblet docs', article!.dateModified])
+  assert.deepEqual(crumbs!.itemListElement.map(({ name, item }: Record<string, string>) => [name, item!.replace(it.site.url, '')]), [['Home', '/'], ['Blog', '/blog'], ['Fun </script><b>', post.path]])
+  assert.deepEqual(data((await it.visit()).html).map((one) => one['@type']), ['WebSite', 'Organization'])
+  assert.deepEqual(data((await it.visit('/nowhere')).html), [])
+
+  const layout = ({ children }: LayoutProps) => createElement('html', null, createElement('head'), createElement('body', null, children))
+  const site = defineSite({
+    name: 'Venue', layout, structured: { '@type': 'LocalBusiness', telephone: '123' }, pages: { home: definePage({ title: 'Home', path: '/', component: () => null }) },
+    collections: {
+      shows: defineCollection({ title: 'Shows', item: 'show', path: '/shows', fields: { name: field.text({ label: 'Name' }) }, titledBy: 'name', seo: (content) => ({ structured: { '@type': 'Event', name: content.name } }), component: () => null }),
+      people: defineCollection({ title: 'People', item: 'person', path: '/people', fields: { name: field.text({ label: 'Name' }) }, titledBy: 'name', component: () => null }),
+    },
+  })
+  const kinds = (id: string) => data(draw(site, placeById(site, id)!, { name: 'N' }, { [id]: { version: '1', publishedAt: '2026-01-01', by: '', content: {} } }, undefined, 'https://x.example')).map((one) => one['@type'])
+  assert.deepEqual([kinds('home'), kinds('shows/n'), kinds('people/n')], [['WebSite', 'LocalBusiness'], ['Event', 'BreadcrumbList'], ['BreadcrumbList']], 'nothing is guessed about a person')
+})
+
+test('search engines are told about each change once an owner says so', async (t) => {
+  // A stand-in, so nothing here reaches a real search engine.
+  const told: any[] = []
+  let status = 200
+  const engine = createServer(async (request, response) => { let body = ''; for await (const one of request) body += one; told.push(JSON.parse(body)); response.writeHead(status).end() })
+  await new Promise<void>((done) => engine.listen(0, '127.0.0.1', done))
+  t.after(() => engine.close())
+  const it = await install(t)
+  assert.equal((await it.call('seo_report')).body.telling, undefined, 'a website on this computer is no use to them')
+  assert.equal((await it.call('tell_search_engines', { on: true })).status, 422)
+  await it.admin.stop()
+  it.admin = await it.openAdmin(it.site.url, undefined, undefined, undefined, { websiteAddress: 'https://www.example.com', indexNow: `http://127.0.0.1:${(engine.address() as AddressInfo).port}/` })
+  assert.equal((await it.call('seo_report')).body.telling.on, false)
+  await it.call('publish_page', { page: 'home', revision: 0 })
+  await new Promise((done) => setTimeout(done, 4300))
+  assert.equal(told.length, 0, 'it’s off until someone turns it on')
+  await it.call('tell_search_engines', { on: true })
+  status = 403
+  const post = (await it.call('create_entry', { collection: 'posts', title: 'One' })).body
+  const saved = (await it.call('save_draft', { page: post.id, revision: post.revision, changes: { summary: 'S', body: 'B' } })).body
+  await it.call('publish_page', { page: post.id, revision: saved.revision })
+  await it.call('move_entry', { entry: post.id, slug: 'two' })
+  await new Promise((done) => setTimeout(done, 4500))
+  assert.deepEqual([told.length, told[0].host, told[0].urlList], [1, 'www.example.com', ['https://www.example.com/blog/one', 'https://www.example.com/blog/two']])
+  assert.equal((await it.visit(new URL(told[0].keyLocation).pathname)).html, told[0].key)
+  assert.match((await it.call('seo_report')).body.telling.last.trouble, /couldn’t read https:\/\/www\.example\.com\/[0-9a-f]{32}\.txt/)
 })

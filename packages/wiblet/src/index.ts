@@ -82,6 +82,8 @@ export interface SeoDefaults {
   picture?: string
   /** Keeps the page out of search engines and the sitemap. */
   hidden?: boolean
+  /** What this is, in schema.org's words, such as { '@type': 'Event', startDate }. A post is an Article without it. False says nothing. */
+  structured?: Record<string, unknown> | false
 }
 
 export interface Page {
@@ -180,6 +182,8 @@ export interface Site {
   address?: string
   /** The picture for share previews of pages that have none, such as /share.png. */
   picture?: string
+  /** Who the website is for, in schema.org's words, such as { '@type': 'LocalBusiness', telephone }. Its name and address are there already. */
+  structured?: Record<string, unknown>
   /** The whole document around each page, from <html> down. */
   layout: ComponentType<LayoutProps>
   /** Each page under its id. The id ties a page to its content, so keep it when you rename or move the page. */

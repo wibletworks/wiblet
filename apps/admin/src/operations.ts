@@ -248,25 +248,26 @@ function checkSlug({ store }: Context, site: SiteDescription, chosen: Collection
 const movedTo = ({ store }: Context, id: string) => { const slug = store.entry(id)?.slug; return slug && !id.endsWith(`/${slug}`) ? { slug } : {} }
 
 /** After visitors see something else, or their old addresses lead somewhere else. */
-function wentLive({ deploys, seo }: Context, again = false) { deploys?.published(again); seo.soon() }
+function wentLive({ deploys, seo }: Context, paths: string[], again = false) { deploys?.published(again); seo.soon(paths) }
 
 /** Every page and entry, for looking at the website as a whole. */
 export async function everything(context: Context): Promise<SeoItem[]> {
   const { site } = await knownSite(context)
   const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
   return items.map((item) => {
-    const { summary: { id, title, path, state }, draft, liveContent } = describe(context, item)
-    return { id, title, path, state, collection: item.collection?.id, draft, onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])) }
+    const { summary: { id, title, path, state, publishedAt }, draft, liveContent } = describe(context, item)
+    return { publishedAt, id, title, path, state, collection: item.collection?.id, draft, onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])) }
   })
 }
 
-async function goLive(context: Context, page: string, content: Content) {
+async function goLive(context: Context, { id: page, path }: Item, content: Content, old: string[] = []) {
   const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content, ...movedTo(context, page) }
   for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
   context.store.addVersion(page, release)
   await context.website.publish(page, release)
   context.store.setLive(page, release.version)
-  wentLive(context)
+  // One that's kept out of search is nobody's news.
+  wentLive(context, content.seo_hidden === true ? old : [path, ...old])
 }
 
 const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'Deploying is for an admin that runs on a server. On your own computer, the website follows its code by itself.'); return deploys }
@@ -400,7 +401,7 @@ export const operations = {
       const problems = toFix(context, now.page, now.draft)
       if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
       if (now.summary.state !== 'live') {
-        await goLive(context, input.page, now.draft)
+        await goLive(context, now.page, now.draft)
       }
       return details(context, input.page)
     },
@@ -420,7 +421,7 @@ export const operations = {
         await context.website.takeDown(input.page)
         context.store.setDown(input.page)
         if (input.send_to) await context.website.redirect({ from: now.page.path, to: input.send_to === 'gone' ? null : input.send_to, by: context.by })
-        wentLive(context)
+        wentLive(context, [now.page.path])
       }
       return details(context, input.page)
     },
@@ -439,7 +440,7 @@ export const operations = {
       context.store.setSlug(input.entry, input.slug)
       const live = context.store.live(input.entry)
       try {
-        if (live) await goLive(context, input.entry, now.liveContent!)
+        if (live) await goLive(context, { ...now.page, path: `${now.page.collection.path}/${input.slug}` }, now.liveContent!, [now.page.path])
       } catch (error) { context.store.setSlug(input.entry, old); throw error }
       return details(context, input.entry)
     },
@@ -463,6 +464,13 @@ export const operations = {
     description: 'Marks a problem from seo_report as one that nobody minds, or brings it back. Whether it matters is for a person to say.',
     input: { key: z.string().describe('The problem’s key'), ignored: z.boolean().describe('False brings it back') },
     run: async (context, input) => { context.seo.ignore(input.key, input.ignored, context.by); return context.seo.report() },
+  }),
+  tell_search_engines: operation({
+    title: 'Tell search engines about each change',
+    description: 'Turns on or off telling search engines that use IndexNow (Bing, Yandex, Naver, Seznam, Yep and others, but not Google) which addresses changed, a few seconds after each one goes live. It’s off until an owner turns it on.',
+    input: { on: z.boolean() },
+    goesLive: true,
+    run: async (context, input) => { onlyOwner(context); context.seo.tellSearchEngines(input.on); return context.seo.report() },
   }),
   save_seo: operation({
     title: 'Write titles and descriptions for search',
@@ -493,7 +501,7 @@ export const operations = {
     run: async (context, input) => {
       const from = input.from.trim().replace(/^https?:\/\/[^/]+/, '').replace(/(.)\/+$/, '$1')
       const answer = await context.website.redirect({ from: from.startsWith('/') ? from : `/${from}`, to: input.to?.trim() || null, by: context.by })
-      wentLive(context, true)
+      wentLive(context, [], true)
       return answer
     },
   }),
@@ -502,7 +510,7 @@ export const operations = {
     description: 'Removes a redirect, so its address goes back to “not found”. It also takes an address off the list of missing pages.',
     input: { from: z.string().describe('The old address, from list_redirects') },
     goesLive: true,
-    run: async (context, input) => { const answer = await context.website.redirect({ from: input.from, remove: true }); wentLive(context, true); return answer },
+    run: async (context, input) => { const answer = await context.website.redirect({ from: input.from, remove: true }); wentLive(context, [], true); return answer },
   }),
   delete_entry: operation({
     title: 'Delete an entry',

@@ -46,7 +46,8 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing
    - **Done:** redirects that appear by themselves when something moves, and a list of the addresses that visitors don’t find
    - **Done:** a check of the whole live site after anything is published, links worth adding, and one place to edit every title and description
-   - Structured data from the fields
+   - **Done:** structured data, pages that say almost the same, pages to read again, and telling search engines about each change
+   - Not built, because they need data from outside: rankings, search volumes, backlinks and what competitors do
 10. Plugins, whose server code runs with the website: Forms, then Email, PostHog and Google Search Console
 
 ## Not in the first version

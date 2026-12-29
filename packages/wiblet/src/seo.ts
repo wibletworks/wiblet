@@ -3,7 +3,7 @@ import { forPage, isSeo, shorten } from './content.ts'
 import type { Content, Fields, Media, SeoDefaults, Site } from './index.ts'
 import { isWrittenInCode, placeById, type Place, type Published } from './render.ts'
 
-export interface Seo { /** Only if someone wrote one. Otherwise the layout decides. */ title?: string; description?: string; picture?: { src: string; alt?: string; width?: number; height?: number }; hidden: boolean }
+export interface Seo { /** Only if someone wrote one. Otherwise the layout decides. */ title?: string; description?: string; picture?: { src: string; alt?: string; width?: number; height?: number }; hidden: boolean; structured?: Record<string, unknown> | false }
 
 /** What's written for search engines wins. Then what the code says, and then the page's own words and first picture. */
 export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((content: any) => SeoDefaults) | undefined }, content: Content, sitePicture?: string): Seo {
@@ -16,13 +16,35 @@ export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((c
   const picture = [values.seo_picture as Media | undefined, coded.picture ? { src: coded.picture } : undefined, ...pictures, sitePicture ? { src: sitePicture } : undefined].find((one) => one && !one.src.startsWith('data:'))
   const title = written('seo_title') || coded.title
   const description = written('seo_description') || coded.description || (longest && shorten(longest))
-  return { ...(title && { title }), ...(description && { description }), ...(picture && { picture }), hidden: values.seo_hidden === true || !!coded.hidden }
+  return { ...(title && { title }), ...(description && { description }), ...(picture && { picture }), hidden: values.seo_hidden === true || !!coded.hidden, ...(coded.structured !== undefined && { structured: coded.structured }) }
+}
+
+/** What people call an entry that's something to read. Anything else could be a person or a product, and only the code knows. */
+const READING = /\b(post|article|story|news|update|guide|tutorial|essay)\b/i
+
+/** Says what the page is in the way that search engines read. It only says what the page itself shows. */
+function structured(site: Site, place: Place, seo: Seo, title: string, content: Content, published: Published, origin: string) {
+  const address = origin + place.path
+  const release = published[place.id]
+  const collection = place.slug ? Object.values(site.collections ?? {}).find((one) => place.id.startsWith(`${one.id}/`)) : undefined
+  const list = collection && Object.values(site.pages).find((one) => one.path === collection.path)
+  const crumbs = [Object.values(site.pages).find((one) => one.path === '/'), list].filter((one) => one !== undefined && one.path !== place.path) as { title: string; path: string }[]
+  const who = { '@type': 'Organization', name: site.name, url: `${origin}/`, ...site.structured }
+  return [
+    ...(place.path === '/' ? [{ '@type': 'WebSite', name: site.name, url: `${origin}/` }, who] : []),
+    ...(seo.structured ? [{ '@type': 'Thing', url: address, ...seo.structured }]
+      : seo.structured === undefined && collection && release && READING.test(collection.item) ? [{
+        '@type': 'Article', headline: title, url: address, datePublished: release.firstPublishedAt ?? release.publishedAt, dateModified: release.publishedAt,
+        ...(seo.description && { description: seo.description }), ...(seo.picture && { image: new URL(seo.picture.src, address).href }), publisher: who,
+      }] : []),
+    ...(place.path !== '/' && crumbs.length ? [{ '@type': 'BreadcrumbList', itemListElement: [...crumbs.map((one) => ({ name: one.title, item: origin + one.path })), { name: place.title(content), item: address }].map((one, index) => ({ '@type': 'ListItem', position: index + 1, ...one })) }] : []),
+  ]
 }
 
 const safe = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
 /** Puts it in the page's head, and leaves alone whatever the layout has already put there itself. */
-export function withHead(html: string, site: Site, place: Place, content: Content, origin: string) {
+export function withHead(html: string, site: Site, place: Place, content: Content, origin: string, published: Published = {}) {
   const seo = seoOf(place, content, site.picture)
   const end = html.indexOf('</head>')
   if (end < 0) return html
@@ -45,6 +67,9 @@ export function withHead(html: string, site: Site, place: Place, content: Conten
     ...(picture && !has('og:image') ? [meta('property', 'og:image', new URL(picture.src, address).href), meta('property', 'og:image:alt', picture.alt), meta('property', 'og:image:width', picture.width), meta('property', 'og:image:height', picture.height)] : []),
     meta('name', 'twitter:card', picture ? 'summary_large_image' : 'summary'),
   ]
+  const about = seo.hidden || html.includes('application/ld+json') ? [] : structured(site, place, seo, title, content, published, origin)
+  // A closing tag inside someone's words mustn't end the script.
+  if (about.length) tags.push(`<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': about }).replaceAll('<', '\\u003c')}</script>`)
   return head + tags.join('') + html.slice(end)
 }
 

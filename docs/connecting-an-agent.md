@@ -71,6 +71,7 @@ To change a page, call these in order:
 | `seo_report` | Lists what’s worth fixing on the live website, links worth adding, and what search engines get from each page | No |
 | `check_site` | Checks the live website again now | No |
 | `save_seo` | Changes several pages’ titles and descriptions for search, in their drafts | No |
+| `tell_search_engines` | Turns telling search engines about each change on or off. Only for an owner | Yes |
 | `ignore_problem` | Leaves a problem out of the report | No |
 | `list_redirects` | Lists where old addresses lead, and what visitors didn’t find | No |
 | `add_redirect` | Sends visitors on from an address that has no page | Yes |

@@ -311,6 +311,13 @@ export const people = defineCollection({
 
 - **What someone writes in the admin wins** over `seo`, and `seo` wins over the page’s own words.
 - **A page with no fields** has no form, so its code says everything: `seo: { title, description, picture, hidden }`.
+- **What a page is** goes in too, as [schema.org](https://schema.org) data, so search engines can show more than a link. An entry that’s a post, an article, a story, news or a guide is an `Article` with its dates. Every page but the home page says where it is in the website, and the home page says whose website it is. For anything else, only your code knows:
+
+```tsx
+seo: (content) => ({ structured: { '@type': 'Event', name: content.title, startDate: content.date } }),
+```
+
+- **`structured` in `defineSite`** says more about who the website is for, such as `{ '@type': 'LocalBusiness', telephone: '…' }`. Say only what visitors can also see.
 - **`picture` in `defineSite`** is for pages that have none.
 - **Your layout’s own tags stay.** If it already has a description or a canonical, Wiblet doesn’t add another.
 

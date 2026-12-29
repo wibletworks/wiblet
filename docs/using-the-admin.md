@@ -50,8 +50,10 @@ They change with the page, when you publish it. Search engines take days or week
 
 **SEO** in the menu looks at the live website as a search engine would. It checks again by itself after anything is published.
 
-- **Check** lists what’s worth fixing, with what’s new since the last change first: links to pages that aren’t there, links that send people the long way round, titles and descriptions that are missing or the same as another page’s, and pages that nothing links to. Open the page to fix it. Press **Ignore** if you don’t mind it, and it stays out of the way.
+- **Check** lists what’s worth fixing, with what’s new since the last change first: links to pages that aren’t there, links that send people the long way round, titles and descriptions that are missing or the same as another page’s, pages that say almost the same, and pages that nothing links to. Open the page to fix it. Press **Ignore** if you don’t mind it, and it stays out of the way.
 - **Links worth adding** are pages that name another page without linking to it. Wiblet never adds one by itself.
+- **Not changed for a year** lists old pages to read again.
+- **Tell search engines** sends each address that changes to Bing and the others that use IndexNow, so they look sooner. Google isn’t one of them. It’s off until an owner turns it on, and only shows when the website has a public `https://` address.
 - **Titles and descriptions** has every page’s in one place, with what search engines get now in grey. They save as you leave each box. **Publish** sends only the pages where nothing else has changed.
 - **Redirects** is [where old addresses lead](#move-something).
 

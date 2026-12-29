@@ -12,7 +12,7 @@ const Top = ({ path, children }: { path: string; children?: ReactNode }) => <>
   <nav className="tabs" aria-label="SEO">{TABS.map(([to, name]) => <a key={to} href={to} aria-current={path === to ? 'page' : undefined}>{name}</a>)}</nav>
 </>
 
-export function Seo({ path }: { path: string }) {
+export function Seo({ path, owner }: { path: string; owner: boolean }) {
   const [report, setReport] = useState<SeoReport>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
@@ -23,7 +23,7 @@ export function Seo({ path }: { path: string }) {
     <div className="screen">
       <Top path={path}>{path === '/seo' && report && <button type="button" className="button" disabled={busy || report.checking} onClick={() => void act(call('check_site', {}))}>{busy || report.checking ? 'Checking…' : 'Check now'}</button>}</Top>
       {failure && <Notice tone="stop" title={report ? 'That didn’t work' : 'This didn’t load'}><p>{failure.message}</p></Notice>}
-      {!report ? !failure && <div className="waiting" /> : path === '/seo' ? <Check report={report} act={act} /> : <Titles report={report} act={act} />}
+      {!report ? !failure && <div className="waiting" /> : path === '/seo' ? <Check report={report} act={act} owner={owner} /> : <Titles report={report} act={act} />}
     </div>
   )
 }
@@ -31,7 +31,10 @@ export function Seo({ path }: { path: string }) {
 type Act = (work: Promise<SeoReport>) => Promise<void>
 const editor = (page: string) => `/pages/${encodeURIComponent(page)}`
 
-function Check({ report, act }: { report: SeoReport; act: Act }) {
+const YEAR = 365 * 24 * 60 * 60_000
+
+function Check({ report, act, owner }: { report: SeoReport; act: Act; owner: boolean }) {
+  const old = report.pages.filter((one) => one.publishedAt && one.live && !one.live.hidden && Date.now() - Date.parse(one.publishedAt) > YEAR).sort((a, b) => a.publishedAt!.localeCompare(b.publishedAt!))
   const [problems, ignored] = [report.problems.filter((one) => !one.ignored), report.problems.filter((one) => one.ignored)]
   const row = (one: SeoProblem) => (
     <li key={one.key}>
@@ -50,6 +53,19 @@ function Check({ report, act }: { report: SeoReport; act: Act }) {
       <ul className="addresses">{report.ideas.map((one) => (
         <li key={`${one.page} ${one.to}`}><div><strong><a href={editor(one.page)}>{one.title}</a></strong><span>says “{one.words}”, which could link to <span className="path">{one.toPath}</span></span></div></li>
       ))}</ul>
+    </>}
+    {old.length > 0 && <>
+      <h2>Not changed for a year</h2>
+      <p>Read these again, in case something in them is no longer true.</p>
+      <ul className="addresses">{old.slice(0, 10).map((one) => <li key={one.id}><div><strong><a href={editor(one.id)}>{one.title}</a></strong><span>Last published {ago(one.publishedAt!)}</span></div></li>)}</ul>
+    </>}
+    {report.telling && <>
+      <h2>Tell search engines</h2>
+      <div className="field toggle telling">
+        <input id="telling" type="checkbox" checked={report.telling.on} disabled={!owner} aria-describedby="telling-help" onChange={({ target }) => void act(call('tell_search_engines', { on: target.checked }))} />
+        <label htmlFor="telling">Tell them as soon as something changes</label>
+        <p className="help" id="telling-help">It sends the addresses that changed to Bing and the others that use IndexNow, so they look sooner. Google isn’t one of them. {!owner && 'Only an owner can change this. '}{report.telling.last && (report.telling.last.trouble ? `The last time didn’t work, ${ago(report.telling.last.at)}. ${report.telling.last.trouble}` : `Last sent ${ago(report.telling.last.at)}.`)}</p>
+      </div>
     </>}
     {ignored.length > 0 && <details className="deleted"><summary>Ignored ({ignored.length})</summary><ul className="addresses">{ignored.map(row)}</ul></details>}
   </>
