@@ -13,7 +13,13 @@ export interface LongTextField extends Common { kind: 'longText'; max?: number }
 export interface LinkField extends Common { kind: 'link' }
 /** Points at one entry of a collection. The page gets its id, for useEntry. */
 export interface EntryField extends Common { kind: 'entry'; readonly collection: string }
-export type SimpleField = TextField | LongTextField | LinkField | EntryField
+/** One picture from the media library, with a description of it. */
+export interface MediaField extends Common {
+  kind: 'media'
+  /** It adds nothing to the words around it, so nobody has to describe it. */
+  decorative?: boolean
+}
+export type SimpleField = TextField | LongTextField | LinkField | EntryField | MediaField
 export interface ListField<F extends Record<string, SimpleField> = Record<string, SimpleField>> extends Common {
   kind: 'list'
   /** What one of them is called, such as "guide". */
@@ -25,8 +31,12 @@ export type Field = SimpleField | ListField
 export type Fields = Record<string, Field>
 
 export interface Link { label: string; href: string }
-type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends LinkField ? Link : string
+/** What a page gets for a picture. It's what an <img> takes, so <img {...content.photo} /> works. */
+export interface Media { src: string; alt: string; width: number; height: number }
+type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends LinkField ? Link : F extends MediaField ? Media | undefined : string
 export type ContentOf<F> = { [K in keyof F]: ValueOf<F[K]> }
+/** The same without the pictures, which come from the library and not from code. */
+type StartOf<F> = { [K in keyof F as F[K] extends MediaField ? never : K]: F[K] extends ListField<infer I> ? StartOf<I>[] : ValueOf<F[K]> }
 export type Content = Record<string, unknown>
 
 export const field = {
@@ -38,6 +48,8 @@ export const field = {
   link: (options: Common): LinkField => ({ kind: 'link', ...options }),
   /** One entry of a collection, picked by its title. */
   entry: ({ from, ...options }: Common & { from: Collection<any> }): EntryField => ({ kind: 'entry', ...options, get collection() { return from.id } }),
+  /** One picture, chosen from the media library. The page gets undefined until there is one. */
+  media: (options: Common & { decorative?: boolean }): MediaField => ({ kind: 'media', ...options }),
   /** A list whose items all have the same fields. */
   list: <F extends Record<string, SimpleField>>(options: Common & { item: string; max?: number; fields: F }): ListField<F> => ({ kind: 'list', ...options }),
 }
@@ -63,7 +75,7 @@ interface Editable<F extends Fields> {
   path: string
   fields: F
   /** What the draft says before anyone edits it. Visitors see nothing until the page is published. */
-  start: ContentOf<F>
+  start: StartOf<F>
   component: ComponentType<{ content: ContentOf<F> }>
 }
 
@@ -110,7 +122,7 @@ export function defineCollection<const F extends Fields>(collection: {
   /** The text field that names an entry in the admin and in the browser's tab. */
   titledBy: TextNames<F>
   /** What each new entry starts with. */
-  start?: Partial<ContentOf<F>>
+  start?: Partial<StartOf<F>>
   component: ComponentType<{ content: ContentOf<F>; entry: EntryInfo }>
 }): Collection<F> {
   return { id: '', start: {}, ...collection }

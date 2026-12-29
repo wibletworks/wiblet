@@ -76,10 +76,25 @@ TypeScript knows what `content` holds from the fields.
 | `field.text` | One line of text |
 | `field.longText` | Text, with its line breaks |
 | `field.link` | `{ label, href }` |
+| `field.media` | `{ src, alt, width, height }`, or `undefined` until there’s a picture |
 | `field.entry` | The id of one entry in a collection. See below |
 | `field.list` | A list of items, each with the same fields. An item can’t hold another list |
 
 Each one takes a `label`, and can take `help` and `optional`. Text and lists can take `max`. Fields must be filled in before publishing unless they’re `optional`.
+
+## Pictures
+
+People choose a picture from the media library and describe it. The page gets what an `<img>` takes:
+
+```tsx
+fields: { photo: field.media({ label: 'Photo', optional: true }) },
+start: {},
+component: ({ content }) => <>{content.photo && <img {...content.photo} />}</>,
+```
+
+- Set `height: auto` in the CSS if you change the width. The page then keeps the picture’s space while it loads.
+- A picture has to be described before the page can be published. If it adds nothing to the words around it, use `decorative: true` and nobody is asked.
+- `start` can’t have a picture, because pictures come from the library. Put logos and drawings that never change in the website’s `public` folder.
 
 ## Collections
 
@@ -174,7 +189,7 @@ If the admin and the website are from versions that can’t work together, the a
 
 Before it accepts new content, the website draws the page with it. If your code fails, the old version stays live and the admin shows the error.
 
-What was published is kept in `.wiblet/published.json` in the website’s folder. Back it up with the admin’s `.wiblet/wiblet.db`.
+What was published is kept in `.wiblet` in the website’s folder, pictures included. Back it up with the admin’s own `.wiblet`, which holds the drafts, the history and the media library.
 
 ## Update from the first version
 

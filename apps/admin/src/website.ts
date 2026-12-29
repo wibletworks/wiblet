@@ -4,18 +4,18 @@ import type { ContentProblem } from 'wiblet/content'
 import { Problem } from './problem.ts'
 
 export function connectWebsite(url: string, key: string) {
-  async function call<Answer>(action: string, body?: object): Promise<Answer> {
-    let response: Response
+  async function ask(action: string, options: RequestInit = {}, seconds = 10) {
     try {
-      response = await fetch(`${url}/_wiblet/${action}`, {
-        method: body ? 'POST' : 'GET',
-        headers: { authorization: `Bearer ${key}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-        body: body ? JSON.stringify({ bridge: BRIDGE_VERSION, ...body }) : undefined,
-        signal: AbortSignal.timeout(10_000),
-      })
+      return await fetch(`${url}/_wiblet/${action}`, { ...options, headers: { authorization: `Bearer ${key}`, ...options.headers }, signal: AbortSignal.timeout(seconds * 1000) })
     } catch {
       throw new Problem('website_off', `The website at ${url} isn’t answering. Start it, then try again.`)
     }
+  }
+  async function call<Answer>(action: string, body?: object): Promise<Answer> {
+    const response = await ask(action, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, ...body }) })
+    return read<Answer>(response)
+  }
+  async function read<Answer>(response: Response): Promise<Answer> {
     const answer = await response.json().catch(() => undefined) as (Answer & { message?: string; problems?: ContentProblem[] }) | undefined
     if (response.ok && answer) return answer
     throw new Problem(response.status === 422 ? 'invalid' : 'website_refused', answer?.message ?? `The website gave an answer that Wiblet can’t read (${response.status}).`, answer?.problems)
@@ -31,6 +31,16 @@ export function connectWebsite(url: string, key: string) {
     release: (page: string) => call<Release>('release', { page }),
     preview: (page: string, content: Content) => call<{ html: string }>('preview', { page, content }),
     publish: (page: string, release: Release) => call<{ version: string }>('publish', { page, ...release }),
+    /** Sends a picture, unless the website already has it. */
+    sendMedia: async (id: string, file: () => Buffer) => {
+      const path = `media/${id}`
+      if ((await ask(path, { method: 'HEAD' })).ok) return
+      await read(await ask(path, { method: 'PUT', body: new Uint8Array(file()) }, 60))
+    },
+    media: async (id: string) => {
+      const response = await ask(`media/${id}`, {}, 60)
+      return response.ok ? Buffer.from(await response.arrayBuffer()) : undefined
+    },
     takeDown: (page: string) => call<{ page: string }>('takedown', { page }),
   }
 }

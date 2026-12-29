@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import sharp from 'sharp'
 import { buildSite } from 'wiblet/build'
 import { install, keys, startAlone } from './install.ts'
 
@@ -39,8 +40,10 @@ test('a live website runs on its own, and only publishing or deploying changes i
   // The same admin publishes to it, over the same Bridge.
   await it.admin.stop()
   it.admin = await it.openAdmin(live.url, undefined, siteKey)
+  const red = await sharp({ create: { width: 60, height: 40, channels: 3, background: '#f00' } }).png().toBuffer()
+  const photo = (await it.call('add_media', { name: 'red.png', data: red.toString('base64') })).body
   const post = (await it.call('create_entry', { collection: 'posts', title: 'Live post' })).body
-  const saved = (await it.call('save_draft', { page: post.id, revision: post.revision, changes: { summary: 'S', body: 'B' } })).body
+  const saved = (await it.call('save_draft', { page: post.id, revision: post.revision, changes: { summary: 'S', body: 'B', picture: { id: photo.id, alt: 'A red one' } } })).body
   assert.match((await it.call('preview_page', { page: post.id })).body.html, /Live post/)
   await it.call('publish_page', { page: post.id, revision: saved.revision })
   assert.equal((await it.call('publish_page', { page: 'home', revision: 0 })).body.state, 'live')
@@ -68,6 +71,7 @@ test('a live website runs on its own, and only publishing or deploying changes i
   live = await run()
   assert.equal((await visit()).text, home.text)
   assert.match((await visit('/blog/live-post')).text, /Live post/)
+  assert.deepEqual([(await visit(`/media/${photo.id}`)).status, (await visit(`/media/${photo.id}`)).headers.get('content-type')], [200, 'image/png'])
 })
 
 test('a build that fails leaves the last one as it was', async (t) => {

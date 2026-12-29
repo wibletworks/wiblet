@@ -37,6 +37,17 @@ The website’s code can have collections, such as blog posts. Each one has its 
 
 A page can show a post, such as a featured post on Home. Choose it by its title, or choose **None**. The page always shows the published version, so publishing a new headline changes it everywhere at once.
 
+## Add pictures
+
+**Media** holds every picture. Press **Add pictures**, or drop files anywhere on that screen. Each one says which pages use it.
+
+To put one on a page, open the page and find its picture field. **Choose from media** picks one you already have, and **Add a picture** takes one from your computer. Then fill in **What it shows**, for people who can’t see it and for search engines.
+
+- Use JPEG, PNG, WebP, GIF or AVIF files, up to 20 MB each. An iPhone’s HEIC photos have to be saved as JPEG first.
+- Wiblet keeps a copy that’s 2400 pixels at most, so keep your own originals. It removes details such as where a photo was taken.
+- Visitors can only see a picture once a page that uses it is published. Take the page down and the picture goes too.
+- You can delete a picture that nothing uses. It stays under **Deleted**, where you can bring it back.
+
 ## Take something down
 
 At the bottom of the form, **Take it down** removes a page or post from the website at once, and from the pages that show it. The draft and history stay. Publish it again to put it back.

@@ -13,8 +13,8 @@ export const keys = { site: 'site-key-for-tests', agent: 'agent-key-for-tests' }
 export async function install(test: TestContext) {
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-'))
   const openSite = (port = 0) => startSite({ root: join(root, 'sites/docs'), port, key: keys.site, data: folder, watch: false })
-  const openAdmin = (websiteUrl: string, database = join(folder, 'admin.db'), site = keys.site) =>
-    startAdmin({ port: 0, websiteUrl, keys: { ...keys, site }, database, guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
+  const openAdmin = (websiteUrl: string, database = join(folder, 'admin.db'), site = keys.site, library = join(folder, 'library')) =>
+    startAdmin({ port: 0, websiteUrl, keys: { ...keys, site }, database, media: library, guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
 
   const it = {
     folder,

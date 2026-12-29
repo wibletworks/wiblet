@@ -8,6 +8,8 @@ export interface Draft { content: Content; revision: number; editedBy: string; e
 
 export interface EntryRow { id: string; slug: string; madeBy: string; madeAt: string; deletedAt: string | undefined }
 
+export interface MediaRow { id: string; name: string; size: number; addedBy: string; addedAt: string; deletedAt: string | undefined }
+
 export function openStore(file: string) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
   const db = new DatabaseSync(file)
@@ -17,12 +19,14 @@ export function openStore(file: string) {
     CREATE TABLE IF NOT EXISTS drafts (page TEXT PRIMARY KEY, content TEXT NOT NULL, revision INTEGER NOT NULL, edited_by TEXT NOT NULL, edited_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS versions (version TEXT PRIMARY KEY, page TEXT NOT NULL, content TEXT NOT NULL, published_by TEXT NOT NULL, published_at TEXT NOT NULL, reached_website INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY, collection TEXT NOT NULL, slug TEXT NOT NULL, made_by TEXT NOT NULL, made_at TEXT NOT NULL, deleted_at TEXT);
+    CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, added_by TEXT NOT NULL, added_at TEXT NOT NULL, deleted_at TEXT);
     CREATE TABLE IF NOT EXISTS live (page TEXT PRIMARY KEY, version TEXT NOT NULL REFERENCES versions);
   `)
   type Row = Record<string, string | number>
   const release = (row: Row): Release => ({ version: String(row.version), publishedAt: String(row.published_at), by: String(row.published_by), content: JSON.parse(String(row.content)) })
 
   const entry = (row: Row): EntryRow => ({ id: String(row.id), slug: String(row.slug), madeBy: String(row.made_by), madeAt: String(row.made_at), deletedAt: row.deleted_at ? String(row.deleted_at) : undefined })
+  const media = (row: Row): MediaRow => ({ id: String(row.id), name: String(row.name), size: Number(row.size), addedBy: String(row.added_by), addedAt: String(row.added_at), deletedAt: row.deleted_at ? String(row.deleted_at) : undefined })
 
   const store = {
     website: (): SiteDescription | undefined => {
@@ -83,6 +87,16 @@ export function openStore(file: string) {
       db.prepare('INSERT INTO entries VALUES (?, ?, ?, ?, ?, NULL)').run(id, collection, slug, by, new Date().toISOString())
     },
     setDeleted: (id: string, deleted: boolean) => { db.prepare('UPDATE entries SET deleted_at = ? WHERE id = ?').run(deleted ? new Date().toISOString() : null, id) },
+    media: (id: string): MediaRow | undefined => {
+      const row = db.prepare('SELECT * FROM media WHERE id = ?').get(id) as Row | undefined
+      return row && media(row)
+    },
+    allMedia: (): MediaRow[] => (db.prepare('SELECT * FROM media ORDER BY added_at DESC, rowid DESC').all() as Row[]).map(media),
+    /** Adding one that was deleted brings it back. */
+    addMedia: (id: string, name: string, size: number, by: string) => {
+      db.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT DO UPDATE SET deleted_at = NULL').run(id, name, size, by, new Date().toISOString())
+    },
+    setMediaDeleted: (id: string, deleted: boolean) => { db.prepare('UPDATE media SET deleted_at = ? WHERE id = ?').run(deleted ? new Date().toISOString() : null, id) },
     close: () => db.close(),
   }
   return store

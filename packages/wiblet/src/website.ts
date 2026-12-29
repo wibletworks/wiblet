@@ -1,12 +1,13 @@
 // What a website does with each request, the same on your computer and live. It has its own copy of what was published, so it never needs the admin to be on.
 // The admin talks to it over a few addresses under /_wiblet. The website never calls the admin.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { createElement } from 'react'
-import { publishProblems, shapeProblems } from './content.ts'
-import { readJson, sameKey, send } from './http.ts'
+import { isMediaId, mediaIn, publishProblems, shapeProblems } from './content.ts'
+import { readBody, readJson, sameKey, send } from './http.ts'
 import { BRIDGE_VERSION, describeSite, type Release, type Site } from './index.ts'
+import { mediaCheck, openMedia } from './media.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
 
 /** The version of published.json. */
@@ -38,12 +39,23 @@ export function createWebsite({ load, key, data, codeVersion = () => 0, explain 
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`The published content in ${file} can't be read, so the website didn't start. Nothing in it was changed. ${(error as Error).message}`)
   }
 
+  // Only a picture that something published uses can be seen. The others are on their way in, or left over.
+  const folder = join(data, 'media')
+  const media = openMedia(folder)
+  let shown = new Set(mediaIn(published))
+  function clearMedia() {
+    if (!existsSync(folder)) return
+    for (const name of readdirSync(folder)) if (!shown.has(name) && Date.now() - statSync(join(folder, name)).mtimeMs > 60 * 60_000) rmSync(join(folder, name))
+  }
+
   /** Swaps the whole file at once, so a crash leaves the old one or the new one and never half of each. */
   const keep = (next: Published) => {
     mkdirSync(data, { recursive: true })
     writeFileSync(`${file}.next`, JSON.stringify({ format: FILE_FORMAT, published: next }, null, 2))
     renameSync(`${file}.next`, file)
     published = next
+    shown = new Set(mediaIn(published))
+    clearMedia()
   }
 
   async function bridge(request: IncomingMessage, response: ServerResponse, action: string) {
@@ -69,7 +81,7 @@ export function createWebsite({ load, key, data, codeVersion = () => 0, explain 
     if (!place) return send(response, 404, { message: `This website has nothing with the id "${id}".` })
     const content = body.content ?? {}
     const problems = shapeProblems(place.fields, content, true)
-    if (action === 'publish' && !problems.length) problems.push(...publishProblems(place.fields, content, (entry) => Object.hasOwn(published, entry)))
+    if (action === 'publish' && !problems.length) problems.push(...publishProblems(place.fields, content, { entry: (entry) => Object.hasOwn(published, entry), media: media.has }))
     if (problems.length) return send(response, 422, { message: 'The content doesn’t fit the page’s fields.', problems })
 
     // Drawing comes first, so content that breaks the page's code never goes live.
@@ -85,6 +97,20 @@ export function createWebsite({ load, key, data, codeVersion = () => 0, explain 
     if (!version || !publishedAt || !by) return send(response, 422, { message: 'A release needs a version, a time and who published it.' })
     keep({ ...published, [id]: { version, publishedAt, by, content, firstPublishedAt: now?.firstPublishedAt ?? now?.publishedAt ?? publishedAt } })
     send(response, 200, { version })
+  }
+
+  /** The admin sends each picture before the page that uses it, and can read them back if it loses its own. */
+  async function bridgeMedia(request: IncomingMessage, response: ServerResponse, id: string) {
+    if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
+    if (!isMediaId(id)) return send(response, 422, { message: 'That isn’t a picture’s id.' })
+    if (request.method === 'PUT') {
+      const file = await readBody(request, 30_000_000)
+      if (!id.includes(`-${mediaCheck(file)}-`)) return send(response, 422, { message: 'The picture didn’t arrive whole. Try again.' })
+      media.write(id, file)
+      return send(response, 200, { id })
+    }
+    if (!media.has(id)) return send(response, 404, { message: 'This website doesn’t have that picture.' })
+    media.send(request, response, id)
   }
 
   async function show(request: IncomingMessage, response: ServerResponse) {
@@ -104,9 +130,12 @@ export function createWebsite({ load, key, data, codeVersion = () => 0, explain 
   return {
     async answer(request: IncomingMessage, response: ServerResponse) {
       const action = /^\/_wiblet\/([a-z]+)$/.exec(request.url ?? '')?.[1]
+      const [, own, picture] = /^\/(_wiblet\/)?media\/([^/?]+)/.exec(request.url ?? '') ?? []
       try {
+        if (own) return await bridgeMedia(request, response, picture!)
         if (action) return await bridge(request, response, action)
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
+        if (picture && shown.has(picture) && media.has(picture)) return media.send(request, response, picture)
         await show(request, response)
       } catch (error) {
         console.error(error)

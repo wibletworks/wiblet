@@ -6,7 +6,7 @@ const digest = (text: string) => createHash('sha256').update(text).digest()
 /** Compares two keys without giving away, by how long it takes, how much of one was right. */
 export const sameKey = (given: string | undefined, key: string) => timingSafeEqual(digest(given ?? ''), digest(`Bearer ${key}`))
 
-export async function readJson(request: IncomingMessage, limit = 1_000_000): Promise<unknown> {
+export async function readBody(request: IncomingMessage, limit: number) {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request) {
@@ -14,8 +14,9 @@ export async function readJson(request: IncomingMessage, limit = 1_000_000): Pro
     if (size > limit) throw new Error('That is too much to send at once.')
     chunks.push(chunk)
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  return Buffer.concat(chunks)
 }
+export const readJson = async (request: IncomingMessage, limit = 1_000_000): Promise<unknown> => JSON.parse((await readBody(request, limit)).toString('utf8'))
 
 export const send = (response: ServerResponse, status: number, body: unknown) => {
   response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body))

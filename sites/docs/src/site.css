@@ -43,6 +43,7 @@ h1, h2, h3 { line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
 article .date { margin-bottom: 24px; }
 article .summary { font-size: 21px; line-height: 1.45; }
 article p { white-space: pre-line; }
+article img { display: block; width: 100%; height: auto; margin: 28px 0; border-radius: 12px; }
 footer { margin-top: 72px; padding-block: 28px 40px; color: var(--soft); font-size: 15px; }
 
 article { max-width: 70ch; margin: 40px 0 0; }
