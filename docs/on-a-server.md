@@ -63,6 +63,7 @@ Then [invite people, or use the accounts you already have](signing-in.md), and [
 - **To bring what you have on your own computer,** stop Wiblet there and copy its admin folder to the server’s. For a website in its own folder that’s `.wiblet/admin`, and for the docs website it’s `.wiblet` in Wiblet’s folder. The accounts and agents come too.
 - **To work on the website with its real content,** [copy what’s live to your computer](building-a-website.md#run-the-whole-site-with-its-real-content).
 - **To check that it’s running,** ask for `/health`.
+- **Previews** are drawn in their own process, apart from the one serving visitors, with a memory and time limit, so a draft that is slow to draw can’t hold up the live site. It needs no setup; [Deploying a website](deploying.md#settings) has the limits you can change.
 
 ## What isn’t here yet
 

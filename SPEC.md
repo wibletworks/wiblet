@@ -6,7 +6,7 @@ Wiblet is a website builder on management rails. A small core runs the content a
 
 - Code first: pages and templates are built in React
 - A simple core, with plugins that add expanded capability
-- A Bridge, so the website runs independently of the admin
+- A Bridge, so the website runs independently of the admin. On a server, previews are drawn in their own process, never the one serving visitors, with a time and memory limit, so no draft can slow the live site
 - A test environment on the Wiblet server
 - A local developer environment
 - SEO deeply baked in

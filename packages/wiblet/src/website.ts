@@ -36,6 +36,8 @@ export interface WebsiteOptions {
   test?: boolean
   /** It runs on the person's own computer, not a public server, so the address a request carries can be trusted even with no address set. */
   local?: boolean
+  /** Whether this instance draws previews. Off on the live visitor process, which has no preview address: previews run in their own process so a draft can't hold up visitors. */
+  preview?: boolean
   /** On your own computer only. */
   dev?: {
     /** Finishes each page, with where it stands. */
@@ -52,7 +54,7 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, env = process.env, test, dev, local }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, env = process.env, test, dev, local, preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -129,6 +131,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     }
     if (action === 'check' && request.method === 'GET') return send(response, 200, { problems: check(site) })
     if (action === 'addresses' && request.method === 'GET') { lookForMoves(site); return send(response, 200, addresses.list()) }
+    // The live visitor process draws no previews; they run in their own process so a slow draft can't hold up visitors.
+    if (action === 'preview' && !preview) return send(response, 404, { message: 'This website draws no previews; they run in their own process.' })
     if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
     const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; input?: unknown; screen?: ScreenPlace; params?: Params }
@@ -177,6 +181,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (action === 'publish' && !problems.length) problems.push(...publishProblems(place.fields, content, { entry: (entry) => Object.hasOwn(published, entry), media: media.has }))
     if (problems.length) return send(response, 422, { message: 'The content doesn’t fit the page’s fields.', problems })
 
+    // A warm preview process may have missed a publish since it started, so refresh the other entries it draws around.
+    if (action === 'preview' && publishedMark(data) !== mark) take(readPublished(data))
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
     try {

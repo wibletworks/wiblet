@@ -72,6 +72,8 @@ The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLE
 
 `WIBLET_SITE_ADDRESS` is the address the sitemap and each page’s canonical link point at. Give it before the website goes live: until it has one, the website leaves those out rather than taking the address from the `Host` a request carries, so no one can point your pages at another domain.
 
+The admin’s previews are drawn in a separate process, never the one serving visitors, so a draft that is slow to draw can’t hold up the live site. That process is given 512 MB and ten seconds, and is started again if a preview makes it loop or run out of memory. Change those with `WIBLET_PREVIEW_MEMORY` (MB), `WIBLET_PREVIEW_TIMEOUT` (ms) and `WIBLET_PREVIEW_IDLE` (ms, how long it stays ready between previews) on the website’s container. The live website answers no preview itself.
+
 The admin’s container also takes `WIBLET_TEST_ADDRESS` and `WIBLET_TEST_PORT`, which is 4801 unless you say. Without an address for the test website, nothing can be connected.
 
 ## What isn’t here yet

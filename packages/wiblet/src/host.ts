@@ -30,6 +30,10 @@ const MINUTE = 60_000
 /** A new build has this long to start and draw its pages. */
 const START = MINUTE
 const LARGEST = 1_000_000_000
+/** Previews run in their own process. It's capped here, given this long to answer, and dropped after this much quiet. */
+const PREVIEW_MEMORY_MB = 512
+const PREVIEW_TIMEOUT = 10_000
+const PREVIEW_IDLE = 60_000
 const isBuild = (id: string) => /^[a-z0-9][a-z0-9-]{0,79}$/.test(id)
 /** These are about one connection, so they aren't passed on. Node also fails on some of them. */
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'upgrade', 'expect'])
@@ -48,6 +52,10 @@ export async function startHost({ key, data: place, port, host, test, env = proc
   mkdirSync(place, { recursive: true })
   // Node's limits on files go by where a folder really is.
   const data = realpathSync(place)
+  // How long a preview may take, how much memory it gets and how long it stays warm. Overridable for tuning and tests.
+  const previewTimeout = Number(env.WIBLET_PREVIEW_TIMEOUT) || PREVIEW_TIMEOUT
+  const previewPause = Number(env.WIBLET_PREVIEW_IDLE) || PREVIEW_IDLE
+  const previewMemoryMb = Number(env.WIBLET_PREVIEW_MEMORY) || PREVIEW_MEMORY_MB
   const builds = join(data, 'builds')
   const pointer = join(builds, 'now')
   const agent = new Agent({ keepAlive: true })
@@ -64,11 +72,13 @@ export async function startHost({ key, data: place, port, host, test, env = proc
   const list = () => readdirSync(builds, { withFileTypes: true }).filter((one) => one.isDirectory() && isBuild(one.name)).map((one) => about(one.name)).sort((a, b) => (b.builtAt ?? '').localeCompare(a.builtAt ?? ''))
   const now = () => { try { const id = readFileSync(pointer, 'utf8').trim(); return isBuild(id) && existsSync(join(builds, id, 'server.js')) ? id : undefined } catch { return undefined } }
 
-  async function start(id: string): Promise<Running> {
+  async function start(id: string, role?: 'preview'): Promise<Running> {
     const folder = join(builds, id)
     // The test website's code hasn't been looked at by anyone yet, so it can only open its own files.
     const limits = test ? ['--permission', `--allow-fs-read=${folder}`, `--allow-fs-read=${data}`, `--allow-fs-write=${data}`] : []
-    const child = spawn(process.execPath, [...limits, join(folder, 'server.js')], { env: { ...env, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_HOSTED: '1', WIBLET_TEST: test ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    // A preview process is memory-capped, so a draft that eats memory crashes only it, never the one serving visitors.
+    const memory = role === 'preview' ? [`--max-old-space-size=${previewMemoryMb}`] : []
+    const child = spawn(process.execPath, [...limits, ...memory, join(folder, 'server.js')], { env: { ...env, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_HOSTED: '1', WIBLET_TEST: test ? '1' : '', ...(role === 'preview' ? { WIBLET_PREVIEW: '1' } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] })
     let said = ''
     const gone = new Promise<undefined>((done) => child.once('exit', () => done(undefined)))
     const found = new Promise<number>((done) => {
@@ -110,6 +120,8 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     writeFileSync(`${pointer}.next`, id)
     renameSync(`${pointer}.next`, pointer)
     watch(next)
+    // The previews process draws the old build's code, so drop it; the next preview starts one on the new build.
+    stopPreview()
     // Whoever is still being answered by the last one gets their answer.
     if (last) void last.stop()
     for (const { id: old } of list().filter((one) => one.id !== id && one.id !== last?.id).slice(KEPT - 2)) rmSync(join(builds, old), { recursive: true, force: true })
@@ -140,6 +152,60 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     }
   }
   const change = <Result>(what: () => Promise<Result>) => { const next = changing.catch(() => undefined).then(what); changing = next.catch(() => undefined); return next }
+
+  // Previews run in their own process, never the one serving visitors, so a draft that loops or runs out of memory can't hold up a visit. The process is kept warm between previews, and dropped when it goes quiet, crashes, or a new build goes live.
+  let preview: Running | undefined
+  let previewId: string | undefined
+  let previewStarting: Promise<Running | undefined> | undefined
+  let previewIdle: ReturnType<typeof setTimeout> | undefined
+  function stopPreview() {
+    if (previewIdle) { clearTimeout(previewIdle); previewIdle = undefined }
+    const one = preview; preview = undefined; previewId = undefined
+    if (one) void one.stop()
+  }
+  async function previewFor(id: string): Promise<Running | undefined> {
+    if (preview && previewId === id) return preview
+    if (preview) stopPreview()
+    if (previewStarting) return previewStarting
+    previewStarting = (async () => {
+      try {
+        const one = await start(id, 'preview')
+        if (stopped) { void one.stop(); return undefined }
+        preview = one; previewId = id
+        one.child.once('exit', () => { if (preview === one) { preview = undefined; previewId = undefined } })
+        return one
+      } catch (error) {
+        console.error(`A preview process didn’t start: ${(error as Error).message}`)
+        return undefined
+      } finally { previewStarting = undefined }
+    })()
+    return previewStarting
+  }
+  async function answerPreview(request: IncomingMessage, response: ServerResponse) {
+    const id = running?.id ?? now()
+    const child = id ? await previewFor(id) : undefined
+    if (!child) return send(response, 503, { message: now() ? 'The preview is starting. Try again in a moment.' : 'No code is live here yet.' })
+    if (previewIdle) clearTimeout(previewIdle)
+    previewIdle = setTimeout(stopPreview, previewPause); previewIdle.unref()
+    let settled = false
+    const inside = ask({ host: '127.0.0.1', port: child.port, agent, method: 'POST', path: request.url, headers: Object.fromEntries(Object.entries(request.headers).filter(([name]) => !HOP.has(name))) }, (answer) => {
+      settled = true; clearTimeout(timer)
+      response.writeHead(answer.statusCode!, answer.headers)
+      answer.pipe(response)
+      answer.on('error', () => response.destroy())
+    })
+    // No answer in time means the draft is stuck in a loop: stop that process, since it can't be reused, and the next preview starts a fresh one. Visitors are never touched, because this isn't their process.
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      stopPreview()
+      inside.destroy()
+      if (!response.headersSent) send(response, 504, { message: 'The preview took too long and was stopped.' })
+    }, previewTimeout)
+    inside.on('error', () => { if (settled) return; settled = true; clearTimeout(timer); if (response.headersSent) response.destroy(); else send(response, 502, { message: 'The preview process stopped. Try again.' }) })
+    response.on('close', () => { if (!response.writableFinished) inside.destroy() })
+    request.pipe(inside)
+  }
 
   /** Takes in a build: a gzipped tar of the folder that wiblet build made. */
   async function take(request: IncomingMessage, id: string) {
@@ -200,6 +266,8 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     const bridge = url.pathname.startsWith('/_wiblet/') && url.pathname !== '/_wiblet/open'
     if (test && !bridge && !admit(request, response, url)) return
     if (bridge && !sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
+    // Previews go to their own process, not the one serving visitors.
+    if (bridge && request.method === 'POST' && url.pathname === '/_wiblet/preview') return void answerPreview(request, response)
     if (bridge) {
       await changing
       // The admin may have stopped waiting.
@@ -219,7 +287,7 @@ export async function startHost({ key, data: place, port, host, test, env = proc
   const url = await listen(server, port, host)
   for (const name of readdirSync(builds)) if (name.startsWith('.new-')) rmSync(join(builds, name), { recursive: true, force: true })
   await change(() => again(1000))
-  return { url, stop: async () => { stopped = true; agent.destroy(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await running?.stop() } }
+  return { url, stop: async () => { stopped = true; stopPreview(); agent.destroy(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await running?.stop() } }
 }
 
 /** From a terminal, or in a container, everything comes from the environment. */
