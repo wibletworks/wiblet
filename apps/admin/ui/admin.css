@@ -228,6 +228,8 @@ dt { color: var(--soft); }
 .rich [data-wiblet-typing] hr { border: 0; border-top: 1px solid var(--edge); }
 .rich .ProseMirror-selectednode { outline: 3px solid var(--action); outline-offset: 2px; }
 .theirs-cursor { position: relative; margin: 0 -1px; border-left: 2px solid color-mix(in srgb, var(--who) 65%, var(--ink)); }
+/* The editor adds a line break after it at the end of a line, which would show as an empty line. */
+.theirs-cursor ~ .ProseMirror-trailingBreak { display: none; }
 .theirs-marked { background: color-mix(in srgb, var(--who) 38%, transparent); }
 .picture input + label { display: block; margin-top: 12px; }
 .hint { align-self: center; margin-left: auto; color: var(--soft); font-size: 14px; }
