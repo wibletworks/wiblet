@@ -1,6 +1,7 @@
 import { defineSite, type LayoutProps } from 'wiblet'
 import { GUIDES } from './guides.tsx'
 import home from './pages/home.tsx'
+import { blog, posts } from './posts.tsx'
 
 function Layout({ title, path, children }: LayoutProps) {
   return (
@@ -15,8 +16,8 @@ function Layout({ title, path, children }: LayoutProps) {
       <body>
         <header className="top">
           <a className="brand" href="/"><img src="/mark.svg" alt="" width="34" height="34" /> Wiblet docs</a>
-          <nav aria-label="Guides">
-            {Object.values(GUIDES).map((guide) => (
+          <nav aria-label="Docs">
+            {[...Object.values(GUIDES), blog].map((guide) => (
               <a key={guide.path} href={guide.path} aria-current={guide.path === path ? 'page' : undefined}>{guide.title}</a>
             ))}
           </nav>
@@ -31,7 +32,8 @@ function Layout({ title, path, children }: LayoutProps) {
 export default defineSite({
   name: 'Wiblet docs',
   layout: Layout,
-  pages: { home, ...GUIDES },
+  pages: { home, ...GUIDES, blog },
+  collections: { posts },
   notFound: () => (
     <div className="missing">
       <h1>There’s no page at this address</h1>

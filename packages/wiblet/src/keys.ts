@@ -25,9 +25,11 @@ export function localKeys(folder: string): Keys {
 }
 
 /** Starts part of Wiblet from the command line, and says so plainly when its port is taken. */
-export async function startOrExplain<Started extends { url: string }>(name: string, setting: string, start: () => Promise<Started>) {
+export async function startOrExplain(name: string, setting: string, start: () => Promise<{ url: string; unpublished?: string[] }>) {
   try {
-    console.log(`${name.padEnd(8)} ${(await start()).url}`)
+    const { url, unpublished } = await start()
+    console.log(`${name.padEnd(8)} ${url}`)
+    if (unpublished?.length) console.log(`         Not published, so visitors can’t see: ${unpublished.join(', ')}`)
   } catch (error) {
     const { code, port } = error as { code?: string; port?: number }
     if (code !== 'EADDRINUSE') throw error

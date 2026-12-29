@@ -30,11 +30,27 @@ test('an agent edits and publishes the same page', async (t) => {
   assert.equal((await use('publish_page', { page: 'home', revision: saved.revision })).body.state, 'live')
   const { html } = await it.visit()
   assert.match(html, /Written by an agent/)
-  const list = html.slice(html.indexOf('class="guides"'))
+  const list = html.slice(html.indexOf('class="rows"'))
   assert.ok(list.indexOf('Connecting an agent') < list.indexOf('Using the admin'))
 
   const inAdmin = (await it.call('get_page', { page: 'home' })).body
   assert.deepEqual([inAdmin.draft.heading, inAdmin.editedBy, inAdmin.publishedBy], ['Written by an agent', 'Agent', 'Agent'])
+  await client.close()
+})
+
+test('an agent adds a post from the template and features it', async (t) => {
+  const it = await install(t)
+  const { client, use } = await connect(it.admin.url, keys.agent)
+  const { collections } = (await use('list_pages')).body
+  assert.deepEqual(collections, [{ id: 'posts', title: 'Blog posts', item: 'post', path: '/blog', entries: 0 }])
+  let post = (await use('create_entry', { collection: 'posts', title: 'Written over MCP' })).body
+  post = (await use('save_draft', { page: post.id, revision: post.revision, changes: { summary: 'Short', body: 'Long' } })).body
+  await use('publish_page', { page: post.id, revision: post.revision })
+  let home = (await use('get_page', { page: 'home' })).body
+  assert.deepEqual(home.choices.posts, [{ id: 'posts/written-over-mcp', title: 'Written over MCP', published: true }])
+  home = (await use('save_draft', { page: 'home', revision: home.revision, changes: { featured: post.id } })).body
+  await use('publish_page', { page: 'home', revision: home.revision })
+  for (const path of ['/', '/blog', '/blog/written-over-mcp']) assert.match((await it.visit(path)).html, /Written over MCP/, path)
   await client.close()
 })
 

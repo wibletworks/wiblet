@@ -2,7 +2,7 @@
 
 A website builder on management rails. You build the website in React. People and agents run its content from Wiblet, and the website stays up on its own.
 
-This is a fresh start, built one usable piece at a time. The first piece is here: one page, edited in the admin or by an agent, and published to a separate website.
+This is a fresh start, built one usable piece at a time. So far: pages and collections, edited in the admin or by an agent, and published to a separate website.
 
 ## Run it
 
@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Then open the admin at <http://localhost:4700> and the website at <http://localhost:4800>.
+Then open the admin at <http://localhost:4700> and the website at <http://localhost:4800>. Home isn’t there until you publish it in the admin.
 
 ## Guides
 

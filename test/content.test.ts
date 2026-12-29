@@ -22,8 +22,8 @@ test('a draft with the wrong shape is refused, and says where', () => {
 })
 
 test('publishing needs required fields, sensible lengths and safe links', () => {
-  assert.deepEqual(publishProblems(fields, good), [])
-  const found = publishProblems(fields, { name: 'Anastasia', more: '', steps: [{ words: ' ', link: { label: 'Go', href: 'javascript:alert(1)' } }] })
+  assert.deepEqual(publishProblems(fields, good, () => false), [])
+  const found = publishProblems(fields, { name: 'Anastasia', more: '', steps: [{ words: ' ', link: { label: 'Go', href: 'javascript:alert(1)' } }] }, () => false)
   assert.deepEqual(found.map((one) => [one.field, !!one.blank]), [['name', false], ['steps.0.words', true], ['steps.0.link', false]])
 })
 

@@ -19,10 +19,12 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
 
 1. **Done:** one React page, with its content edited in the admin and published to a separate website
 2. **Done:** the same thing done by an agent over MCP
-3. Collections, media and on-page editing
-4. Local and test environments
-5. SEO
-6. The first plugin, Forms
+3. **Done:** collections, with entries made without code and shown on other pages
+4. The live build: a website that runs on its own code, content and copy of Wiblet, so nothing done to the admin or the core can change it
+5. Media and on-page editing
+6. Local and test environments
+7. SEO
+8. The first plugin, Forms
 
 ## Not in the first version
 

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } fro
 import { call, type Answer, type ApiError } from './api.ts'
 import { DraftSession } from './draft-session.ts'
 import { Form } from './Fields.tsx'
-import { ago, exactly, Icon, Notice, State, useRepeating } from './parts.tsx'
+import { ago, exactly, Icon, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
 
 function useDraft(id: string) {
   const [, changed] = useReducer((count: number) => count + 1, 0)
@@ -18,7 +18,7 @@ function useDraft(id: string) {
 
 const SAVING = { saved: 'Draft saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Draft not saved' }
 
-export function Editor({ id }: { id: string }) {
+export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
   const session = useDraft(id)
   const [view, setView] = useState<'edit' | 'preview' | 'history'>('edit')
   const [checked, setChecked] = useState(false)
@@ -56,6 +56,7 @@ export function Editor({ id }: { id: string }) {
     <div className="editor" data-view={view}>
       <header>
         <div className="title">
+          {page.collection && <a className="tool" href={`/collections/${page.collection}`} aria-label="Back to the list" title="Back to the list"><Icon name="back" /></a>}
           <h1>{page.title}</h1>
           <State state={session.phase === 'saved' ? page.state : page.state === 'live' ? 'changed' : page.state} />
           <span className="saving" role="status" data-failed={session.phase === 'failed' || undefined}>
@@ -69,7 +70,7 @@ export function Editor({ id }: { id: string }) {
       </header>
 
       <div className="messages">
-        {!page.website.on && <Notice title="The website is off"><p>{page.website.message} You can keep editing, and your draft is saved.</p></Notice>}
+        {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} You can keep editing, and your draft is saved.</p></Notice>}
         {clash && (
           <Notice title={`${clash.theirs.editedBy === 'You' ? 'Another tab' : clash.theirs.editedBy} changed ${labels} while you were editing`}>
             <p>Which should the draft keep?</p>
@@ -84,7 +85,8 @@ export function Editor({ id }: { id: string }) {
 
       <div className="work">
         <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()}>
-          <Form fields={page.fields} content={session.content} problems={problems} onChange={(name, value) => { setPublished(false); session.edit(name, value) }} />
+          <Form fields={page.fields} content={session.content} problems={problems} choices={page.choices} onChange={(name, value) => { setPublished(false); session.edit(name, value) }} />
+          <Visibility page={page} takeDown={() => void session.takeDown()} remove={() => void call('delete_entry', { entry: id }).then(() => go(`/collections/${page.collection}`), session.fail)} />
         </form>
         <div className="beside">
           <div className="tabs" role="group" aria-label="Show">
@@ -93,7 +95,7 @@ export function Editor({ id }: { id: string }) {
             ))}
           </div>
           <section className="side" aria-label={view === 'history' ? 'History' : 'Preview'}>
-            {view === 'history' ? <History id={id} stamp={page.publishedAt} restore={(version) => void session.restore(version).then((done) => { if (done) setView('edit') })} /> : <Preview id={id} revision={page.revision} website={page.website} />}
+            {view === 'history' ? <History id={id} stamp={page.publishedAt} restore={(version) => void session.restore(version).then((done) => { if (done) setView('edit') })} /> : <Preview id={id} stamp={`${page.revision} ${page.state} ${page.publishedAt} ${page.website.codeVersion}`} website={page.website} />}
           </section>
         </div>
       </div>
@@ -101,10 +103,21 @@ export function Editor({ id }: { id: string }) {
   )
 }
 
+function Visibility({ page, takeDown, remove }: { page: Answer<'get_page'>; takeDown: () => void; remove: () => void }) {
+  const live = page.state !== 'not_published'
+  return (
+    <section className="visibility">
+      <h2>Who can see it</h2>
+      <p>{live ? <>Everyone, at <a href={page.url} target="_blank" rel="noreferrer">{page.path}</a>.</> : <>Only people using this admin. Once it’s published, it’s at <span className="path">{page.path}</span>.</>}</p>
+      {live ? <button type="button" className="button" onClick={takeDown}>Take it down</button> : page.collection && <button type="button" className="button" onClick={remove}><Icon name="remove" /> Delete</button>}
+    </section>
+  )
+}
+
 const WIDE = 1200
 
 /** The website draws the draft and the admin shows it, so the preview is the real page. */
-function Preview({ id, revision, website }: { id: string; revision: number; website: Answer<'get_page'>['website'] }) {
+function Preview({ id, stamp, website }: { id: string; stamp: string; website: Answer<'get_page'>['website'] }) {
   const [html, setHtml] = useState('')
   const [failure, setFailure] = useState<ApiError>()
   const [size, setSize] = useState({ width: WIDE, height: 800 })
@@ -122,7 +135,7 @@ function Preview({ id, revision, website }: { id: string; revision: number; webs
       setHtml(answer.html.replace('<head>', `<head><base href="${website.url}/"><style>a,button{pointer-events:none}</style>`))
     }, (error) => { if (current) setFailure(error) })
     return () => { current = false }
-  }, [id, revision, website.on, website.url])
+  }, [id, stamp, website.on, website.url])
 
   useLayoutEffect(() => {
     if (!pane.current || typeof ResizeObserver === 'undefined') return

@@ -42,13 +42,17 @@ async function openScreens(t: TestContext, adminUrl: string) {
     Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(input, value)
     input.dispatchEvent(new window.Event('input', { bubbles: true }))
   }
-  return { document, until, button, press, sees, box, type }
+  const choose = (select: HTMLSelectElement, value: string) => {
+    Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
+    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+  }
+  return { document, until, button, press, sees, box, type, choose }
 }
 
 test('someone edits, publishes, gets a clash, goes back a version and loses the website', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
-  await screen.sees('Not published yet')
+  await screen.sees('Not published')
   ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.pages a'))).click()
 
   await screen.type('Heading', 'Typed by a person')
@@ -106,6 +110,44 @@ test('someone edits, publishes, gets a clash, goes back a version and loses the 
   await screen.sees('The website is off')
   await screen.type('Heading', 'Written while it was off')
   await screen.until('saved anyway', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading === 'Written while it was off')
+})
+
+test('someone adds a post, features it, takes it down and deletes it', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  await screen.sees('Blog posts')
+  ;(await screen.until('Blog posts', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/collections/posts"]'))).click()
+  await screen.sees('No blog posts yet')
+  await screen.press('New post')
+  await screen.type('Title', 'My first post')
+  assert.equal((await screen.box('Address')).value, 'my-first-post')
+  await screen.press('Create post')
+  await screen.type('Summary', 'What it’s about')
+  await screen.type('Post', 'Hello')
+  await screen.sees('Draft saved')
+  assert.equal((await it.visit('/blog/my-first-post')).status, 404)
+  await screen.press('Publish')
+  await screen.sees('Published. See it live')
+  assert.match((await it.visit('/blog')).html, /My first post/)
+
+  ;(await screen.until('Pages', () => screen.document.querySelector<HTMLAnchorElement>('nav a[href="/"]'))).click()
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/home"]'))).click()
+  const picker = await screen.until('the picker', () => screen.document.querySelector('select'))
+  assert.deepEqual([...picker.options].map((one) => one.textContent), ['None', 'My first post'])
+  await screen.choose(picker, 'posts/my-first-post')
+  await screen.press('Publish')
+  await screen.sees('Published. See it live')
+  assert.match((await it.visit()).html, /What it’s about/)
+
+  ;(await screen.until('Blog posts', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/collections/posts"]'))).click()
+  ;(await screen.until('the post', () => screen.document.querySelector<HTMLAnchorElement>('.pages a'))).click()
+  await screen.press('Take it down')
+  await screen.until('it is down', async () => (await it.visit('/blog/my-first-post')).status === 404)
+  assert.ok(!(await it.visit()).html.includes('My first post'))
+  await screen.press('Delete')
+  await screen.sees('Deleted (1)')
+  await screen.press('Bring this back')
+  await screen.until('it is back', () => screen.document.querySelector('.pages a')?.textContent?.includes('My first post'))
 })
 
 test('a first start without a website says what to do', async (t) => {

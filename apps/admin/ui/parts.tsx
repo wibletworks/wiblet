@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { PageState } from '../src/operations.ts'
+import type { PageState, PageSummary, WebsiteStatus } from '../src/operations.ts'
 
 // The Wiblet Works' icons: a line, then the one part that is solid.
 const ICONS = {
@@ -10,6 +10,8 @@ const ICONS = {
   add: ['M12 3a9 9 0 1 0 .01 0z', 'M10.8 7.5h2.4v3.3h3.3v2.4h-3.3v3.3h-2.4v-3.3H7.5v-2.4h3.3z'],
   remove: ['M5 7h14M9 7V4h6v3', 'M6.5 9h11l-1 12h-9z'],
   warning: ['M12 4l9 16H3z', 'M10.8 10h2.4l-.4 4.5h-1.6zM12 15.8a1.2 1.2 0 1 0 .01 0z'],
+  entries: ['M11 7h9M11 17h9', 'M4 4.5h5v5H4zM4 14.5h5v5H4z'],
+  back: ['M15 5l-7 7 7 7'],
   up: ['M5 15l7-7 7 7'],
   down: ['M5 9l7 7 7-7'],
 } as const
@@ -24,7 +26,7 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
   )
 }
 
-const STATES: Record<PageState, string> = { live: 'Live', changed: 'Unpublished changes', not_published: 'Not published yet', code: 'Edited in code' }
+const STATES: Record<PageState, string> = { live: 'Live', changed: 'Unpublished changes', not_published: 'Not published', code: 'Edited in code' }
 export const State = ({ state }: { state: PageState }) => <span className="state" data-state={state}>{STATES[state]}</span>
 
 export function Notice({ tone = 'warning', title, children }: { tone?: 'warning' | 'stop'; title: string; children?: ReactNode }) {
@@ -33,6 +35,29 @@ export function Notice({ tone = 'warning', title, children }: { tone?: 'warning'
       <Icon name="warning" />
       <div><strong>{title}</strong>{children}</div>
     </div>
+  )
+}
+
+export const websiteTrouble = (website: WebsiteStatus) => (website.refused ? 'The website can’t work with this admin' : 'The website is off')
+
+export function PageList({ pages }: { pages: PageSummary[] }) {
+  return (
+    <ul className="pages">
+      {pages.map((page) => (
+        <li key={page.id}>
+          <a href={`/pages/${encodeURIComponent(page.id)}`}>
+            <strong>{page.title}</strong>
+            <span className="path">{page.path}</span>
+            <State state={page.state} />
+            <span className="when">
+              {page.state !== 'live' && page.editedAt ? <span title={exactly(page.editedAt)}>Edited by {page.editedBy}, {ago(page.editedAt)}</span>
+                : page.publishedAt ? <span title={exactly(page.publishedAt)}>Published by {page.publishedBy}, {ago(page.publishedAt)}</span>
+                : 'Visitors can’t see it yet'}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
   )
 }
 
