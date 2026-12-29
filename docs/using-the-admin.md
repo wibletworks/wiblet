@@ -2,7 +2,7 @@
 
 The admin is where you change what the website says. The design and layout stay in the website’s code, so you can’t break them from here.
 
-Open it at `http://localhost:4400` once Wiblet is running.
+Open it at `http://localhost:4700` once Wiblet is running.
 
 ## Edit a page
 

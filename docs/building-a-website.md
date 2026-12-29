@@ -13,7 +13,9 @@ npm install
 npm run dev
 ```
 
-The admin opens at `http://localhost:4400` and the website at `http://localhost:4500`. Open pages reload when you change the website’s code. Restart the command after changing Wiblet’s own code.
+The admin opens at `http://localhost:4700` and the website at `http://localhost:4800`. Open pages reload when you change the website’s code. Restart the command after changing Wiblet’s own code.
+
+If a port is taken, set `WIBLET_ADMIN_PORT` or `WIBLET_SITE_PORT` to another number.
 
 They are two processes. `npm run site` runs the website alone, and `npm run admin` runs the admin alone.
 

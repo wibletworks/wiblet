@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Then open the admin at <http://localhost:4400> and the website at <http://localhost:4500>.
+Then open the admin at <http://localhost:4700> and the website at <http://localhost:4800>.
 
 ## Guides
 

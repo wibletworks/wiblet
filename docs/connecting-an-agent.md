@@ -7,7 +7,7 @@ An agent can do everything that a person can do in the admin. Both use the same 
 With Wiblet running, open **Agents** in the admin, copy the command and run it in a terminal on the same computer. It looks like this:
 
 ```sh
-claude mcp add --transport http wiblet http://localhost:4400/mcp --header "Authorization: Bearer YOUR_KEY"
+claude mcp add --transport http wiblet http://localhost:4700/mcp --header "Authorization: Bearer YOUR_KEY"
 ```
 
 Then ask for something, such as “Change the heading on the home page to Hello, and publish it”.
