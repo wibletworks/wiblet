@@ -3,12 +3,13 @@ import { BRIDGE_VERSION, type Content, type Local, type Release, type Shown, typ
 import type { ContentProblem } from 'wiblet/content'
 import { Problem } from './problem.ts'
 
-export function connectWebsite(url: string, key: string) {
+/** People may open it at another address than the admin does. */
+export function connectWebsite(at: string, key: string, url = at) {
   async function ask(action: string, options: RequestInit = {}, seconds = 10) {
     try {
-      return await fetch(`${url}/_wiblet/${action}`, { ...options, headers: { authorization: `Bearer ${key}`, ...options.headers }, signal: AbortSignal.timeout(seconds * 1000) })
+      return await fetch(`${at}/_wiblet/${action}`, { ...options, headers: { authorization: `Bearer ${key}`, ...options.headers }, signal: AbortSignal.timeout(seconds * 1000) })
     } catch {
-      throw new Problem('website_off', `The website at ${url} isn’t answering. Start it, then try again.`)
+      throw new Problem('website_off', `The website at ${at} isn’t answering. Start it, then try again.`)
     }
   }
   async function call<Answer>(action: string, body?: object): Promise<Answer> {
@@ -21,6 +22,7 @@ export function connectWebsite(url: string, key: string) {
     throw new Problem(response.status === 422 ? 'invalid' : 'website_refused', answer?.message ?? `The website gave an answer that Wiblet can’t read (${response.status}).`, answer?.problems)
   }
   return {
+    at,
     url,
     /** What the website's code offers, and the version of everything that's live on it. */
     describe: async () => {
@@ -44,7 +46,7 @@ export function connectWebsite(url: string, key: string) {
     /** A picture file in the website's code. */
     startPicture: async (src: string) => {
       let response: Response
-      try { response = await fetch(src.startsWith('data:') ? src : url + src, { signal: AbortSignal.timeout(60_000) }) } catch { return }
+      try { response = await fetch(src.startsWith('data:') ? src : at + src, { signal: AbortSignal.timeout(60_000) }) } catch { return }
       return response.ok ? Buffer.from(await response.arrayBuffer()) : undefined
     },
     /** Shows a website that runs from its code what's being done in the admin. */

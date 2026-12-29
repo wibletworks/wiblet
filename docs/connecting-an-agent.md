@@ -4,7 +4,7 @@ An agent can do what a person can do in the admin, as far as you let it. Both us
 
 ## Connect one
 
-Keep Wiblet running, and run the agent’s command in a terminal on the same computer. The admin’s **Agents** screen has both, with your own address in them.
+Keep Wiblet running, and run the agent’s command in a terminal on the same computer. If the admin is [on a server](on-a-server.md), any computer will do. The admin’s **Agents** screen has both commands, with your own address in them.
 
 Claude Code:
 
@@ -25,7 +25,7 @@ The agent opens Wiblet in your browser. If people [sign in](signing-in.md) here,
 
 Then ask it for something, such as “Change the heading on the home page to Hello, and publish it”.
 
-Any other agent that supports MCP over HTTP works the same way, and needs the address `http://localhost:4700/mcp`. It has to run on the same computer.
+Any other agent that supports MCP over HTTP works the same way, and needs the address on the Agents screen, such as `http://localhost:4700/mcp`. An agent on the web can only reach an admin on a server.
 
 If it says that it isn’t signed in, sign in again with `claude mcp login wiblet` or `codex mcp login wiblet`. It takes the place of the one you had by that name.
 
@@ -84,7 +84,7 @@ To change a page, call these in order:
 - **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back.
 - **To point at an entry**, use an id from the `choices` that `get_page` gives. An empty value means none. An entry that isn’t published can’t be shown, and `mustFixToPublish` says so.
 - **`preview_page` draws one page’s draft.** Entries it shows from elsewhere are their published versions, so publish a post before you check a page that lists it.
-- **To show a picture**, call `add_media` with the whole `path` of a file on the computer that runs the admin, or its bytes as `data`. Then save the media field as `{ "id": "…", "alt": "What it shows" }`. Publishing the page sends the picture to the website, with smaller copies for phones. A field may already have a picture from the website’s code, which you can keep or replace.
+- **To show a picture**, call `add_media` with its bytes as `data`. If the admin runs on the same computer as you, give the whole `path` of the file instead. Then save the media field as `{ "id": "…", "alt": "What it shows" }`. Publishing the page sends the picture to the website, with smaller copies for phones. A field may already have a picture from the website’s code, which you can keep or replace.
 - **Lists are replaced whole.** Send every item, including the ones you didn’t change.
 - **Links** are `{ "label": "Read more", "href": "/guides" }`. The address starts with `https://`, `http://`, `/`, `#`, `mailto:` or `tel:`.
 - **Before you change the website’s code,** check that `website.folder` in `list_pages` is the folder you’re working in. Someone can have several copies of a website. It’s only there while the website runs from its code on the same computer.

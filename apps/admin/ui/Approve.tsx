@@ -30,8 +30,8 @@ export function Approve({ session: { me, signIn } }: { session: Session & { me: 
         </div>
         <LevelPicker value={typed.level} most={asking.level} change={(level) => setTyped({ ...typed, level })} />
         {asking.here
-          ? <p className="help">{asking.from ? <>It says it’s from <strong>{asking.from}</strong>.</> : 'Wiblet can’t check who made it.'} Only go on if you just started this yourself. You’ll go back to it on this computer.</p>
-          : <Notice title={`You’ll go to ${asking.backTo}`}><p>That isn’t on this computer. Only go on if you know it, and just started this yourself there.</p></Notice>}
+          ? <p className="help">{asking.from ? <>It says it’s from <strong>{asking.from}</strong>.</> : 'Wiblet can’t check who made it.'} Only go on if you just started this yourself. You’ll go back to it on your own computer.</p>
+          : <Notice title={`You’ll go to ${asking.backTo}`}><p>That isn’t on your own computer. Only go on if you know it, and just started this yourself there.</p></Notice>}
         {failure && <p className="trouble" role="alert">{failure.message}</p>}
         <div className="actions"><button type="submit" className="button main" disabled={busy}>Let it in</button><button type="button" className="button" disabled={busy} onClick={() => answer({ answer: 'no' })}>Don’t let it in</button></div>
       </form>

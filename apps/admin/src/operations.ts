@@ -25,6 +25,8 @@ export interface Context {
   people: People
   /** Where the admin is, for the links it gives out. */
   address: string
+  /** Whether it's on a server, where a path or a terminal is no use to anyone. */
+  onServer: boolean
   guides: string
   by: string
   /** How far it can go, if it's an agent. */
@@ -438,14 +440,15 @@ export const operations = {
   }),
   add_media: operation({
     title: 'Add a picture',
-    description: 'Adds a JPEG, PNG, WebP, GIF or AVIF picture to the library, from a file on the computer that runs the admin or from its bytes. Wiblet turns it the right way up, makes it 2400 pixels at most, and removes details such as where it was taken. To show it, put its id in a media field with save_draft.',
+    description: 'Adds a JPEG, PNG, WebP, GIF or AVIF picture to the library, from its bytes, or from a file if the admin runs on the same computer as you. Wiblet turns it the right way up, makes it 2400 pixels at most, and removes details such as where it was taken. To show it, put its id in a media field with save_draft.',
     input: {
-      path: z.string().optional().describe('The whole path of the file. Use this when you can'),
+      path: z.string().optional().describe('The whole path of the file on the computer that runs the admin. Use this when the admin’s address is localhost'),
       data: z.string().optional().describe('The file’s bytes in base64, when there is no path'),
       name: z.string().optional().describe('What to call it, such as harbour-at-night.jpg. It becomes part of its address. Left out, it’s the name of the file'),
     },
     run: async (context, input) => {
       if (!input.path === !input.data) throw new Problem('invalid', 'Send either the path of a file or its data.')
+      if (input.path && context.onServer) throw new Problem('invalid', 'This admin runs on a server, which can’t see your files. Send the picture’s bytes as data.')
       const { id, name, file } = await preparePicture(input.name ?? input.path ?? '', input.path ? readPicture(input.path) : Buffer.from(input.data!, 'base64'))
       context.media.write(id, file)
       await makeCopies(context.media, id)

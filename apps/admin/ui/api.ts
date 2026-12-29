@@ -21,6 +21,10 @@ export class ApiError extends Error {
 export interface Session {
   signIn: boolean
   passwords: boolean
+  /** The admin is on a server, and not on this person's computer. */
+  onServer?: true
+  /** Nobody has made the first account there. */
+  nobodyYet?: true
   /** What people call the other place they have an account, such as Authentik. */
   provider?: string
   me?: Me & { connected: boolean }
@@ -35,7 +39,7 @@ async function ask<T>(path: string, body?: unknown): Promise<T> {
   try {
     response = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   } catch {
-    throw new ApiError('admin_off', 'The admin isn’t answering. Check that it’s still running in the terminal.')
+    throw new ApiError('admin_off', 'The admin isn’t answering. Check that it’s still running, and that you’re online.')
   }
   const answer = await response.json().catch(() => ({}))
   if (answer.code === 'signed_out' && !path.endsWith('/sign_in')) signedOut.heard?.()
@@ -44,7 +48,7 @@ async function ask<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const call = <Name extends keyof Operations>(name: Name, input: Input<Name>) => ask<Answer<Name>>(`/api/${name}`, input)
-interface Doors { start: Session; sign_in: Session; sign_out: object; join: Session; elsewhere: { url: string }; link: { name: string; for: 'join' | 'password' } }
+interface Doors { start: Session; sign_in: Session; sign_out: object; join: Session; elsewhere: { url: string }; link: { name: string; for: 'join' | 'password' | 'first' } }
 /** Signing in and out, which works for someone who isn't signed in. */
 export const door = <Name extends keyof Doors>(name: Name, given: object = {}) => ask<Doors[Name]>(`/api/${name}`, given)
 export const whoAmI = () => ask<Session>('/api/me')

@@ -69,8 +69,9 @@ export function Elsewhere({ name, why = {}, apart = false, children, plain = fal
 }
 
 /** With over, it goes on top of what someone was doing when they were signed out, so nothing they typed is lost. */
-export function SignIn({ session: { passwords, provider, problem }, done, over = false }: { session: Session; done: (session: Session) => void; over?: boolean }) {
+export function SignIn({ session: { passwords, provider, problem, onServer, nobodyYet }, done, over = false }: { session: Session; done: (session: Session) => void; over?: boolean }) {
   const [forgot, setForgot] = useState(false)
+  if (nobodyYet) return <Door title="Nobody has an account yet"><p>Wiblet’s log on the server has a link to make the first one. If it’s more than 7 days old, start Wiblet again for a new one.</p></Door>
   return (
     <Door title={over ? 'Sign in again' : 'Sign in'}>
       {over && <p>You were signed out. What you were doing is still here.</p>}
@@ -83,20 +84,21 @@ export function SignIn({ session: { passwords, provider, problem }, done, over =
           {!forgot && <button type="button" className="plain" onClick={() => setForgot(true)}>Forgot your password?</button>}
         </AccountForm>
       )}
-      {forgot && <p role="status">Ask an owner. They can make you a link on the <strong>People</strong> screen. If there’s nobody to ask, run <code>npm run password</code> in Wiblet’s folder.</p>}
+      {forgot && <p role="status">Ask an owner. They can make you a link on the <strong>People</strong> screen. If there’s nobody to ask, run <code>{onServer ? 'node apps/admin/src/main.ts password' : 'npm run password'}</code> in Wiblet’s folder{onServer && ' on the server'}.</p>}
     </Door>
   )
 }
 
 export function Join() {
   const [token] = useState(() => location.hash.slice(1))
-  const [link, setLink] = useState<{ name: string; for: 'join' | 'password' }>()
+  const [link, setLink] = useState<{ name: string; for: 'join' | 'password' | 'first' }>()
   const [session, setSession] = useState<Session>()
   const [failure, setFailure] = useState<ApiError>()
   useEffect(() => { whoAmI().then(setSession, setFailure); door('link', { token }).then(setLink, setFailure) }, [token])
   if (failure) return <Door title="This link doesn’t work"><p>{failure.message}</p><p><a href="/">Go to Wiblet</a></p></Door>
   if (!link || !session) return <Door title="Opening your link…">{null}</Door>
   const send = async (typed: Typed) => { await door('join', { token, ...typed }); location.replace('/') }
+  if (link.for === 'first') return <Door title="Make the first account"><p>You’ll be the owner, so you decide who else can sign in. Nobody can use this admin until you’ve done this.</p><AccountForm parts={['name', 'email', 'password']} isNew action="Make my account" send={send} /></Door>
   return link.for === 'password'
     ? <Door title="Choose a new password"><p>This is for {link.name}. It signs you out everywhere else.</p><AccountForm parts={['password']} isNew action="Save and sign in" send={send} /></Door>
     : <Door title={`Hello ${link.name}`}><p>Make an account to work on the website. People see your name on what you change.</p>{session.provider && <Elsewhere name={session.provider} why={{ token }} />}{session.provider && session.passwords && <p className="or">or with a password</p>}{session.passwords && <AccountForm parts={['name', 'email', 'password']} start={{ name: link.name }} isNew plain={!!session.provider} action="Make my account" send={send} />}</Door>

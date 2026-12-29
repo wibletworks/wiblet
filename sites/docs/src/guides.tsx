@@ -4,6 +4,7 @@ import { definePage } from 'wiblet'
 import { slugFrom } from 'wiblet/content'
 import admin from '../../../docs/using-the-admin.md?raw'
 import building from '../../../docs/building-a-website.md?raw'
+import server from '../../../docs/on-a-server.md?raw'
 import signing from '../../../docs/signing-in.md?raw'
 import agents from '../../../docs/connecting-an-agent.md?raw'
 
@@ -17,5 +18,6 @@ export const GUIDES = {
   'using-the-admin': guide('Using the admin', 'using-the-admin', admin),
   'building-a-website': guide('Building a website', 'building-a-website', building),
   'signing-in': guide('Signing in', 'signing-in', signing),
+  'on-a-server': guide('The admin on a server', 'on-a-server', server),
   'connecting-an-agent': guide('Connecting an agent', 'connecting-an-agent', agents),
 }

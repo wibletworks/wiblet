@@ -30,8 +30,22 @@ const SHORTEST = 10
 const now = () => new Date().toISOString()
 /** The database never has a link or a session itself, only enough to know one again. */
 const digest = (token: string) => createHash('sha256').update(token).digest('hex')
+/** Each try takes 64 MB and a moment, so only a few run at once. Nobody can keep the admin busy with wrong ones. */
+const AT_ONCE = 2
+const IN_LINE = 20
 const newToken = () => randomBytes(32).toString('base64url')
-const stretch = (password: string, salt: Buffer) => new Promise<Buffer>((done, failed) => scrypt(password.normalize('NFKC'), salt, 32, { N: 2 ** 16, r: 8, p: 1, maxmem: 2 ** 27 }, (error, key) => (error ? failed(error) : done(key))))
+let running = 0
+const line: (() => void)[] = []
+async function stretch(password: string, salt: Buffer) {
+  if (line.length >= IN_LINE) throw new Problem('too_many', 'Too many people are signing in at once. Try again in a moment.')
+  if (running >= AT_ONCE) await new Promise<void>((go) => line.push(go)); else running++
+  try {
+    return await new Promise<Buffer>((done, failed) => scrypt(password.normalize('NFKC'), salt, 32, { N: 2 ** 16, r: 8, p: 1, maxmem: 2 ** 27 }, (error, key) => (error ? failed(error) : done(key))))
+  } finally {
+    const next = line.shift()
+    if (next) next(); else running--
+  }
+}
 async function hash(password: string) {
   const salt = randomBytes(16)
   return `${salt.toString('base64')}.${(await stretch(password, salt)).toString('base64')}`
@@ -109,6 +123,8 @@ export function openPeople(db: DatabaseSync, left: (id: string) => void = () => 
     signIn: () => count() > 0,
     list: (): PersonRow[] => (db.prepare('SELECT * FROM people ORDER BY made_at').all() as Row[]).map((one) => ({ id: String(one.id), name: String(one.name), owner: !!one.owner, email: String(one.email), madeAt: String(one.made_at), connected: isConnected(String(one.id)), ...(one.last_seen && { lastSeen: String(one.last_seen) }) })),
     invites: (): InviteRow[] => (db.prepare('SELECT id, name, made_by, expires_at FROM links WHERE person IS NULL AND expires_at > ? ORDER BY expires_at').all(now()) as Row[]).map((one) => ({ id: String(one.id), name: String(one.name), madeBy: String(one.made_by), expiresAt: String(one.expires_at) })),
+    /** A link to make the first account with, for an admin that other computers can reach. Only the newest one works. */
+    firstLink() { db.prepare('DELETE FROM links').run(); return makeLink('', '') },
     /** Makes the first account, which turns sign-in on. */
     async start(details: Details) {
       check(details)
@@ -194,7 +210,7 @@ export function openPeople(db: DatabaseSync, left: (id: string) => void = () => 
     },
     /** A link for someone to choose a new password with. */
     passwordLink(id: string, by: string) { needPasswords(); const { name } = person(id); return { name, token: makeLink(name, by, id) } },
-    link(token: string) { const { name, person } = findLink(token); return { name: String(name), for: person ? 'password' as const : 'join' as const } },
+    link(token: string) { const { name, person } = findLink(token); return { name: String(name), for: person ? 'password' as const : count() ? 'join' as const : 'first' as const } },
     async useLink(token: string, details: Details) {
       needPasswords()
       const { person } = findLink(token)
