@@ -265,6 +265,21 @@ dt { color: var(--soft); }
 .visibility p { color: var(--soft); }
 .visibility .actions { flex-wrap: wrap; margin-top: 8px; }
 .visibility .field { width: 100%; margin-top: 10px; }
+.screen .tabs { gap: 20px; margin-bottom: 20px; padding: 0; }
+.tabs a { padding: 8px 0; border-bottom: 2px solid transparent; color: var(--soft); text-decoration: none; }
+.tabs a:hover { color: var(--ink); }
+.tabs a[aria-current] { border-color: var(--action); color: var(--ink); font-weight: 600; }
+.new-one { margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: var(--wait-wash); color: var(--wait); font-size: 12px; font-weight: 600; }
+.addresses + .deleted, .deleted .addresses { margin-top: 20px; }
+.deleted .addresses button { margin: 0; }
+.titles { border-block: 1px solid var(--line); }
+.titles li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 28px; padding: 16px 0; }
+.titles li + li { border-top: 1px solid var(--line); }
+.titles .about { display: grid; align-content: start; justify-items: start; gap: 2px; color: var(--soft); font-size: 14px; }
+.titles .about strong { color: var(--ink); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.titles .field { display: grid; gap: 2px; }
+.titles .field textarea { min-height: 60px; }
+.titles .count { display: block; }
 .addresses { display: grid; margin-top: 12px; border-block: 1px solid var(--line); }
 .addresses li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 20px; min-height: 60px; padding: 10px 0; }
 .addresses li + li { border-top: 1px solid var(--line); }
@@ -307,6 +322,7 @@ dt { color: var(--soft); }
   .narrow { display: inline-flex; }
   .people { grid-template-columns: auto minmax(0, 1fr); }
   .people li > :is(.when, .actions) { grid-column: 2; }
+  .titles li { grid-template-columns: minmax(0, 1fr); }
   .app main { margin: 0; border-width: 1px 0 0; border-radius: 0; }
   .button, .tabs button { min-height: 44px; }
   .tool { width: 44px; height: 44px; }

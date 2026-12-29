@@ -46,6 +46,17 @@ At the bottom of each page’s form is what search engines and share previews ge
 
 They change with the page, when you publish it. Search engines take days or weeks to notice.
 
+## Check the whole website
+
+**SEO** in the menu looks at the live website as a search engine would. It checks again by itself after anything is published.
+
+- **Check** lists what’s worth fixing, with what’s new since the last change first: links to pages that aren’t there, links that send people the long way round, titles and descriptions that are missing or the same as another page’s, and pages that nothing links to. Open the page to fix it. Press **Ignore** if you don’t mind it, and it stays out of the way.
+- **Links worth adding** are pages that name another page without linking to it. Wiblet never adds one by itself.
+- **Titles and descriptions** has every page’s in one place, with what search engines get now in grey. They save as you leave each box. **Publish** sends only the pages where nothing else has changed.
+- **Redirects** is [where old addresses lead](#move-something).
+
+It has no score, because search engines don’t use one.
+
 ## Add a post
 
 The website’s code can have collections, such as blog posts. Each one has its own place in the menu.
@@ -80,7 +91,7 @@ A post that’s down can be deleted. The list keeps it under **Deleted**, where 
 
 A page’s address is in the website’s code. When a developer changes it there, the old one leads to the new one too.
 
-**Redirects** in the menu lists them all, and you can add your own, such as for addresses from an older website. It also lists what visitors asked for and didn’t find, and which of your pages links there.
+**Redirects**, under **SEO**, lists them all, and you can add your own, such as for addresses from an older website. It also lists what visitors asked for and didn’t find, and which of your pages links there.
 
 ## Go back
 

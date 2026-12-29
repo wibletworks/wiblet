@@ -156,3 +156,11 @@ export const sameContent = (a: unknown, b: unknown) => JSON.stringify(a) === JSO
 /** The last part of an entry's address: small letters, numbers and single dashes. */
 export const isSlug = (text: string) => text.length <= 80 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(text)
 export const slugFrom = (title: string) => title.normalize('NFKD').replaceAll(/[\u0300-\u036f'’]/g, '').toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').slice(0, 80).replaceAll(/^-+|-+$/g, '')
+
+/** The first words of a longer text, cut at the end of a word. */
+export function shorten(text: string, most = 155) {
+  const words = text.replaceAll(/\s+/g, ' ').trim()
+  if (words.length <= most) return words
+  const cut = words.slice(0, most)
+  return `${cut.slice(0, cut.lastIndexOf(' ') > most / 2 ? cut.lastIndexOf(' ') : most).replace(/[\s,;:.–-]+$/, '')}…`
+}

@@ -1,17 +1,9 @@
 // What search engines and share previews get for each page. It works with nothing filled in, from what the page already says. No files and no network.
-import { forPage, isSeo } from './content.ts'
+import { forPage, isSeo, shorten } from './content.ts'
 import type { Content, Fields, Media, SeoDefaults, Site } from './index.ts'
 import { isWrittenInCode, placeById, type Place, type Published } from './render.ts'
 
 export interface Seo { /** Only if someone wrote one. Otherwise the layout decides. */ title?: string; description?: string; picture?: { src: string; alt?: string; width?: number; height?: number }; hidden: boolean }
-
-/** The first words of a longer text, cut at the end of a word. */
-export function shorten(text: string, most = 155) {
-  const words = text.replaceAll(/\s+/g, ' ').trim()
-  if (words.length <= most) return words
-  const cut = words.slice(0, most)
-  return `${cut.slice(0, cut.lastIndexOf(' ') > most / 2 ? cut.lastIndexOf(' ') : most).replace(/[\s,;:.–-]+$/, '')}…`
-}
 
 /** What's written for search engines wins. Then what the code says, and then the page's own words and first picture. */
 export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((content: any) => SeoDefaults) | undefined }, content: Content, sitePicture?: string): Seo {

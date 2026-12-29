@@ -1,23 +1,111 @@
 // What search engines see of the whole website.
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import type { SeoPage, SeoProblem, SeoReport } from '../src/seo.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { ago, Icon, Notice, useRepeating } from './parts.tsx'
+import { ago, Icon, Notice, State, useRepeating } from './parts.tsx'
 
 type Addresses = Answer<'list_redirects'>
 
-export function Redirects() {
+const TABS = [['/seo', 'Check'], ['/seo/titles', 'Titles and descriptions'], ['/seo/redirects', 'Redirects']] as const
+const Top = ({ path, children }: { path: string; children?: ReactNode }) => <>
+  <div className="top"><h1>SEO</h1>{children}</div>
+  <nav className="tabs" aria-label="SEO">{TABS.map(([to, name]) => <a key={to} href={to} aria-current={path === to ? 'page' : undefined}>{name}</a>)}</nav>
+</>
+
+export function Seo({ path }: { path: string }) {
+  const [report, setReport] = useState<SeoReport>()
+  const [failure, setFailure] = useState<ApiError>()
+  const [busy, setBusy] = useState(false)
+  const act = (work: Promise<SeoReport>) => { setBusy(true); setFailure(undefined); return work.then(setReport, setFailure).finally(() => setBusy(false)) }
+  useRepeating(() => { if (!busy) call('seo_report', {}).then(setReport, setFailure) }, 10)
+  if (path === '/seo/redirects') return <Redirects />
+  return (
+    <div className="screen">
+      <Top path={path}>{path === '/seo' && report && <button type="button" className="button" disabled={busy || report.checking} onClick={() => void act(call('check_site', {}))}>{busy || report.checking ? 'Checking…' : 'Check now'}</button>}</Top>
+      {failure && <Notice tone="stop" title={report ? 'That didn’t work' : 'This didn’t load'}><p>{failure.message}</p></Notice>}
+      {!report ? !failure && <div className="waiting" /> : path === '/seo' ? <Check report={report} act={act} /> : <Titles report={report} act={act} />}
+    </div>
+  )
+}
+
+type Act = (work: Promise<SeoReport>) => Promise<void>
+const editor = (page: string) => `/pages/${encodeURIComponent(page)}`
+
+function Check({ report, act }: { report: SeoReport; act: Act }) {
+  const [problems, ignored] = [report.problems.filter((one) => !one.ignored), report.problems.filter((one) => one.ignored)]
+  const row = (one: SeoProblem) => (
+    <li key={one.key}>
+      <div><strong><a href={editor(one.page)}>{one.title}</a>{one.isNew && !one.ignored && <span className="new-one">New</span>}</strong><span>{one.message}</span></div>
+      <div className="actions"><button type="button" className="button" aria-label={`${one.ignored ? 'Bring back' : 'Ignore'}: ${one.title}. ${one.message}`} onClick={() => void act(call('ignore_problem', { key: one.key, ignored: !one.ignored }))}>{one.ignored ? 'Bring it back' : 'Ignore'}</button></div>
+    </li>
+  )
+  if (!report.checkedAt) return <p>{report.trouble ?? 'Wiblet reads the live website after anything is published, and lists what’s worth fixing here.'}</p>
+  return <>
+    <p>{problems.length ? 'What’s worth fixing on the live website.' : 'Nothing needs fixing on the live website.'} <span className="when">Checked {ago(report.checkedAt)}, and again after anything is published.</span></p>
+    {report.trouble && <Notice title="The last check didn’t finish"><p>{report.trouble}</p></Notice>}
+    {problems.length > 0 && <ul className="addresses">{problems.map(row)}</ul>}
+    {report.ideas.length > 0 && <>
+      <h2>Links worth adding</h2>
+      <p>These pages name another page and don’t link to it. Links help people and search engines find a page.</p>
+      <ul className="addresses">{report.ideas.map((one) => (
+        <li key={`${one.page} ${one.to}`}><div><strong><a href={editor(one.page)}>{one.title}</a></strong><span>says “{one.words}”, which could link to <span className="path">{one.toPath}</span></span></div></li>
+      ))}</ul>
+    </>}
+    {ignored.length > 0 && <details className="deleted"><summary>Ignored ({ignored.length})</summary><ul className="addresses">{ignored.map(row)}</ul></details>}
+  </>
+}
+
+/** Every title and description in one place, to write several at once. */
+function Titles({ report, act }: { report: SeoReport; act: Act }) {
+  const [publishing, setPublishing] = useState(false)
+  const pages = report.pages.filter((one) => one.written)
+  const ready = pages.filter((one) => one.state === 'changed' && one.onlySeo)
+  const publish = async () => {
+    setPublishing(true)
+    await act((async () => {
+      for (const { id } of ready) { const { revision } = await call('get_page', { page: id }); await call('publish_page', { page: id, revision }) }
+      return call('seo_report', {})
+    })())
+    setPublishing(false)
+  }
+  return <>
+    <div className="top">
+      <p>What people see in search results. Leave a box empty and it comes from the page itself.</p>
+      {ready.length > 0 && <button type="button" className="button main" disabled={publishing} onClick={() => void publish()}>{publishing ? 'Publishing…' : `Publish ${ready.length === 1 ? 'the change' : `${ready.length} changes`}`}</button>}
+    </div>
+    <ul className="titles">{pages.map((one) => <Row key={one.id} page={one} save={(given) => act(call('save_seo', { pages: [{ page: one.id, ...given }] }))} />)}</ul>
+  </>
+}
+
+function Row({ page: { id, title, path, state, written, live, onlySeo, linksIn }, save }: { page: SeoPage; save: (given: { title?: string; description?: string }) => Promise<void> }) {
+  const box = (name: 'title' | 'description', most: number) => {
+    const said = written![name]
+    const about = { key: said, defaultValue: said, 'aria-label': `${name === 'title' ? 'Title' : 'Description'} of ${title}`, placeholder: live?.[name] || (name === 'title' ? title : 'From the page’s first words'), onBlur: ({ target }: { target: { value: string } }) => { if (target.value !== said) void save({ [name]: target.value }) } }
+    const { key, ...rest } = about
+    const length = (said || live?.[name] || '').length
+    return <div>{name === 'title' ? <input key={key} {...rest} /> : <textarea key={key} rows={2} {...rest} />}{length > most && <span className="count" data-over>{length} characters, and about {most} show</span>}</div>
+  }
+  return (
+    <li>
+      <div className="about"><strong><a href={editor(id)}>{title}</a></strong><span className="path">{path}</span><State state={state} />{written!.hidden && <span>Kept out of search engines</span>}{state === 'changed' && !onlySeo && <span>It has other changes too, so open it to publish</span>}{live && path !== '/' && <span>{linksIn === 0 ? 'No page links here' : linksIn === 1 ? '1 page links here' : `${linksIn} pages link here`}</span>}</div>
+      <div className="field">{box('title', 60)}{box('description', 160)}</div>
+    </li>
+  )
+}
+
+function Redirects() {
   const [now, setNow] = useState<Addresses>()
   const [failure, setFailure] = useState<ApiError>()
   /** The address that a redirect is being written for. */
   const [from, setFrom] = useState<string>()
   useRepeating(() => { call('list_redirects', {}).then(setNow, setFailure) }, 10)
   const remove = (path: string) => { setFailure(undefined); call('remove_redirect', { from: path }).then(setNow, setFailure) }
-  if (!now) return <div className="screen reading" aria-busy={!failure}><h1>Redirects</h1>{failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
+  if (!now) return <div className="screen" aria-busy={!failure}><Top path="/seo/redirects" />{failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
   const { redirects, missing } = now
   const form = (path: string) => <NewRedirect key={path} from={path} done={(next) => { if (next) setNow(next); setFrom(undefined) }} />
   return (
     <div className="screen">
-      <div className="top"><h1>Redirects</h1>{from !== '' && <button type="button" className="button main" onClick={() => setFrom('')}><Icon name="add" /> New redirect</button>}</div>
+      <Top path="/seo/redirects">{from !== '' && <button type="button" className="button main" onClick={() => setFrom('')}><Icon name="add" /> New redirect</button>}</Top>
       <p>When a page or a post moves, its old address leads to the new one by itself. Add one here for anything else, such as an address from an older website.</p>
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
       {from === '' && form('')}

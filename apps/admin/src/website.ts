@@ -53,6 +53,10 @@ export function connectWebsite(at: string, key: string, url = at) {
     useBuild: async (id: string) => read<Tried>(await ask(`build/${id}`, { method: 'POST' }, 120)),
     /** Has it draw every page, and gives the ones that its code fails on. */
     check: async () => (await read<Tried>(await ask('check', {}, 60))).problems,
+    /** What a visitor gets. It never throws, because a page that fails is an answer too. */
+    visit: async (path: string, method = 'GET') => {
+      try { const response = await fetch(at + encodeURI(path), { method, redirect: 'manual', signal: AbortSignal.timeout(20_000) }); return { status: response.status, html: await response.text() } } catch { return { status: 0, html: '' } }
+    },
     /** Puts all of the content on a test website at once. */
     fill: (published: Record<string, Released>, { redirects }: Addresses) => call<object>('content', { published, redirects }),
     /** Where old addresses lead, and what visitors didn't find. The website keeps both. */

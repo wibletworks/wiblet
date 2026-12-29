@@ -39,6 +39,7 @@ export const blog = definePage({
   title: 'Blog',
   path: '/blog',
   source: 'sites/docs/src/posts.tsx',
+  seo: { description: 'What’s new in Wiblet, and how its own website is made with it.' },
   component: function Blog() {
     const all = useEntries(posts)
     return (

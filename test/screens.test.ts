@@ -425,10 +425,30 @@ test('someone adds a post, features it, takes it down and deletes it', async (t)
   await screen.until('it is back', () => screen.document.querySelector('.pages a')?.textContent?.includes('My first post'))
 })
 
+test('someone fixes what the check of the website finds, from one place', async (t) => {
+  const it = await install(t)
+  const saved = (await it.call('save_draft', { page: 'home', revision: 0, changes: { start: { label: 'Start', href: '/lost' } } })).body
+  await it.call('publish_page', { page: 'home', revision: saved.revision })
+  const { document, press, sees, until } = await openScreens(t, it.admin.url, '/seo')
+  await press('Check now')
+  await sees('It links to /lost, and there’s no page there.')
+  const first = await until('a problem', () => document.querySelector<HTMLButtonElement>('.addresses li button'))
+  first.click()
+  await sees('Ignored (1)')
+  ;(await until('the titles', () => document.querySelector<HTMLAnchorElement>('a[href="/seo/titles"]'))).click()
+  const box = await until('the title', () => document.querySelector<HTMLInputElement>('input[aria-label="Title of Home"]'))
+  assert.equal(box.placeholder, 'Wiblet docs')
+  box.focus()
+  box.value = 'Wiblet, the docs'
+  box.blur()
+  await press('Publish the change')
+  await until('it is live', async () => (await it.visit()).html.includes('<title>Wiblet, the docs</title>'))
+})
+
 test('someone sends visitors on from an address that has no page', async (t) => {
   const it = await install(t)
   await it.visit('/old-page')
-  const { press, sees, type, until } = await openScreens(t, it.admin.url, '/redirects')
+  const { press, sees, type, until } = await openScreens(t, it.admin.url, '/seo/redirects')
   await sees('/old-page')
   await press('Send visitors of /old-page somewhere')
   await type('Leads to', 'blog')

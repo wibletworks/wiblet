@@ -1,0 +1,187 @@
+// Reads the live website the way a search engine does, and says what's worth fixing. It only ever asks the website for pages.
+import type { DatabaseSync } from 'node:sqlite'
+import type { Content } from 'wiblet'
+import type { Redirect } from 'wiblet/addresses'
+import { readHead, type Head } from 'wiblet/seo'
+import type { PageState } from './operations.ts'
+import type { Website } from './website.ts'
+
+/** A page or entry, as the admin has it. */
+export interface SeoItem { id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean }
+
+/** What the live page says. */
+export interface Reading extends Head { id: string; status: number; headings: number; /** Pictures with no description at all. An empty one is fine, for a picture that adds nothing. */ undescribed: string[]; /** Every address on this website that it links to. */ links: string[]; /** The ones in the page's own part, and not in what every page has around it. */ own: string[]; text: string }
+
+const KINDS = ['failing', 'broken_link', 'no_title', 'same_title', 'no_description', 'same_description', 'redirected_link', 'undescribed_picture', 'no_heading', 'no_links_to'] as const
+export interface SeoProblem {
+  /** Stays the same for as long as the problem does. */
+  key: string
+  kind: (typeof KINDS)[number]
+  page: string
+  title: string
+  path: string
+  message: string
+  /** The address that's the trouble, for a link. */
+  link?: string
+  /** The field that holds it, if it's one of the page's own and not the code's. */
+  field?: string
+  isNew: boolean
+  ignored: boolean
+}
+export interface LinkIdea { page: string; title: string; words: string; to: string; toTitle: string; toPath: string }
+export interface SeoPage { id: string; title: string; path: string; state: PageState; collection?: string; /** What someone wrote for search engines, in the draft. */ written?: { title: string; description: string; hidden: boolean }; /** What search engines get now, if it's live. */ live?: Pick<Head, 'title' | 'description' | 'picture' | 'hidden'>; /** Only its search words differ from what's live, so publishing changes nothing else. */ onlySeo: boolean; linksIn: number; linksOut: number }
+export interface SeoReport { checkedAt?: string; checking: boolean; trouble?: string; pages: SeoPage[]; problems: SeoProblem[]; ideas: LinkIdea[] }
+
+const readable = (html: string) => html.replaceAll(/<(script|style|template)\b[\s\S]*?<\/\1>/gi, ' ').replaceAll(/<[^>]+>/g, ' ').replaceAll('&amp;', '&').replaceAll(/&#x27;|&#39;/g, "'").replaceAll('&quot;', '"').replaceAll(/\s+/g, ' ').trim()
+
+export function readPage(id: string, status: number, html: string, path: string, origins: string[]): Reading {
+  const body = html.slice(Math.max(html.indexOf('<body'), 0))
+  const main = /<main\b[^>]*>([\s\S]*)<\/main>/i.exec(body)?.[1] ?? body.replaceAll(/<(header|nav|footer)\b[\s\S]*?<\/\1>/gi, ' ')
+  const linksIn = (part: string) => [...new Set([...part.matchAll(/<a\b[^>]*?\shref="([^"]*)"/gi)].flatMap(([, href]) => {
+    if (!URL.canParse(href!.replaceAll('&amp;', '&'), `${origins[0]}${path}`)) return []
+    const to = new URL(href!.replaceAll('&amp;', '&'), `${origins[0]}${path}`)
+    return origins.includes(to.origin) ? [decodeURI(to.pathname).replace(/(.)\/+$/, '$1')] : []
+  }))]
+  return {
+    id, status, ...readHead(html),
+    headings: (body.match(/<h1\b/gi) ?? []).length,
+    undescribed: [...body.matchAll(/<img\b[^>]*>/gi)].filter(([tag]) => !/\salt="/i.test(tag)).map(([tag]) => /\ssrc="([^"]*)"/i.exec(tag)?.[1] ?? ''),
+    links: linksIn(body),
+    own: linksIn(main),
+    // Words that are already a link can't become another one.
+    text: readable(main.replaceAll(/<(a|h1|button)\b[\s\S]*?<\/\1>/gi, ' · ')).slice(0, 50_000),
+  }
+}
+
+/** Which field of some content has an address in it. */
+function fieldWith(value: unknown, address: string, at = ''): string | undefined {
+  if (typeof value === 'string') return value.replace(/(.)\/+$/, '$1') === address ? at.replace(/\.href$/, '') : undefined
+  if (typeof value !== 'object' || !value) return
+  for (const [name, one] of Object.entries(value)) { const found = fieldWith(one, address, at ? `${at}.${name}` : name); if (found) return found }
+}
+
+type Found = Omit<SeoProblem, 'isNew' | 'ignored' | 'title' | 'path'>
+export function findProblems(items: SeoItem[], readings: Reading[], redirects: Pick<Redirect, 'from' | 'to'>[], missing: Set<string>): Found[] {
+  const found: Found[] = []
+  const add = (kind: Found['kind'], page: string, message: string, more: { link?: string; about?: string } = {}) => {
+    const field = more.link && fieldWith(items.find((one) => one.id === page)?.draft, more.link)
+    found.push({ key: [kind, page, more.link ?? more.about].filter(Boolean).join(' '), kind, page, message, ...(more.link && { link: more.link }), ...(field && { field }) })
+  }
+  const lead = new Map(redirects.map((one) => [one.from, one.to]))
+  const titleOf = (id: string) => items.find((one) => one.id === id)?.title ?? id
+  const open = readings.filter((one) => one.status === 200)
+  for (const one of readings) if (one.status !== 200) add('failing', one.id, one.status ? `Visitors get an error (${one.status}) here.` : 'It didn’t answer in time.')
+  const shown = open.filter((one) => !one.hidden)
+  const others = (what: 'title' | 'description', one: Reading) => shown.filter((other) => other !== one && other[what].toLowerCase() === one[what].toLowerCase()).map((other) => titleOf(other.id))
+  const say = (names: string[]) => (names.length > 2 ? `${names[0]} and ${names.length - 1} others have` : `${names.join(' and ')} ${names.length > 1 ? 'have' : 'has'}`)
+  const linked = new Set(open.flatMap((one) => { const at = items.find(({ id }) => id === one.id)?.path; return one.links.filter((path) => path !== at) }))
+  for (const one of open) {
+    for (const link of one.links) {
+      if (lead.get(link)) add('redirected_link', one.id, `It links to ${link}, which sends people on to ${lead.get(link)}. Link straight there.`, { link })
+      else if (missing.has(link) || lead.has(link)) add('broken_link', one.id, `It links to ${link}, and there’s no page there.`, { link })
+    }
+    for (const src of one.undescribed) add('undescribed_picture', one.id, `A picture has no description: ${src.split('/').at(-1)}. That’s in the website’s code.`, { about: src })
+    if (one.hidden) continue
+    if (!one.title) add('no_title', one.id, 'It has no title.')
+    else if (others('title', one).length) add('same_title', one.id, `${say(others('title', one))} the same title in search results.`)
+    if (!one.description) add('no_description', one.id, 'It has no description.')
+    else if (others('description', one).length) add('same_description', one.id, `${say(others('description', one))} the same description.`)
+    if (!one.headings) add('no_heading', one.id, 'It has no main heading (h1). That’s in the website’s code.')
+    const item = items.find(({ id }) => id === one.id)
+    if (item && item.path !== '/' && !linked.has(item.path)) add('no_links_to', one.id, 'No other page links to it, so people and search engines are unlikely to find it.')
+  }
+  return found.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind))
+}
+
+/** Pages that name another page and don't link to it. */
+export function linkIdeas(items: SeoItem[], readings: Reading[]): LinkIdea[] {
+  const open = readings.filter((one) => one.status === 200 && !one.hidden)
+  const ideas: LinkIdea[] = []
+  for (const target of items) {
+    const words = target.title.trim()
+    // One short word, such as Home, turns up everywhere and means nothing.
+    if (!open.some((one) => one.id === target.id) || words.length < 8 && !/\s/.test(words)) continue
+    const said = new RegExp(`(?<![\\p{L}\\p{N}])${words.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu')
+    for (const from of open) {
+      const page = items.find((one) => one.id === from.id)
+      const match = page && page.id !== target.id && !from.own.includes(target.path) && said.exec(from.text)
+      if (match) ideas.push({ page: page.id, title: page.title, words: match[0], to: target.id, toTitle: target.title, toPath: target.path })
+    }
+  }
+  return ideas.slice(0, 50)
+}
+
+interface Checked { at: string; readings: Omit<Reading, 'text'>[]; problems: Found[]; ideas: LinkIdea[]; fresh: string[] }
+
+export function openSeo(db: DatabaseSync, website: Website, everything: () => Promise<SeoItem[]>, changed: () => void) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS seo_check (one INTEGER PRIMARY KEY CHECK (one = 1), result TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS seo_ignored (key TEXT PRIMARY KEY, by TEXT NOT NULL, at TEXT NOT NULL);
+  `)
+  const last = () => { const row = db.prepare('SELECT result FROM seo_check').get() as { result: string } | undefined; return row && JSON.parse(row.result) as Checked }
+  let working: Promise<void> | undefined
+  let trouble: string | undefined
+  let soon: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
+
+  async function check() {
+    const items = (await everything()).filter((one) => one.state !== 'not_published')
+    const { redirects } = await website.addresses()
+    const origins = [...new Set([website.at, website.url].map((one) => new URL(one).origin))]
+    const readings: Reading[] = []
+    const waiting = [...items]
+    // A few at a time, so visitors don't notice.
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let item = waiting.shift(); item && !stopped; item = waiting.shift()) {
+        const { status, html } = await website.visit(item.path)
+        // Its own address goes by whatever the website thinks it is, and that's this website too.
+        const { address } = readHead(html)
+        readings.push(readPage(item.id, status, html, item.path, [...origins, ...(URL.canParse(address) ? [new URL(address).origin] : [])]))
+      }
+    }))
+    const known = new Set([...items.map(({ path }) => path), ...redirects.map(({ from }) => from)])
+    const missing = new Set<string>()
+    for (const link of new Set(readings.flatMap(({ links }) => links))) if (!known.has(link) && !stopped && (await website.visit(link, 'HEAD')).status >= 400) missing.add(link)
+    if (stopped) return
+    const before = last()
+    const problems = findProblems(items, readings, redirects, missing)
+    const old = new Set(before?.problems.map(({ key }) => key))
+    // What's new stays new until the next change to the website has been checked, not only the next look.
+    const same = before && JSON.stringify(before.problems) === JSON.stringify(problems)
+    const result: Checked = { at: new Date().toISOString(), readings: readings.map(({ text: _, ...one }) => one), problems, ideas: linkIdeas(items, readings), fresh: same ? before.fresh : before ? problems.filter(({ key }) => !old.has(key)).map(({ key }) => key) : [] }
+    db.prepare('INSERT INTO seo_check VALUES (1, ?) ON CONFLICT DO UPDATE SET result = excluded.result').run(JSON.stringify(result))
+  }
+  const run = () => (working ??= check().then(() => { trouble = undefined }, (error) => { trouble = (error as Error).message }).finally(() => { working = undefined; if (!stopped) changed() }))
+
+  return {
+    /** Checks once everything that's being published has been. */
+    soon() { clearTimeout(soon); soon = setTimeout(() => void run(), 4000).unref() },
+    async now() { clearTimeout(soon); await working; await run() },
+    ignore(key: string, ignored: boolean, by: string) { if (ignored) db.prepare('INSERT OR IGNORE INTO seo_ignored VALUES (?, ?, ?)').run(key, by, new Date().toISOString()); else db.prepare('DELETE FROM seo_ignored WHERE key = ?').run(key) },
+    async report(): Promise<SeoReport> {
+      const items = await everything()
+      const checked = last()
+      const ignored = new Set((db.prepare('SELECT key FROM seo_ignored').all() as { key: string }[]).map(({ key }) => key))
+      const known = new Map(items.map((one) => [one.id, one]))
+      const linksIn = (path: string, id: string) => checked?.readings.filter((one) => one.id !== id && one.own.includes(path)).length ?? 0
+      return {
+        ...(checked && { checkedAt: checked.at }), checking: !!working, ...(trouble && { trouble }),
+        pages: items.map((one) => {
+          const live = one.state === 'not_published' ? undefined : checked?.readings.find(({ id }) => id === one.id)
+          const { seo_title: title, seo_description: description, seo_hidden: hidden } = one.draft
+          return {
+            id: one.id, title: one.title, path: one.path, state: one.state, onlySeo: one.onlySeo, ...(one.collection && { collection: one.collection }),
+            ...(title !== undefined && { written: { title: String(title), description: String(description), hidden: hidden === true } }),
+            ...(live && { live: { title: live.title, description: live.description, picture: live.picture, hidden: live.hidden } }),
+            linksIn: linksIn(one.path, one.id), linksOut: live?.own.length ?? 0,
+          }
+        }),
+        problems: (checked?.problems ?? []).flatMap((one) => { const page = known.get(one.page); return page ? [{ ...one, title: page.title, path: page.path, isNew: checked!.fresh.includes(one.key), ignored: ignored.has(one.key) }] : [] }).sort((a, b) => Number(b.isNew) - Number(a.isNew)),
+        ideas: (checked?.ideas ?? []).filter((one) => known.has(one.page) && known.has(one.to)),
+      }
+    },
+    /** Settles when a check that's running is done. */
+    async stop() { stopped = true; clearTimeout(soon); await working },
+  }
+}
+export type SeoCheck = ReturnType<typeof openSeo>
