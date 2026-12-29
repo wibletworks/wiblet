@@ -43,7 +43,7 @@ test('each page says what it’s about with nothing filled in, and what people w
   const hidden = await it.visit(post.path)
   assert.deepEqual([hidden.status, hidden.html.includes('<meta name="robots" content="noindex"/>'), hidden.html.includes('rel="canonical"')], [200, true, false])
   assert.ok(!(await it.visit('/sitemap.xml')).html.includes(post.path))
-  assert.match((await it.visit('/robots.txt')).html, new RegExp(`Disallow: /_wiblet/\\n\\nSitemap: ${it.site.url}/sitemap.xml`))
+  assert.match((await it.visit('/robots.txt')).html, new RegExp(`Disallow: /_wiblet/\\nDisallow: /_plugins/\\n\\nSitemap: ${it.site.url}/sitemap.xml`))
   assert.ok(!(await it.visit('/nowhere')).html.includes('canonical'))
 })
 
@@ -58,7 +58,7 @@ test('the code can say what search engines get, and a layout’s own tags stay',
     },
     collections: { people: defineCollection({ title: 'People', item: 'person', path: '/people', fields: { name: field.text({ label: 'Name' }) }, titledBy: 'name', seo: (content) => ({ description: `About ${content.name}` }), component: () => null }) },
   })
-  const see = (id: string, content = {}) => { const html = draw(site, placeById(site, id)!, content, {}, undefined, 'https://example.com'); return { html, ...readHead(html) } }
+  const see = (id: string, content = {}) => { const html = draw(site, placeById(site, id)!, content, {}, undefined, { origin: 'https://example.com' }); return { html, ...readHead(html) } }
   const home = see('home')
   assert.deepEqual([home.title, home.description, home.picture], ['Home', 'From the layout', 'https://example.com/harbour.jpg'])
   assert.ok(home.html.includes('<h1>heading,photo</h1>'), 'the page doesn’t get Wiblet’s own fields')
@@ -146,7 +146,7 @@ test('a post says that it’s an article, where it is and when it changed, and t
       people: defineCollection({ title: 'People', item: 'person', path: '/people', fields: { name: field.text({ label: 'Name' }) }, titledBy: 'name', component: () => null }),
     },
   })
-  const kinds = (id: string) => data(draw(site, placeById(site, id)!, { name: 'N' }, { [id]: { version: '1', publishedAt: '2026-01-01', by: '', content: {} } }, undefined, 'https://x.example')).map((one) => one['@type'])
+  const kinds = (id: string) => data(draw(site, placeById(site, id)!, { name: 'N' }, { [id]: { version: '1', publishedAt: '2026-01-01', by: '', content: {} } }, undefined, { origin: 'https://x.example' })).map((one) => one['@type'])
   assert.deepEqual([kinds('home'), kinds('shows/n'), kinds('people/n')], [['WebSite', 'LocalBusiness'], ['Event', 'BreadcrumbList'], ['BreadcrumbList']], 'nothing is guessed about a person')
 })
 

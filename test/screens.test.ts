@@ -375,7 +375,7 @@ test('every page is in one list, and one written in code opens as a preview that
   await screen.sees('In code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.pages a strong')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
-  assert.equal(pages.length, 8)
+  assert.equal(pages.length, 9)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
   await screen.sees('Change it in docs/using-the-admin.md.')
   await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open it at'))
@@ -443,6 +443,20 @@ test('someone fixes what the check of the website finds, from one place', async 
   box.blur()
   await press('Publish the change')
   await until('it is live', async () => (await it.visit()).html.includes('<title>Wiblet, the docs</title>'))
+})
+
+test('someone reads what visitors sent, and deletes one', async (t) => {
+  const it = await install(t)
+  await fetch(`${it.site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _form: 'feedback', _page: '/guides/deploying', _at: '1', _more: '', words: 'It left out Podman.', email: 'ana@example.com' }) })
+  const { document, press, sees, until } = await openScreens(t, it.admin.url)
+  ;(await until('the menu', () => document.querySelector<HTMLAnchorElement>('a[href="/plugins/forms"]'))).click()
+  await sees('Answers (1)')
+  await press('It left out Podman.')
+  await sees('From the page/guides/deploying')
+  await press('Delete')
+  await sees('gone for good')
+  await press('Delete')
+  await sees('Nobody has sent this yet.')
 })
 
 test('someone sends visitors on from an address that has no page', async (t) => {

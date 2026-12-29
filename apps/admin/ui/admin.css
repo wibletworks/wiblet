@@ -272,6 +272,31 @@ dt { color: var(--soft); }
 .new-one { margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: var(--wait-wash); color: var(--wait); font-size: 12px; font-weight: 600; }
 .addresses + .deleted, .deleted .addresses { margin-top: 20px; }
 .deleted .addresses button { margin: 0; }
+.plugin { display: grid; gap: 20px; }
+.plugin > * { min-width: 0; }
+.plugin h2, .plugin .notice, .plugin .tabs, .plugin .new, .plugin .after { margin: 0; }
+.plugin .tabs { flex-wrap: wrap; gap: 4px; padding: 0 0 10px; }
+.wide { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; border-block: 1px solid var(--line); }
+th { padding: 8px 20px 8px 0; color: var(--soft); font-size: 14px; font-weight: 500; text-align: left; }
+td { padding: 12px 20px 12px 0; border-top: 1px solid var(--line); vertical-align: top; }
+td:first-child { overflow-wrap: anywhere; }
+td .when { white-space: nowrap; }
+td .plain { text-align: left; }
+.numbers { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 0; }
+.numbers dt { color: var(--soft); font-size: 14px; }
+.numbers dd { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.numbers dd.when { font-size: 14px; font-weight: 400; }
+.answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 0; }
+.answer dt { color: var(--soft); font-size: 14px; }
+.answer dd { max-width: 70ch; white-space: pre-line; overflow-wrap: anywhere; }
+.sure { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chart { margin: 0; }
+.chart figcaption, .chart > div { display: flex; justify-content: space-between; gap: 16px; }
+.chart figcaption { margin-bottom: 8px; font-weight: 600; }
+.chart svg { display: block; width: 100%; height: 140px; border-bottom: 1px solid var(--line); }
+.chart .line { fill: none; stroke: var(--action); stroke-width: 2; }
+.chart .under-line { fill: var(--action); opacity: 0.12; }
 .titles { border-block: 1px solid var(--line); }
 .titles li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 28px; padding: 16px 0; }
 .titles li + li { border-top: 1px solid var(--line); }

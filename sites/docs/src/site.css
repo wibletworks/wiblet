@@ -46,6 +46,17 @@ article .date { margin-bottom: 24px; }
 article .summary { font-size: 21px; line-height: 1.45; }
 article p { white-space: pre-line; }
 article img { display: block; width: 100%; height: auto; margin: 28px 0; border-radius: 12px; }
+.feedback { max-width: 70ch; margin-top: 56px; padding: 28px 32px 32px; border-radius: 12px; background: var(--cream); }
+.feedback h2 { margin: 0 0 16px; font-size: 22px; }
+.feedback form { display: grid; gap: 18px; justify-items: start; }
+.feedback form > div { width: 100%; }
+.feedback label { font-weight: 600; }
+.feedback label span { color: var(--soft); font-weight: 400; }
+.feedback p { margin: 0; }
+.feedback :is(input, textarea) { box-sizing: border-box; display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--soft); border-radius: 8px; background: var(--paper); color: inherit; font: inherit; }
+.feedback [aria-invalid] { border-color: var(--red-ink); }
+.feedback :is([data-problem], [data-form-trouble]) { margin-top: 6px; color: var(--red-ink); font-weight: 600; }
+.feedback button { padding: 12px 22px; border: 0; border-radius: 999px; background: var(--ink); color: var(--cream); font: inherit; font-weight: 600; cursor: pointer; }
 footer { margin-top: 72px; padding-block: 28px 40px; color: var(--soft); font-size: 15px; }
 
 article { max-width: 70ch; margin: 40px 0 0; }

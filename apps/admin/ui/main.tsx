@@ -10,6 +10,7 @@ import { MediaScreen } from './Media.tsx'
 import { Icon, Initials, Notice, useRepeating } from './parts.tsx'
 import { Pages } from './Pages.tsx'
 import { Seo } from './Seo.tsx'
+import { PluginScreen } from './Plugin.tsx'
 import { People } from './People.tsx'
 import { Join, SignIn } from './SignIn.tsx'
 
@@ -76,6 +77,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
   const pageId = /^\/pages\/([^/]+)$/.exec(path)?.[1]
   const editing = pageId && decodeURIComponent(pageId)
   const collectionId = /^\/collections\/([^/]+)$/.exec(path)?.[1] ?? (editing && editing.includes('/') ? editing.split('/')[0] : undefined)
+  const plugin = site?.plugins.find((one) => path === `/plugins/${one.name}` && one.screens.includes('menu'))
   const website = site?.website
   return (
     <div className="app" onClick={follow}>
@@ -86,6 +88,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
           {site?.collections.map((one) => <a key={one.id} href={`/collections/${one.id}`} aria-current={collectionId === one.id ? 'page' : undefined}><Icon name="entries" /> {one.title}</a>)}
           <a href="/media" aria-current={path === '/media' ? 'page' : undefined}><Icon name="media" /> Media</a>
           <a href="/seo" aria-current={/^\/seo(\/|$)/.test(path) ? 'page' : undefined}><Icon name="search" /> SEO</a>
+          {site?.plugins.filter((one) => one.screens.includes('menu')).map((one) => <a key={one.name} href={`/plugins/${one.name}`} aria-current={path === `/plugins/${one.name}` ? 'page' : undefined}><Icon name="plugin" /> {one.title}</a>)}
           {session.onServer && <a href="/deploy" aria-current={path === '/deploy' ? 'page' : undefined}><Icon name="deploy" /> Deploy</a>}
           <a href="/agents" aria-current={path === '/agents' ? 'page' : undefined}><Icon name="agent" /> Agents</a>
           <a href="/people" aria-current={path === '/people' ? 'page' : undefined}><Icon name="people" /> People</a>
@@ -101,7 +104,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
       </aside>
       <main>
         {failure && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : /^\/seo(\/titles|\/redirects)?$/.test(path) ? <Seo path={path} owner={session.me.owner} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : /^\/seo(\/titles|\/redirects)?$/.test(path) ? <Seo path={path} owner={session.me.owner} /> : plugin ? <PluginScreen key={plugin.name} plugin={plugin} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription } from 'wiblet'
+import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription, Tool } from 'wiblet'
 import { isSeo, isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { readHead, seoAdvice } from 'wiblet/seo'
@@ -270,6 +270,12 @@ async function goLive(context: Context, { id: page, path }: Item, content: Conte
   wentLive(context, content.seo_hidden === true ? old : [path, ...old])
 }
 
+/** What a plugin's tool takes, as the rest of Wiblet's tools say it. */
+export const toolInput = ({ input = {} }: Omit<Tool, 'run'>) => Object.fromEntries(Object.entries(input).map(([name, { type, description, optional }]) => {
+  const kind = (type === 'number' ? z.number() : type === 'toggle' ? z.boolean() : z.string()).describe(description)
+  return [name, optional ? kind.optional() : kind]
+}))
+
 const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'Deploying is for an admin that runs on a server. On your own computer, the website follows its code by itself.'); return deploys }
 const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }
 
@@ -282,6 +288,8 @@ function operation<Shape extends z.ZodRawShape, Result>(parts: {
   input: Shape
   /** Changes nothing. */
   reads?: true
+  /** Only for the admin's screens. An agent has something better. */
+  screens?: true
   /** Changes what visitors see. */
   goesLive?: true
   run: (context: Context, input: z.output<z.ZodObject<Shape>>) => Promise<Result>
@@ -296,7 +304,7 @@ const revision = z.number().int().describe('The revision you last read. If the d
 export const operations = {
   list_pages: operation({
     title: 'List pages and collections',
-    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). Also lists the collections that entries can be added to, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
     input: {},
     reads: true,
     run: async (context) => {
@@ -305,6 +313,7 @@ export const operations = {
         website: { ...status, name: site?.name },
         pages: site?.pages.map((one) => describe(context, one).summary) ?? [],
         collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length })) ?? [],
+        plugins: site?.plugins?.map(({ name, title, screens, settings }) => ({ name, title, screens, settings })) ?? [],
       }
     },
   }),
@@ -693,6 +702,36 @@ export const operations = {
     input: { build: z.string().describe('The id of a build, from deploys') },
     goesLive: true,
     run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build); context.seo.soon(); return deploys.state(!!context.owner) },
+  }),
+  plugin_screen: operation({
+    title: 'Show a part of a plugin’s screen',
+    description: 'Gives what a plugin shows in the admin, as data.',
+    input: { plugin: z.string(), place: z.enum(['menu', 'seo', 'page']), params: z.record(z.string(), z.string()).optional() },
+    reads: true,
+    screens: true,
+    run: async (context, input) => {
+      // What visitors sent isn't for someone who was only let in to look at the website.
+      if (context.level && !reaches(context.level, 'edit')) throw new Problem('not_allowed', 'You were only let in to look at the website, and not at what its plugins keep.')
+      return { blocks: await context.website.pluginScreen(input.plugin, input.place, input.params ?? {}) }
+    },
+  }),
+  use_plugin: operation({
+    title: 'Use a plugin’s tool',
+    description: 'Has a plugin of the website do something.',
+    input: { plugin: z.string(), tool: z.string(), input: z.record(z.string(), z.unknown()).optional() },
+    reads: true,
+    screens: true,
+    run: async (context, input) => {
+      const plugin = (await knownSite(context)).site.plugins?.find((one) => one.name === input.plugin)
+      const tool = plugin && Object.hasOwn(plugin.tools, input.tool) ? plugin.tools[input.tool]! : undefined
+      if (!plugin || !tool) throw new Problem('not_found', `The website has no plugin called "${input.plugin}" with a tool called "${input.tool}".`)
+      if (context.level && !reaches(context.level, tool.level)) throw new Problem('not_allowed', 'Whoever connected you didn’t let you do this.')
+      const parsed = z.object(toolInput(tool)).strict().safeParse(input.input ?? {})
+      if (!parsed.success) throw new Problem('invalid', parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. '))
+      const answer = await context.website.usePlugin(plugin.name, input.tool, parsed.data, context.by)
+      if (tool.level !== 'read') context.changed?.()
+      return answer
+    },
   }),
   show_work: operation({
     title: 'Show what you’re working on',

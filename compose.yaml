@@ -9,6 +9,8 @@ services:
       WIBLET_SITE_KEY: ${WIBLET_SITE_KEY:?Make one with openssl rand -base64 32, and put it in .env}
       WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-}
     ports: ["127.0.0.1:4800:4800"]
+    # Settings for the website's plugins, such as a key for sending email.
+    env_file: [{ path: website.env, required: false }]
     volumes: ["website:/data"]
 
   admin:

@@ -1,4 +1,5 @@
 // Makes a live website: one folder with its code, its files and the parts of Wiblet it runs on. It needs Node and nothing else.
+import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { build } from 'vite'
@@ -30,6 +31,10 @@ export async function buildSite({ root, out = join(root, 'dist') }: { root: stri
       ssr: { noExternal: true },
       build: { ssr: true, ssrEmitAssets: true, outDir: next, emptyOutDir: false, target: 'node24', minify: false, rolldownOptions: { input: ENTRY, output: { entryFileNames: 'server.js', codeSplitting: false } } },
     })
+    try { execFileSync(process.execPath, [join(next, 'server.js')], { env: { PATH: process.env.PATH, WIBLET_TRY: '1' }, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: 60_000 }) } catch (error) {
+      const said = String((error as { stderr?: string }).stderr ?? '')
+      throw new Error(`The website’s code doesn’t start. ${/^\w*Error: (.+)$/m.exec(said)?.[1] ?? said.trim()}`)
+    }
     mkdirSync(join(next, 'public'))
     if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), join(next, 'public'), { recursive: true })
     if (existsSync(join(next, 'assets'))) renameSync(join(next, 'assets'), join(next, 'public/assets'))

@@ -68,7 +68,7 @@ A new page shows on the test website with the words its code starts with. It app
 
 ## Settings
 
-The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATA`, `HOST` and `PORT`. Your own code can read any other setting that you give that container. The test website doesn’t get those.
+The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATA`, `HOST` and `PORT`. Your own code and [plugins](plugins.md#settings-and-secrets) can read any other setting that you give that container, and `website.env` beside `compose.yaml` is a place for them. The test website doesn’t get those.
 
 The admin’s container also takes `WIBLET_TEST_ADDRESS` and `WIBLET_TEST_PORT`, which is 4801 unless you say. Without an address for the test website, nothing can be connected.
 

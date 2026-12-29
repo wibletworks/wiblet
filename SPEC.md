@@ -48,8 +48,10 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** a check of the whole live site after anything is published, links worth adding, and one place to edit every title and description
    - **Done:** structured data, pages that say almost the same, pages to read again, and telling search engines about each change
    - Not built, because they need data from outside: rankings, search volumes, backlinks and what competitors do
-10. Plugins, whose server code runs with the website: Forms, then Email, PostHog and Google Search Console
+10. Plugins, whose server code runs with the website:
+    - **Done:** how plugins work, and Forms
+    - Email on Resend, a small PostHog plugin, and Google Search Console
 
 ## Not in the first version
 
-Approval chains and signed releases, isolating plugins from the core, bookings, contacts, analytics, a plugin marketplace, and many websites on one install.
+Approval chains and signed releases, isolating plugins from the core, bookings, contacts, visitor statistics of its own, a plugin marketplace, and many websites on one install.

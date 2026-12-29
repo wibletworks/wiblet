@@ -327,7 +327,7 @@ Every page and collection with fields gets four more for this. Their names start
 
 `layout` in `src/site.tsx` is a React component for the whole document, from `<html>` down. Put the header, footer and stylesheet there. Files in `public` are served from `/`.
 
-Pages are drawn on the server and send no JavaScript of their own, so state, effects and click handlers don’t work in them yet.
+Pages are drawn on the server and send no JavaScript of their own, so state, effects and click handlers don’t work in them yet. For a form, use [the Forms plugin](plugins.md#forms).
 
 ## The Bridge
 
