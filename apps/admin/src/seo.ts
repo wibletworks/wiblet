@@ -2,6 +2,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Content } from 'wiblet'
 import type { Redirect } from 'wiblet/addresses'
+import { readablePath } from 'wiblet/content'
 import { searchKey } from 'wiblet/http'
 import { readHead, type Head } from 'wiblet/seo'
 import type { PageState } from './operations.ts'
@@ -43,7 +44,7 @@ export function readPage(id: string, status: number, html: string, path: string,
   const linksIn = (part: string) => [...new Set([...part.matchAll(/<a\b[^>]*?\shref="([^"]*)"/gi)].flatMap(([, href]) => {
     if (!URL.canParse(href!.replaceAll('&amp;', '&'), `${origins[0]}${path}`)) return []
     const to = new URL(href!.replaceAll('&amp;', '&'), `${origins[0]}${path}`)
-    return origins.includes(to.origin) ? [decodeURI(to.pathname).replace(/(.)\/+$/, '$1')] : []
+    return origins.includes(to.origin) ? [readablePath(to.pathname).replace(/(.)\/+$/, '$1')] : []
   }))]
   return {
     id, status, ...readHead(html),

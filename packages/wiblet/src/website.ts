@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { createElement } from 'react'
 import { openAddresses, type Redirect } from './addresses.ts'
-import { isSafeHref, isSlug, mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
+import { isSafeHref, isSlug, mediaIn, mediaOf, publishProblems, readablePath, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, searchKey, send } from './http.ts'
 import type { PageInfo } from './dev.ts'
 import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Fault, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
@@ -16,6 +16,9 @@ import { openPlugins } from './plugin-host.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
+
+/** An address the way a header can carry it. */
+const inHeader = (address: string) => (/^[\x21-\x7e]+$/.test(address) ? address : encodeURI(readablePath(address)))
 
 export interface WebsiteOptions {
   load: () => Promise<Site>
@@ -91,9 +94,11 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   /** After a new build or anything published, pages may have moved. */
   const lookForMoves = (site: Site) => { if (looked?.site !== site || looked.published !== published) { addresses.look(visiblePlaces(site)); looked = { site, published } } }
 
+  /** Draws a page with all that a visitor gets, to see whether the code can. */
+  const tryOut = (site: Site, place: Place, content: Content) => plugins.finish(site, draw(site, place, content, published, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) })
   /** Draws everything that visitors can see, and says what the code fails on. */
   function check(site: Site) {
-    return visiblePlaces(site, test).flatMap((place) => { try { draw(site, place, published[place.id]?.content ?? {}, published); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
+    return visiblePlaces(site, test).flatMap((place) => { try { tryOut(site, place, published[place.id]?.content ?? {}); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
   }
 
   /** Where visitors open the website. Search engines need one address for each page, so it's best if someone has said. */
@@ -134,7 +139,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       }
     }
     if (action === 'redirect') {
-      const { from = '', to = null, by = 'Someone' } = body
+      const { from: given = '', to = null, by = 'Someone' } = body
+      const from = readablePath(given)
       lookForMoves(site)
       if (body.remove) { addresses.remove(from); addresses.forget(from); return send(response, 200, addresses.list()) }
       if (!/^\/[^/?#\s][^?#\s]*$/.test(from) || from.endsWith('/')) return send(response, 422, { message: 'The old address has to be one on this website, such as /old-page, with nothing after a ? or #.' })
@@ -164,7 +170,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
     try {
-      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change, { origin: originFor(site, request) })) : draw(site, place, content, published)
+      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change, { origin: originFor(site, request) })) : tryOut(site, place, content)
     } catch (error) {
       return send(response, 422, { message: `The page’s code failed with this content: ${(error as Error).message}` })
     }
@@ -210,10 +216,13 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
   async function show(request: IncomingMessage, response: ServerResponse, site: Site, { state, status }: { state?: Record<string, unknown>; status?: number } = {}) {
     const url = new URL(request.url ?? '/', 'http://website')
-    const path = url.pathname.replace(/(.)\/+$/, '$1')
+    const path = readablePath(url.pathname).replace(/(.)\/+$/, '$1')
     const origin = originFor(site, request)
     if (path === `/${searchKey(key)}.txt`) return void response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(searchKey(key))
-    if (path === '/robots.txt' || path === '/sitemap.xml') return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : path.endsWith('xml') ? sitemap(site, published, origin) : robots(origin))
+    if (path === '/robots.txt' || path === '/sitemap.xml') {
+      const words = path.endsWith('xml') ? sitemap(site, published, origin) : robots(origin)
+      return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : words)
+    }
     lookForMoves(site)
     const place = placeByPath(site, path, published)
     const release = place && published[place.id]
@@ -223,7 +232,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const draft = place && dev?.draft(place.id)
     const early = (dev || test) && place && (draft || !place.slug) && !visible
     const lead = visible || early ? undefined : addresses.find(path)
-    if (lead?.to) return void response.writeHead(301, { location: url.search && !/[?#]/.test(lead.to) ? lead.to + url.search : lead.to, 'cache-control': 'no-cache' }).end()
+    if (lead?.to) return void response.writeHead(301, { location: inHeader(url.search && !/[?#]/.test(lead.to) ? lead.to + url.search : lead.to), 'cache-control': 'no-cache' }).end()
     if (!visible && !early && !lead && !dev && request.method === 'GET') addresses.notFound(path, linkedFrom(request))
     const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
     const visit = { origin: what.id ? origin : undefined, query: url.search, ...(state && { state }) }
@@ -258,6 +267,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       }
     },
     stop: () => plugins.stop(),
+    idle: () => plugins.idle(),
     /** Pages that visitors can't see yet, by title. */
     unpublished: async () => {
       const site = await load()

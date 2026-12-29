@@ -45,6 +45,8 @@ export function mediaIn(content: unknown): string[] {
 }
 
 /** True when a browser can follow the address safely. It keeps out javascript: and the like. */
+/** An address's path as people write it, such as /café. One that isn't written right stays as it is. */
+export const readablePath = (path: string) => { try { return decodeURI(path) } catch { return path } }
 export const isSafeHref = (href: string) => /^(https?:\/\/\S+|mailto:\S+|tel:\S+|#\S*|\/(?!\/)\S*)$/i.test(href)
 
 /** Whether a field is one of Wiblet's own, for search engines, and not from the page's code. */

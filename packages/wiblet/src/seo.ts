@@ -76,12 +76,12 @@ export function withHead(html: string, site: Site, place: Place, content: Conten
 /** Every page that visitors can see, and that isn't hidden from search. */
 export function openPages(site: Site, published: Published) {
   const places = [...Object.keys(site.pages), ...Object.keys(published).filter((id) => id.includes('/'))].flatMap((id) => placeById(site, id, published) ?? [])
-  return places.filter((place) => published[place.id] || isWrittenInCode(place)).filter((place) => !seoOf(place, { ...place.start, ...published[place.id]?.content }).hidden)
+  return places.filter((place) => published[place.id] || isWrittenInCode(place)).filter((place) => { try { return !seoOf(place, { ...place.start, ...published[place.id]?.content }).hidden } catch { return false } })
 }
 export function sitemap(site: Site, published: Published, origin: string) {
   const urls = openPages(site, published)
     // The date is when its words last changed. A page that's written in code doesn't say, because a wrong date is worse than none.
-    .map((place) => `<url><loc>${safe(origin + place.path)}</loc>${published[place.id] ? `<lastmod>${published[place.id]!.publishedAt}</lastmod>` : ''}</url>`)
+    .map((place) => `<url><loc>${safe(new URL(place.path, origin).href)}</loc>${published[place.id] ? `<lastmod>${published[place.id]!.publishedAt}</lastmod>` : ''}</url>`)
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`
 }
 export const robots = (origin: string) => `User-agent: *\nDisallow: /_wiblet/\nDisallow: /_plugins/\n\nSitemap: ${origin}/sitemap.xml\n`

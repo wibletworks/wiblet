@@ -1,7 +1,10 @@
 // What search engines and share previews get.
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { createElement } from 'react'
 import { defineCollection, definePage, defineSite, field, type LayoutProps } from 'wiblet'
@@ -9,7 +12,9 @@ import { draw, placeById } from '../packages/wiblet/src/render.ts'
 import { shorten } from 'wiblet/content'
 import { readHead, seoAdvice, sitemap } from 'wiblet/seo'
 import { findProblems, linkIdeas, readPage, type SeoItem } from '../apps/admin/src/seo.ts'
+import { createWebsite } from '../packages/wiblet/src/website.ts'
 import { install } from './install.ts'
+import { serve } from './website.ts'
 
 test('each page says what it’s about with nothing filled in, and what people write wins', async (t) => {
   const it = await install(t)
@@ -176,4 +181,21 @@ test('search engines are told about each change once an owner says so', async (t
   assert.deepEqual([told.length, told[0].host, told[0].urlList], [1, 'www.example.com', ['https://www.example.com/blog/one', 'https://www.example.com/blog/two']])
   assert.equal((await it.visit(new URL(told[0].keyLocation).pathname)).html, told[0].key)
   assert.match((await it.call('seo_report')).body.telling.last.trouble, /couldn’t read https:\/\/www\.example\.com\/[0-9a-f]{32}\.txt/)
+})
+
+test('content that breaks a page’s SEO never goes live, and one odd link doesn’t stop the check', async (t) => {
+  const fields = { when: field.text({ label: 'When' }) }
+  const site = defineSite({ name: 'X', layout: ({ children }) => createElement('html', null, createElement('head'), createElement('body', null, children)), pages: {
+    home: definePage({ title: 'Home', path: '/', fields, start: { when: 'Now' }, component: ({ content }) => createElement('p', null, content.when) }),
+    event: definePage({ title: 'Event', path: '/event', fields, start: { when: 'Now' }, component: ({ content }) => createElement('p', null, content.when), seo: ({ when }) => ({ description: new Date(when).toISOString() }) }),
+  } })
+  const data = mkdtempSync(join(tmpdir(), 'wiblet-'))
+  t.after(() => rmSync(data, { recursive: true, force: true }))
+  const website = createWebsite({ load: async () => site, key: 'key', data })
+  const url = await serve(t, (request, response) => void website.answer(request, response))
+  const publish = async (id: string, when: string) => (await fetch(`${url}/_wiblet/publish`, { method: 'POST', headers: { authorization: 'Bearer key' }, body: JSON.stringify({ bridge: 1, page: id, version: '1', publishedAt: new Date().toISOString(), by: 'Jo', content: { when, seo_title: '', seo_description: '', seo_picture: { id: '', alt: '' }, seo_hidden: false } }) })).json() as Promise<{ message?: string; version?: string; problems?: unknown }>
+  assert.deepEqual(await publish('home', 'Now'), { version: '1' })
+  assert.match((await publish('event', 'next Friday')).message!, /failed with this content: Invalid time/)
+  assert.match(await (await fetch(`${url}/sitemap.xml`)).text(), /<loc>http:\/\/localhost[^<]*|<loc>http:\/\/127/)
+  assert.deepEqual(readPage('home', 200, '<body><a href="/50%-off">Sale</a><a href="/caf%C3%A9">Café</a></body>', '/', ['https://x.example']).links, ['/50%-off', '/café'])
 })

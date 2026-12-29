@@ -53,5 +53,5 @@ export async function startLive(site: Site, folder: string) {
   // Nobody can reach it without the host that started it, so it goes when that does, even if the host was killed.
   const parent = process.ppid
   if (process.env.WIBLET_HOSTED) setInterval(() => { if (process.ppid !== parent) process.exit() }, 1000).unref()
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref() })
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { server.close(() => void website.idle().then(() => process.exit(0))); server.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref() })
 }

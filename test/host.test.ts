@@ -1,7 +1,8 @@
 // A website that's sent its builds: each one has to prove itself before it takes over, and the last ones stay to go back to.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -134,4 +135,60 @@ test('the website goes when its host is killed, and doesn’t carry on unseen', 
   assert.ok(there())
   host.kill()
   for (let tries = 0; there(); tries++) { assert.ok(tries < 100, 'it’s still running'); await new Promise((done) => setTimeout(done, 50)) }
+})
+
+/** A build that's only what the host needs of one, and slow or broken where a test says. */
+function tiny(place: string, id: string, { start = '', check = 0 }: { start?: string; check?: number } = {}) {
+  const folder = join(place, `tiny-${id}`)
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'package.json'), JSON.stringify({ type: 'module', wiblet: { builtAt: new Date().toISOString() } }))
+  writeFileSync(join(folder, 'server.js'), `import { createServer } from 'node:http'
+${start}
+const server = createServer((request, response) => {
+  if (request.url === '/crash') process.exit(3)
+  if (request.url === '/_wiblet/check') setTimeout(() => response.end('{"problems":[]}'), ${check}); else response.end('{"id":"${id}"}')
+}).listen(0, '127.0.0.1', () => console.log('Website  http://localhost:' + server.address().port))
+process.on('SIGTERM', () => process.exit())`)
+  return { id, file: execFileSync('tar', ['-czf', '-', '-C', folder, '.']) }
+}
+const pause = (time: number) => new Promise((done) => setTimeout(done, time))
+
+test('no request and no slow or broken build can hold up the website', async (t) => {
+  const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-host-')))
+  t.after(() => rmSync(place, { recursive: true, force: true }))
+  const data = join(place, 'data')
+  let host = await startHost({ key, data, port: 0 })
+  t.after(() => host.stop())
+  const shown = async () => (await fetch(host.url)).text()
+  assert.equal((await put(host.url, tiny(place, 'one', { start: 'await new Promise((done) => setTimeout(done, 400))' }))).status, 200)
+
+  // Node would throw on passing this on.
+  const socket = connect(Number(new URL(host.url).port), '127.0.0.1')
+  socket.write('GET / HTTP/1.1\r\nHost: x\r\nTrailer: X-A\r\nConnection: close\r\n\r\n')
+  assert.match(await new Promise<string>((done) => { let said = ''; socket.on('data', (words) => { said += words }).on('close', () => done(said)) }), /200 OK/)
+
+  // The admin asks while a build is slow, and stops waiting.
+  const slow = put(host.url, tiny(place, 'two', { check: 800 }))
+  await pause(300)
+  await assert.rejects(fetch(`${host.url}/_wiblet/site`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(100) }))
+  assert.equal((await slow).body.now, 'two')
+  assert.equal((await put(host.url, tiny(place, 'three'))).body.now, 'three', 'the next one still gets through')
+
+  // The website stops by itself while a new build is being looked at. Whichever starts last, the new one stays.
+  assert.equal((await bridge(host.url, 'build/one', { method: 'POST' })).status, 200)
+  const next = put(host.url, tiny(place, 'four', { check: 500 }))
+  await pause(300)
+  await fetch(`${host.url}/crash`).catch(() => {})
+  assert.equal((await next).body.now, 'four')
+  await pause(900)
+  assert.match(await shown(), /four/)
+  assert.equal(readFileSync(join(data, 'builds/now'), 'utf8'), 'four')
+
+  // What was running can't start any more, so only a new build helps.
+  await host.stop()
+  writeFileSync(join(data, 'builds/four/server.js'), 'throw new Error("A setting is gone")')
+  host = await startHost({ key, data, port: 0 })
+  assert.equal((await fetch(host.url)).status, 503)
+  assert.equal((await put(host.url, tiny(place, 'five'))).body.now, 'five')
+  assert.match(await shown(), /five/)
 })

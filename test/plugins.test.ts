@@ -2,10 +2,13 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { definePlugin, defineService, offer, type Plugin } from 'wiblet'
+import { defineForm, forms } from 'wiblet/forms'
 import { checkPlugins } from '../packages/wiblet/src/plugins.ts'
 import { install, keys } from './install.ts'
+import { openWebsite } from './website.ts'
 
 const words = (form: Record<string, string>) => new URLSearchParams({ _form: 'feedback', _page: '/guides/deploying', _at: String(Date.now() - 60_000), _more: '', words: 'It left out Podman.', email: '', ...form })
 
@@ -91,4 +94,23 @@ test('a website’s plugins are checked when it starts, in words that say what t
   assert.throws(() => checkPlugins({ plugins: [poster, poster] }), /twice/)
   assert.throws(() => checkPlugins({ plugins: [make('Not Good')] }), /small letters/)
   assert.throws(() => checkPlugins({ plugins: [make('a', { needs: [paint], offers: poster.offers! }), make('b', { uses: [post], offers: [offer(paint, () => ({}))] })] }), /in a circle: A, B, A/)
+})
+
+test('answers go when they’re old, and a flood doesn’t fill the disk or keep people out', async (t) => {
+  const form = defineForm({ title: 'Contact', fields: { name: { kind: 'text', label: 'Your name' } } })
+  const site = await openWebsite(t, [forms({ forms: { contact: form }, keepDays: 30 })], {})
+  const send = async (more: Record<string, string> = {}) => (await fetch(`${site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _form: 'contact', _page: '/', _at: '1', _more: '', name: 'Ana', ...more }) })).status
+  const list = async (spam = false) => (await site.tool('forms', 'list_answers', { form: 'contact', spam })).body.answer.answers as { at: string }[]
+  assert.equal(await send({ _page: `/${'a'.repeat(400)}` }), 400)
+  for (let count = 0; count < 40; count++) assert.equal(await send(count % 2 ? { _more: 'x' } : { _at: '' }), 303, 'a machine isn’t told that it was caught')
+  assert.equal((await list(true)).length, 30)
+  assert.equal(await send(), 303, 'and a person still gets through')
+  assert.equal((await list()).length, 1)
+
+  const database = new DatabaseSync(join(site.data, 'plugins/forms.db'))
+  database.exec("UPDATE answers SET at = '2020-01-01T00:00:00.000Z' WHERE spam = 0")
+  database.close()
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 2 * 60 * 60_000 })
+  await fetch(site.url)
+  assert.equal((await list()).length, 0, 'any visit is enough')
 })
