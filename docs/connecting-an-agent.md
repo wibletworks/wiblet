@@ -1,20 +1,48 @@
 # Connecting an agent
 
-An agent can do everything that a person can do in the admin. Both use the same operations, so neither has anything the other lacks. The agent connects over MCP.
+An agent can do what a person can do in the admin, as far as you let it. Both use the same operations. The agent connects over MCP.
 
-## Connect Claude Code
+## Connect one
 
-With Wiblet running, open **Agents** in the admin, copy the command and run it in a terminal on the same computer. It looks like this:
+Keep Wiblet running, and run the agent’s command in a terminal on the same computer. The admin’s **Agents** screen has both, with your own address in them.
+
+Claude Code:
 
 ```sh
-claude mcp add --transport http wiblet http://localhost:4700/mcp --header "Authorization: Bearer YOUR_KEY"
+claude mcp add --transport http wiblet http://localhost:4700/mcp && claude mcp login wiblet
 ```
 
-Then ask for something, such as “Change the heading on the home page to Hello, and publish it”.
+Codex:
 
-Another agent needs the same address and key. It has to support MCP over HTTP and run on the same computer.
+```sh
+codex mcp add wiblet --url http://localhost:4700/mcp
+```
 
-The key can publish to the website, so treat it like a password. To replace it, delete `.wiblet/keys.json` and start Wiblet again. That also makes a new key for the website, so restart both.
+The agent opens Wiblet in your browser. If people [sign in](signing-in.md) here, you sign in first. Then you see what the agent asks for, and choose:
+
+- **What to call it.** Its changes show as that name. Once people sign in, they show whose it is too, such as “Codex for Sam Lee”.
+- **What it can do.** It can edit and publish, edit but not publish, or only look. It doesn’t get the tools for the rest.
+
+Then ask it for something, such as “Change the heading on the home page to Hello, and publish it”.
+
+Any other agent that supports MCP over HTTP works the same way, and needs the address `http://localhost:4700/mcp`. It has to run on the same computer.
+
+If it says that it isn’t signed in, sign in again with `claude mcp login wiblet` or `codex mcp login wiblet`. It takes the place of the one you had by that name.
+
+## Use a token instead
+
+A script, or a tool that can’t open a browser, can send an access token. Press **Make a token** on the Agents screen, say what it’s for and what it can do, and copy it. Wiblet only shows it once. Send it with each request, as `Authorization: Bearer` and then the token.
+
+Treat a token like a password. It works until someone removes it.
+
+## See and remove them
+
+The Agents screen lists every agent and token, what each can do and when it was last used. You see your own, and an owner sees everyone’s. **Remove** works at once.
+
+- When someone is removed from Wiblet, their agents and tokens stop too.
+- An agent that signed in and wasn’t used for 90 days has to sign in again.
+- Each website has its own list, because it has its own admin data.
+- If you had an agent connected with the key from an older Wiblet, it’s in the list as “Agent” and still works. Once you’ve connected it again, remove the old one.
 
 ## What needs code
 
@@ -60,13 +88,14 @@ To change a page, call these in order:
 - **Lists are replaced whole.** Send every item, including the ones you didn’t change.
 - **Links** are `{ "label": "Read more", "href": "/guides" }`. The address starts with `https://`, `http://`, `/`, `#`, `mailto:` or `tel:`.
 - **Before you change the website’s code,** check that `website.folder` in `list_pages` is the folder you’re working in. Someone can have several copies of a website. It’s only there while the website runs from its code on the same computer.
-- **Then call `show_work`** with the `code` that `get_page` gives, or another file and component. The person building the website sees an outline around it, with “Agent”, in their local preview. `shown` is true once a page that’s open in a browser has drawn it. That doesn’t say that anyone is looking. If it’s false, `message` says why, and you can carry on.
+- **Then call `show_work`** with the `code` that `get_page` gives, or another file and component. The person building the website sees an outline around it, with your name, in their local preview. `shown` is true once a page that’s open in a browser has drawn it. That doesn’t say that anyone is looking. If it’s false, `message` says why, and you can carry on.
 - **Before you publish,** look at `unpublished` in `get_page`. It lists every field that differs from what visitors see, with both values, because publishing sends other people’s changes too.
-- **People see your changes at once.** If someone has the page open, a saved draft shows up in front of them, with “Agent” where you made the change.
+- **People see your changes at once.** If someone has the page open, a saved draft shows up in front of them, with your name where you made the change.
 - **`save_draft` merges.** If someone typed after you read the page, only the words you changed are put in, and theirs stay. The draft it gives back has both, so read it before you publish.
 - **`changed_since`** means the draft has changed since your `revision`. Publishing, discarding and restoring always need the newest one, and `save_draft` only refuses one that’s very old. Call `get_page`, look at what changed, and try again.
 - **`invalid`** comes with `fields`, which says what is wrong and where, such as `guides.0.title`.
 - **`website_off`** means the website isn’t answering. Drafts can still be saved.
 - **`website_refused`** means it answered but wouldn’t do it. The message says why.
+- **`not_allowed`** means whoever connected you didn’t let you do that. If you can’t publish, say what’s ready and ask them to.
 
-The admin shows who made each change. Everything done with this key shows as “Agent”. It can’t decide who signs in. Only an [owner](signing-in.md) does that, in the admin.
+The admin shows who made each change. No agent can decide who signs in, or let another agent in. People do that in the admin.

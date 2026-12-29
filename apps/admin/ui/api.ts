@@ -1,5 +1,7 @@
 import type { ContentProblem } from 'wiblet/content'
 import type { Operations } from '../src/operations.ts'
+import type { AgentRow, Level } from '../src/access.ts'
+import type { Asking } from '../src/oauth.ts'
 import type { Me } from '../src/people.ts'
 
 export type Answer<Name extends keyof Operations> = Awaited<ReturnType<Operations[Name]['run']>>
@@ -48,5 +50,9 @@ export const door = <Name extends keyof Doors>(name: Name, given: object = {}) =
 export const whoAmI = () => ask<Session>('/api/me')
 export interface SignInSettings { passwords: boolean; back: string; provider?: { name: string; issuer: string; clientId: string; domains: string } }
 export const signInSettings = (change?: object) => ask<SignInSettings>('/api/sign_in_settings', change)
-export interface Connection { url: string; key: string; tools: { title: string; goesLive: boolean }[] }
-export const connection = () => ask<Connection>('/api/connection')
+export interface AgentList { url: string; agents: AgentRow[]; tools: { title: string; level: Level }[]; /** One that was just made. */ token?: string }
+/** What's connected over MCP, after a change if there is one. */
+export const agents = (change?: object) => ask<AgentList>('/api/agents', change)
+export type { Asking }
+/** What the agent at this address asks for, or the answer to it. */
+export const approve = <T = Asking>(answer: object) => ask<T>(location.pathname, answer)

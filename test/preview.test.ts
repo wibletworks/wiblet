@@ -144,7 +144,7 @@ test('open pages show drafts, cursors and what an agent says it’s working on',
   await until('its words', async () => /<h1[^>]*data-wiblet-words="0-19"[^>]*>Written by an agent</.test((await visit()).html))
   const now = await doing()
   assert.equal(now.state, 'not_published')
-  assert.deepEqual(now.doing.people, [{ page: 'home', name: 'Agent', path: 'heading', index: 19, from: 19, title: 'Home', address: '/' }])
+  assert.deepEqual(now.doing.people, [{ page: 'home', name: 'Agent', colour: 'Agent', path: 'heading', index: 19, from: 19, title: 'Home', address: '/' }])
   assert.equal((await fetch(`${url}${/<img[^>]* src="([^"]+)"/.exec((await visit()).html)![1]}`)).status, 200, 'a draft’s picture shows')
 
   // Someone types and highlights in the admin.

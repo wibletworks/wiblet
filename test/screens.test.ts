@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 import { install } from './install.ts'
 import { openTab } from './tab.ts'
 
-async function openScreens(t: TestContext, adminUrl: string, path = '/') {
+async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies: string[] = []) {
   const { window, cookieJar } = new JSDOM('<!doctype html><div id="app"></div>', { url: adminUrl + path, pretendToBeVisual: true })
   const real = globalThis.fetch
   const add = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
@@ -21,10 +21,12 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/') {
   add('removeEventListener', window.removeEventListener.bind(window))
   add('CSS', { escape: (text: string) => text.replaceAll('.', '\\.') })
   add('fetch', async (path: string, options?: RequestInit) => {
-    const response = await real(new URL(path, adminUrl), { ...options, headers: { ...options?.headers, cookie: cookieJar.getCookieStringSync(adminUrl) } })
+    const { href } = new URL(path, adminUrl)
+    const response = await real(href, { ...options, headers: { ...options?.headers, ...(options?.method === 'POST' && { origin: adminUrl }), cookie: cookieJar.getCookieStringSync(href) } })
     for (const one of response.headers.getSetCookie()) cookieJar.setCookieSync(one, adminUrl)
     return response
   })
+  for (const one of cookies) cookieJar.setCookieSync(one, adminUrl)
   const vite = await createServer({ configFile: false, root: join(import.meta.dirname, '../apps/admin/ui'), appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null } })
   const { root } = await vite.ssrLoadModule('/main.tsx')
   t.after(async () => { root.unmount(); add('fetch', real); await vite.close(); window.close() })
@@ -486,6 +488,34 @@ test('someone turns on sign-in, invites someone, and sees them by name', async (
   await screen.press('Sign in')
   await screen.until('the page again', () => !screen.document.querySelector('.door'))
   await screen.until('Kim is still here', () => screen.document.querySelector('.who .badge')?.textContent === 'KP')
+})
+
+test('someone lets an agent in, as far as they choose', async (t) => {
+  const it = await install(t)
+  // An agent registers, and opens this in the browser.
+  const { client_id } = await (await fetch(`${it.admin.url}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Codex', redirect_uris: ['http://localhost/callback'], token_endpoint_auth_method: 'none' }) })).json() as { client_id: string }
+  const asked = await fetch(`${it.admin.url}/oauth/authorize?${new URLSearchParams({ client_id, response_type: 'code', redirect_uri: 'http://localhost:51234/callback', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`, { redirect: 'manual' })
+  const approving = await openScreens(t, it.admin.url, asked.headers.get('location')!, asked.headers.getSetCookie())
+  await approving.sees('Let Codex in?')
+  await approving.sees('What it changes shows as “Codex”')
+  await approving.type('What to call it', 'My Codex')
+  approving.document.querySelectorAll<HTMLInputElement>('.levels input')[1]!.click()
+  await approving.press('Let it in')
+  await approving.until('the answer', async () => ((await (await fetch(`${it.admin.url}/api/agents`)).json()) as any).agents.some(({ name, level }: { name: string; level: string }) => name === 'My Codex' && level === 'edit'))
+})
+
+test('someone makes a token for a script, and removes it', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url, '/agents')
+  await screen.sees(`claude mcp add --transport http wiblet ${it.admin.url}/mcp`)
+  await screen.press('Make a token')
+  await screen.type('What is it for?', 'Nightly check')
+  await screen.press('Make the token')
+  await screen.sees('This is the token for Nightly check')
+  assert.match(screen.document.querySelector('[role=status] code')!.textContent!, /^wiblet_/)
+  await screen.press('Remove Nightly check')
+  await screen.press('Remove Nightly check')
+  await screen.until('it’s gone', () => ![...screen.document.querySelectorAll('.people strong')].some((one) => one.textContent === 'Nightly check'))
 })
 
 test('a first start without a website says what to do', async (t) => {

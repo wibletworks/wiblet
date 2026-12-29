@@ -70,7 +70,7 @@ const goTo = (element: Element | undefined) => element && (() => element.scrollI
 function usual(): Words | undefined {
   const { code, people } = doing
   if (code) return { words: `${code.by} is working on ${code.name}, in ${code.file.split('/').at(-1)}`, tone: 'go', act: goTo(madeBy(code)[0]?.[0]) }
-  const one = people.find(({ name }) => name === 'Agent') ?? people.find(({ path }) => path)
+  const one = people.find(({ colour }) => colour === 'Agent') ?? people.find(({ path }) => path)
   if (one && one.page !== info?.id) return { words: `${one.name} is on ${one.title}`, tone: 'go', act: () => { location.href = one.address } }
   if (one) return { words: `${one.name} is editing this page`, tone: 'go', act: goTo(showing(one.path)[0]) }
   return info && { words: `${info.title}: ${STATES[info.state]}`, tone: info.state === 'live' || info.state === 'code' ? 'go' : 'wait' }

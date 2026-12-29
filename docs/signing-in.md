@@ -56,7 +56,10 @@ Having an account at the provider isn’t enough. Someone gets in when one of th
 
 Once your own account is connected, **Turn off passwords** leaves the provider as the only way in. If the provider ever stops working, `npm run password` turns them back on.
 
+## Agents
+
+Each person [connects their own](connecting-an-agent.md), and an agent never does more than its person lets it. Whatever was connected before you turned sign-in on becomes yours. An agent can see who’s here, but can’t invite or remove anyone.
+
 ## What isn’t here yet
 
-- The admin only answers on the computer it runs on, signed in or not.
-- Agents still use one key, on the **Agents** screen. An agent can see who’s here, but can’t invite or remove anyone.
+The admin only answers on the computer it runs on, signed in or not.
