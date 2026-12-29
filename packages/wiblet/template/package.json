@@ -18,6 +18,7 @@
     "wiblet": "file:wiblet.tgz"
   },
   "devDependencies": {
+    "@types/node": "^24.0.0",
     "@types/react": "^19.3.4",
     "typescript": "^7.1.2"
   }

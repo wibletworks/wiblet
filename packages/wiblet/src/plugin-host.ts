@@ -19,6 +19,15 @@ export interface PluginHostOptions {
   page: (site: Site, request: Request, path: string, state: Record<string, unknown>, status?: number) => Promise<Response>
 }
 
+/** Whether a page of another website is sending this. Browsers say so, and nothing else does, so it doesn't prove who anyone is. */
+function isFromElsewhere({ method, headers }: IncomingMessage) {
+  if (method === 'GET' || method === 'HEAD') return false
+  const [site, origin] = [headers['sec-fetch-site'], headers.origin]
+  if (site) return site !== 'same-origin' && site !== 'none'
+  // Older browsers only give the address.
+  return !!origin && (!URL.canParse(origin) || new URL(origin).host !== headers.host)
+}
+
 export function openPlugins({ data, env, mode, address, pages, page }: PluginHostOptions) {
   /** By plugin, and kept while the code changes. */
   const databases = new Map<string, DatabaseSync>()
@@ -97,8 +106,10 @@ export function openPlugins({ data, env, mode, address, pages, page }: PluginHos
       const url = new URL(request.url ?? '/', origin)
       const [, name = '', route = ''] = /^\/_plugins\/([a-z0-9-]+)\/([\w./-]+)$/.exec(url.pathname) ?? []
       const plugin = find(site, name)
-      const run = plugin && Object.hasOwn(plugin.routes ?? {}, route) ? plugin.routes![route]! : undefined
-      if (!run) return void response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('There’s nothing here.')
+      const found = plugin && Object.hasOwn(plugin.routes ?? {}, route) ? plugin.routes![route]! : undefined
+      if (!found) return void response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('There’s nothing here.')
+      const { run, fromElsewhere } = typeof found === 'function' ? { run: found } : found
+      if (!fromElsewhere && isFromElsewhere(request)) return void response.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' }).end('This can only be sent from its own website.')
       const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
       let body: Buffer | undefined
       try { body = hasBody ? await readBody(request, 1_000_000) : undefined } catch { return void response.writeHead(413, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' }).end('That’s too much to send at once.') }

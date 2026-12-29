@@ -114,3 +114,32 @@ test('answers go when they’re old, and a flood doesn’t fill the disk or keep
   await fetch(site.url)
   assert.equal((await list()).length, 0, 'any visit is enough')
 })
+
+test('another website can’t send to a plugin’s addresses, unless the plugin says it may', async (t) => {
+  let heard = 0
+  const hear = async (request: Request) => { heard++; return new Response(`Got ${await request.text()}`) }
+  const site = await openWebsite(t, [definePlugin({ name: 'list', title: 'List', routes: { join: hear, paid: { fromElsewhere: true, run: hear } } })], {})
+  const { host } = new URL(site.url)
+  const send = async (address: string, headers: Record<string, string>, method = 'POST') => {
+    const before = heard
+    const response = await fetch(`${site.url}/_plugins/list/${address}`, { method, headers, ...(!['GET', 'HEAD'].includes(method) && { body: 'x' }) })
+    return [response.status, heard - before]
+  }
+
+  // What browsers say when a page of another website sends something, older ones included.
+  const elsewhere: Record<string, string>[] = [
+    { origin: 'https://elsewhere.example', 'sec-fetch-site': 'cross-site' },
+    { origin: 'https://elsewhere.example' },
+    { origin: `https://shop.${host}`, 'sec-fetch-site': 'same-site' },
+    { origin: 'null' },
+    { 'sec-fetch-site': 'cross-site' },
+  ]
+  for (const headers of elsewhere) {
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) assert.deepEqual(await send('join', headers, method), [403, 0], `${method} ${JSON.stringify(headers)}`)
+    assert.deepEqual(await send('paid', headers), [200, 1], JSON.stringify(headers))
+    assert.deepEqual(await send('join', headers, 'GET'), [200, 1], 'a link from anywhere still opens')
+  }
+  // The website’s own pages, behind something that changes the address too, and what isn’t a browser.
+  const own: Record<string, string>[] = [{ origin: site.url, 'sec-fetch-site': 'same-origin' }, { origin: site.url }, { origin: 'https://harbour.example', 'sec-fetch-site': 'same-origin' }, { 'sec-fetch-site': 'none' }, {}]
+  for (const headers of own) assert.deepEqual(await send('join', headers), [200, 1], JSON.stringify(headers))
+})
