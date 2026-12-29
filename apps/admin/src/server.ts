@@ -11,6 +11,7 @@ import { answerMcp } from './mcp.ts'
 import { operations, run, type Context } from './operations.ts'
 import { Problem, type ProblemCode } from './problem.ts'
 import { openStore } from './store.ts'
+import { openTogether } from './together.ts'
 import { connectWebsite } from './website.ts'
 
 /** A 20 MB picture, written as text. */
@@ -36,7 +37,8 @@ export interface AdminOptions {
 export async function startAdmin({ port, websiteUrl, keys, database, media: folder, guides, screens }: AdminOptions) {
   const store = openStore(database)
   const media = openMedia(folder)
-  const context = { store, media, startPictures: new Map<string, string | undefined>(), website: connectWebsite(websiteUrl, keys.site), guides, changed: () => live.changed() }
+  const together = openTogether(store, () => live.changed())
+  const context = { store, together, media, startPictures: new Map<string, string | undefined>(), website: connectWebsite(websiteUrl, keys.site), guides, changed: () => live.changed() }
   const as = (by: string): Context => ({ ...context, by })
 
   // There's no sign-in yet, so only pages from this admin, opened on this computer, may use it.
@@ -87,9 +89,9 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
       send(response, 500, { message: 'Wiblet hit a fault of its own. Its terminal shows more.' })
     })
   })
-  const live = openLive(server, (request) => isLocal(request) && isOurs(request))
+  const live = openLive(server, (request) => isLocal(request) && isOurs(request), () => together, (page) => run(as('You'), 'get_page', { page }))
   return {
     url: await listen(server, port),
-    stop: async () => { live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); store.close() },
+    stop: async () => { live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); store.close() },
   }
 }

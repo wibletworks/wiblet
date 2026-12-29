@@ -1,63 +1,140 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Content, Field, Fields, Link, ListField } from 'wiblet'
-import { tidy, type ContentProblem, type MediaChoice } from 'wiblet/content'
+import type { ContentProblem, MediaChoice } from 'wiblet/content'
 import type { Choice } from '../src/operations.ts'
+import { movedEnds, typed, type View } from '../src/shared.ts'
 import { PictureBox } from './Media.tsx'
 import { Icon } from './parts.tsx'
+import type { Other, SharedDraft } from './shared-draft.ts'
 
-interface FormProps { fields: Fields; content: Content; problems: ContentProblem[]; choices: Record<string, Choice[]>; at?: string; onChange: (name: string, value: unknown) => void }
-
-/** The form for a page, made from the fields in its code. */
-export function Form({ fields, content, problems, choices, at = '', onChange }: FormProps) {
-  return <>{Object.entries(fields).map(([name, field]) => <OneField key={name} field={field} value={content[name]} problems={problems} choices={choices} at={at + name} onChange={(value) => onChange(name, value)} />)}</>
+/** What every part of a form needs. The view is what this drawing of the form shows, so a change always goes to what the person saw. */
+export interface Editing {
+  draft: SharedDraft
+  view: View
+  others: Other[]
+  problems: ContentProblem[]
+  choices: Record<string, Choice[]>
 }
 
-interface OneProps<F, V> { field: F; value: V; problems: ContentProblem[]; choices: Record<string, Choice[]>; at: string; /** Shows the media library at once. */ shelf?: boolean; onChange: (value: V) => void }
+/** The form for a page, made from the fields in its code. */
+export function Form({ fields, content, at = '', editing }: { fields: Fields; content: Content; at?: string; editing: Editing }) {
+  return <>{Object.entries(fields).map(([name, field]) => <OneField key={name} field={field} value={content[name]} at={at + name} editing={editing} />)}</>
+}
 
-export function OneField({ field, value, problems, choices, at, shelf, onChange }: OneProps<Field, unknown>) {
+interface OneProps<F, V> { field: F; value: V; at: string; editing: Editing }
+
+export function OneField({ field, value, at, shelf, editing }: OneProps<Field, unknown> & { /** Shows the media library at once. */ shelf?: boolean }) {
   const id = useId()
-  if (field.kind === 'list') return <ListBox field={field} value={value as Content[]} problems={problems} choices={choices} at={at} onChange={onChange} />
+  const { draft, view, others, problems, choices } = editing
+  if (field.kind === 'list') return <ListBox field={field} value={value as Content[]} at={at} editing={editing} />
   const problem = problems.find((one) => one.field === at)?.message
   const about = { 'aria-invalid': problem ? true : undefined, 'aria-describedby': `${id}-help ${id}-problem` }
-  if (field.kind === 'link') {
-    const link = value as Link
-    return (
-      <fieldset className="field" data-field={at}>
-        <legend><Label field={field} /></legend>
-        {field.help && <p className="help" id={`${id}-help`}>{field.help}</p>}
-        <div className="link">
-          <label htmlFor={`${id}-words`}>Words</label>
-          <input id={`${id}-words`} value={link.label} {...about} onChange={(event) => onChange({ ...link, label: event.target.value })} />
-          <label htmlFor={`${id}-to`}>Goes to</label>
-          <input id={`${id}-to`} value={link.href} {...about} placeholder="https:// or /a-page" spellCheck={false} autoCapitalize="none" onChange={(event) => onChange({ ...link, href: event.target.value })} />
-        </div>
-        <Trouble id={`${id}-problem`}>{problem}</Trouble>
-      </fieldset>
-    )
-  }
+  const label = <Label field={field} here={others.filter(({ cursor }) => cursor && (cursor.path === at || cursor.path === `${at}.href` || cursor.path === `${at}.alt`))} />
+  const help = field.help && <p className="help" id={`${id}-help`}>{field.help}</p>
+  if (field.kind === 'link') return (
+    <fieldset className="field" data-field={at}>
+      <legend>{label}</legend>
+      {help}
+      <div className="link">
+        <label htmlFor={`${id}-words`}>Words</label>
+        <Words id={`${id}-words`} {...about} path={at} editing={editing} />
+        <label htmlFor={`${id}-to`}>Goes to</label>
+        <Words id={`${id}-to`} {...about} path={`${at}.href`} editing={editing} address />
+      </div>
+      <Trouble id={`${id}-problem`}>{problem}</Trouble>
+    </fieldset>
+  )
   if (field.kind === 'media') return (
     <fieldset className="field" data-field={at}>
-      <legend><Label field={field} /></legend>
-      {field.help && <p className="help" id={`${id}-help`}>{field.help}</p>}
-      <PictureBox id={id} field={field} value={value as MediaChoice} about={about} shelf={shelf} onChange={onChange} />
+      <legend>{label}</legend>
+      {help}
+      <PictureBox value={value as MediaChoice} shelf={shelf} choose={(next) => draft.set(view, at, next)}>
+        {!field.decorative && (
+          <div>
+            <label htmlFor={id}>What it shows</label>
+            <p className="help" id={`${id}-alt-help`}>For people who can’t see it, and for search engines.</p>
+            <Words id={id} {...about} aria-describedby={`${id}-alt-help ${id}-problem`} path={`${at}.alt`} editing={editing} />
+          </div>
+        )}
+      </PictureBox>
       <Trouble id={`${id}-problem`}>{problem}</Trouble>
     </fieldset>
   )
   const text = value as string
   return (
     <div className="field" data-field={at}>
-      <label htmlFor={id}><Label field={field} /></label>
-      {field.help && <p className="help" id={`${id}-help`}>{field.help}</p>}
-      {field.kind === 'text'
-        ? <input id={id} value={text} {...about} onChange={(event) => onChange(event.target.value)} />
-        : field.kind === 'entry' ? <Picker id={id} value={text} about={about} choices={choices[field.collection] ?? []} onChange={onChange} />
-        : <textarea id={id} value={text} {...about} rows={3} onChange={(event) => onChange(event.target.value)} />}
+      <label htmlFor={id}>{label}</label>
+      {help}
+      {field.kind === 'entry' ? <Picker id={id} value={text} about={about} choices={choices[field.collection] ?? []} onChange={(next) => draft.set(view, at, next)} />
+        : <Words id={id} {...about} path={at} editing={editing} long={field.kind === 'longText'} />}
       <div className="under">
         <Trouble id={`${id}-problem`}>{problem}</Trouble>
         {'max' in field && field.max && <span className="count" data-over={text.length > field.max || undefined}>{text.length} of {field.max}</span>}
       </div>
     </div>
   )
+}
+
+/** A box for words that others may be typing in too. When they do, the cursor in it stays with the words around it. Their cursors and highlights show over it. */
+function Words({ path, editing: { draft, view, others }, long, address, ...about }: { path: string; editing: Editing; long?: boolean; address?: boolean; id: string; 'aria-invalid'?: boolean | undefined; 'aria-describedby'?: string }) {
+  const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
+  const composing = useRef(false)
+  const saw = useRef('')
+  const text = view.texts.get(path)
+  const words = text?.toString() ?? ''
+  const theirs = others.filter(({ cursor }) => cursor?.path === path)
+  const layers = useRef<HTMLDivElement>(null)
+  const show = () => {
+    const { current } = box
+    if (!current || composing.current || current.value === words) { if (!composing.current) saw.current = words; return }
+    const change = typed(current.value, words)
+    const { selectionStart: start, selectionEnd: end, selectionDirection: direction } = current
+    const inIt = document.activeElement === current
+    saw.current = current.value = words
+    if (inIt) current.setSelectionRange(...movedEnds(start ?? 0, end ?? 0, change), direction ?? undefined)
+  }
+  useLayoutEffect(show)
+  // The same words lie over the box, unseen, so the browser itself finds where each letter is.
+  const line = () => {
+    const [{ current }, over] = [box, layers.current?.children]
+    if (!current || !over) return
+    const { font } = getComputedStyle(current)
+    // Part of a pixel is enough to break a line somewhere else.
+    const width = current.getBoundingClientRect().width - (current.offsetWidth - current.clientWidth)
+    for (const one of over as HTMLCollectionOf<HTMLElement>) {
+      Object.assign(one.style, { font, left: `${current.offsetLeft + current.clientLeft}px`, top: `${current.offsetTop + current.clientTop}px`, width: `${width}px`, height: `${current.clientHeight}px` })
+      one.scrollTop = current.scrollTop
+      one.scrollLeft = current.scrollLeft
+    }
+  }
+  useLayoutEffect(line)
+  const share = () => {
+    const { value, selectionEnd } = box.current!
+    draft.type(text, saw.current, value, selectionEnd ?? undefined)
+    saw.current = value
+  }
+  const all = {
+    ...about,
+    ref: box,
+    defaultValue: words,
+    onChange: () => { if (!composing.current) share() },
+    onCompositionStart: () => { composing.current = true },
+    onCompositionEnd: () => { composing.current = false; share(); show() },
+    onScroll: line,
+    onSelect: () => {
+      const { selectionStart: start, selectionEnd: end, selectionDirection } = box.current!
+      if (document.activeElement !== box.current) return
+      if (selectionDirection === 'backward') draft.at(text, start ?? 0, end ?? 0); else draft.at(text, end ?? 0, start ?? 0)
+    },
+  }
+  const typing = long ? <textarea rows={3} {...all} /> : <input {...all} {...(address && { placeholder: 'https:// or /a-page', spellCheck: false, autoCapitalize: 'none' })} />
+  return <div className="words">{typing}{theirs.length > 0 && <div ref={layers} aria-hidden="true">{theirs.map(({ id, name, colour, cursor }) => <Theirs key={id} who={colour ?? name} words={words} long={long} {...cursor!} />)}</div>}</div>
+}
+/** Someone else's cursor in a box, and what they've highlighted. */
+function Theirs({ who, words, long, index, from }: { who: string | number; words: string; long: boolean | undefined; index: number; from: number }) {
+  const [start, end] = [Math.min(index, from), Math.max(index, from)]
+  const cursor = <i />
+  return <div className="theirs" data-who={who} data-long={long}>{words.slice(0, start)}{index === start && cursor}{end > start && <mark>{words.slice(start, end)}</mark>}{index > start && cursor}{words.slice(end)}{'\u200b'}</div>
 }
 
 /** Choosing nothing is its own choice, so a missing post is never a surprise. */
@@ -71,15 +148,19 @@ function Picker({ id, value, about, choices, onChange }: { id: string; value: st
   )
 }
 
-const Label = ({ field }: { field: Field }) => <>{field.label}{field.optional && <span className="optional"> (optional)</span>}</>
+const Label = ({ field, here = [] }: { field: Field; here?: Other[] }) => (
+  <>{field.label}{field.optional && <span className="optional"> (optional)</span>}{here.map(({ id, name, colour }) => <span key={id} className="here" data-who={colour ?? name}>{name}</span>)}</>
+)
+
 /** Where a link goes, on its own, for when its words are typed on the page. */
-export function Address({ value, problem, onChange }: { value: Link; problem: string | undefined; onChange: (value: Link) => void }) {
+export function Address({ at, editing }: { at: string; editing: Editing }) {
   const id = useId()
+  const problem = editing.problems.find((one) => one.field === at)?.message
   return (
     <div className="field">
       <div className="link">
         <label htmlFor={id}>Goes to</label>
-        <input id={id} value={value.href} aria-invalid={problem ? true : undefined} aria-describedby={`${id}-problem`} placeholder="https:// or /a-page" spellCheck={false} autoCapitalize="none" onChange={(event) => onChange({ ...value, href: event.target.value })} />
+        <Words id={id} aria-invalid={problem ? true : undefined} aria-describedby={`${id}-problem`} path={`${at}.href`} editing={editing} address />
       </div>
       <Trouble id={`${id}-problem`}>{problem}</Trouble>
     </div>
@@ -94,13 +175,9 @@ const nameOf = (field: ListField, item: Content, index: number) => {
   return (first && String(item[first]).trim()) || `${field.item[0]?.toUpperCase()}${field.item.slice(1)} ${index + 1}`
 }
 
-function ListBox({ field, value, problems, choices, at, onChange }: OneProps<ListField, Content[]>) {
-  const problem = problems.find((one) => one.field === at)?.message
-  const move = (from: number, to: number) => {
-    const next = [...value]
-    next.splice(to, 0, ...next.splice(from, 1))
-    onChange(next)
-  }
+function ListBox({ field, value, at, editing }: OneProps<ListField, Content[]>) {
+  const { draft, view, problems } = editing
+  const ids = view.lists.get(at)?.ids ?? []
   return (
     <fieldset className="field list" data-field={at}>
       <legend><Label field={field} /></legend>
@@ -110,20 +187,20 @@ function ListBox({ field, value, problems, choices, at, onChange }: OneProps<Lis
         {value.map((item, index) => {
           const name = nameOf(field, item, index)
           return (
-            <li key={index}>
+            <li key={ids[index]}>
               <header>
                 <strong>{name}</strong>
-                <button type="button" className="tool" aria-label={`Move ${name} up`} title="Move up" disabled={index === 0} onClick={() => move(index, index - 1)}><Icon name="up" /></button>
-                <button type="button" className="tool" aria-label={`Move ${name} down`} title="Move down" disabled={index === value.length - 1} onClick={() => move(index, index + 1)}><Icon name="down" /></button>
-                <button type="button" className="tool" aria-label={`Remove ${name}`} title="Remove" onClick={() => onChange(value.filter((_, one) => one !== index))}><Icon name="remove" /></button>
+                <button type="button" className="tool" aria-label={`Move ${name} up`} title="Move up" disabled={index === 0} onClick={() => draft.move(view, at, index, index - 1)}><Icon name="up" /></button>
+                <button type="button" className="tool" aria-label={`Move ${name} down`} title="Move down" disabled={index === value.length - 1} onClick={() => draft.move(view, at, index, index + 1)}><Icon name="down" /></button>
+                <button type="button" className="tool" aria-label={`Remove ${name}`} title="Remove" onClick={() => draft.remove(view, at, index)}><Icon name="remove" /></button>
               </header>
-              <Form fields={field.fields} content={item} problems={problems} choices={choices} at={`${at}.${index}.`} onChange={(part, next) => onChange(value.map((one, place) => (place === index ? { ...one, [part]: next } : one)))} />
+              <Form fields={field.fields} content={item} at={`${at}.${index}.`} editing={editing} />
             </li>
           )
         })}
       </ol>
-      <Trouble id="">{problem}</Trouble>
-      <button type="button" className="button" disabled={!!field.max && value.length >= field.max} onClick={() => onChange([...value, tidy(field.fields, {})])}><Icon name="add" /> Add {field.item}</button>
+      <Trouble id="">{problems.find((one) => one.field === at)?.message}</Trouble>
+      <button type="button" className="button" disabled={!!field.max && value.length >= field.max} onClick={() => draft.add(view, at)}><Icon name="add" /> Add {field.item}</button>
     </fieldset>
   )
 }

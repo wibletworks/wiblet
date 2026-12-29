@@ -1,20 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { call, type Answer, type ApiError } from './api.ts'
-import { canType, FIELD, PageTyping, pathsOf, type Hooks } from './page-typing.ts'
+import { canType, FIELD, PageTyping, pathsOf } from './page-typing.ts'
 import { Notice } from './parts.tsx'
+import type { SharedDraft } from './shared-draft.ts'
 
 const WIDE = 1200
 
 /** A field, as it shows on the page. */
 export interface Spot { path: string; label: string }
+interface Place { left: number; top: number; width: number; height: number }
+/** Someone else's cursor on the page, and what they've highlighted. */
+interface Cursor { id: number; name: string; who: string | number; cursor: Place | undefined; marks: Place[] }
 interface Box extends Spot { left: number; top: number; width: number; height: number }
-export interface Editing extends Pick<Hooks, 'read' | 'replace' | 'long' | 'say'> {
+export interface OnPage {
+  draft: SharedDraft
   /** The field being edited, on the page or in the form. */
   current: (Spot & { over?: boolean | undefined }) | undefined
-  /** Whether everything typed is saved. The page is only drawn again when it is, so it never goes back to older words. */
-  idle: boolean
-  idleNow: () => boolean
   label: (path: string) => string
+  /** Whether a field can have more than one paragraph. */
+  long: (path: string) => boolean
+  say: (message: string) => void
   /** The cursor went to a field on the page, or left it. */
   went: (path: string | undefined) => void
   /** The parts of the form for some fields, to use at the page: only where it goes, for a link whose words are typed on the page. */
@@ -26,7 +31,7 @@ const STYLE = `[${FIELD}]{cursor:pointer}[contenteditable]{cursor:text;outline:n
 const ready = (html: string, website: string) => html.replaceAll(/(["'(;]|, )\/media\//g, `$1${location.origin}/media/`).replace('<head>', () => `<head><base href="${website}/" target="_blank"><style>${STYLE}</style>`)
 
 /** The website draws the draft and the admin shows it, so this is the real page. With editing, people change it right there. */
-export function Preview({ id, stamp, website, editing }: { id: string; stamp: string; website: Answer<'get_page'>['website']; editing?: Editing }) {
+export function Preview({ id, stamp, website, editing }: { id: string; stamp: string; website: Answer<'get_page'>['website']; editing?: OnPage }) {
   const [html, setHtml] = useState('')
   const [failure, setFailure] = useState<ApiError>()
   const [size, setSize] = useState({ width: WIDE, height: 800 })
@@ -40,20 +45,25 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
   const scrolled = useRef(0)
   const resizing = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** What the page shows now, and a newer drawing that waits for the cursor to leave. */
-  const shown = useRef<{ stamp?: string; code?: number | undefined; waiting?: string }>({})
+  const shown = useRef<{ stamp?: string; code?: number | undefined; waiting?: { html: string; revision: number } }>({})
   const latest = useRef(editing)
   latest.current = editing
   const scale = Math.min(1, size.width / WIDE)
-  const idle = editing?.idle ?? true
+  const idle = !editing?.draft.busy
+  const [cursors, setCursors] = useState<Cursor[]>([])
 
   const redraw = (next: string) => {
-    if (typing.current!.redraw(next)) { delete shown.current.waiting; setOver(undefined); setDrawn((count) => count + 1) } else { shown.current.waiting = next; delete shown.current.stamp }
+    const revision = latest.current?.draft.revision ?? 0
+    if (typing.current!.redraw(next)) { delete shown.current.waiting; setOver(undefined); setDrawn((count) => count + 1) } else { shown.current.waiting = { html: next, revision }; delete shown.current.stamp }
   }
   useEffect(() => {
     if (!website.on || !idle || shown.current.stamp === stamp) return
     let current = true
-    call('preview_page', { page: id }).then((answer) => {
-      if (!current || latest.current?.idleNow() === false) return
+    // Everyone's typing shows by itself. This is for what only the website can draw, so it waits for a pause.
+    const timer = setTimeout(() => call('preview_page', { page: id }).then((answer) => {
+      // Only a drawing of just what the draft says now can be typed on.
+      const { draft } = latest.current ?? {}
+      if (!current || draft && (draft.busy || draft.revision !== answer.revision)) return
       const next = ready(answer.html, website.url)
       setFailure(undefined)
       const samecode = shown.current.code === website.codeVersion
@@ -61,8 +71,8 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
       if (typing.current && samecode) return redraw(next)
       scrolled.current = frame.current?.contentWindow?.scrollY ?? 0
       setHtml(next)
-    }, (error) => { if (current) setFailure(error) })
-    return () => { current = false }
+    }, (error) => { if (current) setFailure(error) }), html ? 250 : 0)
+    return () => { current = false; clearTimeout(timer) }
   }, [id, stamp, website.on, website.url, website.codeVersion, idle])
 
   useLayoutEffect(() => {
@@ -79,27 +89,49 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
   const show = useRef(boxFor)
   show.current = boxFor
 
+  const deaf = useRef<() => void>(undefined)
+  const stop = () => { typing.current?.stop(); deaf.current?.() }
   const loaded = () => {
     const page = frame.current!.contentDocument!
     frame.current!.contentWindow?.scrollTo(0, scrolled.current)
-    typing.current?.stop()
-    typing.current = latest.current && new PageTyping(page, {
-      read: (path) => latest.current!.read(path),
-      replace: (...change) => latest.current!.replace(...change),
-      long: (path) => latest.current!.long(path),
-      say: (message) => latest.current!.say(message),
-      resized: () => { resizing.current ??= setTimeout(() => { resizing.current = undefined; setDrawn((count) => count + 1) }) },
-      moved: (element) => {
-        const path = element && pathsOf(element)[0]
-        latest.current!.went(path)
-        if (path) setOpen(latest.current!.parts([path], true) ? { paths: [path], onlyAddress: true } : undefined)
-        else if (shown.current.waiting && latest.current!.idleNow()) redraw(shown.current.waiting)
-      },
-    })
+    stop()
+    if (latest.current) {
+      const { draft } = latest.current
+      const mine = typing.current = new PageTyping(page, {
+        text: (path) => draft.view.texts.get(path),
+        replace: (...change) => draft.replace(...change),
+        back: (again) => draft.back(again),
+        step: () => draft.step(),
+        at: (...where) => draft.at(...where),
+        long: (path) => latest.current!.long(path),
+        say: (message) => latest.current!.say(message),
+        resized: () => { resizing.current ??= setTimeout(() => { resizing.current = undefined; setDrawn((count) => count + 1) }) },
+        went: (element) => {
+          const path = element && pathsOf(element)[0]
+          latest.current!.went(path)
+          if (path) setOpen(latest.current!.parts([path], true) ? { paths: [path], onlyAddress: true } : undefined)
+          else setTimeout(() => { const { waiting } = shown.current; if (waiting && !draft.busy && waiting.revision === draft.revision && !typing.current?.active) redraw(waiting.html) })
+        },
+      })
+      const hear = mine.heard.bind(mine)
+      draft.heard.add(hear)
+      deaf.current = () => draft.heard.delete(hear)
+    }
     setOver(undefined)
     setDrawn((count) => count + 1)
   }
-  useEffect(() => () => typing.current?.stop(), [])
+  useEffect(() => stop, [])
+
+  // Where the others are. This follows every change to the page, so it looks after each one.
+  const place = () => {
+    const onPane = ({ left, top, width, height }: Place) => ({ left: left * scale, top: top * scale, width: width * scale, height: height * scale })
+    const next = (latest.current?.draft.others ?? []).flatMap(({ id, name, colour, cursor }) => {
+      const found = cursor && typing.current?.find(cursor.text, cursor.index, cursor.from)
+      return found ? [{ id, name, who: colour ?? name, cursor: found.cursor && onPane(found.cursor), marks: found.marks.map(onPane) }] : []
+    })
+    setCursors((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next))
+  }
+  useLayoutEffect(place)
 
   useEffect(() => {
     const page = frame.current?.contentDocument
@@ -110,7 +142,7 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
       const path = element && pathsOf(element)[0]
       setOver(path ? show.current(element!, { path, label: latest.current!.label(path) }) : undefined)
     }
-    const leave = () => setOver(undefined)
+    const leave = () => { setOver(undefined); place() }
     const click = (event: Event) => {
       event.preventDefault()
       const element = find(event)
@@ -132,14 +164,14 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
   useEffect(() => {
     const page = frame.current?.contentDocument
     const element = current && (typing.current?.active ?? [...page?.querySelectorAll(`[${FIELD}]`) ?? []].find((one) => pathsOf(one).some((path) => path === current.path || path.startsWith(`${current.path}.`))))
-    const place = () => setAt(element && show.current(element, current!))
+    const mark = () => setAt(element && show.current(element, current!))
     if (element && !typing.current?.active && !open) {
       const { top, bottom } = element.getBoundingClientRect()
       if (top < 0 || bottom > (page!.defaultView?.innerHeight ?? Infinity)) element.scrollIntoView({ block: 'center' })
     }
-    place()
-    page?.addEventListener('scroll', place)
-    return () => page?.removeEventListener('scroll', place)
+    mark()
+    page?.addEventListener('scroll', mark)
+    return () => page?.removeEventListener('scroll', mark)
   }, [drawn, current?.path, current?.label, scale])
   // Moving on to another field, on the page or in the form, closes the small box at the last one.
   useEffect(() => { if (open && current && !open.paths.includes(current.path)) setOpen(undefined) }, [current?.path])
@@ -153,6 +185,12 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
             style={{ width: Math.max(WIDE, size.width), height: size.height / scale, transform: `scale(${scale})` }} />}
       {at && html && <Mark box={at} long={current?.over} />}
       {over && html && over.path !== at?.path && <Mark box={over} over />}
+      {html && cursors.map(({ id, name, who, cursor, marks }) => (
+        <div key={id} data-who={who}>
+          {marks.map((where, index) => <div key={index} className="highlight" style={where} />)}
+          {cursor && <div className="cursor" style={{ ...cursor, width: 2 }}><span>{name}</span></div>}
+        </div>
+      ))}
       {parts && at && html && <Pop key={open.paths.join()} at={at} pane={size} focus={!open.onlyAddress} close={() => setOpen(undefined)}>{parts}</Pop>}
     </div>
   )

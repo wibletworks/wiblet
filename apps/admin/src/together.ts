@@ -1,0 +1,184 @@
+// Where people and agents change the same draft at once. The server has the one copy of each draft that everyone's changes go through, and it keeps it in the store.
+import { createDecoder, hasContent, readVarString, readVarUint, readVarUint8Array } from 'lib0/decoding'
+import { createEncoder, toUint8Array, writeVarString, writeVarUint, writeVarUint8Array } from 'lib0/encoding'
+import type { Content, Fields } from 'wiblet'
+import { sameContent } from 'wiblet/content'
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
+import * as Y from 'yjs'
+import { contentOf, cursorAt, read, SAY, write, type Here } from './shared.ts'
+import type { Store } from './store.ts'
+
+/** How long an agent still shows after the last thing it did. */
+const AGENT_STAYS = 20_000
+/** How many earlier moments of a draft an agent's change can still start from. */
+const REMEMBERED = 100
+
+interface Screen { send: (message: Uint8Array) => void }
+interface Who { by: string; screen?: Screen }
+interface Draft {
+  doc: Y.Doc
+  fields: Fields
+  awareness: Awareness
+  screens: Map<Screen, Set<number>>
+  /** The draft as it was at each revision that was given out. */
+  moments: Map<number, Uint8Array>
+  leaving?: ReturnType<typeof setTimeout>
+}
+
+const message = (page: string, kind: number, ...parts: (number | Uint8Array)[]) => {
+  const out = createEncoder()
+  writeVarString(out, page)
+  writeVarUint(out, kind)
+  for (const one of parts) if (typeof one === 'number') writeVarUint(out, one); else writeVarUint8Array(out, one)
+  return toUint8Array(out)
+}
+
+export function openTogether(store: Store, changed: () => void) {
+  const drafts = new Map<string, Draft>()
+  const revisionOf = (page: string) => store.draft(page)?.revision ?? 0
+
+  /** Opens a draft, and fits it to the fields that the code has now. It asks what the draft says at this very moment, because someone may have typed since anyone last looked. */
+  function open(page: string, fields: Fields, says: () => Content): Draft {
+    let one = drafts.get(page)
+    if (!one) {
+      const doc = new Y.Doc()
+      const saved = store.document(page)
+      if (saved) Y.applyUpdate(doc, saved)
+      const awareness = new Awareness(doc)
+      clearInterval(awareness._checkInterval)
+      awareness.setLocalState(null)
+      one = { doc, fields, awareness, screens: new Map(), moments: new Map() }
+      drafts.set(page, one)
+      doc.on('update', (update: Uint8Array, who: unknown) => keep(page, update, who as Who | undefined))
+      awareness.on('update', ({ added, updated, removed }: Record<'added' | 'updated' | 'removed', number[]>, from: unknown) => {
+        const news = message(page, SAY.here, encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]))
+        for (const screen of one!.screens.keys()) if (screen !== from) screen.send(news)
+      })
+    }
+    one.fields = fields
+    const content = says()
+    if (!sameContent(read(contentOf(one.doc), fields).content, content)) one.doc.transact(() => write(contentOf(one!.doc), fields, content))
+    return one
+  }
+
+  /** Every change comes through here: it's kept first, and then everyone else gets it. */
+  function keep(page: string, update: Uint8Array, who: Who | undefined) {
+    const { doc, fields, screens } = drafts.get(page)!
+    store.saveDocument(page, Y.encodeStateAsUpdate(doc))
+    // With nobody behind it, it's only the draft being opened.
+    if (who) store.saveDraft(page, { content: read(contentOf(doc), fields).content, revision: revisionOf(page) + 1, editedBy: who.by, editedAt: new Date().toISOString() })
+    for (const screen of screens.keys()) if (screen !== who?.screen) screen.send(message(page, SAY.update, revisionOf(page), update))
+    if (who) changed()
+  }
+
+  return {
+    /** Remembers the draft as it is now, so a change made from this revision can be joined with whatever comes after. */
+    remember(page: string, fields: Fields, says: () => Content) {
+      const { doc, moments } = open(page, fields, says)
+      const revision = revisionOf(page)
+      if (moments.has(revision)) return
+      moments.set(revision, Y.encodeStateAsUpdate(doc))
+      if (moments.size > REMEMBERED) moments.delete(moments.keys().next().value!)
+    },
+    /** Joins a change with everyone else's. Gives false if it was made from a draft too old to tell what it changed. */
+    change(page: string, fields: Fields, says: () => Content, from: number, changes: Content, by: string): boolean {
+      const { doc, moments } = open(page, fields, says)
+      const moment = from === revisionOf(page) ? Y.encodeStateAsUpdate(doc) : moments.get(from)
+      if (!moment) return false
+      const copy = new Y.Doc()
+      Y.applyUpdate(copy, moment)
+      const before = Y.encodeStateVector(copy)
+      let place: { text: Y.Text; index: number } | undefined
+      contentOf(copy).observeDeep((events) => {
+        for (const { target, delta } of events) {
+          if (!(target instanceof Y.Text)) continue
+          let index = 0
+          for (const step of delta) index += step.retain ?? (typeof step.insert === 'string' ? step.insert.length : 0)
+          place = { text: target, index }
+        }
+      })
+      copy.transact(() => write(contentOf(copy), fields, changes))
+      const cursor = place && cursorAt(place.text, place.index)
+      const update = Y.encodeStateAsUpdate(copy, before)
+      copy.destroy()
+      if (!changesAnything(doc, fields, update)) return true
+      Y.applyUpdate(doc, update, { by } satisfies Who)
+      if (by === 'Agent') this.here(page, cursor)
+      return true
+    },
+    /** Makes the whole draft say this, whatever it says now. */
+    replace(page: string, fields: Fields, says: () => Content, next: Content, by: string) {
+      const { doc, screens } = open(page, fields, says)
+      const before = revisionOf(page)
+      doc.transact(() => write(contentOf(doc), fields, next), { by } satisfies Who)
+      if (revisionOf(page) !== before) return
+      // Nothing in it changed, but from now on it's a draft of its own.
+      store.saveDraft(page, { content: next, revision: before + 1, editedBy: by, editedAt: new Date().toISOString() })
+      for (const screen of screens.keys()) screen.send(message(page, SAY.saved, 0, before + 1))
+    },
+    /** Shows everyone on the page that an agent is there, for a while. */
+    here(page: string, at?: unknown) {
+      const one = drafts.get(page)
+      if (!one?.screens.size) return
+      const now = one.awareness.getLocalState() as Here | null
+      one.awareness.setLocalState({ name: 'Agent', at: at ?? now?.at } satisfies Here)
+      clearTimeout(one.leaving)
+      one.leaving = setTimeout(() => one.awareness.setLocalState(null), AGENT_STAYS)
+      one.leaving.unref()
+    },
+    /** Listens to one screen. It asks for each page that it wants to work on. */
+    join(send: Screen['send'], openPage: (page: string) => Promise<unknown>) {
+      const screen: Screen = { send }
+      const leave = (page: string) => {
+        const one = drafts.get(page)
+        const ids = one?.screens.get(screen)
+        one?.screens.delete(screen)
+        if (one && ids) removeAwarenessStates(one.awareness, [...ids], screen)
+      }
+      return {
+        hear: async (given: Uint8Array) => {
+          const from = createDecoder(given)
+          const page = readVarString(from)
+          const kind = readVarUint(from)
+          if (kind === SAY.leave) return leave(page)
+          if (kind === SAY.open) {
+            const has = readVarUint8Array(from)
+            await openPage(page)
+            const { doc, awareness, screens } = drafts.get(page)!
+            screens.set(screen, new Set())
+            send(message(page, SAY.state, revisionOf(page), Y.encodeStateAsUpdate(doc, has), Y.encodeStateVector(doc)))
+            return send(message(page, SAY.here, encodeAwarenessUpdate(awareness, [...awareness.getStates().keys()])))
+          }
+          const one = drafts.get(page)
+          const ids = one?.screens.get(screen)
+          if (!one || !ids) return
+          if (kind === SAY.update) {
+            const count = readVarUint(from)
+            Y.applyUpdate(one.doc, readVarUint8Array(from), { by: 'You', screen } satisfies Who)
+            return send(message(page, SAY.saved, count, revisionOf(page)))
+          }
+          if (kind === SAY.here) {
+            const update = readVarUint8Array(from)
+            // So the others hear when this screen goes, even if it had no time to say so.
+            const inside = createDecoder(update)
+            for (let left = readVarUint(inside); left > 0 && hasContent(inside); left--) { ids.add(readVarUint(inside)); readVarUint(inside); readVarString(inside) }
+            applyAwarenessUpdate(one.awareness, update, screen)
+          }
+        },
+        leave: () => { for (const page of drafts.keys()) leave(page) },
+      }
+    },
+    stop: () => { for (const { awareness, doc, leaving } of drafts.values()) { clearTimeout(leaving); awareness.destroy(); doc.destroy() } },
+  }
+}
+export type Together = ReturnType<typeof openTogether>
+
+/** Whether a change says anything new, once it's joined. */
+function changesAnything(doc: Y.Doc, fields: Fields, update: Uint8Array) {
+  const copy = new Y.Doc()
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc))
+  Y.applyUpdate(copy, update)
+  const anything = !sameContent(read(contentOf(copy), fields).content, read(contentOf(doc), fields).content)
+  copy.destroy()
+  return anything
+}

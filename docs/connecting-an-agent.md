@@ -57,8 +57,9 @@ To change a page, call these in order:
 - **To show a picture**, call `add_media` with the whole `path` of a file on the computer that runs the admin, or its bytes as `data`. Then save the media field as `{ "id": "…", "alt": "What it shows" }`. Publishing the page sends the picture to the website, with smaller copies for phones. A field may already have a picture from the website’s code, which you can keep or replace.
 - **Lists are replaced whole.** Send every item, including the ones you didn’t change.
 - **Links** are `{ "label": "Read more", "href": "/guides" }`. The address starts with `https://`, `http://`, `/`, `#`, `mailto:` or `tel:`.
-- **People see your changes at once.** If someone has the page open, a saved draft shows up in front of them. If they’re in the same field, they’re asked which words to keep.
-- **`changed_since`** means someone changed the draft after you read it. Call `get_page`, look at what changed, and try again with the new `revision`.
+- **People see your changes at once.** If someone has the page open, a saved draft shows up in front of them, with “Agent” where you made the change.
+- **`save_draft` merges.** If someone typed after you read the page, only the words you changed are put in, and theirs stay. The draft it gives back has both, so read it before you publish.
+- **`changed_since`** means the draft has changed since your `revision`. Publishing, discarding and restoring always need the newest one, and `save_draft` only refuses one that’s very old. Call `get_page`, look at what changed, and try again.
 - **`invalid`** comes with `fields`, which says what is wrong and where, such as `guides.0.title`.
 - **`website_off`** means the website isn’t answering. Drafts can still be saved.
 - **`website_refused`** means it answered but wouldn’t do it. The message says why.

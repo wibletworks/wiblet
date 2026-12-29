@@ -1,0 +1,193 @@
+// A draft that several people and agents can change at once. It's a Yjs document, which joins everyone's typing by itself. The admin's server and its screens both use this.
+// Words are shared letter by letter. A list keeps each item by an id of its own with a number for its place, so moving one doesn't lose what someone is typing in it.
+import { diff } from 'lib0/diff/patience'
+import type { Content, Field, Fields, ListField } from 'wiblet'
+import { sameContent, type MediaChoice } from 'wiblet/content'
+import * as Y from 'yjs'
+
+type Shared = Y.Map<unknown>
+const PLACE = '~place'
+
+export const contentOf = (doc: Y.Doc): Shared => doc.getMap('content')
+
+/** What a draft says now, and where each part of it is kept. */
+export interface View {
+  content: Content
+  /** By path, such as "heading", "guides.0.link" for a link's words, "guides.0.link.href" and "photo.alt". */
+  texts: Map<string, Y.Text>
+  slots: Map<string, { map: Shared; name: string; field: Field }>
+  lists: Map<string, { map: Shared; ids: string[]; field: ListField }>
+}
+
+const inOrder = (map: Shared) => [...map.entries()].filter((one): one is [string, Shared] => one[1] instanceof Y.Map).sort(([a, x], [b, y]) => placeOf(x) - placeOf(y) || (a < b ? -1 : 1))
+const placeOf = (item: Shared) => Number(item.get(PLACE) ?? 0)
+
+export function read(map: Shared, fields: Fields, at = '', view: View = { content: {}, texts: new Map(), slots: new Map(), lists: new Map() }): View {
+  const text = (value: unknown, path: string) => { if (!(value instanceof Y.Text)) return ''; view.texts.set(path, value); return value.toString() }
+  view.content = Object.fromEntries(Object.entries(fields).map(([name, field]) => {
+    const path = at + name
+    const value = map.get(name)
+    view.slots.set(path, { map, name, field })
+    if (field.kind === 'list') {
+      const items = value instanceof Y.Map ? inOrder(value) : []
+      if (value instanceof Y.Map) view.lists.set(path, { map: value, ids: items.map(([id]) => id), field })
+      return [name, items.map(([, item], index) => read(item, field.fields, `${path}.${index}.`, { ...view }).content)]
+    }
+    if (field.kind === 'entry') return [name, typeof value === 'string' ? value : '']
+    if (field.kind === 'link') return [name, value instanceof Y.Map ? { label: text(value.get('label'), path), href: text(value.get('href'), `${path}.href`) } : { label: '', href: '' }]
+    if (field.kind === 'media') return [name, value instanceof Y.Map ? { id: String(value.get('id') ?? ''), alt: text(value.get('alt'), `${path}.alt`) } : { id: '', alt: '' }]
+    return [name, text(value, path)]
+  }))
+  return view
+}
+
+function part<Kind extends Y.Text | Shared>(map: Shared, name: string, kind: new () => Kind): Kind {
+  const now = map.get(name)
+  if (now instanceof kind) return now
+  const made = new kind()
+  map.set(name, made)
+  return made
+}
+
+export interface Splice { index: number; remove: number; insert: string }
+const PARAGRAPHS = /[^\n]*\n|[^\n]+/g
+const WORDS = /[\p{L}\p{N}]+|[^\p{L}\p{N}]/gu
+function changesBy(parts: RegExp, from: string, to: string): Splice[] {
+  const before = from.match(parts) ?? []
+  let token = 0
+  let index = 0
+  return diff(before, to.match(parts) ?? []).map((change) => {
+    for (; token < change.index; token++) index += before[token]!.length
+    return { index, remove: change.remove.join('').length, insert: change.insert.join('') }
+  })
+}
+/** What changed between two texts, by whole words: first which paragraphs, then which words in those. */
+export const wordChanges = (from: string, to: string): Splice[] => changesBy(PARAGRAPHS, from, to).flatMap(({ index, remove, insert }) =>
+  changesBy(WORDS, from.slice(index, index + remove), insert).map((change) => ({ ...change, index: index + change.index })))
+
+/** Makes a text say something else and leaves alone what's the same, so that anyone typing in it keeps their place. */
+export function rewrite(text: Y.Text, words: string) {
+  const now = text.toString()
+  if (now === words) return
+  for (const { index, remove, insert } of wordChanges(now, words).reverse()) { text.delete(index, remove); text.insert(index, insert) }
+}
+
+/** The one place where someone typed, from what they saw before and after. */
+export function typed(before: string, after: string, cursor = after.length): Splice {
+  // The same letter twice in a row could be either one, so this goes by where the cursor ended up.
+  const most = Math.min(before.length, after.length)
+  let end = 0
+  while (end < Math.min(most, after.length - cursor) && before.at(-1 - end) === after.at(-1 - end)) end++
+  let start = 0
+  while (start < most - end && before[start] === after[start]) start++
+  while (end < most - start && before.at(-1 - end) === after.at(-1 - end)) end++
+  // An emoji is two characters long, and half of one means nothing.
+  if (/[\ud800-\udbff]/.test(before[start - 1] ?? '')) start--
+  if (end && /[\udc00-\udfff]/.test(before.at(-end) ?? '')) end--
+  return { index: start, remove: before.length - end - start, insert: after.slice(start, after.length - end) }
+}
+/** Where a place in some words is after a change to them. */
+export const moved = (at: number, { index, remove, insert }: Splice) => (at <= index ? at : at >= index + remove ? at + insert.length - remove : index + insert.length)
+/** Where both ends of a highlight are after a change. What's put right beside it stays out of it. */
+export const movedEnds = (at: number, from: number, change: Splice) => {
+  const move = (one: number, other: number) => (one < other && one === change.index && !change.remove ? one + change.insert.length : moved(one, change))
+  return [move(at, from), move(from, at)] as const
+}
+
+/** Puts what someone typed into a text that others may have changed since they saw it. */
+export function type(text: Y.Text, saw: string, wrote: string, cursor?: number) {
+  const change = typed(saw, wrote, cursor)
+  const now = text.toString()
+  const since = now === saw ? undefined : typed(saw, now)
+  const from = since ? moved(change.index, since) : change.index
+  const to = since ? Math.max(from, moved(change.index + change.remove, since)) : from + change.remove
+  text.delete(from, to - from)
+  text.insert(from, change.insert)
+}
+
+/** Makes a draft say this, with as little change as it takes. It only touches the fields that are given. */
+export function write(map: Shared, fields: Fields, content: Content) {
+  for (const [name, value] of Object.entries(content)) if (Object.hasOwn(fields, name)) writeField(map, name, fields[name]!, value)
+}
+export function writeField(map: Shared, name: string, field: Field, value: unknown) {
+  if (field.kind === 'list') return writeList(part(map, name, Y.Map), field, value as Content[])
+  if (field.kind === 'entry') { if (map.get(name) !== value) map.set(name, value); return }
+  if (field.kind === 'link') {
+    const { label, href } = value as { label: string; href: string }
+    const link: Shared = part(map, name, Y.Map)
+    rewrite(part(link, 'label', Y.Text), label)
+    return rewrite(part(link, 'href', Y.Text), href)
+  }
+  if (field.kind === 'media') {
+    const { id, alt } = value as MediaChoice
+    const media: Shared = part(map, name, Y.Map)
+    if (media.get('id') !== id) media.set('id', id)
+    return rewrite(part(media, 'alt', Y.Text), alt)
+  }
+  rewrite(part(map, name, Y.Text), value as string)
+}
+
+const newId = () => Math.random().toString(36).slice(2, 10)
+
+function writeList(map: Shared, field: ListField, values: Content[]) {
+  const old = inOrder(map).map(([id, item]) => ({ id, item, content: read(item, field.fields).content, used: false }))
+  const take = (one: typeof old[number] | undefined) => { if (one) one.used = true; return one?.item }
+  // The same item first, wherever it is now. Then whatever was in the same place, and then anything left.
+  const found = values.map((value) => take(old.find((one) => !one.used && sameContent(one.content, value))))
+  values.forEach((_, index) => { found[index] ??= old[index]?.used ? undefined : take(old[index]) })
+  const items = values.map((value, index) => {
+    let item = found[index] ?? take(old.find((one) => !one.used))
+    if (!item) map.set(newId(), item = new Y.Map())
+    write(item, field.fields, value)
+    return item
+  })
+  for (const one of old) if (!one.used) map.delete(one.id)
+  arrange(items)
+}
+
+/** Gives items places that put them in this order, and changes as few as it can. */
+function arrange(items: Shared[]) {
+  let last = 0
+  items.forEach((item, index) => {
+    const now = item.get(PLACE) as number | undefined
+    if (now === undefined || now <= last) {
+      const next = items.slice(index + 1).map((one) => one.get(PLACE) as number | undefined).find((place) => place !== undefined && place > last)
+      item.set(PLACE, next === undefined ? last + 1 : (last + next) / 2)
+    }
+    const place = placeOf(item)
+    // After very many moves between the same two there's no number left between them.
+    if (place <= last) return items.forEach((one, at) => one.set(PLACE, at + 1))
+    last = place
+  })
+}
+
+export function addItem({ map, field }: { map: Shared; field: ListField }, content: Content) {
+  const item: Shared = new Y.Map()
+  const all = inOrder(map).map(([, one]) => one)
+  map.set(newId(), item)
+  write(item, field.fields, content)
+  arrange([...all, item])
+}
+export function moveItem({ map, ids }: { map: Shared; ids: string[] }, from: number, to: number) {
+  const item = map.get(ids[from]!)
+  if (!(item instanceof Y.Map)) return
+  const all = inOrder(map).map(([, one]) => one).filter((one) => one !== item)
+  all.splice(to, 0, item)
+  const [before, after] = [all[to - 1], all[to + 1]]
+  const place = before && after ? (placeOf(before) + placeOf(after)) / 2 : before ? placeOf(before) + 1 : placeOf(after!) - 1
+  item.set(PLACE, place)
+  if (before && place <= placeOf(before) || after && place >= placeOf(after)) all.forEach((one, at) => one.set(PLACE, at + 1))
+}
+
+/** Where someone's cursor is, said so that it stays with the words around it. The end of a highlight stays with the words before it. */
+export const cursorAt = (text: Y.Text, index: number, isEnd = false): unknown => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, index, isEnd ? -1 : 0))
+export function cursorIn(doc: Y.Doc, cursor: unknown): { text: Y.Text; index: number } | undefined {
+  const found = cursor ? Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(cursor), doc) : null
+  return found?.type instanceof Y.Text ? { text: found.type, index: found.index } : undefined
+}
+
+/** What someone else on a page tells the others. What they've highlighted goes from one place to the other. */
+export interface Here { name: string; colour?: number; at?: unknown; from?: unknown }
+
+/** The messages between a screen and the server, each about one page. */
+export const SAY = { open: 0, state: 1, update: 2, saved: 3, here: 4, leave: 5 } as const

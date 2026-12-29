@@ -1,20 +1,28 @@
 // Typing on the page itself. The website marks each element that shows some of a field's words and nothing else, and here those can be typed in.
-// Every change is a part of a field's words replaced by others, so the page, the form and the draft stay the same thing.
+// Each of those elements goes by the shared words that it shows, not by where they are in the draft, so it still works while someone else moves things around.
 // The page can't run anything of its own in the preview, so all of this listens from outside it.
+import type * as Y from 'yjs'
+import { moved, movedEnds, typed, type Splice } from '../src/shared.ts'
 
 export const FIELD = 'data-wiblet-field'
 const WORDS = 'data-wiblet-words'
+const NEW = 'data-wiblet-new'
 const BREAK = '\n\n'
 
 export interface Hooks {
-  /** All the words of a field now. */
-  read: (path: string) => string | undefined
-  /** Puts other words in place of some of them. With now, the page is waiting to be drawn again. */
-  replace: (path: string, from: number, to: number, words: string, now?: boolean) => void
+  /** The shared words of a field, by its path when the page was drawn. */
+  text: (path: string) => Y.Text | undefined
+  /** Puts words in place of others. */
+  replace: (text: Y.Text, from: number, to: number, words: string) => void
+  back: (again: boolean) => void
+  /** What comes next is undone by itself. */
+  step: () => void
   /** Whether the field can have more than one paragraph. */
   long: (path: string) => boolean
   /** The cursor went into some words, or out of them. */
-  moved: (element: HTMLElement | undefined) => void
+  went: (element: HTMLElement | undefined) => void
+  /** Where the cursor is, and what's highlighted from another place up to it. */
+  at: (text: Y.Text, index: number, from: number) => void
   /** Something about the words changed how much room they take. */
   resized: () => void
   say: (message: string) => void
@@ -22,12 +30,9 @@ export interface Hooks {
 
 export const pathsOf = (element: Element) => (element.getAttribute(FIELD) ?? '').split(' ').filter(Boolean).map(decodeURIComponent)
 export const canType = (element: Element) => element.hasAttribute(WORDS)
-const pathOf = (element: Element) => pathsOf(element)[0]!
-const rangeOf = (element: Element) => element.getAttribute(WORDS)!.split('-').map(Number) as [number, number]
-const setRange = (element: Element, from: number, length: number) => element.setAttribute(WORDS, `${from}-${from + length}`)
 // A browser types some spaces as ones that never break, to keep them from collapsing.
-const textOf = (element: Element) => element.textContent!.replaceAll('\u00a0', ' ')
 const plain = (words: string) => words.replaceAll('\u00a0', ' ')
+const textOf = (element: Element) => plain(element.textContent!)
 
 /** Lets people type in every element that shows a field's words as they are. */
 function prepare(page: Document) {
@@ -43,6 +48,7 @@ function prepare(page: Document) {
 function patch(old: Element, next: Element, active?: Element, twin?: Element) {
   for (const { name } of [...old.attributes]) if (!next.hasAttribute(name)) old.removeAttribute(name)
   for (const { name, value } of [...next.attributes]) if (old.getAttribute(name) !== value) old.setAttribute(name, value)
+  if (old === active) return
   const olds = [...old.childNodes]
   const nexts = [...next.childNodes]
   const line = (from: ChildNode[], to: ChildNode[], end: ChildNode | null) => {
@@ -55,7 +61,7 @@ function patch(old: Element, next: Element, active?: Element, twin?: Element) {
     })
     from.slice(to.length).forEach((one) => one.remove())
   }
-  const place = active && active !== old ? olds.findIndex((one) => one.contains(active)) : -1
+  const place = active ? olds.findIndex((one) => one.contains(active)) : -1
   const same = place < 0 ? -1 : nexts.findIndex((one) => one.contains(twin!))
   if (same < 0) return line(olds, nexts, null)
   line(olds.slice(0, place), nexts.slice(0, same), olds[place]!)
@@ -63,7 +69,8 @@ function patch(old: Element, next: Element, active?: Element, twin?: Element) {
   line(olds.slice(place + 1), nexts.slice(same + 1), null)
 }
 
-interface Step { path: string; from: number; before: string; after: string; at: number }
+/** The part of some shared words that an element shows, starting at from. */
+interface Shown { text: Y.Text; path: string; from: number; words: string; /** What others changed in it while a word was being put together, such as in Japanese. */ late: Splice[] }
 
 export class PageTyping {
   /** Where the cursor is. */
@@ -71,69 +78,182 @@ export class PageTyping {
   readonly #page: Document
   readonly #hooks: Hooks
   readonly #off = new AbortController()
-  #done: Step[] = []
-  #undone: Step[] = []
-  /** Where to put the cursor after the next drawing. */
-  #wanted: { path: string; at: number } | undefined
+  #shown = new Map<HTMLElement, Shown>()
+  /** The words of each field, as the page has them. */
+  #words = new Map<Y.Text, string>()
+  /** The element whose words the browser has already changed. */
+  #typedIn: HTMLElement | undefined
+  #composing = false
+  /** While this moves things around itself, the cursor coming and going means nothing. */
+  #moving = false
 
   constructor(page: Document, hooks: Hooks) {
     this.#page = page
     this.#hooks = hooks
     prepare(page)
-    const now = page.activeElement?.closest<HTMLElement>(`[${WORDS}]`)
+    this.#look()
+    const now = this.#own(page.activeElement)
     if (now) this.active = now
     const on = <Name extends keyof DocumentEventMap>(name: Name, heard: (event: DocumentEventMap[Name]) => void) => page.addEventListener(name, heard, { signal: this.#off.signal, capture: true })
-    on('focusin', (event) => { const element = this.#typed(event); this.#wanted = undefined; if (element) { this.active = element; hooks.moved(element) } })
-    on('focusout', () => this.#left())
+    on('focusin', (event) => { const element = this.#own(event.target); if (!element || this.#moving) return; this.active = element; hooks.went(element) })
+    on('focusout', () => {
+      if (this.#moving) return
+      const { active } = this
+      if (!active || page.activeElement !== active) return this.#left()
+      // The page still has the cursor there, so someone is looking at another tab or window, and it stays. Some browsers say the same when they've gone to the form, and a moment later that shows.
+      setTimeout(() => { if (this.active === active && !this.#off.signal.aborted && document.hasFocus() && document.activeElement !== page.defaultView?.frameElement) this.#left() })
+    })
     on('beforeinput', (event) => this.#before(event as InputEvent))
-    on('input', (event) => this.#input(event))
+    on('input', (event) => { if (!this.#composing) this.#input(this.#own(event.target)) })
+    on('compositionstart', () => { this.#composing = true })
+    on('compositionend', (event) => { this.#composing = false; this.#input(this.#own(event.target)) })
     on('keydown', (event) => this.#key(event))
-    on('paste', (event) => { const element = this.#typed(event); if (!element) return; event.preventDefault(); if (this.#sound(element)) this.#insert(element, plain(event.clipboardData?.getData('text/plain') ?? '')) })
+    on('selectionchange', () => { const one = this.active && this.#shown.get(this.active); if (one && !this.#composing) hooks.at(one.text, one.from + this.#caret(this.active!), one.from + this.#caret(this.active!, 'anchor')) })
+    on('paste', (event) => { const element = this.#own(event.target); if (!element) return; event.preventDefault(); this.#paste(element, plain(event.clipboardData?.getData('text/plain') ?? '')) })
     on('drop', (event) => event.preventDefault())
   }
 
   stop() { this.#off.abort() }
-
   leave() { this.active?.blur() }
+
+  /** Takes in a change to some shared words, whoever made it. */
+  heard(text: Y.Text, change: Splice, undoing: boolean) {
+    const before = this.#words.get(text)
+    if (before === undefined) return
+    const { index, remove, insert } = change
+    const end = index + remove
+    const words = before.slice(0, index) + insert + before.slice(end)
+    this.#words.set(text, words)
+    const active = this.active && this.#shown.get(this.active)?.text === text ? this.active : undefined
+    // After an undo the cursor goes to what came back. Otherwise it stays with the words around it, and so does what's highlighted.
+    const now = (side: 'focus' | 'anchor') => this.#shown.get(active!)!.from + this.#caret(active!, side)
+    const back = index + insert.length
+    const cursor = active && !this.#composing ? undoing ? [back, back] as const : movedEnds(now('focus'), now('anchor'), change) : undefined
+
+    for (const group of this.#groups(text)) {
+      const touched = group.filter(([, one]) => one.from <= end && one.from + one.words.length >= index)
+      for (const [, one] of group) if (one.from > end || (one.from === end && !touched.some(([, each]) => each === one))) one.from += insert.length - remove
+      const [first] = touched
+      if (!first) continue
+      const [element, one] = first
+      if (element === this.#typedIn) { one.words = textOf(element); continue }
+      if (element === active && this.#composing) { one.late.push({ ...change, index: index - one.from }); continue }
+      const last = touched.at(-1)![1]
+      const start = Math.min(one.from, index)
+      const part = words.slice(start, Math.max(last.from + last.words.length, end) + insert.length - remove)
+      // One element for each paragraph, as the page's own code does it. If it doesn't, the next drawing says so.
+      const whole = touched.length === 1 && split(one.words, 0).length > 1
+      this.#fill(touched.map(([each]) => each), whole ? [{ from: start, words: part }] : split(part, start))
+    }
+    if (active && cursor && !this.#typedIn) this.#go(text, cursor[0], active, cursor[1])
+    this.#hooks.resized()
+  }
 
   /** Changes the page to a newer drawing of it, without moving the cursor or the scroll. Gives false if that has to wait until the cursor is somewhere else. */
   redraw(html: string) {
+    if (this.#composing) return false
     const next = new DOMParser().parseFromString(html, 'text/html')
     prepare(next)
-    const active = this.#wanted ? undefined : this.active
+    const { active } = this
     const twin = active && this.#twin(active, next)
     if (active && !twin) return false
-    if (active && twin) {
-      const [from, to] = rangeOf(active)
-      // What's typed stays as it is, such as a space at the end that the page's code trims. Only someone else's change comes in.
-      if (this.#sound(active)) { twin.textContent = active.textContent; twin.setAttribute(WORDS, `${from}-${to}`); twin.toggleAttribute('data-wiblet-lines', active.hasAttribute('data-wiblet-lines')) }
-    }
-    const caret = active && this.#caret(active)
-    const changed = active && active.textContent !== twin!.textContent
+    this.#moving = true
     patch(this.#page.head, next.head)
     patch(this.#page.body, next.body, active, twin)
-    if (active && changed) this.#put(active, caret!)
-    if (this.#wanted) {
-      const { path, at } = this.#wanted
-      this.#wanted = undefined
-      const element = this.#all(path).findLast((one) => rangeOf(one)[0] <= at)
-      if (element) { element.focus({ preventScroll: true }); this.#put(element, at - rangeOf(element)[0]) }
-    }
+    this.#moving = false
+    this.#look()
     return true
   }
 
-  #typed(event: Event) { return (event.target as Element).closest?.<HTMLElement>(`[${WORDS}]`) ?? undefined }
-  #all(path: string, page = this.#page) { return [...page.querySelectorAll<HTMLElement>(`[${WORDS}]`)].filter((one) => pathOf(one) === path) }
+  /** The places on the page of a cursor in some shared words, and of what's highlighted from another letter up to it. */
+  find(text: Y.Text, index: number, start = index) {
+    let cursor: DOMRect | undefined
+    const marks: DOMRect[] = []
+    const [first, last] = [Math.min(index, start), Math.max(index, start)]
+    for (const [element, { text: its, from, words }] of this.#shown) {
+      const end = from + words.length
+      if (its !== text || last < from || first > end) continue
+      const node = element.firstChild
+      const range = this.#page.createRange()
+      const place = (at: number) => Math.min(at - from, node!.nodeValue!.length)
+      if (!cursor && index >= from && index <= end) {
+        if (node?.nodeType === 3) range.setStart(node, place(index)); else range.selectNodeContents(element)
+        range.collapse(true)
+        cursor = range.getClientRects?.()[0] ?? element.getBoundingClientRect()
+      }
+      if (node?.nodeType !== 3 || first === last) continue
+      range.setStart(node, place(Math.max(first, from)))
+      range.setEnd(node, place(Math.min(last, end)))
+      marks.push(...range.getClientRects?.() ?? [])
+    }
+    return { cursor, marks }
+  }
+
+  #own(target: EventTarget | null) { return (target as Element | null)?.closest?.<HTMLElement>(`[${WORDS}]`) ?? undefined }
+  /** Notes which words each element shows. */
+  #look() {
+    const before = this.#shown
+    this.#shown = new Map()
+    this.#words = new Map()
+    for (const element of this.#page.querySelectorAll<HTMLElement>(`[${WORDS}]`)) {
+      const path = pathsOf(element)[0]!
+      const text = this.#hooks.text(path)
+      if (!text) continue
+      const [from = 0] = element.getAttribute(WORDS)!.split('-').map(Number)
+      // What's typed stays as it is, such as a space at the end that the page's code trims.
+      const kept = element === this.active ? before.get(element) : undefined
+      this.#shown.set(element, kept ?? { text, path, from, words: textOf(element), late: [] })
+      this.#words.set(text, text.toString())
+    }
+  }
+  /** The elements that show some shared words, once for each place on the page. */
+  #groups(text: Y.Text) {
+    const groups = new Map<ParentNode | null, [HTMLElement, Shown][]>()
+    for (const one of this.#shown) if (one[1].text === text) { const { parentNode } = one[0]; groups.set(parentNode, [...groups.get(parentNode) ?? [], one]) }
+    return [...groups.values()].map((group) => group.sort(([, a], [, b]) => a.from - b.from))
+  }
+  /** The elements beside one that show the same field. */
+  #beside(element: HTMLElement) {
+    const { text } = this.#shown.get(element)!
+    const all = this.#groups(text).find((group) => group.some(([one]) => one === element))!.map(([one]) => one)
+    const at = all.indexOf(element)
+    return { before: all[at - 1], after: all[at + 1], alone: all.length === 1 }
+  }
+
+  /** Shows these paragraphs in place of the ones that some elements show. */
+  #fill(elements: HTMLElement[], paragraphs: { from: number; words: string }[]) {
+    const one = this.#shown.get(elements[0]!)!
+    this.#moving = true
+    paragraphs.forEach(({ from, words }, index) => {
+      let element = elements[index]
+      if (!element) {
+        element = elements.at(-1)!.cloneNode(false) as HTMLElement
+        element.removeAttribute('id')
+        element.setAttribute(NEW, '')
+        elements.at(-1)!.after(element)
+        elements.push(element)
+      }
+      this.#shown.set(element, { text: one.text, path: one.path, from, words, late: [] })
+      element.toggleAttribute('data-wiblet-lines', words.includes('\n'))
+      if (textOf(element) !== words) element.textContent = words
+    })
+    for (const extra of elements.slice(paragraphs.length)) { this.#shown.delete(extra); extra.remove() }
+    this.#moving = false
+  }
 
   /** The same words in a newer drawing, if they're in the same place in it. */
   #twin(active: HTMLElement, next: Document) {
-    const [from, to] = rangeOf(active)
-    const path = pathOf(active)
-    const twin = this.#all(path, next).find((one) => rangeOf(one)[0] === from)
+    const { text, from, words } = this.#shown.get(active) ?? {}
+    if (!text) return undefined
+    const shows = [...next.querySelectorAll<HTMLElement>(`[${WORDS}]`)].filter((one) => this.#hooks.text(pathsOf(one)[0]!) === text).map((element) => ({ element, range: element.getAttribute(WORDS)!.split('-').map(Number) as [number, number] }))
+    const twin = shows.find(({ element, range }) => range[0] === from && element.tagName === active.tagName)?.element
     if (!twin) {
       // A new paragraph was started, but the page's code puts them all in one.
-      const joined = active.hasAttribute('data-wiblet-new') && from !== to && this.#all(path, next).some((one) => { const [start, end] = rangeOf(one); return start < from && end >= to })
-      if (joined) { this.#join(active, ' '); this.#hooks.say('This part of the page is one paragraph.') }
+      if (active.hasAttribute(NEW) && words && shows.some(({ range: [start, end] }) => start < from! && end >= from! + words.trimEnd().length)) {
+        const before = this.#words.get(text)!.slice(0, from).trimEnd().length
+        this.#hooks.replace(text, before, from!, ' ')
+        this.#hooks.say('This part of the page is one paragraph.')
+      }
       return undefined
     }
     let [a, b]: (Element | null)[] = [active, twin]
@@ -141,166 +261,131 @@ export class PageTyping {
     return a?.nodeName === 'BODY' && b?.nodeName === 'BODY' ? twin : undefined
   }
 
-  /** True while the element shows what the field holds. When it doesn't, a newer drawing is on its way. */
-  #sound(element: HTMLElement) {
-    const [from, to] = rangeOf(element)
-    const words = this.#hooks.read(pathOf(element))
-    return words !== undefined && plain(words.slice(from, to)) === textOf(element)
-  }
-
-  #caret(element: HTMLElement) {
+  /** Where the cursor is in an element's words, or the other end of what's highlighted. */
+  #caret(element: HTMLElement, side: 'focus' | 'anchor' = 'focus'): number {
     const selection = this.#page.getSelection()
-    if (!selection?.focusNode || !element.contains(selection.focusNode)) return 0
+    const [node, offset] = [selection?.[`${side}Node`], selection?.[`${side}Offset`]]
+    if (!node || !element.contains(node)) return side === 'anchor' ? this.#caret(element) : 0
     const range = this.#page.createRange()
     range.selectNodeContents(element)
-    range.setEnd(selection.focusNode, selection.focusOffset)
+    range.setEnd(node, offset!)
     return range.toString().length
   }
   /** The selected part of an element's words. */
   #selected(element: HTMLElement): [number, number] {
+    const selection = this.#page.getSelection()
     const at = this.#caret(element)
-    const length = this.#page.getSelection()?.toString().length ?? 0
-    if (!length) return [at, at]
-    const range = this.#page.getSelection()!.getRangeAt(0).cloneRange()
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return [at, at]
+    const range = selection.getRangeAt(0)
     const before = this.#page.createRange()
     before.selectNodeContents(element)
     before.setEnd(range.startContainer, range.startOffset)
     return [before.toString().length, before.toString().length + range.toString().length]
   }
-  #put(element: HTMLElement, at: number) {
-    const node = element.firstChild
-    this.#page.getSelection()?.collapse(node ?? element, node ? Math.max(0, Math.min(at, node.nodeValue?.length ?? 0)) : 0)
+  #put(element: HTMLElement, at: number, from = at) {
+    const node = element.firstChild ?? element
+    const place = (one: number) => Math.max(0, Math.min(one, node.nodeValue?.length ?? 0))
+    this.#page.getSelection()?.setBaseAndExtent(node, place(from), node, place(at))
   }
-
-  /** Changes the field, and every other place on the page that this moves along or that shows the same words. */
-  #change(element: HTMLElement, from: number, to: number, words: string, keep = true) {
-    const path = pathOf(element)
-    const before = this.#hooks.read(path)!.slice(from, to)
-    if (before === words) return
-    const moved = words.length - (to - from)
-    for (const one of this.#all(path)) {
-      if (one === element) continue
-      const [start, end] = rangeOf(one)
-      if (start === from && end === to) { one.textContent = words; setRange(one, from, words.length) }
-      else if (start >= to) setRange(one, start + moved, end - start)
+  /** Puts the cursor at a letter of some shared words, in the same part of the page if they show more than once. */
+  #go(text: Y.Text, at: number, near = this.active, start = at) {
+    const group = this.#groups(text).find((one) => one.some(([element]) => element === near)) ?? this.#groups(text)[0]
+    const found = group?.find(([, { from, words }]) => at >= from && at <= from + words.length) ?? group?.findLast(([, { from }]) => from <= at)
+    if (!found) return
+    const [element, { from, words }] = found
+    const anchor = Math.max(0, Math.min(start - from, words.length))
+    if (element !== this.active || this.#page.activeElement !== element) {
+      this.#moving = true
+      element.focus({ preventScroll: true })
+      this.#moving = false
+      this.active = element
+      element.scrollIntoView({ block: 'nearest' })
     }
-    this.#hooks.replace(path, from, to, words)
-    if (!keep) return
-    const last = this.#done.at(-1)
-    const now = Date.now()
-    this.#undone = []
-    if (last && last.path === path && last.from === from && last.after === before && now - last.at < 900) Object.assign(last, { after: words, at: now })
-    else this.#done.push({ path, from, before, after: words, at: now })
-    if (this.#done.length > 200) this.#done.shift()
+    if (this.#caret(element) !== at - from || this.#caret(element, 'anchor') !== anchor) this.#put(element, at - from, anchor)
   }
 
-  #input(event: Event) {
-    const element = this.#typed(event)
-    if (!element) return
-    const words = textOf(element)
+  /** Finds out what the browser did to an element's words, and shares it. */
+  #input(element: HTMLElement | undefined) {
+    const one = element && this.#shown.get(element)
+    if (!one) return
+    const now = textOf(element)
     // A browser leaves a line break behind in an element that has just been emptied.
-    if (!words && element.firstChild) element.replaceChildren()
-    const [from, to] = rangeOf(element)
-    setRange(element, from, words.length)
-    this.#change(element, from, to, words)
+    if (!now && element.firstChild) element.replaceChildren()
+    const { index, remove, insert } = typed(one.words, now, this.#caret(element))
+    const late = one.late.splice(0)
+    const from = late.reduce(moved, index)
+    const to = Math.max(from, late.reduce(moved, index + remove))
+    one.words = late.length ? late.reduce((all, each) => all.slice(0, each.index) + each.insert + all.slice(each.index + each.remove), one.words) : now
+    if (!late.length) this.#typedIn = element
+    if (remove || insert) this.#hooks.replace(one.text, one.from + from, one.from + to, insert)
+    this.#typedIn = undefined
+    if (late.length) { element.textContent = one.words; this.#put(element, from + insert.length) }
     this.#hooks.resized()
   }
 
   #before(event: InputEvent) {
-    const element = this.#typed(event)
-    if (!element) return
+    const element = this.#own(event.target)
+    const one = element && this.#shown.get(element)
+    if (!element || !one) return event.preventDefault()
     const kind = event.inputType
-    if (kind === 'historyUndo' || kind === 'historyRedo') { event.preventDefault(); return this.#back(kind === 'historyRedo') }
-    if (kind.startsWith('format') || kind.endsWith('Drop') || kind === 'deleteByDrag' || !this.#sound(element)) return event.preventDefault()
+    if (kind === 'historyUndo' || kind === 'historyRedo') { event.preventDefault(); return this.#hooks.back(kind === 'historyRedo') }
+    if (kind.startsWith('format') || kind.endsWith('Drop') || kind === 'deleteByDrag') return event.preventDefault()
     if (kind !== 'insertParagraph' && kind !== 'insertLineBreak') return
     event.preventDefault()
-    if (!this.#hooks.long(pathOf(element))) return this.leave()
-    if (textOf(element).trim()) this.#split(element)
-  }
-
-  /** Puts words in at the cursor. */
-  #insert(element: HTMLElement, given: string) {
-    const long = this.#hooks.long(pathOf(element))
-    const text = given.replaceAll('\r', '').replaceAll(/^\n+|\n+$/g, '')
-    const parts = long ? text.split(/\n\s*\n/) : [text.replaceAll(/\s*\n\s*/g, ' ')]
-    let into = element
-    parts.forEach((words, index) => {
-      if (index) into = this.#split(into)
-      const [start, end] = this.#selected(into)
-      const [from] = rangeOf(into)
-      const now = textOf(into)
-      this.#change(into, from + start, from + end, words)
-      into.textContent = now.slice(0, start) + words + now.slice(end)
-      setRange(into, from, into.textContent.length)
-      into.toggleAttribute('data-wiblet-lines', into.textContent.includes('\n'))
-      this.#put(into, start + words.length)
-    })
-    this.#hooks.resized()
-  }
-
-  /** Starts a new paragraph at the cursor, and gives it. */
-  #split(element: HTMLElement) {
+    if (!this.#hooks.long(one.path)) return this.leave()
+    if (!one.words.trim()) return
     const [start, end] = this.#selected(element)
-    const [from, to] = rangeOf(element)
-    const now = textOf(element)
-    const first = now.slice(0, start).trimEnd()
-    const second = now.slice(end).trimStart()
-    this.#change(element, from + first.length, to - second.length, BREAK)
-    const next = element.cloneNode(false) as HTMLElement
-    next.removeAttribute('id')
-    next.setAttribute('data-wiblet-new', '')
-    element.textContent = first
-    next.textContent = second
-    setRange(element, from, first.length)
-    setRange(next, from + first.length + BREAK.length, second.length)
-    element.after(next)
-    next.focus({ preventScroll: true })
-    this.#put(next, 0)
-    next.scrollIntoView({ block: 'nearest' })
-    return next
+    // The spaces around the cursor would only end up at the edges of the paragraphs.
+    const from = one.words.slice(0, start).trimEnd().length
+    const to = one.words.length - one.words.slice(end).trimStart().length
+    this.#swap(element, from, to, BREAK)
   }
-
-  /** Makes a paragraph part of the one before it. */
-  #join(element: HTMLElement, between = '') {
-    const all = this.#all(pathOf(element))
-    const before = all[all.indexOf(element) - 1]
-    if (!before) return
-    const [from, to] = rangeOf(before)
-    const [start] = rangeOf(element)
-    // Anything but space between them means that they aren't neighbours in the field.
-    if (this.#hooks.read(pathOf(element))!.slice(to, start).trim() || to > start) return
-    const first = textOf(before)
-    const second = textOf(element)
-    const at = this.#caret(element)
-    this.#change(element, to, start, between)
-    before.textContent = first + between + second
-    setRange(before, from, before.textContent.length)
-    if (this.active === element) { before.focus({ preventScroll: true }); this.#put(before, first.length + between.length + at) }
-    element.remove()
-    this.#hooks.resized()
+  /** Puts words in place of part of an element's, and the cursor after them. */
+  #swap(element: HTMLElement, start: number, end: number, words: string) {
+    const { text, from } = this.#shown.get(element)!
+    this.#hooks.step()
+    this.#hooks.replace(text, from + start, from + end, words)
+    this.#hooks.step()
+    this.#go(text, from + start + words.length, element)
+  }
+  #paste(element: HTMLElement, given: string) {
+    const one = this.#shown.get(element)
+    if (!one) return
+    const text = given.replaceAll('\r', '').replaceAll(/^\n+|\n+$/g, '')
+    this.#swap(element, ...this.#selected(element), this.#hooks.long(one.path) ? text.replaceAll(/\n\s*\n/g, BREAK) : text.replaceAll(/\s*\n\s*/g, ' '))
   }
 
   #key(event: KeyboardEvent) {
-    const element = this.#typed(event)
-    if (!element || event.isComposing) return
+    const element = this.#own(event.target)
+    const one = element && this.#shown.get(element)
+    if (!one || !element || event.isComposing) return
     const command = event.metaKey || event.ctrlKey
     if (event.key === 'Escape') { event.preventDefault(); return this.leave() }
-    if (command && (event.key.toLowerCase() === 'z' || event.key === 'y')) { event.preventDefault(); return this.#back(event.shiftKey || event.key === 'y') }
+    if (command && (event.key.toLowerCase() === 'z' || event.key === 'y')) { event.preventDefault(); return this.#hooks.back(event.shiftKey || event.key === 'y') }
     if (command || event.altKey || event.shiftKey) return
     const [start, end] = this.#selected(element)
-    const last = textOf(element).length
-    const all = this.#all(pathOf(element))
-    const place = all.indexOf(element)
-    const [before, after] = [all[place - 1], all[place + 1]]
-    const go = (to: HTMLElement | undefined, at: number) => { if (to) { event.preventDefault(); to.focus(); this.#put(to, at) } }
     if (start !== end) return
-    if (event.key === 'Backspace' && !start && before && this.#sound(element)) { event.preventDefault(); this.#join(element) }
-    else if (event.key === 'Delete' && start === last && after && this.#sound(element)) { event.preventDefault(); after.focus({ preventScroll: true }); this.#put(after, 0); this.#join(after) }
+    const last = one.words.length
+    const { before, after } = this.#beside(element)
+    const go = (to: HTMLElement | undefined, at: number) => { if (to) { event.preventDefault(); to.focus(); this.#put(to, at) } }
+    const join = (first: HTMLElement | undefined, second: HTMLElement | undefined) => {
+      if (!first || !second) return
+      const [a, b] = [this.#shown.get(first)!, this.#shown.get(second)!]
+      const gap = a.from + a.words.length
+      // Anything but space between them means that they aren't neighbours in the field.
+      if (b.from < gap || this.#words.get(one.text)!.slice(gap, b.from).trim()) return
+      event.preventDefault()
+      this.#hooks.step()
+      this.#hooks.replace(one.text, gap, b.from, '')
+      this.#hooks.step()
+      this.#go(one.text, gap, first)
+    }
+    if (event.key === 'Backspace' && !start) join(before, element)
+    else if (event.key === 'Delete' && start === last) join(element, after)
     else if (event.key === 'ArrowLeft' && !start) go(before, Infinity)
     else if (event.key === 'ArrowRight' && start === last) go(after, 0)
-    else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      if (this.#atEdge(element, event.key === 'ArrowUp')) go(event.key === 'ArrowUp' ? before : after, event.key === 'ArrowUp' ? Infinity : 0)
-    }
+    else if (event.key === 'ArrowUp' && this.#atEdge(element, true)) go(before, Infinity)
+    else if (event.key === 'ArrowDown' && this.#atEdge(element, false)) go(after, 0)
   }
   /** Whether the cursor is on the first line of its element, or on the last one. */
   #atEdge(element: HTMLElement, first: boolean) {
@@ -313,48 +398,29 @@ export class PageTyping {
     return first ? middle < Math.min(...lines.map((one) => one.bottom)) : middle > Math.max(...lines.map((one) => one.top))
   }
 
-  #back(again: boolean) {
-    const [from, to] = again ? [this.#undone, this.#done] : [this.#done, this.#undone]
-    const step = from.pop()
-    if (!step) return
-    const [now, then] = again ? [step.before, step.after] : [step.after, step.before]
-    // Someone else has changed these words since, so there's nothing safe to go back to.
-    if (this.#hooks.read(step.path)?.slice(step.from, step.from + now.length) !== now) { this.#done = []; this.#undone = []; return }
-    to.push({ ...step, at: 0 })
-    let same = 0
-    while (same < Math.min(now.length, then.length) && now.at(-1 - same) === then.at(-1 - same)) same++
-    const at = then.length - same
-    const end = step.from + now.length
-    const element = this.#all(step.path).find((one) => { const [start, stop] = rangeOf(one); return start <= step.from && stop >= end })
-    if (!element || !this.#sound(element) || [now, then].includes(BREAK)) {
-      // Paragraphs came or went, so the page has to be drawn again.
-      this.#wanted = { path: step.path, at: step.from + at }
-      return this.#hooks.replace(step.path, step.from, end, then, true)
-    }
-    this.#change(element, step.from, end, then, false)
-    const [start] = rangeOf(element)
-    const words = textOf(element)
-    element.textContent = words.slice(0, step.from - start) + then + words.slice(end - start)
-    setRange(element, start, element.textContent.length)
-    element.focus()
-    this.#put(element, step.from - start + at)
-    this.#hooks.resized()
-  }
-
   #left() {
     const element = this.active
     this.active = undefined
-    if (!element?.isConnected) return
+    const one = element?.isConnected ? this.#shown.get(element) : undefined
     // A paragraph with nothing in it isn't one.
-    const [from, to] = rangeOf(element)
-    if (from === to && this.#all(pathOf(element)).length > 1) {
-      const words = this.#hooks.read(pathOf(element))!
-      const start = words.slice(0, from).trimEnd().length
-      const end = from + (words.slice(from).length - words.slice(from).trimStart().length)
-      if (start) this.#change(element, start, from, '')
-      else this.#change(element, from, end, '')
+    if (one && element && !one.words && !this.#beside(element).alone) {
+      const words = this.#words.get(one.text)!
+      const start = words.slice(0, one.from).trimEnd().length
+      const end = one.from + words.slice(one.from).length - words.slice(one.from).trimStart().length
+      this.#shown.delete(element)
+      this.#moving = true
       element.remove()
+      this.#moving = false
+      this.#hooks.replace(one.text, start || one.from, start ? one.from : end, '')
     }
-    this.#hooks.moved(undefined)
+    this.#hooks.went(undefined)
   }
+}
+
+/** Cuts some words into paragraphs, each with where it starts. */
+function split(words: string, from: number) {
+  const all: { from: number; words: string }[] = []
+  let at = 0
+  for (const gap of words.matchAll(/\n\s*\n/g)) { all.push({ from: from + at, words: words.slice(at, gap.index) }); at = gap.index + gap[0].length }
+  return [...all, { from: from + at, words: words.slice(at) }]
 }

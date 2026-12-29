@@ -9,10 +9,13 @@ import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture } from './media.ts'
 import { Problem } from './problem.ts'
 import type { MediaRow, Store } from './store.ts'
+import type { Together } from './together.ts'
 import type { Website } from './website.ts'
 
 export interface Context {
   store: Store
+  /** The drafts, as everyone shares them. */
+  together: Together
   /** The library's id for each picture file in the website's code, while the code stays the same. */
   startPictures: Map<string, string | undefined>
   media: ReturnType<typeof openMedia>
@@ -171,6 +174,7 @@ const toFix = ({ store }: Context, page: Item, draft: Content) => publishProblem
 
 async function details(context: Context, id: string): Promise<PageDetails> {
   const { page, site, status, summary, draft, revision, before } = await open(context, id)
+  if (summary.state !== 'code') context.together.remember(id, page.fields, () => describe(context, page).draft)
   const picks = Object.values(page.fields).flatMap((field) => (field.kind === 'list' ? Object.values(field.fields) : [field])).flatMap((field) => (field.kind === 'entry' ? [field.collection] : []))
   const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
   return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), choices, website: status }
@@ -193,10 +197,8 @@ function mediaRow({ store }: Context, id: string) {
   return row
 }
 
-/** Saves a whole new draft. The check and the save happen together, with nothing able to come between them. */
-function write({ store, by }: Context, page: string, revision: number, content: Content) {
-  store.saveDraft(page, { content, revision: revision + 1, editedBy: by, editedAt: new Date().toISOString() })
-}
+/** Makes the whole draft say something else. The check and the save happen together, with nothing able to come between them. */
+const write = (context: Context, page: Item, content: Content) => context.together.replace(page.id, page.fields, () => describe(context, page).draft, content, context.by)
 
 function operation<Shape extends z.ZodRawShape, Result>(parts: {
   title: string
@@ -213,7 +215,7 @@ const page = z.string().describe('The id of a page from list_pages, or of an ent
 const collection = z.string().describe('The id of a collection, from list_pages')
 const entry = z.string().describe('The id of an entry, such as "posts/first-post"')
 const media = z.string().describe('The id of a picture, from list_media')
-const revision = z.number().int().describe('The revision you last read. If the draft has changed since, nothing happens and you are told to read it again')
+const revision = z.number().int().describe('The revision you last read. If the draft has changed since, you may be told to read it again')
 
 export const operations = {
   list_pages: operation({
@@ -258,7 +260,7 @@ export const operations = {
       for (let count = 2; taken(slug); count++) slug = `${wanted.slice(0, 74)}-${count}`
       const id = `${chosen.id}/${slug}`
       context.store.addEntry(id, context.by)
-      write(context, id, 0, tidy(chosen.fields, { [chosen.titledBy]: input.title.trim() }, chosen.start))
+      write(context, entryItem(chosen, id, slug), tidy(chosen.fields, { [chosen.titledBy]: input.title.trim() }, chosen.start))
       return details(context, id)
     },
   }),
@@ -271,16 +273,17 @@ export const operations = {
   }),
   save_draft: operation({
     title: 'Save a draft',
-    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows.',
+    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. If someone else changed the draft after you read it, both changes are kept, down to the words in one field, so read the draft that comes back. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows.',
     input: { page, revision, changes: z.record(z.string(), z.unknown()).describe('The new value of each field to change, by field name') },
     run: async (context, input) => {
       const now = await open(context, input.page)
       editable(now.page)
-      sameRevision(input.revision, now.revision)
       const problems = shapeProblems(now.page.fields, input.changes)
       if (problems.length) throw new Problem('invalid', 'The changes don’t fit the page’s fields, so nothing was saved.', problems)
-      const content = tidy(now.page.fields, { ...now.draft, ...input.changes })
-      if (!sameContent(content, now.draft)) write(context, input.page, now.revision, content)
+      const tidied = tidy(now.page.fields, input.changes)
+      const changes = Object.fromEntries(Object.keys(input.changes).map((name) => [name, tidied[name]]))
+      // A revision from too long ago can't say what was changed.
+      if (!context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, input.revision, changes, context.by)) sameRevision(input.revision, now.revision)
       return details(context, input.page)
     },
   }),
@@ -292,7 +295,7 @@ export const operations = {
       const now = await open(context, input.page)
       editable(now.page)
       sameRevision(input.revision, now.revision)
-      if (!sameContent(now.before, now.draft)) write(context, input.page, now.revision, now.before)
+      if (!sameContent(now.before, now.draft)) write(context, now.page, now.before)
       return { ...await details(context, input.page), discarded: now.draft }
     },
   }),
@@ -340,7 +343,7 @@ export const operations = {
       editable(now.page)
       if (context.store.live(input.page)) {
         // Taking it down must not lose what it said, so a draft that only ever matched the live version is written down first.
-        if (!context.store.draft(input.page)) write(context, input.page, 0, now.draft)
+        if (!context.store.draft(input.page)) write(context, now.page, now.draft)
         await context.website.takeDown(input.page)
         context.store.setDown(input.page)
       }
@@ -391,7 +394,7 @@ export const operations = {
       const old = context.store.version(input.page, input.version)
       if (!old) throw new Problem('not_found', 'That version of the page doesn’t exist. page_history lists the ones that do.')
       const content = tidy(now.page.fields, old.content, now.page.start)
-      if (!sameContent(content, now.draft)) write(context, input.page, now.revision, content)
+      if (!sameContent(content, now.draft)) write(context, now.page, content)
       return { ...await details(context, input.page), discarded: now.draft }
     },
   }),
@@ -470,5 +473,7 @@ export async function run(context: Context, name: string, input: unknown): Promi
   if (!parsed.success) throw new Problem('invalid', parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. '))
   const answer = await (chosen.run as (context: Context, input: unknown) => Promise<unknown>)(context, parsed.data)
   if (!('reads' in chosen)) context.changed?.()
+  const { page: on } = parsed.data as { page?: string }
+  if (context.by === 'Agent' && on) context.together.here(on)
   return answer
 }

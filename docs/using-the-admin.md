@@ -12,14 +12,12 @@ Open it at `http://localhost:4700` once Wiblet is running.
 
 The website itself draws the page, so it’s how visitors will see it. On a small screen, **Form** and **Page** switch between the two.
 
-- **Finish:** press **Esc**, or **Enter** in one-line words such as a heading. **Cmd+Z** or **Ctrl+Z** undoes what you typed on the page.
+- **Finish:** press **Esc**, or **Enter** in one-line words such as a heading. **Cmd+Z** or **Ctrl+Z** undoes what you did, and leaves everyone else’s changes alone.
 - **Paragraphs:** in longer text, such as a post, **Enter** starts a new one and **Backspace** at the start joins it to the one before. Pasted text keeps its paragraphs and loses its formatting.
 - **Links:** type the words on the page. A small box beside them holds the address.
 - **Pictures:** click one to choose another or change its description.
 - **Words that the website changes before it shows them**, such as a name inside a sentence, open in a small box where they are.
 - **Anything else** comes from the website’s code or from another page, such as a featured post. A field that’s empty has nothing to click, so fill it in from the form.
-
-Changes that an agent or another tab makes show up at once, and don’t move your cursor. If one of them changes the words you’re working on, Wiblet asks which to keep.
 
 Visitors see none of this until you publish. A page that has never been published isn’t on the website at all.
 
@@ -71,9 +69,16 @@ A post that’s down can be deleted. The list keeps it under **Deleted**, where 
 - **Discard changes** puts the draft back to what is live, or to the page’s first content if it isn’t published. **Undo** brings your changes back until you type again or leave the page.
 - **History** lists every version that has been live, and who published it. **Bring this back** puts one in your draft. Publish it to make it live again.
 
-## When two of you change a page
+## Work on a page together
 
-A page can change while you have it open, by an agent or in another tab. Changes to different fields are put together. If you both changed the same field, Wiblet asks which to keep.
+Two tabs and an agent can have the same page open and type in the same words at once. Everyone sees each change as it’s made, and nobody’s cursor moves.
+
+- **Who’s here** shows as round badges at the top, each in a colour of its own. Point at one for its name. For now the names are **Another tab** and **Agent**.
+- **Cursors and highlights** show in the same colours, on the page and in the form, as soon as someone clicks or selects some words. They stay while that person looks at another tab.
+- **Publishing** sends the whole draft, with what the others have typed so far.
+- **Lists** can be changed together too. If someone moves an item while you’re typing in it, your words go with it.
+- **If the admin stops answering**, keep typing and leave the tab open. Your words are sent once it’s back.
+- **If two of you rewrite the same few words at the same moment**, both versions stay, one after the other. Take out the one you don’t want.
 
 ## When the website is off
 
