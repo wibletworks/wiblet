@@ -5,7 +5,6 @@ import { join, relative, resolve } from 'node:path'
 import { buildSite } from './build.ts'
 import { init } from './init.ts'
 import { localKeys } from './keys.ts'
-import { startSite } from './site.ts'
 import { needPort, runTogether, startOrExplain } from './terminal.ts'
 
 const HELP = `Usage: wiblet <command>
@@ -33,6 +32,9 @@ if (command === 'init') {
   await init(folder).catch((error: Error) => stop(error.message))
   console.log(`Your website is in ${folder}\n\nTo run it:\n\n  cd ${relative(root, folder) || '.'}\n  npm install\n  npm run dev`)
 } else if (command === 'dev') {
+  // Said before React loads, because whatever started this may have just built something for production, and React then leaves out what the preview needs.
+  process.env.NODE_ENV = 'development'
+  const { startSite } = await import('./site.ts')
   await startOrExplain('Website', 'WIBLET_SITE_PORT', () => startSite({ root, port: Number(port), key: localKeys(data).site, data }))
 } else if (command === 'build') {
   console.log(`Built ${relative(root, await buildSite({ root }))}`)

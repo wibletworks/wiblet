@@ -54,7 +54,7 @@ test('open pages hear what was changed, and what’s wrong', async (t) => {
   t.after(() => rmSync(join(folder, '..'), { recursive: true, force: true }))
   execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
   addPackages(folder)
-  const { url } = await startAlone(t, [join(folder, 'node_modules/wiblet/src/cli.js'), 'dev'], { WIBLET_SITE_PORT: '0' }, folder)
+  const { url } = await startAlone(t, [join(folder, 'node_modules/wiblet/src/cli.js'), 'dev'], { WIBLET_SITE_PORT: '0', NODE_ENV: 'production' }, folder)
   const visit = async () => { const response = await fetch(url); return { status: response.status, html: await response.text() } }
   const at = (html: string, words: string) => new RegExp(`data-wiblet-code="([^"]+)"[^>]*>${words}`).exec(html)?.[1]
 
