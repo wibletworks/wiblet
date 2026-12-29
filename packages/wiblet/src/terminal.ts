@@ -13,7 +13,7 @@ async function whoHas(name: string, setting: string, port: number) {
   const [state = '', ...command] = id ? ask('ps', '-o', 'stat=,args=', '-p', id).trim().split(/\s+/) : []
   // One that was paused with Ctrl+Z keeps its port, answers nobody and can't stop by itself.
   const paused = state.startsWith('T')
-  const wiblet = /agent key|Agents screen|website’s key/.test(answer) || (name === 'Admin' ? /apps\/admin\/src\/main\.ts/ : /dist\/server\.js|wiblet(\/src\/cli\.[tj]s)? dev/).test(command.join(' '))
+  const wiblet = /agent key|Agents screen|website’s key/.test(answer) || (name === 'Admin' ? /apps\/admin\/src\/main\.ts/ : /dist\/server\.js|src\/host\.ts|wiblet(\/src\/cli\.[tj]s)? dev/).test(command.join(' '))
   const folder = id && ask('lsof', '-a', '-p', id, '-d', 'cwd', '-Fn').split('\n').find((line) => line.startsWith('n/'))?.slice(1)
   const what = wiblet ? `another Wiblet ${name.toLowerCase()} ${paused ? 'is paused and still has' : 'is already using'} port ${port}${folder ? `, from ${folder}` : ''}.\n  To stop it:  ${id ? `kill ${paused ? '-9 ' : ''}${id}` : 'press Ctrl+C in the terminal it runs in'}` : `something else is using port ${port}. Close that first.`
   return `The ${name.toLowerCase()} can’t start, because ${what}\n  Or choose another port:  ${setting}=${port + 100}`

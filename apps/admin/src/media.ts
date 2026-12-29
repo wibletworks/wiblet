@@ -5,6 +5,7 @@ import sharp from 'sharp'
 import { mediaFiles, slugFrom } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { Problem } from './problem.ts'
+import type { Website } from './website.ts'
 
 const LARGEST = 20_000_000
 const WIDEST = 2400
@@ -46,6 +47,15 @@ export async function preparePicture(given: string, file: Buffer) {
     throw new Problem('invalid', `Wiblet can’t read that picture. ${TAKES}`)
   }
 }
+
+/** Has a website keep a picture and its copies. The picture itself goes last, so one that broke off halfway is still missing. */
+export async function sendMedia(website: Website, media: ReturnType<typeof openMedia>, id: string) {
+  if (!media.has(id)) return
+  await makeCopies(media, id)
+  for (const file of mediaFiles(id).reverse()) await website.sendMedia(file, () => media.read(file))
+}
+/** Sends the pictures that a website's code uses, and that it says it doesn't have. */
+export async function sendNeeded(website: Website, media: ReturnType<typeof openMedia>, needs: string[] = []) { for (const id of needs) await sendMedia(website, media, id) }
 
 /** Makes the narrower copies of a picture that aren't there yet. */
 export async function makeCopies(media: ReturnType<typeof openMedia>, id: string) {

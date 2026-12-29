@@ -20,6 +20,14 @@ function serverAddress(given: string) {
   if (missing.length) return stop(`On a server, Wiblet also needs:\n${missing.map(([name, what]) => `  ${name}  ${what}`).join('\n')}`)
   return url.origin
 }
+const testPort = Number(env.WIBLET_TEST_PORT ?? 4801)
+/** Where people open the test website. Only on this computer does it have an address of its own accord. */
+const testAddress = env.WIBLET_TEST_ADDRESS ? otherAddress(env.WIBLET_TEST_ADDRESS) : address && new URL(address).hostname === 'localhost' ? `http://localhost:${testPort}` : undefined
+function otherAddress(given: string) {
+  const url = URL.parse(given)
+  if (!url || url.pathname !== '/' || (url.protocol !== 'https:' && url.hostname !== 'localhost') || url.origin === address) return stop(`WIBLET_TEST_ADDRESS is where people open the test website, such as https://test.example.com. It can’t be the admin’s own address. "${given}" isn’t an address like that.`)
+  return url.origin
+}
 const host = env.HOST ?? '127.0.0.1'
 if (!address && !['127.0.0.1', 'localhost'].includes(host)) stop('Other computers could open this admin, and nobody has to sign in yet. Set WIBLET_ADDRESS to where they open it, such as https://admin.example.com.')
 
@@ -58,6 +66,7 @@ await startOrExplain('Admin', 'WIBLET_ADMIN_PORT', async () => {
     address,
     websiteUrl: (env.WIBLET_SITE_URL ?? `http://localhost:${env.WIBLET_SITE_PORT ?? 4800}`).replace(/\/$/, ''),
     websiteAddress: env.WIBLET_SITE_ADDRESS?.replace(/\/$/, ''),
+    deploys: address ? { data, test: testAddress ? { address: testAddress, port: testPort } : undefined } : undefined,
     keys: localKeys(data),
     database,
     media: join(data, 'media'),

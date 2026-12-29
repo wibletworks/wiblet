@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, send } from './http.ts'
 import type { PageInfo } from './dev.ts'
-import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
+import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Fault, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
 import { drawWithFields } from './marks.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
@@ -65,6 +65,16 @@ export function createWebsite({ load, key, data, changes = () => 0, test, dev }:
   /** On your own computer, wiblet pull may have just brought new content. */
   const lookAgain = () => { if (dev && publishedMark(data) !== mark) take(readPublished(data)) }
 
+  /** What has gone wrong for visitors since it started, by page, so the admin can say so. */
+  const faults = new Map<string, Fault>()
+  function note(path: string, error: unknown) {
+    const message = error instanceof Error ? error.message : String(error)
+    const count = (faults.get(path)?.count ?? 0) + 1
+    faults.delete(path)
+    faults.set(path, { path, message: message.slice(0, 500), at: new Date().toISOString(), count })
+    if (faults.size > 20) faults.delete(faults.keys().next().value!)
+  }
+
   /** Draws everything that visitors can see, and says what the code fails on. */
   function check(site: Site) {
     const places = [...Object.keys(site.pages).map((id) => placeById(site, id)!).filter((place) => test || published[place.id] || isWrittenInCode(place)), ...Object.keys(published).filter((id) => id.includes('/')).flatMap((id) => placeById(site, id) ?? [])]
@@ -76,7 +86,7 @@ export function createWebsite({ load, key, data, changes = () => 0, test, dev }:
     const site = await load()
     if (action === 'site' && request.method === 'GET') {
       const needs = mediaInCode().filter((id) => !media.has(id))
-      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), ...(needs.length && { needs }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
+      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
     if (action === 'check' && request.method === 'GET') return send(response, 200, { problems: check(site) })
     if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
@@ -162,6 +172,7 @@ export function createWebsite({ load, key, data, changes = () => 0, test, dev }:
         await show(request, response)
       } catch (error) {
         // The preview says it in fewer words, with the place in the code, and only once.
+        if (!dev && !action && !own) note((request.url ?? '/').split('?')[0]!.slice(0, 200), error)
         const fault = dev ? await dev.error(request.url ?? '/', error) : void console.error(error)
         if (response.headersSent) return void response.end()
         if (action) return send(response, 500, { message: `The website’s code has an error: ${(error as Error).message}` })

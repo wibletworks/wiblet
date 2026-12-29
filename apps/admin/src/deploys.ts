@@ -1,0 +1,317 @@
+// Takes a website's code from its git repository to its visitors. Each new commit is built here and goes to the test website by itself. Putting that same build live is someone's own step.
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, createReadStream } from 'node:fs'
+import { join, resolve, sep } from 'node:path'
+import { Readable } from 'node:stream'
+import type { DatabaseSync } from 'node:sqlite'
+import type { Fault } from 'wiblet'
+import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/host'
+import type { openMedia } from 'wiblet/media'
+import { mediaIn } from 'wiblet/content'
+import { sendMedia, sendNeeded } from './media.ts'
+import { Problem } from './problem.ts'
+import type { Store } from './store.ts'
+import { connectWebsite, type Website } from './website.ts'
+
+export interface Repository { address: string; branch: string; /** Where the website is in it, if that isn't the top. */ folder: string }
+/** A page that the code fails on, with what's live. */
+export interface PageProblem { path: string; message: string }
+export interface Build {
+  id: string
+  commit: string
+  message: string
+  author: string
+  committedAt: string
+  startedAt: string
+  state: 'building' | 'failed' | 'ready'
+  /** The end of what the build said, if it failed. */
+  log?: string
+  /** What went wrong on the test website. */
+  problems?: PageProblem[]
+}
+export interface Place { url: string; /** Which build it runs. */ now?: string; /** Why it can't be used. */ trouble?: string; /** What has gone wrong for visitors since it started. */ faults?: Fault[] }
+export interface Deploys { repository?: Repository; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
+
+const MINUTE = 60_000
+/** How often the repository is asked for its newest commit. */
+const LOOK = MINUTE
+const SLOWEST = 15 * MINUTE
+const KEPT = 5
+const LOG = 6000
+
+/** Where a repository may be. An address with a password in it would end up on screens and in logs. */
+export function repositoryAddress(given: string, here: boolean) {
+  const address = given.trim()
+  if (here && address.startsWith('/') && existsSync(address)) return address
+  if (/^[\w.-]+@[\w.-]+:[\w./~-]+$/.test(address)) return address
+  const url = URL.parse(address)
+  if (url && ['https:', 'ssh:'].includes(url.protocol) && !url.password && (url.protocol === 'ssh:' || !url.username) && url.pathname.length > 1 && !url.search && !url.hash) return address.replace(/\/+$/, '')
+  throw new Problem('invalid', url?.password || (url?.protocol === 'https:' && url.username) ? 'Leave the password or token out of the address. Give the repository Wiblet’s key instead.' : 'That isn’t a repository’s address. Copy the one that you clone it with, such as https://github.com/you/website.')
+}
+/** The same repository over SSH, where Wiblet's key works. */
+export const overSsh = (address: string) => { const url = URL.parse(address); return url?.protocol === 'https:' ? `git@${url.host}:${url.pathname.slice(1).replace(/\.git$/, '')}.git` : undefined }
+
+/** The line that matters of what git said, unless all it said is that Wiblet may not read this. */
+function gitSaid(words: string) {
+  const lines = words.split('\n').map((one) => one.trim()).filter(Boolean)
+  if (lines.some((one) => /Permission denied|could not read Username|not found|does not exist|Authentication failed/i.test(one))) return ''
+  return ` Git said: ${lines.find((one) => /^(fatal|error|ssh):/i.test(one)) ?? lines.at(-1)}`
+}
+
+export interface DeployOptions {
+  db: DatabaseSync
+  store: Store
+  media: ReturnType<typeof openMedia>
+  /** The live website. */
+  website: Website
+  /** The key that the live website was started with. */
+  siteKey: string
+  /** Where the repository, the builds and the test website's content are kept. */
+  data: string
+  /** Where people open the test website, and where it runs. */
+  test?: { address: string; port: number; host?: string | undefined } | undefined
+  /** The admin is only for this computer, so a repository can be a folder on it. */
+  here: boolean
+  changed: () => void
+}
+
+export function openDeploys({ db, store, media, website, siteKey, data, test, here, changed }: DeployOptions) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS repository (one INTEGER PRIMARY KEY CHECK (one = 1), address TEXT NOT NULL, branch TEXT NOT NULL, folder TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS builds (id TEXT PRIMARY KEY, commit_id TEXT NOT NULL, message TEXT NOT NULL, author TEXT NOT NULL, committed_at TEXT NOT NULL, started_at TEXT NOT NULL, state TEXT NOT NULL, log TEXT, problems TEXT);
+  `)
+  // It was stopped in the middle of these, so they start again.
+  db.exec(`DELETE FROM builds WHERE state = 'building'`)
+  type Row = Record<string, string | null>
+  const repository = () => db.prepare('SELECT address, branch, folder FROM repository').get() as unknown as Repository | undefined
+  const builds = () => (db.prepare('SELECT * FROM builds ORDER BY started_at DESC, rowid DESC').all() as Row[]).map((row): Build => ({ id: row.id!, commit: row.commit_id!, message: row.message!, author: row.author!, committedAt: row.committed_at!, startedAt: row.started_at!, state: row.state as Build['state'], ...(row.log && { log: row.log }), ...(row.problems && { problems: JSON.parse(row.problems) as PageProblem[] }) }))
+  const place = join(data, 'deploy')
+  const code = join(place, 'code')
+  const packed = (id: string) => join(place, `${id}.tgz`)
+  const keyFile = join(place, 'key')
+  /** The test website's own, so nothing in there learns the live one. */
+  const testKey = createHash('sha256').update(`test ${siteKey}`).digest('base64url')
+
+  let host: Awaited<ReturnType<typeof startHost>> | undefined
+  let testing: Website | undefined
+  let trouble: { repository?: string; test?: string } = {}
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let working: Promise<void> | undefined
+  const stopping = new AbortController()
+
+  /** The website's code runs in here, so it gets none of Wiblet's own settings. */
+  const clean = () => ({ PATH: process.env.PATH, LANG: process.env.LANG, HOME: join(place, 'home'), CI: '1', COPYFILE_DISABLE: '1', ...Object.fromEntries(Object.entries(process.env).filter(([name]) => /^((https?|no)_proxy|node_extra_ca_certs|ssl_cert_file|npm_config_registry)$/i.test(name))) })
+  async function command(name: string, args: string[], cwd = place, lasts = SLOWEST, heard: (words: string) => void = () => {}) {
+    const child = spawn(name, args, {
+      cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
+      env: { ...clean(), GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_SSH_COMMAND: `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile='${join(place, 'known_hosts')}'`, npm_config_cache: join(place, 'npm'), npm_config_update_notifier: 'false' },
+    })
+    // Whatever it started goes with it.
+    const end = () => { try { process.kill(-child.pid!, 'SIGKILL') } catch { /* It's gone. */ } }
+    const late = setTimeout(end, lasts)
+    stopping.signal.addEventListener('abort', end, { once: true })
+    let out = ''
+    let all = ''
+    child.stdout.on('data', (words) => { out += words; all = (all + words).slice(-LOG); heard(String(words)) })
+    child.stderr.on('data', (words) => { all = (all + words).slice(-LOG); heard(String(words)) })
+    const status = await new Promise<number | null>((done, failed) => { child.once('close', done); child.once('error', () => failed(new Problem('invalid', `Wiblet needs ${name} to deploy from git, and this server doesn’t have it.`))) }).finally(() => { clearTimeout(late); stopping.signal.removeEventListener('abort', end) })
+    if (status !== 0) throw new Trouble(all.trim() || `${name} stopped without saying why.`)
+    return out
+  }
+  class Trouble extends Error {}
+
+  async function makeKey() {
+    mkdirSync(join(place, 'home'), { recursive: true })
+    if (!existsSync(keyFile)) await command('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'wiblet', '-f', keyFile]).catch(() => undefined)
+    return existsSync(`${keyFile}.pub`) ? readFileSync(`${keyFile}.pub`, 'utf8').trim() : undefined
+  }
+
+  /** The newest commit of a branch, or of the one that the repository starts on. */
+  async function newest(address: string, branch?: string) {
+    const said = await command('git', ['ls-remote', '--symref', '--', address, branch ? `refs/heads/${branch}` : 'HEAD'], place, MINUTE)
+    const found = branch ?? /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(said)?.[1]
+    const commit = /^([0-9a-f]{40,64})\t/m.exec(said)?.[1]
+    return found && commit ? { branch: found, commit } : undefined
+  }
+
+  async function connect(given: { address: string; branch?: string | undefined; folder?: string | undefined }) {
+    if (!test) throw new Problem('invalid', 'The test website needs an address of its own first. Set WIBLET_TEST_ADDRESS to one, such as https://test.example.com, and start Wiblet again.')
+    const address = repositoryAddress(given.address, here)
+    const branch = given.branch?.trim() || undefined
+    if (branch && !/^[\w][\w./-]*$/.test(branch)) throw new Problem('invalid', 'That isn’t a branch’s name.')
+    const folder = (given.folder ?? '').trim().replace(/^[./]+|\/+$/g, '')
+    if (folder && !/^[\w.-]+(\/[\w.-]+)*$/.test(folder) || folder.split('/').includes('..')) throw new Problem('invalid', 'Give the folder from the top of the repository, such as sites/main.')
+    await makeKey()
+    let said = ''
+    for (const one of [address, overSsh(address)]) {
+      if (!one) continue
+      try {
+        const found = await newest(one, branch)
+        if (!found) throw new Problem('invalid', branch ? `The repository has no branch called “${branch}”.` : 'The repository has no commits yet.')
+        const before = repository()
+        db.prepare('INSERT INTO repository VALUES (1, ?, ?, ?) ON CONFLICT DO UPDATE SET address = excluded.address, branch = excluded.branch, folder = excluded.folder').run(one, found.branch, folder)
+        // What another repository built has nothing to do with this one.
+        if (before && (before.address !== one || before.folder !== folder)) forget()
+        trouble = {}
+        void look()
+        return
+      } catch (error) {
+        if (!(error instanceof Trouble)) throw error
+        said ||= error.message
+      }
+    }
+    throw new Problem('invalid', `Wiblet can’t read that repository. Check the address. If it’s private, add Wiblet’s key to it, then try again.${gitSaid(said)}`)
+  }
+  function forget() {
+    db.exec('DELETE FROM builds')
+    rmSync(code, { recursive: true, force: true })
+    for (const name of existsSync(place) ? readdirSync(place) : []) if (name.endsWith('.tgz')) rmSync(join(place, name))
+  }
+
+  async function build(from: Repository, commit: string) {
+    const id = `${new Date().toISOString().replaceAll(/\D/g, '').slice(0, 14)}-${commit.slice(0, 7)}`
+    const one: Build = { id, commit, message: '', author: '', committedAt: new Date().toISOString(), startedAt: new Date().toISOString(), state: 'building' }
+    db.prepare('INSERT INTO builds VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)').run(id, commit, '', '', one.committedAt, one.startedAt, one.state)
+    changed()
+    let log = ''
+    const heard = (words: string) => { log = (log + words).slice(-LOG) }
+    const step = (name: string, args: string[], cwd: string) => { heard(`\n$ ${name} ${args.join(' ')}\n`); return command(name, args, cwd, SLOWEST, heard) }
+    const finish = (state: Build['state'], problems?: PageProblem[]) => { db.prepare('UPDATE builds SET state = ?, log = ?, problems = ? WHERE id = ?').run(state, state === 'failed' ? log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() : null, problems?.length ? JSON.stringify(problems) : null, id); changed() }
+    try {
+      if (!existsSync(join(code, '.git'))) { rmSync(code, { recursive: true, force: true }); mkdirSync(code, { recursive: true }); await command('git', ['init', '-q'], code) }
+      await step('git', ['fetch', '-q', '--depth', '1', '--', from.address, commit], code).catch(() => step('git', ['fetch', '-q', '--depth', '50', '--', from.address, `refs/heads/${from.branch}`], code))
+      await command('git', ['checkout', '-q', '-f', commit], code)
+      await command('git', ['clean', '-ffdxq'], code)
+      const [message = '', author = '', at = ''] = (await command('git', ['log', '-1', '--format=%s%x00%an%x00%cI'], code)).trim().split('\0')
+      db.prepare('UPDATE builds SET message = ?, author = ?, committed_at = ? WHERE id = ?').run(message, author, at, id)
+      changed()
+      const folder = resolve(code, from.folder)
+      if (folder !== code && !folder.startsWith(code + sep)) throw new Trouble('The website’s folder is outside its repository.')
+      if (!existsSync(join(folder, 'src/site.tsx'))) throw new Trouble(`There’s no website in ${from.folder || 'the repository'}, because it has no src/site.tsx.`)
+      // Packages may be for the whole repository, or only for the website's folder.
+      const top = [folder, code].find((one) => existsSync(join(one, 'package-lock.json')))
+      if (!top) throw new Trouble('There’s no package-lock.json. Run npm install in the website’s folder, and commit that file.')
+      await step('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], top)
+      await step('npm', ['run', 'build'], folder)
+      const out = join(folder, 'dist')
+      if (!existsSync(join(out, 'server.js'))) throw new Trouble('The build finished, but it made no dist/server.js. Its build command has to run wiblet build.')
+      const about = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8')) as { wiblet?: object }
+      writeFileSync(join(out, 'package.json'), JSON.stringify({ ...about, wiblet: { ...about.wiblet, commit, message, author } satisfies BuildAbout }, null, 2))
+      await command('tar', ['-czf', packed(id), '-C', out, '.'])
+      const { problems } = await send(testing, id)
+      await fillTest(true)
+      finish('ready', (await testing?.check()) ?? problems)
+    } catch (error) {
+      if (stopped) return
+      if (!(error instanceof Trouble || error instanceof Problem)) throw error
+      if (!log.includes(error.message)) heard(`\n${error.message}\n`)
+      finish('failed')
+    }
+    // Only the newest few can still be put live from here. The live website keeps its own last ones.
+    for (const old of builds().filter((one) => one.state === 'ready').slice(KEPT)) { rmSync(packed(old.id), { force: true }); db.prepare('DELETE FROM builds WHERE id = ?').run(old.id) }
+    for (const old of builds().filter((one) => one.state === 'failed').slice(KEPT)) db.prepare('DELETE FROM builds WHERE id = ?').run(old.id)
+  }
+
+  /** Gives a website a build, unless it has it, and has it take over. */
+  async function send(to: Website | undefined, id: string) {
+    if (!to) throw new Problem('website_off', trouble.test ?? 'The test website isn’t running.')
+    const { builds } = await to.builds()
+    if (builds.some((one) => one.id === id)) return to.useBuild(id)
+    if (!existsSync(packed(id))) throw new Problem('not_found', 'That build isn’t here any more. Build it again.')
+    return to.sendBuild(id, Readable.toWeb(createReadStream(packed(id))) as ReadableStream, statSync(packed(id)).size)
+  }
+
+  let filled = ''
+  /** The test website shows what's live, with the new code. */
+  async function fillTest(again = false) {
+    if (!testing) return
+    const versions = JSON.stringify(store.liveVersions())
+    if (versions === filled && !again) return
+    if (!(await testing.builds()).now) return
+    const published = await website.everything(Object.keys(store.liveVersions())).catch(() => undefined)
+    if (!published) return
+    for (const id of new Set(mediaIn(published))) await sendMedia(testing, media, id)
+    await testing.fill(published)
+    await sendNeeded(testing, media, (await testing.describe()).needs)
+    filled = versions
+  }
+
+  async function openTest() {
+    if (host || !test || !repository()) return
+    try {
+      const { WIBLET_TEST_ADDRESS: _, ...env } = clean() as NodeJS.ProcessEnv
+      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env })
+      testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address)
+      delete trouble.test
+    } catch (error) {
+      trouble.test = (error as { code?: string }).code === 'EADDRINUSE' ? `The test website can’t start, because something else is using port ${test.port}.` : `The test website can’t start. ${(error as Error).message}`
+    }
+  }
+
+  /** Looks for a new commit, builds it, and keeps the test website's content up to date. One at a time. */
+  function look(rebuild = false): Promise<void> {
+    const next = (working ?? Promise.resolve()).then(async () => {
+      if (stopped) return
+      await openTest()
+      const from = repository()
+      if (!from) return
+      try {
+        const found = await newest(from.address, from.branch)
+        if (stopped) return
+        if (!found) trouble.repository = `The repository has no branch called “${from.branch}” any more.`
+        else {
+          delete trouble.repository
+          if (rebuild || builds()[0]?.commit !== found.commit) await build(from, found.commit)
+        }
+      } catch (error) {
+        if (!(error instanceof Trouble)) throw error
+        trouble.repository = `Wiblet can’t read the repository now, so it isn’t building new commits.${gitSaid(error.message)}`
+      }
+      await fillTest().catch(() => undefined)
+    }).catch((error) => { if (!stopped) console.error(error) })
+    working = next
+    void next.finally(() => { if (working === next) working = undefined })
+    return next
+  }
+  const again = () => { timer = setTimeout(() => void look().finally(() => { if (!stopped) again() }), LOOK); timer.unref() }
+  mkdirSync(place, { recursive: true, mode: 0o700 })
+  void look()
+  again()
+
+  const about = async (one: Website | undefined): Promise<HostState & { trouble?: string }> => { try { return await one!.builds() } catch (error) { return { builds: [], trouble: error instanceof Problem ? error.message : 'It isn’t running.' } } }
+  return {
+    connect,
+    async disconnect() { db.exec('DELETE FROM repository'); await host?.stop(); host = testing = undefined; await working; forget(); trouble = {} },
+    async state(owner: boolean): Promise<Deploys> {
+      const from = repository()
+      const [live, testNow, faults] = await Promise.all([about(website), testing ? about(testing) : undefined, website.describe().then((one) => one.faults, () => undefined)])
+      const key = owner ? await makeKey() : undefined
+      const known = builds()
+      // The live website may run one that has gone from here.
+      const others = live.builds.filter((one) => !known.some(({ id }) => id === one.id)).map((one): Build => ({ id: one.id, commit: one.commit ?? '', message: one.message ?? '', author: one.author ?? '', committedAt: one.builtAt ?? '', startedAt: one.builtAt ?? '', state: 'ready' }))
+      return {
+        ...(from && { repository: from }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }),
+        ...(from && test && { test: { url: test.address, link: testLink(test.address, testKey), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),
+        live: { url: website.url, ...(live.now && { now: live.now }), ...(live.trouble && { trouble: live.trouble }), ...(faults && { faults }) },
+        builds: [...known, ...others],
+      }
+    },
+    /** Builds the newest commit, even if it's been built before. */
+    rebuild() { if (!repository()) throw new Problem('invalid', 'Connect the website’s repository first.'); void look(true) },
+    async putLive(id: string) {
+      const one = builds().find((each) => each.id === id)
+      if (one && one.state !== 'ready') throw new Problem('invalid', one.state === 'failed' ? 'That build failed, so it can’t go live.' : 'That build isn’t finished yet.')
+      await send(website, id)
+      await sendNeeded(website, media, (await website.describe()).needs)
+      changed()
+    },
+    /** What's live may have changed, so the test website may have to. */
+    published() { void fillTest().catch(() => undefined) },
+    /** Settles once everything asked for so far is done. */
+    idle: async () => { while (working) await working },
+    async stop() { stopped = true; clearTimeout(timer); stopping.abort(); await working?.catch(() => undefined); await host?.stop() },
+  }
+}
+export type Deployments = ReturnType<typeof openDeploys>

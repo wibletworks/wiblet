@@ -1,8 +1,8 @@
 // Looks after the website while the admin is on. It sends the pictures that the website's code uses. One that runs from its code on this computer also gets every draft as it changes, and who's where. Everything goes from the admin to the website, like the rest of the Bridge.
 import type { Content, Person } from 'wiblet'
-import { mediaFiles, mediaIn } from 'wiblet/content'
+import { mediaIn } from 'wiblet/content'
 import type { openMedia } from 'wiblet/media'
-import { makeCopies } from './media.ts'
+import { sendMedia, sendNeeded } from './media.ts'
 import type { Website } from './website.ts'
 
 /** How often the website is asked whether it's still there. It may have been started again, and then it has forgotten everything. */
@@ -32,10 +32,7 @@ export function openLocal(website: Website, media: ReturnType<typeof openMedia>,
     const words = JSON.stringify(here)
     if (!Object.keys(changed).length && words === sentPeople && !(again && here.length)) return
     // The website shows a draft's pictures from its own copies.
-    for (const id of new Set(mediaIn(Object.values(changed)))) if (media.has(id)) {
-      await makeCopies(media, id)
-      for (const file of mediaFiles(id)) await website.sendMedia(file, () => media.read(file))
-    }
+    for (const id of new Set(mediaIn(Object.values(changed)))) await sendMedia(website, media, id)
     await website.work({ ...(Object.keys(changed).length && { drafts: changed }), people: here })
     sent = now
     sentPeople = words
@@ -55,11 +52,7 @@ export function openLocal(website: Website, media: ReturnType<typeof openMedia>,
     try {
       const about = await website.describe()
       const local = isHere ? about.local : undefined
-      // The picture itself goes last, so one that broke off halfway is still missing.
-      for (const id of about.needs ?? []) if (media.has(id)) {
-        await makeCopies(media, id)
-        for (const file of mediaFiles(id).reverse()) await website.sendMedia(file, () => media.read(file))
-      }
+      await sendNeeded(website, media, about.needs)
       if (!local) wait = LOOK_LESS
       if (local?.started !== started) { sent = new Map(); sentPeople = '[]' }
       started = local?.started

@@ -1,10 +1,13 @@
 // The admin's side of the Bridge. Every call goes from the admin to the website, never the other way.
-import { BRIDGE_VERSION, type Content, type Local, type Release, type Shown, type SiteDescription, type Work } from 'wiblet'
+import { BRIDGE_VERSION, type Content, type Fault, type Local, type Release, type Shown, type SiteDescription, type Work } from 'wiblet'
 import type { ContentProblem } from 'wiblet/content'
+import type { HostState } from 'wiblet/host'
 import { Problem } from './problem.ts'
 
 /** People may open it at another address than the admin does. */
 export function connectWebsite(at: string, key: string, url = at) {
+  type Released = Release & { firstPublishedAt?: string }
+  type Tried = HostState & { problems: { path: string; message: string }[] }
   async function ask(action: string, options: RequestInit = {}, seconds = 10) {
     try {
       return await fetch(`${at}/_wiblet/${action}`, { ...options, headers: { authorization: `Bearer ${key}`, ...options.headers }, signal: AbortSignal.timeout(seconds * 1000) })
@@ -26,11 +29,29 @@ export function connectWebsite(at: string, key: string, url = at) {
     url,
     /** What the website's code offers, and the version of everything that's live on it. */
     describe: async () => {
-      const answer = await call<{ bridge?: number; site: SiteDescription; codeVersion: number; live: Record<string, string>; /** Pictures that its code uses, and it doesn't have yet. */ needs?: string[]; /** Only if it runs from its code on someone's own computer. */ local?: Local }>('site')
+      const answer = await call<{ bridge?: number; site: SiteDescription; codeVersion: number; live: Record<string, string>; /** Pictures that its code uses, and it doesn't have yet. */ needs?: string[]; /** What has gone wrong for visitors since it started. */ faults?: Fault[]; /** Only if it runs from its code on someone's own computer. */ local?: Local }>('site')
       if (answer.bridge !== BRIDGE_VERSION) throw new Problem('website_refused', `The website at ${url} was built with a different version of Wiblet, and this admin can’t publish to it. What’s live stays as it is. Update the website’s Wiblet and deploy it again.`)
       return answer
     },
-    release: (page: string) => call<Release & { firstPublishedAt?: string }>('release', { page }),
+    release: (page: string) => call<Released>('release', { page }),
+    /** Everything that's live, as the website has it. */
+    async everything(ids: string[]) {
+      const published: Record<string, Released> = {}
+      for (const id of ids) published[id] = await call<Released>('release', { page: id })
+      return published
+    },
+    /** The builds it has. Only one that's run by host.ts has any. */
+    async builds() {
+      const response = await ask('build')
+      if (response.status === 404) throw new Problem('website_refused', `The website at ${url} runs a build that was copied there by hand, so Wiblet can’t send it another. Run it with Wiblet’s website image instead.`)
+      return read<HostState>(response)
+    },
+    sendBuild: async (id: string, file: ReadableStream, size: number) => read<Tried>(await ask(`build/${id}`, { method: 'PUT', body: file, headers: { 'content-length': String(size) }, duplex: 'half' } as RequestInit, 600)),
+    useBuild: async (id: string) => read<Tried>(await ask(`build/${id}`, { method: 'POST' }, 120)),
+    /** Has it draw every page, and gives the ones that its code fails on. */
+    check: async () => (await read<Tried>(await ask('check', {}, 60))).problems,
+    /** Puts all of the content on a test website at once. */
+    fill: (published: Record<string, Released>) => call<object>('content', { published }),
     preview: (page: string, content: Content) => call<{ html: string }>('preview', { page, content }),
     publish: (page: string, release: Release) => call<{ version: string }>('publish', { page, ...release }),
     /** Sends a picture, unless the website already has it. */

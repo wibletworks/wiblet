@@ -17,6 +17,7 @@
     "admin": "node dev.ts admin",
     "site": "node dev.ts site",
     "live": "node dev.ts live",
+    "server": "node dev.ts server",
     "password": "node dev.ts password",
     "build:ui": "vite build apps/admin/ui --logLevel warn",
     "build:site": "npm run build -w @wiblet/docs-site",

@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription } from 'wiblet'
-import { isSlug, isStartPicture, mediaAt, mediaFiles, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { z } from 'zod'
-import { makeCopies, preparePicture, readPicture } from './media.ts'
+import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
+import type { Deployments } from './deploys.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
@@ -22,6 +23,8 @@ export interface Context {
   startPictures: Map<string, string | undefined>
   media: ReturnType<typeof openMedia>
   website: Website
+  /** Only on a server. */
+  deploys?: Deployments | undefined
   people: People
   /** Where the admin is, for the links it gives out. */
   address: string
@@ -231,6 +234,7 @@ function mediaRow({ store }: Context, id: string) {
   return row
 }
 
+const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'Deploying is for an admin that runs on a server. On your own computer, the website follows its code by itself.'); return deploys }
 const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }
 
 /** Makes the whole draft say something else. The check and the save happen together, with nothing able to come between them. */
@@ -358,13 +362,11 @@ export const operations = {
       if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
       if (now.summary.state !== 'live') {
         const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content: now.draft }
-        for (const id of new Set(mediaIn(now.draft))) {
-          await makeCopies(context.media, id)
-          for (const file of mediaFiles(id)) await context.website.sendMedia(file, () => context.media.read(file))
-        }
+        for (const id of new Set(mediaIn(now.draft))) await sendMedia(context.website, context.media, id)
         context.store.addVersion(input.page, release)
         await context.website.publish(input.page, release)
         context.store.setLive(input.page, release.version)
+        context.deploys?.published()
       }
       return details(context, input.page)
     },
@@ -382,6 +384,7 @@ export const operations = {
         if (!context.store.draft(input.page)) write(context, now.page, now.draft)
         await context.website.takeDown(input.page)
         context.store.setDown(input.page)
+        context.deploys?.published()
       }
       return details(context, input.page)
     },
@@ -442,9 +445,7 @@ export const operations = {
     run: async (context) => {
       const { status, site } = await knownSite(context)
       if (!status.on) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
-      const published: Record<string, Release & { firstPublishedAt?: string }> = {}
-      for (const id of Object.keys(context.store.liveVersions())) published[id] = await context.website.release(id)
-      return { name: site.name, published }
+      return { name: site.name, published: await context.website.everything(Object.keys(context.store.liveVersions())) }
     },
   }),
   list_media: operation({
@@ -537,6 +538,38 @@ export const operations = {
     description: 'Makes someone an owner, or stops them being one. Owners decide who can sign in and how. There’s always at least one.',
     input: { person: z.string().describe('The id of the person, from list_people'), owner: z.boolean() },
     run: async (context, input) => { onlyOwner(context); const { id, name, owner } = context.people.setOwner(input.person, input.owner); return { id, name, owner } },
+  }),
+  deploys: operation({
+    title: 'Show deploys',
+    description: 'Shows how the website’s code gets from its git repository to visitors. Wiblet builds each new commit on the repository’s branch by itself, within about a minute, and runs it on the test website with a copy of what’s live. Nothing goes live until put_live. builds lists them newest first: building, failed (log has the end of what it said) or ready. problems lists the pages that the new code can’t draw with what’s live. test.now and live.now say which build each website runs. live.faults lists the pages that failed for visitors since the website started. test.link lets a browser in to the test website for five minutes.',
+    input: {},
+    reads: true,
+    run: (context) => deploysOf(context).state(!!context.owner),
+  }),
+  connect_repository: operation({
+    title: 'Connect the website’s repository',
+    description: 'Says which git repository has the website’s code. Wiblet runs that code on its server to build it, so connect only one you trust. For a private repository, add the key that deploys gives to it first, as a deploy key that can only read. Only an owner can do this.',
+    input: { address: z.string().describe('The address you clone it with, such as https://github.com/you/website'), branch: z.string().optional().describe('The branch to build. Left out, it’s the repository’s main one'), folder: z.string().optional().describe('Where the website is, if it isn’t at the top of the repository') },
+    run: async (context, input) => { onlyOwner(context); const deploys = deploysOf(context); await deploys.connect(input); return deploys.state(true) },
+  }),
+  disconnect_repository: operation({
+    title: 'Disconnect the repository',
+    description: 'Stops building from the repository and turns the test website off. The live website carries on as it is. Only an owner can do this.',
+    input: {},
+    run: async (context) => { onlyOwner(context); const deploys = deploysOf(context); await deploys.disconnect(); return deploys.state(true) },
+  }),
+  build_now: operation({
+    title: 'Build the newest commit',
+    description: 'Looks at the repository now and builds its newest commit, even if that one failed or was built before. It goes to the test website. Look at deploys to see how it went.',
+    input: {},
+    run: async (context) => { const deploys = deploysOf(context); deploys.rebuild(); return deploys.state(!!context.owner) },
+  }),
+  put_live: operation({
+    title: 'Put a build live',
+    description: 'Puts a build in front of visitors, exactly as it is on the test website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
+    input: { build: z.string().describe('The id of a build, from deploys') },
+    goesLive: true,
+    run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build); return deploys.state(!!context.owner) },
   }),
   show_work: operation({
     title: 'Show what you’re working on',

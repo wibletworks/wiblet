@@ -16,6 +16,8 @@ export interface HostOptions {
   host?: string | undefined
   /** This is a test website, opened at this address. Only people the admin sends can see it. */
   test?: string | undefined
+  /** What the website's code finds in its environment, if that isn't what this was started with. */
+  env?: NodeJS.ProcessEnv
 }
 /** What a build says about itself, in its package.json. */
 export interface BuildAbout { builtAt?: string; commit?: string; message?: string; author?: string }
@@ -40,7 +42,7 @@ const COOKIE = 'wiblet_test'
 interface Running { id: string; port: number; child: ChildProcess; /** What it last said, for when it goes wrong. */ said: () => string; stop: () => Promise<void> }
 class Refused extends Error {}
 
-export async function startHost({ key, data: place, port, host, test }: HostOptions) {
+export async function startHost({ key, data: place, port, host, test, env = process.env }: HostOptions) {
   mkdirSync(place, { recursive: true })
   // Node's limits on files go by where a folder really is.
   const data = realpathSync(place)
@@ -64,7 +66,7 @@ export async function startHost({ key, data: place, port, host, test }: HostOpti
     const folder = join(builds, id)
     // The test website's code hasn't been looked at by anyone yet, so it can only open its own files.
     const limits = test ? ['--permission', `--allow-fs-read=${folder}`, `--allow-fs-read=${data}`, `--allow-fs-write=${data}`] : []
-    const child = spawn(process.execPath, [...limits, join(folder, 'server.js')], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_TEST: test ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(process.execPath, [...limits, join(folder, 'server.js')], { env: { ...env, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_TEST: test ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'] })
     let said = ''
     const gone = new Promise<undefined>((done) => child.once('exit', () => done(undefined)))
     const found = new Promise<number>((done) => {
@@ -190,6 +192,7 @@ export async function startHost({ key, data: place, port, host, test }: HostOpti
     if (isBridge) return answerBuild(request, response, id)
     const bridge = url.pathname.startsWith('/_wiblet/') && url.pathname !== '/_wiblet/open'
     if (test && !bridge && !admit(request, response, url)) return
+    if (bridge && !sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
     if (bridge) { await changing; const done = new Promise<void>((heard) => response.once('close', heard)); asked.add(done); void done.then(() => asked.delete(done)) }
     if (!running) return bridge ? send(response, 503, { message: now() ? 'The website is starting. Try again in a moment.' : 'No code has been put live here yet.' }) : page(response, 503, 'Nothing here yet', 'This website is on its way.')
     const inside = ask({ host: '127.0.0.1', port: running.port, agent, method: request.method, path: request.url, headers: request.headers }, (answer) => {

@@ -5,6 +5,7 @@ import { slugFrom } from 'wiblet/content'
 import admin from '../../../docs/using-the-admin.md?raw'
 import building from '../../../docs/building-a-website.md?raw'
 import server from '../../../docs/on-a-server.md?raw'
+import deploying from '../../../docs/deploying.md?raw'
 import signing from '../../../docs/signing-in.md?raw'
 import agents from '../../../docs/connecting-an-agent.md?raw'
 
@@ -19,5 +20,6 @@ export const GUIDES = {
   'building-a-website': guide('Building a website', 'building-a-website', building),
   'signing-in': guide('Signing in', 'signing-in', signing),
   'on-a-server': guide('The admin on a server', 'on-a-server', server),
+  deploying: guide('Deploying a website', 'deploying', deploying),
   'connecting-an-agent': guide('Connecting an agent', 'connecting-an-agent', agents),
 }
