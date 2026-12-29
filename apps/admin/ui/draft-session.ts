@@ -18,7 +18,10 @@ export class DraftSession {
   undo: { said: string; content: Content } | undefined
 
   #unsaved = new Set<string>()
+  /** What's been changed since the cursor went into a field, saved or not. Nobody else's words may replace these without asking. */
+  #touched = new Set<string>()
   #timer: ReturnType<typeof setTimeout> | undefined
+  #soon: ReturnType<typeof setTimeout> | undefined
   #queue: Promise<unknown> = Promise.resolve()
   readonly #id: string
   readonly #call: typeof Call
@@ -34,15 +37,21 @@ export class DraftSession {
 
   get busy() { return this.#unsaved.size > 0 || this.phase === 'saving' }
 
-  edit(name: string, value: unknown) {
+  /** With soon, the screen catches up a moment later. Typing on the page can be faster than a screen can be drawn. */
+  edit(name: string, value: unknown, soon = false) {
     this.content = { ...this.content, [name]: value }
     this.#unsaved.add(name)
+    this.#touched.add(name)
     this.undo = undefined
     if (this.phase !== 'saving') this.phase = 'unsaved'
     clearTimeout(this.#timer)
     this.#timer = setTimeout(() => void this.save(), this.#pause)
-    this.#changed()
+    if (!soon) return this.#changed()
+    this.#soon ??= setTimeout(() => { this.#soon = undefined; this.#changed() })
   }
+
+  /** The cursor has left the field. */
+  leave() { this.#touched.clear() }
 
   /** Gives true once everything typed is saved. */
   save() { return this.#next(() => this.#save()) }
@@ -56,9 +65,9 @@ export class DraftSession {
       try {
         const page = await this.#call('get_page', { page: this.#id })
         this.failure = undefined
-        if (!this.#unsaved.size) this.#take(page)
-        // Something was typed meanwhile, so the save that follows sorts out the rest.
-        else this.page ??= page
+        if (!this.page) this.#take(page)
+        // If something was typed meanwhile, the save that follows sorts out the rest.
+        else if (!this.#unsaved.size) this.#join(page)
       } catch (error) { this.failure = error as ApiError }
     })
   }
@@ -95,7 +104,10 @@ export class DraftSession {
   settle(keep: 'mine' | 'theirs') {
     if (!this.clash) return
     const { names, theirs } = this.clash
-    if (keep === 'theirs') for (const name of names) this.#unsaved.delete(name)
+    for (const name of names) {
+      if (keep === 'mine') this.#unsaved.add(name)
+      else { this.#unsaved.delete(name); this.#touched.delete(name) }
+    }
     this.clash = undefined
     this.#take(theirs)
     return this.save()
@@ -150,7 +162,7 @@ export class DraftSession {
         for (const name of names) this.#unsaved.add(name)
         try {
           if (!(error instanceof ApiError) || error.code !== 'changed_since') throw error
-          await this.#join(await this.#call('get_page', { page: this.#id }))
+          this.#join(await this.#call('get_page', { page: this.#id }))
         } catch (failure) {
           this.phase = 'failed'
           this.failure = failure as ApiError
@@ -163,8 +175,8 @@ export class DraftSession {
   }
 
   /** Their changes and these go together unless both touched the same field. */
-  async #join(theirs: PageDetails) {
-    const names = [...this.#unsaved].filter((name) => !sameContent(theirs.draft[name], this.page!.draft[name]) && !sameContent(theirs.draft[name], this.content[name]))
+  #join(theirs: PageDetails) {
+    const names = [...new Set([...this.#unsaved, ...this.#touched])].filter((name) => !sameContent(theirs.draft[name], this.page!.draft[name]) && !sameContent(theirs.draft[name], this.content[name]))
     if (names.length) this.clash = { names, theirs }
     else this.#take(theirs)
   }

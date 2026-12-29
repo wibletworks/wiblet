@@ -6,6 +6,7 @@ import { listen, readJson, sameKey, send } from 'wiblet/http'
 import { mediaOf } from 'wiblet/content'
 import type { Keys } from 'wiblet/keys'
 import { openMedia } from 'wiblet/media'
+import { openLive } from './live.ts'
 import { answerMcp } from './mcp.ts'
 import { operations, run, type Context } from './operations.ts'
 import { Problem, type ProblemCode } from './problem.ts'
@@ -35,13 +36,16 @@ export interface AdminOptions {
 export async function startAdmin({ port, websiteUrl, keys, database, media: folder, guides, screens }: AdminOptions) {
   const store = openStore(database)
   const media = openMedia(folder)
-  const context = { store, media, startPictures: new Map<string, string | undefined>(), website: connectWebsite(websiteUrl, keys.site), guides }
+  const context = { store, media, startPictures: new Map<string, string | undefined>(), website: connectWebsite(websiteUrl, keys.site), guides, changed: () => live.changed() }
   const as = (by: string): Context => ({ ...context, by })
 
+  // There's no sign-in yet, so only pages from this admin, opened on this computer, may use it.
+  const isLocal = ({ headers: { host = '' } }: IncomingMessage) => /^(localhost|127\.0\.0\.1):\d+$/.test(host)
+  const isOurs = ({ headers: { host, origin } }: IncomingMessage) => !origin || origin === `http://${host}`
+
   async function handle(request: IncomingMessage, response: ServerResponse) {
-    // There's no sign-in yet, so only pages from this admin, opened on this computer, may use it.
-    const host = request.headers.host ?? ''
-    if (!/^(localhost|127\.0\.0\.1):\d+$/.test(host)) return send(response, 403, { message: 'Open the admin at localhost.' })
+    const { host } = request.headers
+    if (!isLocal(request)) return send(response, 403, { message: 'Open the admin at localhost.' })
     const path = decodeURIComponent(new URL(request.url ?? '/', 'http://admin').pathname)
 
     if (path === '/mcp') {
@@ -51,8 +55,7 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
     }
 
     if (path.startsWith('/api/')) {
-      const { origin } = request.headers
-      if (origin && origin !== `http://${host}`) return send(response, 403, { message: 'This came from another website.' })
+      if (!isOurs(request)) return send(response, 403, { message: 'This came from another website.' })
       if (path === '/api/connection' && request.method === 'GET') {
         return send(response, 200, { url: `http://${host}/mcp`, key: keys.agent, tools: Object.values(operations).map(({ title, ...rest }) => ({ title, goesLive: 'goesLive' in rest })) })
       }
@@ -84,8 +87,9 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
       send(response, 500, { message: 'Wiblet hit a fault of its own. Its terminal shows more.' })
     })
   })
+  const live = openLive(server, (request) => isLocal(request) && isOurs(request))
   return {
     url: await listen(server, port),
-    stop: async () => { server.closeAllConnections(); await new Promise((done) => server.close(done)); store.close() },
+    stop: async () => { live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); store.close() },
   }
 }

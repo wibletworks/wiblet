@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { localKeys, startOrExplain } from 'wiblet/keys'
+import { localKeys } from 'wiblet/keys'
+import { startOrExplain } from 'wiblet/terminal'
 import { startAdmin } from './server.ts'
 
 const root = join(import.meta.dirname, '../../..')

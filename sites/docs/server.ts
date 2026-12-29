@@ -1,6 +1,7 @@
 import { join } from 'node:path'
-import { localKeys, startOrExplain } from 'wiblet/keys'
+import { localKeys } from 'wiblet/keys'
 import { startSite } from 'wiblet/site'
+import { startOrExplain } from 'wiblet/terminal'
 
 await startOrExplain('Website', 'WIBLET_SITE_PORT', () => startSite({
   root: import.meta.dirname,

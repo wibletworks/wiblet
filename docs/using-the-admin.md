@@ -7,8 +7,19 @@ Open it at `http://localhost:4700` once Wiblet is running.
 ## Edit a page
 
 1. Open **Pages** and choose a page. Every page of the website is in the list.
-2. Fill in the form. Your draft saves by itself as you type, and **Draft saved** shows at the top.
-3. Look at **Preview** beside the form. The website itself draws it, so it’s how the page will look.
+2. Click any words on the page and type there. The form on the right shows the same words, and you can use that instead.
+3. Your draft saves by itself, and **Draft saved** shows at the top.
+
+The website itself draws the page, so it’s how visitors will see it. On a small screen, **Form** and **Page** switch between the two.
+
+- **Finish:** press **Esc**, or **Enter** in one-line words such as a heading. **Cmd+Z** or **Ctrl+Z** undoes what you typed on the page.
+- **Paragraphs:** in longer text, such as a post, **Enter** starts a new one and **Backspace** at the start joins it to the one before. Pasted text keeps its paragraphs and loses its formatting.
+- **Links:** type the words on the page. A small box beside them holds the address.
+- **Pictures:** click one to choose another or change its description.
+- **Words that the website changes before it shows them**, such as a name inside a sentence, open in a small box where they are.
+- **Anything else** comes from the website’s code or from another page, such as a featured post. A field that’s empty has nothing to click, so fill it in from the form.
+
+Changes that an agent or another tab makes show up at once, and don’t move your cursor. If one of them changes the words you’re working on, Wiblet asks which to keep.
 
 Visitors see none of this until you publish. A page that has never been published isn’t on the website at all.
 
@@ -66,7 +77,7 @@ A page can change while you have it open, by an agent or in another tab. Changes
 
 ## When the website is off
 
-You can keep editing, and drafts are still saved. The preview and publishing wait until the website is back.
+You can keep editing, and drafts are still saved. The page and publishing wait until the website is back.
 
 It also works the other way round. The website has its own copy of everything you’ve published, so it stays up when the admin is off, being updated or broken.
 

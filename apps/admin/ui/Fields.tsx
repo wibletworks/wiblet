@@ -12,9 +12,9 @@ export function Form({ fields, content, problems, choices, at = '', onChange }: 
   return <>{Object.entries(fields).map(([name, field]) => <OneField key={name} field={field} value={content[name]} problems={problems} choices={choices} at={at + name} onChange={(value) => onChange(name, value)} />)}</>
 }
 
-interface OneProps<F, V> { field: F; value: V; problems: ContentProblem[]; choices: Record<string, Choice[]>; at: string; onChange: (value: V) => void }
+interface OneProps<F, V> { field: F; value: V; problems: ContentProblem[]; choices: Record<string, Choice[]>; at: string; /** Shows the media library at once. */ shelf?: boolean; onChange: (value: V) => void }
 
-function OneField({ field, value, problems, choices, at, onChange }: OneProps<Field, unknown>) {
+export function OneField({ field, value, problems, choices, at, shelf, onChange }: OneProps<Field, unknown>) {
   const id = useId()
   if (field.kind === 'list') return <ListBox field={field} value={value as Content[]} problems={problems} choices={choices} at={at} onChange={onChange} />
   const problem = problems.find((one) => one.field === at)?.message
@@ -39,7 +39,7 @@ function OneField({ field, value, problems, choices, at, onChange }: OneProps<Fi
     <fieldset className="field" data-field={at}>
       <legend><Label field={field} /></legend>
       {field.help && <p className="help" id={`${id}-help`}>{field.help}</p>}
-      <PictureBox id={id} field={field} value={value as MediaChoice} about={about} onChange={onChange} />
+      <PictureBox id={id} field={field} value={value as MediaChoice} about={about} shelf={shelf} onChange={onChange} />
       <Trouble id={`${id}-problem`}>{problem}</Trouble>
     </fieldset>
   )
@@ -72,6 +72,20 @@ function Picker({ id, value, about, choices, onChange }: { id: string; value: st
 }
 
 const Label = ({ field }: { field: Field }) => <>{field.label}{field.optional && <span className="optional"> (optional)</span>}</>
+/** Where a link goes, on its own, for when its words are typed on the page. */
+export function Address({ value, problem, onChange }: { value: Link; problem: string | undefined; onChange: (value: Link) => void }) {
+  const id = useId()
+  return (
+    <div className="field">
+      <div className="link">
+        <label htmlFor={id}>Goes to</label>
+        <input id={id} value={value.href} aria-invalid={problem ? true : undefined} aria-describedby={`${id}-problem`} placeholder="https:// or /a-page" spellCheck={false} autoCapitalize="none" onChange={(event) => onChange({ ...value, href: event.target.value })} />
+      </div>
+      <Trouble id={`${id}-problem`}>{problem}</Trouble>
+    </div>
+  )
+}
+
 const Trouble = ({ id, children }: { id: string; children: ReactNode }) => <p className="trouble" id={id}>{children}</p>
 
 /** What to call an item: the first text it has, or its place in the list. */

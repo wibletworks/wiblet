@@ -34,7 +34,7 @@ export function placeByPath(site: Site, path: string): Place | undefined {
 /** A page with nothing to edit lives in the code, so it's public like the code is. Everything else waits to be published. */
 export const isWrittenInCode = (place: Place) => !place.slug && !Object.keys(place.fields).length
 
-export function draw(site: Site, place: Place, given: Content, published: Published) {
+export function draw(site: Site, place: Place, given: Content, published: Published, change = (content: Content) => content) {
   const info = ({ id, slug = '', path }: Place): EntryInfo => {
     const release = published[id]
     return { id, slug, path, ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }) }
@@ -47,6 +47,6 @@ export function draw(site: Site, place: Place, given: Content, published: Publis
     .sort((a, b) => b.firstPublishedAt!.localeCompare(a.firstPublishedAt!))
 
   const content = tidy(place.fields, given, place.start)
-  const page = createElement(place.component, { content: forPage(place.fields, content), ...(place.slug && { entry: info(place) }) })
+  const page = createElement(place.component, { content: change(forPage(place.fields, content)), ...(place.slug && { entry: info(place) }) })
   return '<!doctype html>' + renderToStaticMarkup(createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page })))
 }

@@ -7,6 +7,7 @@ import { createElement } from 'react'
 import { mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, send } from './http.ts'
 import { BRIDGE_VERSION, describeSite, type Release, type Site } from './index.ts'
+import { drawWithFields } from './marks.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
 
@@ -89,7 +90,7 @@ export function createWebsite({ load, key, data, changes = () => 0, explain = fa
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
     try {
-      html = draw(site, place, content, published)
+      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change)) : draw(site, place, content, published)
     } catch (error) {
       return send(response, 422, { message: `The page’s code failed with this content: ${(error as Error).message}` })
     }

@@ -15,7 +15,7 @@ npm run dev
 
 The admin opens at `http://localhost:4700` and the website at `http://localhost:4800`. Open pages reload when you change the website’s code. Restart the command after changing Wiblet’s own code.
 
-If a port is taken, set `WIBLET_ADMIN_PORT` or `WIBLET_SITE_PORT` to another number.
+**Ctrl+C** stops both. If another Wiblet still has a port, Wiblet says which one and how to stop it. You can also set `WIBLET_ADMIN_PORT` or `WIBLET_SITE_PORT` to another number.
 
 They are two processes. `npm run site` runs the website alone, and `npm run admin` runs the admin alone. [Go live](#go-live) is for a real server.
 
@@ -81,6 +81,20 @@ TypeScript knows what `content` holds from the fields.
 | `field.list` | A list of items, each with the same fields. An item can’t hold another list |
 
 Each one takes a `label`, and can take `help` and `optional`. Text and lists can take `max`. Fields must be filled in before publishing unless they’re `optional`.
+
+## Editing on the page
+
+In the admin, people type right on the page. You don’t have to do anything for this. Wiblet draws the draft with invisible marks in its words, sees which element each one came out in, and takes them out again. Visitors never get any of it.
+
+How a field can be edited there depends on what your code does with it:
+
+| Your code | On the page |
+| --- | --- |
+| Shows the words by themselves in an element, or split into one element for each paragraph | People type in it |
+| Shows them with other words, such as `By {content.author}`, or changes them, such as to capitals | A small box opens at the words |
+| Makes a decision from them, such as `content.size === 'large'`, or cuts them short | The field is only in the form |
+
+Your page always looks the same either way.
 
 ## Pictures
 

@@ -46,5 +46,7 @@ export async function startLive(site: Site, folder: string) {
   console.log(`Website  ${await listen(server, Number(PORT), HOST)}`)
   const hidden = await website.unpublished()
   if (hidden.length) console.log(`         Not published, so visitors can’t see: ${hidden.join(', ')}`)
+  // Only when it's being tried on someone's computer. On a server, whatever started it may come and go.
+  if (process.env.WIBLET_LOCAL) process.once('disconnect', () => process.exit())
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref() })
 }

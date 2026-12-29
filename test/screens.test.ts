@@ -11,7 +11,9 @@ async function openScreens(t: TestContext, adminUrl: string) {
   const { window } = new JSDOM('<!doctype html><div id="app"></div>', { url: `${adminUrl}/`, pretendToBeVisual: true })
   const real = globalThis.fetch
   const add = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
-  for (const name of ['window', 'document', 'location', 'history', 'navigator', 'Element', 'HTMLElement', 'HTMLIFrameElement', 'Node', 'Event', 'FileReader'] as const) add(name, name === 'window' ? window : window[name as keyof typeof window])
+  for (const name of ['window', 'document', 'location', 'history', 'navigator', 'Element', 'HTMLElement', 'HTMLIFrameElement', 'Node', 'FileReader', 'WebSocket', 'DOMParser', 'AbortController'] as const) add(name, name === 'window' ? window : window[name as keyof typeof window])
+  add('matchMedia', () => ({ matches: true }))
+  window.Element.prototype.scrollIntoView = () => {}
   add('requestAnimationFrame', window.requestAnimationFrame.bind(window))
   add('addEventListener', window.addEventListener.bind(window))
   add('removeEventListener', window.removeEventListener.bind(window))
@@ -52,7 +54,37 @@ async function openScreens(t: TestContext, adminUrl: string) {
     Object.defineProperty(input, 'files', { value: [new window.File([new Uint8Array(file)], name)], configurable: true })
     input.dispatchEvent(new window.Event('change', { bubbles: true }))
   }
-  return { document, upload, until, button, press, sees, box, type, choose }
+  /** This pretend browser doesn't load the page into its frame, so this does. */
+  const openPage = async () => {
+    const frame = await until('the page', () => { const found = document.querySelector('iframe'); return found?.getAttribute('srcdoc') ? found : undefined })
+    const page = frame.contentDocument!
+    page.open()
+    page.write(frame.getAttribute('srcdoc')!.replace(/<script[\s\S]*?<\/script>|<link[^>]*>/g, ''))
+    page.close()
+    ;(page.defaultView as unknown as typeof window).Element.prototype.scrollIntoView = () => {}
+    frame.dispatchEvent(new window.Event('load'))
+    // It says so itself a moment later.
+    await new Promise((done) => setTimeout(done, 100))
+    const make = (kind: 'Event' | 'MouseEvent' | 'KeyboardEvent' | 'InputEvent', name: string, more: object = {}) => new (page.defaultView as any)[kind](name, { bubbles: true, cancelable: true, ...more }) as Event
+    const see = (selector: string, words: string) => until(`${selector} saying ${words}`, () => [...page.querySelectorAll<HTMLElement>(selector)].find((one) => one.textContent === words))
+    const cursor = (element: Element, at: number) => page.getSelection()!.collapse(element.firstChild ?? element, at)
+    return {
+      page, see, cursor,
+      at: () => [page.activeElement?.textContent, page.getSelection()!.focusOffset],
+      click: (element: Element) => { const event = make('MouseEvent', 'click'); element.dispatchEvent(event); assert.ok(event.defaultPrevented, 'a link on the page doesn’t go anywhere') },
+      /** Types some words at a place in an element. */
+      type: (element: HTMLElement, words: string, at = element.textContent!.length) => {
+        element.focus()
+        element.textContent = element.textContent!.slice(0, at) + words + element.textContent!.slice(at)
+        cursor(element, at + words.length)
+        element.dispatchEvent(make('InputEvent', 'input'))
+      },
+      press: (key: string, more: object = {}) => page.activeElement!.dispatchEvent(make('KeyboardEvent', 'keydown', { key, ...more })),
+      enter: () => page.activeElement!.dispatchEvent(make('InputEvent', 'beforeinput', { inputType: 'insertParagraph' })),
+      paste: (text: string) => { const event = make('Event', 'paste'); Object.assign(event, { clipboardData: { getData: () => text } }); page.activeElement!.dispatchEvent(event) },
+    }
+  }
+  return { document, upload, until, button, press, sees, box, type, choose, openPage }
 }
 
 test('someone edits, publishes, gets a clash, goes back a version and loses the website', async (t) => {
@@ -116,6 +148,148 @@ test('someone edits, publishes, gets a clash, goes back a version and loses the 
   await screen.sees('The website is off')
   await screen.type('Heading', 'Written while it was off')
   await screen.until('saved anyway', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading === 'Written while it was off')
+})
+
+const openHome = async (screen: Awaited<ReturnType<typeof openScreens>>) => {
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/home"]'))).click()
+  await screen.sees('Click any words on the page to type there')
+}
+
+test('someone types on the page, and the form, the draft and the page keep up without taking the cursor', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  await openHome(screen)
+  const on = await screen.openPage()
+  const draft = async () => (await it.call('get_page', { page: 'home' })).body.draft
+
+  const heading = on.page.querySelector<HTMLElement>('h1')!
+  on.type(heading, 'Really. ', 0)
+  await screen.until('the mark', () => screen.document.querySelector('.mark')?.textContent === 'Heading, 55 of 70')
+  assert.match((await screen.box('Heading')).value, /^Really\. Build/)
+  await screen.sees('Draft saved')
+  assert.match((await draft()).heading, /^Really\. Build/)
+  await new Promise((done) => setTimeout(done, 200))
+  assert.ok(heading.isConnected, 'the page isn’t loaded again under the cursor')
+  assert.deepEqual([on.page.activeElement, on.at()[1]], [heading, 8])
+  assert.notEqual(screen.document.activeElement, await screen.box('Heading'))
+
+  // One-line words have no line breaks, and pasted ones lose theirs.
+  on.paste('a\nb ')
+  assert.match(heading.textContent!, /^Really\. a b Build/)
+  on.press('z', { metaKey: true })
+  assert.match(heading.textContent!, /^Really\. Build/)
+  on.press('z', { metaKey: true })
+  assert.match(heading.textContent!, /^Build/)
+  on.press('z', { metaKey: true, shiftKey: true })
+  assert.match((await screen.box('Heading')).value, /^Really\. Build/)
+  on.enter()
+  assert.notEqual(on.page.activeElement, heading)
+
+  // A link's words are typed in place, with its address beside them.
+  const link = on.page.querySelector<HTMLElement>('.rows li:nth-child(2) a')!
+  on.click(link)
+  on.type(link, ' now')
+  await screen.until('its address', () => screen.document.querySelector('.pop'))
+  await screen.type('Goes to', '/somewhere')
+  await screen.sees('Draft saved')
+  assert.deepEqual((await draft()).guides[1].link, { label: 'Read about building now', href: '/somewhere' })
+
+  // A picture gets a small box with the library in it.
+  on.click(on.page.querySelector('img.wide')!)
+  await screen.until('the library', () => screen.document.querySelector('.pop .shelf button'))
+  await screen.press('Done')
+  assert.equal(screen.document.querySelector('.pop'), null)
+  on.click(on.page.querySelector('.top nav a')!)
+  await screen.sees('That part isn’t one of this page’s fields')
+})
+
+test('an agent’s changes come in at once while someone types, and the same field asks', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  await openHome(screen)
+  const on = await screen.openPage()
+  const agent = async (changes: object) => {
+    const { revision } = (await it.call('get_page', { page: 'home' })).body
+    assert.equal((await it.call('save_draft', { page: 'home', revision, changes })).status, 200)
+  }
+  const heading = on.page.querySelector<HTMLElement>('h1')!
+  on.type(heading, 'My ', 0)
+  await screen.sees('Draft saved')
+  const start = Date.now()
+  await agent({ intro: 'From an agent' })
+  await on.see('.opening p', 'From an agent')
+  assert.ok(Date.now() - start < 1500, 'it doesn’t wait for the next look')
+  assert.deepEqual([on.page.activeElement, on.at()[1]], [heading, 3])
+
+  // They're on this field, so their words don't just go, even though they're saved.
+  await agent({ heading: 'From an agent' })
+  await screen.sees('changed Heading while you were editing')
+  assert.match(heading.textContent!, /^My Build/)
+  on.type(heading, 'own ', 3)
+  await screen.press('Keep what I wrote')
+  await screen.until('saved', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading.startsWith('My own Build'))
+
+  // Once the cursor has left, an agent may write there.
+  heading.blur()
+  await agent({ heading: 'Finished by an agent' })
+  await on.see('h1', 'Finished by an agent')
+})
+
+test('paragraphs can be started, joined and pasted on the page', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  assert.equal((await it.call('create_entry', { collection: 'posts', title: 'Paragraphs' })).status, 200)
+  assert.equal((await it.call('save_draft', { page: 'posts/paragraphs', revision: 1, changes: { summary: 'S', body: 'One two\n\nThree' } })).status, 200)
+  ;(await screen.until('Blog posts', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/collections/posts"]'))).click()
+  ;(await screen.until('the post', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/posts%2Fparagraphs"]'))).click()
+  const on = await screen.openPage()
+  const body = () => it.call('get_page', { page: 'posts/paragraphs' }).then((answer) => answer.body.draft.body as string)
+  const saved = (words: string) => screen.until(JSON.stringify(words), async () => await body() === words)
+
+  const first = await on.see('article p', 'One two')
+  first.focus()
+  on.cursor(first, 3)
+  on.enter()
+  assert.deepEqual(on.at(), ['two', 0])
+  await saved('One\n\ntwo\n\nThree')
+  on.type(on.page.activeElement as HTMLElement, 'and ', 0)
+  await saved('One\n\nand two\n\nThree')
+  on.press('Home')
+  on.cursor(on.page.activeElement!, 0)
+  on.press('Backspace')
+  assert.deepEqual(on.at(), ['Oneand two', 3])
+  await saved('Oneand two\n\nThree')
+  on.press('z', { ctrlKey: true })
+  await saved('One\n\nand two\n\nThree')
+  await on.see('article p', 'and two')
+
+  // Faster than any screen can be drawn, such as from dictation or a held key.
+  const burst = on.page.activeElement as HTMLElement
+  for (let count = 0; count < 200; count++) on.type(burst, 'x')
+  await saved(`One\n\nand two${'x'.repeat(200)}\n\nThree`)
+  on.press('z', { ctrlKey: true })
+  await saved('One\n\nand two\n\nThree')
+
+  const last = await on.see('article p', 'Three')
+  last.focus()
+  on.cursor(last, 5)
+  on.paste('!\n\nFour\n\nFive')
+  await saved('One\n\nand two\n\nThree!\n\nFour\n\nFive')
+  on.enter()
+  await saved('One\n\nand two\n\nThree!\n\nFour\n\nFive\n\n')
+  ;(on.page.activeElement as HTMLElement).blur()
+  await saved('One\n\nand two\n\nThree!\n\nFour\n\nFive')
+  assert.equal(on.page.querySelectorAll('article p').length, 7)
+
+  // The summary is one paragraph in the page's code, so a second one can't be there.
+  const summary = on.page.querySelector<HTMLElement>('.summary')!
+  summary.focus()
+  on.cursor(summary, 1)
+  on.enter()
+  on.type(on.page.activeElement as HTMLElement, 'more')
+  await screen.sees('This part of the page is one paragraph.')
+  await screen.until('joined', async () => (await it.call('get_page', { page: 'posts/paragraphs' })).body.draft.summary === 'S more')
+  assert.deepEqual(on.at(), ['S more', 6])
 })
 
 test('every page is in one list, and one written in code opens as a preview that says where to change it', async (t) => {
