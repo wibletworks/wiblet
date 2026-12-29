@@ -26,7 +26,7 @@ test('a website runs from its own files, with no admin in them', async (t) => {
   cpSync(join(it.folder, 'published.json'), join(folder, 'sites/docs/.wiblet/published.json'))
   writeFileSync(join(folder, 'package.json'), '{ "type": "module" }')
 
-  const { url } = await startAlone(t, [join(folder, 'sites/docs/server.ts')], { WIBLET_SITE_PORT: '0' })
+  const { url } = await startAlone(t, [join(folder, 'packages/wiblet/src/cli.ts'), 'dev'], { WIBLET_SITE_PORT: '0' }, join(folder, 'sites/docs'))
   await it.admin.stop()
   const response = await fetch(url)
   assert.equal(response.status, 200)

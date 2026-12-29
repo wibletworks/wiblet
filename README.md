@@ -15,7 +15,13 @@ npm run dev
 
 Then open the admin at <http://localhost:4700> and the website at <http://localhost:4800>. Home isn’t there until you publish it in the admin.
 
-`npm run build:site` makes the live website, one folder that runs on its own. [Go live](docs/building-a-website.md#go-live) says how to run it on a server.
+To build a website of your own, in its own folder:
+
+```sh
+npx wiblet init ~/Developer/my-website
+```
+
+[Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
 
 ## Guides
 
@@ -29,7 +35,7 @@ The website in `sites/docs` shows the same guides.
 
 | Folder | What it holds |
 | --- | --- |
-| `packages/wiblet` | What a website imports: fields, pages, collections, and the server and build that run it |
+| `packages/wiblet` | The framework: what a website imports, the `wiblet` command, and the template for a new website |
 | `apps/admin` | The admin: its operations, web server, MCP server and screens |
 | `sites/docs` | Wiblet’s own docs website, the first one built on Wiblet |
 | `docs` | The guides |

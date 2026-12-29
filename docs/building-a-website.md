@@ -2,22 +2,43 @@
 
 A Wiblet website is a React project. You write the pages, and each page says which parts people can edit. Wiblet makes the form from that.
 
-For now a website lives in the Wiblet repository, in the `sites` folder. This one is `sites/docs`.
+## Start a website
 
-## Run it
-
-You need Node 24 or newer.
+You need Node 24 or newer. In Wiblet’s folder, say where the new website goes:
 
 ```sh
+npx wiblet init ~/Developer/my-website
+cd ~/Developer/my-website
 npm install
 npm run dev
 ```
 
-The admin opens at `http://localhost:4700` and the website at `http://localhost:4800`. Open pages reload when you change the website’s code. Restart the command after changing Wiblet’s own code.
+It runs at `http://localhost:4800`, and open pages reload when you change the code. The website is a project of its own, so give it its own git repository.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the website on this computer |
+| `npm run check` | Finds mistakes in the code, such as a field that doesn’t exist |
+| `npm run build` | Checks it, then makes the live website in `dist` |
+| `npm start` | Builds it and runs that build, the way a server would |
+
+- **A page that isn’t published** still shows here, with the words its code starts with and a note that visitors can’t see it.
+- **`wiblet.tgz`** is the website’s own copy of Wiblet, because Wiblet isn’t on npm yet. Commit it with the code. Changing Wiblet doesn’t change your website.
+- **`AGENTS.md`** tells a coding agent how the website works. This guide comes with Wiblet’s package, so an agent can read it there.
+
+## Edit it in Wiblet
+
+`npm run dev` in the website’s folder runs only the website. To edit its words and pictures, run it from Wiblet’s folder instead, which starts the admin too:
+
+```sh
+npm run dev -- ~/Developer/my-website
+```
+
+The admin opens at `http://localhost:4700`. Without a folder, it’s Wiblet’s own docs website, `sites/docs`. An admin works with one website at a time, and each website keeps its own drafts and media in its `.wiblet` folder.
 
 **Ctrl+C** stops both. If another Wiblet still has a port, Wiblet says which one and how to stop it. You can also set `WIBLET_ADMIN_PORT` or `WIBLET_SITE_PORT` to another number.
 
-They are two processes. `npm run site` runs the website alone, and `npm run admin` runs the admin alone. [Go live](#go-live) is for a real server.
+They are two processes. `npm run site` runs the website alone, and `npm run admin` runs the admin alone. Both take a folder the same way. [Go live](#go-live) is for a real server.
 
 ## Make a page
 
@@ -61,7 +82,7 @@ export default defineSite({
 })
 ```
 
-It’s in the admin the next time you look. **Visitors can’t see it until someone publishes it there.** On your own computer, its address says so.
+It’s in the admin the next time you look. **Visitors can’t see it until someone publishes it there.** On your own computer you see it at once, with a note that says so.
 
 TypeScript knows what `content` holds from the fields.
 
@@ -215,7 +236,7 @@ Pages are drawn on the server and send no JavaScript of their own, so state, eff
 
 ## The Bridge
 
-The admin asks the website which pages it has, and sends it finished content. The website never calls the admin. Both use a key that Wiblet makes in `.wiblet/keys.json` on first run.
+The admin asks the website which pages it has, and sends it finished content. The website never calls the admin. Both use a key that Wiblet makes in the website’s `.wiblet/keys.json` on first run.
 
 A [live website](#go-live) belongs to itself. It has its own code, its own copy of what was published, and its own copy of the parts of Wiblet it runs on. Changing, updating or breaking the admin doesn’t change it. Only publishing, taking something down or deploying a new build does.
 
@@ -223,7 +244,7 @@ If the admin and the website are from versions that can’t work together, the a
 
 Before it accepts new content, the website draws the page with it. If your code fails, the old version stays live and the admin shows the error.
 
-What was published is kept in `.wiblet` in the website’s folder, pictures included. Back it up with the admin’s own `.wiblet`, which holds the drafts, the history and the media library.
+What was published is kept in `.wiblet` in the website’s folder, pictures included. The admin keeps the drafts, the history and the media library in `.wiblet/admin` there. For the docs website, that part is `.wiblet` in Wiblet’s own folder. Back all of it up, because git doesn’t have it.
 
 ## Update from the first version
 
@@ -236,12 +257,12 @@ The terminal lists those pages when the website starts. Open each one in the adm
 `npm run dev` runs the website from its source, for working on it. A live website runs from a build.
 
 ```sh
-npm run build:site
+npm run build
 ```
 
-That makes `dist` in the website’s folder. It holds everything the website needs, Wiblet’s part included, so a server needs Node 24 and nothing else. It never looks at your repository or the admin. If a build fails, the last one stays as it was.
+That makes `dist` in the website’s folder. For the docs website, it’s `npm run build:site` in Wiblet’s folder. It holds everything the website needs, Wiblet’s part included, so a server needs Node 24 and nothing else. It never looks at your repository or the admin. If a build fails, the last one stays as it was.
 
-To try it on your own computer, run `npm run live` in one terminal and `npm run admin` in another. That builds the website and runs it from `dist` alone, with the content you’ve already published. Stop `npm run dev` first.
+To try it on your own computer, run `npm start` in the website’s folder. That builds the website and runs it from `dist` alone, with the content you’ve already published. Stop `npm run dev` first. To publish to it, run `npm run admin -- ~/Developer/my-website` in Wiblet’s folder too. For the docs website, the two are `npm run live` and `npm run admin`.
 
 On a server, copy `dist` there and run it:
 
@@ -265,3 +286,4 @@ node dist/server.js
 
 - The admin has no sign-in, so it stays on your own computer, even when the website is on a server.
 - There’s no test website to publish to first, and no one-step deploy.
+- The website on your computer has its own content. It can’t use the content of a Wiblet somewhere else yet.

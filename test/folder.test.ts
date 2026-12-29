@@ -1,0 +1,66 @@
+// A website in a folder of its own, made with the wiblet command, with nothing from this repository around it.
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { install, startAlone } from './install.ts'
+
+const root = join(import.meta.dirname, '..')
+const cli = join(root, 'packages/wiblet/src/cli.ts')
+
+test('a new website runs, checks, builds and is edited in Wiblet from its own folder', async (t) => {
+  const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-folder-')))
+  t.after(() => rmSync(place, { recursive: true, force: true }))
+  const folder = join(place, 'my-café')
+  execFileSync(process.execPath, [cli, 'init', folder])
+  assert.equal(JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')).name, 'my-cafe')
+  assert.ok(existsSync(join(folder, '.gitignore')))
+  const again = spawnSync(process.execPath, [cli, 'init', folder], { encoding: 'utf8' })
+  assert.deepEqual([again.status, /already has something in it/.test(again.stderr)], [1, true])
+
+  // What npm install does, without the network.
+  const packages = join(folder, 'node_modules')
+  mkdirSync(join(packages, 'wiblet'), { recursive: true })
+  execFileSync('tar', ['xzf', join(folder, 'wiblet.tgz'), '-C', join(packages, 'wiblet'), '--strip-components', '1'])
+  for (const name of readdirSync(join(root, 'node_modules'))) if (name !== 'wiblet' && !name.startsWith('@wiblet') && !name.startsWith('.')) symlinkSync(join(root, 'node_modules', name), join(packages, name))
+  assert.ok(!readdirSync(join(packages, 'wiblet/src')).some((name) => /(?<!\.d)\.ts$/.test(name)), 'Node won’t run TypeScript from in there')
+
+  // A field that doesn't exist is found before the website is built.
+  const check = () => spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc')], { cwd: folder, encoding: 'utf8' })
+  assert.equal(check().stdout, '')
+  const page = join(folder, 'src/pages/home.tsx')
+  const code = readFileSync(page, 'utf8')
+  writeFileSync(page, code.replace('{content.heading}', '{content.headline}'))
+  assert.match(check().stdout, /Property 'headline' does not exist/)
+  writeFileSync(page, code)
+
+  const own = join(packages, 'wiblet/src/cli.js')
+  const website = await startAlone(t, [own, 'dev'], { WIBLET_SITE_PORT: '0' }, folder)
+  const visit = async () => { const response = await fetch(website.url); return `${response.status} ${await response.text()}` }
+  // The person building it sees the page, and that nobody else does.
+  assert.match(await visit(), /^200 .*Your website is running.*isn’t published/s)
+
+  const it = await install(t)
+  await it.admin.stop()
+  it.admin = await it.openAdmin(website.url, join(place, 'admin.db'), JSON.parse(readFileSync(join(folder, '.wiblet/keys.json'), 'utf8')).site)
+  assert.equal((await it.call('save_draft', { page: 'home', revision: 0, changes: { heading: 'Edited in Wiblet' } })).status, 200)
+  assert.equal((await it.call('publish_page', { page: 'home', revision: 1 })).status, 200)
+  const live = await visit()
+  assert.match(live, /^200 .*<h1>Edited in Wiblet<\/h1>/s)
+  assert.doesNotMatch(live, /isn’t published/)
+
+  execFileSync(process.execPath, [own, 'build'], { cwd: folder })
+  assert.deepEqual(readdirSync(join(folder, 'dist')).sort(), ['package.json', 'public', 'server.js'])
+  // It can make another website too, from the copy it was given.
+  execFileSync(process.execPath, [own, 'init', join(place, 'second')])
+  assert.ok(existsSync(join(place, 'second/wiblet.tgz')))
+})
+
+test('the command says what it needs', () => {
+  const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: tmpdir(), encoding: 'utf8' })
+  assert.match(run('dev').stderr, /no src\/site\.tsx/)
+  assert.match(run('init').stderr, /Say which folder/)
+  assert.deepEqual([run('help').status, run('deploi').status], [0, 1])
+})

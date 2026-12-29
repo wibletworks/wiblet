@@ -42,8 +42,8 @@ export async function install(test: TestContext) {
 }
 
 /** Runs a website as its own process and waits until it says where it is. */
-export async function startAlone(test: TestContext, args: string[], env: Record<string, string>) {
-  const website = spawn(process.execPath, args, { env: { PATH: process.env.PATH, ...env }, stdio: 'pipe', cwd: tmpdir() })
+export async function startAlone(test: TestContext, args: string[], env: Record<string, string>, cwd = tmpdir()) {
+  const website = spawn(process.execPath, args, { env: { PATH: process.env.PATH, ...env }, stdio: 'pipe', cwd })
   const stopped = new Promise<void>((done) => website.once('exit', () => done()))
   const stop = async () => { website.kill('SIGTERM'); await stopped }
   test.after(stop)

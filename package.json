@@ -14,11 +14,11 @@
   ],
   "scripts": {
     "dev": "node dev.ts",
-    "admin": "npm run build:ui --silent && node apps/admin/src/main.ts",
-    "site": "node sites/docs/server.ts",
-    "live": "node sites/docs/live.ts",
+    "admin": "node dev.ts admin",
+    "site": "node dev.ts site",
+    "live": "node dev.ts live",
     "build:ui": "vite build apps/admin/ui --logLevel warn",
-    "build:site": "node sites/docs/build.ts",
+    "build:site": "npm run build -w @wiblet/docs-site",
     "test": "node --test --test-timeout=60000 test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

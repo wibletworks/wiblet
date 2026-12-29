@@ -24,10 +24,14 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
 5. **Done:** media, with pictures that go to the website when the page is published
 6. **Done:** on-page editing, where people type on the page itself and an agent’s changes show up at once
 7. **Done:** live collaboration, with people and agents typing in the same words together
-8. The framework: a command line and a typed library for building websites in their own repositories
-9. Local and test environments
-10. SEO
-11. The first plugin, Forms
+8. The framework, for building websites in their own repositories:
+   - **Done:** a command line that starts, runs and builds a website in its own folder
+   - A local preview that shows agents at work: their cursor in the words, and an outline on the React component they’re editing
+   - Sign-in for people, and keys for other computers
+   - Connecting a website to Wiblet: a copy of the real content, and media by name with types
+   - Deploying to test and live
+9. SEO
+10. The first plugin, Forms
 
 ## Not in the first version
 
