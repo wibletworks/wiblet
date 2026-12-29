@@ -1,6 +1,6 @@
 // A draft that several people and agents can change at once. It's a Yjs document, which joins everyone's typing by itself. The admin's server and its screens both use this.
 // Words are shared letter by letter. A list keeps each item by an id of its own with a number for its place, so moving one doesn't lose what someone is typing in it.
-import { diffAuto } from 'lib0/diff/patience'
+import { diff } from 'lib0/diff/patience'
 import type { Content, Field, Fields, ListField } from 'wiblet'
 import { sameContent, type MediaChoice } from 'wiblet/content'
 import * as Y from 'yjs'
@@ -50,18 +50,27 @@ function part<Kind extends Y.Text | Shared>(map: Shared, name: string, kind: new
 }
 
 export interface Splice { index: number; remove: number; insert: string }
-/** The smallest change of whole words that turns one text into the other. */
-const wordChanges = (from: string, to: string): Splice[] => diffAuto(from, to).map(({ index, remove, insert }) => ({ index, remove: remove.length, insert }))
+const PARAGRAPHS = /[^\n]*\n|[^\n]+/g
+const WORDS = /[\p{L}\p{N}]+|[^\p{L}\p{N}]/gu
+function changesBy(parts: RegExp, from: string, to: string): Splice[] {
+  const before = from.match(parts) ?? []
+  let token = 0
+  let index = 0
+  return diff(before, to.match(parts) ?? []).map((change) => {
+    for (; token < change.index; token++) index += before[token]!.length
+    return { index, remove: change.remove.join('').length, insert: change.insert.join('') }
+  })
+}
+/** What changed between two texts, by whole words: first which paragraphs, then which words in those. */
+export const wordChanges = (from: string, to: string): Splice[] => changesBy(PARAGRAPHS, from, to).flatMap(({ index, remove, insert }) =>
+  changesBy(WORDS, from.slice(index, index + remove), insert).map((change) => ({ ...change, index: index + change.index })))
 
 /** Makes a text say something else and leaves alone what's the same, so that anyone typing in it keeps their place. */
 export function rewrite(text: Y.Text, words: string) {
   const now = text.toString()
   if (now === words) return
-  const changes = wordChanges(now, words)
-  if (apply(now, changes) !== words) changes.splice(0, changes.length, { index: 0, remove: now.length, insert: words })
-  for (const { index, remove, insert } of changes.reverse()) { text.delete(index, remove); text.insert(index, insert) }
+  for (const { index, remove, insert } of wordChanges(now, words).reverse()) { text.delete(index, remove); text.insert(index, insert) }
 }
-const apply = (words: string, changes: Splice[]) => changes.reduceRight((all, { index, remove, insert }) => all.slice(0, index) + insert + all.slice(index + remove), words)
 
 /** The one place where someone typed, from what they saw before and after. */
 export function typed(before: string, after: string, cursor = after.length): Splice {
@@ -72,6 +81,9 @@ export function typed(before: string, after: string, cursor = after.length): Spl
   let start = 0
   while (start < most - end && before[start] === after[start]) start++
   while (end < most - start && before.at(-1 - end) === after.at(-1 - end)) end++
+  // An emoji is two characters long, and half of one means nothing.
+  if (/[\ud800-\udbff]/.test(before[start - 1] ?? '')) start--
+  if (end && /[\udc00-\udfff]/.test(before.at(-end) ?? '')) end--
   return { index: start, remove: before.length - end - start, insert: after.slice(start, after.length - end) }
 }
 /** Where a place in some words is after a change to them. */

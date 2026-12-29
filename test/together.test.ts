@@ -7,7 +7,7 @@ import { createDecoder, readVarString, readVarUint } from 'lib0/decoding'
 import { createEncoder, toUint8Array, writeVarString, writeVarUint, writeVarUint8Array } from 'lib0/encoding'
 import { WebSocket } from 'ws'
 import * as Y from 'yjs'
-import { contentOf, moveItem, read, rewrite, SAY, type, typed, write } from '../apps/admin/src/shared.ts'
+import { contentOf, moveItem, read, rewrite, SAY, type, typed, wordChanges, write } from '../apps/admin/src/shared.ts'
 import type { Joined } from '../apps/admin/ui/live.ts'
 import { SharedDraft } from '../apps/admin/ui/shared-draft.ts'
 import { run, type Context } from '../apps/admin/src/operations.ts'
@@ -251,8 +251,18 @@ test('people typing anywhere at once always end up with the same words', () => {
   }
 })
 
+test('a rewrite changes only the words that are different', () => {
+  const before = 'One small thing.\n\nTwo things here, and two there.\n\nThree.'
+  const same = (after: string) => wordChanges(before, after).reduceRight((all, { index, remove, insert }) => all.slice(0, index) + insert + all.slice(index + remove), before) === after
+  assert.deepEqual(wordChanges(before, before.replace('Three.', 'Three, then four.')), [{ index: before.length - 1, remove: 0, insert: ', then four' }])
+  assert.deepEqual(wordChanges(before, before.replace('small', 'big').replace('Three', 'Four')), [{ index: 4, remove: 5, insert: 'big' }, { index: before.length - 6, remove: 5, insert: 'Four' }])
+  for (const after of ['', 'x', before + '\n', '\n' + before, before.replace('\n\nTwo', ' Two'), 'Three.\n\nOne small thing.', before.replaceAll('two', 'zwei'), 'Ünë 日本語\n\n👍 two']) assert.ok(same(after), after)
+})
+
 test('typing the same letter twice goes where the cursor was', () => {
   assert.deepEqual(typed('aa', 'aaa', 1), { index: 0, remove: 0, insert: 'a' })
   assert.deepEqual(typed('aa', 'aaa', 3), { index: 2, remove: 0, insert: 'a' })
   assert.deepEqual(typed('one two', 'one', 3), { index: 3, remove: 4, insert: '' })
+  assert.deepEqual(typed('a😀b', 'a😁b', 3), { index: 1, remove: 2, insert: '😁' })
+  assert.deepEqual(typed('a😀', 'a😀😀', 5), { index: 3, remove: 0, insert: '😀' })
 })
