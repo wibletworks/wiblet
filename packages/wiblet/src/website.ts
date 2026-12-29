@@ -4,7 +4,8 @@ import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { createElement } from 'react'
-import { mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
+import { openAddresses, type Redirect } from './addresses.ts'
+import { isSafeHref, isSlug, mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, send } from './http.ts'
 import type { PageInfo } from './dev.ts'
 import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Fault, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
@@ -78,14 +79,27 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
     if (faults.size > 20) faults.delete(faults.keys().next().value!)
   }
 
+  /** Everything that visitors can see. */
+  const visiblePlaces = (site: Site, all = false) => [...Object.keys(site.pages).map((id) => placeById(site, id)!).filter((place) => all || published[place.id] || isWrittenInCode(place)), ...Object.keys(published).filter((id) => id.includes('/')).flatMap((id) => placeById(site, id, published) ?? [])]
+
+  const addresses = openAddresses(data)
+  let looked: { site: Site; published: Published } | undefined
+  /** After a new build or anything published, pages may have moved. */
+  const lookForMoves = (site: Site) => { if (looked?.site !== site || looked.published !== published) { addresses.look(visiblePlaces(site)); looked = { site, published } } }
+
   /** Draws everything that visitors can see, and says what the code fails on. */
   function check(site: Site) {
-    const places = [...Object.keys(site.pages).map((id) => placeById(site, id)!).filter((place) => test || published[place.id] || isWrittenInCode(place)), ...Object.keys(published).filter((id) => id.includes('/')).flatMap((id) => placeById(site, id) ?? [])]
-    return places.flatMap((place) => { try { draw(site, place, published[place.id]?.content ?? {}, published); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
+    return visiblePlaces(site, test).flatMap((place) => { try { draw(site, place, published[place.id]?.content ?? {}, published); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
   }
 
   /** Where visitors open the website. Search engines need one address for each page, so it's best if someone has said. */
   const originFor = (site: Site, { headers }: IncomingMessage) => (address ?? site.address ?? `${String(headers['x-forwarded-proto'] ?? 'http').split(',')[0]!.trim()}://${headers.host ?? 'localhost'}`).replace(/\/+$/, '')
+
+  /** The page of this website that someone came from. Other websites are their own business. */
+  function linkedFrom({ headers }: IncomingMessage) {
+    const from = headers.referer && URL.canParse(headers.referer) ? new URL(headers.referer) : undefined
+    return from?.host === headers.host ? from?.pathname : undefined
+  }
 
   async function bridge(request: IncomingMessage, response: ServerResponse, action: string) {
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
@@ -95,13 +109,25 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
       return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
     if (action === 'check' && request.method === 'GET') return send(response, 200, { problems: check(site) })
-    if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
+    if (action === 'addresses' && request.method === 'GET') { lookForMoves(site); return send(response, 200, addresses.list()) }
+    if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', 'redirect', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
-    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published }
+    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
     if (dev && action === 'work') return send(response, 200, await dev.hear(body, site))
     // A test website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
-    if (test && action === 'content') { keep(body.published ?? {}); return send(response, 200, { problems: check(site) }) }
+    if (test && action === 'content') { keep(body.published ?? {}); addresses.replace(body.redirects ?? []); return send(response, 200, { problems: check(site) }) }
+    if (action === 'redirect') {
+      const { from = '', to = null, by = 'Someone' } = body
+      lookForMoves(site)
+      if (body.remove) { addresses.remove(from); addresses.forget(from); return send(response, 200, addresses.list()) }
+      if (!/^\/[^/?#\s][^?#\s]*$/.test(from) || from.endsWith('/')) return send(response, 422, { message: 'The old address has to be one on this website, such as /old-page, with nothing after a ? or #.' })
+      if (to !== null && !/^(\/|https?:)/i.test(to) || to && !isSafeHref(to)) return send(response, 422, { message: 'Start the new address with /, for a page on this website, or with https://.' })
+      const at = placeByPath(site, from, published)
+      if (at && (published[at.id] || isWrittenInCode(at))) return send(response, 422, { message: `There’s a page at ${from}, so nobody would be sent on from it. Take it down or move it first.` })
+      if (!addresses.set(from, to, by)) return send(response, 422, { message: 'That would send visitors round in a circle.' })
+      return send(response, 200, addresses.list())
+    }
     const id = body.page ?? ''
     const now = Object.hasOwn(published, id) ? published[id] : undefined
     if (action === 'release') return now ? send(response, 200, now) : send(response, 404, { message: `"${id}" isn’t published.` })
@@ -111,7 +137,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
       return send(response, 200, { page: id })
     }
 
-    const place = placeById(site, id)
+    if (body.slug !== undefined && (!isSlug(body.slug) || !id.includes('/'))) return send(response, 422, { message: 'That can’t be the end of an address.' })
+    const place = placeById(site, id, { ...published, ...(body.slug && { [id]: { slug: body.slug } as Release }) })
     if (!place) return send(response, 404, { message: `This website has nothing with the id "${id}".` })
     const content = body.content ?? {}
     const problems = shapeProblems(place.fields, content, true)
@@ -127,9 +154,12 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
     }
     if (action === 'preview') return send(response, 200, { html })
 
-    const { version, publishedAt, by } = body
+    const { version, publishedAt, by, slug } = body
+    const there = placeByPath(site, place.path, published)
+    if (action === 'publish' && there && there.id !== id && (published[there.id] || isWrittenInCode(there))) return send(response, 422, { message: `Another page is at ${place.path}. Change one of their addresses first.` })
     if (!version || !publishedAt || !by) return send(response, 422, { message: 'A release needs a version, a time and who published it.' })
-    keep({ ...published, [id]: { version, publishedAt, by, content, firstPublishedAt: now?.firstPublishedAt ?? now?.publishedAt ?? publishedAt } })
+    keep({ ...published, [id]: { version, publishedAt, by, content, ...(slug && { slug }), firstPublishedAt: now?.firstPublishedAt ?? now?.publishedAt ?? publishedAt } })
+    lookForMoves(site)
     send(response, 200, { version })
   }
 
@@ -152,16 +182,20 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
     const site = await load()
     const origin = originFor(site, request)
     if (path === '/robots.txt' || path === '/sitemap.xml') return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : path.endsWith('xml') ? sitemap(site, published, origin) : robots(origin))
-    const place = placeByPath(site, path)
+    lookForMoves(site)
+    const place = placeByPath(site, path, published)
     const release = place && published[place.id]
     const visible = place && (release || isWrittenInCode(place))
     const missing: Place = { id: '', path, fields: {}, start: {}, title: () => 'Page not found', component: site.notFound ?? (() => createElement('p', null, 'There is no page here.')) }
     // A visitor can't tell a page that isn't published from an address that never existed. The person building the site sees it, and every draft.
     const draft = place && dev?.draft(place.id)
     const early = (dev || test) && place && (draft || !place.slug) && !visible
+    const lead = visible || early ? undefined : addresses.find(path)
+    if (lead?.to) return void response.writeHead(301, { location: new URL(request.url ?? '/', 'http://website').search && !/[?#]/.test(lead.to) ? lead.to + new URL(request.url ?? '/', 'http://website').search : lead.to, 'cache-control': 'no-cache' }).end()
+    if (!visible && !early && !lead && !dev && request.method === 'GET') addresses.notFound(path, linkedFrom(request))
     const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
     const html = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change, what.id ? origin : undefined)) : draw(site, what, content, published, undefined, what.id ? origin : undefined)
-    response.writeHead(visible || early ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
+    response.writeHead(visible || early ? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
     if (request.method === 'HEAD') return void response.end()
     response.end(dev ? await dev.page(path, html, { id: what.id, title: place ? what.title(content) : 'Nothing', state: early ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)
   }

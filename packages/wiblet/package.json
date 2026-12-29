@@ -12,6 +12,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./addresses": "./src/addresses.ts",
     "./content": "./src/content.ts",
     "./site": "./src/site.ts",
     "./build": "./src/build.ts",

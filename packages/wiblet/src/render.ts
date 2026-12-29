@@ -10,26 +10,31 @@ export type Published = Record<string, Release & { firstPublishedAt?: string }>
 
 export interface Place { id: string; path: string; fields: Fields; start: Content; title: (content: Content) => string; component: ComponentType<any>; seo?: SeoDefaults | ((content: any) => SeoDefaults); slug?: string }
 
-const entryPlace = (collection: Collection<any>, slug: string): Place => ({
+const entryPlace = (collection: Collection<any>, slug: string, id = `${collection.id}/${slug}`): Place => ({
   ...collection,
-  id: `${collection.id}/${slug}`,
+  id,
   slug,
   path: `${collection.path}/${slug}`,
   title: (content) => String(content[collection.titledBy]),
 })
 
-export function placeById(site: Site, id: string): Place | undefined {
+/** An entry keeps its id for good, so what points at it still does once its address has changed. */
+export function placeById(site: Site, id: string, published: Published = {}): Place | undefined {
   if (Object.hasOwn(site.pages, id)) return { ...site.pages[id]!, id, title: () => site.pages[id]!.title }
   const [name = '', slug = '', ...rest] = id.split('/')
-  return Object.hasOwn(site.collections ?? {}, name) && isSlug(slug) && !rest.length ? entryPlace(site.collections![name]!, slug) : undefined
+  return Object.hasOwn(site.collections ?? {}, name) && isSlug(slug) && !rest.length ? entryPlace(site.collections![name]!, published[id]?.slug ?? slug, id) : undefined
 }
 
-export function placeByPath(site: Site, path: string): Place | undefined {
+export function placeByPath(site: Site, path: string, published: Published): Place | undefined {
   const page = Object.keys(site.pages).find((id) => site.pages[id]!.path === path)
   if (page) return placeById(site, page)
   const cut = path.lastIndexOf('/')
   const collection = Object.values(site.collections ?? {}).find((one) => one.path === path.slice(0, cut))
-  return collection && isSlug(path.slice(cut + 1)) ? entryPlace(collection, path.slice(cut + 1)) : undefined
+  const slug = path.slice(cut + 1)
+  if (!collection || !isSlug(slug)) return
+  const moved = Object.keys(published).find((id) => published[id]!.slug === slug && id.startsWith(`${collection.id}/`))
+  if (moved) return entryPlace(collection, slug, moved)
+  return published[`${collection.id}/${slug}`]?.slug ? undefined : entryPlace(collection, slug)
 }
 
 /** A page with nothing to edit lives in the code, so it's public like the code is. Everything else waits to be published. */
@@ -46,7 +51,7 @@ export function draw(site: Site, place: Place, given: Content, published: Publis
   }
   const entries = (name: string): Entry[] => Object.keys(published)
     .filter((id) => id.startsWith(`${name}/`))
-    .map((id) => placeById(site, id))
+    .map((id) => placeById(site, id, published))
     .filter((one) => one !== undefined)
     .map((one) => ({ ...info(one), content: own(forPage(one.fields, tidy(one.fields, published[one.id]!.content, one.start))) }))
     .sort((a, b) => b.firstPublishedAt!.localeCompare(a.firstPublishedAt!))

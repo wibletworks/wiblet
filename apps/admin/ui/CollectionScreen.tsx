@@ -59,7 +59,7 @@ function NewEntry({ collection, done }: { collection: Answer<'list_entries'>['co
       </div>
       <div className="field">
         <label htmlFor="new-address">Address</label>
-        <p className="help" id="new-address-help">It comes from the title, and can’t be changed after this.</p>
+        <p className="help" id="new-address-help">It comes from the title. If you change it later, the old address leads to the new one.</p>
         <div className="address">
           <span className="path">{collection.path}/</span>
           <input id="new-address" aria-describedby="new-address-help" value={address ?? slugFrom(title)} spellCheck={false} autoCapitalize="none" onChange={(event) => setAddress(event.target.value)} />

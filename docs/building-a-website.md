@@ -129,7 +129,7 @@ It’s in the admin the next time you look. **Visitors can’t see it until some
 TypeScript knows what `content` holds from the fields.
 
 - `start` is what the draft says before anyone edits it.
-- The name in `pages`, such as `about`, ties the page to its content. Keep it when you change the title or the path.
+- The name in `pages`, such as `about`, ties the page to its content. Keep it when you change the title or the path. The live website then sees that the page moved, and its old address leads to the new one.
 - A page with no `fields` works too. It’s public as soon as it’s in the code, and the admin lists it as **In code**. Give it a `source`, such as `source: 'src/pages/terms.tsx'`, and the admin and agents say which file to change. Write it from the top of the repository.
 
 ## Fields
@@ -257,6 +257,7 @@ export default defineSite({
 - An entry lives at the collection’s `path` and its own last part, such as `/blog/first-post`. If a page has the same path, the page wins.
 - `titledBy` is the text field that names an entry in the admin and in the browser’s tab.
 - `start` is optional. It fills in some fields of each new entry.
+- An entry can move to another address, and its `id` stays the same. Use `entry.path` for links, and never make one from the `id`.
 - `entry` has the `id`, `slug`, `path`, `publishedAt` and `firstPublishedAt`. A preview of a new entry has no dates.
 - The name in `collections` ties entries to their template, so keep it.
 

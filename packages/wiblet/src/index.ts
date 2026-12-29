@@ -233,7 +233,7 @@ export interface CollectionDescription extends PageDescription { item: string; t
  */
 export const BRIDGE_VERSION = 1
 export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** The pictures from the library that its code uses. */ media?: string[] }
-export interface Release { version: string; publishedAt: string; by: string; content: Content }
+export interface Release { version: string; publishedAt: string; by: string; content: Content; /** The last part of an entry's address, once it isn't the one in its id. */ slug?: string }
 
 /** Someone in the admin, and where they are: which page, and in which field's words. What they've highlighted goes from one letter to the other. */
 export interface Person { page: string; name: string; /** An agent's is "Agent". */ colour?: number | string; path?: string; index?: number; from?: number }

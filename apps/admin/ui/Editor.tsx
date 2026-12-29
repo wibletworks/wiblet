@@ -153,7 +153,7 @@ export function Editor({ id, go, me }: { id: string; go: (path: string) => void;
         <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()} {...inForm}>
           <Form fields={Object.fromEntries(Object.entries(page.fields).filter(([name]) => !isSeo(name)))} content={content} editing={editing} />
           <Search page={page} seo={seo} content={content} editing={editing} open={searching} setOpen={setSearching} />
-          <Visibility page={page} takeDown={() => void draft.takeDown()} remove={() => void call('delete_entry', { entry: id }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
+          <Visibility page={page} draft={draft} remove={() => void call('delete_entry', { entry: id }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
         </form>
       </div>
     </div>
@@ -191,15 +191,55 @@ function CodePage({ page }: { page: Answer<'get_page'> }) {
   )
 }
 
-function Visibility({ page, takeDown, remove }: { page: Answer<'get_page'>; takeDown: () => void; remove: () => void }) {
+function Visibility({ page, draft, remove }: { page: Answer<'get_page'>; draft: SharedDraft; remove: () => void }) {
+  const [asking, setAsking] = useState<'down' | 'move'>()
   const live = page.state !== 'not_published'
+  const done = () => setAsking(undefined)
   return (
     <section className="visibility">
       <h2>Who can see it</h2>
       <p>{live ? <>Everyone, at <a href={page.url} target="_blank" rel="noreferrer">{page.path}</a>.</> : <>Only people using this admin. Once it’s published, it’s at <span className="path">{page.path}</span>.</>}</p>
-      {live ? <button type="button" className="button" onClick={takeDown}>Take it down</button> : page.collection && <button type="button" className="button" onClick={remove}><Icon name="remove" /> Delete</button>}
+      {asking === 'down' ? <TakeDown page={page} draft={draft} done={done} /> : asking === 'move' ? <Move page={page} draft={draft} done={done} /> : (
+        <div className="actions">
+          {page.collection && <button type="button" className="button" onClick={() => setAsking('move')}>Change its address</button>}
+          {live ? <button type="button" className="button" onClick={() => setAsking('down')}>Take it down</button> : page.collection && <button type="button" className="button" onClick={remove}><Icon name="remove" /> Delete</button>}
+        </div>
+      )}
     </section>
   )
+}
+
+function Move({ page, draft, done }: { page: Answer<'get_page'>; draft: SharedDraft; done: () => void }) {
+  const cut = page.path.lastIndexOf('/') + 1
+  const [slug, setSlug] = useState(page.path.slice(cut))
+  const [failure, setFailure] = useState<ApiError>()
+  const move = () => void call('move_entry', { entry: page.id, slug }).then(() => draft.refresh()).then(done, setFailure)
+  return <>
+    <div className="field">
+      <label htmlFor="move">New address</label>
+      <p className="help" id="move-help">{page.state === 'not_published' ? 'Nobody has seen the old one yet.' : 'It moves at once, and the old address leads to the new one.'}</p>
+      <div className="address"><span className="path">{page.path.slice(0, cut)}</span><input id="move" value={slug} autoFocus aria-describedby="move-help" spellCheck={false} autoCapitalize="none" onChange={({ target }) => setSlug(target.value)} onKeyDown={(event) => { if (event.key === 'Enter') move() }} /></div>
+      {failure && <p className="trouble" role="alert">{failure.message}</p>}
+    </div>
+    <div className="actions"><button type="button" className="button main" disabled={!slug || slug === page.path.slice(cut)} onClick={move}>Move it</button><button type="button" className="button" onClick={done}>Cancel</button></div>
+  </>
+}
+
+function TakeDown({ page, draft, done }: { page: Answer<'get_page'>; draft: SharedDraft; done: () => void }) {
+  const [to, setTo] = useState('')
+  const [places, setPlaces] = useState<{ path: string; title: string }[]>([])
+  useEffect(() => { call('list_pages', {}).then(({ pages }) => setPlaces(pages.filter((one) => one.id !== page.id && one.state !== 'not_published')), () => {}) }, [])
+  return <>
+    <div className="field">
+      <label htmlFor="send-to">People who open its address</label>
+      <select id="send-to" value={to} autoFocus onChange={({ target }) => setTo(target.value)}>
+        <option value="">See “not found”</option>
+        <option value="gone">Are told it’s gone for good</option>
+        {places.map(({ path, title }) => <option key={path} value={path}>Go to {title}</option>)}
+      </select>
+    </div>
+    <div className="actions"><button type="button" className="button stop" onClick={() => void draft.takeDown(to || undefined).then(done)}>Take it down</button><button type="button" className="button" onClick={done}>Cancel</button></div>
+  </>
 }
 
 function History({ id, stamp, restore }: { id: string; stamp: string | undefined; restore: (version: string) => void }) {

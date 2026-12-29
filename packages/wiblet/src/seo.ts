@@ -58,7 +58,7 @@ export function withHead(html: string, site: Site, place: Place, content: Conten
 
 /** Every page that visitors can see, and that isn't hidden from search. */
 export function sitemap(site: Site, published: Published, origin: string) {
-  const places = [...Object.keys(site.pages), ...Object.keys(published).filter((id) => id.includes('/'))].flatMap((id) => placeById(site, id) ?? [])
+  const places = [...Object.keys(site.pages), ...Object.keys(published).filter((id) => id.includes('/'))].flatMap((id) => placeById(site, id, published) ?? [])
   const urls = places.filter((place) => published[place.id] || isWrittenInCode(place)).filter((place) => !seoOf(place, { ...place.start, ...published[place.id]?.content }).hidden)
     // The date is when its words last changed. A page that's written in code doesn't say, because a wrong date is worse than none.
     .map((place) => `<url><loc>${safe(origin + place.path)}</loc>${published[place.id] ? `<lastmod>${published[place.id]!.publishedAt}</lastmod>` : ''}</url>`)

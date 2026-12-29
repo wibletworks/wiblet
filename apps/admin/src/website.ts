@@ -1,8 +1,11 @@
 // The admin's side of the Bridge. Every call goes from the admin to the website, never the other way.
 import { BRIDGE_VERSION, type Content, type Fault, type Local, type Release, type Shown, type SiteDescription, type Work } from 'wiblet'
 import type { ContentProblem } from 'wiblet/content'
+import type { Missing, Redirect } from 'wiblet/addresses'
 import type { HostState } from 'wiblet/host'
 import { Problem } from './problem.ts'
+
+export interface Addresses { redirects: Redirect[]; missing: Missing[] }
 
 /** People may open it at another address than the admin does. */
 export function connectWebsite(at: string, key: string, url = at) {
@@ -51,7 +54,10 @@ export function connectWebsite(at: string, key: string, url = at) {
     /** Has it draw every page, and gives the ones that its code fails on. */
     check: async () => (await read<Tried>(await ask('check', {}, 60))).problems,
     /** Puts all of the content on a test website at once. */
-    fill: (published: Record<string, Released>) => call<object>('content', { published }),
+    fill: (published: Record<string, Released>, { redirects }: Addresses) => call<object>('content', { published, redirects }),
+    /** Where old addresses lead, and what visitors didn't find. The website keeps both. */
+    addresses: () => call<Addresses>('addresses'),
+    redirect: (change: { from: string; to: string | null; by: string } | { from: string; remove: true }) => call<Addresses>('redirect', change),
     preview: (page: string, content: Content) => call<{ html: string }>('preview', { page, content }),
     publish: (page: string, release: Release) => call<{ version: string }>('publish', { page, ...release }),
     /** Sends a picture, unless the website already has it. */
