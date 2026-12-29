@@ -29,7 +29,7 @@ test('an agent edits and publishes the same page', async (t) => {
   const guides = [...page.draft.guides].reverse()
   const saved = (await use('save_draft', { page: 'home', revision: page.revision, changes: { heading: 'Written by an agent', guides } })).body
   assert.ok(!(await it.visit()).html.includes('Written by an agent'))
-  assert.match((await use('preview_page', { page: 'home' })).body.html, /<h1 data-wiblet-field="heading">Written by an agent<\/h1>/)
+  assert.match((await use('preview_page', { page: 'home' })).body.html, /<h1 data-wiblet-field="heading" data-wiblet-words="0-19">Written by an agent<\/h1>/)
   assert.equal((await use('publish_page', { page: 'home', revision: saved.revision })).body.state, 'live')
   const { html } = await it.visit()
   assert.match(html, /<h1>Written by an agent<\/h1>/)

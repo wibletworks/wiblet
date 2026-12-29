@@ -30,48 +30,80 @@ function mark(fields: Fields, content: Content, paths: string[], at = ''): Conte
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
 const PIECE = /<!--[\s\S]*?-->|<!doctype[^>]*>|<(script|style|textarea|title)\b(?:"[^"]*"|'[^']*'|[^'">])*>[\s\S]*?<\/\1>|<(\/?)([a-z][^\s/>]*)((?:"[^"]*"|'[^']*'|[^'">])*)>|[^<]+|</gi
 
+const CODES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'", '#39': "'" }
+const readable = (html: string) => html.replaceAll(/&(amp|lt|gt|quot|#x27|#39);/g, (_, code: string) => CODES[code]!)
+
+interface Tag { fields: Set<string>; /** How many things are in it. */ holds: number; /** The part of a field's words that it shows and nothing else, as from-to. */ words?: string }
+
 /** Turns the marks into attributes on the elements they came out in. */
-function name(html: string, paths: string[]) {
-  const pieces: { text: string; fields?: Set<string> }[] = []
-  const inside: { fields?: Set<string> }[] = []
-  let open: { path: string; shownIn: { fields?: Set<string> }[] } | undefined
+function name(html: string, paths: string[], wordsOf: (path: string) => string) {
+  const pieces: { text: string; tag?: Tag }[] = []
+  const inside: Tag[] = []
+  let open: { path: string; shown: { tag: Tag; words: string; alone: boolean }[] } | undefined
   const finish = (whole: boolean) => {
-    // Words that were cut short have no end. Only where they start is certain.
-    for (const one of whole ? open!.shownIn : open!.shownIn.slice(0, 1)) one.fields!.add(open!.path)
+    const { path, shown } = open!
     open = undefined
+    // Words that were cut short have no end. Only where they start is certain.
+    if (!whole) return void shown[0]?.tag.fields.add(path)
+    const all = wordsOf(path)
+    let from: number | undefined = 0
+    for (const { tag, words, alone } of shown) {
+      tag.fields.add(path)
+      const start: number = from === undefined ? -1 : all.indexOf(readable(words), from)
+      // Once the code has changed the words, there's no telling which of them the rest are.
+      from = start < 0 ? undefined : start + readable(words).length
+      if (alone && from !== undefined) tag.words = `${start}-${from}`
+    }
   }
-  for (const [text, , closing, tag] of html.matchAll(PIECE)) {
-    if (tag) {
+  for (const [text, , closing, tagName] of html.matchAll(PIECE)) {
+    if (tagName) {
       if (closing) { inside.pop(); pieces.push({ text }); continue }
-      const piece = { text: strip(text), fields: new Set([...text.matchAll(MARK)].map(([, , digits]) => paths[read(digits!)]!)) }
-      pieces.push(piece)
-      if (!VOID.has(tag.toLowerCase()) && !text.endsWith('/>')) inside.push(piece)
+      const parent = inside.at(-1)
+      if (parent) parent.holds++
+      const tag: Tag = { fields: new Set([...text.matchAll(MARK)].map(([, , digits]) => paths[read(digits!)]!)), holds: 0 }
+      pieces.push({ text: strip(text), tag })
+      if (!VOID.has(tagName.toLowerCase()) && !text.endsWith('/>')) inside.push(tag)
       continue
     }
-    pieces.push({ text: strip(text) })
+    const plain = strip(text)
+    pieces.push({ text: plain })
+    const parent = inside.at(-1)
+    if (parent) parent.holds++
     if (text.startsWith('<') && text.length > 1) continue
     let from = 0
-    const words = (to: number) => { const parent = inside.at(-1); if (open && parent && text.slice(from, to).trim()) open.shownIn.push(parent) }
+    const words = (to: number) => { const said = text.slice(from, to); if (open && parent && said.trim()) open.shown.push({ tag: parent, words: said, alone: said === plain }) }
     for (const found of text.matchAll(MARK)) {
       words(found.index)
       from = found.index + found[0].length
       const path = paths[read(found[2]!)]!
-      if (found[1] === OPEN) { if (open) finish(false); open = { path, shownIn: [] } } else if (open?.path === path) finish(true)
+      if (found[1] === OPEN) { if (open) finish(false); open = { path, shown: [] } } else if (open?.path === path) finish(true)
     }
     words(text.length)
   }
   if (open) finish(false)
-  return pieces.map(({ text, fields }) => (fields?.size ? text.replace(/\/?>$/, (end) => ` data-wiblet-field="${[...fields].map(encodeURIComponent).join(' ')}"${end}`) : text)).join('')
+  return pieces.map(({ text, tag }) => {
+    if (!tag?.fields.size) return text
+    const typed = tag.words && tag.holds === 1 && tag.fields.size === 1 ? ` data-wiblet-words="${tag.words}"` : ''
+    return text.replace(/\/?>$/, (end) => ` data-wiblet-field="${[...tag.fields].map(encodeURIComponent).join(' ')}"${typed}${end}`)
+  }).join('')
 }
 
-/** Draws a page with data-wiblet-field on each element that shows a field. Take those off and it's exactly what draw gives. */
+/**
+ * Draws a page with data-wiblet-field on each element that shows a field. Take those off and it's exactly what draw gives.
+ * Where an element shows a field's words exactly as they're saved, and nothing else, data-wiblet-words says which of them, from one character to another. Those can be typed in place.
+ */
 export function drawWithFields(fields: Fields, draw: (change: (content: Content) => Content) => string) {
-  const plain = draw((content) => content)
+  let saved: Content = {}
+  const plain = draw((content) => (saved = content))
+  const wordsOf = (path: string) => {
+    const found = path.split('.').reduce<any>((value, part) => value?.[part], saved)
+    return typeof found === 'string' ? found : typeof found?.label === 'string' ? found.label as string : ''
+  }
   const attempt = (names: string[]) => {
     const paths: string[] = []
     try {
       const marked = draw((content) => ({ ...content, ...mark(fields, Object.fromEntries(names.map((one) => [one, content[one]])), paths) }))
-      if (strip(marked) === plain) return name(marked, paths)
+      if (strip(marked) === plain) return name(marked, paths, wordsOf)
     } catch { /* The page's code couldn't take the marks. */ }
   }
   const all = Object.keys(fields)

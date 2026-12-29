@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import type { MediaField } from 'wiblet'
 import { mediaFiles, mediaSize, type MediaChoice } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
@@ -94,12 +94,13 @@ export function MediaScreen() {
 }
 
 /** The part of a form that holds one picture. */
-export function PictureBox({ id, field, value, about, onChange }: { id: string; field: MediaField; value: MediaChoice; about: object; onChange: (value: MediaChoice) => void }) {
+export function PictureBox({ id, field, value, about, shelf, onChange }: { id: string; field: MediaField; value: MediaChoice; about: object; shelf?: boolean | undefined; onChange: (value: MediaChoice) => void }) {
   const [library, setLibrary] = useState<Library>()
   const [failure, setFailure] = useState<ApiError>()
   const choose = (chosen: string) => { setLibrary(undefined); onChange({ id: chosen, alt: chosen === value.id ? value.alt : '' }) }
   const adding = useAdding(choose)
   const show = () => { if (library) return setLibrary(undefined); setFailure(undefined); call('list_media', {}).then(setLibrary, setFailure) }
+  useEffect(() => { if (shelf) show() }, [])
   return (
     <div className="picture">
       {value.id && <img src={`/media/${value.id}`} alt={value.alt} />}

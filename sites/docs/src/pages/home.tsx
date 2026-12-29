@@ -27,7 +27,7 @@ export default definePage({
     heading: 'Build the website in React. Run it from Wiblet.',
     intro: 'Your pages and templates stay in code. Everyone else gets a clear form for the words, and an agent can do anything they can.',
     start: { label: 'Build a website', href: '/guides/building-a-website' },
-    picture: { src: editor, alt: 'The Wiblet editor, with a form on the left and the page it makes on the right' },
+    picture: { src: editor, alt: 'The Wiblet editor, with the page in the middle being typed on and its form on the right' },
     guides: [
       { title: 'Using the admin', summary: 'Edit a page, preview it, publish it and go back to an earlier version.', link: { label: 'Read about the admin', href: '/guides/using-the-admin' } },
       { title: 'Building a website', summary: 'Make a page in React and choose what people can edit.', link: { label: 'Read about building', href: '/guides/building-a-website' } },

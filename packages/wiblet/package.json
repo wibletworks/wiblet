@@ -13,7 +13,8 @@
     "./http": "./src/http.ts",
     "./marks": "./src/marks.ts",
     "./media": "./src/media.ts",
-    "./keys": "./src/keys.ts"
+    "./keys": "./src/keys.ts",
+    "./terminal": "./src/terminal.ts"
   },
   "dependencies": {
     "react": "^19.3.0",

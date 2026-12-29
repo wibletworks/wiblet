@@ -15,13 +15,14 @@ const content: Content = {
   heading: ' Rock & <roll> ', body: 'One\n\nTwo\n\nThree', kind: 'big', note: '', link: { label: 'Go', href: '/go' },
   photo: { src: '/media/x.jpg', alt: 'A "photo"', width: 1, height: 1 }, steps: [{ words: 'First' }, { words: 'Second' }],
 }
-/** Draws it, checks that nothing but the attributes changed, and gives each element that has one. */
-function look(component: ComponentType<{ content: any }>) {
+/** Draws it, checks that nothing but the attributes changed, and gives each element that has one, or that can be typed in. */
+function look(component: ComponentType<{ content: any }>, typed = false) {
   const draw = (change: (given: Content) => Content) => '<!doctype html>' + renderToStaticMarkup(h(component, { content: change(content) }))
   const html = drawWithFields(fields, draw)
-  assert.equal(html.replaceAll(/ data-wiblet-field="[^"]*"/g, ''), draw((given) => given))
+  assert.equal(html.replaceAll(/ data-wiblet-(field|words)="[^"]*"/g, ''), draw((given) => given))
   assert.doesNotMatch(html, /[\u200b\u200c\u2062-\u2064]/)
-  return [...html.matchAll(/<(\w+)[^>]* data-wiblet-field="([^"]*)"\/?>([^<]*)/g)].map(([, tag, names, words]) => `${tag} ${names} ${words}`.trim())
+  if (typed) return [...html.matchAll(/<(\w+)[^>]* data-wiblet-words="([^"]*)">([^<]*)/g)].map(([, ...parts]) => parts.join(' '))
+  return [...html.matchAll(/<(\w+)[^>]* data-wiblet-field="([^"]*)"(?: data-wiblet-words="[^"]*")?\/?>([^<]*)/g)].map(([, tag, names, words]) => `${tag} ${names} ${words}`.trim())
 }
 
 test('words, links, pictures, lists and split text all lead back to their field', () => {
@@ -44,4 +45,13 @@ test('a field that the page’s code makes decisions with is left alone, and the
 
 test('scripts, styles and comments are never touched', () => {
   assert.deepEqual(look(({ content }) => h('div', null, h('script', { type: 'application/ld+json', dangerouslySetInnerHTML: { __html: JSON.stringify({ name: content.kind, a: '<b>' }) } }), h('style', null, 'a>b{}'), h('i', null, content.kind))), ['i kind big'])
+})
+
+test('only words that show just as they are saved, and on their own, can be typed in', () => {
+  assert.deepEqual(look(({ content }) => h('div', null,
+    h('h1', null, content.heading.trim()), content.body.split('\n\n').map((one: string, key: number) => h('p', { key }, one)),
+    h('a', { href: content.link.href }, h('b', null, content.link.label), ' now'), h('i', null, `${content.kind}!`), h('p', null, content.kind, content.link.label), h('b', null, content.kind),
+  ), true), ['h1 1-14 Rock &amp; &lt;roll&gt;', 'p 0-3 One', 'p 5-8 Two', 'p 10-15 Three', 'b 0-2 Go', 'b 0-3 big'])
+  const loud = ({ content }: { content: any }) => h('h1', null, content.body.toUpperCase())
+  assert.deepEqual([look(loud).length, look(loud, true).length], [1, 0], 'words the code changes are found, but not typed in')
 })

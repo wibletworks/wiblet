@@ -7,10 +7,19 @@ Open it at `http://localhost:4700` once Wiblet is running.
 ## Edit a page
 
 1. Open **Pages** and choose a page. Every page of the website is in the list.
-2. Click what you want to change on the page beside the form. That takes you to its box. You can also start in the form, and the page shows where that box is.
-3. Type. The page changes with you. Your draft saves by itself, and **Draft saved** shows at the top.
+2. Click any words on the page and type there. The form on the right shows the same words, and you can use that instead.
+3. Your draft saves by itself, and **Draft saved** shows at the top.
 
-The website itself draws the page, so it’s how visitors will see it. If a part of it can’t be clicked, it comes from the website’s code or from another page, such as a featured post. On a small screen, **Form** and **Page** switch between the two.
+The website itself draws the page, so it’s how visitors will see it. On a small screen, **Form** and **Page** switch between the two.
+
+- **Finish:** press **Esc**, or **Enter** in one-line words such as a heading. **Cmd+Z** or **Ctrl+Z** undoes what you typed on the page.
+- **Paragraphs:** in longer text, such as a post, **Enter** starts a new one and **Backspace** at the start joins it to the one before. Pasted text keeps its paragraphs and loses its formatting.
+- **Links:** type the words on the page. A small box beside them holds the address.
+- **Pictures:** click one to choose another or change its description.
+- **Words that the website changes before it shows them**, such as a name inside a sentence, open in a small box where they are.
+- **Anything else** comes from the website’s code or from another page, such as a featured post. A field that’s empty has nothing to click, so fill it in from the form.
+
+Changes that an agent or another tab makes show up at once, and don’t move your cursor. If one of them changes the words you’re working on, Wiblet asks which to keep.
 
 Visitors see none of this until you publish. A page that has never been published isn’t on the website at all.
 

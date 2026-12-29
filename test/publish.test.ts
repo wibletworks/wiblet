@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BRIDGE_VERSION } from 'wiblet'
+import { WebSocket } from 'ws'
 import { install, keys } from './install.ts'
 
 test('a page is edited in the admin and published to the website', async (t) => {
@@ -116,4 +117,18 @@ test('other websites and wrong keys get nothing', async (t) => {
   assert.equal((await post('publish', `Bearer ${keys.site}`, { page: 'home', content: { heading: 'only this' } })).status, 422)
   assert.equal((await fetch(`${it.site.url}/_wiblet/site`)).status, 401)
   assert.ok(!(await it.visit()).html.includes('only this'))
+})
+
+test('open screens hear about a change at once, and other websites hear nothing', async (t) => {
+  const it = await install(t)
+  const listen = (origin: string) => new WebSocket(`${it.admin.url.replace('http', 'ws')}/live`, { headers: { origin } })
+  const ours = listen(it.admin.url)
+  t.after(() => ours.close())
+  await new Promise((done, failed) => ours.once('open', done).once('error', failed))
+  const heard = new Promise((done) => ours.once('message', (data) => done(String(data))))
+  await it.call('get_page', { page: 'home' })
+  const { revision } = (await it.call('get_page', { page: 'home' })).body
+  await it.call('save_draft', { page: 'home', revision, changes: { heading: 'New' } })
+  assert.equal(await heard, '{"type":"changed"}')
+  await assert.rejects(new Promise((done, failed) => listen('https://elsewhere.example').once('open', done).once('error', failed)), /403/)
 })

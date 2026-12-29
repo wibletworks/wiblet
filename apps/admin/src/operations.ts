@@ -19,6 +19,8 @@ export interface Context {
   website: Website
   guides: string
   by: string
+  /** Called after anything is changed. */
+  changed?: () => void
 }
 
 export type PageState = 'not_published' | 'changed' | 'live' | 'code'
@@ -296,7 +298,7 @@ export const operations = {
   }),
   preview_page: operation({
     title: 'Preview the draft',
-    description: 'Has the website draw one page with its own draft, and gives the HTML. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, which visitors never get. Nothing is published.',
+    description: 'Has the website draw one page with its own draft, and gives the HTML. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, and data-wiblet-words marks the ones that a person can type in on the page. Visitors never get either. Nothing is published.',
     input: { page },
     reads: true,
     run: async (context, input) => {
@@ -466,5 +468,7 @@ export async function run(context: Context, name: string, input: unknown): Promi
   const chosen = operations[name as OperationName]
   const parsed = z.object(chosen.input as z.ZodRawShape).strict().safeParse(input ?? {})
   if (!parsed.success) throw new Problem('invalid', parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. '))
-  return (chosen.run as (context: Context, input: unknown) => Promise<unknown>)(context, parsed.data)
+  const answer = await (chosen.run as (context: Context, input: unknown) => Promise<unknown>)(context, parsed.data)
+  if (!('reads' in chosen)) context.changed?.()
+  return answer
 }

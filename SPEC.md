@@ -22,10 +22,12 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
 3. **Done:** collections, with entries made without code and shown on other pages
 4. **Done:** the live build: a website that runs on its own code, content and copy of Wiblet, so nothing done to the admin or the core can change it
 5. **Done:** media, with pictures that go to the website when the page is published
-6. **Done:** on-page editing, where clicking the page opens the field
-7. Local and test environments
-8. SEO
-9. The first plugin, Forms
+6. **Done:** on-page editing, where people type on the page itself and an agent’s changes show up at once
+7. Live collaboration, with people and agents typing in the same words together
+8. The framework: a command line and a typed library for building websites in their own repositories
+9. Local and test environments
+10. SEO
+11. The first plugin, Forms
 
 ## Not in the first version
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PageState, PageSummary, WebsiteStatus } from '../src/operations.ts'
+import { whenChanged } from './live.ts'
 
 // The Wiblet Works' icons: a line, then the one part that is solid.
 const ICONS = {
@@ -71,7 +72,7 @@ export function ago(time: string, now = Date.now()) {
 }
 export const exactly = (time: string) => new Date(time).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 
-/** Runs now, then every few seconds while the tab is in view, and when someone comes back to it. */
+/** Runs now, when anything changes, and when someone comes back to the tab. It also runs every few seconds, for what nobody announces, such as the website going off. */
 export function useRepeating(work: () => void, seconds: number) {
   const latest = useRef(work)
   latest.current = work
@@ -79,8 +80,9 @@ export function useRepeating(work: () => void, seconds: number) {
     const go = () => { if (document.visibilityState === 'visible') latest.current() }
     latest.current()
     const timer = setInterval(go, seconds * 1000)
+    const stop = whenChanged(go)
     document.addEventListener('visibilitychange', go)
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', go) }
+    return () => { clearInterval(timer); stop(); document.removeEventListener('visibilitychange', go) }
   }, [seconds])
 }
 
