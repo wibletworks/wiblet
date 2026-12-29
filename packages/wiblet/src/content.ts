@@ -50,7 +50,7 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
 }
 
 /** What still has to be fixed before publishing. A draft with these can be saved. */
-export function publishProblems(fields: Fields, content: Content, at = ''): ContentProblem[] {
+export function publishProblems(fields: Fields, content: Content, isPublished: (entry: string) => boolean, at = ''): ContentProblem[] {
   const problems: ContentProblem[] = []
   const add = (name: string, message: string) => problems.push({ field: at + name, message })
   const blank = (name: string, message: string) => problems.push({ field: at + name, message, blank: true })
@@ -60,13 +60,16 @@ export function publishProblems(fields: Fields, content: Content, at = ''): Cont
       const items = value as Content[]
       if (!items.length && !field.optional) blank(name, `Add at least one ${field.item}.`)
       if (field.max && items.length > field.max) add(name, `${items.length} is too many. The most is ${field.max}.`)
-      items.forEach((item, index) => problems.push(...publishProblems(field.fields, item, `${at}${name}.${index}.`)))
+      items.forEach((item, index) => problems.push(...publishProblems(field.fields, item, isPublished, `${at}${name}.${index}.`)))
     } else if (field.kind === 'link') {
       const { label, href } = value as Link
       if (!label.trim() && !href.trim()) { if (!field.optional) blank(name, 'Add the link’s words and where it goes.') }
       else if (!label.trim()) blank(name, 'Add the words for this link.')
       else if (!href.trim()) blank(name, 'Add where this link goes.')
       else if (!isSafeHref(href)) add(name, 'Start the address with https://, or with / for a page on this website.')
+    } else if (field.kind === 'entry') {
+      if (!value) { if (!field.optional) blank(name, 'Choose one.') }
+      else if (!isPublished(value as string)) add(name, 'This one isn’t published, so it can’t be shown here. Publish it first, or choose another.')
     } else {
       const text = value as string
       if (!text.trim() && !field.optional) blank(name, 'Fill this in.')
@@ -77,3 +80,7 @@ export function publishProblems(fields: Fields, content: Content, at = ''): Cont
 }
 
 export const sameContent = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** The last part of an entry's address: small letters, numbers and single dashes. */
+export const isSlug = (text: string) => text.length <= 80 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(text)
+export const slugFrom = (title: string) => title.normalize('NFKD').replaceAll(/[\u0300-\u036f'’]/g, '').toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').slice(0, 80).replaceAll(/^-+|-+$/g, '')

@@ -2,8 +2,8 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Content, PageDescription, Release } from 'wiblet'
-import { publishProblems, sameContent, shapeProblems, tidy, type ContentProblem } from 'wiblet/content'
+import type { CollectionDescription, Content, Fields, PageDescription, Release, SiteDescription } from 'wiblet'
+import { isSlug, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { z } from 'zod'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
@@ -12,58 +12,112 @@ import type { Website } from './website.ts'
 export interface Context { store: Store; website: Website; guides: string; by: string }
 
 export type PageState = 'not_published' | 'changed' | 'live' | 'code'
-export interface PageSummary { id: string; title: string; path: string; url: string; state: PageState; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string }
-export interface PageDetails extends PageSummary { fields: PageDescription['fields']; revision: number; draft: Content; canDiscard: boolean; mustFixToPublish: ContentProblem[]; website: WebsiteStatus }
-export interface WebsiteStatus { url: string; on: boolean; message?: string }
+export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string }
+export interface Choice { id: string; title: string; published: boolean }
+export interface PageDetails extends PageSummary {
+  fields: Fields
+  revision: number
+  draft: Content
+  canDiscard: boolean
+  mustFixToPublish: ContentProblem[]
+  /** What the entry fields can pick from, by collection. */
+  choices: Record<string, Choice[]>
+  website: WebsiteStatus
+}
+export interface WebsiteStatus {
+  url: string
+  /** Whether the admin can use it now. */
+  on: boolean
+  /** It's running, but it won't work with this admin. */
+  refused?: true
+  message?: string
+  codeVersion?: number
+}
 export interface VersionSummary { version: string; publishedAt: string; by: string; live: boolean }
+
+/** A page, or an entry of a collection. An entry's id is its collection's id, a slash and the last part of its address. */
+type Item = PageDescription & { collection?: CollectionDescription }
 
 /** Asks the website what it has. If it's off, carries on with what it said last time. */
 async function look({ store, website }: Context) {
   let status: WebsiteStatus = { url: website.url, on: true }
   try {
-    const { site, live } = await website.describe()
+    const { site, live, codeVersion } = await website.describe()
+    // Versions this admin never sent, such as after it lost its database.
+    for (const [page, version] of Object.entries(live)) if (!store.knows(version)) store.addVersion(page, await website.release(page))
     store.saveWebsite(site)
     store.matchWebsite(live)
+    status.codeVersion = codeVersion
   } catch (error) {
     if (!(error instanceof Problem)) throw error
-    status = { url: website.url, on: false, message: error.message }
+    status = { url: website.url, on: false, ...(error.code !== 'website_off' && { refused: true as const }), message: error.message }
   }
   return { status, site: store.website() }
 }
 
-function describe({ store, website }: Context, page: PageDescription) {
-  const saved = store.draft(page.id)
-  const live = store.live(page.id)
-  const liveContent = live && tidy(page.fields, live.content, page.start)
-  const draft = saved ? tidy(page.fields, saved.content, page.start) : liveContent ?? tidy(page.fields, page.start)
-  const state: PageState = !Object.keys(page.fields).length ? 'code' : !live ? 'not_published' : sameContent(draft, liveContent) ? 'live' : 'changed'
+function describe({ store, website }: Context, item: Item) {
+  const saved = store.draft(item.id)
+  const live = store.live(item.id)
+  const liveContent = live && tidy(item.fields, live.content, item.start)
+  const start = liveContent ?? tidy(item.fields, item.start)
+  const draft = saved ? tidy(item.fields, saved.content, item.start) : start
+  // A new entry has nothing to go back to but an empty template, which nobody would want.
+  const before = item.collection && !live ? draft : start
+  const state: PageState = !item.collection && !Object.keys(item.fields).length ? 'code' : !live ? 'not_published' : sameContent(draft, liveContent) ? 'live' : 'changed'
   const summary: PageSummary = {
-    id: page.id, title: page.title, path: page.path, url: website.url + page.path, state,
+    id: item.id, title: item.collection ? String(draft[item.collection.titledBy]).trim() || `Untitled ${item.collection.item}` : item.title, path: item.path, url: website.url + item.path, state,
+    ...(item.collection && { collection: item.collection.id }),
     ...(saved && { editedBy: saved.editedBy, editedAt: saved.editedAt }),
     ...(live && { publishedBy: live.by, publishedAt: live.publishedAt }),
   }
-  return { summary, draft, revision: saved?.revision ?? 0, before: liveContent ?? tidy(page.fields, page.start) }
+  return { summary, draft, revision: saved?.revision ?? 0, before }
+}
+
+const entryItem = (collection: CollectionDescription, id: string, slug: string): Item => ({ ...collection, id, path: `${collection.path}/${slug}`, collection })
+
+/** The entries of a collection, last made first. */
+const entriesOf = (context: Context, collection: CollectionDescription, deleted = false) =>
+  context.store.entries(collection.id).filter((entry) => !!entry.deletedAt === deleted).map((entry) => describe(context, entryItem(collection, entry.id, entry.slug)).summary)
+
+async function knownSite(context: Context) {
+  const { status, site } = await look(context)
+  if (!site) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
+  return { status, site }
+}
+
+function findCollection(site: SiteDescription, id: string) {
+  const collection = site.collections?.find((one) => one.id === id)
+  if (!collection) throw new Problem('not_found', `There is no collection with the id "${id}". ${site.collections?.length ? `The collections are: ${site.collections.map((one) => one.id).join(', ')}.` : 'This website’s code has none.'}`)
+  return collection
 }
 
 async function open(context: Context, id: string, needsWebsite = false) {
-  const { status, site } = await look(context)
-  if (needsWebsite && !status.on) throw new Problem('website_off', status.message!)
-  if (!site) throw new Problem('website_off', status.message!)
-  const page = site.pages.find((one) => one.id === id)
-  if (!page) throw new Problem('not_found', `There is no page with the id "${id}". The pages are: ${site.pages.map((one) => one.id).join(', ')}.`)
-  return { page, status, ...describe(context, page) }
+  const { status, site } = await knownSite(context)
+  if (needsWebsite && !status.on) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
+  let item: Item | undefined = site.pages.find((one) => one.id === id)
+  if (!item && id.includes('/')) {
+    const collection = findCollection(site, id.split('/')[0]!)
+    const entry = context.store.entry(id)
+    if (!entry || entry.deletedAt) throw new Problem('not_found', `There is no ${collection.item} with the id "${id}". ${entry ? 'It was deleted, and undelete_entry brings it back.' : 'list_entries lists the ones there are.'}`)
+    item = entryItem(collection, id, entry.slug)
+  }
+  if (!item) throw new Problem('not_found', `There is no page with the id "${id}". The pages are: ${site.pages.map((one) => one.id).join(', ')}.`)
+  return { page: item, site, status, ...describe(context, item) }
 }
 
-const editable = (page: PageDescription) => {
-  if (!Object.keys(page.fields).length) throw new Problem('invalid', `"${page.title}" is written in code, so its content changes in the website’s repository.`)
+const editable = (page: Item) => {
+  if (!page.collection && !Object.keys(page.fields).length) throw new Problem('invalid', `"${page.title}" is written in code, so its content changes in the website’s repository.`)
 }
 const sameRevision = (mine: number, theirs: number) => {
   if (mine !== theirs) throw new Problem('changed_since', `Someone changed the draft since you last read it (revision ${mine} is now ${theirs}). Look at what’s there now, then try again.`)
 }
+const toFix = ({ store }: Context, page: Item, draft: Content) => publishProblems(page.fields, draft, (entry) => !!store.live(entry))
 
 async function details(context: Context, id: string): Promise<PageDetails> {
-  const { page, status, summary, draft, revision, before } = await open(context, id)
-  return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: publishProblems(page.fields, draft), website: status }
+  const { page, site, status, summary, draft, revision, before } = await open(context, id)
+  const picks = Object.values(page.fields).flatMap((field) => (field.kind === 'list' ? Object.values(field.fields) : [field])).flatMap((field) => (field.kind === 'entry' ? [field.collection] : []))
+  const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
+  return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), choices, website: status }
 }
 
 /** Saves a whole new draft. The check and the save happen together, with nothing able to come between them. */
@@ -82,18 +136,56 @@ function operation<Shape extends z.ZodRawShape, Result>(parts: {
   run: (context: Context, input: z.output<z.ZodObject<Shape>>) => Promise<Result>
 }) { return parts }
 
-const page = z.string().describe('The id of a page, from list_pages')
+const page = z.string().describe('The id of a page from list_pages, or of an entry from list_entries')
+const collection = z.string().describe('The id of a collection, from list_pages')
+const entry = z.string().describe('The id of an entry, such as "posts/first-post"')
 const revision = z.number().int().describe('The revision you last read. If the draft has changed since, nothing happens and you are told to read it again')
 
 export const operations = {
   list_pages: operation({
-    title: 'List pages',
-    description: 'Lists every page of the website, with where each one stands: not_published, changed (the draft differs from what is live), live, or code (nothing to edit here). Also says whether the website is on.',
+    title: 'List pages and collections',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (nothing to edit here). Also lists the collections that entries can be added to, and says whether the website is on.',
     input: {},
     reads: true,
     run: async (context) => {
       const { status, site } = await look(context)
-      return { website: { ...status, name: site?.name }, pages: site?.pages.map((one) => describe(context, one).summary) ?? [] }
+      return {
+        website: { ...status, name: site?.name },
+        pages: site?.pages.map((one) => describe(context, one).summary) ?? [],
+        collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length })) ?? [],
+      }
+    },
+  }),
+  list_entries: operation({
+    title: 'List a collection’s entries',
+    description: 'Lists the entries of a collection, newest first, with where each one stands, and the ones that were deleted. get_page, save_draft, publish_page and the others work on an entry’s id just as on a page’s.',
+    input: { collection },
+    reads: true,
+    run: async (context, input) => {
+      const { status, site } = await knownSite(context)
+      const { id, title, item, path, ...chosen } = findCollection(site, input.collection)
+      const whole = { id, title, item, path, ...chosen }
+      return { website: status, collection: { id, title, item, path }, entries: entriesOf(context, whole), deleted: entriesOf(context, whole, true) }
+    },
+  }),
+  create_entry: operation({
+    title: 'Create an entry',
+    description: 'Adds an entry to a collection, as a draft made from the collection’s template. Visitors see nothing until publish_page. The address comes from the title unless you give a slug, and it can’t be changed afterwards.',
+    input: { collection, title: z.string().describe('Its title'), slug: z.string().optional().describe('The last part of its address, such as first-post') },
+    run: async (context, input) => {
+      const { site } = await knownSite(context)
+      const chosen = findCollection(site, input.collection)
+      if (!input.title.trim()) throw new Problem('invalid', `Give the ${chosen.item} a title.`)
+      if (input.slug !== undefined && !isSlug(input.slug)) throw new Problem('invalid', 'The address can have small letters, numbers and single dashes between them, up to 80 in all.')
+      const wanted = input.slug ?? (slugFrom(input.title) || chosen.item.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-'))
+      const taken = (slug: string) => !!context.store.entry(`${chosen.id}/${slug}`) || site.pages.some((one) => one.path === `${chosen.path}/${slug}`)
+      if (input.slug !== undefined && taken(wanted)) throw new Problem('invalid', `Something already uses the address ${chosen.path}/${wanted}${context.store.entry(`${chosen.id}/${wanted}`)?.deletedAt ? `, a ${chosen.item} that was deleted` : ''}. Choose another.`)
+      let slug = wanted
+      for (let count = 2; taken(slug); count++) slug = `${wanted.slice(0, 74)}-${count}`
+      const id = `${chosen.id}/${slug}`
+      context.store.addEntry(id, context.by)
+      write(context, id, 0, tidy(chosen.fields, { [chosen.titledBy]: input.title.trim() }, chosen.start))
+      return details(context, id)
     },
   }),
   get_page: operation({
@@ -105,7 +197,7 @@ export const operations = {
   }),
   save_draft: operation({
     title: 'Save a draft',
-    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. A list is replaced whole, so send all of its items. A link is {"label", "href"}.',
+    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none.',
     input: { page, revision, changes: z.record(z.string(), z.unknown()).describe('The new value of each field to change, by field name') },
     run: async (context, input) => {
       const now = await open(context, input.page)
@@ -120,7 +212,7 @@ export const operations = {
   }),
   discard_draft: operation({
     title: 'Discard the draft’s changes',
-    description: 'Puts the draft back to what is live, or to the page’s starting content if it was never published. Gives back what was discarded, so save_draft can undo it.',
+    description: 'Puts the draft back to what is live, or to its starting content if it isn’t published. Gives back what was discarded, so save_draft can undo it.',
     input: { page, revision },
     run: async (context, input) => {
       const now = await open(context, input.page)
@@ -132,7 +224,7 @@ export const operations = {
   }),
   preview_page: operation({
     title: 'Preview the draft',
-    description: 'Has the website render a page with its draft content, and gives the HTML. Nothing is published.',
+    description: 'Has the website draw one page with its own draft, and gives the HTML. Anything it shows from other entries is their published version. Nothing is published.',
     input: { page },
     reads: true,
     run: async (context, input) => {
@@ -149,7 +241,7 @@ export const operations = {
       const now = await open(context, input.page, true)
       editable(now.page)
       sameRevision(input.revision, now.revision)
-      const problems = publishProblems(now.page.fields, now.draft)
+      const problems = toFix(context, now.page, now.draft)
       if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
       if (now.summary.state !== 'live') {
         const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content: now.draft }
@@ -158,6 +250,45 @@ export const operations = {
         context.store.setLive(input.page, release.version)
       }
       return details(context, input.page)
+    },
+  }),
+  take_down_page: operation({
+    title: 'Take a page down',
+    description: 'Removes a page or entry from the website at once, so visitors get “not found”. The draft and history stay, and publish_page puts it back.',
+    input: { page },
+    goesLive: true,
+    run: async (context, input) => {
+      const now = await open(context, input.page, true)
+      editable(now.page)
+      if (context.store.live(input.page)) {
+        // Taking it down must not lose what it said, so a draft that only ever matched the live version is written down first.
+        if (!context.store.draft(input.page)) write(context, input.page, 0, now.draft)
+        await context.website.takeDown(input.page)
+        context.store.setDown(input.page)
+      }
+      return details(context, input.page)
+    },
+  }),
+  delete_entry: operation({
+    title: 'Delete an entry',
+    description: 'Deletes an entry that isn’t live. Take it down first if it is. undelete_entry brings it back with its draft and history.',
+    input: { entry },
+    run: async (context, input) => {
+      const now = await open(context, input.entry)
+      if (!now.page.collection) throw new Problem('invalid', 'Pages come from the website’s code, so they can only be taken down here.')
+      if (now.summary.state !== 'not_published') throw new Problem('invalid', `Visitors can see this ${now.page.collection.item}. Take it down first, then delete it.`)
+      context.store.setDeleted(input.entry, true)
+      return { deleted: input.entry, title: now.summary.title }
+    },
+  }),
+  undelete_entry: operation({
+    title: 'Bring back a deleted entry',
+    description: 'Brings back a deleted entry as a draft, with its history.',
+    input: { entry },
+    run: async (context, input) => {
+      if (!context.store.entry(input.entry)) throw new Problem('not_found', `There was never an entry with the id "${input.entry}".`)
+      context.store.setDeleted(input.entry, false)
+      return details(context, input.entry)
     },
   }),
   page_history: operation({

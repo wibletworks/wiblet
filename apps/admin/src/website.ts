@@ -1,16 +1,16 @@
 // The admin's side of the Bridge. Every call goes from the admin to the website, never the other way.
-import type { Content, Release, SiteDescription } from 'wiblet'
+import { BRIDGE_VERSION, type Content, type Release, type SiteDescription } from 'wiblet'
 import type { ContentProblem } from 'wiblet/content'
 import { Problem } from './problem.ts'
 
 export function connectWebsite(url: string, key: string) {
-  async function call<Answer>(action: string, body?: unknown): Promise<Answer> {
+  async function call<Answer>(action: string, body?: object): Promise<Answer> {
     let response: Response
     try {
       response = await fetch(`${url}/_wiblet/${action}`, {
         method: body ? 'POST' : 'GET',
         headers: { authorization: `Bearer ${key}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-        body: body ? JSON.stringify(body) : undefined,
+        body: body ? JSON.stringify({ bridge: BRIDGE_VERSION, ...body }) : undefined,
         signal: AbortSignal.timeout(10_000),
       })
     } catch {
@@ -22,9 +22,16 @@ export function connectWebsite(url: string, key: string) {
   }
   return {
     url,
-    describe: () => call<{ site: SiteDescription; live: Record<string, Release> }>('site'),
+    /** What the website's code offers, and the version of everything that's live on it. */
+    describe: async () => {
+      const answer = await call<{ bridge?: number; site: SiteDescription; codeVersion: number; live: Record<string, string> }>('site')
+      if (answer.bridge !== BRIDGE_VERSION) throw new Problem('website_refused', `The website at ${url} was built with a different version of Wiblet, and this admin can’t publish to it. What’s live stays as it is. Update the website’s Wiblet and deploy it again.`)
+      return answer
+    },
+    release: (page: string) => call<Release>('release', { page }),
     preview: (page: string, content: Content) => call<{ html: string }>('preview', { page, content }),
     publish: (page: string, release: Release) => call<{ version: string }>('publish', { page, ...release }),
+    takeDown: (page: string) => call<{ page: string }>('takedown', { page }),
   }
 }
 export type Website = ReturnType<typeof connectWebsite>

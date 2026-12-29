@@ -1,5 +1,5 @@
-// What a website's code imports: fields, pages and the site itself.
-import type { ComponentType, ReactNode } from 'react'
+// What a website's code imports: fields, pages, collections and the site itself.
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
 
 interface Common {
   label: string
@@ -11,7 +11,9 @@ interface Common {
 export interface TextField extends Common { kind: 'text'; max?: number }
 export interface LongTextField extends Common { kind: 'longText'; max?: number }
 export interface LinkField extends Common { kind: 'link' }
-export type SimpleField = TextField | LongTextField | LinkField
+/** Points at one entry of a collection. The page gets its id, for useEntry. */
+export interface EntryField extends Common { kind: 'entry'; readonly collection: string }
+export type SimpleField = TextField | LongTextField | LinkField | EntryField
 export interface ListField<F extends Record<string, SimpleField> = Record<string, SimpleField>> extends Common {
   kind: 'list'
   /** What one of them is called, such as "guide". */
@@ -34,6 +36,8 @@ export const field = {
   longText: (options: Common & { max?: number }): LongTextField => ({ kind: 'longText', ...options }),
   /** The words of a link and where it goes. */
   link: (options: Common): LinkField => ({ kind: 'link', ...options }),
+  /** One entry of a collection, picked by its title. */
+  entry: ({ from, ...options }: Common & { from: Collection<any> }): EntryField => ({ kind: 'entry', ...options, get collection() { return from.id } }),
   /** A list whose items all have the same fields. */
   list: <F extends Record<string, SimpleField>>(options: Common & { item: string; max?: number; fields: F }): ListField<F> => ({ kind: 'list', ...options }),
 }
@@ -51,7 +55,7 @@ interface Editable<F extends Fields> {
   title: string
   path: string
   fields: F
-  /** What the page says until it's first published. */
+  /** What the draft says before anyone edits it. Visitors see nothing until the page is published. */
   start: ContentOf<F>
   component: ComponentType<{ content: ContentOf<F> }>
 }
@@ -63,6 +67,56 @@ export function definePage(page: WrittenInCode | Editable<Fields>): Page {
   return { fields: {}, start: {}, ...page } as Page
 }
 
+export interface EntryInfo {
+  id: string
+  /** The last part of its address. */
+  slug: string
+  path: string
+  /** When what visitors see was published. A preview of a new entry has neither time. */
+  publishedAt?: string
+  firstPublishedAt?: string
+}
+export interface Entry<C = Content> extends EntryInfo { content: C }
+
+/** A template in code, for content that people add to: posts, projects, people. */
+export interface Collection<F extends Fields = Fields> {
+  /** Its name in the site's collections. defineSite fills it in. */
+  id: string
+  title: string
+  item: string
+  path: string
+  titledBy: string
+  fields: F
+  start: Content
+  component: ComponentType<{ content: any; entry: EntryInfo }>
+}
+type TextNames<F> = { [K in keyof F]: F[K] extends TextField ? K : never }[keyof F] & string
+
+/** Give it fields and one template. People and agents make the entries, without touching the code. */
+export function defineCollection<const F extends Fields>(collection: {
+  title: string
+  /** What one of them is called, such as "post". */
+  item: string
+  /** Where they live. An entry's address is this, then its own last part: /blog/first-post. */
+  path: string
+  fields: F
+  /** The text field that names an entry in the admin and in the browser's tab. */
+  titledBy: TextNames<F>
+  /** What each new entry starts with. */
+  start?: Partial<ContentOf<F>>
+  component: ComponentType<{ content: ContentOf<F>; entry: EntryInfo }>
+}): Collection<F> {
+  return { id: '', start: {}, ...collection }
+}
+
+/** How a page finds published entries. The website sets this from its own copy. */
+export const PublishedEntries = createContext<(collection: string) => Entry[]>(() => [])
+
+/** The published entries of a collection, newest first. */
+export const useEntries = <F extends Fields>(collection: Collection<F>) => useContext(PublishedEntries)(collection.id) as Entry<ContentOf<F>>[]
+/** One published entry, by the id that field.entry gives. It's undefined when none is chosen, or the chosen one isn't published. */
+export const useEntry = <F extends Fields>(collection: Collection<F>, id: string) => useEntries(collection).find((entry) => entry.id === id)
+
 export interface LayoutProps { title: string; path: string; children: ReactNode }
 export interface Site {
   name: string
@@ -70,26 +124,45 @@ export interface Site {
   layout: ComponentType<LayoutProps>
   /** Each page under its id. The id ties a page to its content, so keep it when you rename or move the page. */
   pages: Record<string, Page>
+  /** Each collection under its id, which ties it to its entries. */
+  collections?: Record<string, Collection<any>>
   notFound?: ComponentType
 }
 
 export function defineSite(site: Site): Site {
   const paths = new Set<string>()
-  for (const [id, page] of Object.entries(site.pages)) {
-    if (!page.path.startsWith('/')) throw new Error(`The path of page "${id}" has to start with /`)
-    if (page.path.startsWith('/_wiblet')) throw new Error(`Page "${id}" can't use /_wiblet, which Wiblet needs`)
-    if (paths.has(page.path)) throw new Error(`Two pages use the path ${page.path}`)
-    paths.add(page.path)
+  const parts = Object.entries<{ path: string; fields: Fields }>({ ...site.pages, ...site.collections })
+  if (parts.length < Object.keys(site.pages).length + Object.keys(site.collections ?? {}).length) throw new Error('A page and a collection can’t have the same id')
+  for (const [id, collection] of Object.entries(site.collections ?? {})) collection.id = id
+  for (const [id, { path, fields }] of parts) {
+    const what = site.collections?.[id] ? 'collection' : 'page'
+    if (id.includes('/')) throw new Error(`The id of ${what} "${id}" can’t have a / in it`)
+    if (!path.startsWith('/')) throw new Error(`The path of ${what} "${id}" has to start with /`)
+    if (path.startsWith('/_wiblet')) throw new Error(`The path of ${what} "${id}" can’t be under /_wiblet, which Wiblet needs`)
+    if (what === 'collection' && path.endsWith('/')) throw new Error(`The path of collection "${id}" can’t end with /`)
+    const own = `${what} ${path}`
+    if (paths.has(own)) throw new Error(`Two ${what}s use the path ${path}`)
+    paths.add(own)
+    for (const [name, field] of Object.entries(fields).flatMap(([name, field]) => [[name, field] as const, ...(field.kind === 'list' ? Object.entries(field.fields) : [])])) {
+      if (field.kind === 'entry' && !Object.hasOwn(site.collections ?? {}, field.collection)) throw new Error(`The field "${name}" of ${what} "${id}" picks from a collection that isn’t in the site’s collections`)
+    }
   }
   return site
 }
 
 /** The part of a site that the admin needs: everything but the React. */
 export interface PageDescription { id: string; title: string; path: string; fields: Fields; start: Content }
-export interface SiteDescription { name: string; pages: PageDescription[] }
+export interface CollectionDescription extends PageDescription { item: string; titledBy: string }
+/**
+ * The version of what the admin and a website say to each other. It only goes up when an older website couldn't understand a newer admin.
+ * A live website keeps the version it was built with, so the admin checks this first and leaves the website alone if they don't match.
+ */
+export const BRIDGE_VERSION = 1
+export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[] }
 export interface Release { version: string; publishedAt: string; by: string; content: Content }
 
 export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,
   pages: Object.entries(site.pages).map(([id, { title, path, fields, start }]) => ({ id, title, path, fields, start })),
+  collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, fields, start }) => ({ id, title, item, path, titledBy, fields, start })),
 })

@@ -1,10 +1,12 @@
-// What the admin remembers: drafts, published versions, and the website it last spoke to. One SQLite file.
+// What the admin remembers: drafts, entries, published versions, and the website it last spoke to. One SQLite file.
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Content, Release, SiteDescription } from 'wiblet'
 
 export interface Draft { content: Content; revision: number; editedBy: string; editedAt: string }
+
+export interface EntryRow { id: string; slug: string; madeBy: string; madeAt: string; deletedAt: string | undefined }
 
 export function openStore(file: string) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
@@ -14,10 +16,13 @@ export function openStore(file: string) {
     CREATE TABLE IF NOT EXISTS website (one INTEGER PRIMARY KEY CHECK (one = 1), description TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS drafts (page TEXT PRIMARY KEY, content TEXT NOT NULL, revision INTEGER NOT NULL, edited_by TEXT NOT NULL, edited_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS versions (version TEXT PRIMARY KEY, page TEXT NOT NULL, content TEXT NOT NULL, published_by TEXT NOT NULL, published_at TEXT NOT NULL, reached_website INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY, collection TEXT NOT NULL, slug TEXT NOT NULL, made_by TEXT NOT NULL, made_at TEXT NOT NULL, deleted_at TEXT);
     CREATE TABLE IF NOT EXISTS live (page TEXT PRIMARY KEY, version TEXT NOT NULL REFERENCES versions);
   `)
   type Row = Record<string, string | number>
   const release = (row: Row): Release => ({ version: String(row.version), publishedAt: String(row.published_at), by: String(row.published_by), content: JSON.parse(String(row.content)) })
+
+  const entry = (row: Row): EntryRow => ({ id: String(row.id), slug: String(row.slug), madeBy: String(row.made_by), madeAt: String(row.made_at), deletedAt: row.deleted_at ? String(row.deleted_at) : undefined })
 
   const store = {
     website: (): SiteDescription | undefined => {
@@ -55,21 +60,29 @@ export function openStore(file: string) {
       db.prepare('UPDATE versions SET reached_website = 1 WHERE version = ?').run(version)
       db.prepare('INSERT INTO live VALUES (?, ?) ON CONFLICT DO UPDATE SET version = excluded.version').run(page, version)
     },
-    /** The website decides what is live. This takes its word, including versions that this admin never sent. */
-    matchWebsite: (live: Record<string, Release>) => {
-      db.exec('BEGIN')
-      try {
-        db.exec('DELETE FROM live')
-        for (const [page, release] of Object.entries(live)) {
-          store.addVersion(page, release)
-          store.setLive(page, release.version)
-        }
-        db.exec('COMMIT')
-      } catch (error) {
-        db.exec('ROLLBACK')
-        throw error
-      }
+    /** The id and version of everything live, as the website last said. */
+    liveVersions: () => Object.fromEntries((db.prepare('SELECT page, version FROM live').all() as Row[]).map((row) => [String(row.page), String(row.version)])),
+    knows: (version: string) => !!db.prepare('SELECT 1 FROM versions WHERE version = ?').get(version),
+    /** The website decides what is live, so this takes its word. */
+    matchWebsite: (live: Record<string, string>) => {
+      const before = store.liveVersions()
+      for (const [page, version] of Object.entries(live)) if (before[page] !== version) store.setLive(page, version)
+      for (const page of Object.keys(before)) if (!Object.hasOwn(live, page)) store.setDown(page)
+      // An entry that's live on the website exists, even if this admin has never heard of it.
+      for (const id of Object.keys(live)) if (id.includes('/') && !store.entry(id)) store.addEntry(id, 'The website')
     },
+    setDown: (page: string) => { db.prepare('DELETE FROM live WHERE page = ?').run(page) },
+
+    entry: (id: string): EntryRow | undefined => {
+      const row = db.prepare('SELECT * FROM entries WHERE id = ?').get(id) as Row | undefined
+      return row && entry(row)
+    },
+    entries: (collection: string): EntryRow[] => (db.prepare('SELECT * FROM entries WHERE collection = ? ORDER BY made_at DESC, rowid DESC').all(collection) as Row[]).map(entry),
+    addEntry: (id: string, by: string) => {
+      const [collection = '', slug = ''] = id.split('/')
+      db.prepare('INSERT INTO entries VALUES (?, ?, ?, ?, ?, NULL)').run(id, collection, slug, by, new Date().toISOString())
+    },
+    setDeleted: (id: string, deleted: boolean) => { db.prepare('UPDATE entries SET deleted_at = ? WHERE id = ?').run(deleted ? new Date().toISOString() : null, id) },
     close: () => db.close(),
   }
   return store

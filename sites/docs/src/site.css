@@ -26,12 +26,23 @@ h1, h2, h3 { line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
 .button:hover { background: #38352b; }
 .opening ::selection { background: var(--cream); color: var(--ink); }
 
-.guides { list-style: none; margin: 40px 0 0; padding: 0 56px; }
-.guides li { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr); gap: 8px 40px; align-items: baseline; padding: 26px 0; }
-.guides li + li { border-top: 1px solid var(--line); }
-.guides h2 { margin: 0; font-size: 24px; }
-.guides p { margin: 0; color: var(--soft); white-space: pre-line; }
+.rows { list-style: none; margin: 40px 0 0; padding: 0 56px; }
+.rows li { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr); gap: 8px 40px; align-items: baseline; padding: 26px 0; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rows h2 { margin: 0; font-size: 24px; }
+.rows p { margin: 0; color: var(--soft); white-space: pre-line; }
 .note { margin: 32px 56px 0; padding: 18px 22px; border-radius: 12px; background: var(--cream); white-space: pre-line; }
+.rows h2 a { color: inherit; text-decoration: none; }
+.rows h2 a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.rows time, .date { color: var(--soft); }
+.featured { margin-top: 48px; }
+.featured > h2 { margin: 0 56px; font-size: 17px; letter-spacing: 0; color: var(--soft); }
+.featured .rows { margin-top: 0; }
+.blog h1 { margin: 40px 0 0; font-size: 44px; font-weight: 800; }
+.blog .rows { margin-top: 16px; padding: 0; }
+article .date { margin-bottom: 24px; }
+article .summary { font-size: 21px; line-height: 1.45; }
+article p { white-space: pre-line; }
 footer { margin-top: 72px; padding-block: 28px 40px; color: var(--soft); font-size: 15px; }
 
 article { max-width: 70ch; margin: 40px 0 0; }
@@ -52,8 +63,9 @@ article th, article td { padding: 10px 16px 10px 0; border-bottom: 1px solid var
   .top, main, footer { padding-inline: 20px; }
   .opening { grid-template-columns: minmax(0, 1fr); padding: 44px 26px 32px; }
   .opening h1 { font-size: 40px; }
-  .guides { padding-inline: 4px; }
-  .guides li { grid-template-columns: minmax(0, 1fr); }
+  .rows { padding-inline: 4px; }
+  .rows li { grid-template-columns: minmax(0, 1fr); }
   .note { margin-inline: 0; }
-  article h1, .missing h1 { font-size: 34px; }
+  .featured > h2 { margin-inline: 4px; }
+  article h1, .blog h1, .missing h1 { font-size: 34px; }
 }

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { BRIDGE_VERSION } from 'wiblet'
 import { install, keys } from './install.ts'
 
 test('a page is edited in the admin and published to the website', async (t) => {
   const it = await install(t)
   const first = (await it.call('get_page', { page: 'home' })).body
   assert.equal(first.state, 'not_published')
-  assert.ok((await it.visit()).html.includes(first.draft.heading), 'the website starts with the content in its code')
+  const before = await it.visit()
+  assert.equal(before.status, 404, 'nothing is public until it is published')
+  assert.ok(!before.html.includes(first.draft.heading), 'not even the content in its code')
 
   const saved = (await it.call('save_draft', { page: 'home', revision: first.revision, changes: { heading: 'Hello <b>there</b>' } })).body
   assert.equal(saved.draft.intro, first.draft.intro, 'other fields stay as they were')
@@ -92,12 +95,23 @@ test('an earlier version comes back, and a discard can be undone', async (t) => 
   assert.match((await it.visit()).html, /First/)
 })
 
+test('a page can be taken down and put back', async (t) => {
+  const it = await install(t)
+  await it.call('publish_page', { page: 'home', revision: 0 })
+  assert.equal((await it.visit()).status, 200)
+  const down = (await it.call('take_down_page', { page: 'home' })).body
+  assert.deepEqual([down.state, (await it.visit()).status], ['not_published', 404])
+  await it.call('publish_page', { page: 'home', revision: down.revision })
+  assert.equal((await it.visit()).status, 200)
+  assert.equal((await it.call('page_history', { page: 'home' })).body.versions.length, 2)
+})
+
 test('other websites and wrong keys get nothing', async (t) => {
   const it = await install(t)
   assert.equal((await it.call('list_pages', {}, { origin: 'https://evil.example' })).status, 403)
   assert.equal((await it.call('list_pages', {}, { 'content-type': 'text/plain' })).status, 405)
   assert.equal((await fetch(`${it.admin.url}/api/connection`, { headers: { origin: 'https://evil.example' } })).status, 403)
-  const post = (action: string, authorization: string, body: unknown) => fetch(`${it.site.url}/_wiblet/${action}`, { method: 'POST', headers: { authorization }, body: JSON.stringify(body) })
+  const post = (action: string, authorization: string, body: object) => fetch(`${it.site.url}/_wiblet/${action}`, { method: 'POST', headers: { authorization }, body: JSON.stringify({ bridge: BRIDGE_VERSION, ...body }) })
   assert.equal((await post('publish', 'Bearer wrong', { page: 'home' })).status, 401)
   assert.equal((await post('publish', `Bearer ${keys.site}`, { page: 'home', content: { heading: 'only this' } })).status, 422)
   assert.equal((await fetch(`${it.site.url}/_wiblet/site`)).status, 401)

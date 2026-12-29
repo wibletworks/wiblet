@@ -61,11 +61,13 @@ export default defineSite({
 })
 ```
 
-It’s in the admin the next time you look. TypeScript knows what `content` holds from the fields.
+It’s in the admin the next time you look. **Visitors can’t see it until someone publishes it there.** On your own computer, its address says so.
 
-- `start` is what the page shows until it’s first published.
+TypeScript knows what `content` holds from the fields.
+
+- `start` is what the draft says before anyone edits it.
 - The name in `pages`, such as `about`, ties the page to its content. Keep it when you change the title or the path.
-- A page with no `fields` works too. The admin lists it as written in code.
+- A page with no `fields` works too. It’s public as soon as it’s in the code, and the admin lists it as written in code.
 
 ## Fields
 
@@ -74,9 +76,83 @@ It’s in the admin the next time you look. TypeScript knows what `content` hold
 | `field.text` | One line of text |
 | `field.longText` | Text, with its line breaks |
 | `field.link` | `{ label, href }` |
+| `field.entry` | The id of one entry in a collection. See below |
 | `field.list` | A list of items, each with the same fields. An item can’t hold another list |
 
 Each one takes a `label`, and can take `help` and `optional`. Text and lists can take `max`. Fields must be filled in before publishing unless they’re `optional`.
+
+## Collections
+
+Use a page when there’s one of it. Use a collection when people will add more, such as posts, projects or team members. You write one template, and they make the entries in the admin, or an agent does over MCP. Nobody has to touch the code.
+
+```tsx
+// src/posts.tsx
+import { defineCollection, field } from 'wiblet'
+
+export const posts = defineCollection({
+  title: 'Blog posts',
+  item: 'post',
+  path: '/blog',
+  fields: {
+    title: field.text({ label: 'Title' }),
+    summary: field.longText({ label: 'Summary' }),
+  },
+  titledBy: 'title',
+  component: ({ content, entry }) => (
+    <article>
+      <h1>{content.title}</h1>
+      <p>{content.summary}</p>
+    </article>
+  ),
+})
+```
+
+Add it to the site, next to the pages:
+
+```tsx
+export default defineSite({
+  name: 'My website',
+  layout: Layout,
+  pages: { home, about },
+  collections: { posts },
+})
+```
+
+- An entry lives at the collection’s `path` and its own last part, such as `/blog/first-post`. If a page has the same path, the page wins.
+- `titledBy` is the text field that names an entry in the admin and in the browser’s tab.
+- `start` is optional. It fills in some fields of each new entry.
+- `entry` has the `id`, `slug`, `path`, `publishedAt` and `firstPublishedAt`. A preview of a new entry has no dates.
+- The name in `collections` ties entries to their template, so keep it.
+
+## Show entries on other pages
+
+A page gets only its own `content`. To show entries from a collection, use these inside any component:
+
+```tsx
+import { definePage, field, useEntries, useEntry } from 'wiblet'
+import { posts } from './posts.tsx'
+
+export default definePage({
+  title: 'Home',
+  path: '/',
+  fields: { featured: field.entry({ label: 'Featured post', from: posts, optional: true }) },
+  start: { featured: '' },
+  component: function Home({ content }) {
+    const featured = useEntry(posts, content.featured)
+    const all = useEntries(posts)
+    return (
+      <>
+        {featured && <h1><a href={featured.path}>{featured.content.title}</a></h1>}
+        <ul>{all.map((post) => <li key={post.id}>{post.content.title}</li>)}</ul>
+      </>
+    )
+  },
+})
+```
+
+Both give you published content only, from the website’s own copy. Drafts never show, and the admin doesn’t have to be on. `useEntries` puts the newest first, by when each was first published. `useEntry` gives `undefined` when nothing is chosen or the entry has been taken down, so handle that.
+
+`sites/docs/src/posts.tsx` is a whole blog made this way.
 
 ## Change the fields later
 
@@ -92,10 +168,20 @@ Pages are drawn on the server and send no JavaScript of their own, so state, eff
 
 The admin asks the website which pages it has, and sends it finished content. The website never calls the admin. Both use a key that Wiblet makes in `.wiblet/keys.json` on first run.
 
+The website belongs to itself. It has its own code, its own copy of what was published, and its own copy of the parts of Wiblet it runs on. Changing, updating or breaking the admin doesn’t change it. Only publishing, taking something down, or changing the website’s own code does.
+
+If the admin and the website are from versions that can’t work together, the admin says so and leaves the website as it is.
+
 Before it accepts new content, the website draws the page with it. If your code fails, the old version stays live and the admin shows the error.
 
 What was published is kept in `.wiblet/published.json` in the website’s folder. Back it up with the admin’s `.wiblet/wiblet.db`.
 
+## Update from the first version
+
+Pages used to show their `start` content before they were published. Now they’re private until then. After you update, any page that was never published gives visitors “not found”.
+
+The terminal lists those pages when the website starts. Open each one in the admin and press **Publish**, or ask an agent to. Pages you had already published stay as they were, and so do your drafts.
+
 ## What isn’t here yet
 
-There’s no build for a live server. `npm run dev` is for your own computer.
+There’s no build for a live server. `npm run dev` is for your own computer, and it runs the website from the same folder as the admin.

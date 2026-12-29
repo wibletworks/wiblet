@@ -16,6 +16,10 @@ Another agent needs the same address and key. It has to support MCP over HTTP an
 
 The key can publish to the website, so treat it like a password. To replace it, delete `.wiblet/keys.json` and start Wiblet again. That also makes a new key for the website, so restart both.
 
+## What needs code
+
+An agent can add posts and other entries over MCP. A new page, template, collection or field is React code, so it’s a change in the website’s folder. [Building a website](building-a-website.md) covers that.
+
 ## For the agent
 
 To change a page, call these in order:
@@ -27,22 +31,29 @@ To change a page, call these in order:
 
 | Tool | What it does | Visitors see it |
 | --- | --- | --- |
-| `list_pages` | Lists the pages and where each one stands | No |
+| `list_pages` | Lists the pages and where each one stands, and the collections | No |
+| `list_entries` | Lists a collection’s entries, and the deleted ones | No |
+| `create_entry` | Adds an entry to a collection, as a draft | No |
 | `get_page` | Gives the fields, the draft and what to fix before publishing | No |
 | `save_draft` | Changes some fields of the draft | No |
 | `preview_page` | Gives the draft page as HTML, drawn by the website | No |
 | `publish_page` | Makes the draft live | Yes |
+| `take_down_page` | Removes a page or entry from the website | Yes |
 | `discard_draft` | Puts the draft back to what is live | No |
 | `page_history` | Lists the versions that have been live | No |
 | `restore_version` | Puts an earlier version in the draft | No |
+| `delete_entry` | Deletes an entry that isn’t live | No |
+| `undelete_entry` | Brings a deleted entry back as a draft | No |
 | `read_guide` | Gives these guides | No |
 
+- **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back.
+- **To point at an entry**, use an id from the `choices` that `get_page` gives. An empty value means none. An entry that isn’t published can’t be shown, and `mustFixToPublish` says so.
+- **`preview_page` draws one page’s draft.** Entries it shows from elsewhere are their published versions, so publish a post before you check a page that lists it.
 - **Lists are replaced whole.** Send every item, including the ones you didn’t change.
 - **Links** are `{ "label": "Read more", "href": "/guides" }`. The address starts with `https://`, `http://`, `/`, `#`, `mailto:` or `tel:`.
 - **`changed_since`** means someone changed the draft after you read it. Call `get_page`, look at what changed, and try again with the new `revision`.
 - **`invalid`** comes with `fields`, which says what is wrong and where, such as `guides.0.title`.
 - **`website_off`** means the website isn’t answering. Drafts can still be saved.
-
-To change how a page looks, or which fields it has, edit the React code in the website’s folder. [Building a website](building-a-website.md) covers that.
+- **`website_refused`** means it answered but wouldn’t do it. The message says why.
 
 The admin shows who made each change. Everything done with this key shows as “Agent”.

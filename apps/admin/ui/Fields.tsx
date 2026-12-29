@@ -1,20 +1,21 @@
 import { useId, type ReactNode } from 'react'
 import type { Content, Field, Fields, Link, ListField } from 'wiblet'
 import type { ContentProblem } from 'wiblet/content'
+import type { Choice } from '../src/operations.ts'
 import { Icon } from './parts.tsx'
 
-interface FormProps { fields: Fields; content: Content; problems: ContentProblem[]; at?: string; onChange: (name: string, value: unknown) => void }
+interface FormProps { fields: Fields; content: Content; problems: ContentProblem[]; choices: Record<string, Choice[]>; at?: string; onChange: (name: string, value: unknown) => void }
 
 /** The form for a page, made from the fields in its code. */
-export function Form({ fields, content, problems, at = '', onChange }: FormProps) {
-  return <>{Object.entries(fields).map(([name, field]) => <OneField key={name} field={field} value={content[name]} problems={problems} at={at + name} onChange={(value) => onChange(name, value)} />)}</>
+export function Form({ fields, content, problems, choices, at = '', onChange }: FormProps) {
+  return <>{Object.entries(fields).map(([name, field]) => <OneField key={name} field={field} value={content[name]} problems={problems} choices={choices} at={at + name} onChange={(value) => onChange(name, value)} />)}</>
 }
 
-interface OneProps<F, V> { field: F; value: V; problems: ContentProblem[]; at: string; onChange: (value: V) => void }
+interface OneProps<F, V> { field: F; value: V; problems: ContentProblem[]; choices: Record<string, Choice[]>; at: string; onChange: (value: V) => void }
 
-function OneField({ field, value, problems, at, onChange }: OneProps<Field, unknown>) {
+function OneField({ field, value, problems, choices, at, onChange }: OneProps<Field, unknown>) {
   const id = useId()
-  if (field.kind === 'list') return <ListBox field={field} value={value as Content[]} problems={problems} at={at} onChange={onChange} />
+  if (field.kind === 'list') return <ListBox field={field} value={value as Content[]} problems={problems} choices={choices} at={at} onChange={onChange} />
   const problem = problems.find((one) => one.field === at)?.message
   const about = { 'aria-invalid': problem ? true : undefined, 'aria-describedby': `${id}-help ${id}-problem` }
   if (field.kind === 'link') {
@@ -40,12 +41,24 @@ function OneField({ field, value, problems, at, onChange }: OneProps<Field, unkn
       {field.help && <p className="help" id={`${id}-help`}>{field.help}</p>}
       {field.kind === 'text'
         ? <input id={id} value={text} {...about} onChange={(event) => onChange(event.target.value)} />
+        : field.kind === 'entry' ? <Picker id={id} value={text} about={about} choices={choices[field.collection] ?? []} onChange={onChange} />
         : <textarea id={id} value={text} {...about} rows={3} onChange={(event) => onChange(event.target.value)} />}
       <div className="under">
         <Trouble id={`${id}-problem`}>{problem}</Trouble>
-        {field.max && <span className="count" data-over={text.length > field.max || undefined}>{text.length} of {field.max}</span>}
+        {'max' in field && field.max && <span className="count" data-over={text.length > field.max || undefined}>{text.length} of {field.max}</span>}
       </div>
     </div>
+  )
+}
+
+/** Choosing nothing is its own choice, so a missing post is never a surprise. */
+function Picker({ id, value, about, choices, onChange }: { id: string; value: string; about: object; choices: Choice[]; onChange: (value: string) => void }) {
+  return (
+    <select id={id} value={value} {...about} onChange={(event) => onChange(event.target.value)}>
+      <option value="">None</option>
+      {value && !choices.some((one) => one.id === value) && <option value={value}>Deleted ({value})</option>}
+      {choices.map((one) => <option key={one.id} value={one.id}>{one.title}{one.published ? '' : ' (not published)'}</option>)}
+    </select>
   )
 }
 
@@ -59,7 +72,7 @@ const nameOf = (field: ListField, item: Content, index: number) => {
   return (first && String(item[first]).trim()) || `${field.item[0]?.toUpperCase()}${field.item.slice(1)} ${index + 1}`
 }
 
-function ListBox({ field, value, problems, at, onChange }: OneProps<ListField, Content[]>) {
+function ListBox({ field, value, problems, choices, at, onChange }: OneProps<ListField, Content[]>) {
   const problem = problems.find((one) => one.field === at)?.message
   const move = (from: number, to: number) => {
     const next = [...value]
@@ -82,7 +95,7 @@ function ListBox({ field, value, problems, at, onChange }: OneProps<ListField, C
                 <button type="button" className="tool" aria-label={`Move ${name} down`} title="Move down" disabled={index === value.length - 1} onClick={() => move(index, index + 1)}><Icon name="down" /></button>
                 <button type="button" className="tool" aria-label={`Remove ${name}`} title="Remove" onClick={() => onChange(value.filter((_, one) => one !== index))}><Icon name="remove" /></button>
               </header>
-              <Form fields={field.fields} content={item} problems={problems} at={`${at}.${index}.`} onChange={(part, next) => onChange(value.map((one, place) => (place === index ? { ...one, [part]: next } : one)))} />
+              <Form fields={field.fields} content={item} problems={problems} choices={choices} at={`${at}.${index}.`} onChange={(part, next) => onChange(value.map((one, place) => (place === index ? { ...one, [part]: next } : one)))} />
             </li>
           )
         })}

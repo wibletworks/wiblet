@@ -10,7 +10,7 @@ Open it at `http://localhost:4700` once Wiblet is running.
 2. Fill in the form. Your draft saves by itself as you type, and **Draft saved** shows at the top.
 3. Look at **Preview** beside the form. The website itself draws it, so it’s how the page will look.
 
-Visitors see none of this until you publish.
+Visitors see none of this until you publish. A page that has never been published isn’t on the website at all.
 
 To change a list, use **Add**, the arrows and the bin on each item. If a field shows a limit, such as **47 of 70**, you can go over it in a draft but not publish it.
 
@@ -22,13 +22,29 @@ Each page says where it stands:
 
 | It says | What it means |
 | --- | --- |
-| Not published yet | Visitors see the content the page came with in its code |
+| Not published | Visitors can’t see the page. Its address says “not found” |
 | Unpublished changes | Your draft is different from what visitors see |
 | Live | Visitors see exactly what’s in the form |
 
+## Add a post
+
+The website’s code can have collections, such as blog posts. Each one has its own place in the menu.
+
+1. Open the collection and press **New post**. The button is named after what’s in it.
+2. Give it a title. Its address comes from the title, and you can change it here but not later.
+3. Fill in the form and publish it, like any page.
+
+A page can show a post, such as a featured post on Home. Choose it by its title, or choose **None**. The page always shows the published version, so publishing a new headline changes it everywhere at once.
+
+## Take something down
+
+At the bottom of the form, **Take it down** removes a page or post from the website at once, and from the pages that show it. The draft and history stay. Publish it again to put it back.
+
+A post that’s down can be deleted. The list keeps it under **Deleted**, where you can bring it back.
+
 ## Go back
 
-- **Discard changes** puts the draft back to what is live, or to the page’s first content if it was never published. **Undo** brings your changes back until you type again or leave the page.
+- **Discard changes** puts the draft back to what is live, or to the page’s first content if it isn’t published. **Undo** brings your changes back until you type again or leave the page.
 - **History** lists every version that has been live, and who published it. **Bring this back** puts one in your draft. Publish it to make it live again.
 
 ## When two of you change a page

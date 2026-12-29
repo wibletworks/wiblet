@@ -1,4 +1,5 @@
-import { definePage, field } from 'wiblet'
+import { definePage, field, useEntry } from 'wiblet'
+import { PostRow, posts } from '../posts.tsx'
 
 export default definePage({
   title: 'Home',
@@ -17,6 +18,7 @@ export default definePage({
         link: field.link({ label: 'Link' }),
       },
     }),
+    featured: field.entry({ label: 'Featured post', help: 'Shown under the guides. Choose None to leave it out.', from: posts, optional: true }),
     note: field.longText({ label: 'Note at the end', help: 'Leave it empty to hide it.', optional: true, max: 240 }),
   },
   start: {
@@ -28,27 +30,32 @@ export default definePage({
       { title: 'Building a website', summary: 'Make a page in React and choose what people can edit.', link: { label: 'Read about building', href: '/guides/building-a-website' } },
       { title: 'Connecting an agent', summary: 'Give an agent the same controls as the admin, over MCP.', link: { label: 'Read about agents', href: '/guides/connecting-an-agent' } },
     ],
-    note: 'Wiblet is at its first piece. The guides cover only what works today.',
+    featured: '',
+    note: 'Wiblet is still small. The guides cover only what works today.',
   },
-  component: ({ content }) => (
-    <>
-      <section className="opening">
-        <h1>{content.heading}</h1>
-        <div>
-          <p>{content.intro}</p>
-          <a className="button" href={content.start.href}>{content.start.label}</a>
-        </div>
-      </section>
-      <ul className="guides">
-        {content.guides.map((guide, index) => (
-          <li key={index}>
-            <h2>{guide.title}</h2>
-            <p>{guide.summary}</p>
-            <a href={guide.link.href}>{guide.link.label}</a>
-          </li>
-        ))}
-      </ul>
-      {content.note && <p className="note">{content.note}</p>}
-    </>
-  ),
+  component: function Home({ content }) {
+    const featured = useEntry(posts, content.featured)
+    return (
+      <>
+        <section className="opening">
+          <h1>{content.heading}</h1>
+          <div>
+            <p>{content.intro}</p>
+            <a className="button" href={content.start.href}>{content.start.label}</a>
+          </div>
+        </section>
+        <ul className="rows">
+          {content.guides.map((guide, index) => (
+            <li key={index}>
+              <h2>{guide.title}</h2>
+              <p>{guide.summary}</p>
+              <a href={guide.link.href}>{guide.link.label}</a>
+            </li>
+          ))}
+        </ul>
+        {featured && <section className="featured"><h2>From the blog</h2><ul className="rows"><PostRow post={featured} /></ul></section>}
+        {content.note && <p className="note">{content.note}</p>}
+      </>
+    )
+  },
 })

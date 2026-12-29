@@ -76,6 +76,15 @@ export class DraftSession {
   discard() { return this.#replace('Changes discarded.', () => this.#call('discard_draft', { page: this.#id, revision: this.page!.revision })) }
   restore(version: string) { return this.#replace('That version is in your draft. Publish it to make it live.', () => this.#call('restore_version', { page: this.#id, revision: this.page!.revision, version })) }
 
+  takeDown() {
+    return this.#next(async () => {
+      if (!await this.#save()) return false
+      return this.#try(async () => this.#take(await this.#call('take_down_page', { page: this.#id })))
+    })
+  }
+  /** Shows a problem from something done outside the draft. */
+  fail = (error: ApiError) => { this.failure = error; this.#changed() }
+
   undoLast() {
     if (!this.undo) return
     const { content } = this.undo

@@ -1,0 +1,52 @@
+// Works out what's at an address and draws it, from the site's code and what was published. No files and no network.
+import { createElement, type ComponentType } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { isSlug, tidy } from './content.ts'
+import { PublishedEntries, type Collection, type Content, type Entry, type EntryInfo, type Fields, type Release, type Site } from './index.ts'
+
+/** What a website keeps: the live version of each page and entry, by id. */
+export type Published = Record<string, Release & { firstPublishedAt?: string }>
+
+export interface Place { id: string; path: string; fields: Fields; start: Content; title: (content: Content) => string; component: ComponentType<any>; slug?: string }
+
+const entryPlace = (collection: Collection<any>, slug: string): Place => ({
+  ...collection,
+  id: `${collection.id}/${slug}`,
+  slug,
+  path: `${collection.path}/${slug}`,
+  title: (content) => String(content[collection.titledBy]),
+})
+
+export function placeById(site: Site, id: string): Place | undefined {
+  if (Object.hasOwn(site.pages, id)) return { ...site.pages[id]!, id, title: () => site.pages[id]!.title }
+  const [name = '', slug = '', ...rest] = id.split('/')
+  return Object.hasOwn(site.collections ?? {}, name) && isSlug(slug) && !rest.length ? entryPlace(site.collections![name]!, slug) : undefined
+}
+
+export function placeByPath(site: Site, path: string): Place | undefined {
+  const page = Object.keys(site.pages).find((id) => site.pages[id]!.path === path)
+  if (page) return placeById(site, page)
+  const cut = path.lastIndexOf('/')
+  const collection = Object.values(site.collections ?? {}).find((one) => one.path === path.slice(0, cut))
+  return collection && isSlug(path.slice(cut + 1)) ? entryPlace(collection, path.slice(cut + 1)) : undefined
+}
+
+/** A page with nothing to edit lives in the code, so it's public like the code is. Everything else waits to be published. */
+export const isWrittenInCode = (place: Place) => !place.slug && !Object.keys(place.fields).length
+
+export function draw(site: Site, place: Place, given: Content, published: Published) {
+  const info = ({ id, slug = '', path }: Place): EntryInfo => {
+    const release = published[id]
+    return { id, slug, path, ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }) }
+  }
+  const entries = (name: string): Entry[] => Object.keys(published)
+    .filter((id) => id.startsWith(`${name}/`))
+    .map((id) => placeById(site, id))
+    .filter((one) => one !== undefined)
+    .map((one) => ({ ...info(one), content: tidy(one.fields, published[one.id]!.content, one.start) }))
+    .sort((a, b) => b.firstPublishedAt!.localeCompare(a.firstPublishedAt!))
+
+  const content = tidy(place.fields, given, place.start)
+  const page = createElement(place.component, place.slug ? { content, entry: info(place) } : { content })
+  return '<!doctype html>' + renderToStaticMarkup(createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page })))
+}
