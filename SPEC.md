@@ -49,8 +49,8 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** structured data, pages that say almost the same, pages to read again, and telling search engines about each change
    - Not built, because they need data from outside: rankings, search volumes, backlinks and what competitors do
 10. Plugins, whose server code runs with the website:
-    - **Done:** how plugins work, and Forms
-    - Email on Resend, a small PostHog plugin, and Google Search Console
+    - **Done:** how plugins work, Forms, and Email through Resend, which other plugins can use
+    - A small PostHog plugin, and Google Search Console
 
 ## Not in the first version
 

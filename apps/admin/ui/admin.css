@@ -280,7 +280,7 @@ dt { color: var(--soft); }
 table { width: 100%; border-collapse: collapse; border-block: 1px solid var(--line); }
 th { padding: 8px 20px 8px 0; color: var(--soft); font-size: 14px; font-weight: 500; text-align: left; }
 td { padding: 12px 20px 12px 0; border-top: 1px solid var(--line); vertical-align: top; }
-td:first-child { overflow-wrap: anywhere; }
+td { overflow-wrap: break-word; }
 td .when { white-space: nowrap; }
 td .plain { text-align: left; }
 .numbers { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 0; }
