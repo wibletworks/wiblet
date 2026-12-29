@@ -1,5 +1,5 @@
 // What search engines and share previews get for each page. It works with nothing filled in, from what the page already says. No files and no network.
-import { forPage, isSeo, shorten } from './content.ts'
+import { forPage, isSeo, richStart, shorten } from './content.ts'
 import type { Content, Fields, Media, SeoDefaults, Site } from './index.ts'
 import { isWrittenInCode, placeById, type Place, type Published } from './render.ts'
 
@@ -11,8 +11,9 @@ export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((c
   const written = (name: string) => (typeof values[name] === 'string' ? (values[name] as string).trim() : '')
   const coded = typeof seo === 'function' ? seo(values) : seo ?? {}
   const own = Object.entries(fields).filter(([name]) => !isSeo(name))
-  const longest = own.filter(([, { kind }]) => kind === 'longText').map(([name]) => written(name)).find(Boolean)
-  const pictures = own.filter(([, { kind }]) => kind === 'media').map(([name]) => values[name] as Media | undefined)
+  const rich = own.filter(([, { kind }]) => kind === 'richText').map(([name]) => richStart(String(content[name] ?? '')))
+  const longest = [...own.filter(([, { kind }]) => kind === 'longText').map(([name]) => written(name)), ...rich.map(({ words }) => words)].find(Boolean)
+  const pictures = [...own.filter(([, { kind }]) => kind === 'media').map(([name]) => values[name] as Media | undefined), ...rich.map(({ picture }) => picture)]
   const picture = [values.seo_picture as Media | undefined, coded.picture ? { src: coded.picture } : undefined, ...pictures, sitePicture ? { src: sitePicture } : undefined].find((one) => one && !one.src.startsWith('data:'))
   const title = written('seo_title') || coded.title
   const description = written('seo_description') || coded.description || (longest && shorten(longest))

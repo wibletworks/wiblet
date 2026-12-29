@@ -4,10 +4,12 @@
 import { patch } from 'wiblet/patch'
 import type * as Y from 'yjs'
 import { moved, movedEnds, typed, type Splice } from '../src/shared.ts'
+import type { RichEditor, Samples } from './rich-editor.ts'
 
 export const FIELD = 'data-wiblet-field'
 const WORDS = 'data-wiblet-words'
 const NEW = 'data-wiblet-new'
+const RICH = 'data-wiblet-rich'
 const BREAK = '\n\n'
 
 export interface Hooks {
@@ -24,13 +26,17 @@ export interface Hooks {
   went: (element: HTMLElement | undefined) => void
   /** Where the cursor is, and what's highlighted from another place up to it. */
   at: (text: Y.Text, index: number, from: number) => void
+  /** Starts an editor in an element that shows rich text, if the draft has it. */
+  rich: (place: HTMLElement, path: string, samples: Samples) => RichEditor | undefined
   /** Something about the words changed how much room they take. */
   resized: () => void
   say: (message: string) => void
 }
 
 export const pathsOf = (element: Element) => (element.getAttribute(FIELD) ?? '').split(' ').filter(Boolean).map(decodeURIComponent)
-export const canType = (element: Element) => element.hasAttribute(WORDS)
+export const canType = (element: Element) => element.hasAttribute(WORDS) || !!inRich(element)
+/** The editor's element, if this is somewhere in rich text. */
+const inRich = (target: EventTarget | null) => (target as Element | null)?.closest?.('[data-wiblet-typing]')
 // A browser types some spaces as ones that never break, to keep them from collapsing.
 const plain = (words: string) => words.replaceAll('\u00a0', ' ')
 const textOf = (element: Element) => plain(element.textContent!)
@@ -60,6 +66,8 @@ export class PageTyping {
   /** The element whose words the browser has already changed. */
   #typedIn: HTMLElement | undefined
   #composing = false
+  /** The editors for rich text, by the element that each one has taken over. */
+  readonly #rich = new Map<HTMLElement, { editor: RichEditor; path: string; samples: string }>()
   /** While this moves things around itself, the cursor coming and going means nothing. */
   #moving = false
 
@@ -86,10 +94,11 @@ export class PageTyping {
     on('keydown', (event) => this.#key(event))
     on('selectionchange', () => { const one = this.active && this.#shown.get(this.active); if (one && !this.#composing) hooks.at(one.text, one.from + this.#caret(this.active!), one.from + this.#caret(this.active!, 'anchor')) })
     on('paste', (event) => { const element = this.#own(event.target); if (!element) return; event.preventDefault(); this.#paste(element, plain(event.clipboardData?.getData('text/plain') ?? '')) })
-    on('drop', (event) => event.preventDefault())
+    on('drop', (event) => { if (!inRich(event.target)) event.preventDefault() })
   }
 
-  stop() { this.#off.abort() }
+  stop() { this.#off.abort(); for (const { editor } of this.#rich.values()) editor.stop(); this.#rich.clear() }
+  get editors() { return [...this.#rich.values()].map(({ editor }) => editor) }
   leave() { this.active?.blur() }
 
   /** Takes in a change to some shared words, whoever made it. */
@@ -130,12 +139,21 @@ export class PageTyping {
     if (this.#composing) return false
     const next = new DOMParser().parseFromString(html, 'text/html')
     prepare(next)
-    const { active } = this
-    const twin = active && this.#twin(active, next)
+    const [typing] = [...this.#rich].find(([, { editor }]) => editor.focused) ?? []
+    const active = this.active ?? typing
+    const twin = active && (active === typing ? next.querySelector(`[${RICH}][${FIELD}="${CSS.escape(typing.getAttribute(FIELD)!)}"]`) ?? undefined : this.#twin(active as HTMLElement, next))
     if (active && !twin) return false
     this.#moving = true
     patch(this.#page.head, next.head)
-    patch(this.#page.body, next.body, active, twin)
+    // An editor draws its own words. It only starts again if the website's code draws them another way now.
+    patch(this.#page.body, next.body, active, twin, (old, next) => {
+      const mine = this.#rich.get(old as HTMLElement)
+      if (!mine) return false
+      if (next.getAttribute(FIELD) === encodeURIComponent(mine.path) && next.getAttribute(RICH) === mine.samples) return true
+      mine.editor.stop()
+      this.#rich.delete(old as HTMLElement)
+      return false
+    })
     this.#moving = false
     this.#look()
     return true
@@ -168,6 +186,13 @@ export class PageTyping {
   #own(target: EventTarget | null) { return (target as Element | null)?.closest?.<HTMLElement>(`[${WORDS}]`) ?? undefined }
   /** Notes which words each element shows. */
   #look() {
+    for (const [place, { editor }] of this.#rich) if (!place.isConnected) { editor.stop(); this.#rich.delete(place) }
+    for (const place of this.#page.querySelectorAll<HTMLElement>(`[${RICH}]`)) {
+      const [samples, path] = [place.getAttribute(RICH)!, pathsOf(place)[0]]
+      if (!samples || !path || this.#rich.has(place)) continue
+      const editor = this.#hooks.rich(place, path, JSON.parse(samples))
+      if (editor) this.#rich.set(place, { editor, path, samples })
+    }
     const before = this.#shown
     this.#shown = new Map()
     this.#words = new Map()
@@ -300,6 +325,7 @@ export class PageTyping {
   }
 
   #before(event: InputEvent) {
+    if (inRich(event.target)) return
     const element = this.#own(event.target)
     const one = element && this.#shown.get(element)
     if (!element || !one) return event.preventDefault()

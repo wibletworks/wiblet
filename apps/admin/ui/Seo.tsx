@@ -56,7 +56,7 @@ function Check({ report, act, owner }: { report: SeoReport; act: Act; owner: boo
       <h2>Links worth adding</h2>
       <p>These pages name another page and don’t link to it. Links help people and search engines find a page.</p>
       <ul className="addresses">{report.ideas.map((one) => (
-        <li key={`${one.page} ${one.to}`}><div><strong><a href={editor(one.page)}>{one.title}</a></strong><span>says “{one.words}”, which could link to <span className="path">{one.toPath}</span></span></div></li>
+        <li key={`${one.page} ${one.to}`}><div><strong><a href={editor(one.page)}>{one.title}</a></strong><span>says “{one.words}”, which could link to <span className="path">{one.toPath}</span></span></div>{one.field && <div className="actions"><button type="button" className="button" aria-label={`Link “${one.words}” on ${one.title} to ${one.toPath}`} onClick={() => void act(call('link_words', { page: one.page, field: one.field!, words: one.words, to: one.toPath }).then(() => call('seo_report', {})))}>Link it in the draft</button></div>}</li>
       ))}</ul>
     </>}
     {old.length > 0 && <>

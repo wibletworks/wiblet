@@ -1,11 +1,16 @@
 // Works out which field each part of a page came from, so someone can click the page and edit it. The page's code does nothing for this.
 // It draws the page twice: as it is, and with invisible marks around each field's words. Where a mark comes out says which element shows that field.
 // If the marks changed anything else about the page, the fields that did it are left out, so what people see is always the real page.
-import type { Content, Fields, Link, Media } from './index.ts'
+import { createElement, type ComponentType } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { Content, Fields, Link, Media, RichContent } from './index.ts'
+import { PLAIN, WHERE, type RichParts, type Where } from './rich-text.ts'
 
 const OPEN = '\u2063', CLOSE = '\u2062', END = '\u2064', ZERO = '\u200b', ONE = '\u200c'
 const MARK = /([\u2062\u2063])([\u200b\u200c]+)\u2064/g
 const strip = (html: string) => html.replaceAll(MARK, '')
+/** The page as visitors get it. */
+const bare = (html: string) => strip(html.replaceAll(/ data-wiblet-rich="[^"]*"/g, ''))
 const numbered = (index: number) => index.toString(2).replaceAll('0', ZERO).replaceAll('1', ONE)
 const read = (digits: string) => parseInt(digits.replaceAll(ZERO, '0').replaceAll(ONE, '1'), 2)
 
@@ -22,9 +27,32 @@ function mark(fields: Fields, content: Content, paths: string[], at = ''): Conte
     if (field.kind === 'list') return [name, (value as Content[]).map((item, index) => mark(field.fields, item, paths, `${path}.${index}.`))]
     if (field.kind === 'link') { const link = value as Link; return [name, link.label.trim() ? { ...link, label: around(link.label, path) } : link] }
     if (field.kind === 'media') { const media = value as Media | undefined; return [name, media && { ...media, alt: around(media.alt, path) }] }
+    if (field.kind === 'richText') {
+      const number = numbered(paths.push(path) - 1)
+      const rich = value as RichContent
+      const where: Where = { blocks: rich.blocks, says: (parts) => `${OPEN}${number}${END}${parts ? samplesOf(parts) : ''}` }
+      return [name, { blocks: rich.blocks, text: rich.text, [WHERE]: where }]
+    }
     if (field.kind === 'entry' || field.kind === 'toggle') return [name, value]
     return [name, (value as string).trim() ? around(value as string, path) : value]
   }))
+}
+
+/** Stands for the words inside a part of rich text. */
+export const HOLE = '\u2061'
+/** What each of the website's own parts of rich text looks like, with a hole for what goes in it. The admin draws what people type with these. */
+function samplesOf(parts: RichParts) {
+  const sample = (name: keyof RichParts, props: object, children?: string) => {
+    if (parts[name] === PLAIN[name]) return
+    // One that can't do without real words gets the plain element while someone types.
+    // React asks for a picture early, which is for the page's head.
+    try { return renderToStaticMarkup(createElement(parts[name] as ComponentType<any>, props, children)).replaceAll(/<link rel="preload"[^>]*>/g, '') } catch { return }
+  }
+  const picture = { src: '/media/picture', alt: '', width: 1, height: 1 }
+  return JSON.stringify({
+    ...Object.fromEntries((['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'strong', 'em', 'code'] as const).map((name) => [name, sample(name, /^h/.test(name) ? { id: '' } : {}, HOLE)])),
+    pre: sample('pre', { language: '' }, HOLE), a: sample('a', { href: '#' }, HOLE), hr: sample('hr', {}), img: sample('img', { ...picture, caption: '' }), figure: sample('img', { ...picture, caption: HOLE }),
+  })
 }
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
@@ -90,6 +118,7 @@ function name(html: string, paths: string[], wordsOf: (path: string) => string) 
 
 /**
  * Draws a page with data-wiblet-field on each element that shows a field. Take those off and it's exactly what draw gives.
+ * Rich text has data-wiblet-rich too, with what each of its parts looks like.
  * Where an element shows a field's words exactly as they're saved, and nothing else, data-wiblet-words says which of them, from one character to another. Those can be typed in place.
  */
 export function drawWithFields(fields: Fields, draw: (change: (content: Content) => Content) => string) {
@@ -103,7 +132,7 @@ export function drawWithFields(fields: Fields, draw: (change: (content: Content)
     const paths: string[] = []
     try {
       const marked = draw((content) => ({ ...content, ...mark(fields, Object.fromEntries(names.map((one) => [one, content[one]])), paths) }))
-      if (strip(marked) === plain) return name(marked, paths, wordsOf)
+      if (bare(marked) === plain) return name(marked, paths, wordsOf)
     } catch { /* The page's code couldn't take the marks. */ }
   }
   const all = Object.keys(fields)

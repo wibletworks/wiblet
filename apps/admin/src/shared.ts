@@ -4,6 +4,7 @@ import { diff } from 'lib0/diff/patience'
 import type { Content, Field, Fields, ListField } from 'wiblet'
 import { sameContent, type MediaChoice } from 'wiblet/content'
 import * as Y from 'yjs'
+import { lettersBefore, markdownIn, rewriteRich, richAround } from './rich.ts'
 
 type Shared = Y.Map<unknown>
 const PLACE = '~place'
@@ -15,18 +16,24 @@ export interface View {
   content: Content
   /** By path, such as "heading", "guides.0.link" for a link's words, "guides.0.link.href" and "photo.alt". */
   texts: Map<string, Y.Text>
+  /** Rich text, by path too. */
+  rich: Map<string, Y.XmlFragment>
   slots: Map<string, { map: Shared; name: string; field: Field }>
   lists: Map<string, { map: Shared; ids: string[]; field: ListField }>
+  /** Fields that the draft has no place for yet, such as one that was just added to the code. */
+  missing: string[]
 }
+export const emptyView = (): View => ({ content: {}, texts: new Map(), rich: new Map(), slots: new Map(), lists: new Map(), missing: [] })
 
 const inOrder = (map: Shared) => [...map.entries()].filter((one): one is [string, Shared] => one[1] instanceof Y.Map).sort(([a, x], [b, y]) => placeOf(x) - placeOf(y) || (a < b ? -1 : 1))
 const placeOf = (item: Shared) => Number(item.get(PLACE) ?? 0)
 
-export function read(map: Shared, fields: Fields, at = '', view: View = { content: {}, texts: new Map(), slots: new Map(), lists: new Map() }): View {
-  const text = (value: unknown, path: string) => { if (!(value instanceof Y.Text)) return ''; view.texts.set(path, value); return value.toString() }
+export function read(map: Shared, fields: Fields, at = '', view = emptyView()): View {
+  const text = (value: unknown, path: string) => { if (!(value instanceof Y.Text)) { view.missing.push(path); return '' } view.texts.set(path, value); return value.toString() }
   view.content = Object.fromEntries(Object.entries(fields).map(([name, field]) => {
     const path = at + name
     const value = map.get(name)
+    if (!value && (field.kind === 'list' || field.kind === 'link' || field.kind === 'media')) view.missing.push(path)
     view.slots.set(path, { map, name, field })
     if (field.kind === 'list') {
       const items = value instanceof Y.Map ? inOrder(value) : []
@@ -35,6 +42,11 @@ export function read(map: Shared, fields: Fields, at = '', view: View = { conten
     }
     if (field.kind === 'entry') return [name, typeof value === 'string' ? value : '']
     if (field.kind === 'toggle') return [name, value === true]
+    if (field.kind === 'richText') {
+      if (!(value instanceof Y.XmlFragment)) { view.missing.push(path); return [name, ''] }
+      view.rich.set(path, value)
+      return [name, markdownIn(value)]
+    }
     if (field.kind === 'link') return [name, value instanceof Y.Map ? { label: text(value.get('label'), path), href: text(value.get('href'), `${path}.href`) } : { label: '', href: '' }]
     if (field.kind === 'media') return [name, value instanceof Y.Map ? { id: String(value.get('id') ?? ''), alt: text(value.get('alt'), `${path}.alt`) } : { id: '', alt: '' }]
     return [name, text(value, path)]
@@ -42,7 +54,7 @@ export function read(map: Shared, fields: Fields, at = '', view: View = { conten
   return view
 }
 
-function part<Kind extends Y.Text | Shared>(map: Shared, name: string, kind: new () => Kind): Kind {
+function part<Kind extends Y.Text | Y.XmlFragment | Shared>(map: Shared, name: string, kind: new () => Kind): Kind {
   const now = map.get(name)
   if (now instanceof kind) return now
   const made = new kind()
@@ -125,6 +137,7 @@ export function writeField(map: Shared, name: string, field: Field, value: unkno
     if (media.get('id') !== id) media.set('id', id)
     return rewrite(part(media, 'alt', Y.Text), alt)
   }
+  if (field.kind === 'richText') return rewriteRich(part(map, name, Y.XmlFragment), value as string)
   rewrite(part(map, name, Y.Text), value as string)
 }
 
@@ -182,9 +195,17 @@ export function moveItem({ map, ids }: { map: Shared; ids: string[] }, from: num
 
 /** Where someone's cursor is, said so that it stays with the words around it. The end of a highlight stays with the words before it. */
 export const cursorAt = (text: Y.Text, index: number, isEnd = false): unknown => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, index, isEnd ? -1 : 0))
-export function cursorIn(doc: Y.Doc, cursor: unknown): { text: Y.Text; index: number } | undefined {
+export function cursorIn(doc: Y.Doc, cursor: unknown): { type: Y.AbstractType<unknown>; index: number } | undefined {
   const found = cursor ? Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(cursor), doc) : null
-  return found?.type instanceof Y.Text ? { text: found.type, index: found.index } : undefined
+  return found ? { type: found.type as Y.AbstractType<unknown>, index: found.index } : undefined
+}
+/** Which field a cursor is in, and how many letters into it. In rich text that counts all of its words. */
+export function placeOfCursor(doc: Y.Doc, { texts, rich }: View, cursor: unknown): { path: string; index: number; text?: Y.Text; rich?: Y.XmlFragment } | undefined {
+  const found = cursorIn(doc, cursor)
+  if (!found) return
+  for (const [path, text] of texts) if (text === found.type) return { path, index: found.index, text }
+  const around = richAround(found.type)
+  for (const [path, one] of rich) if (one === around) return { path, index: lettersBefore(one, found.type, found.index) ?? 0, rich: one }
 }
 
 /** What someone else on a page tells the others. What they've highlighted goes from one place to the other. */

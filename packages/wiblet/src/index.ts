@@ -3,8 +3,10 @@ import { createContext, useContext, type ComponentType, type ReactNode } from 'r
 import { checkPlugins, type Plugin, type PluginDescription } from './plugins.ts'
 
 export * from './plugins.ts'
+export { RichText, type RichParts } from './rich-text.ts'
 
 import { isMediaId, mediaSource, type MediaChoice } from './content.ts'
+import type { Block } from './rich.ts'
 
 interface Common {
   label: string
@@ -15,6 +17,8 @@ interface Common {
 }
 export interface TextField extends Common { kind: 'text'; max?: number }
 export interface LongTextField extends Common { kind: 'longText'; max?: number }
+/** Headings, lists, links, pictures and the like. The website's code decides how each one looks. */
+export interface RichTextField extends Common { kind: 'richText' }
 export interface LinkField extends Common { kind: 'link' }
 /** Points at one entry of a collection. The page gets its id, for useEntry. */
 export interface EntryField extends Common { kind: 'entry'; readonly collection: string }
@@ -26,7 +30,7 @@ export interface MediaField extends Common {
 }
 /** On or off. */
 export interface ToggleField extends Common { kind: 'toggle' }
-export type SimpleField = TextField | LongTextField | LinkField | EntryField | MediaField | ToggleField
+export type SimpleField = TextField | LongTextField | RichTextField | LinkField | EntryField | MediaField | ToggleField
 export interface ListField<F extends Record<string, SimpleField> = Record<string, SimpleField>> extends Common {
   kind: 'list'
   /** What one of them is called, such as "guide". */
@@ -40,11 +44,14 @@ export type Fields = Record<string, Field>
 export interface Link { label: string; href: string }
 /** What a page gets for a picture. It's what an <img> takes, so <img {...content.photo} /> works. */
 export interface Media { src: string; srcSet?: string; alt: string; width?: number; height?: number }
-type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends LinkField ? Link : F extends MediaField ? Media | undefined : F extends ToggleField ? boolean : string
+/** What a page gets for rich text. Give it to RichText, or go through its blocks, such as for a list of its headings. */
+export interface RichContent { readonly blocks: Block<Media>[]; /** The words alone. */ readonly text: string }
+export type RichBlock = Block<Media>
+type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends RichTextField ? RichContent : F extends LinkField ? Link : F extends MediaField ? Media | undefined : F extends ToggleField ? boolean : string
 export type ContentOf<F> = { [K in keyof F]: ValueOf<F[K]> }
 /** A picture file in the website's code, for a slot to start with: what importing the file gives, or its address in the public folder. */
 export interface StartPicture { src: string; alt: string; width?: number; height?: number }
-type StartOf<F> = { [K in keyof F as F[K] extends MediaField ? never : K]: F[K] extends ListField<infer I> ? StartOf<I>[] : ValueOf<F[K]> } & { [K in keyof F as F[K] extends MediaField ? K : never]?: StartPicture }
+type StartOf<F> = { [K in keyof F as F[K] extends MediaField ? never : K]: F[K] extends ListField<infer I> ? StartOf<I>[] : F[K] extends RichTextField ? string : ValueOf<F[K]> } & { [K in keyof F as F[K] extends MediaField ? K : never]?: StartPicture }
 export type Content = Record<string, unknown>
 
 /** Every picture from the library that the website's code uses. The admin sends these to the website. */
@@ -64,6 +71,8 @@ export const field = {
   text: (options: Common & { max?: number }): TextField => ({ kind: 'text', ...options }),
   /** Several lines of text. The page gets it as typed, line breaks included. */
   longText: (options: Common & { max?: number }): LongTextField => ({ kind: 'longText', ...options }),
+  /** Words with headings, lists, links and pictures. It's written as Markdown in code, and the page draws it with <RichText>. */
+  richText: (options: Common): RichTextField => ({ kind: 'richText', ...options }),
   /** The words of a link and where it goes. */
   link: (options: Common): LinkField => ({ kind: 'link', ...options }),
   /** One entry of a collection, picked by its title. */

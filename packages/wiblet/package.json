@@ -26,6 +26,7 @@
     "./keys": "./src/keys.ts",
     "./patch": "./src/patch.ts",
     "./posthog": "./src/posthog.ts",
+    "./rich": "./src/rich.ts",
     "./search-console": "./src/search-console.ts",
     "./seo": "./src/seo.ts",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.ts",
@@ -36,6 +37,8 @@
     }
   },
   "dependencies": {
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-to-markdown": "^2.2.6",
     "vite": "^8.4.0"
   },
   "peerDependencies": {

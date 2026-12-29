@@ -89,7 +89,8 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
     // Undo works across the form and the page, and leaves what others did alone.
     onKeyDown: (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
-      if (!(event.metaKey || event.ctrlKey) || (key !== 'z' && key !== 'y')) return
+      // Rich text has its own way of asking for it.
+      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || (key !== 'z' && key !== 'y')) return
       event.preventDefault()
       draft.back(event.shiftKey || key === 'y')
     },

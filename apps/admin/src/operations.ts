@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription, Tool } from 'wiblet'
-import { isSafeHref, isSeo, isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { isSafeHref, isSeo, isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
+import { linkWords, richTrouble } from 'wiblet/rich'
 import { readHead, seoAdvice } from 'wiblet/seo'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
@@ -256,7 +257,7 @@ export async function everything(context: Context): Promise<SeoItem[]> {
   const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
   return items.map((item) => {
     const { summary: { id, title, path, state, publishedAt }, draft, liveContent } = describe(context, item)
-    return { publishedAt, id, title, path, state, collection: item.collection?.id, draft, onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])) }
+    return { publishedAt, id, title, path, state, collection: item.collection?.id, draft, rich: richIn(item.fields, draft), onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])) }
   })
 }
 
@@ -360,12 +361,15 @@ export const operations = {
   }),
   save_draft: operation({
     title: 'Save a draft',
-    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. If someone else changed the draft after you read it, both changes are kept, down to the words in one field, so read the draft that comes back. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows. A toggle is true or false.',
+    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. If someone else changed the draft after you read it, both changes are kept, down to the words in one field, so read the draft that comes back. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows. A toggle is true or false. A richText field is Markdown: ## to #### for headings, **bold**, *italic*, `code`, [links](/a-page), - and 1. lists, > quotes, ``` blocks of code, --- for a line, and ![what it shows](/media/its-id "words under it") for a picture from list_media. A new line is a line break, and an empty line starts a paragraph. It has no HTML and no tables, and the website’s code decides how it looks. Send all of it, with what you’re keeping as it was.',
     input: { page, revision, changes: z.record(z.string(), z.unknown()).describe('The new value of each field to change, by field name') },
     run: async (context, input) => {
       const now = await open(context, input.page)
       editable(now.page)
       const problems = shapeProblems(now.page.fields, input.changes)
+      // What was there before is someone's own words, however they look.
+      const before = Object.values(richIn(now.page.fields, now.draft)).join('\n')
+      if (!problems.length) for (const [field, words] of Object.entries(richIn(now.page.fields, input.changes))) if (typeof words === 'string' && !before.includes(words)) problems.push(...richTrouble(words).map((message) => ({ field, message })))
       if (problems.length) throw new Problem('invalid', 'The changes don’t fit the page’s fields, so nothing was saved.', problems)
       const tidied = tidy(now.page.fields, input.changes)
       const changes = Object.fromEntries(Object.keys(input.changes).map((name) => [name, tidied[name]]))
@@ -459,7 +463,7 @@ export const operations = {
   }),
   seo_report: operation({
     title: 'Show how the website does in search',
-    description: 'Gives the last check of the live website, which runs by itself after anything is published. problems lists what’s worth fixing, new ones first: field says which field of the page to change with save_draft, and without one it’s in the website’s code. ideas lists pages that name another page and don’t link to it. Nothing adds those links by itself, so read the page and decide. pages has every page with what search engines get now (live), what someone wrote for them in the draft (written), and how many pages link to it. Fix several titles and descriptions at once with save_seo.',
+    description: 'Gives the last check of the live website, which runs by itself after anything is published. problems lists what’s worth fixing, new ones first: field says which field of the page to change with save_draft, and without one it’s in the website’s code. ideas lists pages that name another page and don’t link to it. Nothing adds those links by itself, so read the page and decide. If field is there, the words are in that field, and link_words makes them a link. pages has every page with what search engines get now (live), what someone wrote for them in the draft (written), and how many pages link to it. Fix several titles and descriptions at once with save_seo.',
     input: {},
     reads: true,
     run: (context) => context.seo.report(),
@@ -496,6 +500,25 @@ export const operations = {
         context.together.change(id, now.page.fields, () => describe(context, now.page).draft, now.revision, changes, context.by, !!context.level)
       }
       return context.seo.report()
+    },
+  }),
+  link_words: operation({
+    title: 'Make some words a link',
+    description: 'Makes the first place in a page’s rich text that says some words a link, in the draft, and leaves everything else as it is. It’s for the ideas in seo_report. Read the page first, to see that the link makes sense there.',
+    input: { page, field: z.string().describe('The rich text field, such as "body", or "answers.0.text" in a list'), words: z.string().describe('The words, as the page says them'), to: z.string().describe('Where the link goes, such as /blog or https://…') },
+    run: async (context, input) => {
+      const now = await open(context, input.page)
+      editable(now.page)
+      const says = richIn(now.page.fields, now.draft)[input.field]
+      if (says === undefined) throw new Problem('invalid', `“${input.field}” isn’t a rich text field of this page. ${Object.keys(richIn(now.page.fields, now.draft)).length ? `The ones it has are: ${Object.keys(richIn(now.page.fields, now.draft)).join(', ')}.` : 'It has none.'}`)
+      if (!isSafeHref(input.to)) throw new Problem('invalid', 'Start the address with https://, or with / for a page on this website.')
+      const linked = linkWords(says, input.words, input.to)
+      if (linked === undefined) throw new Problem('invalid', `“${input.words}” isn’t there, or it’s a heading or a link already.`)
+      const next = structuredClone(now.draft)
+      const [name = '', index, part = ''] = input.field.split('.')
+      if (index === undefined) next[name] = linked; else (next[name] as Content[])[Number(index)]![part] = linked
+      context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, now.revision, { [name]: next[name] }, context.by, !!context.level)
+      return details(context, input.page)
     },
   }),
   list_redirects: operation({

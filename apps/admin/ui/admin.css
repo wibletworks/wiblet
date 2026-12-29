@@ -194,6 +194,42 @@ dt { color: var(--soft); }
 /* The picture itself is right there on the page. */
 .pop .picture > img { display: none; }
 .parts { display: grid; gap: 18px; }
+.format { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.format > span { display: inline-flex; gap: 1px; }
+.format > span + span { margin-left: 5px; padding-left: 6px; border-left: 1px solid var(--line); }
+.format .tool { width: 32px; height: 32px; font-size: 15px; }
+.format .tool[aria-pressed=true] { background: color-mix(in srgb, var(--action) 18%, transparent); color: var(--action); }
+.format.link-to { gap: 6px; }
+.format.link-to input { flex: 1; width: 220px; min-width: 0; min-height: 34px; margin: 0; padding: 4px 9px; border: 1px solid var(--edge); border-radius: 7px; background: var(--raise); }
+.format.link-to .button { min-height: 34px; }
+.format.link-to .trouble { flex-basis: 100%; }
+.bar { position: absolute; z-index: 1; width: max-content; max-width: calc(100% - 8px); padding: 4px; border: 1px solid var(--edge); border-radius: 10px; background: var(--sheet); box-shadow: 0 4px 14px #0003; }
+.rich { display: grid; gap: 8px; margin-top: 6px; }
+.rich > .format:not(.link-to) { margin-left: -6px; }
+.rich > .format > span + span { margin: 0; padding: 0; border: 0; }
+.rich .ProseMirror-hideselection { caret-color: transparent; }
+.rich [data-wiblet-typing] { min-height: 160px; max-height: 60vh; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raise); white-space: pre-wrap; overflow: auto; overflow-wrap: break-word; }
+.rich [data-wiblet-typing]:focus { outline: 2px solid var(--action); outline-offset: 1px; }
+.rich [data-wiblet-typing][aria-invalid] { border-color: var(--stop); }
+.rich [data-wiblet-typing] > * + *, .rich [data-wiblet-typing] :is(li, blockquote) > * + * { margin-top: 0.7em; }
+.rich [data-wiblet-typing] :is(h2, h3, h4) { font-size: 16px; font-weight: 650; line-height: 1.3; }
+.rich [data-wiblet-typing] h2 { font-size: 19px; }
+.rich [data-wiblet-typing] h4 { font-size: 15px; }
+.rich [data-wiblet-typing] :is(ul, ol) { padding-left: 1.4em; }
+.rich [data-wiblet-typing] ul { list-style: disc; }
+.rich [data-wiblet-typing] ol { list-style: decimal; }
+.rich [data-wiblet-typing] li { position: relative; }
+.rich [data-wiblet-typing] :is(blockquote, pre, figure) { margin-inline: 0; margin-bottom: 0; }
+.rich [data-wiblet-typing] > :is(blockquote, pre, figure):first-child { margin-top: 0; }
+.rich [data-wiblet-typing] blockquote { padding-left: 12px; border-left: 3px solid var(--line); }
+.rich [data-wiblet-typing] pre { padding: 9px 11px; border-radius: 6px; background: var(--desk); white-space: pre-wrap; }
+.rich [data-wiblet-typing] figcaption { color: var(--soft); font-size: 14px; }
+.rich [data-wiblet-typing] img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
+.rich [data-wiblet-typing] hr { border: 0; border-top: 1px solid var(--edge); }
+.rich .ProseMirror-selectednode { outline: 3px solid var(--action); outline-offset: 2px; }
+.theirs-cursor { position: relative; margin: 0 -1px; border-left: 2px solid color-mix(in srgb, var(--who) 65%, var(--ink)); }
+.theirs-marked { background: color-mix(in srgb, var(--who) 38%, transparent); }
+.picture input + label { display: block; margin-top: 12px; }
 .hint { align-self: center; margin-left: auto; color: var(--soft); font-size: 14px; }
 .history li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; }
 .history li + li { border-top: 1px solid var(--line); }

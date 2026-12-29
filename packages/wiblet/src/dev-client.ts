@@ -114,6 +114,21 @@ function* placesOf({ path, index = 0, from = index, name, colour }: Doing['peopl
   let found = false
   const range = document.createRange()
   for (const element of showing(path)) {
+    if (element.getAttribute('data-wiblet-rich')) {
+      // Rich text counts its letters over all of its words, and here they're in many elements.
+      const walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      let before = 0
+      let ends = false
+      for (let node = walk.nextNode(); node && !ends; node = walk.nextNode()) {
+        const long = node.nodeValue!.length
+        const at = (one: number) => Math.max(0, Math.min(one - before, long))
+        if (first !== last && last > before && first < before + long) { range.setStart(node, at(first)); range.setEnd(node, at(last)); for (const at of range.getClientRects()) yield { kind: 'highlight', at, who } }
+        if (!found && index <= before + long) { found = true; range.setStart(node, at(index)); range.collapse(true); yield { kind: 'cursor', at: range.getClientRects()[0] ?? node.parentElement!.getBoundingClientRect(), label: name, who } }
+        before += long
+        ends = found && before >= last
+      }
+      continue
+    }
     const [start, end] = element.getAttribute('data-wiblet-words')?.split('-').map(Number) ?? []
     if (start === undefined || last < start || first > end!) continue
     const node = element.firstChild

@@ -1,5 +1,6 @@
 // The rules for content. The admin and the website both use these, so they always agree.
-import type { Content, Field, Fields, Link, Media, StartPicture } from './index.ts'
+import type { Content, Field, Fields, Link, Media, RichContent, StartPicture } from './index.ts'
+import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
 export interface ContentProblem {
   /** Where it is, such as "heading" or "guides.0.title". */
@@ -39,6 +40,8 @@ export function mediaOf(file: string) {
 }
 /** Every picture some content uses. */
 export function mediaIn(content: unknown): string[] {
+  // Rich text names its pictures by their address.
+  if (typeof content === 'string') return [...content.matchAll(/\/media\/([a-z0-9-]+\.[a-z]+)/g)].flatMap(([, id]) => (isMediaId(id!) ? [id!] : []))
   if (Array.isArray(content)) return content.flatMap(mediaIn)
   if (!isObject(content)) return []
   return isMediaChoice(content) && isMediaId(content.id) ? [content.id] : Object.values(content).flatMap(mediaIn)
@@ -59,7 +62,9 @@ function tidyValue(field: Field, value: unknown): unknown {
   if (field.kind === 'media') return isMediaChoice(value) ? { id: value.id, alt: value.alt } : isStartPicture(value) ? value : undefined
   if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item)) : undefined
   if (field.kind === 'toggle') return typeof value === 'boolean' ? value : undefined
-  return typeof value === 'string' ? value : undefined
+  if (typeof value !== 'string') return
+  // Words from a longer text become rich text as they are, so a field can change from one to the other.
+  return field.kind === 'richText' ? richOf(value).tidy : value
 }
 
 /** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. */
@@ -78,10 +83,26 @@ export function mediaSource(id: string, alt: string): Media {
 /** The picture from the library that a page's code starts with, if it's one of those and not a file. */
 export const mediaAt = (src: string) => { const id = src.startsWith('/media/') ? src.slice(7) : ''; return isMediaId(id) ? id : undefined }
 
+/** Rich text as the page's code gets it. Nothing is read until the code asks for it, because a list of posts seldom shows what's in them. */
+function richForPage(markdown: string): RichContent {
+  const ready = (blocks: Block[]): Block<Media>[] => blocks.map((one) => (one.kind === 'picture' ? { ...one, picture: mediaSource(one.picture.id, one.picture.alt) }
+    : one.kind === 'list' ? { ...one, items: one.items.map(ready) } : one.kind === 'quote' ? { ...one, blocks: ready(one.blocks) } : one))
+  let blocks: Block<Media>[] | undefined
+  return { get blocks() { return (blocks ??= ready(richOf(markdown).blocks)) }, get text() { return wordsOf(richOf(markdown).blocks) } }
+}
+/** The first words and the first picture of some rich text, for search engines. */
+export function richStart(markdown: string) {
+  const all = everyBlock(richOf(markdown).blocks)
+  const words = all.flatMap((one) => (one.kind === 'paragraph' ? [one.words.map(({ text }) => text).join('')] : [])).join(' ')
+  const [picture] = picturesOf(all)
+  return { words, picture: picture && mediaSource(picture.id, picture.alt) }
+}
+
 /** The content as the page's code gets it, with each picture ready for an <img>. */
 export function forPage(fields: Fields, content: Content): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
     if (field.kind === 'list') return [name, (content[name] as Content[]).map((item) => forPage(field.fields, item))]
+    if (field.kind === 'richText') return [name, richForPage(content[name] as string)]
     if (field.kind !== 'media') return [name, content[name]]
     const picture = content[name] as MediaChoice | StartPicture
     const alt = field.decorative ? '' : picture.alt
@@ -109,7 +130,7 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
       else value.forEach((item, index) => problems.push(...shapeProblems(field.fields, item, true, `${path}.${index}.`)))
     } else if (field.kind === 'toggle') {
       if (typeof value !== 'boolean') problems.push({ field: path, message: 'This has to be true or false.' })
-    } else if (typeof value !== 'string') problems.push({ field: path, message: 'This has to be text.' })
+    } else if (typeof value !== 'string') problems.push({ field: path, message: field.kind === 'richText' ? 'This has to be text, written as Markdown.' : 'This has to be text.' })
   }
   if (whole) for (const name of Object.keys(fields)) if (!Object.hasOwn(content, name)) problems.push({ field: at + name, message: 'This is missing. Send an empty value to leave it blank.' })
   return problems
@@ -138,6 +159,13 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
       if (!id) { if (!field.optional) blank(name, 'Choose a picture.') }
       else if (!has.media(id)) add(name, 'This picture isn’t in the media library any more. Choose another.')
       else if (!alt.trim() && !field.decorative) blank(name, 'Say what the picture shows, for people who can’t see it.')
+    } else if (field.kind === 'richText') {
+      const { blocks } = richOf(value as string)
+      if (!blocks.length && !field.optional) blank(name, 'Fill this in.')
+      for (const href of linksOf(blocks)) if (!isSafeHref(href)) add(name, `A link goes to “${href}”. Start the address with https://, or with / for a page on this website.`)
+      const pictures = picturesOf(blocks)
+      if (pictures.some(({ id }) => !has.media(id))) add(name, 'One of its pictures isn’t in the media library any more. Choose another.')
+      else if (pictures.some(({ alt }) => !alt.trim())) blank(name, 'Say what each picture shows, for people who can’t see it.')
     } else if (field.kind === 'toggle') {
       // Both ways are an answer.
     } else if (field.kind === 'entry') {
@@ -152,6 +180,10 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
   }
   return problems
 }
+
+/** Every rich text in some content, by its path. */
+export const richIn = (fields: Fields, content: Content, at = ''): Record<string, string> => Object.assign({}, ...Object.entries(fields).map(([name, field]) => (
+  field.kind === 'richText' ? { [at + name]: content[name] } : field.kind === 'list' ? Object.assign({}, ...((content[name] ?? []) as Content[]).map((item, index) => richIn(field.fields, item, `${at}${name}.${index}.`))) : {})))
 
 export const sameContent = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 

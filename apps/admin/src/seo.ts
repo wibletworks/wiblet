@@ -4,13 +4,14 @@ import type { Content } from 'wiblet'
 import type { Redirect } from 'wiblet/addresses'
 import { readablePath } from 'wiblet/content'
 import { searchKey } from 'wiblet/http'
+import { linksOf, linkWords, richOf } from 'wiblet/rich'
 import { readHead, type Head } from 'wiblet/seo'
 import type { PageState } from './operations.ts'
 import { Problem } from './problem.ts'
 import type { Website } from './website.ts'
 
 /** A page or entry, as the admin has it. */
-export interface SeoItem { publishedAt?: string | undefined; id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean }
+export interface SeoItem { publishedAt?: string | undefined; id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Its rich text, by field. */ rich?: Record<string, string>; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean }
 
 /** What the live page says. */
 export interface Reading extends Head { id: string; status: number; headings: number; /** Pictures with no description at all. An empty one is fine, for a picture that adds nothing. */ undescribed: string[]; /** Every address on this website that it links to. */ links: string[]; /** The ones in the page's own part, and not in what every page has around it. */ own: string[]; text: string }
@@ -31,7 +32,7 @@ export interface SeoProblem {
   isNew: boolean
   ignored: boolean
 }
-export interface LinkIdea { page: string; title: string; words: string; to: string; toTitle: string; toPath: string }
+export interface LinkIdea { page: string; /** The rich text field that says the words, where they can be made a link. */ field?: string; title: string; words: string; to: string; toTitle: string; toPath: string }
 export interface SeoPage { id: string; title: string; path: string; state: PageState; collection?: string; /** What someone wrote for search engines, in the draft. */ written?: { title: string; description: string; hidden: boolean }; /** What search engines get now, if it's live. */ live?: Pick<Head, 'title' | 'description' | 'picture' | 'hidden'>; /** Only its search words differ from what's live, so publishing changes nothing else. */ onlySeo: boolean; linksIn: number; linksOut: number; /** When its words last went live. */ publishedAt?: string }
 export interface SeoReport { checkedAt?: string; checking: boolean; trouble?: string; pages: SeoPage[]; problems: SeoProblem[]; ideas: LinkIdea[]; /** Telling search engines about each change. It's missing where they couldn't open the website anyway. */ telling?: Telling }
 export interface Telling { on: boolean; /** The last time it told them. */ last?: { at: string; pages: number; trouble?: string } }
@@ -68,7 +69,8 @@ type Found = Omit<SeoProblem, 'isNew' | 'ignored' | 'title' | 'path'>
 export function findProblems(items: SeoItem[], readings: Reading[], redirects: Pick<Redirect, 'from' | 'to'>[], missing: Set<string>): Found[] {
   const found: Found[] = []
   const add = (kind: Found['kind'], page: string, message: string, more: { link?: string; about?: string } = {}) => {
-    const field = more.link && fieldWith(items.find((one) => one.id === page)?.draft, more.link)
+    const item = items.find((one) => one.id === page)
+    const field = more.link && (fieldWith(item?.draft, more.link) ?? Object.entries(item?.rich ?? {}).find(([, words]) => linksOf(richOf(words).blocks).some((href) => href.replace(/[?#].*$/, '').replace(/(.)\/+$/, '$1') === more.link))?.[0])
     found.push({ key: [kind, page, more.link ?? more.about].filter(Boolean).join(' '), kind, page, message, ...(more.link && { link: more.link }), ...(field && { field }) })
   }
   const lead = new Map(redirects.map((one) => [one.from, one.to]))
@@ -227,7 +229,13 @@ export function openSeo({ db, website, siteKey, everything, changed, indexNow = 
         }),
         problems: (checked?.problems ?? []).flatMap((one) => { const page = known.get(one.page); return page ? [{ ...one, title: page.title, path: page.path, isNew: checked!.fresh.includes(one.key), ignored: ignored.has(one.key) }] : [] }).sort((a, b) => Number(b.isNew) - Number(a.isNew)),
         ...(telling() && { telling: telling()! }),
-        ideas: (checked?.ideas ?? []).filter((one) => known.has(one.page) && known.has(one.to)),
+        // An idea is done with once the draft has the link, though the live page doesn't yet.
+        ideas: (checked?.ideas ?? []).filter((one) => known.has(one.page) && known.has(one.to)).flatMap((one) => {
+          const rich = Object.entries(known.get(one.page)!.rich ?? {})
+          if (rich.some(([, words]) => linksOf(richOf(words).blocks).includes(one.toPath))) return []
+          const field = rich.find(([, words]) => linkWords(words, one.words, one.toPath) !== undefined)?.[0]
+          return [{ ...one, ...(field && { field }) }]
+        }),
       }
     },
     /** Settles when a check that's running is done. */

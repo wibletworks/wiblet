@@ -5,6 +5,7 @@ import type { Choice } from '../src/operations.ts'
 import { movedEnds, typed, type View } from '../src/shared.ts'
 import { PictureBox } from './Media.tsx'
 import { Icon } from './parts.tsx'
+import { RichBox } from './Rich.tsx'
 import type { Other, SharedDraft } from './shared-draft.ts'
 
 /** What every part of a form needs. The view is what this drawing of the form shows, so a change always goes to what the person saw. */
@@ -66,6 +67,14 @@ export function OneField({ field, value, at, shelf, editing }: OneProps<Field, u
       <label htmlFor={id}>{label}</label>
       {help}
     </div>
+  )
+  if (field.kind === 'richText') return (
+    <fieldset className="field" data-field={at}>
+      <legend>{label}</legend>
+      {help}
+      <RichBox {...about} at={at} label={field.label} editing={editing} />
+      <Trouble id={`${id}-problem`}>{problem}</Trouble>
+    </fieldset>
   )
   const text = value as string
   return (
