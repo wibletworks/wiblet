@@ -21,6 +21,8 @@ export interface WebsiteOptions {
   data: string
   /** How many times the code has changed since the website started. */
   changes?: () => number
+  /** Shows pages that nobody has published, and takes the whole content at once. Whoever runs it decides who can see it. */
+  test?: boolean
   /** On your own computer only. */
   dev?: {
     /** Finishes each page, with where it stands. */
@@ -37,7 +39,7 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, dev }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, test, dev }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -63,6 +65,12 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
   /** On your own computer, wiblet pull may have just brought new content. */
   const lookAgain = () => { if (dev && publishedMark(data) !== mark) take(readPublished(data)) }
 
+  /** Draws everything that visitors can see, and says what the code fails on. */
+  function check(site: Site) {
+    const places = [...Object.keys(site.pages).map((id) => placeById(site, id)!).filter((place) => test || published[place.id] || isWrittenInCode(place)), ...Object.keys(published).filter((id) => id.includes('/')).flatMap((id) => placeById(site, id) ?? [])]
+    return places.flatMap((place) => { try { draw(site, place, published[place.id]?.content ?? {}, published); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
+  }
+
   async function bridge(request: IncomingMessage, response: ServerResponse, action: string) {
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
     const site = await load()
@@ -70,11 +78,14 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
       const needs = mediaInCode().filter((id) => !media.has(id))
       return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), ...(needs.length && { needs }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
-    if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', ...(dev ? ['work'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
+    if (action === 'check' && request.method === 'GET') return send(response, 200, { problems: check(site) })
+    if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
-    const body = await readJson(request) as Partial<Release> & Work & { page?: string; bridge?: number }
+    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
     if (dev && action === 'work') return send(response, 200, await dev.hear(body, site))
+    // A test website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
+    if (test && action === 'content') { keep(body.published ?? {}); return send(response, 200, { problems: check(site) }) }
     const id = body.page ?? ''
     const now = Object.hasOwn(published, id) ? published[id] : undefined
     if (action === 'release') return now ? send(response, 200, now) : send(response, 404, { message: `"${id}" isn’t published.` })
@@ -129,7 +140,7 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
     const missing: Place = { id: '', path, fields: {}, start: {}, title: () => 'Page not found', component: site.notFound ?? (() => createElement('p', null, 'There is no page here.')) }
     // A visitor can't tell a page that isn't published from an address that never existed. The person building the site sees it, and every draft.
     const draft = place && dev?.draft(place.id)
-    const early = dev && place && (draft || !place.slug) && !visible
+    const early = (dev || test) && place && (draft || !place.slug) && !visible
     const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
     const html = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change)) : draw(site, what, content, published)
     response.writeHead(visible || early ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
