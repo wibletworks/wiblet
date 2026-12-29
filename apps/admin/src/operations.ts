@@ -174,7 +174,7 @@ const toFix = ({ store }: Context, page: Item, draft: Content) => publishProblem
 
 async function details(context: Context, id: string): Promise<PageDetails> {
   const { page, site, status, summary, draft, revision, before } = await open(context, id)
-  if (summary.state !== 'code') context.together.remember(id, page.fields, draft)
+  if (summary.state !== 'code') context.together.remember(id, page.fields, () => describe(context, page).draft)
   const picks = Object.values(page.fields).flatMap((field) => (field.kind === 'list' ? Object.values(field.fields) : [field])).flatMap((field) => (field.kind === 'entry' ? [field.collection] : []))
   const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
   return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), choices, website: status }
@@ -198,7 +198,7 @@ function mediaRow({ store }: Context, id: string) {
 }
 
 /** Makes the whole draft say something else. The check and the save happen together, with nothing able to come between them. */
-const write = ({ together, by }: Context, { page, draft }: { page: Item; draft: Content }, content: Content) => together.replace(page.id, page.fields, draft, content, by)
+const write = (context: Context, page: Item, content: Content) => context.together.replace(page.id, page.fields, () => describe(context, page).draft, content, context.by)
 
 function operation<Shape extends z.ZodRawShape, Result>(parts: {
   title: string
@@ -260,8 +260,7 @@ export const operations = {
       for (let count = 2; taken(slug); count++) slug = `${wanted.slice(0, 74)}-${count}`
       const id = `${chosen.id}/${slug}`
       context.store.addEntry(id, context.by)
-      const draft = tidy(chosen.fields, { [chosen.titledBy]: input.title.trim() }, chosen.start)
-      write(context, { page: entryItem(chosen, id, slug), draft }, draft)
+      write(context, entryItem(chosen, id, slug), tidy(chosen.fields, { [chosen.titledBy]: input.title.trim() }, chosen.start))
       return details(context, id)
     },
   }),
@@ -281,10 +280,10 @@ export const operations = {
       editable(now.page)
       const problems = shapeProblems(now.page.fields, input.changes)
       if (problems.length) throw new Problem('invalid', 'The changes don’t fit the page’s fields, so nothing was saved.', problems)
-      const whole = tidy(now.page.fields, { ...now.draft, ...input.changes })
-      const changes = Object.fromEntries(Object.keys(input.changes).map((name) => [name, whole[name]]))
+      const tidied = tidy(now.page.fields, input.changes)
+      const changes = Object.fromEntries(Object.keys(input.changes).map((name) => [name, tidied[name]]))
       // A revision from too long ago can't say what was changed.
-      if (!context.together.change(input.page, now.page.fields, now.draft, input.revision, changes, context.by)) sameRevision(input.revision, now.revision)
+      if (!context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, input.revision, changes, context.by)) sameRevision(input.revision, now.revision)
       return details(context, input.page)
     },
   }),
@@ -296,7 +295,7 @@ export const operations = {
       const now = await open(context, input.page)
       editable(now.page)
       sameRevision(input.revision, now.revision)
-      if (!sameContent(now.before, now.draft)) write(context, now, now.before)
+      if (!sameContent(now.before, now.draft)) write(context, now.page, now.before)
       return { ...await details(context, input.page), discarded: now.draft }
     },
   }),
@@ -344,7 +343,7 @@ export const operations = {
       editable(now.page)
       if (context.store.live(input.page)) {
         // Taking it down must not lose what it said, so a draft that only ever matched the live version is written down first.
-        if (!context.store.draft(input.page)) write(context, now, now.draft)
+        if (!context.store.draft(input.page)) write(context, now.page, now.draft)
         await context.website.takeDown(input.page)
         context.store.setDown(input.page)
       }
@@ -395,7 +394,7 @@ export const operations = {
       const old = context.store.version(input.page, input.version)
       if (!old) throw new Problem('not_found', 'That version of the page doesn’t exist. page_history lists the ones that do.')
       const content = tidy(now.page.fields, old.content, now.page.start)
-      if (!sameContent(content, now.draft)) write(context, now, content)
+      if (!sameContent(content, now.draft)) write(context, now.page, content)
       return { ...await details(context, input.page), discarded: now.draft }
     },
   }),

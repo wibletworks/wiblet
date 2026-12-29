@@ -37,8 +37,8 @@ export function openTogether(store: Store, changed: () => void) {
   const drafts = new Map<string, Draft>()
   const revisionOf = (page: string) => store.draft(page)?.revision ?? 0
 
-  /** Opens a draft, and fits it to the fields that the code has now and to what the draft says. */
-  function open(page: string, fields: Fields, content: Content): Draft {
+  /** Opens a draft, and fits it to the fields that the code has now. It asks what the draft says at this very moment, because someone may have typed since anyone last looked. */
+  function open(page: string, fields: Fields, says: () => Content): Draft {
     let one = drafts.get(page)
     if (!one) {
       const doc = new Y.Doc()
@@ -55,6 +55,7 @@ export function openTogether(store: Store, changed: () => void) {
       })
     }
     one.fields = fields
+    const content = says()
     if (!sameContent(read(contentOf(one.doc), fields).content, content)) one.doc.transact(() => write(contentOf(one!.doc), fields, content))
     return one
   }
@@ -71,16 +72,16 @@ export function openTogether(store: Store, changed: () => void) {
 
   return {
     /** Remembers the draft as it is now, so a change made from this revision can be joined with whatever comes after. */
-    remember(page: string, fields: Fields, content: Content) {
-      const { doc, moments } = open(page, fields, content)
+    remember(page: string, fields: Fields, says: () => Content) {
+      const { doc, moments } = open(page, fields, says)
       const revision = revisionOf(page)
       if (moments.has(revision)) return
       moments.set(revision, Y.encodeStateAsUpdate(doc))
       if (moments.size > REMEMBERED) moments.delete(moments.keys().next().value!)
     },
     /** Joins a change with everyone else's. Gives false if it was made from a draft too old to tell what it changed. */
-    change(page: string, fields: Fields, content: Content, from: number, changes: Content, by: string): boolean {
-      const { doc, moments } = open(page, fields, content)
+    change(page: string, fields: Fields, says: () => Content, from: number, changes: Content, by: string): boolean {
+      const { doc, moments } = open(page, fields, says)
       const moment = from === revisionOf(page) ? Y.encodeStateAsUpdate(doc) : moments.get(from)
       if (!moment) return false
       const copy = new Y.Doc()
@@ -105,8 +106,8 @@ export function openTogether(store: Store, changed: () => void) {
       return true
     },
     /** Makes the whole draft say this, whatever it says now. */
-    replace(page: string, fields: Fields, content: Content, next: Content, by: string) {
-      const { doc, screens } = open(page, fields, content)
+    replace(page: string, fields: Fields, says: () => Content, next: Content, by: string) {
+      const { doc, screens } = open(page, fields, says)
       const before = revisionOf(page)
       doc.transact(() => write(contentOf(doc), fields, next), { by } satisfies Who)
       if (revisionOf(page) !== before) return

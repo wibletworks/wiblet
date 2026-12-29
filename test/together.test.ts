@@ -7,9 +7,12 @@ import { createDecoder, readVarString, readVarUint } from 'lib0/decoding'
 import { createEncoder, toUint8Array, writeVarString, writeVarUint, writeVarUint8Array } from 'lib0/encoding'
 import { WebSocket } from 'ws'
 import * as Y from 'yjs'
-import { contentOf, moveItem, read, rewrite, type, typed, write } from '../apps/admin/src/shared.ts'
+import { contentOf, moveItem, read, rewrite, SAY, type, typed, write } from '../apps/admin/src/shared.ts'
 import type { Joined } from '../apps/admin/ui/live.ts'
 import { SharedDraft } from '../apps/admin/ui/shared-draft.ts'
+import { run, type Context } from '../apps/admin/src/operations.ts'
+import { openStore } from '../apps/admin/src/store.ts'
+import { openTogether } from '../apps/admin/src/together.ts'
 import { install } from './install.ts'
 
 type Install = Awaited<ReturnType<typeof install>>
@@ -94,6 +97,33 @@ test('two tabs and an agent type in the same words, and nobody loses any', async
   await until('the cursor moved along', () => one.draft.others.find(({ name }) => name === 'Another tab')?.cursor?.index === 8)
   await two.cut()
   await until('they’re gone', () => one.draft.others.length === 1)
+})
+
+test('looking at a page while someone types in it never puts older words back', async (t) => {
+  const store = openStore(':memory:')
+  const together = openTogether(store, () => {})
+  t.after(() => { together.stop(); store.close() })
+  const page = { id: 'a', title: 'A', path: '/a', fields: { words: { kind: 'text', label: 'Words' } }, start: { words: 'Start' } }
+  const website = { url: 'http://localhost:1', describe: async () => ({ site: { name: 'x', pages: [page], collections: [] }, live: {}, codeVersion: 1 }) }
+  const context = { store, together, website, startPictures: new Map(), guides: '', by: 'You' } as unknown as Context
+  const { revision } = await run(context, 'get_page', { page: 'a' }) as { revision: number }
+  let updates = 0
+  const out = createEncoder()
+  writeVarString(out, 'a')
+  writeVarUint(out, SAY.open)
+  writeVarUint8Array(out, Y.encodeStateVector(new Y.Doc()))
+  await together.join((news) => { const from = createDecoder(news); readVarString(from); if (readVarUint(from) === SAY.update) updates++ }, async () => {}).hear(toUint8Array(out))
+  // The change arrives at every moment there is while the page is being looked at.
+  for (let moment = 0; moment < 40; moment++) {
+    const looking = run(context, 'get_page', { page: 'a' })
+    for (let wait = 0; wait < moment; wait++) await undefined
+    const words = `Typed ${moment}`
+    assert.ok(together.change('a', page.fields as never, () => store.draft('a')?.content ?? page.start, store.draft('a')?.revision ?? revision, { words }, 'You'))
+    await looking
+    assert.equal((await run(context, 'get_page', { page: 'a' }) as any).draft.words, words, `after ${moment}`)
+    assert.equal(store.draft('a')!.revision, moment + 1)
+    assert.equal(updates, moment + 1, `the others hear of the change ${moment} and of nothing else`)
+  }
 })
 
 test('undo takes back only what was done in that tab', async (t) => {
