@@ -1,0 +1,171 @@
+// Brings what's live on a Wiblet somewhere else to this computer, so the whole website runs here. It only ever reads from there. Nothing here is in a live website.
+import { spawn } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { hostname } from 'node:os'
+import { basename, join } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
+import { mediaFiles, mediaIn } from './content.ts'
+import { listen } from './http.ts'
+import { mediaCheck, openMedia } from './media.ts'
+import { readPublished, writePublished } from './published.ts'
+import type { Published } from './render.ts'
+
+/** What this folder remembers about the Wiblet it's connected to. It's in .wiblet, so git never has it. */
+interface Connection { address: string; client: string; access: string; refresh?: string; until: number }
+/** What the last copy brought, by the version of each page. */
+interface Copied { address: string; at: string; versions: Record<string, string> }
+export interface LiveContent { name: string; published: Published }
+
+/** Something to say to the person, without a stack. */
+export class ConnectProblem extends Error {}
+const isHere = (url: URL) => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+const readFile = <T>(file: string): T | undefined => { try { return JSON.parse(readFileSync(file, 'utf8')) as T } catch { return undefined } }
+/** Swaps the whole file at once. Only this person can read it. */
+const writeFile = (file: string, value: unknown) => { writeFileSync(`${file}.next`, JSON.stringify(value, null, 2), { mode: 0o600 }); renameSync(`${file}.next`, file) }
+
+export function addressFrom(given: string) {
+  const url = URL.parse(/^[a-z]+:\/\//i.test(given) ? given : `https://${given}`)
+  if (!url || !/^https?:$/.test(url.protocol)) throw new ConnectProblem(`“${given}” isn’t a web address. Give the one that you open Wiblet’s admin at, such as https://admin.example.com.`)
+  if (url.protocol === 'http:' && !isHere(url)) throw new ConnectProblem('That address has to start with https://, because your access to it would travel in the open.')
+  return url.origin
+}
+
+/** Which Wiblet a website belongs to. It's in package.json, so everyone who clones the website has it. */
+export const addressOf = (root: string) => { const given = readFile<{ wiblet?: { address?: unknown } }>(join(root, 'package.json'))?.wiblet?.address; return typeof given === 'string' ? addressFrom(given) : undefined }
+export function saveAddress(root: string, address: string) {
+  const file = join(root, 'package.json')
+  const text = readFileSync(file, 'utf8')
+  const about = JSON.parse(text) as { wiblet?: object }
+  const space = /^\{\r?\n([ \t]+)/.exec(text)?.[1] ?? '  '
+  writeFileSync(file, `${JSON.stringify({ ...about, wiblet: { ...about.wiblet, address } }, null, space)}\n`)
+}
+export const lastCopy = (data: string) => readFile<Copied>(join(data, 'copied.json'))
+
+async function reach(address: string, path: string, options: RequestInit = {}, seconds = 30) {
+  try {
+    return await fetch(address + path, { ...options, signal: AbortSignal.timeout(seconds * 1000) })
+  } catch {
+    throw new ConnectProblem(`Wiblet at ${address} isn’t answering.`)
+  }
+}
+
+/** Has the person's own browser open an address. BROWSER=none leaves that to them. */
+function openBrowser(url: string) {
+  if (process.env.BROWSER === 'none') return
+  const [command, ...args] = process.platform === 'darwin' ? ['open', url] : process.platform === 'win32' ? ['rundll32', 'url.dll,FileProtocolHandler', url] : ['xdg-open', url]
+  spawn(command!, args, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref()
+}
+
+const page = (title: string, words: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title><style>:root{color-scheme:light dark}body{max-width:32em;margin:15vh auto;padding:0 24px;font:16px/1.5 system-ui}</style><h1>${title}</h1><p>${words}</p>`
+
+async function askForTokens(address: string, client: string, body: Record<string, string>): Promise<Connection | undefined> {
+  const response = await reach(address, '/oauth/token', { method: 'POST', body: new URLSearchParams({ client_id: client, resource: `${address}/mcp`, ...body }) })
+  const answer = await response.json().catch(() => undefined) as { access_token?: string; refresh_token?: string; expires_in?: number } | undefined
+  if (response.status >= 500) throw new ConnectProblem(`Wiblet at ${address} hit a fault of its own.`)
+  return response.ok && answer?.access_token ? { address, client, access: answer.access_token, ...(answer.refresh_token && { refresh: answer.refresh_token }), until: Date.now() + (answer.expires_in ?? 0) * 1000 } : undefined
+}
+
+/** Someone says yes in their browser, the same way as for an agent. It only asks to look. */
+async function signIn(address: string, name: string, say: (link: string) => void): Promise<Connection> {
+  const about = await reach(address, '/.well-known/oauth-protected-resource/mcp')
+  const { resource, resource_name } = await about.json().catch(() => ({})) as { resource?: string; resource_name?: string }
+  if (!about.ok || resource_name !== 'Wiblet') throw new ConnectProblem(`There’s no Wiblet admin at ${address}, or it’s too old for this. Give the address that you open the admin at.`)
+  if (resource !== `${address}/mcp`) throw new ConnectProblem(`Wiblet there goes by another address, ${new URL(resource!).origin}. Use that one.`)
+
+  let back: (query: URLSearchParams) => void
+  const answered = new Promise<URLSearchParams>((done) => { back = done })
+  const state = randomBytes(24).toString('base64url')
+  const server = createServer((request, response) => {
+    const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost')
+    // Only the answer to this question counts, whatever else finds the port.
+    const ours = pathname === '/signed-in' && searchParams.get('state') === state
+    response.writeHead(ours ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', connection: 'close' })
+    response.end(!ours ? page('Nothing here', 'This isn’t the page you want.') : searchParams.has('code') ? page('That’s done', 'The website’s content is on its way. You can close this tab and go back to your terminal.') : page('Nothing was copied', 'You can close this tab.'))
+    if (ours) back(searchParams)
+  })
+  const redirect = `${(await listen(server, 0)).replace('localhost', '127.0.0.1')}/signed-in`
+  try {
+    const registered = await reach(address, '/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: name, redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }) })
+    const { client_id: client } = await registered.json().catch(() => ({})) as { client_id?: string }
+    if (!client) throw new ConnectProblem(`Wiblet at ${address} wouldn’t start a sign-in.`)
+    const verifier = randomBytes(32).toString('base64url')
+    const link = `${address}/oauth/authorize?${new URLSearchParams({ client_id: client, redirect_uri: redirect, response_type: 'code', scope: 'read', state, resource: `${address}/mcp`, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })}`
+    say(link)
+    openBrowser(link)
+    const answer = await Promise.race([answered, setTimeout(10 * 60_000, undefined, { ref: false })])
+    if (!answer) throw new ConnectProblem('Nobody answered in the browser within 10 minutes.')
+    const code = answer.get('code')
+    if (!code) throw new ConnectProblem('Someone said no in the browser.')
+    const got = await askForTokens(address, client, { grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier })
+    if (!got) throw new ConnectProblem('The sign-in didn’t finish. Try again.')
+    return got
+  } finally {
+    server.close()
+  }
+}
+
+/** Asks for things with a token that works, signing in when it has to. */
+async function openConnection(root: string, data: string, address: string, say: (link: string) => void) {
+  const file = join(data, 'connection.json')
+  const { WIBLET_TOKEN: given } = process.env
+  let now = readFile<Connection>(file)
+  if (now?.address !== address) now = undefined
+  const keep = (next: Connection) => { mkdirSync(data, { recursive: true }); writeFile(file, now = next); return next }
+  const renew = async () => {
+    const next = now?.refresh && await askForTokens(address, now.client, { grant_type: 'refresh_token', refresh_token: now.refresh })
+    return keep(next || await signIn(address, `${basename(root)} on ${hostname().replace(/\.(local|lan)$/, '')}`.slice(0, 60), say))
+  }
+  return async (path: string, options: RequestInit = {}, seconds?: number) => {
+    const ask = (token: string) => reach(address, path, { ...options, headers: { ...options.headers, authorization: `Bearer ${token}` } }, seconds)
+    let response = await ask(given ?? (now && now.until > Date.now() + 60_000 ? now : await renew()).access)
+    if (response.status === 401 && given) throw new ConnectProblem('WIBLET_TOKEN doesn’t work any more, or never did. Make a new one on the admin’s Agents screen.')
+    // It was removed there, or that Wiblet has forgotten it.
+    if (response.status === 401) response = await ask((await renew()).access)
+    return response
+  }
+}
+
+export interface CopyOptions {
+  root: string
+  /** The website's .wiblet folder. */
+  data: string
+  address: string
+  /** Replaces what was published on this computer too. */
+  all?: boolean
+  /** Called with the address to open, if someone has to sign in. */
+  say: (link: string) => void
+}
+
+/** Copies what visitors see to this computer. The pictures come first, so a copy that breaks off halfway leaves the last one as it was. */
+export async function copyContent({ root, data, address, all, say }: CopyOptions) {
+  const ask = await openConnection(root, data, address, say)
+  const response = await ask('/api/live_content', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }, 120)
+  const answer = await response.json().catch(() => undefined) as LiveContent & { message?: string } | undefined
+  if (response.status === 404) throw new ConnectProblem(`Wiblet at ${address} is too old for this. Update it first.`)
+  if (!response.ok || typeof answer?.published !== 'object') throw new ConnectProblem(answer?.message ?? `Wiblet at ${address} gave an answer that can’t be read (${response.status}).`)
+  const { name, published } = answer
+
+  const media = openMedia(join(data, 'media'))
+  let pictures = 0
+  for (const id of new Set(mediaIn(published))) {
+    for (const file of mediaFiles(id).filter((one) => !media.has(one))) {
+      const got = await ask(`/media/${file}`, {}, 120)
+      if (!got.ok) throw new ConnectProblem(`The picture ${file} didn’t arrive (${got.status}), so nothing was changed.`)
+      const bytes = Buffer.from(await got.arrayBuffer())
+      if (file === id && !id.includes(`-${mediaCheck(bytes)}-`)) throw new ConnectProblem(`The picture ${file} didn’t arrive whole, so nothing was changed. Try again.`)
+      media.write(file, bytes)
+    }
+    pictures++
+  }
+
+  const before = readPublished(data)
+  const copied = lastCopy(data)?.versions ?? {}
+  // What someone published here since is theirs, and isn't anywhere else.
+  const mine = all ? [] : Object.keys(before).filter((id) => before[id]!.version !== copied[id] && before[id]!.version !== published[id]?.version)
+  const next: Published = { ...published, ...Object.fromEntries(mine.map((id) => [id, before[id]!])) }
+  writePublished(data, next)
+  writeFile(join(data, 'copied.json'), { address, at: new Date().toISOString(), versions: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])) } satisfies Copied)
+  return { name, pages: Object.keys(published).length, pictures, kept: mine }
+}

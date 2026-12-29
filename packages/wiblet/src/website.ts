@@ -1,6 +1,6 @@
 // What a website does with each request, the same on your computer and live. It has its own copy of what was published, so it never needs the admin to be on.
 // The admin talks to it over a few addresses under /_wiblet. The website never calls the admin.
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { createElement } from 'react'
@@ -10,10 +10,8 @@ import type { PageInfo } from './dev.ts'
 import { BRIDGE_VERSION, describeSite, type Content, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
 import { drawWithFields } from './marks.ts'
 import { mediaCheck, openMedia } from './media.ts'
+import { publishedMark, readPublished, writePublished } from './published.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
-
-/** The version of published.json. */
-const FILE_FORMAT = 1
 
 export interface WebsiteOptions {
   load: () => Promise<Site>
@@ -42,17 +40,8 @@ export interface WebsiteOptions {
 export function createWebsite({ load, key, data, changes = () => 0, dev }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
-  const file = join(data, 'published.json')
-  let published: Published = {}
-  try {
-    const saved = JSON.parse(readFileSync(file, 'utf8')) as { format: number; published: Published } | Published
-    // The first version of this file was only the published pages, with no format.
-    if (typeof saved.format !== 'number') published = saved as Published
-    else if (saved.format === FILE_FORMAT) published = saved.published as Published
-    else throw new Error(`It was written by a newer Wiblet (format ${saved.format}).`)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`The published content in ${file} can't be read, so the website didn't start. Nothing in it was changed. ${(error as Error).message}`)
-  }
+  let published = readPublished(data)
+  let mark = publishedMark(data)
 
   // Only a picture that something published uses can be seen. The others are on their way in, or left over.
   const folder = join(data, 'media')
@@ -64,15 +53,15 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
     for (const name of readdirSync(folder)) if (!canShow(mediaOf(name) ?? '') && Date.now() - statSync(join(folder, name)).mtimeMs > 60 * 60_000) rmSync(join(folder, name))
   }
 
-  /** Swaps the whole file at once, so a crash leaves the old one or the new one and never half of each. */
-  const keep = (next: Published) => {
-    mkdirSync(data, { recursive: true })
-    writeFileSync(`${file}.next`, JSON.stringify({ format: FILE_FORMAT, published: next }, null, 2))
-    renameSync(`${file}.next`, file)
+  const take = (next: Published) => {
     published = next
+    mark = publishedMark(data)
     shown = new Set(mediaIn(published))
     clearMedia()
   }
+  const keep = (next: Published) => { writePublished(data, next); take(next) }
+  /** On your own computer, wiblet pull may have just brought new content. */
+  const lookAgain = () => { if (dev && publishedMark(data) !== mark) take(readPublished(data)) }
 
   async function bridge(request: IncomingMessage, response: ServerResponse, action: string) {
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
@@ -152,6 +141,7 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
       const action = /^\/_wiblet\/([a-z]+)$/.exec(request.url ?? '')?.[1]
       const [, own, picture] = /^\/(_wiblet\/)?media\/([^/?]+)/.exec(request.url ?? '') ?? []
       try {
+        lookAgain()
         if (own) return await bridgeMedia(request, response, picture!)
         if (action) return await bridge(request, response, action)
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()

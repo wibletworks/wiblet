@@ -15,6 +15,8 @@ It opens at `http://localhost:4800` and shows each change as you make it.
 | `npm run check` | Finds mistakes in the code |
 | `npm run build` | Checks it, then makes the live website in `dist` |
 | `npm start` | Builds it and runs that build, the way a server would |
+| `npx wiblet connect https://admin.example.com` | Says which Wiblet it belongs to, and copies what’s live to this computer |
+| `npx wiblet pull` | Copies what’s live again |
 
 `src/site.tsx` lists the pages, and each page is a file in `src/pages`. The whole guide is in `node_modules/wiblet/docs/building-a-website.md`.
 

@@ -31,3 +31,11 @@ export async function init(folder: string) {
   writeFileSync(file, readFileSync(file, 'utf8').replace('"my-website"', JSON.stringify(slugFrom(basename(folder)) || 'my-website')))
   await packWiblet(join(folder, 'wiblet.tgz'))
 }
+
+/** Gives a website that init made this copy of Wiblet, in place of the one it has. */
+export async function update(folder: string) {
+  if (!existsSync(join(folder, 'wiblet.tgz'))) throw new Error(`The website in ${folder} has no wiblet.tgz, so it has no copy of Wiblet to update.`)
+  await packWiblet(join(folder, 'wiblet.tgz'))
+  // Naming the file has npm look at it again, though it's called what it was.
+  execFileSync('npm', ['install', './wiblet.tgz'], { cwd: folder, stdio: 'inherit', shell: process.platform === 'win32' })
+}
