@@ -160,6 +160,7 @@ dt { color: var(--soft); }
 .quiet { max-width: 52ch; padding: 24px; color: var(--soft); }
 .side > .notice, .preview > .notice { margin: 16px; }
 .preview { position: relative; height: 100%; overflow: hidden; background: var(--desk); }
+.preview > iframe ~ .notice { position: absolute; inset: auto 0 0; background: linear-gradient(var(--stop-wash), var(--stop-wash)), var(--desk); }
 .preview iframe { position: absolute; inset: 0 auto auto 0; border: 0; background: #fff; transform-origin: 0 0; }
 .mark { position: absolute; border-radius: 4px; outline: 2px solid #2a63c4; outline-offset: 4px; pointer-events: none; }
 .mark[data-over] { outline-style: dashed; }
