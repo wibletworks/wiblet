@@ -55,7 +55,7 @@ A page can change while you have it open, by an agent or in another tab. Changes
 
 You can keep editing, and drafts are still saved. The preview and publishing wait until the website is back.
 
-It also works the other way round. The website has its own copy of everything you’ve published, so it stays up when the admin is off.
+It also works the other way round. The website has its own copy of everything you’ve published, so it stays up when the admin is off, being updated or broken.
 
 ## What isn’t here yet
 

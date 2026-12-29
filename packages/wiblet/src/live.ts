@@ -1,0 +1,50 @@
+// The entry of a live website. build.ts puts this, the website's code and everything both need into one file.
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { extname, join, sep } from 'node:path'
+import { listen } from './http.ts'
+import type { Site } from './index.ts'
+import { createWebsite } from './website.ts'
+
+const TYPES: Record<string, string> = {
+  '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.pdf': 'application/pdf',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.mp4': 'video/mp4', '.webm': 'video/webm',
+}
+
+/** Every file it can serve is known at the start, so no address can reach anything else. */
+function readFiles(folder: string) {
+  const names = existsSync(folder) ? readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()) : []
+  return new Map(names.map((one) => {
+    const full = join(one.parentPath, one.name)
+    const body = readFileSync(full)
+    return [full.slice(folder.length).split(sep).join('/'), { body, type: TYPES[extname(one.name).toLowerCase()] ?? 'application/octet-stream', tag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"` }] as const
+  }))
+}
+
+export async function startLive(site: Site, folder: string) {
+  const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1' } = process.env
+  const missing = [!key && 'WIBLET_SITE_KEY, the key that the admin publishes with', !data && 'WIBLET_DATA, a folder to keep the published content in'].filter(Boolean)
+  if (missing.length) throw new Error(`The website needs ${missing.join(', and ')}.`)
+  if (key!.length < 24) throw new Error('WIBLET_SITE_KEY is too short to be safe. Use at least 24 characters that nobody could guess.')
+
+  const files = readFiles(join(folder, 'public'))
+  const website = createWebsite({ load: async () => site, key: key!, data: data! })
+  const server = createServer((request, response) => {
+    response.setHeader('x-content-type-options', 'nosniff')
+    response.setHeader('referrer-policy', 'strict-origin-when-cross-origin')
+    let path = ''
+    try { path = decodeURIComponent((request.url ?? '/').split('?')[0]!) } catch { return void response.writeHead(400).end() }
+    const found = request.method === 'GET' || request.method === 'HEAD' ? files.get(path) : undefined
+    if (!found) return void website.answer(request, response)
+    // The build names these after what's in them, so a browser can keep them for good.
+    const headers = { 'content-type': found.type, etag: found.tag, 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' }
+    if (request.headers['if-none-match'] === found.tag) return void response.writeHead(304, headers).end()
+    response.writeHead(200, { ...headers, 'content-length': found.body.length }).end(request.method === 'HEAD' ? undefined : found.body)
+  })
+  console.log(`Website  ${await listen(server, Number(PORT), HOST)}`)
+  const hidden = await website.unpublished()
+  if (hidden.length) console.log(`         Not published, so visitors can’t see: ${hidden.join(', ')}`)
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref() })
+}

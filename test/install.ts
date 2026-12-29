@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
+import { spawn } from 'node:child_process'
 import { startSite } from 'wiblet/site'
 import { startAdmin } from '../apps/admin/src/server.ts'
 
@@ -12,8 +13,8 @@ export const keys = { site: 'site-key-for-tests', agent: 'agent-key-for-tests' }
 export async function install(test: TestContext) {
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-'))
   const openSite = (port = 0) => startSite({ root: join(root, 'sites/docs'), port, key: keys.site, data: folder, watch: false })
-  const openAdmin = (websiteUrl: string, database = join(folder, 'admin.db')) =>
-    startAdmin({ port: 0, websiteUrl, keys, database, guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
+  const openAdmin = (websiteUrl: string, database = join(folder, 'admin.db'), site = keys.site) =>
+    startAdmin({ port: 0, websiteUrl, keys: { ...keys, site }, database, guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
 
   const it = {
     folder,
@@ -38,4 +39,20 @@ export async function install(test: TestContext) {
     rmSync(folder, { recursive: true, force: true })
   })
   return it
+}
+
+/** Runs a website as its own process and waits until it says where it is. */
+export async function startAlone(test: TestContext, args: string[], env: Record<string, string>) {
+  const website = spawn(process.execPath, args, { env: { PATH: process.env.PATH, ...env }, stdio: 'pipe', cwd: tmpdir() })
+  const stopped = new Promise<void>((done) => website.once('exit', () => done()))
+  const stop = async () => { website.kill('SIGTERM'); await stopped }
+  test.after(stop)
+  let said = ''
+  const url = await new Promise<string>((found, failed) => {
+    const listen = (text: Buffer) => { said += text; const at = /http:\/\/localhost:\d+/.exec(said); if (at) found(at[0]) }
+    website.stdout.on('data', listen)
+    website.stderr.on('data', listen)
+    void stopped.then(() => failed(new Error(said)))
+  })
+  return { url, stop }
 }

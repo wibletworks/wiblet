@@ -2,8 +2,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, normalize } from 'node:path'
+import { listen, readJson, sameKey, send } from 'wiblet/http'
 import type { Keys } from 'wiblet/keys'
-import { readJson, sameKey } from 'wiblet/site'
 import { answerMcp } from './mcp.ts'
 import { operations, run, type Context } from './operations.ts'
 import { Problem, type ProblemCode } from './problem.ts'
@@ -30,10 +30,6 @@ export async function startAdmin({ port, websiteUrl, keys, database, guides, scr
   const store = openStore(database)
   const context = { store, website: connectWebsite(websiteUrl, keys.site), guides }
   const as = (by: string): Context => ({ ...context, by })
-
-  const send = (response: ServerResponse, status: number, body: unknown) => {
-    response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body))
-  }
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     // There's no sign-in yet, so only pages from this admin, opened on this computer, may use it.
@@ -73,9 +69,8 @@ export async function startAdmin({ port, websiteUrl, keys, database, guides, scr
       send(response, 500, { message: 'Wiblet hit a fault of its own. Its terminal shows more.' })
     })
   })
-  await new Promise<void>((done, failed) => server.once('error', failed).listen(port, '127.0.0.1', done))
   return {
-    url: `http://localhost:${(server.address() as { port: number }).port}`,
+    url: await listen(server, port),
     stop: async () => { server.closeAllConnections(); await new Promise((done) => server.close(done)); store.close() },
   }
 }

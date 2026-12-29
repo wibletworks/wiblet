@@ -2,6 +2,7 @@ import { defineSite, type LayoutProps } from 'wiblet'
 import { GUIDES } from './guides.tsx'
 import home from './pages/home.tsx'
 import { blog, posts } from './posts.tsx'
+import styles from './site.css?url'
 
 function Layout({ title, path, children }: LayoutProps) {
   return (
@@ -11,7 +12,7 @@ function Layout({ title, path, children }: LayoutProps) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{path === '/' ? 'Wiblet docs' : `${title} | Wiblet docs`}</title>
         <link rel="icon" href="/mark.svg" />
-        <link rel="stylesheet" href="/src/site.css" />
+        <link rel="stylesheet" href={styles} />
       </head>
       <body>
         <header className="top">

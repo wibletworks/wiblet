@@ -1,0 +1,97 @@
+// The live build: one folder that runs with nothing around it, and that only a publish or a deploy can change.
+import assert from 'node:assert/strict'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { buildSite } from 'wiblet/build'
+import { install, keys, startAlone } from './install.ts'
+
+const root = join(import.meta.dirname, '..')
+const siteKey = `${keys.site}-long-enough-to-use`
+
+function temporary(t: TestContext) {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-live-')))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  return folder
+}
+
+test('a live website runs on its own, and only publishing or deploying changes it', async (t) => {
+  const it = await install(t)
+  const place = temporary(t)
+  const data = join(place, 'data')
+  mkdirSync(data)
+  const deploy = async () => {
+    rmSync(join(place, 'site'), { recursive: true, force: true })
+    renameSync(await buildSite({ root: join(root, 'sites/docs'), out: join(place, 'made') }), join(place, 'site'))
+  }
+  // Node stops it from opening any file but its own, so it can't be leaning on the repository, node_modules or the admin.
+  const run = (port = '0') => startAlone(t, ['--permission', `--allow-fs-read=${join(place, 'site')}`, `--allow-fs-read=${data}`, `--allow-fs-write=${data}`, join(place, 'site/server.js')], { WIBLET_SITE_KEY: siteKey, WIBLET_DATA: data, PORT: port })
+  await deploy()
+  assert.ok(!existsSync(join(place, 'site/node_modules')))
+  let live = await run()
+  const visit = async (path = '/') => { const response = await fetch(live.url + path); return { status: response.status, text: await response.text(), headers: response.headers } }
+
+  const hidden = await visit()
+  assert.equal(hidden.status, 404)
+  assert.ok(!/isn’t published/.test(hidden.text), 'a visitor isn’t told that there’s a hidden page')
+
+  // The same admin publishes to it, over the same Bridge.
+  await it.admin.stop()
+  it.admin = await it.openAdmin(live.url, undefined, siteKey)
+  const post = (await it.call('create_entry', { collection: 'posts', title: 'Live post' })).body
+  const saved = (await it.call('save_draft', { page: post.id, revision: post.revision, changes: { summary: 'S', body: 'B' } })).body
+  assert.match((await it.call('preview_page', { page: post.id })).body.html, /Live post/)
+  await it.call('publish_page', { page: post.id, revision: saved.revision })
+  assert.equal((await it.call('publish_page', { page: 'home', revision: 0 })).body.state, 'live')
+  const home = await visit()
+  assert.equal(home.status, 200)
+  assert.match((await visit('/blog')).text, /Live post/)
+
+  // Its files.
+  const styles = /href="(\/assets\/[^"]+\.css)"/.exec(home.text)![1]!
+  const css = await visit(styles)
+  assert.deepEqual([css.status, css.headers.get('content-type'), /immutable/.test(css.headers.get('cache-control')!)], [200, 'text/css; charset=utf-8', true])
+  assert.equal((await fetch(live.url + styles, { headers: { 'if-none-match': css.headers.get('etag')! } })).status, 304)
+  assert.equal((await visit('/mark.svg')).headers.get('content-type'), 'image/svg+xml')
+  for (const path of ['/server.js', '/package.json', '/..%2fserver.js', '/..%2f..%2fdata%2fpublished.json', '/%']) assert.ok((await visit(path)).status >= 400, path)
+  assert.equal((await fetch(live.url, { method: 'POST' })).status, 405)
+  assert.equal((await fetch(`${live.url}/_wiblet/site`)).status, 401)
+
+  // The admin goes away, the website restarts, then a new build is deployed. What was published stays through all of it.
+  await it.admin.stop()
+  await live.stop()
+  live = await run()
+  assert.equal((await visit()).text, home.text)
+  await live.stop()
+  await deploy()
+  live = await run()
+  assert.equal((await visit()).text, home.text)
+  assert.match((await visit('/blog/live-post')).text, /Live post/)
+})
+
+test('a build that fails leaves the last one as it was', async (t) => {
+  const place = temporary(t)
+  const website = join(place, 'site')
+  mkdirSync(join(website, 'src'), { recursive: true })
+  const code = (words: string) => `import { definePage, defineSite } from 'wiblet'
+    export default defineSite({ name: 'x', layout: ({ children }) => <html><head><title>x</title></head><body>{children}</body></html>, pages: { home: definePage({ title: 'x', path: '/', component: () => <h1>${words}</h1> }) } })`
+  writeFileSync(join(website, 'src/site.tsx'), code('Good'))
+  mkdirSync(join(place, 'node_modules'))
+  cpSync(join(root, 'packages/wiblet'), join(place, 'node_modules/wiblet'), { recursive: true })
+  for (const name of ['react', 'react-dom', 'scheduler']) cpSync(join(root, 'node_modules', name), join(place, 'node_modules', name), { recursive: true })
+  writeFileSync(join(place, 'tsconfig.json'), '{ "compilerOptions": { "jsx": "react-jsx" } }')
+
+  const out = await buildSite({ root: website })
+  const before = readFileSync(join(out, 'server.js'), 'utf8')
+  writeFileSync(join(website, 'src/site.tsx'), `${code('Bad')}\nimport './not-there.ts'`)
+  await assert.rejects(buildSite({ root: website }))
+  assert.equal(readFileSync(join(out, 'server.js'), 'utf8'), before)
+  assert.deepEqual(readdirSync(website).sort(), ['dist', 'src'], 'and nothing half made is left behind')
+
+  // This one isn't in Wiblet's repository at all.
+  const { url } = await startAlone(t, [join(out, 'server.js')], { WIBLET_SITE_KEY: siteKey, WIBLET_DATA: join(place, 'data'), PORT: '0' })
+  assert.match(await (await fetch(url)).text(), /<h1>Good<\/h1>/)
+  await assert.rejects(startAlone(t, [join(out, 'server.js')], { PORT: '0' }), /needs WIBLET_SITE_KEY, .* and WIBLET_DATA/)
+  await assert.rejects(startAlone(t, [join(out, 'server.js')], { WIBLET_SITE_KEY: 'short', WIBLET_DATA: place, PORT: '0' }), /too short/)
+})
