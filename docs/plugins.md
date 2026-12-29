@@ -22,7 +22,7 @@ export default defineSite({
 })
 ```
 
-Wiblet’s own plugins come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. Its tools are there for [agents](connecting-an-agent.md) too, with the plugin’s name in front, such as `forms_list_answers`.
+Wiblet’s own plugins, [Forms](#forms) and [Email](#email), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. Its tools are there for [agents](connecting-an-agent.md) too, with the plugin’s name in front, such as `forms_list_answers`.
 
 If a plugin needs another one that isn’t there, the build stops and says what to add.
 
@@ -85,6 +85,39 @@ In the admin, **Forms** lists the answers. Open one to read all of it, delete it
 - **On the test website and on your own computer,** answers stay there, apart from the real ones. The admin shows the ones from the live website.
 
 Forms can’t take files yet.
+
+### Get an email about each one
+
+Say who gets it, and add [Email](#email):
+
+```tsx
+export const contact = defineForm({
+  // …
+  notify: 'office@example.com',   // or a list of addresses
+})
+```
+
+An answer to that email goes to whoever filled in the form, if the form asks for their address. If an email can’t be sent, the answer is still kept, and **Forms** says why and can send it again.
+
+## Email
+
+This sends email for other plugins, through [Resend](https://resend.com).
+
+1. In Resend, add the domain that you’ll send from, and add the DNS records that it shows to your domain. Wait until Resend says it’s **verified**. Until then it only sends to your own address.
+2. Make an API key there that can only send, and only for that domain.
+3. Set `RESEND_API_KEY` to it, [where the website finds its settings](#settings-and-secrets).
+4. Add the plugin:
+
+```tsx
+import { email } from 'wiblet/email'
+
+plugins: [forms({ forms: { contact } }), email({ from: 'The Harbour <hello@example.com>' })],
+```
+
+**Email** in the admin’s menu can send a test. It also lists what was sent in the last 90 days and why something didn’t go. It doesn’t keep what an email said.
+
+- **Nothing is sent from the test website.** On your own computer, it’s only sent if you put a key in `.env`.
+- **It isn’t for newsletters.** It sends one plain email at a time, when something on the website asks for it.
 
 ## Write your own
 
