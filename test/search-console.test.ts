@@ -22,6 +22,8 @@ test('it finds the website’s property and shows what Google knows', async (t) 
   const chart = blocks.find((one) => one.kind === 'chart')!.points
   assert.deepEqual([chart.length, chart.at(-1)!.at], [28, lastDay()], 'it ends on the last day that Google has counted')
   assert.deepEqual(table(blocks, 'Pages losing visitors'), [['/hire', '180', '90']], 'not one that lost a few')
+  assert.deepEqual(table(blocks, 'Shown often, seldom opened'), [['/bar', '1,900', '14', '4.8']])
+  assert.deepEqual(table(blocks, 'Pages gaining visitors'), [['/news', '12', '40']])
   assert.deepEqual(table(blocks, 'Close to the first page'), [['wedding venue by the water', '/hire', '12.4', '700']])
   assert.deepEqual(table(blocks, 'Two pages for the same search'), [['bar menu', { text: '/', page: 'home' }, '/bar']], 'a page that Wiblet has opens in the editor')
   assert.ok(asked.slice(1).every((one) => one.path === '/webmasters/v3/sites/sc-domain:harbour.example/searchAnalytics/query' && !one.body.dimensionFilterGroups))

@@ -131,6 +131,7 @@ export function searchConsole({ property, api }: {
       searches(context, { ...time.now, by: ['query', 'page'], limit: 5000 }),
     ])
     const clicksNow = new Map(pages.map((one) => [one.keys[0], one.clicks]))
+    const clicksBefore = new Map(old.map((one) => [one.keys[0], one.clicks]))
     const bySearch = Map.groupBy(both, (one) => one.keys[0]!)
     return {
       from: time.now.from, to: time.now.to, total: time.total, before: time.was, days: time.days,
@@ -138,6 +139,9 @@ export function searchConsole({ property, api }: {
       pages: pages.slice(0, 200).map(({ keys: [address], ...one }) => ({ path: path(address!), ...one })),
       /** At least ten clicks and a fifth fewer, so a quiet week for a quiet page isn't news. */
       losing: old.map(({ keys: [address], clicks }) => ({ path: path(address!), before: clicks, now: clicksNow.get(address) ?? 0 })).filter(({ before, now }) => before - now >= 10 && now <= before * 0.8).sort((a, b) => b.before - b.now - (a.before - a.now)).slice(0, 20),
+      gaining: pages.map(({ keys: [address], clicks }) => ({ path: path(address!), before: clicksBefore.get(address) ?? 0, now: clicks })).filter(({ before, now }) => now - before >= 10 && now >= before * 1.2).sort((a, b) => b.now - b.before - (a.now - a.before)).slice(0, 20),
+      /** On the first page of results, and fewer than one in a hundred people open it. */
+      passedOver: pages.filter(({ position, shown, clicks }) => position <= 10 && shown >= 200 && clicks < shown / 100).sort((a, b) => b.shown - a.shown).slice(0, 20).map(({ keys: [address], ...one }) => ({ path: path(address!), ...one })),
       /** On the second page of results, where a better page could bring it to the first. */
       nearly: both.filter(({ position, shown }) => position > 10 && position <= 20 && shown >= 20).sort((a, b) => b.shown - a.shown).slice(0, 20).map(({ keys: [search, address], position, shown }) => ({ search: search!, path: path(address!), position, shown })),
       /** Two pages that Google can't choose between, so each does worse. */
@@ -223,8 +227,10 @@ export function searchConsole({ property, api }: {
         if (show === 'pages') return [tabs, about, { kind: 'table', columns: ['Page', 'Clicks', 'Shown', 'Position'], rows: all.pages.map((one) => ({ cells: [page(one.path), many(one.clicks), many(one.shown), String(one.position)] })) }]
         return [tabs, top(all), { kind: 'chart', label: 'Clicks from Google', points: all.days.map((one) => ({ at: one.day, value: one.clicks })) },
           ...(all.losing.length ? [{ kind: 'heading' as const, text: 'Pages losing visitors' }, { kind: 'text' as const, text: 'These get fewer clicks than in the 28 days before. Something in them may be out of date, or another website may answer better.' }, { kind: 'table' as const, columns: ['Page', 'Clicks before', 'Clicks now'], rows: all.losing.map((one) => ({ cells: [page(one.path), many(one.before), many(one.now)] })) }] : []),
+          ...(all.passedOver.length ? [{ kind: 'heading' as const, text: 'Shown often, seldom opened' }, { kind: 'text' as const, text: 'These are on Google’s first page, and fewer than one in a hundred people open them. A clearer title or description may help.' }, { kind: 'table' as const, columns: ['Page', 'Shown', 'Clicks', 'Position'], rows: all.passedOver.slice(0, 10).map((one) => ({ cells: [page(one.path), many(one.shown), many(one.clicks), String(one.position)] })) }] : []),
           ...(all.nearly.length ? [{ kind: 'heading' as const, text: 'Close to the first page' }, { kind: 'text' as const, text: 'Google shows these on its second page of results. Answer the search more fully on the page, and link to it from others.' }, { kind: 'table' as const, columns: ['Search', 'Page', 'Position', 'Shown'], rows: all.nearly.slice(0, 10).map((one) => ({ cells: [one.search, page(one.path), String(one.position), many(one.shown)] })) }] : []),
           ...(all.competing.length ? [{ kind: 'heading' as const, text: 'Two pages for the same search' }, { kind: 'text' as const, text: 'Google goes back and forth between these. Join them, or make clear what each one is for.' }, { kind: 'table' as const, columns: ['Search', 'One page', 'The other'], rows: all.competing.slice(0, 10).map((one) => ({ cells: [one.search, ...one.paths.map(page)] })) }] : []),
+          ...(all.gaining.length ? [{ kind: 'heading' as const, text: 'Pages gaining visitors' }, { kind: 'table' as const, columns: ['Page', 'Clicks before', 'Clicks now'], rows: all.gaining.slice(0, 10).map((one) => ({ cells: [page(one.path), many(one.before), many(one.now)] })) }] : []),
         ]
       },
       async page(context, { path = '/' }) {
@@ -238,7 +244,7 @@ export function searchConsole({ property, api }: {
     },
     tools: {
       overview: {
-        title: 'Show how the website does on Google', description: 'Gives the last 28 days from Google Search Console, beside the 28 before: clicks, times shown and average position, the searches and pages that bring them, pages losing visitors, searches close to the first page, and searches that two pages compete for.', level: 'read',
+        title: 'Show how the website does on Google', description: 'Gives the last 28 days from Google Search Console, beside the 28 before: clicks, times shown and average position, the searches and pages that bring them, pages gaining and losing visitors, pages that are shown often and seldom opened, searches close to the first page, and searches that two pages compete for.', level: 'read',
         run: async (context) => await overview(use(context)) ?? { message: 'Google has no numbers for this website yet.' },
       },
       page: {

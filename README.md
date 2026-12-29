@@ -2,7 +2,13 @@
 
 A website builder on management rails. You build the website in React. People and agents run its content from Wiblet, and the website stays up on its own.
 
-This is a fresh start, built one usable piece at a time. So far: pages, collections and media, edited in the admin or by an agent, and published to a separate website.
+This is a fresh start, built one usable piece at a time. So far:
+
+- **Content:** pages, collections and media, edited by people or agents, together and at the same time
+- **Developers:** the whole website on your own computer, in React, with typed content and media
+- **Going live:** from the website’s git repository to a test website, and live when you say so. The website runs apart from the admin
+- **SEO:** built in, with redirects by themselves and a check of the whole website
+- **Plugins:** Forms, Email, PostHog and Google Search Console
 
 ## Run it
 
