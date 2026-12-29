@@ -1,0 +1,146 @@
+// The PostHog plugin. It counts visits with PostHog's own script, and shows the numbers in the admin. Unless the code says otherwise it uses no cookies, and collects only which pages people open.
+import { createElement as h, Fragment } from 'react'
+import { definePlugin, type Block, type Plugin, type PluginContext } from './index.ts'
+
+export interface PostHogOptions {
+  /** Where the PostHog project is: its cloud in the EU or the US, or the address of one that you run yourself. */
+  region: 'eu' | 'us' | (string & {})
+  /**
+   * 'never' uses no cookies and nothing else that stays in the browser, so it needs no question. PostHog then can't tell that someone came back on another day.
+   * 'ask' asks each visitor first. Whoever says no is counted without cookies.
+   */
+  cookies?: 'never' | 'ask'
+  /** What the question says, for cookies: 'ask'. */
+  question?: { words: string; yes: string; no: string }
+  /** Also collects what people click, with the words on it. */
+  clicks?: boolean
+  /** Also records what people do on the page, for the ones who said yes to cookies. What they type is always hidden. */
+  recordings?: boolean
+}
+
+const QUESTION = { words: 'Can we use cookies to see how people use this website? If you say no, we still count the visit, without them.', yes: 'Yes, that’s fine', no: 'No thanks' }
+const inScript = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c')
+const STYLE = ':where(#posthog-ask){position:fixed;inset:auto 16px 16px;z-index:1000;box-sizing:border-box;max-width:460px;padding:18px 20px;border:1px solid;border-radius:12px;background:Canvas;color:CanvasText;font:16px/1.5 system-ui,sans-serif}:where(#posthog-ask[hidden]){display:none}:where(#posthog-ask p){margin:0 0 14px}:where(#posthog-ask button){margin:0 8px 0 0;padding:8px 16px;border:1px solid;border-radius:8px;background:Canvas;color:CanvasText;font:inherit;cursor:pointer}'
+
+/** Runs in the visitor's browser, so it's written the way every browser understands. */
+const browser = (key: string, config: object, script: string, asks: boolean) => `(function(w,d,n){
+if(n.globalPrivacyControl||n.doNotTrack==='1')return;
+w.posthog=Object.assign([],{_i:[[${inScript(key)},${inScript(config)},'posthog']],people:[],__SV:1});
+function ready(){var p=w.posthog,f=d.querySelector('[data-form=sent]');if(!p||!p.capture)return;
+if(f)p.capture('form_sent',{form:f.id.replace('form-','')});
+${asks ? `var b=d.getElementById('posthog-ask');if(!b)return;
+if(p.get_explicit_consent_status()==='pending')b.hidden=false;
+b.addEventListener('click',function(e){var a=e.target.getAttribute('data-answer');if(!a)return;a==='yes'?p.opt_in_capturing():p.opt_out_capturing();b.hidden=true});
+d.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('[data-posthog-ask]');if(a){e.preventDefault();b.hidden=false;b.querySelector('button').focus()}});` : ''}}
+function load(){var s=d.createElement('script');s.async=true;s.crossOrigin='anonymous';s.src=${inScript(script)};s.onload=ready;d.head.appendChild(s)}
+d.readyState==='complete'?load():w.addEventListener('load',load)})(window,document,navigator)`
+
+type Row = (string | number | null)[]
+
+export function posthog({ region, cookies = 'never', question = QUESTION, clicks = false, recordings = false }: PostHogOptions): Plugin {
+  const cloud = region === 'eu' || region === 'us'
+  if (!cloud && !/^https?:\/\/[^/\s]+$/.test(region)) throw new Error(`The PostHog plugin’s region is "${region}". Use 'eu', 'us', or the address of your own PostHog, such as https://posthog.example.com`)
+  if (recordings && cookies !== 'ask') throw new Error('The PostHog plugin can only record visits of people who said yes. Set cookies to \'ask\' as well, or leave recordings off')
+  const [takes, app, files] = cloud ? [`https://${region}.i.posthog.com`, `https://${region}.posthog.com`, `https://${region}-assets.i.posthog.com`] : [region, region, region]
+
+  // Everything that PostHog could collect is said here, so nothing starts because someone changed a setting over there.
+  const config = {
+    api_host: takes, ui_host: app, defaults: '2026-08-30',
+    cookieless_mode: cookies === 'ask' ? 'on_reject' : 'always', person_profiles: cookies === 'ask' ? 'identified_only' : 'never', respect_dnt: true,
+    capture_pageview: true, capture_pageleave: true, autocapture: clicks, rageclick: false, capture_dead_clicks: false, capture_heatmaps: false, capture_performance: false, capture_exceptions: false,
+    disable_session_recording: !recordings, ...(recordings && { session_recording: { maskAllInputs: true } }), advanced_disable_flags: !recordings,
+    disable_surveys: true, disable_web_experiments: true, mask_personal_data_properties: true,
+  }
+
+  /** By question, for ten minutes, so opening the admin doesn't ask PostHog the same thing again and again. */
+  const asked = new Map<string, { at: number; rows: Promise<Row[]> }>()
+  function ask({ settings }: PluginContext, query: string, values: Record<string, string> = {}) {
+    const name = JSON.stringify([query, values])
+    const known = asked.get(name)
+    if (known && Date.now() - known.at < 10 * 60_000) return known.rows
+    const rows = (async () => {
+      const response = await fetch(`${app}/api/projects/${encodeURIComponent(settings.POSTHOG_PROJECT_ID!)}/query/`, { method: 'POST', headers: { authorization: `Bearer ${settings.POSTHOG_PERSONAL_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'wiblet', query: { kind: 'HogQLQuery', query, values } }), signal: AbortSignal.timeout(40_000) }).catch(() => undefined)
+      if (!response) throw new Error('PostHog didn’t answer.')
+      if (response.status === 401 || response.status === 403) throw new Error('PostHog didn’t take the key in POSTHOG_PERSONAL_KEY. It needs the permission to read queries, for the project in POSTHOG_PROJECT_ID.')
+      if (response.status === 429) throw new Error('PostHog has been asked too much for now. Try again in a while.')
+      if (!response.ok) throw new Error(`PostHog answered with an error (${response.status}).`)
+      return (await response.json() as { results?: Row[] }).results ?? []
+    })()
+    asked.set(name, { at: Date.now(), rows })
+    // Trouble isn't worth remembering.
+    rows.catch(() => asked.delete(name))
+    if (asked.size > 200) asked.delete(asked.keys().next().value!)
+    return rows
+  }
+  const LATELY = `event = '$pageview' AND timestamp > now() - INTERVAL 30 DAY`
+  /** Only this website's, if its project counts others too. */
+  const here = ({ site }: PluginContext): { and: string; values: Record<string, string> } => (site.address ? { and: ' AND properties.$host = {host}', values: { host: new URL(site.address).host } } : { and: '', values: {} })
+  const canRead = ({ settings }: PluginContext) => !!settings.POSTHOG_PERSONAL_KEY && !!settings.POSTHOG_PROJECT_ID
+  const many = (value: string | number | null | undefined) => Number(value ?? 0).toLocaleString('en')
+
+  async function numbers(context: PluginContext) {
+    const { and, values } = here(context)
+    const [days, [all], pages, from, sent] = await Promise.all([
+      ask(context, `SELECT toDate(timestamp) AS day, count() FROM events WHERE ${LATELY}${and} GROUP BY day ORDER BY day`, values),
+      ask(context, `SELECT count(), uniq(person_id) FROM events WHERE ${LATELY}${and}`, values),
+      ask(context, `SELECT properties.$pathname AS path, count() AS views, uniq(person_id) FROM events WHERE ${LATELY}${and} GROUP BY path ORDER BY views DESC LIMIT 15`, values),
+      ask(context, `SELECT properties.$referring_domain AS source, uniq(person_id) AS people FROM events WHERE ${LATELY}${and} AND source != '$direct' AND source != properties.$host GROUP BY source ORDER BY people DESC LIMIT 10`, values),
+      ask(context, `SELECT properties.form AS form, count() FROM events WHERE event = 'form_sent' AND timestamp > now() - INTERVAL 30 DAY${and} GROUP BY form ORDER BY form`, values),
+    ])
+    return { views: Number(all?.[0] ?? 0), visitors: Number(all?.[1] ?? 0), days: days.map(([day, views]) => ({ day: String(day).slice(0, 10), views: Number(views) })), pages: pages.map(([path, views, visitors]) => ({ path: String(path), views: Number(views), visitors: Number(visitors) })), from: from.map(([source, visitors]) => ({ source: String(source), visitors: Number(visitors) })), forms: sent.map(([form, times]) => ({ form: String(form), sent: Number(times) })) }
+  }
+  /** Every day of the last 30, so a quiet one shows as nothing and not as a shorter line. */
+  const everyDay = (days: { day: string; views: number }[]) => Array.from({ length: 30 }, (_, index) => { const day = new Date(Date.now() - (29 - index) * 24 * 60 * 60_000).toISOString().slice(0, 10); return { at: day, value: days.find((one) => one.day === day)?.views ?? 0 } })
+
+  const about: Block = { kind: 'details', items: [
+    { label: 'Sends to', value: cloud ? `PostHog’s cloud in the ${region.toUpperCase()}` : region },
+    { label: 'Collects', value: ['Which pages people open', clicks && 'What they click', recordings && 'Recordings of visits, without what they type'].filter(Boolean).join('\n') },
+    { label: 'Cookies', value: cookies === 'ask' ? 'Only for the ones who say yes' : 'None' },
+  ] }
+
+  return definePlugin({
+    name: 'posthog',
+    title: 'Visitors',
+    settings: {
+      POSTHOG_PROJECT_KEY: { label: 'the project’s API key from PostHog, which starts with phc_' },
+      POSTHOG_PERSONAL_KEY: { label: 'a personal API key that can read queries, to show the numbers here', optional: true },
+      POSTHOG_PROJECT_ID: { label: 'the project’s number, to show the numbers here', optional: true },
+    },
+    everyPage({ settings, mode }) {
+      // Only real visits to the live website count.
+      if (mode !== 'live' || !settings.POSTHOG_PROJECT_KEY) return {}
+      const asks = cookies === 'ask'
+      return {
+        head: h('script', { dangerouslySetInnerHTML: { __html: browser(settings.POSTHOG_PROJECT_KEY, config, `${files}/static/array.js`, asks) } }),
+        ...(asks && { end: h(Fragment, null, h('style', null, STYLE), h('div', { id: 'posthog-ask', role: 'region', 'aria-label': 'Cookies', hidden: true }, h('p', null, question.words), h('button', { type: 'button', 'data-answer': 'yes' }, question.yes), h('button', { type: 'button', 'data-answer': 'no' }, question.no))) }),
+      }
+    },
+    screens: {
+      async menu(context) {
+        if (!canRead(context)) return [...(context.settings.POSTHOG_PROJECT_KEY ? [{ kind: 'text' as const, text: 'Visits are counted in PostHog. To see the numbers here too, set POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID in the website’s environment.' }] : []), about]
+        const { views, visitors, days, pages, from, forms } = await numbers(context)
+        return [
+          ...(views ? [] : [{ kind: 'notice' as const, title: 'PostHog has no visits in the last 30 days', text: cookies === 'never' ? 'If people have been here, turn on cookieless tracking in the PostHog project’s settings, under Web analytics. PostHog leaves these visits out until then.' : 'It can take a few minutes for the first ones to show.' }]),
+          { kind: 'numbers', items: [{ label: 'Visitors', value: many(visitors), note: 'last 30 days' }, { label: 'Pages opened', value: many(views), note: 'last 30 days' }, ...forms.map((one) => ({ label: `Sent the form “${one.form}”`, value: many(one.sent), note: 'last 30 days' }))] },
+          { kind: 'chart', label: 'Pages opened', points: everyDay(days) },
+          { kind: 'heading', text: 'Most opened' },
+          { kind: 'table', columns: ['Page', 'Opened', 'Visitors'], rows: pages.map((one) => ({ cells: [one.path, many(one.views), many(one.visitors)] })) },
+          ...(from.length ? [{ kind: 'heading' as const, text: 'Where people come from' }, { kind: 'table' as const, columns: ['Website', 'Visitors'], rows: from.map((one) => ({ cells: [one.source, many(one.visitors)] })) }] : []),
+          { kind: 'heading', text: 'What it collects' }, about,
+        ]
+      },
+      async page(context, { path = '/' }) {
+        if (!canRead(context)) return []
+        const { and, values } = here(context)
+        const [found] = await ask(context, `SELECT count(), uniq(person_id) FROM events WHERE ${LATELY}${and} AND properties.$pathname = {path}`, { ...values, path })
+        return [{ kind: 'heading', text: 'Visitors' }, { kind: 'numbers', items: [{ label: 'Opened', value: many(found?.[0]), note: 'last 30 days' }, { label: 'Visitors', value: many(found?.[1]), note: 'last 30 days' }] }]
+      },
+    },
+    tools: {
+      visits: {
+        title: 'Show how many people visit', description: 'Gives the visits of the last 30 days from PostHog: how many, by day, the most opened pages, the websites people came from, and how often each form was sent.', level: 'read',
+        run(context) { if (!canRead(context)) throw new Error('POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID aren’t set in the website’s environment, so the numbers can only be seen in PostHog.'); return numbers(context) },
+      },
+    },
+  })
+}

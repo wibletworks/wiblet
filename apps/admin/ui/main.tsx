@@ -104,7 +104,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
       </aside>
       <main>
         {failure && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : /^\/seo(\/titles|\/redirects)?$/.test(path) ? <Seo path={path} owner={session.me.owner} /> : plugin ? <PluginScreen key={plugin.name} plugin={plugin} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : /^\/seo(\/titles|\/redirects)?$/.test(path) ? <Seo path={path} owner={session.me.owner} /> : plugin ? <PluginScreen key={plugin.name} plugin={plugin} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

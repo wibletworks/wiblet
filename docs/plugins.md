@@ -22,7 +22,7 @@ export default defineSite({
 })
 ```
 
-Wiblet’s own plugins, [Forms](#forms) and [Email](#email), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. Its tools are there for [agents](connecting-an-agent.md) too, with the plugin’s name in front, such as `forms_list_answers`.
+Wiblet’s own plugins, [Forms](#forms), [Email](#email) and [PostHog](#posthog), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. Its tools are there for [agents](connecting-an-agent.md) too, with the plugin’s name in front, such as `forms_list_answers`.
 
 If a plugin needs another one that isn’t there, the build stops and says what to add.
 
@@ -118,6 +118,41 @@ plugins: [forms({ forms: { contact } }), email({ from: 'The Harbour <hello@examp
 
 - **Nothing is sent from the test website.** On your own computer, it’s only sent if you put a key in `.env`.
 - **It isn’t for newsletters.** It sends one plain email at a time, when something on the website asks for it.
+
+## PostHog
+
+This counts visits to the live website with [PostHog](https://posthog.com). It uses no cookies, and collects only which pages people open and which forms they send, never what they write.
+
+1. In PostHog, open the project’s settings. Under **Web analytics**, turn on **cookieless tracking**. Until that’s on, PostHog drops every visit.
+2. Set `POSTHOG_PROJECT_KEY` in [the website’s environment](#settings-and-secrets) to the project’s API key, which starts with `phc_`.
+3. Add the plugin, with where your project is: `'eu'`, `'us'`, or the address of a PostHog that you run yourself.
+
+```ts
+import { posthog } from 'wiblet/posthog'
+
+plugins: [posthog({ region: 'eu' })],
+```
+
+Nothing is counted on the test website, on a developer’s computer or in the admin’s preview. Someone whose browser sends Do Not Track or Global Privacy Control isn’t counted either.
+
+### See the numbers in the admin
+
+Set two more, and **Visitors** in the admin’s menu shows the last 30 days. Each page’s editor then shows how often that page was opened.
+
+- `POSTHOG_PERSONAL_KEY`: a personal API key from your PostHog account, with only the permission to read queries, for only this project.
+- `POSTHOG_PROJECT_ID`: the project’s number, from its settings.
+
+The keys stay with the website. An agent can read the same numbers with `posthog_visits`.
+
+### Collect more
+
+Without cookies, PostHog can’t tell that someone came back on another day. Each of these is off until the code turns it on, whatever the settings in PostHog say:
+
+- **`cookies: 'ask'`** asks each visitor, with a small question at the bottom of the page. Whoever says no is still counted, without cookies, and the question says so. Change its words with `question`, and put `data-posthog-ask` on a link or button, such as one in the footer, so people can change their answer.
+- **`clicks: true`** also collects what people click.
+- **`recordings: true`** also records visits of the people who said yes. What they type is always hidden. It needs `cookies: 'ask'`, and recordings turned on in PostHog.
+
+Say on the website’s privacy page what you collect. What the law asks for depends on where you and your visitors are, so check that yourself.
 
 ## Write your own
 
