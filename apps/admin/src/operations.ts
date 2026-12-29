@@ -3,13 +3,23 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, PageDescription, Release, SiteDescription } from 'wiblet'
-import { isSlug, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { isSlug, isStartPicture, mediaFiles, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { mediaCheck, type openMedia } from 'wiblet/media'
 import { z } from 'zod'
+import { makeCopies, preparePicture, readPicture } from './media.ts'
 import { Problem } from './problem.ts'
-import type { Store } from './store.ts'
+import type { MediaRow, Store } from './store.ts'
 import type { Website } from './website.ts'
 
-export interface Context { store: Store; website: Website; guides: string; by: string }
+export interface Context {
+  store: Store
+  /** The library's id for each picture file in the website's code, while the code stays the same. */
+  startPictures: Map<string, string | undefined>
+  media: ReturnType<typeof openMedia>
+  website: Website
+  guides: string
+  by: string
+}
 
 export type PageState = 'not_published' | 'changed' | 'live' | 'code'
 export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; source?: string; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string }
@@ -33,18 +43,61 @@ export interface WebsiteStatus {
   message?: string
   codeVersion?: number
 }
+export interface MediaItem { id: string; name: string; width: number; height: number; bytes: number; addedBy: string; addedAt: string; usedOn: { id: string; title: string; live: boolean }[] }
 export interface VersionSummary { version: string; publishedAt: string; by: string; live: boolean }
 
 /** A page, or an entry of a collection. An entry's id is its collection's id, a slash and the last part of its address. */
 type Item = PageDescription & { collection?: CollectionDescription }
 
+/** Puts each picture file that the code starts a slot with into the library, so from then on it's a picture like any other. */
+async function startFromLibrary(context: Context, title: string, codeVersion: number, value: unknown): Promise<unknown> {
+  if (Array.isArray(value)) return Promise.all(value.map((one) => startFromLibrary(context, title, codeVersion, one)))
+  if (typeof value !== 'object' || !value) return value
+  if (!isStartPicture(value)) return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([name, one]) => [name, await startFromLibrary(context, title, codeVersion, one)])))
+  const { store, media, website, startPictures } = context
+  const key = `${codeVersion} ${value.src}`
+  if (!startPictures.has(key)) {
+    try {
+      const given = /^(\/(?!\/)|data:image\/)/.test(value.src) ? await website.startPicture(value.src) : undefined
+      if (!given) throw new Problem('not_found', 'The website has no such file. Import the file, or put it in the public folder and start its address with /.')
+      // A build adds eight characters of its own to a file's name.
+      const name = value.src.startsWith('data:') ? 'Picture' : decodeURIComponent(value.src.split('?')[0]!).replace(/^(\/assets\/.+)-[\w-]{8}(\.\w+)$/, '$1$2')
+      const picture = await preparePicture(name, given)
+      if (!store.media(picture.id)) {
+        media.write(picture.id, picture.file)
+        await makeCopies(media, picture.id)
+        store.addMedia(picture.id, picture.name, picture.file.length, 'The website’s code')
+      }
+      startPictures.set(key, picture.id)
+    } catch (error) {
+      if (!(error instanceof Problem)) throw error
+      console.warn(`“${title}” starts with a picture that didn’t load, ${value.src.slice(0, 80)}. ${error.message}`)
+      startPictures.set(key, undefined)
+    }
+  }
+  const id = startPictures.get(key)
+  return { id: id ?? '', alt: id ? value.alt : '' }
+}
+
 /** Asks the website what it has. If it's off, carries on with what it said last time. */
-async function look({ store, website }: Context) {
+async function look(context: Context) {
+  const { store, media, website } = context
   let status: WebsiteStatus = { url: website.url, on: true }
   try {
     const { site, live, codeVersion } = await website.describe()
     // Versions this admin never sent, such as after it lost its database.
-    for (const [page, version] of Object.entries(live)) if (!store.knows(version)) store.addVersion(page, await website.release(page))
+    for (const [page, version] of Object.entries(live)) {
+      if (store.knows(version)) continue
+      const release = await website.release(page)
+      for (const id of mediaIn(release.content)) {
+        const file = store.media(id) ? undefined : await website.media(id)
+        if (!file) continue
+        media.write(id, file)
+        store.addMedia(id, id.split(`-${mediaCheck(file)}-`)[0]!, file.length, release.by)
+      }
+      store.addVersion(page, release)
+    }
+    for (const one of [...site.pages, ...site.collections ?? []]) one.start = await startFromLibrary(context, one.title, codeVersion, one.start) as Content
     store.saveWebsite(site)
     store.matchWebsite(live)
     status.codeVersion = codeVersion
@@ -112,13 +165,30 @@ const editable = (page: Item) => {
 const sameRevision = (mine: number, theirs: number) => {
   if (mine !== theirs) throw new Problem('changed_since', `Someone changed the draft since you last read it (revision ${mine} is now ${theirs}). Look at what’s there now, then try again.`)
 }
-const toFix = ({ store }: Context, page: Item, draft: Content) => publishProblems(page.fields, draft, (entry) => !!store.live(entry))
+const toFix = ({ store }: Context, page: Item, draft: Content) => publishProblems(page.fields, draft, { entry: (id) => !!store.live(id), media: (id) => { const found = store.media(id); return !!found && !found.deletedAt } })
 
 async function details(context: Context, id: string): Promise<PageDetails> {
   const { page, site, status, summary, draft, revision, before } = await open(context, id)
   const picks = Object.values(page.fields).flatMap((field) => (field.kind === 'list' ? Object.values(field.fields) : [field])).flatMap((field) => (field.kind === 'entry' ? [field.collection] : []))
   const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
   return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), choices, website: status }
+}
+
+/** The library, with every page and entry that uses each picture, in its draft or live. */
+function library(context: Context, site: SiteDescription | undefined, rows: MediaRow[]): MediaItem[] {
+  const { store } = context
+  const items: Item[] = [...site?.pages ?? [], ...(site?.collections ?? []).flatMap((one) => store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  const uses = items.map((item) => {
+    const { summary, draft } = describe(context, item)
+    const live = new Set(mediaIn(store.live(item.id)?.content))
+    return { id: item.id, title: summary.title, live, all: new Set([...live, ...mediaIn(draft)]) }
+  })
+  return rows.map(({ id, name, size, addedBy, addedAt }) => ({ id, name, ...mediaSize(id), bytes: size, addedBy, addedAt, usedOn: uses.filter((one) => one.all.has(id)).map((one) => ({ id: one.id, title: one.title, live: one.live.has(id) })) }))
+}
+function mediaRow({ store }: Context, id: string) {
+  const row = store.media(id)
+  if (!row) throw new Problem('not_found', `There is no picture with the id "${id}". list_media lists the ones there are.`)
+  return row
 }
 
 /** Saves a whole new draft. The check and the save happen together, with nothing able to come between them. */
@@ -140,6 +210,7 @@ function operation<Shape extends z.ZodRawShape, Result>(parts: {
 const page = z.string().describe('The id of a page from list_pages, or of an entry from list_entries')
 const collection = z.string().describe('The id of a collection, from list_pages')
 const entry = z.string().describe('The id of an entry, such as "posts/first-post"')
+const media = z.string().describe('The id of a picture, from list_media')
 const revision = z.number().int().describe('The revision you last read. If the draft has changed since, nothing happens and you are told to read it again')
 
 export const operations = {
@@ -198,7 +269,7 @@ export const operations = {
   }),
   save_draft: operation({
     title: 'Save a draft',
-    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none.',
+    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows.',
     input: { page, revision, changes: z.record(z.string(), z.unknown()).describe('The new value of each field to change, by field name') },
     run: async (context, input) => {
       const now = await open(context, input.page)
@@ -246,6 +317,10 @@ export const operations = {
       if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
       if (now.summary.state !== 'live') {
         const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content: now.draft }
+        for (const id of new Set(mediaIn(now.draft))) {
+          await makeCopies(context.media, id)
+          for (const file of mediaFiles(id)) await context.website.sendMedia(file, () => context.media.read(file))
+        }
         context.store.addVersion(input.page, release)
         await context.website.publish(input.page, release)
         context.store.setLive(input.page, release.version)
@@ -316,6 +391,58 @@ export const operations = {
       const content = tidy(now.page.fields, old.content, now.page.start)
       if (!sameContent(content, now.draft)) write(context, input.page, now.revision, content)
       return { ...await details(context, input.page), discarded: now.draft }
+    },
+  }),
+  list_media: operation({
+    title: 'List the media library',
+    description: 'Lists every picture in the library, newest first, with its size and the pages that use it, and the ones that were deleted.',
+    input: {},
+    reads: true,
+    run: async (context) => {
+      const { site } = await look(context)
+      const rows = context.store.allMedia()
+      return { media: library(context, site, rows.filter((one) => !one.deletedAt)), deleted: library(context, site, rows.filter((one) => one.deletedAt)) }
+    },
+  }),
+  add_media: operation({
+    title: 'Add a picture',
+    description: 'Adds a JPEG, PNG, WebP, GIF or AVIF picture to the library, from a file on the computer that runs the admin or from its bytes. Wiblet turns it the right way up, makes it 2400 pixels at most, and removes details such as where it was taken. To show it, put its id in a media field with save_draft.',
+    input: {
+      path: z.string().optional().describe('The whole path of the file. Use this when you can'),
+      data: z.string().optional().describe('The file’s bytes in base64, when there is no path'),
+      name: z.string().optional().describe('What to call it, such as harbour-at-night.jpg. It becomes part of its address. Left out, it’s the name of the file'),
+    },
+    run: async (context, input) => {
+      if (!input.path === !input.data) throw new Problem('invalid', 'Send either the path of a file or its data.')
+      const { id, name, file } = await preparePicture(input.name ?? input.path ?? '', input.path ? readPicture(input.path) : Buffer.from(input.data!, 'base64'))
+      context.media.write(id, file)
+      await makeCopies(context.media, id)
+      context.store.addMedia(id, name, file.length, context.by)
+      return library(context, context.store.website(), [mediaRow(context, id)])[0]!
+    },
+  }),
+  delete_media: operation({
+    title: 'Delete a picture',
+    description: 'Takes a picture out of the library. It has to be out of every page and draft first. undelete_media brings it back.',
+    input: { media },
+    run: async (context, input) => {
+      const { site } = await look(context)
+      const [item] = library(context, site, [mediaRow(context, input.media)])
+      if (item!.usedOn.length) throw new Problem('invalid', `“${item!.name}” is used on ${item!.usedOn.map((one) => one.title).join(', ')}. Choose another picture there first.`)
+      const starts = [...site?.pages ?? [], ...site?.collections ?? []].find((one) => mediaIn(one.start).includes(input.media))
+      if (starts) throw new Problem('invalid', `“${item!.name}” is what “${starts.title}” starts with in the website’s code, so it stays.`)
+      context.store.setMediaDeleted(input.media, true)
+      return { deleted: input.media, name: item!.name }
+    },
+  }),
+  undelete_media: operation({
+    title: 'Bring back a deleted picture',
+    description: 'Puts a deleted picture back in the library.',
+    input: { media },
+    run: async (context, input) => {
+      mediaRow(context, input.media)
+      context.store.setMediaDeleted(input.media, false)
+      return library(context, context.store.website(), [mediaRow(context, input.media)])[0]!
     },
   }),
   read_guide: operation({

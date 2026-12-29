@@ -11,6 +11,7 @@
     "./build": "./src/build.ts",
     "./live": "./src/live.ts",
     "./http": "./src/http.ts",
+    "./media": "./src/media.ts",
     "./keys": "./src/keys.ts"
   },
   "dependencies": {

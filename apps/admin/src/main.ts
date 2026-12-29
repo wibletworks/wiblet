@@ -8,6 +8,7 @@ await startOrExplain('Admin', 'WIBLET_ADMIN_PORT', () => startAdmin({
   websiteUrl: process.env.WIBLET_SITE_URL ?? `http://localhost:${process.env.WIBLET_SITE_PORT ?? 4800}`,
   keys: localKeys(join(root, '.wiblet')),
   database: join(root, '.wiblet/wiblet.db'),
+  media: join(root, '.wiblet/media'),
   guides: join(root, 'docs'),
   screens: join(root, 'apps/admin/dist'),
 }))

@@ -4,6 +4,7 @@ import { call, type Answer, type ApiError } from './api.ts'
 import { Agents } from './Agents.tsx'
 import { CollectionScreen } from './CollectionScreen.tsx'
 import { Editor } from './Editor.tsx'
+import { MediaScreen } from './Media.tsx'
 import { Icon, Notice, useRepeating } from './parts.tsx'
 import { Pages } from './Pages.tsx'
 
@@ -44,6 +45,7 @@ export function App() {
         <nav aria-label="Admin">
           <a href="/" aria-current={path === '/' || (editing && !collectionId) ? 'page' : undefined}><Icon name="pages" /> Pages</a>
           {site?.collections.map((one) => <a key={one.id} href={`/collections/${one.id}`} aria-current={collectionId === one.id ? 'page' : undefined}><Icon name="entries" /> {one.title}</a>)}
+          <a href="/media" aria-current={path === '/media' ? 'page' : undefined}><Icon name="media" /> Media</a>
           <a href="/agents" aria-current={path === '/agents' ? 'page' : undefined}><Icon name="agent" /> Agents</a>
         </nav>
         {website && (
@@ -56,7 +58,7 @@ export function App() {
       </aside>
       <main>
         {failure && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/agents' ? <Agents /> : editing ? <Editor key={editing} id={editing} go={go} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+        {path === '/agents' ? <Agents /> : path === '/media' ? <MediaScreen /> : editing ? <Editor key={editing} id={editing} go={go} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

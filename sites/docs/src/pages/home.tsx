@@ -1,5 +1,6 @@
 import { definePage, field, useEntry } from 'wiblet'
 import { PostRow, posts } from '../posts.tsx'
+import editor from './editor.jpg'
 
 export default definePage({
   title: 'Home',
@@ -8,6 +9,7 @@ export default definePage({
     heading: field.text({ label: 'Heading', help: 'The first thing people read.', max: 70 }),
     intro: field.longText({ label: 'Introduction', help: 'Two or three sentences under the heading.', max: 320 }),
     start: field.link({ label: 'Main link', help: 'The one thing you most want people to open.' }),
+    picture: field.media({ label: 'Picture', help: 'A wide one works best.', optional: true }),
     guides: field.list({
       label: 'Guides',
       help: 'Shown in this order.',
@@ -25,6 +27,7 @@ export default definePage({
     heading: 'Build the website in React. Run it from Wiblet.',
     intro: 'Your pages and templates stay in code. Everyone else gets a clear form for the words, and an agent can do anything they can.',
     start: { label: 'Build a website', href: '/guides/building-a-website' },
+    picture: { src: editor, alt: 'The Wiblet editor, with a form on the left and the page it makes on the right' },
     guides: [
       { title: 'Using the admin', summary: 'Edit a page, preview it, publish it and go back to an earlier version.', link: { label: 'Read about the admin', href: '/guides/using-the-admin' } },
       { title: 'Building a website', summary: 'Make a page in React and choose what people can edit.', link: { label: 'Read about building', href: '/guides/building-a-website' } },
@@ -44,6 +47,7 @@ export default definePage({
             <a className="button" href={content.start.href}>{content.start.label}</a>
           </div>
         </section>
+        {content.picture && <img className="wide" {...content.picture} sizes="(min-width: 1120px) 1056px, 100vw" />}
         <ul className="rows">
           {content.guides.map((guide, index) => (
             <li key={index}>

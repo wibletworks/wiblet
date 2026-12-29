@@ -2,7 +2,7 @@
 
 A website builder on management rails. You build the website in React. People and agents run its content from Wiblet, and the website stays up on its own.
 
-This is a fresh start, built one usable piece at a time. So far: pages and collections, edited in the admin or by an agent, and published to a separate website.
+This is a fresh start, built one usable piece at a time. So far: pages, collections and media, edited in the admin or by an agent, and published to a separate website.
 
 ## Run it
 

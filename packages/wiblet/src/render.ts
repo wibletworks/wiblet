@@ -1,7 +1,7 @@
 // Works out what's at an address and draws it, from the site's code and what was published. No files and no network.
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { isSlug, tidy } from './content.ts'
+import { forPage, isSlug, tidy } from './content.ts'
 import { PublishedEntries, type Collection, type Content, type Entry, type EntryInfo, type Fields, type Release, type Site } from './index.ts'
 
 /** What a website keeps: the live version of each page and entry, by id. */
@@ -43,10 +43,10 @@ export function draw(site: Site, place: Place, given: Content, published: Publis
     .filter((id) => id.startsWith(`${name}/`))
     .map((id) => placeById(site, id))
     .filter((one) => one !== undefined)
-    .map((one) => ({ ...info(one), content: tidy(one.fields, published[one.id]!.content, one.start) }))
+    .map((one) => ({ ...info(one), content: forPage(one.fields, tidy(one.fields, published[one.id]!.content, one.start)) }))
     .sort((a, b) => b.firstPublishedAt!.localeCompare(a.firstPublishedAt!))
 
   const content = tidy(place.fields, given, place.start)
-  const page = createElement(place.component, place.slug ? { content, entry: info(place) } : { content })
+  const page = createElement(place.component, { content: forPage(place.fields, content), ...(place.slug && { entry: info(place) }) })
   return '<!doctype html>' + renderToStaticMarkup(createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page })))
 }

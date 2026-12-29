@@ -1,7 +1,8 @@
 import { useId, type ReactNode } from 'react'
 import type { Content, Field, Fields, Link, ListField } from 'wiblet'
-import type { ContentProblem } from 'wiblet/content'
+import { tidy, type ContentProblem, type MediaChoice } from 'wiblet/content'
 import type { Choice } from '../src/operations.ts'
+import { PictureBox } from './Media.tsx'
 import { Icon } from './parts.tsx'
 
 interface FormProps { fields: Fields; content: Content; problems: ContentProblem[]; choices: Record<string, Choice[]>; at?: string; onChange: (name: string, value: unknown) => void }
@@ -34,6 +35,14 @@ function OneField({ field, value, problems, choices, at, onChange }: OneProps<Fi
       </fieldset>
     )
   }
+  if (field.kind === 'media') return (
+    <fieldset className="field" data-field={at}>
+      <legend><Label field={field} /></legend>
+      {field.help && <p className="help" id={`${id}-help`}>{field.help}</p>}
+      <PictureBox id={id} field={field} value={value as MediaChoice} about={about} onChange={onChange} />
+      <Trouble id={`${id}-problem`}>{problem}</Trouble>
+    </fieldset>
+  )
   const text = value as string
   return (
     <div className="field" data-field={at}>
@@ -65,7 +74,6 @@ function Picker({ id, value, about, choices, onChange }: { id: string; value: st
 const Label = ({ field }: { field: Field }) => <>{field.label}{field.optional && <span className="optional"> (optional)</span>}</>
 const Trouble = ({ id, children }: { id: string; children: ReactNode }) => <p className="trouble" id={id}>{children}</p>
 
-const emptyItem = (field: ListField): Content => Object.fromEntries(Object.entries(field.fields).map(([name, one]) => [name, one.kind === 'link' ? { label: '', href: '' } : '']))
 /** What to call an item: the first text it has, or its place in the list. */
 const nameOf = (field: ListField, item: Content, index: number) => {
   const first = Object.entries(field.fields).find(([, one]) => one.kind === 'text')?.[0]
@@ -101,7 +109,7 @@ function ListBox({ field, value, problems, choices, at, onChange }: OneProps<Lis
         })}
       </ol>
       <Trouble id="">{problem}</Trouble>
-      <button type="button" className="button" disabled={!!field.max && value.length >= field.max} onClick={() => onChange([...value, emptyItem(field)])}><Icon name="add" /> Add {field.item}</button>
+      <button type="button" className="button" disabled={!!field.max && value.length >= field.max} onClick={() => onChange([...value, tidy(field.fields, {})])}><Icon name="add" /> Add {field.item}</button>
     </fieldset>
   )
 }

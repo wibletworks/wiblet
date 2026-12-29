@@ -3,13 +3,17 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 import { listen, readJson, sameKey, send } from 'wiblet/http'
+import { mediaOf } from 'wiblet/content'
 import type { Keys } from 'wiblet/keys'
+import { openMedia } from 'wiblet/media'
 import { answerMcp } from './mcp.ts'
 import { operations, run, type Context } from './operations.ts'
 import { Problem, type ProblemCode } from './problem.ts'
 import { openStore } from './store.ts'
 import { connectWebsite } from './website.ts'
 
+/** A 20 MB picture, written as text. */
+const LARGEST_REQUEST = 28_000_000
 const STATUS: Record<ProblemCode, number> = { invalid: 422, not_found: 404, changed_since: 409, website_off: 502, website_refused: 502 }
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
 
@@ -20,15 +24,18 @@ export interface AdminOptions {
   keys: Keys
   /** The SQLite file. */
   database: string
+  /** The folder for the media library's files. */
+  media: string
   /** The folder of Wiblet's guides. */
   guides: string
   /** The built screens. */
   screens: string
 }
 
-export async function startAdmin({ port, websiteUrl, keys, database, guides, screens }: AdminOptions) {
+export async function startAdmin({ port, websiteUrl, keys, database, media: folder, guides, screens }: AdminOptions) {
   const store = openStore(database)
-  const context = { store, website: connectWebsite(websiteUrl, keys.site), guides }
+  const media = openMedia(folder)
+  const context = { store, media, startPictures: new Map<string, string | undefined>(), website: connectWebsite(websiteUrl, keys.site), guides }
   const as = (by: string): Context => ({ ...context, by })
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
@@ -40,7 +47,7 @@ export async function startAdmin({ port, websiteUrl, keys, database, guides, scr
     if (path === '/mcp') {
       if (!sameKey(request.headers.authorization, keys.agent)) return send(response, 401, { message: 'Send the agent key as a bearer token. The admin’s Agents screen shows it.' })
       if (request.method !== 'POST') return response.writeHead(405, { allow: 'POST' }).end()
-      return answerMcp(as('Agent'), request, response, await readJson(request))
+      return answerMcp(as('Agent'), request, response, await readJson(request, LARGEST_REQUEST))
     }
 
     if (path.startsWith('/api/')) {
@@ -50,7 +57,15 @@ export async function startAdmin({ port, websiteUrl, keys, database, guides, scr
         return send(response, 200, { url: `http://${host}/mcp`, key: keys.agent, tools: Object.values(operations).map(({ title, ...rest }) => ({ title, goesLive: 'goesLive' in rest })) })
       }
       if (request.method !== 'POST' || request.headers['content-type'] !== 'application/json') return send(response, 405, { message: 'Send JSON with POST.' })
-      return send(response, 200, await run(as('You'), path.slice(5), await readJson(request)))
+      return send(response, 200, await run(as('You'), path.slice(5), await readJson(request, LARGEST_REQUEST)))
+    }
+
+    const picture = /^\/media\/([^/]+\.[a-z]+)$/.exec(path)?.[1]
+    if (picture && request.method === 'GET') {
+      const full = mediaOf(picture)
+      if (full && media.has(full)) return media.send(request, response, picture)
+      // A page in the preview can show one that only the website has.
+      return response.writeHead(302, { location: `${websiteUrl}/media/${encodeURIComponent(picture)}` }).end()
     }
 
     const asset = join(screens, normalize(path))

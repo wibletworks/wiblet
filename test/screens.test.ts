@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { JSDOM } from 'jsdom'
+import sharp from 'sharp'
 import { createServer } from 'vite'
 import { install } from './install.ts'
 
@@ -10,7 +11,7 @@ async function openScreens(t: TestContext, adminUrl: string) {
   const { window } = new JSDOM('<!doctype html><div id="app"></div>', { url: `${adminUrl}/`, pretendToBeVisual: true })
   const real = globalThis.fetch
   const add = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
-  for (const name of ['window', 'document', 'location', 'history', 'navigator', 'Element', 'HTMLElement', 'HTMLIFrameElement', 'Node', 'Event'] as const) add(name, name === 'window' ? window : window[name as keyof typeof window])
+  for (const name of ['window', 'document', 'location', 'history', 'navigator', 'Element', 'HTMLElement', 'HTMLIFrameElement', 'Node', 'Event', 'FileReader'] as const) add(name, name === 'window' ? window : window[name as keyof typeof window])
   add('requestAnimationFrame', window.requestAnimationFrame.bind(window))
   add('addEventListener', window.addEventListener.bind(window))
   add('removeEventListener', window.removeEventListener.bind(window))
@@ -46,7 +47,12 @@ async function openScreens(t: TestContext, adminUrl: string) {
     Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
     select.dispatchEvent(new window.Event('change', { bubbles: true }))
   }
-  return { document, until, button, press, sees, box, type, choose }
+  const upload = async (label: string, name: string, file: Buffer) => {
+    const input = await until(`file box ${label}`, () => document.querySelector<HTMLInputElement>(`input[type=file][aria-label="${label}"]`))
+    Object.defineProperty(input, 'files', { value: [new window.File([new Uint8Array(file)], name)], configurable: true })
+    input.dispatchEvent(new window.Event('change', { bubbles: true }))
+  }
+  return { document, upload, until, button, press, sees, box, type, choose }
 }
 
 test('someone edits, publishes, gets a clash, goes back a version and loses the website', async (t) => {
@@ -161,6 +167,51 @@ test('someone adds a post, features it, takes it down and deletes it', async (t)
   await screen.sees('Deleted (1)')
   await screen.press('Bring this back')
   await screen.until('it is back', () => screen.document.querySelector('.pages a')?.textContent?.includes('My first post'))
+})
+
+test('someone adds pictures, uses one on a post and tidies up', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  const png = (color: string) => sharp({ create: { width: 60, height: 40, channels: 3, background: color } }).png().toBuffer()
+  const open = async (href: string) => (await screen.until(href, () => screen.document.querySelector<HTMLAnchorElement>(`a[href="${href}"]`))).click()
+  await open('/media')
+  await screen.sees('On Home')
+  await screen.upload('Add pictures', 'First.png', await png('#f00'))
+  await screen.sees('60 × 40')
+  await screen.upload('Add pictures', 'words.png', Buffer.from('words'))
+  await screen.sees('words.png: Wiblet can’t read that picture')
+
+  await open('/collections/posts')
+  await screen.press('New post')
+  await screen.type('Title', 'With a picture')
+  await screen.press('Create post')
+  await screen.type('Summary', 'S')
+  await screen.type('Post', 'B')
+  await screen.press('Choose from media')
+  await screen.press('First')
+  await screen.sees('What it shows')
+  await screen.press('Publish')
+  await screen.sees('Say what the picture shows')
+  await screen.until('the box to fix', async () => screen.document.activeElement === await screen.box('What it shows'))
+  await screen.type('What it shows', 'A red one')
+  await screen.upload('Add a picture', 'Second.png', await png('#00f'))
+  await screen.until('the new picture', () => screen.document.querySelector<HTMLImageElement>('.picture > img')?.src.includes('second-'))
+  assert.equal((await screen.box('What it shows')).value, '', 'the words were about the other picture')
+  await screen.type('What it shows', 'A blue one')
+  await screen.sees('Draft saved')
+  const preview = await screen.until('the preview', () => { const html = screen.document.querySelector('iframe')?.getAttribute('srcdoc'); return html?.includes('A blue one') && html })
+  assert.match(preview, new RegExp(`src="${it.admin.url}/media/second-`), 'the preview gets a draft’s picture from the admin')
+  await screen.press('Publish')
+  await screen.sees('Published. See it live')
+  assert.match((await it.visit('/blog/with-a-picture')).html, /alt="A blue one"/)
+
+  await open('/media')
+  await screen.sees('On With a picture')
+  assert.equal(screen.button('Delete Second'), undefined)
+  await screen.press('Delete First')
+  await screen.sees('Deleted (1)')
+  await screen.press('Bring this back')
+  await screen.until('it is back', () => screen.button('Delete First'))
 })
 
 test('a first start without a website says what to do', async (t) => {

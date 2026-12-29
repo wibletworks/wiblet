@@ -8,6 +8,7 @@ const fields = {
   more: field.longText({ label: 'More', optional: true }),
   steps: field.list({ label: 'Steps', item: 'step', fields: { words: field.text({ label: 'Words' }), link: field.link({ label: 'Link', optional: true }) } }),
 }
+const nothing = { entry: () => false, media: () => false }
 const good = { name: 'Ana', more: '', steps: [{ words: 'Go', link: { label: '', href: '' } }] }
 
 test('content follows the fields when the code changes', () => {
@@ -22,8 +23,8 @@ test('a draft with the wrong shape is refused, and says where', () => {
 })
 
 test('publishing needs required fields, sensible lengths and safe links', () => {
-  assert.deepEqual(publishProblems(fields, good, () => false), [])
-  const found = publishProblems(fields, { name: 'Anastasia', more: '', steps: [{ words: ' ', link: { label: 'Go', href: 'javascript:alert(1)' } }] }, () => false)
+  assert.deepEqual(publishProblems(fields, good, nothing), [])
+  const found = publishProblems(fields, { name: 'Anastasia', more: '', steps: [{ words: ' ', link: { label: 'Go', href: 'javascript:alert(1)' } }] }, nothing)
   assert.deepEqual(found.map((one) => [one.field, !!one.blank]), [['name', false], ['steps.0.words', true], ['steps.0.link', false]])
 })
 

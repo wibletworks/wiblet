@@ -76,10 +76,45 @@ TypeScript knows what `content` holds from the fields.
 | `field.text` | One line of text |
 | `field.longText` | Text, with its line breaks |
 | `field.link` | `{ label, href }` |
+| `field.media` | `{ src, srcSet, alt, width, height }`, or `undefined` until there’s a picture |
 | `field.entry` | The id of one entry in a collection. See below |
 | `field.list` | A list of items, each with the same fields. An item can’t hold another list |
 
 Each one takes a `label`, and can take `help` and `optional`. Text and lists can take `max`. Fields must be filled in before publishing unless they’re `optional`.
+
+## Pictures
+
+People choose a picture from the media library and describe it. The page gets what an `<img>` takes:
+
+```tsx
+import harbour from './harbour.jpg'
+
+fields: { photo: field.media({ label: 'Photo', optional: true }) },
+start: { photo: { src: harbour, alt: 'The harbour at night' } },
+component: ({ content }) => <>{content.photo && <img {...content.photo} />}</>,
+```
+
+- Set `height: auto` in the CSS if you change the width. The page then keeps the picture’s space while it loads.
+- A picture has to be described before the page can be published. If it adds nothing to the words around it, use `decorative: true` and nobody is asked.
+- Logos and drawings that never change don’t need a field. Put them in the website’s `public` folder.
+
+### Start with a picture
+
+`start` can give the slot a file from the code, so you see a real picture while you build. Import the file, or give its address in the `public` folder, such as `/harbour.jpg`. Leave `photo` out of `start` to begin with none.
+
+Wiblet copies the file into the media library, where it works like any other picture. If nobody replaces it, publishing the page publishes it, with the `alt` from the code. People can change that description in the admin.
+
+Once the page is published, it keeps the picture it has. Changing the file in the code only changes pages that nobody has edited or published yet. If you add a slot to a page that’s already live, visitors see the code’s own file until the page is next published.
+
+### Sizes for phones
+
+Wiblet makes copies 480, 960 and 1600 pixels wide, and `{...content.photo}` lists them in `srcSet`, so a phone doesn’t download what a desktop needs. The browser assumes the picture fills the window. If it doesn’t, say how wide it is and it can choose a smaller one:
+
+```tsx
+<img {...content.photo} sizes="(min-width: 900px) 450px, 100vw" />
+```
+
+GIFs only come in the size they were added.
 
 ## Collections
 
@@ -174,7 +209,7 @@ If the admin and the website are from versions that can’t work together, the a
 
 Before it accepts new content, the website draws the page with it. If your code fails, the old version stays live and the admin shows the error.
 
-What was published is kept in `.wiblet/published.json` in the website’s folder. Back it up with the admin’s `.wiblet/wiblet.db`.
+What was published is kept in `.wiblet` in the website’s folder, pictures included. Back it up with the admin’s own `.wiblet`, which holds the drafts, the history and the media library.
 
 ## Update from the first version
 

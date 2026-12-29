@@ -1,5 +1,5 @@
 // The rules for content. The admin and the website both use these, so they always agree.
-import type { Content, Field, Fields, Link } from './index.ts'
+import type { Content, Field, Fields, Link, Media, StartPicture } from './index.ts'
 
 export interface ContentProblem {
   /** Where it is, such as "heading" or "guides.0.title". */
@@ -12,13 +12,46 @@ export interface ContentProblem {
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isLink = (value: unknown): value is Link => isObject(value) && typeof value.label === 'string' && typeof value.href === 'string'
 
+/** What's saved for a picture: which one, and what it shows. Both are empty when there's none. */
+export interface MediaChoice { id: string; alt: string }
+const isMediaChoice = (value: unknown): value is MediaChoice => isObject(value) && typeof value.id === 'string' && typeof value.alt === 'string'
+
+/** Only the code can start a slot with a file. What people save always comes from the library. */
+export const isStartPicture = (value: unknown): value is StartPicture => isObject(value) && typeof value.src === 'string' && typeof value.alt === 'string'
+
+const MEDIA_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{12}-([1-9]\d{0,4})x([1-9]\d{0,4})\.(jpg|png|webp|gif|avif)$/
+/** A picture's id is also its file name. It holds a name, a check on what's in the file, and its size, so nothing has to look those up. */
+export const isMediaId = (id: string) => id.length <= 120 && MEDIA_ID.test(id)
+export function mediaSize(id: string) {
+  const [, width, height] = MEDIA_ID.exec(id) ?? []
+  return { width: Number(width), height: Number(height) }
+}
+// Narrower copies, so a phone doesn't download what a desktop needs. Which ones exist follows from the id alone.
+const WIDTHS = [480, 960, 1600]
+const narrower = (id: string) => (id.endsWith('.gif') ? [] : WIDTHS.filter((width) => width < mediaSize(id).width))
+const copyName = (id: string, width: number) => id.replace(/\.([a-z]+)$/, `.${width}.$1`)
+/** The files that hold a picture: itself first, then its narrower copies. */
+export const mediaFiles = (id: string) => [id, ...narrower(id).map((width) => copyName(id, width))]
+/** The id of the picture that a file belongs to. */
+export function mediaOf(file: string) {
+  const id = file.replace(/\.\d+(\.[a-z]+)$/, '$1')
+  return isMediaId(id) && mediaFiles(id).includes(file) ? id : undefined
+}
+/** Every picture some content uses. */
+export function mediaIn(content: unknown): string[] {
+  if (Array.isArray(content)) return content.flatMap(mediaIn)
+  if (!isObject(content)) return []
+  return isMediaChoice(content) && isMediaId(content.id) ? [content.id] : Object.values(content).flatMap(mediaIn)
+}
+
 /** True when a browser can follow the address safely. It keeps out javascript: and the like. */
 export const isSafeHref = (href: string) => /^(https?:\/\/\S+|mailto:\S+|tel:\S+|#\S*|\/(?!\/)\S*)$/i.test(href)
 
-const empty = (field: Field): unknown => (field.kind === 'list' ? [] : field.kind === 'link' ? { label: '', href: '' } : '')
+const empty = (field: Field): unknown => (field.kind === 'list' ? [] : field.kind === 'link' ? { label: '', href: '' } : field.kind === 'media' ? { id: '', alt: '' } : '')
 
 function tidyValue(field: Field, value: unknown): unknown {
   if (field.kind === 'link') return isLink(value) ? { label: value.label, href: value.href } : undefined
+  if (field.kind === 'media') return isMediaChoice(value) ? { id: value.id, alt: value.alt } : isStartPicture(value) ? value : undefined
   if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item)) : undefined
   return typeof value === 'string' ? value : undefined
 }
@@ -28,6 +61,23 @@ export function tidy(fields: Fields, content: Content, start: Content = {}): Con
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => [
     name, tidyValue(field, content[name]) ?? tidyValue(field, start[name]) ?? empty(field),
   ]))
+}
+
+/** The content as the page's code gets it, with each picture ready for an <img>. */
+export function forPage(fields: Fields, content: Content): Content {
+  return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
+    if (field.kind === 'list') return [name, (content[name] as Content[]).map((item) => forPage(field.fields, item))]
+    if (field.kind !== 'media') return [name, content[name]]
+    const picture = content[name] as MediaChoice | StartPicture
+    const alt = field.decorative ? '' : picture.alt
+    // A slot added to a page that's already live shows the code's own file until the page is published again.
+    if (isStartPicture(picture)) return [name, { ...picture, alt } satisfies Media]
+    const { id } = picture
+    if (!isMediaId(id)) return [name, undefined]
+    const copies = narrower(id).map((width) => `/media/${copyName(id, width)} ${width}w`)
+    const { width, height } = mediaSize(id)
+    return [name, { src: `/media/${id}`, ...(copies.length && { srcSet: [...copies, `/media/${id} ${width}w`].join(', ') }), alt, width, height } satisfies Media]
+  }))
 }
 
 /** What's wrong with the shape of some content. A draft with one of these can't be saved. */
@@ -40,6 +90,8 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
     if (!field) problems.push({ field: path, message: `There is no field called "${name}". The fields are: ${names}.` })
     else if (field.kind === 'link') {
       if (!isLink(value)) problems.push({ field: path, message: 'A link needs a "label" and an "href", both text.' })
+    } else if (field.kind === 'media') {
+      if (!isMediaChoice(value) || (value.id && !isMediaId(value.id))) problems.push({ field: path, message: 'A picture needs an "id" from list_media and an "alt" that says what it shows, both text. An empty id means none.' })
     } else if (field.kind === 'list') {
       if (!Array.isArray(value) || !value.every(isObject)) problems.push({ field: path, message: `This has to be a list of ${field.item}s, each with: ${Object.keys(field.fields).join(', ')}.` })
       else value.forEach((item, index) => problems.push(...shapeProblems(field.fields, item, true, `${path}.${index}.`)))
@@ -50,7 +102,7 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
 }
 
 /** What still has to be fixed before publishing. A draft with these can be saved. */
-export function publishProblems(fields: Fields, content: Content, isPublished: (entry: string) => boolean, at = ''): ContentProblem[] {
+export function publishProblems(fields: Fields, content: Content, has: { entry: (id: string) => boolean; media: (id: string) => boolean }, at = ''): ContentProblem[] {
   const problems: ContentProblem[] = []
   const add = (name: string, message: string) => problems.push({ field: at + name, message })
   const blank = (name: string, message: string) => problems.push({ field: at + name, message, blank: true })
@@ -60,16 +112,21 @@ export function publishProblems(fields: Fields, content: Content, isPublished: (
       const items = value as Content[]
       if (!items.length && !field.optional) blank(name, `Add at least one ${field.item}.`)
       if (field.max && items.length > field.max) add(name, `${items.length} is too many. The most is ${field.max}.`)
-      items.forEach((item, index) => problems.push(...publishProblems(field.fields, item, isPublished, `${at}${name}.${index}.`)))
+      items.forEach((item, index) => problems.push(...publishProblems(field.fields, item, has, `${at}${name}.${index}.`)))
     } else if (field.kind === 'link') {
       const { label, href } = value as Link
       if (!label.trim() && !href.trim()) { if (!field.optional) blank(name, 'Add the link’s words and where it goes.') }
       else if (!label.trim()) blank(name, 'Add the words for this link.')
       else if (!href.trim()) blank(name, 'Add where this link goes.')
       else if (!isSafeHref(href)) add(name, 'Start the address with https://, or with / for a page on this website.')
+    } else if (field.kind === 'media') {
+      const { id, alt } = value as MediaChoice
+      if (!id) { if (!field.optional) blank(name, 'Choose a picture.') }
+      else if (!has.media(id)) add(name, 'This picture isn’t in the media library any more. Choose another.')
+      else if (!alt.trim() && !field.decorative) blank(name, 'Say what the picture shows, for people who can’t see it.')
     } else if (field.kind === 'entry') {
       if (!value) { if (!field.optional) blank(name, 'Choose one.') }
-      else if (!isPublished(value as string)) add(name, 'This one isn’t published, so it can’t be shown here. Publish it first, or choose another.')
+      else if (!has.entry(value as string)) add(name, 'This one isn’t published, so it can’t be shown here. Publish it first, or choose another.')
     } else {
       const text = value as string
       if (!text.trim() && !field.optional) blank(name, 'Fill this in.')

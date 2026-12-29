@@ -39,7 +39,7 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
   const showFirstProblem = () => requestAnimationFrame(() => {
     const first = session.page?.mustFixToPublish[0]?.field
     const place = first && form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first)}"]`)
-    if (place) (place.querySelector<HTMLElement>('input, textarea, button') ?? place).focus()
+    if (place) (place.querySelector<HTMLElement>('[aria-invalid]') ?? place.querySelector<HTMLElement>('button') ?? place).focus()
   })
   const publish = async () => {
     setPublishing(true)
@@ -149,7 +149,8 @@ function Preview({ id, stamp, website }: { id: string; stamp: string; website: A
       if (!current) return
       scrolled.current = frame.current?.contentWindow?.scrollY ?? 0
       setFailure(undefined)
-      setHtml(answer.html.replace('<head>', `<head><base href="${website.url}/"><style>a,button{pointer-events:none}</style>`))
+      // A draft's pictures aren't on the website yet, so they come from here.
+      setHtml(answer.html.replaceAll(/(["'(;]|, )\/media\//g, `$1${location.origin}/media/`).replace('<head>', `<head><base href="${website.url}/"><style>a,button{pointer-events:none}</style>`))
     }, (error) => { if (current) setFailure(error) })
     return () => { current = false }
   }, [id, stamp, website.on, website.url])

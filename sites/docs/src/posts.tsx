@@ -3,6 +3,7 @@ import { defineCollection, definePage, field, useEntries, type Entry, type Conte
 const fields = {
   title: field.text({ label: 'Title', max: 80 }),
   summary: field.longText({ label: 'Summary', help: 'Shown wherever the post is listed.', max: 200 }),
+  picture: field.media({ label: 'Picture', help: 'Shown above the post.', optional: true }),
   body: field.longText({ label: 'Post', help: 'Leave an empty line between paragraphs.' }),
 }
 
@@ -19,6 +20,7 @@ export const posts = defineCollection({
       <h1>{content.title}</h1>
       <p className="date">{entry.firstPublishedAt ? day(entry.firstPublishedAt) : 'Not published'}</p>
       <p className="summary">{content.summary}</p>
+      {content.picture && <img {...content.picture} />}
       {content.body.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
     </article>
   ),

@@ -4,5 +4,12 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "dependencies": { "@modelcontextprotocol/sdk": "^1.32.0", "react": "^19.3.0", "react-dom": "^19.3.0", "wiblet": "*", "zod": "^4.6.0" }
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "sharp": "^0.35.6",
+    "wiblet": "*",
+    "zod": "^4.6.0"
+  }
 }
