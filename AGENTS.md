@@ -4,6 +4,7 @@
 - Everything the admin can do is an operation in `apps/admin/src/operations.ts`. The screens and the MCP server both run those, so an agent gets a feature when a person does.
 - Publishing goes one way. The website never calls the admin, and has to work when the admin is off.
 - A live website changes only when someone publishes to it or deploys it. The website’s side (`packages/wiblet`, `sites`) never imports from `apps`. If what the two say to each other changes, raise `BRIDGE_VERSION`.
+- `packages/wiblet`, `sites` and `docs` are MIT, because they end up inside other people’s websites. Everything else is AGPL, so don’t copy code from `apps` into them.
 - A feature ships with its docs, in the same change. `docs` describes what works now, for people using the admin, developers and agents.
 - Write for the person using it. An error says what happened and what to do. Empty screens say what goes there.
 - Add a dependency only when writing it yourself would be worse.
