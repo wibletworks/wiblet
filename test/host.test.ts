@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { startHost, testLink, type HostState } from 'wiblet/host'
 import { buildSite } from 'wiblet/build'
-import { addPackages, install } from './install.ts'
+import { addPackages, freePort, install, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 const key = 'a-key-that-is-long-enough'
@@ -120,4 +120,18 @@ test('a test website is only for people the admin sends, and shows what isn’t 
   // It takes a build that breaks, and says so, because looking into that is what it's for.
   const broken = await put(host.url, await site.pack((code) => code.replace('<h1>{content.heading}', '<h1>{(content.heading as any).nothing.here}')))
   assert.deepEqual([broken.status, broken.body.problems!.map(({ path }) => path)], [200, ['/']])
+})
+
+test('the website goes when its host is killed, and doesn’t carry on unseen', async (t) => {
+  const site = website(t)
+  const port = await freePort()
+  const host = await startAlone(t, [join(root, 'packages/wiblet/src/host.ts')], { WIBLET_SITE_KEY: key, WIBLET_DATA: join(site.place, 'data'), PORT: String(port) })
+  const build = await site.pack(() => "import { definePage } from 'wiblet'\nexport default definePage({ title: 'Home', path: '/', component: () => <h1 id={`p${process.pid}`}>Hello</h1> })\n")
+  const sent = await put(host.url, build)
+  assert.equal(sent.status, 200, sent.body.message)
+  const pid = Number(/id="p(\d+)"/.exec(await (await fetch(host.url)).text())![1])
+  const there = () => { try { process.kill(pid, 0); return true } catch { return false } }
+  assert.ok(there())
+  host.kill()
+  for (let tries = 0; there(); tries++) { assert.ok(tries < 100, 'it’s still running'); await new Promise((done) => setTimeout(done, 50)) }
 })

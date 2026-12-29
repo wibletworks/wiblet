@@ -50,5 +50,8 @@ export async function startLive(site: Site, folder: string) {
   if (hidden.length) console.log(`         Not published, so visitors can’t see: ${hidden.join(', ')}`)
   // Only when it's being tried on someone's computer. On a server, whatever started it may come and go.
   if (process.env.WIBLET_LOCAL) process.once('disconnect', () => process.exit())
+  // Nobody can reach it without the host that started it, so it goes when that does, even if the host was killed.
+  const parent = process.ppid
+  if (process.env.WIBLET_HOSTED) setInterval(() => { if (process.ppid !== parent) process.exit() }, 1000).unref()
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref() })
 }

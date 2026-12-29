@@ -26,7 +26,7 @@ if (only === 'server') {
   await needPort('Admin', 'WIBLET_ADMIN_PORT', Number(admin))
   await build({ root: join(root, 'apps/admin/ui'), logLevel: 'warn' })
   runTogether([
-    { args: [join(root, 'packages/wiblet/src/host.ts')], env: { PORT: site, WIBLET_SITE_KEY: key, WIBLET_DATA: join(place, 'website') } },
+    { args: [join(root, 'packages/wiblet/src/host.ts')], env: { PORT: site, WIBLET_SITE_KEY: key, WIBLET_SITE_ADDRESS: `http://localhost:${site}`, WIBLET_DATA: join(place, 'website') } },
     { args: [join(root, 'apps/admin/src/main.ts')], env: { WIBLET_ADDRESS: `http://localhost:${admin}`, WIBLET_ADMIN_PORT: admin, WIBLET_TEST_PORT: test, WIBLET_SITE_URL: `http://localhost:${site}`, WIBLET_SITE_KEY: key, WIBLET_DATA: join(place, 'admin') } },
   ])
   await new Promise(() => {})

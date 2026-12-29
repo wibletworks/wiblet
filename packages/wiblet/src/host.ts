@@ -66,7 +66,7 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     const folder = join(builds, id)
     // The test website's code hasn't been looked at by anyone yet, so it can only open its own files.
     const limits = test ? ['--permission', `--allow-fs-read=${folder}`, `--allow-fs-read=${data}`, `--allow-fs-write=${data}`] : []
-    const child = spawn(process.execPath, [...limits, join(folder, 'server.js')], { env: { ...env, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_TEST: test ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(process.execPath, [...limits, join(folder, 'server.js')], { env: { ...env, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_HOSTED: '1', WIBLET_TEST: test ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'] })
     let said = ''
     const gone = new Promise<undefined>((done) => child.once('exit', () => done(undefined)))
     const found = new Promise<number>((done) => {
@@ -217,5 +217,5 @@ if (import.meta.main) {
   if (missing.length || key!.length < 24) { console.error(missing.length ? `The website needs ${missing.join(', and ')}.` : 'WIBLET_SITE_KEY is too short to be safe. Use at least 24 characters that nobody could guess.'); process.exit(1) }
   const { url, stop } = await startHost({ key: key!, data: data!, port: Number(PORT), host: HOST, test })
   console.log(`Ready    ${url}`)
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { setTimeout(() => process.exit(0), 5000).unref(); void stop().finally(() => process.exit(0)) })
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { setTimeout(() => process.exit(0), 7000).unref(); void stop().finally(() => process.exit(0)) })
 }

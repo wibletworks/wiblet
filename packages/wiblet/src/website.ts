@@ -127,8 +127,10 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
         const answer = tool ? await plugins.tool(site, plugin, tool, input, by) : await plugins.screen(site, plugin, screen, params)
         return answer ? send(response, 200, tool ? answer : { blocks: answer }) : send(response, 404, { message: 'This website’s plugins don’t have that.' })
       } catch (error) {
-        console.error(error)
-        return send(response, 422, { message: (error as Error).message })
+        // The admin asks again and again while a screen is open, so the log only says it when it's news.
+        const { message } = error as Error
+        if (troubles.get(plugin) !== message) { troubles.set(plugin, message); console.error(`The plugin ${plugin} said:`, error) }
+        return send(response, 422, { message })
       }
     }
     if (action === 'redirect') {
@@ -191,6 +193,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     media.send(request, response, id)
   }
 
+  /** What each plugin last had trouble with. */
+  const troubles = new Map<string, string>()
   const plugins = openPlugins({
     data, env, mode: test ? 'test' : dev ? 'local' : 'live',
     address: (site) => address ?? site.address,

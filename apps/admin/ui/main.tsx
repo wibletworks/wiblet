@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState, type MouseEvent } from 'react'
+import { StrictMode, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { call, door, signedOut, whoAmI, type Answer, type ApiError, type Session } from './api.ts'
 import { Agents } from './Agents.tsx'
@@ -79,11 +79,15 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
   const collectionId = /^\/collections\/([^/]+)$/.exec(path)?.[1] ?? (editing && editing.includes('/') ? editing.split('/')[0] : undefined)
   const plugin = site?.plugins.find((one) => path === `/plugins/${one.name}` && one.screens.includes('menu'))
   const website = site?.website
+  // On a narrow screen the menu slides, so this brings the current place into it.
+  const menu = useRef<HTMLElement>(null)
+  const places = `${path} ${!!site}`
+  useEffect(() => { menu.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [places])
   return (
     <div className="app" onClick={follow}>
       <aside>
         <a className="brand" href="/"><img src="/mark.svg" alt="" width="26" height="26" /> Wiblet</a>
-        <nav aria-label="Admin">
+        <nav aria-label="Admin" ref={menu}>
           <a href="/" aria-current={path === '/' || (editing && !collectionId) ? 'page' : undefined}><Icon name="pages" /> Pages</a>
           {site?.collections.map((one) => <a key={one.id} href={`/collections/${one.id}`} aria-current={collectionId === one.id ? 'page' : undefined}><Icon name="entries" /> {one.title}</a>)}
           <a href="/media" aria-current={path === '/media' ? 'page' : undefined}><Icon name="media" /> Media</a>

@@ -59,7 +59,7 @@ export async function startAlone(test: TestContext, args: string[], env: Record<
     website.stderr.on('data', listen)
     void stopped.then(() => failed(new Error(said)))
   })
-  return { url, stop }
+  return { url, stop, kill: () => website.kill('SIGKILL') }
 }
 
 /** What npm install does in a new website's folder, without the network. */

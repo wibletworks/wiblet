@@ -340,7 +340,8 @@ td .plain { text-align: left; }
 @media (max-width: 760px) {
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   aside { flex-direction: row; align-items: center; gap: 12px; padding: 8px 12px; }
-  aside nav { grid-auto-flow: column; justify-content: safe end; overflow-x: auto; }
+  /* It slides sideways, and fades out where there's more. */
+  aside nav { grid-auto-flow: column; justify-content: safe end; overflow-x: auto; scrollbar-width: none; padding-inline: 16px; scroll-padding: 28px; mask-image: linear-gradient(to right, transparent, #000 20px calc(100% - 20px), transparent); }
   .places section { padding-right: 0; }
   .places section + section { padding-left: 0; border: 0; border-top: 1px solid var(--line); }
   .builds { grid-template-columns: minmax(0, 1fr) auto; }
