@@ -13,7 +13,10 @@ import type { join as Join, say as Say } from './live.ts'
 const MINE = 'mine'
 const SERVER = 'server'
 
-export interface Other extends Here { id: number; cursor: { text: Y.Text; index: number; path: string } | undefined }
+/** How many colours there are to tell people apart. */
+const COLOURS = 4
+
+export interface Other extends Here { id: number; cursor: { text: Y.Text; path: string; index: number; /** Where what they've highlighted starts. It's the cursor itself if they haven't. */ from: number } | undefined }
 /** Hears each change to some words. It's undoing when it was made by undo or redo on this screen. */
 export type Heard = (text: Y.Text, change: Splice, undoing: boolean) => void
 
@@ -41,6 +44,7 @@ export class SharedDraft {
   #soon: ReturnType<typeof setTimeout> | undefined
   /** Who else is here. */
   #awareness: Awareness | undefined
+  #here: Here = { name: 'Another tab' }
   readonly #undo = new Y.UndoManager(contentOf(this.doc), { trackedOrigins: new Set([MINE]), captureTimeout: 700 })
   readonly #id: string
   readonly #call: typeof Call
@@ -66,7 +70,9 @@ export class SharedDraft {
   /** Starts sharing the page, until the function it gives back is called. */
   start(join: typeof Join) {
     const awareness = this.#awareness = new Awareness(this.doc)
-    awareness.setLocalState({ name: 'Another tab' } satisfies Here)
+    // Someone is here for as long as their socket is, which the server sees to. By itself this would also forget a tab in the background.
+    clearInterval(awareness._checkInterval)
+    awareness.setLocalState(this.#here)
     awareness.on('update', ({ added, updated, removed }: Record<'added' | 'updated' | 'removed', number[]>, from: unknown) => {
       if (from !== SERVER && this.#joined) this.#say(this.#id, SAY.here, encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]))
       this.#later()
@@ -86,8 +92,14 @@ export class SharedDraft {
       const count = readVarUint(rest)
       this.#kept = Math.max(this.#kept, count)
       this.revision = readVarUint(rest)
-    } else if (kind === SAY.here) return this.#awareness && applyAwarenessUpdate(this.#awareness, readVarUint8Array(rest), SERVER)
-    else {
+    } else if (kind === SAY.here) {
+      if (!this.#awareness) return
+      applyAwarenessUpdate(this.#awareness, readVarUint8Array(rest), SERVER)
+      if (this.#here.colour !== undefined) return
+      const taken = new Set(this.others.map(({ colour }) => colour))
+      const free = Array.from({ length: COLOURS }, (_, colour) => colour).find((colour) => !taken.has(colour))
+      return this.#tellHere({ ...this.#here, colour: free ?? this.doc.clientID % COLOURS })
+    } else {
       this.revision = readVarUint(rest)
       Y.applyUpdate(this.doc, readVarUint8Array(rest), SERVER)
       if (kind === SAY.state) {
@@ -147,18 +159,25 @@ export class SharedDraft {
   /** Starts a new step for undo, such as when the cursor goes somewhere else. */
   step() { this.#undo.stopCapturing() }
 
-  /** Tells the others where the cursor is. */
-  at(text: Y.Text | undefined, index = 0) {
-    const at = text && cursorAt(text, index)
-    if (JSON.stringify(at) !== JSON.stringify((this.#awareness?.getLocalState() as Here | null | undefined)?.at)) this.#awareness?.setLocalState({ name: 'Another tab', ...(at ? { at } : {}) } satisfies Here)
+  /** Tells the others where the cursor is, and what's highlighted from another place up to it. */
+  at(text: Y.Text | undefined, index = 0, from = index) {
+    const { name, colour } = this.#here
+    this.#tellHere({ name, ...(colour !== undefined && { colour }), ...(text && { at: cursorAt(text, index, index > from) }), ...(text && from !== index && { from: cursorAt(text, from, from > index) }) })
+  }
+  #tellHere(here: Here) {
+    if (JSON.stringify(here) === JSON.stringify(this.#here)) return
+    this.#here = here
+    this.#awareness?.setLocalState(here)
   }
   /** Everyone else on the page. */
   get others(): Other[] {
     const paths = new Map([...this.view.texts].map(([path, text]) => [text, path]))
     return [...this.#awareness?.getStates() ?? []].filter(([id]) => id !== this.doc.clientID).map(([id, state]) => {
-      const found = cursorIn(this.doc, (state as Here).at)
+      const here = state as Here
+      const found = cursorIn(this.doc, here.at)
       const path = found && paths.get(found.text)
-      return { ...state as Here, id, cursor: found && path !== undefined ? { ...found, path } : undefined }
+      const from = cursorIn(this.doc, here.from)
+      return { ...here, id, cursor: found && path !== undefined ? { ...found, path, from: from?.text === found.text ? from.index : found.index } : undefined }
     })
   }
 

@@ -16,6 +16,7 @@ const ICONS = {
   back: ['M15 5l-7 7 7 7'],
   up: ['M5 15l7-7 7 7'],
   down: ['M5 9l7 7 7-7'],
+  tab: ['M3 5h18v14H3z', 'M3 5h9v5H3z'],
 } as const
 
 export function Icon({ name }: { name: keyof typeof ICONS }) {

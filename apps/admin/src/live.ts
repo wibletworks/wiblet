@@ -6,9 +6,14 @@ import type { Together } from './together.ts'
 const CHANGED = '{"type":"changed"}'
 /** Someone typing changes a draft many times a second, and nobody needs to look again that often. */
 const PAUSE = 300
+/** How often each screen is asked whether it's still there. A browser answers by itself, even for a tab that nobody has looked at for hours. */
+const BEAT = 15_000
 
 export function openLive(server: Server, allowed: (request: IncomingMessage) => boolean, together: () => Together, openPage: (page: string) => Promise<unknown>) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 5_000_000 })
+  const asked = new WeakSet<object>()
+  const beat = setInterval(() => { for (const one of sockets.clients) if (asked.has(one)) one.terminate(); else { asked.add(one); one.ping() } }, BEAT)
+  beat.unref()
   server.on('upgrade', (request, socket, head) => {
     if (request.url !== '/live' || !allowed(request)) return void socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n')
     sockets.handleUpgrade(request, socket, head, (open) => {
@@ -18,6 +23,7 @@ export function openLive(server: Server, allowed: (request: IncomingMessage) => 
       let last: Promise<unknown> = Promise.resolve()
       open.on('message', (given: Buffer, binary) => { if (binary) last = last.then(() => screen.hear(new Uint8Array(given))).catch(() => undefined) })
       open.on('close', () => { void last.then(() => screen.leave()) })
+      open.on('pong', () => { asked.delete(open) })
       open.on('error', () => open.terminate())
     })
   })
@@ -30,6 +36,6 @@ export function openLive(server: Server, allowed: (request: IncomingMessage) => 
       tell()
       waiting = setTimeout(() => { waiting = undefined; if (more) tell(); more = false }, PAUSE)
     },
-    stop: () => { clearTimeout(waiting); for (const one of sockets.clients) one.terminate() },
+    stop: () => { clearInterval(beat); clearTimeout(waiting); for (const one of sockets.clients) one.terminate() },
   }
 }

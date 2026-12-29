@@ -73,7 +73,8 @@ A post that’s down can be deleted. The list keeps it under **Deleted**, where 
 
 Two tabs and an agent can have the same page open and type in the same words at once. Everyone sees each change as it’s made, and nobody’s cursor moves.
 
-- **Who’s here** shows at the top, beside the field they’re in and at their cursor on the page. For now the names are **Another tab** and **Agent**.
+- **Who’s here** shows as round badges at the top, each in a colour of its own. Point at one for its name. For now the names are **Another tab** and **Agent**.
+- **Cursors and highlights** show in the same colours, on the page and in the form, as soon as someone clicks or selects some words. They stay while that person looks at another tab.
 - **Publishing** sends the whole draft, with what the others have typed so far.
 - **Lists** can be changed together too. If someone moves an item while you’re typing in it, your words go with it.
 - **If the admin stops answering**, keep typing and leave the tab open. Your words are sent once it’s back.

@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Content, Field, Fields, Link, ListField } from 'wiblet'
 import type { ContentProblem, MediaChoice } from 'wiblet/content'
 import type { Choice } from '../src/operations.ts'
-import { moved, typed, type View } from '../src/shared.ts'
+import { movedEnds, typed, type View } from '../src/shared.ts'
 import { PictureBox } from './Media.tsx'
 import { Icon } from './parts.tsx'
 import type { Other, SharedDraft } from './shared-draft.ts'
@@ -75,23 +75,39 @@ export function OneField({ field, value, at, shelf, editing }: OneProps<Field, u
   )
 }
 
-/** A box for words that others may be typing in too. When they do, the cursor in it stays with the words around it. */
-function Words({ path, editing: { draft, view }, long, address, ...about }: { path: string; editing: Editing; long?: boolean; address?: boolean; id: string; 'aria-invalid'?: boolean | undefined; 'aria-describedby'?: string }) {
+/** A box for words that others may be typing in too. When they do, the cursor in it stays with the words around it. Their cursors and highlights show over it. */
+function Words({ path, editing: { draft, view, others }, long, address, ...about }: { path: string; editing: Editing; long?: boolean; address?: boolean; id: string; 'aria-invalid'?: boolean | undefined; 'aria-describedby'?: string }) {
   const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
   const composing = useRef(false)
   const saw = useRef('')
   const text = view.texts.get(path)
   const words = text?.toString() ?? ''
+  const theirs = others.filter(({ cursor }) => cursor?.path === path)
+  const layers = useRef<HTMLDivElement>(null)
   const show = () => {
     const { current } = box
     if (!current || composing.current || current.value === words) { if (!composing.current) saw.current = words; return }
     const change = typed(current.value, words)
-    const [start, end] = [current.selectionStart, current.selectionEnd]
+    const { selectionStart: start, selectionEnd: end, selectionDirection: direction } = current
     const inIt = document.activeElement === current
     saw.current = current.value = words
-    if (inIt) current.setSelectionRange(moved(start ?? 0, change), moved(end ?? 0, change))
+    if (inIt) current.setSelectionRange(...movedEnds(start ?? 0, end ?? 0, change), direction ?? undefined)
   }
   useLayoutEffect(show)
+  // The same words lie over the box, unseen, so the browser itself finds where each letter is.
+  const line = () => {
+    const [{ current }, over] = [box, layers.current?.children]
+    if (!current || !over) return
+    const { font } = getComputedStyle(current)
+    // Part of a pixel is enough to break a line somewhere else.
+    const width = current.getBoundingClientRect().width - (current.offsetWidth - current.clientWidth)
+    for (const one of over as HTMLCollectionOf<HTMLElement>) {
+      Object.assign(one.style, { font, left: `${current.offsetLeft + current.clientLeft}px`, top: `${current.offsetTop + current.clientTop}px`, width: `${width}px`, height: `${current.clientHeight}px` })
+      one.scrollTop = current.scrollTop
+      one.scrollLeft = current.scrollLeft
+    }
+  }
+  useLayoutEffect(line)
   const share = () => {
     const { value, selectionEnd } = box.current!
     draft.type(text, saw.current, value, selectionEnd ?? undefined)
@@ -104,9 +120,21 @@ function Words({ path, editing: { draft, view }, long, address, ...about }: { pa
     onChange: () => { if (!composing.current) share() },
     onCompositionStart: () => { composing.current = true },
     onCompositionEnd: () => { composing.current = false; share(); show() },
-    onSelect: () => { if (document.activeElement === box.current) draft.at(text, box.current!.selectionEnd ?? 0) },
+    onScroll: line,
+    onSelect: () => {
+      const { selectionStart: start, selectionEnd: end, selectionDirection } = box.current!
+      if (document.activeElement !== box.current) return
+      if (selectionDirection === 'backward') draft.at(text, start ?? 0, end ?? 0); else draft.at(text, end ?? 0, start ?? 0)
+    },
   }
-  return long ? <textarea rows={3} {...all} /> : <input {...all} {...(address && { placeholder: 'https:// or /a-page', spellCheck: false, autoCapitalize: 'none' })} />
+  const typing = long ? <textarea rows={3} {...all} /> : <input {...all} {...(address && { placeholder: 'https:// or /a-page', spellCheck: false, autoCapitalize: 'none' })} />
+  return <div className="words">{typing}{theirs.length > 0 && <div ref={layers} aria-hidden="true">{theirs.map(({ id, name, colour, cursor }) => <Theirs key={id} who={colour ?? name} words={words} long={long} {...cursor!} />)}</div>}</div>
+}
+/** Someone else's cursor in a box, and what they've highlighted. */
+function Theirs({ who, words, long, index, from }: { who: string | number; words: string; long: boolean | undefined; index: number; from: number }) {
+  const [start, end] = [Math.min(index, from), Math.max(index, from)]
+  const cursor = <i />
+  return <div className="theirs" data-who={who} data-long={long}>{words.slice(0, start)}{index === start && cursor}{end > start && <mark>{words.slice(start, end)}</mark>}{index > start && cursor}{words.slice(end)}{'\u200b'}</div>
 }
 
 /** Choosing nothing is its own choice, so a missing post is never a surprise. */
@@ -121,7 +149,7 @@ function Picker({ id, value, about, choices, onChange }: { id: string; value: st
 }
 
 const Label = ({ field, here = [] }: { field: Field; here?: Other[] }) => (
-  <>{field.label}{field.optional && <span className="optional"> (optional)</span>}{here.map(({ id, name }) => <span key={id} className="here" data-who={name}>{name}</span>)}</>
+  <>{field.label}{field.optional && <span className="optional"> (optional)</span>}{here.map(({ id, name, colour }) => <span key={id} className="here" data-who={colour ?? name}>{name}</span>)}</>
 )
 
 /** Where a link goes, on its own, for when its words are typed on the page. */

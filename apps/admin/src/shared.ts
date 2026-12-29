@@ -88,6 +88,11 @@ export function typed(before: string, after: string, cursor = after.length): Spl
 }
 /** Where a place in some words is after a change to them. */
 export const moved = (at: number, { index, remove, insert }: Splice) => (at <= index ? at : at >= index + remove ? at + insert.length - remove : index + insert.length)
+/** Where both ends of a highlight are after a change. What's put right beside it stays out of it. */
+export const movedEnds = (at: number, from: number, change: Splice) => {
+  const move = (one: number, other: number) => (one < other && one === change.index && !change.remove ? one + change.insert.length : moved(one, change))
+  return [move(at, from), move(from, at)] as const
+}
 
 /** Puts what someone typed into a text that others may have changed since they saw it. */
 export function type(text: Y.Text, saw: string, wrote: string, cursor?: number) {
@@ -174,15 +179,15 @@ export function moveItem({ map, ids }: { map: Shared; ids: string[] }, from: num
   if (before && place <= placeOf(before) || after && place >= placeOf(after)) all.forEach((one, at) => one.set(PLACE, at + 1))
 }
 
-/** Where someone's cursor is, said so that it stays with the words around it. */
-export const cursorAt = (text: Y.Text, index: number): unknown => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, index))
+/** Where someone's cursor is, said so that it stays with the words around it. The end of a highlight stays with the words before it. */
+export const cursorAt = (text: Y.Text, index: number, isEnd = false): unknown => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, index, isEnd ? -1 : 0))
 export function cursorIn(doc: Y.Doc, cursor: unknown): { text: Y.Text; index: number } | undefined {
   const found = cursor ? Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(cursor), doc) : null
   return found?.type instanceof Y.Text ? { text: found.type, index: found.index } : undefined
 }
 
-/** What someone else on a page tells the others. */
-export interface Here { name: string; at?: unknown }
+/** What someone else on a page tells the others. What they've highlighted goes from one place to the other. */
+export interface Here { name: string; colour?: number; at?: unknown; from?: unknown }
 
 /** The messages between a screen and the server, each about one page. */
 export const SAY = { open: 0, state: 1, update: 2, saved: 3, here: 4, leave: 5 } as const

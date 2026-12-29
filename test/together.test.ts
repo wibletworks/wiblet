@@ -5,64 +5,14 @@ import type { Content } from 'wiblet'
 import { field } from 'wiblet'
 import { createDecoder, readVarString, readVarUint } from 'lib0/decoding'
 import { createEncoder, toUint8Array, writeVarString, writeVarUint, writeVarUint8Array } from 'lib0/encoding'
-import { WebSocket } from 'ws'
 import * as Y from 'yjs'
 import { contentOf, moveItem, read, rewrite, SAY, type, typed, wordChanges, write } from '../apps/admin/src/shared.ts'
-import type { Joined } from '../apps/admin/ui/live.ts'
-import { SharedDraft } from '../apps/admin/ui/shared-draft.ts'
 import { run, type Context } from '../apps/admin/src/operations.ts'
 import { openStore } from '../apps/admin/src/store.ts'
 import { openTogether } from '../apps/admin/src/together.ts'
 import { install } from './install.ts'
+import { openTab, until, type Install } from './tab.ts'
 
-type Install = Awaited<ReturnType<typeof install>>
-const until = async (what: string, look: () => unknown) => {
-  for (let tries = 0; tries < 300; tries++) { if (await look()) return; await new Promise((done) => setTimeout(done, 10)) }
-  throw new Error(`Never saw: ${what}`)
-}
-
-/** A tab with a page open. Its connection can be cut and put back. */
-async function openTab(t: TestContext, it: Install, page = 'home') {
-  let socket: WebSocket | undefined
-  let joined: Joined | undefined
-  const connect = async () => {
-    const mine = socket = new WebSocket(`${it.admin.url.replace('http', 'ws')}/live`)
-    mine.binaryType = 'nodebuffer'
-    mine.on('message', (data: Buffer, binary) => { if (binary) { const from = createDecoder(new Uint8Array(data)); if (readVarString(from) === page) joined!.heard(readVarUint(from), from) } })
-    mine.on('close', () => joined!.lost())
-    mine.on('error', () => {})
-    await new Promise((done) => mine.once('open', done))
-    joined!.opened()
-  }
-  const say = (id: string, kind: number, ...parts: (number | Uint8Array)[]) => {
-    if (socket?.readyState !== 1) return false
-    const out = createEncoder()
-    writeVarString(out, id)
-    writeVarUint(out, kind)
-    for (const one of parts) if (typeof one === 'number') writeVarUint(out, one); else writeVarUint8Array(out, one)
-    socket.send(toUint8Array(out))
-    return true
-  }
-  const call = async (name: string, input: unknown) => {
-    const { status, body } = await it.call(name, input)
-    if (status !== 200) throw Object.assign(new Error(body.message), body)
-    return body
-  }
-  const draft = new SharedDraft(page, { call: call as never, say }, () => {})
-  const stop = draft.start((_, one) => { joined = one; return () => {} })
-  await connect()
-  await draft.refresh()
-  await until('the draft', () => draft.ready)
-  const cut = async () => { const old = socket!; const gone = new Promise((done) => old.once('close', done)); old.terminate(); await gone }
-  t.after(async () => { stop(); draft.end(); socket?.terminate() })
-  return {
-    draft, cut, connect,
-    says: () => draft.view.content as Record<string, any>,
-    text: (path: string) => draft.view.texts.get(path)!,
-    /** Types at a place in a field, such as after some words. */
-    type: (path: string, words: string, after = '') => { const text = draft.view.texts.get(path)!; const at = after ? text.toString().indexOf(after) + after.length : 0; draft.replace(text, at, at, words) },
-  }
-}
 const saved = (it: Install, page = 'home') => it.call('get_page', { page }).then(({ body }) => body as { draft: Record<string, any>; revision: number; editedBy: string })
 const agent = async (it: Install, changes: Content, revision?: number) => {
   const response = await fetch(`${it.admin.url}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer agent-key-for-tests' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'save_draft', arguments: { page: 'home', revision: revision ?? (await saved(it)).revision, changes } } }) })

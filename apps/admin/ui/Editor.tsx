@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { Content } from 'wiblet'
 import { sameContent } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
@@ -79,7 +79,8 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
   }
   const inForm = {
     onFocus: focused,
-    onBlur: () => { draft.step(); draft.at(undefined) },
+    // Someone looking at another tab or window still has the cursor in the box, so it stays.
+    onBlur: ({ target }: FocusEvent) => { draft.step(); if (document.activeElement !== target) draft.at(undefined) },
     // Undo works across the form and the page, and leaves what others did alone.
     onKeyDown: (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
@@ -155,8 +156,14 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
 
 /** Who else has the page open. */
 function Who({ others }: { others: Other[] }) {
-  const names = [...new Set(others.map(({ name }) => name))].map((name) => ({ name, count: others.filter((one) => one.name === name).length }))
-  return <>{names.map(({ name, count }) => <span key={name} className="here" data-who={name} title={`${name} ${count > 1 ? 'have' : 'has'} this page open`}>{count > 1 ? `${name.replace(/^Another tab$/, 'Other tabs')} (${count})` : name}</span>)}</>
+  const more = others.length - 4
+  const badge = (key: string | number, who: string | number, label: string, inside: ReactNode) => <span key={key} className="badge" data-who={who} role="img" aria-label={label} title={label}>{inside}</span>
+  return (
+    <div className="who">
+      {others.slice(0, 4).map(({ id, name, colour }) => badge(id, colour ?? name, `${name} is on this page`, <Icon name={name === 'Agent' ? 'agent' : 'tab'} />))}
+      {more > 0 && badge('more', 'more', `${more} more on this page`, `+${more}`)}
+    </div>
+  )
 }
 
 const valueAt = (content: Content, path: string) => { const [name = '', index, part] = path.split('.'); return part === undefined ? content[name] : (content[name] as Content[])[Number(index)]?.[part] }

@@ -2,7 +2,7 @@
 // Each of those elements goes by the shared words that it shows, not by where they are in the draft, so it still works while someone else moves things around.
 // The page can't run anything of its own in the preview, so all of this listens from outside it.
 import type * as Y from 'yjs'
-import { moved, typed, type Splice } from '../src/shared.ts'
+import { moved, movedEnds, typed, type Splice } from '../src/shared.ts'
 
 export const FIELD = 'data-wiblet-field'
 const WORDS = 'data-wiblet-words'
@@ -21,7 +21,8 @@ export interface Hooks {
   long: (path: string) => boolean
   /** The cursor went into some words, or out of them. */
   went: (element: HTMLElement | undefined) => void
-  at: (text: Y.Text, index: number) => void
+  /** Where the cursor is, and what's highlighted from another place up to it. */
+  at: (text: Y.Text, index: number, from: number) => void
   /** Something about the words changed how much room they take. */
   resized: () => void
   say: (message: string) => void
@@ -95,13 +96,19 @@ export class PageTyping {
     if (now) this.active = now
     const on = <Name extends keyof DocumentEventMap>(name: Name, heard: (event: DocumentEventMap[Name]) => void) => page.addEventListener(name, heard, { signal: this.#off.signal, capture: true })
     on('focusin', (event) => { const element = this.#own(event.target); if (!element || this.#moving) return; this.active = element; hooks.went(element) })
-    on('focusout', () => { if (!this.#moving) this.#left() })
+    on('focusout', () => {
+      if (this.#moving) return
+      const { active } = this
+      if (!active || page.activeElement !== active) return this.#left()
+      // The page still has the cursor there, so someone is looking at another tab or window, and it stays. Some browsers say the same when they've gone to the form, and a moment later that shows.
+      setTimeout(() => { if (this.active === active && !this.#off.signal.aborted && document.hasFocus() && document.activeElement !== page.defaultView?.frameElement) this.#left() })
+    })
     on('beforeinput', (event) => this.#before(event as InputEvent))
     on('input', (event) => { if (!this.#composing) this.#input(this.#own(event.target)) })
     on('compositionstart', () => { this.#composing = true })
     on('compositionend', (event) => { this.#composing = false; this.#input(this.#own(event.target)) })
     on('keydown', (event) => this.#key(event))
-    on('selectionchange', () => { const one = this.active && this.#shown.get(this.active); if (one && !this.#composing) hooks.at(one.text, one.from + this.#caret(this.active!)) })
+    on('selectionchange', () => { const one = this.active && this.#shown.get(this.active); if (one && !this.#composing) hooks.at(one.text, one.from + this.#caret(this.active!), one.from + this.#caret(this.active!, 'anchor')) })
     on('paste', (event) => { const element = this.#own(event.target); if (!element) return; event.preventDefault(); this.#paste(element, plain(event.clipboardData?.getData('text/plain') ?? '')) })
     on('drop', (event) => event.preventDefault())
   }
@@ -118,8 +125,10 @@ export class PageTyping {
     const words = before.slice(0, index) + insert + before.slice(end)
     this.#words.set(text, words)
     const active = this.active && this.#shown.get(this.active)?.text === text ? this.active : undefined
-    // After an undo the cursor goes to what came back. Otherwise it stays with the words around it.
-    const cursor = active && !this.#composing ? undoing ? index + insert.length : moved(this.#shown.get(active)!.from + this.#caret(active), change) : undefined
+    // After an undo the cursor goes to what came back. Otherwise it stays with the words around it, and so does what's highlighted.
+    const now = (side: 'focus' | 'anchor') => this.#shown.get(active!)!.from + this.#caret(active!, side)
+    const back = index + insert.length
+    const cursor = active && !this.#composing ? undoing ? [back, back] as const : movedEnds(now('focus'), now('anchor'), change) : undefined
 
     for (const group of this.#groups(text)) {
       const touched = group.filter(([, one]) => one.from <= end && one.from + one.words.length >= index)
@@ -133,11 +142,10 @@ export class PageTyping {
       const start = Math.min(one.from, index)
       const part = words.slice(start, Math.max(last.from + last.words.length, end) + insert.length - remove)
       // One element for each paragraph, as the page's own code does it. If it doesn't, the next drawing says so.
-      // One element for each paragraph, as the page's own code does it. If it doesn't, the next drawing says so.
       const whole = touched.length === 1 && split(one.words, 0).length > 1
       this.#fill(touched.map(([each]) => each), whole ? [{ from: start, words: part }] : split(part, start))
     }
-    if (active && cursor !== undefined && !this.#typedIn) this.#go(text, cursor, active)
+    if (active && cursor && !this.#typedIn) this.#go(text, cursor[0], active, cursor[1])
     this.#hooks.resized()
   }
 
@@ -157,16 +165,28 @@ export class PageTyping {
     return true
   }
 
-  /** The place on the page of a letter in some shared words. */
-  find(text: Y.Text, index: number) {
+  /** The places on the page of a cursor in some shared words, and of what's highlighted from another letter up to it. */
+  find(text: Y.Text, index: number, start = index) {
+    let cursor: DOMRect | undefined
+    const marks: DOMRect[] = []
+    const [first, last] = [Math.min(index, start), Math.max(index, start)]
     for (const [element, { text: its, from, words }] of this.#shown) {
-      if (its !== text || index < from || index > from + words.length) continue
-      const range = this.#page.createRange()
+      const end = from + words.length
+      if (its !== text || last < from || first > end) continue
       const node = element.firstChild
-      if (node?.nodeType === 3) range.setStart(node, Math.min(index - from, node.nodeValue!.length)); else range.selectNodeContents(element)
-      const spot = range.getClientRects?.()[0] ?? element.getBoundingClientRect()
-      return { left: spot.left, top: spot.top, height: spot.height }
+      const range = this.#page.createRange()
+      const place = (at: number) => Math.min(at - from, node!.nodeValue!.length)
+      if (!cursor && index >= from && index <= end) {
+        if (node?.nodeType === 3) range.setStart(node, place(index)); else range.selectNodeContents(element)
+        range.collapse(true)
+        cursor = range.getClientRects?.()[0] ?? element.getBoundingClientRect()
+      }
+      if (node?.nodeType !== 3 || first === last) continue
+      range.setStart(node, place(Math.max(first, from)))
+      range.setEnd(node, place(Math.min(last, end)))
+      marks.push(...range.getClientRects?.() ?? [])
     }
+    return { cursor, marks }
   }
 
   #own(target: EventTarget | null) { return (target as Element | null)?.closest?.<HTMLElement>(`[${WORDS}]`) ?? undefined }
@@ -241,12 +261,14 @@ export class PageTyping {
     return a?.nodeName === 'BODY' && b?.nodeName === 'BODY' ? twin : undefined
   }
 
-  #caret(element: HTMLElement) {
+  /** Where the cursor is in an element's words, or the other end of what's highlighted. */
+  #caret(element: HTMLElement, side: 'focus' | 'anchor' = 'focus'): number {
     const selection = this.#page.getSelection()
-    if (!selection?.focusNode || !element.contains(selection.focusNode)) return 0
+    const [node, offset] = [selection?.[`${side}Node`], selection?.[`${side}Offset`]]
+    if (!node || !element.contains(node)) return side === 'anchor' ? this.#caret(element) : 0
     const range = this.#page.createRange()
     range.selectNodeContents(element)
-    range.setEnd(selection.focusNode, selection.focusOffset)
+    range.setEnd(node, offset!)
     return range.toString().length
   }
   /** The selected part of an element's words. */
@@ -260,16 +282,18 @@ export class PageTyping {
     before.setEnd(range.startContainer, range.startOffset)
     return [before.toString().length, before.toString().length + range.toString().length]
   }
-  #put(element: HTMLElement, at: number) {
-    const node = element.firstChild
-    this.#page.getSelection()?.collapse(node ?? element, node ? Math.max(0, Math.min(at, node.nodeValue?.length ?? 0)) : 0)
+  #put(element: HTMLElement, at: number, from = at) {
+    const node = element.firstChild ?? element
+    const place = (one: number) => Math.max(0, Math.min(one, node.nodeValue?.length ?? 0))
+    this.#page.getSelection()?.setBaseAndExtent(node, place(from), node, place(at))
   }
   /** Puts the cursor at a letter of some shared words, in the same part of the page if they show more than once. */
-  #go(text: Y.Text, at: number, near = this.active) {
+  #go(text: Y.Text, at: number, near = this.active, start = at) {
     const group = this.#groups(text).find((one) => one.some(([element]) => element === near)) ?? this.#groups(text)[0]
     const found = group?.find(([, { from, words }]) => at >= from && at <= from + words.length) ?? group?.findLast(([, { from }]) => from <= at)
     if (!found) return
-    const [element, { from }] = found
+    const [element, { from, words }] = found
+    const anchor = Math.max(0, Math.min(start - from, words.length))
     if (element !== this.active || this.#page.activeElement !== element) {
       this.#moving = true
       element.focus({ preventScroll: true })
@@ -277,7 +301,7 @@ export class PageTyping {
       this.active = element
       element.scrollIntoView({ block: 'nearest' })
     }
-    if (this.#caret(element) !== at - from || !this.#page.getSelection()?.isCollapsed) this.#put(element, at - from)
+    if (this.#caret(element) !== at - from || this.#caret(element, 'anchor') !== anchor) this.#put(element, at - from, anchor)
   }
 
   /** Finds out what the browser did to an element's words, and shares it. */

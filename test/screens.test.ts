@@ -6,6 +6,7 @@ import { JSDOM } from 'jsdom'
 import sharp from 'sharp'
 import { createServer } from 'vite'
 import { install } from './install.ts'
+import { openTab } from './tab.ts'
 
 async function openScreens(t: TestContext, adminUrl: string) {
   const { window } = new JSDOM('<!doctype html><div id="app"></div>', { url: `${adminUrl}/`, pretendToBeVisual: true })
@@ -15,6 +16,7 @@ async function openScreens(t: TestContext, adminUrl: string) {
   add('matchMedia', () => ({ matches: true }))
   window.Element.prototype.scrollIntoView = () => {}
   add('requestAnimationFrame', window.requestAnimationFrame.bind(window))
+  add('getComputedStyle', window.getComputedStyle.bind(window))
   add('addEventListener', window.addEventListener.bind(window))
   add('removeEventListener', window.removeEventListener.bind(window))
   add('CSS', { escape: (text: string) => text.replaceAll('.', '\\.') })
@@ -233,6 +235,57 @@ test('an agent’s changes come in at once while someone types, in other fields 
   await screen.until('saved', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading.startsWith('My own very Build the whole'))
   on.press('z', { metaKey: true })
   await screen.until('only their own words go', () => heading.textContent === 'My very Build the whole website in React. Run it from Wiblet.')
+})
+
+test('a cursor and a highlight show to everyone else, and stay while someone looks at another tab', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  await openHome(screen)
+  const on = await screen.openPage()
+  const other = await openTab(t, it)
+  const seen = () => { const { cursor } = other.draft.others[0] ?? {}; return cursor && `${cursor.path} ${cursor.from} to ${cursor.index}` }
+  const sees = (where: string | undefined) => screen.until(`the other tab seeing ${where}`, () => seen() === where)
+  const look = (document: Document, element: HTMLElement, away: boolean) => {
+    // The browser says that the words lost the focus, but they still have it as soon as someone comes back.
+    Object.defineProperty(screen.document, 'hasFocus', { value: () => !away, configurable: true })
+    element.dispatchEvent(new (document.defaultView as any).FocusEvent(away ? 'focusout' : 'focusin', { bubbles: true }))
+  }
+
+  // On the page. Nothing is typed.
+  const heading = on.page.querySelector<HTMLElement>('h1')!
+  heading.focus()
+  on.cursor(heading, 6)
+  await sees('heading 6 to 6')
+  on.page.getSelection()!.setBaseAndExtent(heading.firstChild!, 0, heading.firstChild!, 5)
+  await sees('heading 0 to 5')
+  look(on.page, heading, true)
+  await new Promise((done) => setTimeout(done, 300))
+  await sees('heading 0 to 5')
+  // What someone else types moves it along and doesn't take it away.
+  other.type('heading', 'We ')
+  await on.see('h1', 'We Build the website in React. Run it from Wiblet.')
+  await sees('heading 3 to 8')
+  assert.equal(on.page.getSelection()!.toString(), 'Build')
+  look(on.page, heading, false)
+  heading.blur()
+  await sees(undefined)
+
+  // In the form.
+  const intro = await screen.box('Introduction') as unknown as HTMLTextAreaElement
+  intro.focus()
+  intro.setSelectionRange(2, 7, 'backward')
+  intro.dispatchEvent(new (screen.document.defaultView as any).KeyboardEvent('keyup', { bubbles: true, key: 'ArrowLeft' }))
+  await sees('intro 7 to 2')
+  look(screen.document, intro, true)
+  await new Promise((done) => setTimeout(done, 300))
+  await sees('intro 7 to 2')
+
+  // The other way round: a badge at the top, the name at the field, and the highlight over the box.
+  await screen.until('a badge', () => screen.document.querySelector('.badge[aria-label="Another tab is on this page"]'))
+  other.draft.at(other.text('intro'), 4, 1)
+  const words = other.text('intro').toString()
+  await screen.until('their highlight', () => screen.document.querySelector('.theirs mark')?.textContent === words.slice(1, 4))
+  assert.notEqual(screen.document.querySelector<HTMLElement>('.theirs')!.dataset.who, String(other.draft.others[0]!.colour), 'each has a colour of their own')
 })
 
 test('paragraphs can be started, joined and pasted on the page', async (t) => {

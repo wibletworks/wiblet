@@ -45,6 +45,7 @@ export function openTogether(store: Store, changed: () => void) {
       const saved = store.document(page)
       if (saved) Y.applyUpdate(doc, saved)
       const awareness = new Awareness(doc)
+      clearInterval(awareness._checkInterval)
       awareness.setLocalState(null)
       one = { doc, fields, awareness, screens: new Map(), moments: new Map() }
       drafts.set(page, one)

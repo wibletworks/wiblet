@@ -118,13 +118,26 @@ dt { color: var(--soft); }
 .mark span[data-inside] { top: 0; right: 0; bottom: auto; }
 .mark[data-long] { outline-color: #b3321d; }
 .mark[data-long] span { background: #b3321d; }
-/* Someone else who's here. An agent has a colour of its own. */
-.here { display: inline-flex; align-items: center; margin-left: 8px; padding: 1px 8px; border-radius: 20px; background: #7a3fb0; color: #fff; font-size: 12px; font-weight: 600; line-height: 20px; }
-.actions .here { align-self: center; margin: 0 4px 0 0; }
-.here[data-who=Agent] { background: #17694c; }
-.cursor { position: absolute; width: 2px; background: #7a3fb0; pointer-events: none; }
+/* Someone else who's here. Each has a colour, and an agent has one of its own. */
+[data-who] { --who: #7a3fb0; }
+[data-who="1"] { --who: #b0306a; }
+[data-who="2"] { --who: #0b6a85; }
+[data-who="3"] { --who: #85570b; }
+[data-who=Agent] { --who: #17694c; }
+[data-who=more] { --who: #5c5c66; }
+.here { display: inline-flex; align-items: center; margin-left: 8px; padding: 1px 8px; border-radius: 20px; background: var(--who, var(--soft)); color: #fff; font-size: 12px; font-weight: 600; line-height: 20px; }
+.who { display: flex; align-items: center; margin-right: 8px; }
+.who:empty { display: none; }
+.badge { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--sheet); border-radius: 50%; background: var(--who); color: #fff; font-size: 12px; font-weight: 600; }
+.badge + .badge { margin-left: -6px; }
+.cursor { position: absolute; background: var(--who); pointer-events: none; }
 .cursor span { position: absolute; bottom: 100%; left: 0; padding: 0 6px; border-radius: 4px 4px 4px 0; background: inherit; color: #fff; font-size: 11px; font-weight: 600; line-height: 17px; white-space: nowrap; }
-.cursor[data-who=Agent] { background: #17694c; }
+.highlight { position: absolute; background: color-mix(in srgb, var(--who) 28%, transparent); pointer-events: none; }
+.words { position: relative; }
+.theirs { position: absolute; padding: 8px 11px; overflow: hidden; color: transparent; white-space: pre; pointer-events: none; }
+.theirs[data-long] { white-space: pre-wrap; overflow-wrap: break-word; }
+.theirs mark { background: color-mix(in srgb, var(--who) 38%, transparent); color: transparent; }
+.theirs i { margin: 0 -1px; border-left: 2px solid color-mix(in srgb, var(--who) 65%, var(--ink)); }
 .pop { position: absolute; z-index: 1; max-height: calc(100% - 16px); padding: 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--sheet); box-shadow: 0 6px 20px #0003; overflow-y: auto; }
 .pop:focus { outline: none; }
 .pop > .button { margin-top: 14px; }

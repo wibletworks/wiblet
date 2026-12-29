@@ -8,7 +8,9 @@ const WIDE = 1200
 
 /** A field, as it shows on the page. */
 export interface Spot { path: string; label: string }
-interface Cursor { id: number; name: string; left: number; top: number; height: number }
+interface Place { left: number; top: number; width: number; height: number }
+/** Someone else's cursor on the page, and what they've highlighted. */
+interface Cursor { id: number; name: string; who: string | number; cursor: Place | undefined; marks: Place[] }
 interface Box extends Spot { left: number; top: number; width: number; height: number }
 export interface OnPage {
   draft: SharedDraft
@@ -100,7 +102,7 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
         replace: (...change) => draft.replace(...change),
         back: (again) => draft.back(again),
         step: () => draft.step(),
-        at: (text, index) => draft.at(text, index),
+        at: (...where) => draft.at(...where),
         long: (path) => latest.current!.long(path),
         say: (message) => latest.current!.say(message),
         resized: () => { resizing.current ??= setTimeout(() => { resizing.current = undefined; setDrawn((count) => count + 1) }) },
@@ -122,9 +124,10 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
 
   // Where the others are. This follows every change to the page, so it looks after each one.
   const place = () => {
-    const next = (latest.current?.draft.others ?? []).flatMap(({ id, name, cursor }) => {
-      const spot = cursor && typing.current?.find(cursor.text, cursor.index)
-      return spot ? [{ id, name, left: spot.left * scale, top: spot.top * scale, height: spot.height * scale }] : []
+    const onPane = ({ left, top, width, height }: Place) => ({ left: left * scale, top: top * scale, width: width * scale, height: height * scale })
+    const next = (latest.current?.draft.others ?? []).flatMap(({ id, name, colour, cursor }) => {
+      const found = cursor && typing.current?.find(cursor.text, cursor.index, cursor.from)
+      return found ? [{ id, name, who: colour ?? name, cursor: found.cursor && onPane(found.cursor), marks: found.marks.map(onPane) }] : []
     })
     setCursors((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next))
   }
@@ -182,7 +185,12 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
             style={{ width: Math.max(WIDE, size.width), height: size.height / scale, transform: `scale(${scale})` }} />}
       {at && html && <Mark box={at} long={current?.over} />}
       {over && html && over.path !== at?.path && <Mark box={over} over />}
-      {html && cursors.map(({ id, name, ...where }) => <div key={id} className="cursor" data-who={name} style={where}><span>{name}</span></div>)}
+      {html && cursors.map(({ id, name, who, cursor, marks }) => (
+        <div key={id} data-who={who}>
+          {marks.map((where, index) => <div key={index} className="highlight" style={where} />)}
+          {cursor && <div className="cursor" style={{ ...cursor, width: 2 }}><span>{name}</span></div>}
+        </div>
+      ))}
       {parts && at && html && <Pop key={open.paths.join()} at={at} pane={size} focus={!open.onlyAddress} close={() => setOpen(undefined)}>{parts}</Pop>}
     </div>
   )
