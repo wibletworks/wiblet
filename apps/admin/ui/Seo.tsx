@@ -3,25 +3,30 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import type { SeoPage, SeoProblem, SeoReport } from '../src/seo.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Icon, Notice, State, useRepeating } from './parts.tsx'
+import { PluginPart, Setup } from './Plugin.tsx'
 
 type Addresses = Answer<'list_redirects'>
 
 const TABS = [['/seo', 'Check'], ['/seo/titles', 'Titles and descriptions'], ['/seo/redirects', 'Redirects']] as const
-const Top = ({ path, children }: { path: string; children?: ReactNode }) => <>
+type Plugins = Answer<'list_pages'>['plugins']
+const ofPlugin = (name: string) => `/seo/plugins/${name}`
+const Top = ({ path, plugins, children }: { path: string; plugins: Plugins; children?: ReactNode }) => <>
   <div className="top"><h1>SEO</h1>{children}</div>
-  <nav className="tabs" aria-label="SEO">{TABS.map(([to, name]) => <a key={to} href={to} aria-current={path === to ? 'page' : undefined}>{name}</a>)}</nav>
+  <nav className="tabs" aria-label="SEO">{[...TABS, ...plugins.map((one) => [ofPlugin(one.name), one.title] as const)].map(([to, name]) => <a key={to} href={to} aria-current={path === to ? 'page' : undefined}>{name}</a>)}</nav>
 </>
 
-export function Seo({ path, owner }: { path: string; owner: boolean }) {
+export function Seo({ path, owner, plugins }: { path: string; owner: boolean; /** The ones that add to this. */ plugins: Plugins }) {
   const [report, setReport] = useState<SeoReport>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   const act = (work: Promise<SeoReport>) => { setBusy(true); setFailure(undefined); return work.then(setReport, setFailure).finally(() => setBusy(false)) }
   useRepeating(() => { if (!busy) call('seo_report', {}).then(setReport, setFailure) }, 10)
-  if (path === '/seo/redirects') return <Redirects />
+  if (path === '/seo/redirects') return <Redirects plugins={plugins} />
+  const plugin = plugins.find((one) => path === ofPlugin(one.name))
+  if (plugin) return <div className="screen"><Top path={path} plugins={plugins} /><Setup plugin={plugin} /><PluginPart key={plugin.name} plugin={plugin.name} place="seo" /></div>
   return (
     <div className="screen">
-      <Top path={path}>{path === '/seo' && report && <button type="button" className="button" disabled={busy || report.checking} onClick={() => void act(call('check_site', {}))}>{busy || report.checking ? 'Checking…' : 'Check now'}</button>}</Top>
+      <Top path={path} plugins={plugins}>{path === '/seo' && report && <button type="button" className="button" disabled={busy || report.checking} onClick={() => void act(call('check_site', {}))}>{busy || report.checking ? 'Checking…' : 'Check now'}</button>}</Top>
       {failure && <Notice tone="stop" title={report ? 'That didn’t work' : 'This didn’t load'}><p>{failure.message}</p></Notice>}
       {!report ? !failure && <div className="waiting" /> : path === '/seo' ? <Check report={report} act={act} owner={owner} /> : <Titles report={report} act={act} />}
     </div>
@@ -109,19 +114,19 @@ function Row({ page: { id, title, path, state, written, live, onlySeo, linksIn }
   )
 }
 
-function Redirects() {
+function Redirects({ plugins }: { plugins: Plugins }) {
   const [now, setNow] = useState<Addresses>()
   const [failure, setFailure] = useState<ApiError>()
   /** The address that a redirect is being written for. */
   const [from, setFrom] = useState<string>()
   useRepeating(() => { call('list_redirects', {}).then(setNow, setFailure) }, 10)
   const remove = (path: string) => { setFailure(undefined); call('remove_redirect', { from: path }).then(setNow, setFailure) }
-  if (!now) return <div className="screen" aria-busy={!failure}><Top path="/seo/redirects" />{failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
+  if (!now) return <div className="screen" aria-busy={!failure}><Top path="/seo/redirects" plugins={plugins} />{failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
   const { redirects, missing } = now
   const form = (path: string) => <NewRedirect key={path} from={path} done={(next) => { if (next) setNow(next); setFrom(undefined) }} />
   return (
     <div className="screen">
-      <Top path="/seo/redirects">{from !== '' && <button type="button" className="button main" onClick={() => setFrom('')}><Icon name="add" /> New redirect</button>}</Top>
+      <Top path="/seo/redirects" plugins={plugins}>{from !== '' && <button type="button" className="button main" onClick={() => setFrom('')}><Icon name="add" /> New redirect</button>}</Top>
       <p>When a page or a post moves, its old address leads to the new one by itself. Add one here for anything else, such as an address from an older website.</p>
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
       {from === '' && form('')}

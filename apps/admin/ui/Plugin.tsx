@@ -7,15 +7,22 @@ import { ago, exactly, Notice, useRepeating } from './parts.tsx'
 const isTime = (text: string) => /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(text)
 const said = (text: string, short = false) => (isTime(text) ? <time dateTime={text} title={exactly(text)}>{short ? ago(text) : exactly(text)}</time> : text)
 
-export function PluginScreen({ plugin: { name, title, settings } }: { plugin: Answer<'list_pages'>['plugins'][number] }) {
-  const missing = settings.filter((one) => !one.set && !one.optional)
+type Described = Answer<'list_pages'>['plugins'][number]
+
+export function PluginScreen({ plugin }: { plugin: Described }) {
   return (
     <div className="screen">
-      <h1>{title}</h1>
-      {missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>Set {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}<code>{name}</code>, {label}</span>)}, in the website’s environment. Then start the website again.</p></Notice>}
-      <PluginPart plugin={name} place="menu" />
+      <h1>{plugin.title}</h1>
+      <Setup plugin={plugin} />
+      <PluginPart plugin={plugin.name} place="menu" />
     </div>
   )
+}
+
+/** Says which settings a plugin still needs. */
+export function Setup({ plugin: { title, settings } }: { plugin: Described }) {
+  const missing = settings.filter((one) => !one.set && !one.optional)
+  return missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>Set {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}<code>{name}</code>, {label}</span>)}, in the website’s environment. Then start the website again.</p></Notice>
 }
 
 export function PluginPart({ plugin, place, params: first = {}, quiet }: { plugin: string; place: ScreenPlace; params?: Params; /** Shows nothing until there's something to show. */ quiet?: boolean }) {
