@@ -68,6 +68,10 @@ To change a page, call these in order:
 | `publish_page` | Makes the draft live | Yes |
 | `take_down_page` | Removes a page or entry from the website | Yes |
 | `move_entry` | Changes an entry’s address, and the old one leads to the new one | Yes |
+| `seo_report` | Lists what’s worth fixing on the live website, links worth adding, and what search engines get from each page | No |
+| `check_site` | Checks the live website again now | No |
+| `save_seo` | Changes several pages’ titles and descriptions for search, in their drafts | No |
+| `ignore_problem` | Leaves a problem out of the report | No |
 | `list_redirects` | Lists where old addresses lead, and what visitors didn’t find | No |
 | `add_redirect` | Sends visitors on from an address that has no page | Yes |
 | `remove_redirect` | Removes a redirect | Yes |

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription } from 'wiblet'
-import { isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { isSeo, isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { readHead, seoAdvice } from 'wiblet/seo'
 import { z } from 'zod'
@@ -12,6 +12,7 @@ import type { Deployments } from './deploys.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
+import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
 import type { Together } from './together.ts'
 import type { Website } from './website.ts'
@@ -27,6 +28,7 @@ export interface Context {
   /** Only on a server. */
   deploys?: Deployments | undefined
   people: People
+  seo: SeoCheck
   /** Where the admin is, for the links it gives out. */
   address: string
   /** Whether it's on a server, where a path or a terminal is no use to anyone. */
@@ -245,13 +247,26 @@ function checkSlug({ store }: Context, site: SiteDescription, chosen: Collection
 /** The end of an entry's address, if it isn't the one in its id. */
 const movedTo = ({ store }: Context, id: string) => { const slug = store.entry(id)?.slug; return slug && !id.endsWith(`/${slug}`) ? { slug } : {} }
 
+/** After visitors see something else, or their old addresses lead somewhere else. */
+function wentLive({ deploys, seo }: Context, again = false) { deploys?.published(again); seo.soon() }
+
+/** Every page and entry, for looking at the website as a whole. */
+export async function everything(context: Context): Promise<SeoItem[]> {
+  const { site } = await knownSite(context)
+  const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  return items.map((item) => {
+    const { summary: { id, title, path, state }, draft, liveContent } = describe(context, item)
+    return { id, title, path, state, collection: item.collection?.id, draft, onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])) }
+  })
+}
+
 async function goLive(context: Context, page: string, content: Content) {
   const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content, ...movedTo(context, page) }
   for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
   context.store.addVersion(page, release)
   await context.website.publish(page, release)
   context.store.setLive(page, release.version)
-  context.deploys?.published()
+  wentLive(context)
 }
 
 const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'Deploying is for an admin that runs on a server. On your own computer, the website follows its code by itself.'); return deploys }
@@ -405,7 +420,7 @@ export const operations = {
         await context.website.takeDown(input.page)
         context.store.setDown(input.page)
         if (input.send_to) await context.website.redirect({ from: now.page.path, to: input.send_to === 'gone' ? null : input.send_to, by: context.by })
-        context.deploys?.published()
+        wentLive(context)
       }
       return details(context, input.page)
     },
@@ -429,6 +444,40 @@ export const operations = {
       return details(context, input.entry)
     },
   }),
+  seo_report: operation({
+    title: 'Show how the website does in search',
+    description: 'Gives the last check of the live website, which runs by itself after anything is published. problems lists what’s worth fixing, new ones first: field says which field of the page to change with save_draft, and without one it’s in the website’s code. ideas lists pages that name another page and don’t link to it. Nothing adds those links by itself, so read the page and decide. pages has every page with what search engines get now (live), what someone wrote for them in the draft (written), and how many pages link to it. Fix several titles and descriptions at once with save_seo.',
+    input: {},
+    reads: true,
+    run: (context) => context.seo.report(),
+  }),
+  check_site: operation({
+    title: 'Check the live website now',
+    description: 'Reads every live page again, and gives the same as seo_report. Use it after a fix, or if someone changed the website’s code.',
+    input: {},
+    reads: true,
+    run: async (context) => { await context.seo.now(); return context.seo.report() },
+  }),
+  ignore_problem: operation({
+    title: 'Leave a problem out of the report',
+    description: 'Marks a problem from seo_report as one that nobody minds, or brings it back. Whether it matters is for a person to say.',
+    input: { key: z.string().describe('The problem’s key'), ignored: z.boolean().describe('False brings it back') },
+    run: async (context, input) => { context.seo.ignore(input.key, input.ignored, context.by); return context.seo.report() },
+  }),
+  save_seo: operation({
+    title: 'Write titles and descriptions for search',
+    description: 'Changes what search engines get for several pages at once, in their drafts. Send only what you want to change. An empty title or description goes back to the page’s own words. Nothing goes live until publish_page, which publishes the page’s whole draft. onlySeo in seo_report says whether that changes nothing else.',
+    input: { pages: z.array(z.object({ page, title: z.string().optional(), description: z.string().optional(), hidden: z.boolean().optional().describe('Keeps the page out of search engines') })).min(1).max(200) },
+    run: async (context, input) => {
+      for (const { page: id, ...given } of input.pages) {
+        const now = await open(context, id)
+        editable(now.page)
+        const changes = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined).map(([name, value]) => [`seo_${name}`, value]))
+        context.together.change(id, now.page.fields, () => describe(context, now.page).draft, now.revision, changes, context.by, !!context.level)
+      }
+      return context.seo.report()
+    },
+  }),
   list_redirects: operation({
     title: 'List redirects and missing pages',
     description: 'Lists where the website’s old addresses lead, and the addresses that visitors asked for and didn’t find, with how often and which page links there. A redirect with no “to” says that the page is gone for good. Wiblet adds one itself when a page or entry moves.',
@@ -444,7 +493,7 @@ export const operations = {
     run: async (context, input) => {
       const from = input.from.trim().replace(/^https?:\/\/[^/]+/, '').replace(/(.)\/+$/, '$1')
       const answer = await context.website.redirect({ from: from.startsWith('/') ? from : `/${from}`, to: input.to?.trim() || null, by: context.by })
-      context.deploys?.published(true)
+      wentLive(context, true)
       return answer
     },
   }),
@@ -453,7 +502,7 @@ export const operations = {
     description: 'Removes a redirect, so its address goes back to “not found”. It also takes an address off the list of missing pages.',
     input: { from: z.string().describe('The old address, from list_redirects') },
     goesLive: true,
-    run: async (context, input) => { const answer = await context.website.redirect({ from: input.from, remove: true }); context.deploys?.published(true); return answer },
+    run: async (context, input) => { const answer = await context.website.redirect({ from: input.from, remove: true }); wentLive(context, true); return answer },
   }),
   delete_entry: operation({
     title: 'Delete an entry',
@@ -635,7 +684,7 @@ export const operations = {
     description: 'Puts a build in front of visitors, exactly as it is on the test website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
     input: { build: z.string().describe('The id of a build, from deploys') },
     goesLive: true,
-    run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build); return deploys.state(!!context.owner) },
+    run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build); context.seo.soon(); return deploys.state(!!context.owner) },
   }),
   show_work: operation({
     title: 'Show what you’re working on',

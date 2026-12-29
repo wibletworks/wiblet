@@ -8,11 +8,12 @@ import { mediaOf } from 'wiblet/content'
 import type { Keys } from 'wiblet/keys'
 import { openMedia } from 'wiblet/media'
 import { isLevel, openAccess, type AgentRow } from './access.ts'
+import { openSeo } from './seo.ts'
 import { openDeploys } from './deploys.ts'
 import { openLive } from './live.ts'
 import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
-import { levelOf, openDrafts, operations, run, type Context } from './operations.ts'
+import { everything, levelOf, openDrafts, operations, run, type Context } from './operations.ts'
 import { openOAuth } from './oauth.ts'
 import { openPeople, type Details, type Me, type Provider } from './people.ts'
 import { Problem, type ProblemCode } from './problem.ts'
@@ -60,7 +61,8 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
   const people = openPeople(store.db, (id) => live.left(id))
   const deploys = address && deploying ? openDeploys({ db: store.db, store, media, website, siteKey: keys.site, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed }) : undefined
-  const context = { deploys, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
+  const seo = openSeo(store.db, website, () => everything(as('Wiblet')), changed)
+  const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`
   const as = (by: string, at = '', owner = false): Context => ({ ...context, by, owner, address: at })
   const access = openAccess(store.db, address ? undefined : keys.agent, !!address)
@@ -270,6 +272,6 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     /** For whoever can read a server's log: a link to make the first account with, until someone has. */
     firstLink: address && !people.signIn() ? `${address}/join#${people.firstLink()}` : undefined,
     deploys,
-    stop: async () => { await deploys?.stop(); local.stop(); live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); store.close() },
+    stop: async () => { await deploys?.stop(); local.stop(); await seo.stop(); live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); store.close() },
   }
 }
