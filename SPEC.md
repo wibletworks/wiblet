@@ -13,6 +13,14 @@ Wiblet is a website builder on management rails. A small core runs the content a
 - MCP first, with full access to the app for an AI agent
 - Documentation treated as an important part of the product
 
+## The Bridge
+
+The website and the admin are two programs. The website runs on its own, with its own copy of its code and of what’s published. The admin connects to it over one small API, and always starts the call.
+
+- **The admin shows what the website says,** not what it guesses: which build is live, which ones it can go back to, whether it’s up, and which pages have failed for visitors.
+- **A new build proves itself on the website’s side.** It starts beside the one that’s running and draws every published page before it takes over.
+- **The test website is the same program,** run beside the admin, private, and filled with a copy of what’s live.
+
 ## Build order
 
 Each step gets used on Wiblet’s own docs website before the next one starts.
@@ -33,7 +41,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** the admin on a server, for other computers
    - **Done:** connecting a website to Wiblet, so the whole site runs locally from a copy of what’s live
    - **Done:** media from the command line, used in code by name with types
-   - Deploying from the website’s git repository: a push to `main` updates test, and going live is a separate step
+   - **Done:** deploying from the website’s git repository: a push to `main` updates test, and going live is a separate step
 9. SEO
 10. The first plugin, Forms
 

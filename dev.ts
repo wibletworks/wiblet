@@ -1,5 +1,6 @@
 // Runs Wiblet on this computer: the admin and a website, each in its own process. Either one can stop without the other.
 //   node dev.ts [admin | site | live] [the website's folder]
+//   node dev.ts server
 //   node dev.ts password [an email address] [the website's folder]
 // Without a folder, it's Wiblet's own docs website.
 import { existsSync, readFileSync } from 'node:fs'
@@ -13,9 +14,23 @@ const stop = (message: string): never => { console.error(message); process.exit(
 if (Number(process.versions.node.split('.')[0]) < 24) stop(`Wiblet needs Node 24 or newer. This is ${process.version}.`)
 
 const given = process.argv.slice(2)
-const only = ['admin', 'site', 'live', 'password'].includes(given[0]!) ? given.shift() : undefined
+const only = ['admin', 'site', 'live', 'server', 'password'].includes(given[0]!) ? given.shift() : undefined
 const email = only === 'password' && given[0]?.includes('@') && !existsSync(given[0]) ? given.shift() : undefined
 const root = import.meta.dirname
+if (only === 'server') {
+  // The way it runs on a server, to try on this computer: an account to sign in with, and a website that takes builds from a repository.
+  const place = join(root, '.wiblet/server')
+  const { site: key } = localKeys(place)
+  const [admin, site, test] = [process.env.WIBLET_ADMIN_PORT ?? '4700', process.env.WIBLET_SITE_PORT ?? '4800', process.env.WIBLET_TEST_PORT ?? '4801']
+  await needPort('Website', 'WIBLET_SITE_PORT', Number(site))
+  await needPort('Admin', 'WIBLET_ADMIN_PORT', Number(admin))
+  await build({ root: join(root, 'apps/admin/ui'), logLevel: 'warn' })
+  runTogether([
+    { args: [join(root, 'packages/wiblet/src/host.ts')], env: { PORT: site, WIBLET_SITE_KEY: key, WIBLET_DATA: join(place, 'website') } },
+    { args: [join(root, 'apps/admin/src/main.ts')], env: { WIBLET_ADDRESS: `http://localhost:${admin}`, WIBLET_ADMIN_PORT: admin, WIBLET_TEST_PORT: test, WIBLET_SITE_URL: `http://localhost:${site}`, WIBLET_SITE_KEY: key, WIBLET_DATA: join(place, 'admin') } },
+  ])
+  await new Promise(() => {})
+}
 const docs = join(root, 'sites/docs')
 // npm runs this from the repository, wherever the person was when they typed the folder.
 const folder = given[0] ? resolve(process.env.INIT_CWD ?? '.', given[0].replace(/^~(?=\/)/, process.env.HOME ?? '~')) : docs

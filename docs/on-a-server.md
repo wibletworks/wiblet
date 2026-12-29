@@ -27,39 +27,11 @@ Without `WIBLET_ADDRESS`, Wiblet refuses to answer other computers at all, so it
 
 ## Run it in a container
 
-Wiblet’s folder has a `Dockerfile` for the admin. This runs it beside a website whose `dist` is in `./website`:
+[Deploying a website](deploying.md) has the quickest way: one file that runs the admin, a test website and the live website.
 
-```yaml
-services:
-  website:
-    image: node:24-slim
-    command: node /website/server.js
-    environment:
-      HOST: 0.0.0.0
-      WIBLET_DATA: /data
-      WIBLET_SITE_KEY: ${WIBLET_SITE_KEY}
-    volumes:
-      - ./website:/website:ro
-      - website:/data
+For the admin alone, Wiblet’s folder has a `Dockerfile`. It needs the settings above, storage at `/data`, and port 4700. In Coolify, make an application from Wiblet’s repository with the **Dockerfile** build pack, set its port to 4700, add the settings, and add storage at `/data`.
 
-  admin:
-    build: ./wiblet
-    environment:
-      WIBLET_ADDRESS: https://admin.example.com
-      WIBLET_SITE_URL: http://website:4800
-      WIBLET_SITE_ADDRESS: https://www.example.com
-      WIBLET_SITE_KEY: ${WIBLET_SITE_KEY}
-    volumes:
-      - admin:/data
-
-volumes:
-  website:
-  admin:
-```
-
-Make a key with `openssl rand -base64 32`, and keep it out of git. Then send `www.example.com` to the website’s port 4800, and `admin.example.com` to the admin’s port 4700.
-
-In Coolify, make an application from Wiblet’s repository with the **Dockerfile** build pack, set its port to 4700, add the settings, and add storage at `/data`.
+Make a key with `openssl rand -base64 32`, and keep it out of git.
 
 To run it without a container, you need Node 24:
 
@@ -93,4 +65,3 @@ Then [invite people, or use the accounts you already have](signing-in.md), and [
 ## What isn’t here yet
 
 - An admin works with one website at a time.
-- There’s no test website to publish to first, and no deploying from git.

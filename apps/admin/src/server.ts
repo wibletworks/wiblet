@@ -8,6 +8,7 @@ import { mediaOf } from 'wiblet/content'
 import type { Keys } from 'wiblet/keys'
 import { openMedia } from 'wiblet/media'
 import { isLevel, openAccess, type AgentRow } from './access.ts'
+import { openDeploys } from './deploys.ts'
 import { openLive } from './live.ts'
 import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
@@ -36,6 +37,8 @@ export interface AdminOptions {
   /** Where people open the website, if that's another address. */
   websiteAddress?: string | undefined
   keys: Keys
+  /** On a server: where the repository and its builds are kept, and where the test website is. Without an address for that, there isn't one. */
+  deploys?: { data: string; test?: { address: string; port: number } | undefined } | undefined
   /** The SQLite file. */
   database: string
   /** The folder for the media library's files. */
@@ -48,7 +51,7 @@ export interface AdminOptions {
   owner?: string | undefined
 }
 
-export async function startAdmin({ port, host: listenOn, address, websiteUrl, websiteAddress, keys, database, media: folder, guides, screens, owner }: AdminOptions) {
+export async function startAdmin({ port, host: listenOn, address, websiteUrl, websiteAddress, deploys: deploying, keys, database, media: folder, guides, screens, owner }: AdminOptions) {
   const store = openStore(database)
   const media = openMedia(folder)
   const website = connectWebsite(websiteUrl, keys.site, websiteAddress)
@@ -56,7 +59,8 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const together = openTogether(store, changed, () => local.changed())
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
   const people = openPeople(store.db, (id) => live.left(id))
-  const context = { store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
+  const deploys = address && deploying ? openDeploys({ db: store.db, store, media, website, siteKey: keys.site, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed }) : undefined
+  const context = { deploys, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`
   const as = (by: string, at = '', owner = false): Context => ({ ...context, by, owner, address: at })
   const access = openAccess(store.db, address ? undefined : keys.agent, !!address)
@@ -265,6 +269,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     url: await listen(server, port, listenOn),
     /** For whoever can read a server's log: a link to make the first account with, until someone has. */
     firstLink: address && !people.signIn() ? `${address}/join#${people.firstLink()}` : undefined,
-    stop: async () => { local.stop(); live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); store.close() },
+    deploys,
+    stop: async () => { await deploys?.stop(); local.stop(); live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); store.close() },
   }
 }

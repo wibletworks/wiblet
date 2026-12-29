@@ -30,6 +30,7 @@ npx wiblet init ~/Developer/my-website
 - [Building a website](docs/building-a-website.md)
 - [Connecting an agent](docs/connecting-an-agent.md)
 - [The admin on a server](docs/on-a-server.md)
+- [Deploying a website](docs/deploying.md)
 
 The website in `sites/docs` shows the same guides.
 

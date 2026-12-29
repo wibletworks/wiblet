@@ -1,11 +1,13 @@
 // Uses the admin's real screens, in a pretend browser, against a real admin and website.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { JSDOM } from 'jsdom'
 import sharp from 'sharp'
 import { createServer } from 'vite'
-import { install } from './install.ts'
+import { freePort, install } from './install.ts'
 import { openTab } from './tab.ts'
 
 async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies: string[] = []) {
@@ -357,7 +359,7 @@ test('every page is in one list, and one written in code opens as a preview that
   await screen.sees('In code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.pages a strong')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
-  assert.equal(pages.length, 7)
+  assert.equal(pages.length, 8)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
   await screen.sees('Change it in docs/using-the-admin.md.')
   await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open it at'))
@@ -516,6 +518,33 @@ test('someone makes a token for a script, and removes it', async (t) => {
   await screen.press('Remove Nightly check')
   await screen.press('Remove Nightly check')
   await screen.until('it’s gone', () => ![...screen.document.querySelectorAll('.people strong')].some((one) => one.textContent === 'Nightly check'))
+})
+
+test('an owner connects a repository, and sees why it doesn’t build', async (t) => {
+  const it = await install(t)
+  await it.admin.stop()
+  const repository = join(it.folder, 'repository')
+  mkdirSync(repository)
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Sam', '-c', 'user.email=sam@example.com', ...args], { cwd: repository })
+  git('init', '-q', '-b', 'main')
+  git('commit', '-q', '--allow-empty', '-m', 'Nothing yet')
+  const port = await freePort()
+  it.admin = await it.openAdmin(it.site.url, undefined, undefined, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(it.folder, 'server'), test: { address: 'http://localhost', port: 0 } } })
+  const { cookie } = await it.call('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo Park', email: 'jo@example.com', password: 'correct horse battery' })
+  const page = await openScreens(t, it.admin.url, '/deploy', [cookie])
+  await page.type('Repository', 'not an address')
+  await page.press('Connect')
+  await page.sees('That isn’t a repository’s address.')
+  await page.type('Repository', repository)
+  await page.press('Connect')
+  await page.sees('Nothing yet')
+  await page.sees('Didn’t build')
+  await page.sees('it has no src/site.tsx')
+  // This website runs from its code, so nothing can be sent to it.
+  await page.sees('runs a build that was copied there by hand')
+  await page.press('Disconnect')
+  await page.press('Disconnect it')
+  await page.sees('If the repository is private')
 })
 
 test('a first start without a website says what to do', async (t) => {

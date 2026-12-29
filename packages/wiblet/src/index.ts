@@ -206,6 +206,9 @@ export interface Work {
   code?: { by: string; file: string; component?: string }
 }
 
+/** A page that failed for a visitor, as a live website remembers it. */
+export interface Fault { path: string; message: string; /** The last time. */ at: string; count: number }
+
 /** What an agent hears after saying what it's working on. */
 export interface Shown {
   /** Whether a page that's open in a browser drew the outline. */

@@ -1,0 +1,27 @@
+# The admin, the test website and the live website, for a server. docs/deploying.md explains it.
+name: wiblet-server
+
+services:
+  website:
+    build: { context: ., dockerfile: website.Dockerfile }
+    restart: unless-stopped
+    environment:
+      WIBLET_SITE_KEY: ${WIBLET_SITE_KEY:?Make one with openssl rand -base64 32, and put it in .env}
+    ports: ["127.0.0.1:4800:4800"]
+    volumes: ["website:/data"]
+
+  admin:
+    build: .
+    restart: unless-stopped
+    environment:
+      WIBLET_SITE_KEY: ${WIBLET_SITE_KEY}
+      WIBLET_SITE_URL: http://website:4800
+      WIBLET_ADDRESS: ${WIBLET_ADDRESS:-http://localhost:4700}
+      WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-http://localhost:4800}
+      WIBLET_TEST_ADDRESS: ${WIBLET_TEST_ADDRESS:-http://localhost:4801}
+    ports: ["127.0.0.1:4700:4700", "127.0.0.1:4801:4801"]
+    volumes: ["admin:/data"]
+
+volumes:
+  website:
+  admin:
