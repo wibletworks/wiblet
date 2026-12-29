@@ -1,0 +1,123 @@
+// A website that's sent its builds: each one has to prove itself before it takes over, and the last ones stay to go back to.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { startHost, testLink, type HostState } from 'wiblet/host'
+import { buildSite } from 'wiblet/build'
+import { addPackages, install } from './install.ts'
+
+const root = join(import.meta.dirname, '..')
+const key = 'a-key-that-is-long-enough'
+
+/** A small website in a folder of its own, which can be built again and again. */
+function website(t: TestContext) {
+  const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-host-')))
+  t.after(() => rmSync(place, { recursive: true, force: true }))
+  const folder = join(place, 'site')
+  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
+  addPackages(folder)
+  let count = 0
+  const home = join(folder, 'src/pages/home.tsx')
+  const code = readFileSync(home, 'utf8')
+  return {
+    place, home, code,
+    /** Builds it with a heading of its own, and packs it. */
+    async pack(change: (code: string) => string = (one) => one) {
+      writeFileSync(home, change(code))
+      const id = `build-${++count}`
+      const out = await buildSite({ root: folder, out: join(place, id) })
+      const about = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8'))
+      writeFileSync(join(out, 'package.json'), JSON.stringify({ ...about, wiblet: { ...about.wiblet, commit: `c${count}`, message: `Change ${count}` } }))
+      return { id, file: execFileSync('tar', ['-czf', '-', '-C', out, '.'], { maxBuffer: 100_000_000 }) }
+    },
+  }
+}
+const bridge = async (url: string, path: string, options: RequestInit = {}, given = key) => {
+  const response = await fetch(`${url}/_wiblet/${path}`, { ...options, headers: { authorization: `Bearer ${given}`, ...options.headers } })
+  return { status: response.status, body: await response.json() as HostState & { message?: string; problems?: { path: string }[] } }
+}
+const put = (url: string, { id, file }: { id: string; file: Uint8Array }) => bridge(url, `build/${id}`, { method: 'PUT', body: new Uint8Array(file) })
+
+test('a build takes over once it has drawn every page, and a broken one never does', async (t) => {
+  const it = await install(t)
+  const site = website(t)
+  const data = join(site.place, 'data')
+  let host = await startHost({ key, data, port: 0 })
+  t.after(() => host.stop())
+  const visit = async () => { const response = await fetch(host.url); return `${response.status} ${await response.text()}` }
+  assert.match(await visit(), /^503 .*Nothing here yet/s)
+  assert.equal((await bridge(host.url, 'site')).status, 503)
+  assert.equal((await bridge(host.url, 'build', {}, 'another-key')).status, 401)
+
+  const first = await site.pack((code) => code.replace('<h1>', '<h1 id="one">'))
+  assert.deepEqual((await bridge(host.url, 'build/first', { method: 'PUT', body: 'nonsense' })).status, 422)
+  const done = await put(host.url, first)
+  assert.equal(done.status, 200, done.body.message)
+  assert.deepEqual([done.body.now, done.body.builds.map(({ commit, message }) => [commit, message])], ['build-1', [['c1', 'Change 1']]])
+
+  // Publishing goes through it as before.
+  await it.admin.stop()
+  it.admin = await it.openAdmin(host.url, undefined, key)
+  assert.equal((await it.call('publish_page', { page: 'home', revision: 0 })).body.state, 'live')
+  assert.match(await visit(), /^200 .*id="one"/s)
+
+  // Someone keeps loading the page all the way through.
+  let watching = true
+  const seen: string[] = []
+  const watcher = (async () => { while (watching) seen.push((await visit()).slice(0, 3)) })()
+  assert.equal((await put(host.url, await site.pack((code) => code.replace('<h1>', '<h1 id="two">')))).status, 200)
+  assert.match(await visit(), /id="two"/, 'what was published carries on')
+  watching = false
+  await watcher
+  assert.deepEqual([...new Set(seen)], ['200'])
+
+  const breaks = await put(host.url, await site.pack((code) => code.replace('<h1>{content.heading}', '<h1>{(content.heading as any).nothing.here}')))
+  assert.equal(breaks.status, 422)
+  assert.match(breaks.body.message!, /can’t draw a page.*\/: Cannot read/s)
+  const dead = await site.pack()
+  const folder = join(site.place, dead.id)
+  writeFileSync(join(folder, 'server.js'), 'throw new Error("It broke at once")')
+  const stopped = await put(host.url, { id: dead.id, file: execFileSync('tar', ['-czf', '-', '-C', folder, '.'], { maxBuffer: 100_000_000 }) })
+  assert.match(stopped.body.message!, /didn’t start.*It broke at once/s)
+  assert.match(await visit(), /id="two"/)
+  assert.deepEqual((await bridge(host.url, 'build')).body.builds.map(({ id }) => id), ['build-2', 'build-1'], 'what didn’t work isn’t kept')
+
+  // Back to the one before, which is still there after everything stops.
+  assert.equal((await bridge(host.url, 'build/build-1', { method: 'POST' })).body.now, 'build-1')
+  assert.match(await visit(), /id="one"/)
+  await host.stop()
+  host = await startHost({ key, data, port: 0 })
+  assert.match(await visit(), /^200 .*id="one"/s)
+  assert.equal((await bridge(host.url, 'build/build-9', { method: 'POST' })).status, 422)
+  assert.ok(!readdirSync(join(data, 'builds')).some((name) => name.startsWith('.new')))
+})
+
+test('a test website is only for people the admin sends, and shows what isn’t published', async (t) => {
+  const site = website(t)
+  const host = await startHost({ key, data: join(site.place, 'data'), port: 0, test: 'http://localhost' })
+  t.after(() => host.stop())
+  assert.equal((await put(host.url, await site.pack())).status, 200)
+  const closed = await fetch(host.url)
+  assert.deepEqual([closed.status, closed.headers.get('x-robots-tag'), /Open it from Wiblet/.test(await closed.text())], [403, 'noindex', true])
+  assert.equal((await fetch(`${host.url}/_wiblet/open?pass=9999999999999.nonsense`)).status, 403)
+  const entered = await fetch(testLink(host.url, key), { redirect: 'manual' })
+  assert.equal(entered.status, 303)
+  const cookie = entered.headers.getSetCookie()[0]!.split(';')[0]!
+  const open = async () => { const response = await fetch(host.url, { headers: { cookie } }); return { status: response.status, tag: response.headers.get('x-robots-tag'), html: await response.text() } }
+  const shown = await open()
+  assert.deepEqual([shown.status, shown.tag], [200, 'noindex'])
+  assert.match(shown.html, /Your website is running/)
+  // The pass and what the browser keeps aren't the same thing.
+  assert.equal((await fetch(host.url, { headers: { cookie: `wiblet_test=${new URL(testLink(host.url, key)).searchParams.get('pass')}` } })).status, 403)
+
+  const release = { version: 'v1', publishedAt: '2026-01-01T00:00:00.000Z', by: 'Jo', content: { heading: 'The live words', gone: 'A field the new code doesn’t have' } }
+  const content = await bridge(host.url, 'content', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: 1, published: { home: release } }) })
+  assert.deepEqual([content.status, content.body.problems], [200, []])
+  assert.match((await open()).html, /The live words/)
+  // It takes a build that breaks, and says so, because looking into that is what it's for.
+  const broken = await put(host.url, await site.pack((code) => code.replace('<h1>{content.heading}', '<h1>{(content.heading as any).nothing.here}')))
+  assert.deepEqual([broken.status, broken.body.problems!.map(({ path }) => path)], [200, ['/']])
+})

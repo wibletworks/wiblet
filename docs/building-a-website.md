@@ -344,7 +344,8 @@ node dist/server.js
 
 - **Keep `WIBLET_DATA` outside `dist`,** on storage that outlasts a deploy. It’s the only copy of the content that the website uses. Back it up.
 - **Put it behind HTTPS.** Wiblet doesn’t do that itself, and the key would otherwise travel in the open.
-- **To deploy a new version,** replace `dist` and restart. The content stays. To go back, put the old `dist` in place.
+- **To send builds to it instead of copying them,** run `packages/wiblet/src/host.ts` from Wiblet’s folder in place of `dist/server.js`, with the same settings. It takes a new build over the Bridge, starts it beside the one that’s running, and has it draw every published page. Only then does the new one take over. If anything fails, the website stays as it was. It keeps the last few builds, so going back is quick.
+- **To deploy a new version** by hand, replace `dist` and restart. The content stays. To go back, put the old `dist` in place.
 - **To publish to it,** run [the admin on a server](on-a-server.md) too, or start the one on your computer with `WIBLET_SITE_URL` set to the website’s address and `WIBLET_SITE_KEY` set to the same key. An admin works with one website at a time.
 
 ## What isn’t here yet
