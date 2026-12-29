@@ -1,0 +1,74 @@
+// Reads a website's code well enough to say which component a change is in, and which elements on the page came from there.
+import { basename } from 'node:path'
+import { parseAst } from 'vite'
+
+/** What was changed: its name, for people, and where each of its elements starts in the code, as the elements on the page have it. */
+export interface CodeChange { file: string; name?: string; elements: string[] }
+
+interface Node { type: string; start: number; end: number; [name: string]: any }
+const isNode = (value: any): value is Node => typeof value?.type === 'string'
+const isFunction = ({ type }: Node) => type === 'ArrowFunctionExpression' || type === 'FunctionExpression' || type === 'FunctionDeclaration'
+/** An element that ends up on the page, such as an h1. A component of the website's own only says what goes there. */
+const isElement = ({ type, openingElement }: Node) => type === 'JSXElement' && openingElement.name.type === 'JSXIdentifier' && /^[a-z]/.test(openingElement.name.name)
+
+function visit(node: Node, look: (node: Node, above: Node[]) => boolean | void, above: Node[] = []) {
+  if (look(node, above) === false) return
+  const inside = [...above, node]
+  for (const value of Object.values(node)) for (const one of Array.isArray(value) ? value : [value]) if (isNode(one)) visit(one, look, inside)
+}
+
+/** What a function is called, if it's a component. The one in a page or a collection goes by its title. */
+function nameOf(one: Node, above: Node[], file: string): string | undefined {
+  const parent = above.at(-1)
+  const own = one.id?.name ?? (parent?.type === 'VariableDeclarator' ? parent.id.name : undefined)
+  if (own && /^[A-Z]/.test(own)) return own
+  if (parent?.type !== 'Property') return undefined
+  const part = parent.key.name
+  if (part !== 'component') return part === 'layout' ? 'Layout' : part === 'notFound' ? 'Not found' : undefined
+  const title = above.at(-2)!.properties.find((each: Node) => each.key?.name === 'title')?.value.value
+  return typeof title === 'string' ? title : basename(file)
+}
+
+/** The part of some code that's different, from its first letter to its last. */
+function different(before: string, after: string) {
+  const most = Math.min(before.length, after.length)
+  let start = 0
+  while (start < most && before[start] === after[start]) start++
+  let end = 0
+  while (end < most - start && before.at(-1 - end) === after.at(-1 - end)) end++
+  return { start, end: after.length - end }
+}
+
+/** Finds the smallest element that holds everything between two places in the code, or else the whole component. */
+export function whatIsAt(file: string, code: string, { start, end }: { start: number; end: number }): CodeChange {
+  let element: Node | undefined
+  let component: { node: Node; name: string } | undefined
+  let tree: Node
+  try { tree = parseAst(code, { lang: 'tsx' }) as unknown as Node } catch { return { file, elements: [] } }
+  visit(tree, (node, above) => {
+    if (node.start > start || node.end < end) return false
+    if (isElement(node)) element = node
+    const name = isFunction(node) ? nameOf(node, above, file) : undefined
+    if (name) { component = { node, name }; element = undefined }
+  })
+  if (!component) return { file, elements: [] }
+  const found: Node[] = element ? [element] : []
+  if (!element) visit(component.node, (node) => { if (isElement(node)) { found.push(node); return false } })
+  const place = ({ start: at }: Node) => { const line = code.lastIndexOf('\n', at - 1) + 1; return `${file}:${code.slice(0, line).split('\n').length}:${at - line + 1}` }
+  return { file, name: component.name, elements: found.map(place) }
+}
+
+export const whatChanged = (file: string, before: string | undefined, after: string) => whatIsAt(file, after, different(before ?? '', after))
+
+/** Finds a component by its name, or the whole file's if there's no name. */
+export function findComponent(file: string, code: string, wanted?: string): CodeChange {
+  let found: CodeChange = { file, elements: [] }
+  let tree: Node
+  try { tree = parseAst(code, { lang: 'tsx' }) as unknown as Node } catch { return found }
+  visit(tree, (node, above) => {
+    if (found.name || !isFunction(node)) return
+    const name = nameOf(node, above, file)
+    if (name && (!wanted || name === wanted)) found = { ...whatIsAt(file, code, { start: node.start, end: node.end }), name }
+  })
+  return found
+}

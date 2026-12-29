@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-It runs at `http://localhost:4800`, and open pages reload when you change the code. The website is a project of its own, so give it its own git repository.
+It runs at `http://localhost:4800`, and [open pages follow the code](#see-changes-as-you-make-them). The website is a project of its own, so give it its own git repository.
 
 | Command | What it does |
 | --- | --- |
@@ -22,9 +22,20 @@ It runs at `http://localhost:4800`, and open pages reload when you change the co
 | `npm run build` | Checks it, then makes the live website in `dist` |
 | `npm start` | Builds it and runs that build, the way a server would |
 
-- **A page that isn’t published** still shows here, with the words its code starts with and a note that visitors can’t see it.
 - **`wiblet.tgz`** is the website’s own copy of Wiblet, because Wiblet isn’t on npm yet. Commit it with the code. Changing Wiblet doesn’t change your website.
 - **`AGENTS.md`** tells a coding agent how the website works. This guide comes with Wiblet’s package, so an agent can read it there.
+
+## See changes as you make them
+
+Save a file, and pages that are open show the change without loading again. You keep your place on the page, and anything you’d opened or typed there.
+
+- **What changed** gets an outline for a few seconds, with the name of its React component. A page goes by its title. If the change could affect the whole component, the whole component is outlined.
+- **A mistake in the code** covers the page with what’s wrong, the file and the line. Press the file’s name to open it in your editor. The page comes back when you’ve fixed it.
+- **The corner** says where the page stands, such as **Home: Published**. A page that isn’t published still shows here, with the words its code starts with, and the corner says that visitors can’t see it. After a change, press it to go to what changed.
+
+The outline shows what was changed, whoever changed it. It doesn’t know if that was you or an agent.
+
+None of this is in the live website.
 
 ## Edit it in Wiblet
 
@@ -82,7 +93,7 @@ export default defineSite({
 })
 ```
 
-It’s in the admin the next time you look. **Visitors can’t see it until someone publishes it there.** On your own computer you see it at once, with a note that says so.
+It’s in the admin the next time you look. **Visitors can’t see it until someone publishes it there.** On your own computer you see it at once, and the corner says that it isn’t published.
 
 TypeScript knows what `content` holds from the fields.
 
