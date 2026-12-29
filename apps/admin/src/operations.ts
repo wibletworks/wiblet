@@ -427,6 +427,19 @@ export const operations = {
       return { ...await details(context, input.page), discarded: now.draft }
     },
   }),
+  live_content: operation({
+    title: 'Read everything that’s live',
+    description: 'Gives what visitors see of every page and entry at once, by id, as the website has it, with who published each one and when. wiblet pull uses it to copy the website’s content to a developer’s computer. It can be long, so use get_page to read one page.',
+    input: {},
+    reads: true,
+    run: async (context) => {
+      const { status, site } = await knownSite(context)
+      if (!status.on) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
+      const published: Record<string, Release & { firstPublishedAt?: string }> = {}
+      for (const id of Object.keys(context.store.liveVersions())) published[id] = await context.website.release(id)
+      return { name: site.name, published }
+    },
+  }),
   list_media: operation({
     title: 'List the media library',
     description: 'Lists every picture in the library, newest first, with its size and the pages that use it, and the ones that were deleted.',

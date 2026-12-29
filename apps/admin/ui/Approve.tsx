@@ -20,7 +20,7 @@ export function Approve({ session: { me, signIn } }: { session: Session & { me: 
   if (!asking || !typed) return <Door title={failure ? 'That agent can’t connect' : 'Asking the agent…'}>{failure && <><p>{failure.message}</p><p><a href="/">Go to Wiblet</a></p></>}</Door>
   return (
     <Door title={`Let ${asking.name} in?`}>
-      <p>It wants to work on this website for you{signIn && <>, <strong>{me.name}</strong></>}. You can remove it on the Agents screen at any time.</p>
+      <p>It wants to {asking.level === 'read' ? 'look at this website’s content' : 'work on this website'} for you{signIn && <>, <strong>{me.name}</strong></>}. You can remove it on the Agents screen at any time.</p>
       <form className="account" onSubmit={(event: FormEvent) => { event.preventDefault(); answer({ answer: 'yes', ...typed }) }}>
         <div className="field">
           <label htmlFor={id}>What to call it</label>

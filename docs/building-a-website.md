@@ -21,8 +21,10 @@ It runs at `http://localhost:4800`, and [open pages follow the code](#see-change
 | `npm run check` | Finds mistakes in the code, such as a field that doesn’t exist |
 | `npm run build` | Checks it, then makes the live website in `dist` |
 | `npm start` | Builds it and runs that build, the way a server would |
+| `npx wiblet connect` | Says which Wiblet it belongs to, and [copies what’s live](#run-the-whole-site-with-its-real-content) |
+| `npx wiblet pull` | Copies what’s live again |
 
-- **`wiblet.tgz`** is the website’s own copy of Wiblet, because Wiblet isn’t on npm yet. Commit it with the code. Changing Wiblet doesn’t change your website.
+- **`wiblet.tgz`** is the website’s own copy of Wiblet, because Wiblet isn’t on npm yet. Commit it with the code. Changing Wiblet doesn’t change your website. To give it a newer copy, run `npx wiblet update ~/Developer/my-website` in Wiblet’s folder.
 - **`AGENTS.md`** tells a coding agent how the website works. This guide comes with Wiblet’s package, so an agent can read it there.
 
 ## See changes as you make them
@@ -59,6 +61,25 @@ The admin opens at `http://localhost:4700`. Without a folder, it’s Wiblet’s 
 **Ctrl+C** stops both. If another Wiblet still has a port, Wiblet says which one and how to stop it. You can also set `WIBLET_ADMIN_PORT` or `WIBLET_SITE_PORT` to another number.
 
 They are two processes. `npm run site` runs the website alone, and `npm run admin` runs the admin alone. Both take a folder the same way. [Go live](#go-live) is for a real server.
+
+## Run the whole site with its real content
+
+When a website is live, copy what visitors see to your own computer. Then every page, entry and picture is there while you work on the code. In the website’s folder, give the address that you open its admin at:
+
+```sh
+npx wiblet connect https://admin.example.com
+```
+
+Your browser opens and asks you to let this computer in, the same way as [an agent](connecting-an-agent.md). It only asks to look, so nothing on your computer can change the real website this way.
+
+- **The address goes in `package.json`.** Commit it. Everyone who clones the website then gets the content the first time they run `npm run dev`, once they’ve said yes in their browser.
+- **After that it works offline.** The copy is in `.wiblet`, which git leaves out.
+- **To copy it again,** run `npx wiblet pull`. A website that’s running shows it at once.
+- **What you publish on this computer stays on this computer.** Another copy leaves those pages alone and says which they are. `npx wiblet pull --all` replaces them too.
+- **Drafts aren’t copied,** only what’s live.
+- **Where there’s no browser,** such as in CI, make a token that can only look on the admin’s **Agents** screen, and set it as `WIBLET_TOKEN`.
+
+To try changes to the content as well, [run an admin on your computer](#edit-it-in-wiblet). It starts from the copy.
 
 ## Make a page
 
@@ -305,4 +326,4 @@ node dist/server.js
 ## What isn’t here yet
 
 - There’s no test website to publish to first, and no one-step deploy.
-- The website on your computer has its own content. It can’t use the content of a Wiblet somewhere else yet.
+- Media can’t be added from the command line yet, and code can’t use a picture from the library by name.

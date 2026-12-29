@@ -30,7 +30,7 @@ export function connectWebsite(at: string, key: string, url = at) {
       if (answer.bridge !== BRIDGE_VERSION) throw new Problem('website_refused', `The website at ${url} was built with a different version of Wiblet, and this admin can’t publish to it. What’s live stays as it is. Update the website’s Wiblet and deploy it again.`)
       return answer
     },
-    release: (page: string) => call<Release>('release', { page }),
+    release: (page: string) => call<Release & { firstPublishedAt?: string }>('release', { page }),
     preview: (page: string, content: Content) => call<{ html: string }>('preview', { page, content }),
     publish: (page: string, release: Release) => call<{ version: string }>('publish', { page, ...release }),
     /** Sends a picture, unless the website already has it. */

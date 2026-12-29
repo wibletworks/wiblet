@@ -92,6 +92,7 @@ To change a page, call these in order:
 - **Before you publish,** look at `unpublished` in `get_page`. It lists every field that differs from what visitors see, with both values, because publishing sends other people’s changes too.
 - **People see your changes at once.** If someone has the page open, a saved draft shows up in front of them, with your name where you made the change.
 - **`save_draft` merges.** If someone typed after you read the page, only the words you changed are put in, and theirs stay. The draft it gives back has both, so read it before you publish.
+- **To read the whole website at once,** call `live_content`. It gives what visitors see of every page and entry, and can be long.
 - **`changed_since`** means the draft has changed since your `revision`. Publishing, discarding and restoring always need the newest one, and `save_draft` only refuses one that’s very old. Call `get_page`, look at what changed, and try again.
 - **`invalid`** comes with `fields`, which says what is wrong and where, such as `guides.0.title`.
 - **`website_off`** means the website isn’t answering. Drafts can still be saved.

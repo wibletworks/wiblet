@@ -197,18 +197,31 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     return send(response, 200, await oauth.asking(request, response, me))
   }
 
+  function showPicture(request: IncomingMessage, response: ServerResponse, picture: string) {
+    const full = mediaOf(picture)
+    if (full && media.has(full)) return media.send(request, response, picture)
+    // A page in the preview can show one that only the website has.
+    return response.writeHead(302, { location: `${website.url}/media/${encodeURIComponent(picture)}` }).end()
+  }
+
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const path = decodeURIComponent(new URL(request.url ?? '/', 'http://admin').pathname)
     // Whatever looks after a server asks this from inside, where the admin has another address.
     if (path === '/health') return send(response, 200, { ok: true })
     if (!isHere(request)) return send(response, 403, { message: `Open the admin at ${address ?? 'localhost'}.` })
 
-    if (path === '/mcp') {
+    // An agent brings a token. The wiblet command does too, but it asks for one operation at a time, and for pictures.
+    const operation = path.startsWith('/api/') ? path.slice(5) : undefined
+    const picture = /^\/media\/([^/]+\.[a-z]+)$/.exec(path)?.[1]
+    if (path === '/mcp' || (/^Bearer /i.test(request.headers.authorization ?? '') && (operation || picture))) {
       const agent = await oauth.find(request)
       if (!agent) return oauth.refuse(request, response)
-      if (request.method !== 'POST') return response.writeHead(405, { allow: 'POST' }).end()
       access.used(agent)
-      return answerMcp({ ...as(nameOf(agent), addressOf(request)), level: agent.level }, request, response, await readJson(request, LARGEST_REQUEST))
+      if (picture && request.method === 'GET') return showPicture(request, response, picture)
+      if (request.method !== 'POST') return response.writeHead(405, { allow: 'POST' }).end()
+      const given = await readJson(request, LARGEST_REQUEST)
+      const context = { ...as(nameOf(agent), addressOf(request)), level: agent.level }
+      return operation ? send(response, 200, await run(context, operation, given)) : answerMcp(context, request, response, given)
     }
 
     if (oauth.has(path)) return oauth.answer(request, response, path)
@@ -229,14 +242,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     }
 
     if (path === '/signed-in' && request.method === 'GET') return back(request, response)
-    const picture = /^\/media\/([^/]+\.[a-z]+)$/.exec(path)?.[1]
-    if (picture && request.method === 'GET') {
-      if (!who(request)) return response.writeHead(401).end()
-      const full = mediaOf(picture)
-      if (full && media.has(full)) return media.send(request, response, picture)
-      // A page in the preview can show one that only the website has.
-      return response.writeHead(302, { location: `${website.url}/media/${encodeURIComponent(picture)}` }).end()
-    }
+    if (picture && request.method === 'GET') return who(request) ? showPicture(request, response, picture) : response.writeHead(401).end()
 
     const asset = join(screens, normalize(path))
     const file = extname(path) && existsSync(asset) ? asset : join(screens, 'index.html')
