@@ -33,9 +33,18 @@ Save a file, and pages that are open show the change without loading again. You 
 - **A mistake in the code** covers the page with what’s wrong, the file and the line. Press the file’s name to open it in your editor. The page comes back when you’ve fixed it.
 - **The corner** says where the page stands, such as **Home: Published**. A page that isn’t published still shows here, with the words its code starts with, and the corner says that visitors can’t see it. After a change, press it to go to what changed.
 
-The outline shows what was changed, whoever changed it. It doesn’t know if that was you or an agent.
+That outline shows what was changed, whoever changed it. It doesn’t know if that was you or an agent.
 
 None of this is in the live website.
+
+### See an agent at work
+
+With [the admin running too](#edit-it-in-wiblet), open pages also show what people and agents are doing there, as it happens.
+
+- **Words and pictures** come from the draft, so an agent’s changes show before anyone publishes them. The corner says when a page is a draft. Entries that a page shows from elsewhere are still the published ones.
+- **Cursors and highlights** show where each one is, in the same colours as in the admin.
+- **A component that an agent is working on** has a green outline with the agent’s name, before anything in it has changed. The agent says which one with `show_work`, and the website’s `AGENTS.md` asks it to. The outline goes a minute after the agent last said so or saved that file.
+- **The corner** says who’s doing what. If that’s on another page, press it to go there.
 
 ## Edit it in Wiblet
 
@@ -231,7 +240,7 @@ export default definePage({
 })
 ```
 
-Both give you published content only, from the website’s own copy. Drafts never show, and the admin doesn’t have to be on. `useEntries` puts the newest first, by when each was first published. `useEntry` gives `undefined` when nothing is chosen or the entry has been taken down, so handle that.
+Both give you published content only, from the website’s own copy. Drafts never show in them, and the admin doesn’t have to be on. `useEntries` puts the newest first, by when each was first published. `useEntry` gives `undefined` when nothing is chosen or the entry has been taken down, so handle that.
 
 `sites/docs/src/posts.tsx` is a whole blog made this way.
 
@@ -247,7 +256,7 @@ Pages are drawn on the server and send no JavaScript of their own, so state, eff
 
 ## The Bridge
 
-The admin asks the website which pages it has, and sends it finished content. The website never calls the admin. Both use a key that Wiblet makes in the website’s `.wiblet/keys.json` on first run.
+The admin asks the website which pages it has, and sends it finished content. The website never calls the admin. A website that runs from its code on the same computer also gets the drafts and who’s working on them, which it forgets when it stops. A live one refuses them. Both use a key that Wiblet makes in the website’s `.wiblet/keys.json` on first run.
 
 A [live website](#go-live) belongs to itself. It has its own code, its own copy of what was published, and its own copy of the parts of Wiblet it runs on. Changing, updating or breaking the admin doesn’t change it. Only publishing, taking something down or deploying a new build does.
 

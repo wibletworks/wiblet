@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename, join, relative } from 'node:path'
 import { createLogger, createServer as createVite, searchForWorkspaceRoot } from 'vite'
-import { faultOf, faultPage, previewPlugin, watchCode, withInfo } from './dev.ts'
+import { faultOf, faultPage, openWork, previewPlugin, watchCode, withInfo } from './dev.ts'
 import { listen } from './http.ts'
 import type { Site } from './index.ts'
 import { createWebsite } from './website.ts'
@@ -42,17 +42,24 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
     ssr: { external: ['wiblet'] },
     server: { middlewareMode: true, hmr: watch && { server }, ws: watch ? undefined : false, watch: watch ? undefined : null, fs: { allow: [searchForWorkspaceRoot(root), import.meta.dirname], deny: ['.wiblet/**', '**/.wiblet/**', '.env', '.env.*', '**/.git/**'] } },
   })
-  const stop = async () => { await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)) }
+  const work = openWork(root, (news) => vite.ws.send('wiblet:work', news))
+  const stop = async () => { work.stop(); for (const one of settling.values()) clearTimeout(one); await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)) }
   let changes = 0
   const change = watch ? watchCode(root) : undefined
+  // Word of a save can come while the file is only half written, and Vite's watcher leaves out a second save within 50 ms, such as an editor tidying the code. So each file gets a moment, and if it was saved again in that time, everyone hears of it again.
+  const settling = new Map<string, ReturnType<typeof setTimeout>>()
   // Publishing shows on open pages too, but it isn't a change to the code. A build isn't either.
   for (const event of ['change', 'add', 'unlink'] as const) vite.watcher.on(event, (file) => {
     if (file.startsWith(join(root, 'dist')) || (file.startsWith(data) && basename(file) !== 'published.json')) return
     if (!file.startsWith(data)) changes++
-    vite.ws.send('wiblet:changed', file.startsWith(data) ? {} : change?.(file))
-    // Vite's watcher leaves out a second save that comes within 50 ms, such as an editor tidying the code as it saves.
     const saved = savedAt(file)
-    if (saved) setTimeout(() => { if (savedAt(file) !== saved) vite.watcher.emit('change', file) }, 80).unref()
+    clearTimeout(settling.get(file))
+    settling.set(file, setTimeout(() => {
+      settling.delete(file)
+      if (savedAt(file) !== saved) return void vite.watcher.emit('change', file)
+      vite.ws.send('wiblet:changed', file.startsWith(data) ? {} : change?.(file))
+      work.saved(file)
+    }, 55))
   })
 
   try {
@@ -70,7 +77,11 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
       },
       ...(watch && {
         dev: {
-          page: async (path, html, info) => withInfo(await vite.transformIndexHtml(path, html), info),
+          ...work,
+          page: async (path, html, info) => {
+            told = ''
+            return withInfo(await vite.transformIndexHtml(path, html), { ...info, doing: work.doing() })
+          },
           error: (path, error) => {
             if (error instanceof Error) vite.ssrFixStacktrace(error)
             const fault = faultOf(root, error)

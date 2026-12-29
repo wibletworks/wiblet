@@ -113,7 +113,7 @@ async function look(context: Context) {
   return { status, site: store.website() }
 }
 
-function describe({ store, website }: Context, item: Item) {
+function describe({ store, website }: Pick<Context, 'store' | 'website'>, item: Item) {
   const saved = store.draft(item.id)
   const live = store.live(item.id)
   const liveContent = live && tidy(item.fields, live.content, item.start)
@@ -137,6 +137,13 @@ const entryItem = (collection: CollectionDescription, id: string, slug: string):
 /** The entries of a collection, last made first. */
 const entriesOf = (context: Context, collection: CollectionDescription, deleted = false) =>
   context.store.entries(collection.id).filter((entry) => !!entry.deletedAt === deleted).map((entry) => describe(context, entryItem(collection, entry.id, entry.slug)).summary)
+
+/** What every draft says that isn't what visitors see. */
+export function openDrafts(context: Pick<Context, 'store' | 'website'>): Record<string, Content> {
+  const site = context.store.website()
+  const items: Item[] = [...site?.pages ?? [], ...(site?.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  return Object.fromEntries(items.flatMap((item) => { const { summary, draft, revision } = describe(context, item); return revision && summary.state !== 'live' && summary.state !== 'code' ? [[item.id, draft]] : [] }))
+}
 
 async function knownSite(context: Context) {
   const { status, site } = await look(context)
@@ -448,6 +455,20 @@ export const operations = {
       mediaRow(context, input.media)
       context.store.setMediaDeleted(input.media, false)
       return library(context, context.store.website(), [mediaRow(context, input.media)])[0]!
+    },
+  }),
+  show_work: operation({
+    title: 'Show what you’re working on',
+    description: 'Says which React component you’re about to change in the website’s code. The person building the website sees an outline around it in their local preview, with your name. Call it before you change a file, and again when you move on to another one. It changes nothing.',
+    input: {
+      file: z.string().describe('The file, from the top of the website’s folder, such as src/pages/home.tsx'),
+      component: z.string().optional().describe('The component’s name, such as Card. A page goes by its title. Left out, it’s the first one in the file'),
+    },
+    reads: true,
+    run: async (context, input) => {
+      const { local } = await context.website.describe()
+      if (local === undefined) return { shown: false, message: 'The website isn’t running from its code on this computer, so there’s no preview to show it in. Carry on.' }
+      return context.website.work({ code: { by: context.by, file: input.file, ...(input.component && { component: input.component }) } })
     },
   }),
   read_guide: operation({

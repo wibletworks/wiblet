@@ -1,11 +1,16 @@
 // What the local preview adds to a website: which part of the code made each element, what was just changed, and what's wrong. site.ts uses it, and a live website never has it.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { extname, isAbsolute, join, relative } from 'node:path'
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Plugin } from 'vite'
-import { whatChanged, type CodeChange } from './code.ts'
+import { findComponent, whatChanged, type CodeChange } from './code.ts'
+import { mediaIn } from './content.ts'
+import type { Content, Person, Site, Work } from './index.ts'
+import { placeById } from './render.ts'
 
 /** Where a page stands, for the corner of the preview. */
-export interface PageInfo { title: string; state: 'live' | 'not_published' | 'code' | 'missing' }
+export interface PageInfo { id: string; title: string; state: 'live' | 'draft' | 'not_published' | 'code' | 'missing' }
+/** Who's working on the website now, and on what. */
+export interface Doing { /** A higher number is newer. */ at: number; people: (Person & { title: string; address: string })[]; code?: CodeChange & { by: string } }
 /** Something wrong in the website's code, in the form that Vite's error screen takes. */
 export interface Fault { message: string; stack: string; id?: string; frame?: string; plugin?: string; loc?: { file: string; line: number; column: number } }
 
@@ -33,8 +38,70 @@ export function watchCode(root: string) {
   }
 }
 
+/** How long an outline stays after an agent last said what it's working on, or saved it. */
+const CODE_STAYS = 60_000
+/** How long people show after the admin was last heard from. It says so every few seconds. */
+const PEOPLE_STAY = 10_000
+
+/** What people and agents are doing in the admin, as it says. All of it is forgotten when the website stops. */
+export function openWork(root: string, tell: (news: Doing & { drafts: string[] }) => void) {
+  const drafts = new Map<string, Content>()
+  let media = new Set<string>()
+  const doing: Doing = { at: 0, people: [] }
+  let looking: { by: string; file: string; component?: string } | undefined
+  let [gone, done]: (ReturnType<typeof setTimeout> | undefined)[] = []
+  const say = (changed: string[] = []) => { doing.at++; tell({ ...doing, drafts: changed }) }
+  const later = (what: () => void, time: number) => setTimeout(what, time).unref()
+
+  /** Finds the component again, because its lines move as its file is changed. */
+  function find() {
+    if (!looking) return
+    const { by, file, component } = looking
+    const found = existsSync(join(root, file)) ? findComponent(file, readFileSync(join(root, file), 'utf8'), component) : undefined
+    // Half-written code has no components in it, so what was there before stays.
+    if (found?.name) doing.code = { ...found, by }
+    clearTimeout(done)
+    done = later(() => { looking = undefined; delete doing.code; say() }, CODE_STAYS)
+    return found?.name
+  }
+
+  return {
+    doing: () => doing,
+    draft: (id: string) => drafts.get(id),
+    uses: (id: string) => media.has(id),
+    /** A file was changed. */
+    saved(file: string) { if (looking && file === join(root, looking.file)) { find(); say() } },
+    hear(work: Work, site: Site): { shown: boolean; message?: string } {
+      for (const [id, content] of Object.entries(work.drafts ?? {})) if (content) drafts.set(id, content); else drafts.delete(id)
+      if (work.drafts) media = new Set(mediaIn([...drafts.values()]))
+      if (work.people) {
+        const people = work.people.flatMap((one) => { const place = placeById(site, one.page); return place ? [{ ...one, title: place.title(drafts.get(one.page) ?? place.start), address: place.path }] : [] })
+        clearTimeout(gone)
+        if (people.length) gone = later(() => { doing.people = []; say() }, PEOPLE_STAY)
+        const same = JSON.stringify(people) === JSON.stringify(doing.people)
+        doing.people = people
+        if (same && !work.drafts && !work.code) return { shown: true }
+      }
+      let answer: { shown: boolean; message?: string } = { shown: true }
+      if (work.code) {
+        const { by, file: given, component } = work.code
+        // Someone may say it from the top of a bigger repository.
+        const file = [given, given.slice(Math.max(0, given.indexOf('src/')))].map((one) => resolve(root, one)).find((one) => one.startsWith(join(root, 'src') + sep) && isCode(one) && existsSync(one))
+        const before = looking
+        looking = file ? { by, file: relative(root, file).replaceAll('\\', '/'), ...(component && { component }) } : undefined
+        if (!looking) answer = { shown: false, message: `This website has no code file called “${given}” in its src folder.` }
+        else if (!find()) answer = { shown: false, message: component ? `There’s no component called “${component}” in ${looking.file}.` : `There’s no component in ${looking.file}.` }
+        if (!answer.shown) { looking = before; return answer }
+      }
+      say(Object.keys(work.drafts ?? {}))
+      return answer
+    },
+    stop() { clearTimeout(gone); clearTimeout(done) },
+  }
+}
+
 const data = (id: string, value: unknown) => `<script type="application/json" id="${id}">${JSON.stringify(value).replaceAll('<', '\\u003c')}</script>`
-export const withInfo = (html: string, info: PageInfo) => html.replace(/(<\/body>|$)/, (end) => data('wiblet-page', info) + end)
+export const withInfo = (html: string, info: PageInfo & { doing: Doing }) => html.replace(/(<\/body>|$)/, (end) => data('wiblet-page', info) + end)
 
 /** Says what's wrong with the website's code, and where. */
 export function faultOf(root: string, error: any): Fault {

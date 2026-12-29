@@ -1,11 +1,11 @@
 // Where people and agents change the same draft at once. The server has the one copy of each draft that everyone's changes go through, and it keeps it in the store.
 import { createDecoder, hasContent, readVarString, readVarUint, readVarUint8Array } from 'lib0/decoding'
 import { createEncoder, toUint8Array, writeVarString, writeVarUint, writeVarUint8Array } from 'lib0/encoding'
-import type { Content, Fields } from 'wiblet'
+import type { Content, Fields, Person } from 'wiblet'
 import { sameContent } from 'wiblet/content'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { contentOf, cursorAt, read, SAY, write, type Here } from './shared.ts'
+import { contentOf, cursorAt, cursorIn, read, SAY, write, type Here } from './shared.ts'
 import type { Store } from './store.ts'
 
 /** How long an agent still shows after the last thing it did. */
@@ -33,7 +33,7 @@ const message = (page: string, kind: number, ...parts: (number | Uint8Array)[]) 
   return toUint8Array(out)
 }
 
-export function openTogether(store: Store, changed: () => void) {
+export function openTogether(store: Store, changed: () => void, moved = () => {}) {
   const drafts = new Map<string, Draft>()
   const revisionOf = (page: string) => store.draft(page)?.revision ?? 0
 
@@ -53,6 +53,7 @@ export function openTogether(store: Store, changed: () => void) {
       awareness.on('update', ({ added, updated, removed }: Record<'added' | 'updated' | 'removed', number[]>, from: unknown) => {
         const news = message(page, SAY.here, encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]))
         for (const screen of one!.screens.keys()) if (screen !== from) screen.send(news)
+        moved()
       })
     }
     one.fields = fields
@@ -119,13 +120,24 @@ export function openTogether(store: Store, changed: () => void) {
     /** Shows everyone on the page that an agent is there, for a while. */
     here(page: string, at?: unknown) {
       const one = drafts.get(page)
-      if (!one?.screens.size) return
+      if (!one) return
       const now = one.awareness.getLocalState() as Here | null
       one.awareness.setLocalState({ name: 'Agent', at: at ?? now?.at } satisfies Here)
       clearTimeout(one.leaving)
       one.leaving = setTimeout(() => one.awareness.setLocalState(null), AGENT_STAYS)
       one.leaving.unref()
     },
+    /** Everyone who's on a page now, and where their cursor is. */
+    people: (): Person[] => [...drafts].flatMap(([page, { doc, fields, awareness }]) => {
+      const states = [...awareness.getStates().values()] as Here[]
+      if (!states.length) return []
+      const paths = new Map([...read(contentOf(doc), fields).texts].map(([path, text]) => [text, path]))
+      return states.map(({ name, colour, at, from }) => {
+        const cursor = cursorIn(doc, at)
+        const start = cursorIn(doc, from)
+        return { page, name: name === 'Agent' ? name : 'Someone in Wiblet', ...(colour !== undefined && { colour }), ...(cursor && paths.has(cursor.text) && { path: paths.get(cursor.text)!, index: cursor.index, from: start?.text === cursor.text ? start.index : cursor.index }) }
+      })
+    }),
     /** Listens to one screen. It asks for each page that it wants to work on. */
     join(send: Screen['send'], openPage: (page: string) => Promise<unknown>) {
       const screen: Screen = { send }
