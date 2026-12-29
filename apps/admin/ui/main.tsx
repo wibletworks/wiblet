@@ -1,0 +1,64 @@
+import { StrictMode, useEffect, useState, type MouseEvent } from 'react'
+import { createRoot } from 'react-dom/client'
+import { call, type Answer, type ApiError } from './api.ts'
+import { Agents } from './Agents.tsx'
+import { Editor } from './Editor.tsx'
+import { Icon, Notice, useRepeating } from './parts.tsx'
+import { Pages } from './Pages.tsx'
+
+/** Follows links inside the admin without loading it again. */
+function usePath() {
+  const [path, setPath] = useState(location.pathname)
+  useEffect(() => {
+    const moved = () => setPath(location.pathname)
+    addEventListener('popstate', moved)
+    return () => removeEventListener('popstate', moved)
+  }, [])
+  const follow = (event: MouseEvent) => {
+    const link = (event.target as Element).closest('a')
+    if (!link || link.target || link.origin !== location.origin || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    history.pushState(null, '', link.pathname)
+    setPath(link.pathname)
+  }
+  return { path, follow }
+}
+
+export function App() {
+  const { path, follow } = usePath()
+  const [site, setSite] = useState<Answer<'list_pages'>>()
+  const [failure, setFailure] = useState<ApiError>()
+  const refresh = () => { call('list_pages', {}).then((answer) => { setSite(answer); setFailure(undefined) }, setFailure) }
+  useRepeating(refresh, 5)
+  useEffect(refresh, [path])
+
+  const pageId = /^\/pages\/([^/]+)$/.exec(path)?.[1]
+  const website = site?.website
+  return (
+    <div className="app" onClick={follow}>
+      <aside>
+        <a className="brand" href="/"><img src="/mark.svg" alt="" width="26" height="26" /> Wiblet</a>
+        <nav aria-label="Admin">
+          <a href="/" aria-current={path === '/' || pageId ? 'page' : undefined}><Icon name="pages" /> Pages</a>
+          <a href="/agents" aria-current={path === '/agents' ? 'page' : undefined}><Icon name="agent" /> Agents</a>
+        </nav>
+        {website && (
+          <div className="website">
+            <strong>{website.name ?? 'Website'}</strong>
+            <span className="state" data-state={website.on ? 'live' : 'off'}>{website.on ? 'Website is on' : 'Website is off'}</span>
+            <a href={website.url} target="_blank" rel="noreferrer">Open the website <Icon name="external" /></a>
+          </div>
+        )}
+      </aside>
+      <main>
+        {failure && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
+        {path === '/agents' ? <Agents /> : pageId ? <Editor key={pageId} id={decodeURIComponent(pageId)} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+          <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
+        )}
+      </main>
+    </div>
+  )
+}
+
+export const root = createRoot(document.getElementById('app')!)
+root.render(<StrictMode><App /></StrictMode>)

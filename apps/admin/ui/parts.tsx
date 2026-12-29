@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { PageState } from '../src/operations.ts'
+
+// The Wiblet Works' icons: a line, then the one part that is solid.
+const ICONS = {
+  pages: ['M8 3h7l4 4v11H8zM5 7v14h11', 'M11 10h5v3h-5z'],
+  agent: ['M3 5h18v14H3zM7 9.5l2.5 2.5L7 14.5', 'M12 13h5v2.5h-5z'],
+  history: ['M4 12a8 8 0 1 1 2.5 5.8M12 8v4.5l3 1.8', 'M1.5 10.5H7L4.2 14.5z'],
+  external: ['M10 5H5v14h14v-5M19 5l-8 8', 'M13 3.5h7.5V11z'],
+  add: ['M12 3a9 9 0 1 0 .01 0z', 'M10.8 7.5h2.4v3.3h3.3v2.4h-3.3v3.3h-2.4v-3.3H7.5v-2.4h3.3z'],
+  remove: ['M5 7h14M9 7V4h6v3', 'M6.5 9h11l-1 12h-9z'],
+  warning: ['M12 4l9 16H3z', 'M10.8 10h2.4l-.4 4.5h-1.6zM12 15.8a1.2 1.2 0 1 0 .01 0z'],
+  up: ['M5 15l7-7 7 7'],
+  down: ['M5 9l7 7 7-7'],
+} as const
+
+export function Icon({ name }: { name: keyof typeof ICONS }) {
+  const [line, solid] = ICONS[name] as readonly [string, string?]
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={line} />
+      {solid && <path className="solid" d={solid} />}
+    </svg>
+  )
+}
+
+const STATES: Record<PageState, string> = { live: 'Live', changed: 'Unpublished changes', not_published: 'Not published yet', code: 'Edited in code' }
+export const State = ({ state }: { state: PageState }) => <span className="state" data-state={state}>{STATES[state]}</span>
+
+export function Notice({ tone = 'warning', title, children }: { tone?: 'warning' | 'stop'; title: string; children?: ReactNode }) {
+  return (
+    <div className="notice" data-tone={tone} role={tone === 'stop' ? 'alert' : 'status'}>
+      <Icon name="warning" />
+      <div><strong>{title}</strong>{children}</div>
+    </div>
+  )
+}
+
+export function ago(time: string, now = Date.now()) {
+  const minutes = Math.floor((now - Date.parse(time)) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} hr ago`
+  return new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+export const exactly = (time: string) => new Date(time).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+/** Runs now, then every few seconds while the tab is in view, and when someone comes back to it. */
+export function useRepeating(work: () => void, seconds: number) {
+  const latest = useRef(work)
+  latest.current = work
+  useEffect(() => {
+    const go = () => { if (document.visibilityState === 'visible') latest.current() }
+    latest.current()
+    const timer = setInterval(go, seconds * 1000)
+    document.addEventListener('visibilitychange', go)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', go) }
+  }, [seconds])
+}
+
+export function Copy({ text, label }: { text: string; label: string }) {
+  const [said, say] = useState('')
+  const copy = () => navigator.clipboard.writeText(text).then(() => say('Copied'), () => say('Select it and copy it by hand'))
+  useEffect(() => { if (!said) return; const timer = setTimeout(() => say(''), 2500); return () => clearTimeout(timer) }, [said])
+  return <button type="button" className="button" onClick={copy}><span role="status">{said || label}</span></button>
+}

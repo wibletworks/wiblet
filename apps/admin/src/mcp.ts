@@ -1,0 +1,30 @@
+// The MCP server: every operation, as a tool. It keeps nothing between calls.
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { operations, run, type Context } from './operations.ts'
+import { Problem } from './problem.ts'
+
+const INSTRUCTIONS = `Wiblet edits the content of a website and publishes it. To change a page: list_pages, get_page, save_draft, then publish_page. save_draft and publish_page need the revision you last read. The design and layout live in the website's own React code, not here. read_guide has the full guides.`
+
+export async function answerMcp(context: Context, request: IncomingMessage, response: ServerResponse, body: unknown) {
+  const server = new McpServer({ name: 'wiblet', title: 'Wiblet', version: '0.0.1' }, { instructions: INSTRUCTIONS })
+  for (const [name, { title, description, input, reads, goesLive }] of Object.entries(operations) as [string, { title: string; description: string; input: object; reads?: true; goesLive?: true }][]) {
+    server.registerTool(name, {
+      title, description, inputSchema: input as {},
+      annotations: { readOnlyHint: !!reads, destructiveHint: !!goesLive, openWorldHint: !!goesLive },
+    }, async (given: unknown) => {
+      try {
+        return { content: [{ type: 'text' as const, text: JSON.stringify(await run(context, name, given), null, 2) }] }
+      } catch (error) {
+        if (!(error instanceof Problem)) console.error(error)
+        const answer = error instanceof Problem ? { problem: error.code, message: error.message, fields: error.problems } : { problem: 'fault', message: 'Wiblet hit a fault of its own. Its terminal shows more.' }
+        return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(answer, null, 2) }] }
+      }
+    })
+  }
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+  response.on('close', () => { void transport.close(); void server.close() })
+  await server.connect(transport)
+  await transport.handleRequest(request, response, body)
+}

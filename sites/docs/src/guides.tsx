@@ -1,0 +1,17 @@
+// The guides are written in Markdown in the docs folder, so each one changes in the same commit as the code it describes.
+import { marked } from 'marked'
+import { definePage } from 'wiblet'
+import admin from '../../../docs/using-the-admin.md?raw'
+import building from '../../../docs/building-a-website.md?raw'
+import agents from '../../../docs/connecting-an-agent.md?raw'
+
+const guide = (title: string, name: string, markdown: string) => {
+  const html = marked.parse(markdown.replaceAll(/\]\((?!https?:)([a-z-]+)\.md(#[a-z-]+)?\)/g, '](/guides/$1$2)'), { async: false })
+  return definePage({ title, path: `/guides/${name}`, component: () => <article dangerouslySetInnerHTML={{ __html: html }} /> })
+}
+
+export const GUIDES = {
+  'using-the-admin': guide('Using the admin', 'using-the-admin', admin),
+  'building-a-website': guide('Building a website', 'building-a-website', building),
+  'connecting-an-agent': guide('Connecting an agent', 'connecting-an-agent', agents),
+}
