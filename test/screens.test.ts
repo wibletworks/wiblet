@@ -100,26 +100,32 @@ test('someone edits, publishes, works beside someone else, goes back a version a
   await screen.sees('Published. See it live')
   assert.match((await it.visit()).html, /Typed by a person/)
 
-  // A required field is empty.
+  // A required field is empty. What to fix stays on the screen while someone else works on the page.
+  const change = async (changes: object) => {
+    const { revision } = (await it.call('get_page', { page: 'home' })).body
+    assert.equal((await it.call('save_draft', { page: 'home', revision, changes })).status, 200)
+  }
   await screen.type('Heading', '')
   await screen.sees('Unpublished changes')
   await screen.press('Publish')
   await screen.sees('Some fields need fixing')
   await screen.sees('Fill this in.')
+  const intro = () => screen.document.querySelector('textarea')!.value
+  await change({ intro: 'From elsewhere, for now' })
+  await screen.until('their words', () => intro() === 'From elsewhere, for now')
+  await new Promise((done) => setTimeout(done, 400))
+  assert.match(screen.document.body.textContent!, /Some fields need fixing/)
   assert.match((await it.visit()).html, /Typed by a person/)
   await screen.press('Discard changes')
   await screen.sees('Changes discarded.')
   assert.equal((await screen.box('Heading')).value, 'Typed by a person')
 
   // Someone else changes another field, and then this one gets both changes.
-  const change = async (changes: object) => {
-    const { revision } = (await it.call('get_page', { page: 'home' })).body
-    assert.equal((await it.call('save_draft', { page: 'home', revision, changes })).status, 200)
-  }
   await change({ intro: 'From elsewhere' })
   await screen.type('Heading', 'Typed by one person')
-  await screen.until('both changes', () => (screen.document.querySelector('textarea') as HTMLTextAreaElement).value === 'From elsewhere')
-  await screen.sees('Draft saved')
+  await screen.until('both changes', () => intro() === 'From elsewhere')
+  // The screen can say "Draft saved" about the change before for a moment, so this asks the admin.
+  await screen.until('it’s saved', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading === 'Typed by one person')
   await change({ heading: 'Typed quickly by one person' })
   await screen.until('their word', async () => (await screen.box('Heading')).value === 'Typed quickly by one person')
   await screen.press('Publish')

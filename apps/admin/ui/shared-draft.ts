@@ -26,6 +26,7 @@ export class SharedDraft {
   /** Whether the draft has arrived. */
   ready = false
   connected = false
+  /** What went wrong last. It stays until it's put right or something else is done. */
   failure: ApiError | undefined
   /** The draft before the last discard or restore. */
   undone: { said: string; content: Content } | undefined
@@ -124,7 +125,12 @@ export class SharedDraft {
     }
   }
 
-  #mine(work: () => void) { this.undone = undefined; this.doc.transact(work, MINE) }
+  #mine(work: () => void) {
+    this.undone = undefined
+    // What to fix stays on the screen while it's being fixed.
+    if (this.failure?.code !== 'invalid') this.failure = undefined
+    this.doc.transact(work, MINE)
+  }
   /** Puts words in place of others. */
   replace(text: Y.Text, from: number, to: number, words: string) {
     this.#mine(() => { if (to > from) text.delete(from, to - from); if (words) text.insert(from, words) })
@@ -156,14 +162,17 @@ export class SharedDraft {
     })
   }
 
+  #unread: ApiError | undefined
   /** Asks the admin about the page, such as whether it's live and what to fix. */
   async refresh() {
     try {
       this.page = await this.#call('get_page', { page: this.#id })
-      this.failure = undefined
+      // This runs every few seconds, so it only clears its own trouble, and what has been fixed.
+      if (this.failure === this.#unread || (this.failure?.code === 'invalid' && !this.page.mustFixToPublish.length)) this.failure = undefined
+      this.#unread = undefined
       this.#read()
       if (this.connected && !this.#joined && this.page.state !== 'code') this.#open()
-    } catch (error) { this.failure = error as ApiError }
+    } catch (error) { this.failure = this.#unread = error as ApiError }
     this.#changed()
   }
   /** Shows a problem from something done outside the draft. */
