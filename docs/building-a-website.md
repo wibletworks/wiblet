@@ -17,7 +17,7 @@ The admin opens at `http://localhost:4700` and the website at `http://localhost:
 
 If a port is taken, set `WIBLET_ADMIN_PORT` or `WIBLET_SITE_PORT` to another number.
 
-They are two processes. `npm run site` runs the website alone, and `npm run admin` runs the admin alone.
+They are two processes. `npm run site` runs the website alone, and `npm run admin` runs the admin alone. [Go live](#go-live) is for a real server.
 
 ## Make a page
 
@@ -168,7 +168,7 @@ Pages are drawn on the server and send no JavaScript of their own, so state, eff
 
 The admin asks the website which pages it has, and sends it finished content. The website never calls the admin. Both use a key that Wiblet makes in `.wiblet/keys.json` on first run.
 
-The website belongs to itself. It has its own code, its own copy of what was published, and its own copy of the parts of Wiblet it runs on. Changing, updating or breaking the admin doesn’t change it. Only publishing, taking something down, or changing the website’s own code does.
+A [live website](#go-live) belongs to itself. It has its own code, its own copy of what was published, and its own copy of the parts of Wiblet it runs on. Changing, updating or breaking the admin doesn’t change it. Only publishing, taking something down or deploying a new build does.
 
 If the admin and the website are from versions that can’t work together, the admin says so and leaves the website as it is.
 
@@ -182,6 +182,37 @@ Pages used to show their `start` content before they were published. Now they’
 
 The terminal lists those pages when the website starts. Open each one in the admin and press **Publish**, or ask an agent to. Pages you had already published stay as they were, and so do your drafts.
 
+## Go live
+
+`npm run dev` runs the website from its source, for working on it. A live website runs from a build.
+
+```sh
+npm run build:site
+```
+
+That makes `dist` in the website’s folder. It holds everything the website needs, Wiblet’s part included, so a server needs Node 24 and nothing else. It never looks at your repository or the admin. If a build fails, the last one stays as it was.
+
+To try it on your own computer, run `npm run live` in one terminal and `npm run admin` in another. That builds the website and runs it from `dist` alone, with the content you’ve already published. Stop `npm run dev` first.
+
+On a server, copy `dist` there and run it:
+
+```sh
+node dist/server.js
+```
+
+| Setting | What it’s for |
+| --- | --- |
+| `WIBLET_SITE_KEY` | Needed. The key that the admin publishes with, at least 24 characters |
+| `WIBLET_DATA` | Needed. A folder for the published content |
+| `PORT` | The port, 4800 unless you say |
+| `HOST` | `127.0.0.1` unless you say, which only this computer can reach. Use `0.0.0.0` in a container |
+
+- **Keep `WIBLET_DATA` outside `dist`,** on storage that outlasts a deploy. It’s the only copy of the content that the website uses. Back it up.
+- **Put it behind HTTPS.** Wiblet doesn’t do that itself, and the key would otherwise travel in the open.
+- **To deploy a new version,** replace `dist` and restart. The content stays. To go back, put the old `dist` in place.
+- **To publish to it,** start the admin with `WIBLET_SITE_URL` set to the website’s address and `WIBLET_SITE_KEY` set to the same key. An admin works with one website at a time.
+
 ## What isn’t here yet
 
-There’s no build for a live server. `npm run dev` is for your own computer, and it runs the website from the same folder as the admin.
+- The admin has no sign-in, so it stays on your own computer, even when the website is on a server.
+- There’s no test website to publish to first, and no one-step deploy.

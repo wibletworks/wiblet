@@ -16,7 +16,9 @@
     "dev": "node dev.ts",
     "admin": "npm run build:ui --silent && node apps/admin/src/main.ts",
     "site": "node sites/docs/server.ts",
+    "live": "node sites/docs/live.ts",
     "build:ui": "vite build apps/admin/ui --logLevel warn",
+    "build:site": "node sites/docs/build.ts",
     "test": "node --test --test-timeout=60000 test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

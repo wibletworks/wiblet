@@ -5,10 +5,9 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { spawn } from 'node:child_process'
 import { BRIDGE_VERSION } from 'wiblet'
 import { startSite } from 'wiblet/site'
-import { install, keys } from './install.ts'
+import { install, keys, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 
@@ -27,13 +26,7 @@ test('a website runs from its own files, with no admin in them', async (t) => {
   cpSync(join(it.folder, 'published.json'), join(folder, 'sites/docs/.wiblet/published.json'))
   writeFileSync(join(folder, 'package.json'), '{ "type": "module" }')
 
-  const website = spawn(process.execPath, [join(folder, 'sites/docs/server.ts')], { env: { ...process.env, WIBLET_SITE_PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] })
-  t.after(() => website.kill())
-  let said = ''
-  const url = await new Promise<string>((found, failed) => {
-    website.stdout.on('data', (text) => { said += text; const at = /http:\/\/localhost:\d+/.exec(said); if (at) found(at[0]) })
-    website.on('exit', () => failed(new Error(`The website stopped: ${said}`)))
-  })
+  const { url } = await startAlone(t, [join(folder, 'sites/docs/server.ts')], { WIBLET_SITE_PORT: '0' })
   await it.admin.stop()
   const response = await fetch(url)
   assert.equal(response.status, 200)
