@@ -63,8 +63,10 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
   const left = () => setTimeout(() => {
     const { activeElement } = document
     if (activeElement !== frame.current && pane.current?.contains(activeElement)) return
-    setRich((now) => (now?.focused ? now : undefined))
-    if (!typing.current?.editors.some((one) => one.focused)) ask(undefined)
+    const editors = typing.current?.editors ?? []
+    for (const one of editors) if (!one.focused) one.rest()
+    setRich((now) => (now && editors.includes(now) && now.focused ? now : undefined))
+    if (!editors.some((one) => one.focused)) ask(undefined)
   })
 
   const redraw = (next: string) => {

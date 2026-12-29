@@ -52,6 +52,9 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
     - **Done:** how plugins work, Forms, and Email through Resend, which other plugins can use
     - **Done:** a small PostHog plugin, which counts visits without cookies unless the code says to ask for them
     - **Done:** Google Search Console, which adds to the SEO screens and only ever reads
+11. Writing and media:
+    - **Done:** rich text, typed on the page and drawn by the website’s own React code. It’s saved as Markdown
+    - More kinds of media: video, PDF, SVG and photos straight from an iPhone
 
 ## Not in the first version
 

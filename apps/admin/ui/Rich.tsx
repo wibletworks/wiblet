@@ -69,18 +69,24 @@ export function PictureParts({ editor }: { editor: RichEditor }) {
   const id = useId()
   const now = editor.picture
   if (!now) return null
-  const words = (name: 'alt' | 'caption') => ({ id: `${id}-${name}`, value: now[name], onChange: ({ target }: { target: HTMLInputElement }) => editor.setPicture({ ...now, [name]: target.value }) })
+  const words = (name: 'alt' | 'caption') => <OwnWords id={`${id}-${name}`} value={now[name]} give={(next) => editor.setPicture({ ...now, [name]: next })} />
   return (
     <PictureBox value={now} choose={({ id, alt }) => editor.setPicture({ ...now, id, alt })}>
       <div>
         <label htmlFor={`${id}-alt`}>What it shows</label>
         <p className="help">For people who can’t see it, and for search engines.</p>
-        <input {...words('alt')} />
+        {words('alt')}
         <label htmlFor={`${id}-caption`}>Words under it <span className="optional">(optional)</span></label>
-        <input {...words('caption')} />
+        {words('caption')}
       </div>
     </PictureBox>
   )
+}
+/** Shows what was typed at once. The editor's own word on it comes a moment later. */
+function OwnWords({ id, value, give }: { id: string; value: string; give: (value: string) => void }) {
+  const [mine, setMine] = useState(value)
+  useEffect(() => setMine(value), [value])
+  return <input id={id} value={mine} onChange={({ target }) => { setMine(target.value); give(target.value) }} />
 }
 /** Choosing a picture to put in. */
 export const AddPicture = ({ editor, done }: { editor: RichEditor; done: () => void }) => <PictureBox value={{ id: '', alt: '' }} shelf choose={({ id }) => { if (id) editor.addPicture(id); done() }}>{null}</PictureBox>

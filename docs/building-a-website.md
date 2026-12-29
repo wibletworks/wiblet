@@ -138,6 +138,7 @@ TypeScript knows what `content` holds from the fields.
 | --- | --- |
 | `field.text` | One line of text |
 | `field.longText` | Text, with its line breaks |
+| `field.richText` | Headings, lists, links and pictures, for `<RichText>`. See [Rich text](#rich-text) |
 | `field.link` | `{ label, href }` |
 | `field.media` | `{ src, srcSet, alt, width, height }`, or `undefined` until there’s a picture |
 | `field.toggle` | `true` or `false`, from a box to tick |
@@ -145,6 +146,45 @@ TypeScript knows what `content` holds from the fields.
 | `field.list` | A list of items, each with the same fields. An item can’t hold another list |
 
 Each one takes a `label`, and can take `help` and `optional`. Text and lists can take `max`. Fields must be filled in before publishing unless they’re `optional`.
+
+## Rich text
+
+Use it for articles and anything else that’s more than a paragraph. People and agents write it, and your code decides how it looks.
+
+```tsx
+import { defineCollection, field, RichText } from 'wiblet'
+
+fields: { title: field.text({ label: 'Title' }), body: field.richText({ label: 'Post' }) },
+component: ({ content }) => (
+  <article>
+    <h1>{content.title}</h1>
+    <RichText content={content.body} className="prose" />
+  </article>
+),
+```
+
+`<RichText>` draws a `<div>` with plain elements in it, so CSS is often all you need: `.prose h2`, `.prose blockquote`. It holds headings, bold, italic, code, links, lists, quotes, blocks of code, pictures and lines across the page. There are no columns or buttons in it, because layout belongs in your code.
+
+**To draw a part your own way,** give it a component:
+
+```tsx
+<RichText
+  content={content.body}
+  components={{
+    h2: ({ id, children }) => <h2 id={id}><a href={`#${id}`}>{children}</a></h2>,
+    img: ({ caption, ...picture }) => <Photo picture={picture} caption={caption} />,
+  }}
+/>
+```
+
+You can replace `p`, `h2`, `h3`, `h4`, `ul`, `ol`, `li`, `blockquote`, `pre`, `img`, `hr`, `a`, `strong`, `em` and `code`. TypeScript knows what each one gets.
+
+- **Headings start at `h2`,** because the page has its own `h1`. Each has an `id` from its words, for links such as `/blog/a-post#prices`.
+- **`content.body.blocks`** has the parts in order, such as for a list of the headings. `content.body.text` has the words alone.
+- **While someone types,** each part is drawn from a sample of your component. One that works with the words themselves, such as a code highlighter, shows them plain in the editor and properly everywhere else.
+- **In code it’s Markdown:** `start: { body: '## Hello\n\nSome **words**.' }`. That’s also how it’s saved, and how agents send it. A new line is a line break. HTML and tables aren’t used, and would show as they’re written.
+
+**To change a `longText` field to rich text,** change its kind in the code and draw it with `<RichText>`. What’s in it comes along, and nothing is lost: an empty line still starts a paragraph and a new line is still a new line. Words that were already Markdown, such as `**this**`, now look the part. To go back, change the code back. The words are then the Markdown.
 
 ## Editing on the page
 
@@ -155,6 +195,7 @@ How a field can be edited there depends on what your code does with it:
 | Your code | On the page |
 | --- | --- |
 | Shows the words by themselves in an element, or split into one element for each paragraph | People type in it |
+| Draws rich text with `<RichText>` | People type in it, with a bar for headings, links and the rest |
 | Shows them with other words, such as `By {content.author}`, or changes them, such as to capitals | A small box opens at the words |
 | Makes a decision from them, such as `content.size === 'large'`, or cuts them short | The field is only in the form |
 
@@ -223,7 +264,7 @@ Use a page when there’s one of it. Use a collection when people will add more,
 
 ```tsx
 // src/posts.tsx
-import { defineCollection, field } from 'wiblet'
+import { defineCollection, field, RichText } from 'wiblet'
 
 export const posts = defineCollection({
   title: 'Blog posts',
@@ -232,12 +273,14 @@ export const posts = defineCollection({
   fields: {
     title: field.text({ label: 'Title' }),
     summary: field.longText({ label: 'Summary' }),
+    body: field.richText({ label: 'Post' }),
   },
   titledBy: 'title',
   component: ({ content, entry }) => (
     <article>
       <h1>{content.title}</h1>
       <p>{content.summary}</p>
+      <RichText content={content.body} />
     </article>
   ),
 })

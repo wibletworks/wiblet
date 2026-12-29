@@ -360,5 +360,7 @@ export class RichEditor {
     const change = state.tr.setNodeMarkup(from, undefined, next)
     this.view.dispatch(change.setSelection(NodeSelection.create(change.doc, from)))
   }
+  /** Lets go of a picture that was selected, once nobody is in here. */
+  rest() { const { state } = this.view; if (state.selection instanceof NodeSelection) this.view.dispatch(state.tr.setSelection(TextSelection.near(state.selection.$to))) }
   stop() { this.view.destroy() }
 }
