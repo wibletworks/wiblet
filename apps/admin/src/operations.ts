@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription } from 'wiblet'
-import { isSlug, isStartPicture, mediaFiles, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { isSlug, isStartPicture, mediaAt, mediaFiles, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture } from './media.ts'
@@ -77,6 +77,13 @@ async function startFromLibrary(context: Context, title: string, codeVersion: nu
   if (typeof value !== 'object' || !value) return value
   if (!isStartPicture(value)) return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([name, one]) => [name, await startFromLibrary(context, title, codeVersion, one)])))
   const { store, media, website, startPictures } = context
+  // One that's from the library already.
+  const own = mediaAt(value.src)
+  if (own) {
+    const file = store.media(own) ? undefined : await website.media(own)
+    if (file) { media.write(own, file); store.addMedia(own, own.split(`-${mediaCheck(file)}-`)[0]!, file.length, 'The website’s code') }
+    if (store.media(own)) return { id: own, alt: value.alt }
+  }
   const key = `${codeVersion} ${value.src}`
   if (!startPictures.has(key)) {
     try {
@@ -479,6 +486,7 @@ export const operations = {
       if (item!.usedOn.length) throw new Problem('invalid', `“${item!.name}” is used on ${item!.usedOn.map((one) => one.title).join(', ')}. Choose another picture there first.`)
       const starts = [...site?.pages ?? [], ...site?.collections ?? []].find((one) => mediaIn(one.start).includes(input.media))
       if (starts) throw new Problem('invalid', `“${item!.name}” is what “${starts.title}” starts with in the website’s code, so it stays.`)
+      if (site?.media?.includes(input.media)) throw new Problem('invalid', `The website’s code uses “${item!.name}”, so it stays.`)
       context.store.setMediaDeleted(input.media, true)
       return { deleted: input.media, name: item!.name }
     },

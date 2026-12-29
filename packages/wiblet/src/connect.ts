@@ -8,14 +8,17 @@ import { basename, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { mediaFiles, mediaIn } from './content.ts'
 import { listen } from './http.ts'
+import { mediaInCode } from './library.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { readPublished, writePublished } from './published.ts'
 import type { Published } from './render.ts'
 
 /** What this folder remembers about the Wiblet it's connected to. It's in .wiblet, so git never has it. */
-interface Connection { address: string; client: string; access: string; refresh?: string; until: number }
+interface Connection { address: string; level: Level; client: string; access: string; refresh?: string; until: number }
 /** What the last copy brought, by the version of each page. */
 interface Copied { address: string; at: string; versions: Record<string, string> }
+/** How far this computer can be let in: to look, or to add pictures to the library too. */
+export type Level = 'read' | 'edit'
 export interface LiveContent { name: string; published: Published }
 
 /** Something to say to the person, without a stack. */
@@ -62,13 +65,13 @@ const page = (title: string, words: string) => `<!doctype html><html lang="en"><
 
 async function askForTokens(address: string, client: string, body: Record<string, string>): Promise<Connection | undefined> {
   const response = await reach(address, '/oauth/token', { method: 'POST', body: new URLSearchParams({ client_id: client, resource: `${address}/mcp`, ...body }) })
-  const answer = await response.json().catch(() => undefined) as { access_token?: string; refresh_token?: string; expires_in?: number } | undefined
+  const answer = await response.json().catch(() => undefined) as { access_token?: string; scope?: string; refresh_token?: string; expires_in?: number } | undefined
   if (response.status >= 500) throw new ConnectProblem(`Wiblet at ${address} hit a fault of its own.`)
-  return response.ok && answer?.access_token ? { address, client, access: answer.access_token, ...(answer.refresh_token && { refresh: answer.refresh_token }), until: Date.now() + (answer.expires_in ?? 0) * 1000 } : undefined
+  return response.ok && answer?.access_token ? { address, level: answer.scope?.split(' ').includes('edit') ? 'edit' : 'read', client, access: answer.access_token, ...(answer.refresh_token && { refresh: answer.refresh_token }), until: Date.now() + (answer.expires_in ?? 0) * 1000 } : undefined
 }
 
-/** Someone says yes in their browser, the same way as for an agent. It only asks to look. */
-async function signIn(address: string, name: string, say: (link: string) => void): Promise<Connection> {
+/** Someone says yes in their browser, the same way as for an agent. */
+async function signIn(address: string, name: string, level: Level, say: (link: string) => void): Promise<Connection> {
   const about = await reach(address, '/.well-known/oauth-protected-resource/mcp')
   const { resource, resource_name } = await about.json().catch(() => ({})) as { resource?: string; resource_name?: string }
   if (!about.ok || resource_name !== 'Wiblet') throw new ConnectProblem(`There’s no Wiblet admin at ${address}, or it’s too old for this. Give the address that you open the admin at.`)
@@ -82,7 +85,7 @@ async function signIn(address: string, name: string, say: (link: string) => void
     // Only the answer to this question counts, whatever else finds the port.
     const ours = pathname === '/signed-in' && searchParams.get('state') === state
     response.writeHead(ours ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', connection: 'close' })
-    response.end(!ours ? page('Nothing here', 'This isn’t the page you want.') : searchParams.has('code') ? page('That’s done', 'The website’s content is on its way. You can close this tab and go back to your terminal.') : page('Nothing was copied', 'You can close this tab.'))
+    response.end(!ours ? page('Nothing here', 'This isn’t the page you want.') : searchParams.has('code') ? page('That’s done', 'You can close this tab and go back to your terminal.') : page('Nothing was changed', 'You can close this tab.'))
     if (ours) back(searchParams)
   })
   const redirect = `${(await listen(server, 0)).replace('localhost', '127.0.0.1')}/signed-in`
@@ -91,7 +94,7 @@ async function signIn(address: string, name: string, say: (link: string) => void
     const { client_id: client } = await registered.json().catch(() => ({})) as { client_id?: string }
     if (!client) throw new ConnectProblem(`Wiblet at ${address} wouldn’t start a sign-in.`)
     const verifier = randomBytes(32).toString('base64url')
-    const link = `${address}/oauth/authorize?${new URLSearchParams({ client_id: client, redirect_uri: redirect, response_type: 'code', scope: 'read', state, resource: `${address}/mcp`, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })}`
+    const link = `${address}/oauth/authorize?${new URLSearchParams({ client_id: client, redirect_uri: redirect, response_type: 'code', scope: level === 'edit' ? 'read edit' : 'read', state, resource: `${address}/mcp`, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })}`
     say(link)
     openBrowser(link)
     const answer = await Promise.race([answered, setTimeout(10 * 60_000, undefined, { ref: false })])
@@ -107,15 +110,15 @@ async function signIn(address: string, name: string, say: (link: string) => void
 }
 
 /** Asks for things with a token that works, signing in when it has to. */
-async function openConnection(root: string, data: string, address: string, say: (link: string) => void) {
+export async function openConnection({ root, data, address, say }: Where, level: Level) {
   const file = join(data, 'connection.json')
   const { WIBLET_TOKEN: given } = process.env
   let now = readFile<Connection>(file)
-  if (now?.address !== address) now = undefined
+  if (now?.address !== address || (level === 'edit' && now.level !== 'edit')) now = undefined
   const keep = (next: Connection) => { mkdirSync(data, { recursive: true }); writeFile(file, now = next); return next }
   const renew = async () => {
     const next = now?.refresh && await askForTokens(address, now.client, { grant_type: 'refresh_token', refresh_token: now.refresh })
-    return keep(next || await signIn(address, `${basename(root)} on ${hostname().replace(/\.(local|lan)$/, '')}`.slice(0, 60), say))
+    return keep(next || await signIn(address, `${basename(root)} on ${hostname().replace(/\.(local|lan)$/, '')}`.slice(0, 60), level, say))
   }
   return async (path: string, options: RequestInit = {}, seconds?: number) => {
     const ask = (token: string) => reach(address, path, { ...options, headers: { ...options.headers, authorization: `Bearer ${token}` } }, seconds)
@@ -127,38 +130,49 @@ async function openConnection(root: string, data: string, address: string, say: 
   }
 }
 
-export interface CopyOptions {
+export interface Where {
   root: string
   /** The website's .wiblet folder. */
   data: string
+  /** The Wiblet it belongs to. */
   address: string
-  /** Replaces what was published on this computer too. */
-  all?: boolean
   /** Called with the address to open, if someone has to sign in. */
   say: (link: string) => void
 }
+export type Ask = Awaited<ReturnType<typeof openConnection>>
 
-/** Copies what visitors see to this computer. The pictures come first, so a copy that breaks off halfway leaves the last one as it was. */
-export async function copyContent({ root, data, address, all, say }: CopyOptions) {
-  const ask = await openConnection(root, data, address, say)
-  const response = await ask('/api/live_content', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }, 120)
-  const answer = await response.json().catch(() => undefined) as LiveContent & { message?: string } | undefined
-  if (response.status === 404) throw new ConnectProblem(`Wiblet at ${address} is too old for this. Update it first.`)
-  if (!response.ok || typeof answer?.published !== 'object') throw new ConnectProblem(answer?.message ?? `Wiblet at ${address} gave an answer that can’t be read (${response.status}).`)
-  const { name, published } = answer
+/** Runs one of Wiblet's operations there. */
+export async function operate<Answer>(ask: Ask, address: string, name: string, input: object = {}) {
+  const response = await ask(`/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) }, 120)
+  const answer = await response.json().catch(() => undefined) as Answer & { message?: string } | undefined
+  if (response.ok && answer) return answer
+  throw new ConnectProblem(response.status === 404 && /no operation/.test(answer?.message ?? '') ? `Wiblet at ${address} is too old for this. Update it first.` : answer?.message ?? `Wiblet at ${address} gave an answer that can’t be read (${response.status}).`)
+}
 
+/** Brings a picture and its narrower copies here, unless they already are. Gives false if that Wiblet doesn't have it. */
+export async function bringPicture(ask: Ask, data: string, id: string) {
   const media = openMedia(join(data, 'media'))
-  let pictures = 0
-  for (const id of new Set(mediaIn(published))) {
-    for (const file of mediaFiles(id).filter((one) => !media.has(one))) {
-      const got = await ask(`/media/${file}`, {}, 120)
-      if (!got.ok) throw new ConnectProblem(`The picture ${file} didn’t arrive (${got.status}), so nothing was changed.`)
-      const bytes = Buffer.from(await got.arrayBuffer())
-      if (file === id && !id.includes(`-${mediaCheck(bytes)}-`)) throw new ConnectProblem(`The picture ${file} didn’t arrive whole, so nothing was changed. Try again.`)
-      media.write(file, bytes)
-    }
-    pictures++
+  // The picture itself comes last, so one that broke off halfway is asked for again.
+  for (const file of mediaFiles(id).reverse().filter((one) => !media.has(one))) {
+    const got = await ask(`/media/${file}`, {}, 120)
+    if (got.status === 404) return false
+    if (!got.ok) throw new ConnectProblem(`The picture ${file} didn’t arrive (${got.status}).`)
+    const bytes = Buffer.from(await got.arrayBuffer())
+    if (file === id && !id.includes(`-${mediaCheck(bytes)}-`)) throw new ConnectProblem(`The picture ${file} didn’t arrive whole. Try again.`)
+    media.write(file, bytes)
   }
+  return true
+}
+
+/** Copies what visitors see to this computer, and the pictures that the code uses. Those come first, so a copy that breaks off halfway leaves the last one as it was. `all` replaces what was published on this computer too. */
+export async function copyContent({ all, ...where }: Where & { all?: boolean }) {
+  const { root, data, address } = where
+  const ask = await openConnection(where, 'read')
+  const { name, published } = await operate<LiveContent>(ask, address, 'live_content')
+  const inCode = mediaInCode(root)
+  const pictures = new Set([...mediaIn(published), ...inCode])
+  const lost: string[] = []
+  for (const id of pictures) if (!await bringPicture(ask, data, id)) lost.push(id)
 
   const before = readPublished(data)
   const copied = lastCopy(data)?.versions ?? {}
@@ -167,5 +181,5 @@ export async function copyContent({ root, data, address, all, say }: CopyOptions
   const next: Published = { ...published, ...Object.fromEntries(mine.map((id) => [id, before[id]!])) }
   writePublished(data, next)
   writeFile(join(data, 'copied.json'), { address, at: new Date().toISOString(), versions: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])) } satisfies Copied)
-  return { name, pages: Object.keys(published).length, pictures, kept: mine }
+  return { name, pages: Object.keys(published).length, pictures: pictures.size - lost.length, kept: mine, lost }
 }

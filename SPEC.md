@@ -32,7 +32,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** agents that connect with OAuth or an access token, each belonging to a person
    - **Done:** the admin on a server, for other computers
    - **Done:** connecting a website to Wiblet, so the whole site runs locally from a copy of what’s live
-   - Media from the command line, used in code by name with types
+   - **Done:** media from the command line, used in code by name with types
    - Deploying from the website’s git repository: a push to `main` updates test, and going live is a separate step
 9. SEO
 10. The first plugin, Forms

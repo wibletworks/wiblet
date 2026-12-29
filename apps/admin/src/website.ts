@@ -26,7 +26,7 @@ export function connectWebsite(at: string, key: string, url = at) {
     url,
     /** What the website's code offers, and the version of everything that's live on it. */
     describe: async () => {
-      const answer = await call<{ bridge?: number; site: SiteDescription; codeVersion: number; live: Record<string, string>; /** Only if it runs from its code on someone's own computer. */ local?: Local }>('site')
+      const answer = await call<{ bridge?: number; site: SiteDescription; codeVersion: number; live: Record<string, string>; /** Pictures that its code uses, and it doesn't have yet. */ needs?: string[]; /** Only if it runs from its code on someone's own computer. */ local?: Local }>('site')
       if (answer.bridge !== BRIDGE_VERSION) throw new Problem('website_refused', `The website at ${url} was built with a different version of Wiblet, and this admin can’t publish to it. What’s live stays as it is. Update the website’s Wiblet and deploy it again.`)
       return answer
     },

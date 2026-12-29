@@ -1,6 +1,8 @@
 // What a website's code imports: fields, pages, collections and the site itself.
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
 
+import { isMediaId, mediaSource, type MediaChoice } from './content.ts'
+
 interface Common {
   label: string
   /** One line under the label, for the person filling it in. */
@@ -39,6 +41,18 @@ export type ContentOf<F> = { [K in keyof F]: ValueOf<F[K]> }
 export interface StartPicture { src: string; alt: string; width?: number; height?: number }
 type StartOf<F> = { [K in keyof F as F[K] extends MediaField ? never : K]: F[K] extends ListField<infer I> ? StartOf<I>[] : ValueOf<F[K]> } & { [K in keyof F as F[K] extends MediaField ? K : never]?: StartPicture }
 export type Content = Record<string, unknown>
+
+/** Every picture from the library that the website's code uses. The admin sends these to the website. */
+const inCode = new Set<string>()
+export const mediaInCode = () => [...inCode]
+/** Pictures from Wiblet's media library, by a name of your own. Each one is what an <img> takes, and what a media field can start with. `wiblet media` writes these for you, in src/media.ts. */
+export function defineMedia<const Names extends Record<string, MediaChoice>>(pictures: Names): { readonly [Name in keyof Names]: Media } {
+  return Object.fromEntries(Object.entries(pictures).map(([name, { id, alt }]) => {
+    if (!isMediaId(id)) throw new Error(`The picture “${name}” has an id that isn’t from the media library: ${id}`)
+    inCode.add(id)
+    return [name, mediaSource(id, alt)]
+  })) as { [Name in keyof Names]: Media }
+}
 
 export const field = {
   /** One line of text. */
@@ -178,7 +192,7 @@ export interface CollectionDescription extends PageDescription { item: string; t
  * A live website keeps the version it was built with, so the admin checks this first and leaves the website alone if they don't match.
  */
 export const BRIDGE_VERSION = 1
-export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[] }
+export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** The pictures from the library that its code uses. */ media?: string[] }
 export interface Release { version: string; publishedAt: string; by: string; content: Content }
 
 /** Someone in the admin, and where they are: which page, and in which field's words. What they've highlighted goes from one letter to the other. */
@@ -211,4 +225,5 @@ export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,
   pages: Object.entries(site.pages).map(([id, { title, path, fields, start, source }]) => ({ id, title, path, fields, start, ...(source && { source }) })),
   collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, fields, start }) => ({ id, title, item, path, titledBy, fields, start })),
+  ...(inCode.size && { media: mediaInCode() }),
 })
