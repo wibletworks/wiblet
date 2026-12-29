@@ -12,6 +12,8 @@ async function openScreens(t: TestContext, adminUrl: string) {
   const real = globalThis.fetch
   const add = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
   for (const name of ['window', 'document', 'location', 'history', 'navigator', 'Element', 'HTMLElement', 'HTMLIFrameElement', 'Node', 'Event', 'FileReader'] as const) add(name, name === 'window' ? window : window[name as keyof typeof window])
+  add('matchMedia', () => ({ matches: true }))
+  window.Element.prototype.scrollIntoView = () => {}
   add('requestAnimationFrame', window.requestAnimationFrame.bind(window))
   add('addEventListener', window.addEventListener.bind(window))
   add('removeEventListener', window.removeEventListener.bind(window))
@@ -116,6 +118,35 @@ test('someone edits, publishes, gets a clash, goes back a version and loses the 
   await screen.sees('The website is off')
   await screen.type('Heading', 'Written while it was off')
   await screen.until('saved anyway', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading === 'Written while it was off')
+})
+
+test('clicking the page opens its field, and the page shows which field is open', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/home"]'))).click()
+  await screen.sees('Click anything on the page to edit it')
+  // This pretend browser doesn't load the page into its frame, so this does.
+  const frame = await screen.until('the page', () => { const found = screen.document.querySelector('iframe'); return found?.getAttribute('srcdoc') ? found : undefined })
+  const inside = frame.contentDocument!
+  inside.open()
+  inside.write(frame.getAttribute('srcdoc')!.replace(/<script[\s\S]*?<\/script>|<link[^>]*>/g, ''))
+  inside.close()
+  frame.dispatchEvent(new Event('load'))
+  await new Promise((done) => setTimeout(done, 100))
+  const click = async (selector: string) => {
+    const element = inside.querySelector<HTMLElement>(selector)!
+    const event = new (element.ownerDocument.defaultView as unknown as typeof globalThis).MouseEvent('click', { bubbles: true, cancelable: true })
+    element.dispatchEvent(event)
+    assert.ok(event.defaultPrevented, 'a link on the page doesn’t go anywhere')
+  }
+  await click('h1')
+  assert.equal(screen.document.activeElement, await screen.box('Heading'))
+  await screen.until('the mark', () => screen.document.querySelector('.mark')?.textContent === 'Heading')
+  await click('.rows li:nth-child(2) a')
+  assert.equal((screen.document.activeElement as HTMLInputElement).value, 'Read about building')
+  await screen.until('the mark', () => screen.document.querySelector('.mark')?.textContent === 'Guide 2, Link')
+  await click('.top nav a')
+  await screen.sees('That part isn’t one of this page’s fields')
 })
 
 test('every page is in one list, and one written in code opens as a preview that says where to change it', async (t) => {

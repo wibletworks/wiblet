@@ -7,8 +7,10 @@ Open it at `http://localhost:4700` once Wiblet is running.
 ## Edit a page
 
 1. Open **Pages** and choose a page. Every page of the website is in the list.
-2. Fill in the form. Your draft saves by itself as you type, and **Draft saved** shows at the top.
-3. Look at **Preview** beside the form. The website itself draws it, so it’s how the page will look.
+2. Click what you want to change on the page beside the form. That takes you to its box. You can also start in the form, and the page shows where that box is.
+3. Type. The page changes with you. Your draft saves by itself, and **Draft saved** shows at the top.
+
+The website itself draws the page, so it’s how visitors will see it. If a part of it can’t be clicked, it comes from the website’s code or from another page, such as a featured post. On a small screen, **Form** and **Page** switch between the two.
 
 Visitors see none of this until you publish. A page that has never been published isn’t on the website at all.
 
@@ -66,7 +68,7 @@ A page can change while you have it open, by an agent or in another tab. Changes
 
 ## When the website is off
 
-You can keep editing, and drafts are still saved. The preview and publishing wait until the website is back.
+You can keep editing, and drafts are still saved. The page and publishing wait until the website is back.
 
 It also works the other way round. The website has its own copy of everything you’ve published, so it stays up when the admin is off, being updated or broken.
 

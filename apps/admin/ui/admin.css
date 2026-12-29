@@ -112,6 +112,11 @@ dt { color: var(--soft); }
 .side > .notice, .preview > .notice { margin: 16px; }
 .preview { position: relative; height: 100%; overflow: hidden; background: var(--desk); }
 .preview iframe { position: absolute; inset: 0 auto auto 0; border: 0; background: #fff; transform-origin: 0 0; }
+.mark { position: absolute; border-radius: 4px; outline: 2px solid #2a63c4; outline-offset: 4px; pointer-events: none; }
+.mark[data-over] { outline-style: dashed; }
+.mark span { position: absolute; bottom: calc(100% + 6px); left: -6px; padding: 1px 7px; border-radius: 4px; background: #2a63c4; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.mark span[data-inside] { top: 0; bottom: auto; left: 0; }
+.hint { align-self: center; margin-left: auto; color: var(--soft); font-size: 14px; }
 .history li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; }
 .history li + li { border-top: 1px solid var(--line); }
 .history div { display: grid; }
@@ -184,6 +189,7 @@ dt { color: var(--soft); }
   .beside { order: -1; border-left: 0; }
   .tabs [data-tab=edit] { display: block; }
   .tabs [aria-pressed=mixed] { background: none; color: var(--soft); font-weight: 400; }
+  .editor[data-view=edit] .hint { display: none; }
   .editor[data-view=edit] .beside { flex: none; }
   .editor[data-view=edit] .side, .editor:not([data-view=edit]) .work > form { display: none; }
 }

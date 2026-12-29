@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { call, type Answer, type ApiError } from './api.ts'
 import { DraftSession } from './draft-session.ts'
 import { Form } from './Fields.tsx'
+import { Preview, type Spot } from './Preview.tsx'
 import { ago, exactly, Icon, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
 
 function useDraft(id: string) {
@@ -25,6 +27,8 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
   const [publishing, setPublishing] = useState(false)
   const [published, setPublished] = useState(false)
   const form = useRef<HTMLFormElement>(null)
+  const [current, setCurrent] = useState<Spot>()
+  const [hint, setHint] = useState('')
   const { page, failure, clash, undo } = session
 
   if (!page) return (
@@ -49,6 +53,26 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
     setPublished(done)
     setChecked(!done)
     if (!done && session.failure?.code === 'invalid') { setView('edit'); showFirstProblem() }
+  }
+  const label = (path: string) => {
+    const [name = '', index, part] = path.split('.')
+    const field = page.fields[name]
+    return field?.kind === 'list' && part ? `${field.item[0]?.toUpperCase()}${field.item.slice(1)} ${Number(index) + 1}, ${field.fields[part]?.label}` : field?.label ?? name
+  }
+  /** Someone clicked the page, so this takes them to the field that put it there. */
+  const pick = (path: string | undefined) => {
+    if (!path) return setHint('That part isn’t one of this page’s fields. It comes from the code, or from another page.')
+    // On a small screen the form is hidden until now, and a hidden box can't take the cursor.
+    flushSync(() => { setHint(''); setView('edit') })
+    const place = form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(path)}"]`)
+    const box = place?.querySelector<HTMLElement>('input:not([hidden]), textarea, select, button')
+    box?.focus({ preventScroll: true })
+    if (box && 'setSelectionRange' in box) (box as HTMLInputElement).setSelectionRange(-1, -1)
+    place?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
+  const focused = (event: FocusEvent) => {
+    const path = (event.target as Element).closest<HTMLElement>('[data-field]')?.dataset.field
+    if (path) { setHint(''); setCurrent({ path, label: label(path) }) }
   }
   const labels = clash?.names.map((name) => page.fields[name]?.label ?? name).join(' and ')
 
@@ -84,18 +108,19 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
       </div>
 
       <div className="work">
-        <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()}>
+        <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()} onFocus={focused}>
           <Form fields={page.fields} content={session.content} problems={problems} choices={page.choices} onChange={(name, value) => { setPublished(false); session.edit(name, value) }} />
           <Visibility page={page} takeDown={() => void session.takeDown()} remove={() => void call('delete_entry', { entry: id }).then(() => go(`/collections/${page.collection}`), session.fail)} />
         </form>
         <div className="beside">
           <div className="tabs" role="group" aria-label="Show">
             {(['edit', 'preview', 'history'] as const).map((one) => (
-              <button key={one} type="button" aria-pressed={view === one || (one === 'preview' && view === 'edit' ? 'mixed' : false)} data-tab={one} onClick={() => setView(one)}>{{ edit: 'Edit', preview: 'Preview', history: 'History' }[one]}</button>
+              <button key={one} type="button" aria-pressed={view === one || (one === 'preview' && view === 'edit' ? 'mixed' : false)} data-tab={one} onClick={() => setView(one)}>{{ edit: 'Form', preview: 'Page', history: 'History' }[one]}</button>
             ))}
+            {view !== 'history' && page.website.on && <span className="hint" role="status">{hint || 'Click anything on the page to edit it'}</span>}
           </div>
-          <section className="side" aria-label={view === 'history' ? 'History' : 'Preview'}>
-            {view === 'history' ? <History id={id} stamp={page.publishedAt} restore={(version) => void session.restore(version).then((done) => { if (done) setView('edit') })} /> : <Preview id={id} stamp={`${page.revision} ${page.state} ${page.publishedAt} ${page.website.codeVersion}`} website={page.website} />}
+          <section className="side" aria-label={view === 'history' ? 'History' : 'Page'}>
+            {view === 'history' ? <History id={id} stamp={page.publishedAt} restore={(version) => void session.restore(version).then((done) => { if (done) setView('edit') })} /> : <Preview id={id} stamp={`${page.revision} ${page.state} ${page.publishedAt} ${page.website.codeVersion}`} website={page.website} editing={{ current, label, pick }} />}
           </section>
         </div>
       </div>
@@ -128,48 +153,6 @@ function Visibility({ page, takeDown, remove }: { page: Answer<'get_page'>; take
       <p>{live ? <>Everyone, at <a href={page.url} target="_blank" rel="noreferrer">{page.path}</a>.</> : <>Only people using this admin. Once it’s published, it’s at <span className="path">{page.path}</span>.</>}</p>
       {live ? <button type="button" className="button" onClick={takeDown}>Take it down</button> : page.collection && <button type="button" className="button" onClick={remove}><Icon name="remove" /> Delete</button>}
     </section>
-  )
-}
-
-const WIDE = 1200
-
-/** The website draws the draft and the admin shows it, so the preview is the real page. */
-function Preview({ id, stamp, website }: { id: string; stamp: string; website: Answer<'get_page'>['website'] }) {
-  const [html, setHtml] = useState('')
-  const [failure, setFailure] = useState<ApiError>()
-  const [size, setSize] = useState({ width: WIDE, height: 800 })
-  const frame = useRef<HTMLIFrameElement>(null)
-  const pane = useRef<HTMLDivElement>(null)
-  const scrolled = useRef(0)
-
-  useEffect(() => {
-    if (!website.on) return
-    let current = true
-    call('preview_page', { page: id }).then((answer) => {
-      if (!current) return
-      scrolled.current = frame.current?.contentWindow?.scrollY ?? 0
-      setFailure(undefined)
-      // A draft's pictures aren't on the website yet, so they come from here.
-      setHtml(answer.html.replaceAll(/(["'(;]|, )\/media\//g, `$1${location.origin}/media/`).replace('<head>', `<head><base href="${website.url}/"><style>a,button{pointer-events:none}</style>`))
-    }, (error) => { if (current) setFailure(error) })
-    return () => { current = false }
-  }, [id, stamp, website.on, website.url])
-
-  useLayoutEffect(() => {
-    if (!pane.current || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => { if (entry?.contentRect.width) setSize({ width: entry.contentRect.width, height: entry.contentRect.height }) })
-    observer.observe(pane.current)
-    return () => observer.disconnect()
-  }, [])
-  const scale = Math.min(1, size.width / WIDE)
-
-  return (
-    <div className="preview" ref={pane}>
-      {failure ? <Notice tone="stop" title="The preview didn’t load"><p>{failure.message}</p></Notice>
-        : !html ? <p className="quiet">{website.on ? 'Drawing the preview…' : 'The preview shows here once the website is on.'}</p>
-        : <iframe ref={frame} title="Preview" sandbox="allow-same-origin" srcDoc={html} onLoad={() => frame.current?.contentWindow?.scrollTo(0, scrolled.current)}
-            style={{ width: Math.max(WIDE, size.width), height: size.height / scale, transform: `scale(${scale})` }} />}
-    </div>
   )
 }
 

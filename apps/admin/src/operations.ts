@@ -296,7 +296,7 @@ export const operations = {
   }),
   preview_page: operation({
     title: 'Preview the draft',
-    description: 'Has the website draw one page with its own draft, and gives the HTML. Anything it shows from other entries is their published version. Nothing is published.',
+    description: 'Has the website draw one page with its own draft, and gives the HTML. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, which visitors never get. Nothing is published.',
     input: { page },
     reads: true,
     run: async (context, input) => {

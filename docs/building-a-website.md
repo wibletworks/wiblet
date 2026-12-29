@@ -82,6 +82,12 @@ TypeScript knows what `content` holds from the fields.
 
 Each one takes a `label`, and can take `help` and `optional`. Text and lists can take `max`. Fields must be filled in before publishing unless they’re `optional`.
 
+## Editing on the page
+
+In the admin, people click a part of the page to edit it. You don’t have to do anything for this. Wiblet draws the draft with invisible marks in its words, sees which element each one came out in, and takes them out again. Visitors never get any of it.
+
+It can’t work where your code makes a decision from a field’s words, such as `content.size === 'large'`, or cuts them short. That field stays in the form, and clicking it on the page does nothing. Your page always looks the same either way.
+
 ## Pictures
 
 People choose a picture from the media library and describe it. The page gets what an `<img>` takes:
