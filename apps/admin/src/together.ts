@@ -83,7 +83,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
       if (moments.size > REMEMBERED) moments.delete(moments.keys().next().value!)
     },
     /** Joins a change with everyone else's. Gives false if it was made from a draft too old to tell what it changed. */
-    change(page: string, fields: Fields, says: () => Content, from: number, changes: Content, by: string): boolean {
+    change(page: string, fields: Fields, says: () => Content, from: number, changes: Content, by: string, isAgent = false): boolean {
       const { doc, moments } = open(page, fields, says)
       const moment = from === revisionOf(page) ? Y.encodeStateAsUpdate(doc) : moments.get(from)
       if (!moment) return false
@@ -105,7 +105,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
       copy.destroy()
       if (!changesAnything(doc, fields, update)) return true
       Y.applyUpdate(doc, update, { by } satisfies Who)
-      if (by === 'Agent') this.here(page, cursor)
+      if (isAgent) this.here(page, by, cursor)
       return true
     },
     /** Makes the whole draft say this, whatever it says now. */
@@ -119,11 +119,11 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
       for (const screen of screens.keys()) screen.send(message(page, SAY.saved, 0, before + 1))
     },
     /** Shows everyone on the page that an agent is there, for a while. */
-    here(page: string, at?: unknown) {
+    here(page: string, name: string, at?: unknown) {
       const one = drafts.get(page)
       if (!one) return
       const now = one.awareness.getLocalState() as Here | null
-      one.awareness.setLocalState({ name: 'Agent', at: at ?? now?.at } satisfies Here)
+      one.awareness.setLocalState({ name, colour: 'Agent', at: at ?? (now?.name === name ? now.at : undefined) } satisfies Here)
       clearTimeout(one.leaving)
       one.leaving = setTimeout(() => one.awareness.setLocalState(null), AGENT_STAYS)
       one.leaving.unref()

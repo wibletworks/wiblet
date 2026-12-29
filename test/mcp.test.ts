@@ -97,5 +97,5 @@ test('an agent can read the guides', async (t) => {
 
 test('an agent without the key gets nowhere', async (t) => {
   const it = await install(t)
-  await assert.rejects(connect(it.admin.url, 'wrong'), /401|Unauthorized|agent key/i)
+  await assert.rejects(connect(it.admin.url, 'wrong'), /That token doesn’t work/)
 })

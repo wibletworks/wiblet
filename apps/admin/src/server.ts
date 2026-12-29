@@ -3,14 +3,16 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, normalize } from 'node:path'
-import { listen, readJson, sameKey, send } from 'wiblet/http'
+import { listen, readJson, send } from 'wiblet/http'
 import { mediaOf } from 'wiblet/content'
 import type { Keys } from 'wiblet/keys'
 import { openMedia } from 'wiblet/media'
+import { isLevel, openAccess, type AgentRow } from './access.ts'
 import { openLive } from './live.ts'
 import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
-import { openDrafts, operations, run, type Context } from './operations.ts'
+import { levelOf, openDrafts, operations, run, type Context } from './operations.ts'
+import { openOAuth } from './oauth.ts'
 import { openPeople, type Details, type Me, type Provider } from './people.ts'
 import { Problem, type ProblemCode } from './problem.ts'
 import { openProvider } from './provider.ts'
@@ -50,6 +52,9 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
   const people = openPeople(store.db, (id) => live.left(id))
   const context = { store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed }
   const as = (by: string, host = '', owner = false): Context => ({ ...context, by, owner, address: `http://${host}` })
+  const access = openAccess(store.db, keys.agent)
+  /** What an agent's changes are by. */
+  const nameOf = ({ name, person }: AgentRow) => (person ? `${name} for ${person.name}` : name)
   const provider = openProvider(() => people.settings().provider)
   /** What to say to someone whose sign-in elsewhere didn't work, once they're back. */
   const problems = new Map<string, string>()
@@ -65,6 +70,7 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
   /** Without a value, it's forgotten. */
   const remember = (response: ServerResponse, name: string, value = '', seconds = 0) => response.appendHeader('set-cookie', `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${value ? seconds : 0}`)
   const trip = `${cookie}_trip`
+  const oauth = openOAuth(store.db, access, cookie, keys.site)
   const who = (request: IncomingMessage): Me | undefined => (people.signIn() ? people.who(session(request)) : { id: '', name: owner ?? 'You', owner: true })
   const words = <Name extends string>(given: unknown, ...names: Name[]) => Object.fromEntries(names.map((name) => { const value = (given as Record<string, unknown> | null)?.[name]; return [name, typeof value === 'string' ? value : ''] })) as Record<Name, string>
   function enter(request: IncomingMessage, response: ServerResponse, token: string) {
@@ -94,7 +100,9 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
     if (action === 'link') return send(response, 200, people.link(token))
     if (action === 'elsewhere') {
       const connecting = (given as { connect?: unknown }).connect === true ? who(request)?.id : undefined
-      const { id, url } = await provider.leave(`http://${request.headers.host}/signed-in`, { invite: token || undefined, me: connecting })
+      // Someone may be on their way to approve an agent.
+      const to = /^\/approve\/[\w-]+$/.exec(words(given, 'to').to)?.[0]
+      const { id, url } = await provider.leave(`http://${request.headers.host}/signed-in`, { invite: token || undefined, me: connecting, to })
       remember(response, trip, id, 10 * 60)
       return send(response, 200, { url })
     }
@@ -106,6 +114,7 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
       return send(response, 200, {})
     }
     const next = await (action === 'sign_in' ? people.enter(details.email, details.password) : action === 'start' ? people.start(details) : people.useLink(token, details))
+    if (action === 'start') access.adopt(people.who(next)!.id)
     enter(request, response, next)
     return send(response, 200, now(people.who(next)))
   }
@@ -113,8 +122,10 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
   /** Someone is back from signing in elsewhere. */
   async function back(request: IncomingMessage, response: ServerResponse) {
     const id = read(request, trip)
+    let location = '/'
     try {
-      const { claims, ...why } = await provider.arrive(id, new URL(request.url!, 'http://admin').search)
+      const { claims, to, ...why } = await provider.arrive(id, new URL(request.url!, 'http://admin').search)
+      location = to ?? '/'
       if (why.me && who(request)?.id !== why.me) throw new Problem('signed_out', 'You were signed out in the meantime. Sign in, then connect it again.')
       enter(request, response, people.enterWith(claims, why))
       remember(response, trip)
@@ -123,7 +134,7 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
       if (problems.size > 1000) problems.clear()
       if (id) problems.set(id, error.message)
     }
-    response.writeHead(303, { location: '/', 'cache-control': 'no-store' }).end()
+    response.writeHead(303, { location, 'cache-control': 'no-store' }).end()
   }
 
   /** How people sign in. An agent can't see or change this, because it has the provider's secret in it. */
@@ -148,16 +159,51 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
     return send(response, 200, { passwords, back: `http://${request.headers.host}/signed-in`, ...(now && { provider: { name: now.name, issuer: now.issuer, clientId: now.clientId, domains: now.domains.join(', ') } }) })
   }
 
+  /** What's connected over MCP. An agent can't make itself another way in, so this isn't a tool. */
+  async function agents(request: IncomingMessage, response: ServerResponse, me: Me) {
+    let token: string | undefined
+    if (request.method === 'POST') {
+      const given = await readJson(request, 10_000)
+      const { name, level, remove } = words(given, 'name', 'level', 'remove')
+      if (remove) { access.remove(remove, me); oauth.forget(remove) }
+      else if (!isLevel(level)) throw new Problem('invalid', 'Choose what it can do.')
+      else token = access.makeToken(name, level, me)
+      changed()
+    }
+    return send(response, 200, {
+      url: `http://${request.headers.host}/mcp`, agents: access.list(me), ...(token && { token }),
+      tools: Object.values(operations).map((one) => ({ title: one.title, level: levelOf(one) })),
+    })
+  }
+
+  /** Someone says yes or no to an agent that wants to sign in. */
+  async function approve(request: IncomingMessage, response: ServerResponse) {
+    if (!isOurs(request) || !request.headers.origin) return send(response, 403, { message: 'This came from another website.' })
+    const me = who(request)
+    if (!me) throw new Problem('signed_out', 'Sign in to carry on.')
+    const given = await readJson(request, 10_000)
+    const { answer, name, level } = words(given, 'answer', 'name', 'level')
+    if (answer === 'no') return send(response, 200, { url: await oauth.decline(request, response) })
+    if (answer === 'yes' && isLevel(level)) { const url = await oauth.approve(request, response, me, name, level); changed(); return send(response, 200, { url }) }
+    return send(response, 200, await oauth.asking(request, response, me))
+  }
+
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const { host } = request.headers
     if (!isLocal(request)) return send(response, 403, { message: 'Open the admin at localhost.' })
     const path = decodeURIComponent(new URL(request.url ?? '/', 'http://admin').pathname)
 
     if (path === '/mcp') {
-      if (!sameKey(request.headers.authorization, keys.agent)) return send(response, 401, { message: 'Send the agent key as a bearer token. The admin’s Agents screen shows it.' })
+      const agent = await oauth.find(request)
+      if (!agent) return oauth.refuse(request, response)
       if (request.method !== 'POST') return response.writeHead(405, { allow: 'POST' }).end()
-      return answerMcp(as('Agent', host), request, response, await readJson(request, LARGEST_REQUEST))
+      access.used(agent)
+      return answerMcp({ ...as(nameOf(agent), host), level: agent.level }, request, response, await readJson(request, LARGEST_REQUEST))
     }
+
+    if (oauth.has(path)) return oauth.answer(request, response, path)
+    if (path.startsWith('/.well-known/')) return send(response, 404, { message: 'There’s nothing at this address.' })
+    if (/^\/approve\/[\w-]+$/.test(path) && request.method === 'POST') return approve(request, response)
 
     if (path.startsWith('/api/')) {
       if (!isOurs(request)) return send(response, 403, { message: 'This came from another website.' })
@@ -167,9 +213,7 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
       const me = who(request)
       if (!me) throw new Problem('signed_out', 'Sign in to carry on.')
       if (action === 'sign_in_settings' && (json || request.method === 'GET')) return settings(request, response, me)
-      if (path === '/api/connection' && request.method === 'GET') {
-        return send(response, 200, { url: `http://${host}/mcp`, key: keys.agent, tools: Object.values(operations).map(({ title, ...rest }) => ({ title, goesLive: 'goesLive' in rest })) })
-      }
+      if (action === 'agents' && (json || request.method === 'GET')) return agents(request, response, me)
       if (!json) return send(response, 405, { message: 'Send JSON with POST.' })
       return send(response, 200, await run(as(me.name, host, me.owner), action, await readJson(request, LARGEST_REQUEST)))
     }

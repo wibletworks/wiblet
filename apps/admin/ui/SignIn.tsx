@@ -47,7 +47,7 @@ export function AccountForm({ parts, start, isNew = false, plain = false, action
   )
 }
 
-const Door = ({ title, children }: { title: string; children: ReactNode }) => (
+export const Door = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="door"><main><p className="brand"><img src="/mark.svg" alt="" width="26" height="26" /> Wiblet</p><h1>{title}</h1>{children}</main></div>
 )
 
@@ -60,7 +60,7 @@ export function Elsewhere({ name, why = {}, apart = false, children, plain = fal
     const tab = apart ? window.open('about:blank') : null
     setBusy(true)
     setFailure(undefined)
-    door('elsewhere', why).then(({ url }) => { if (tab) { tab.location.href = url; setBusy(false) } else location.assign(url) }, (error) => { tab?.close(); setBusy(false); setFailure(error) })
+    door('elsewhere', { ...why, to: location.pathname }).then(({ url }) => { if (tab) { tab.location.href = url; setBusy(false) } else location.assign(url) }, (error) => { tab?.close(); setBusy(false); setFailure(error) })
   }
   return <>
     <button type="button" className={plain ? 'button' : 'button main'} disabled={busy} onClick={go}>{children ?? `Continue with ${name}`}</button>

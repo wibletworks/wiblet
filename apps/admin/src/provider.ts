@@ -7,7 +7,7 @@ import { Problem } from './problem.ts'
 /** How long someone has to sign in over there. */
 const LASTS = 10 * 60_000
 /** What someone was doing when they went to sign in: using an invite, or connecting the account they have here. */
-interface Trip { state: string; nonce: string; verifier: string; back: string; until: number; invite?: string | undefined; me?: string | undefined }
+interface Trip { state: string; nonce: string; verifier: string; back: string; until: number; invite?: string | undefined; me?: string | undefined; /** Where to go in the admin once they're in. */ to?: string | undefined }
 
 const isHere = (url: URL) => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname)
 
@@ -42,7 +42,7 @@ export function openProvider(saved: () => Provider | undefined) {
     /** Tries a provider, and gives it back with the address that it goes by itself. */
     check: async (provider: Provider): Promise<Provider> => ({ ...provider, issuer: (await find(provider)).serverMetadata().issuer }),
     /** Where to send someone to sign in, and what to remember in their browser until they're back. */
-    async leave(back: string, why: { invite?: string | undefined; me?: string | undefined }) {
+    async leave(back: string, why: Pick<Trip, 'invite' | 'me' | 'to'>) {
       const config = await current().config
       const trip: Trip = { state: oidc.randomState(), nonce: oidc.randomNonce(), verifier: oidc.randomPKCECodeVerifier(), back, until: Date.now() + LASTS, ...why }
       for (const [id, { until }] of trips) if (until < Date.now()) trips.delete(id)
@@ -53,7 +53,7 @@ export function openProvider(saved: () => Provider | undefined) {
       return { id, url: url.href }
     },
     /** Takes in what the provider says about someone who's back. It works once, and only in the browser that they left from. */
-    async arrive(id: string | undefined, query: string): Promise<{ claims: Claims; invite?: string | undefined; me?: string | undefined }> {
+    async arrive(id: string | undefined, query: string): Promise<{ claims: Claims } & Pick<Trip, 'invite' | 'me' | 'to'>> {
       const trip = id ? trips.get(id) : undefined
       if (id) trips.delete(id)
       if (!trip || trip.until < Date.now()) throw new Problem('signed_out', 'That took too long, or it started in another browser. Try again.')
@@ -66,7 +66,7 @@ export function openProvider(saved: () => Provider | undefined) {
         const more = token.email === undefined && config.serverMetadata().userinfo_endpoint ? await oidc.fetchUserInfo(config, tokens.access_token, sub) : {}
         const about = { ...more, ...token } as Record<string, unknown>
         const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
-        return { invite: trip.invite, me: trip.me, claims: { issuer: iss, subject: sub, name: text(about.name) ?? text(about.preferred_username), email: text(about.email), verified: about.email_verified === true } }
+        return { invite: trip.invite, me: trip.me, to: trip.to, claims: { issuer: iss, subject: sub, name: text(about.name) ?? text(about.preferred_username), email: text(about.email), verified: about.email_verified === true } }
       } catch (error) {
         if (error instanceof oidc.AuthorizationResponseError && error.error === 'access_denied') throw new Problem('signed_out', `${provider.name} didn’t let you in.`)
         console.error(error)

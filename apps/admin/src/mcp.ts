@@ -1,15 +1,19 @@
-// The MCP server: every operation, as a tool. It keeps nothing between calls.
+// The MCP server: every operation that the agent was let in for, as a tool. It keeps nothing between calls.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { operations, run, type Context } from './operations.ts'
+import { reaches, type Level } from './access.ts'
+import { levelOf, operations, run, type Context } from './operations.ts'
 import { Problem } from './problem.ts'
 
 const INSTRUCTIONS = `Wiblet edits the content of a website and publishes it. To change a page: list_pages, get_page, save_draft, then publish_page. save_draft and publish_page need the revision you last read. The design and layout live in the website's own React code, not here. Call show_work before you change that code, so people can see where you're working. read_guide has the full guides.`
 
-export async function answerMcp(context: Context, request: IncomingMessage, response: ServerResponse, body: unknown) {
-  const server = new McpServer({ name: 'wiblet', title: 'Wiblet', version: '0.0.1' }, { instructions: INSTRUCTIONS })
+const LIMITS: Partial<Record<Level, string>> = { read: ' You were only let in to look, so the tools that change something aren’t here.', edit: ' You were let in to change drafts, but not what visitors see, so tell the person when something is ready to publish.' }
+
+export async function answerMcp(context: Context & { level: Level }, request: IncomingMessage, response: ServerResponse, body: unknown) {
+  const server = new McpServer({ name: 'wiblet', title: 'Wiblet', version: '0.0.1' }, { instructions: INSTRUCTIONS + (LIMITS[context.level] ?? '') })
   for (const [name, { title, description, input, reads, goesLive }] of Object.entries(operations) as [string, { title: string; description: string; input: object; reads?: true; goesLive?: true }][]) {
+    if (!reaches(context.level, levelOf(operations[name as keyof typeof operations]))) continue
     server.registerTool(name, {
       title, description, inputSchema: input as {},
       annotations: { readOnlyHint: !!reads, destructiveHint: !!goesLive, openWorldHint: !!goesLive },

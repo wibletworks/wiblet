@@ -21,7 +21,7 @@ const docs = join(root, 'sites/docs')
 const folder = given[0] ? resolve(process.env.INIT_CWD ?? '.', given[0].replace(/^~(?=\/)/, process.env.HOME ?? '~')) : docs
 if (!existsSync(join(folder, 'src/site.tsx'))) stop(`There’s no website in ${folder}, because it has no src/site.tsx.`)
 
-// Every website here takes the same agent key, so an agent stays connected. Each has its own key for publishing.
+// Each website has its own key for publishing. An older Wiblet had one for agents too.
 const { agent, site: docsKey } = localKeys(join(root, '.wiblet'))
 const key = folder === docs ? docsKey : localKeys(join(folder, '.wiblet')).site
 /** The website's own copy of Wiblet runs it, which may be older or newer than this one. */
@@ -36,7 +36,7 @@ function command(name: string): Part {
 }
 
 // Each website has its own people, drafts and media, kept beside what it has published.
-const admin = (...args: string[]): Part => ({ args: [join(root, 'apps/admin/src/main.ts'), ...args], env: { WIBLET_SITE_KEY: key, WIBLET_AGENT_KEY: agent, WIBLET_ADMIN_DATA: folder === docs ? join(root, '.wiblet') : join(folder, '.wiblet/admin') } })
+const admin = (...args: string[]): Part => ({ args: [join(root, 'apps/admin/src/main.ts'), ...args], env: { WIBLET_SITE_KEY: key, ...(agent && { WIBLET_AGENT_KEY: agent }), WIBLET_ADMIN_DATA: folder === docs ? join(root, '.wiblet') : join(folder, '.wiblet/admin') } })
 const parts: [string, Part][] = []
 if (only === 'password') parts.push(['admin', admin('password', ...(email ? [email] : []))])
 else if (only !== 'admin') {

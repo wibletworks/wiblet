@@ -8,6 +8,7 @@ import { mediaCheck, type openMedia } from 'wiblet/media'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture } from './media.ts'
 import type { People } from './people.ts'
+import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
 import type { MediaRow, Store } from './store.ts'
 import type { Together } from './together.ts'
@@ -26,6 +27,8 @@ export interface Context {
   address: string
   guides: string
   by: string
+  /** How far it can go, if it's an agent. */
+  level?: Level
   /** Whether they decide who may come in. */
   owner?: boolean
   /** Called after anything is changed. */
@@ -307,7 +310,7 @@ export const operations = {
       const tidied = tidy(now.page.fields, input.changes)
       const changes = Object.fromEntries(Object.keys(input.changes).map((name) => [name, tidied[name]]))
       // A revision from too long ago can't say what was changed.
-      if (!context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, input.revision, changes, context.by)) sameRevision(input.revision, now.revision)
+      if (!context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, input.revision, changes, context.by, !!context.level)) sameRevision(input.revision, now.revision)
       return details(context, input.page)
     },
   }),
@@ -541,14 +544,18 @@ export const operations = {
 export type Operations = typeof operations
 export type OperationName = keyof Operations
 
+/** How far someone has to be let in to do it. */
+export const levelOf = (operation: object): Level => ('goesLive' in operation ? 'publish' : 'reads' in operation ? 'read' : 'edit')
+
 export async function run(context: Context, name: string, input: unknown): Promise<unknown> {
   if (!Object.hasOwn(operations, name)) throw new Problem('not_found', `There is no operation called "${name}".`)
   const chosen = operations[name as OperationName]
+  if (context.level && !reaches(context.level, levelOf(chosen))) throw new Problem('not_allowed', `Whoever connected you didn’t let you do this. You can ${context.level === 'read' ? 'only look' : 'change drafts, but not what visitors see'}.`)
   const parsed = z.object(chosen.input as z.ZodRawShape).strict().safeParse(input ?? {})
   if (!parsed.success) throw new Problem('invalid', parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. '))
   const answer = await (chosen.run as (context: Context, input: unknown) => Promise<unknown>)(context, parsed.data)
   if (!('reads' in chosen)) context.changed?.()
   const { page: on } = parsed.data as { page?: string }
-  if (context.by === 'Agent' && on) context.together.here(on)
+  if (context.level && on) context.together.here(on, context.by)
   return answer
 }

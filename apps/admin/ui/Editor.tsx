@@ -161,7 +161,7 @@ function Who({ others }: { others: Other[] }) {
   const badge = (key: string | number, who: string | number, label: string, inside: ReactNode) => <span key={key} className="badge" data-who={who} role="img" aria-label={label} title={label}>{inside}</span>
   return (
     <div className="who">
-      {others.slice(0, 4).map(({ id, name, colour }) => badge(id, colour ?? name, `${name} is on this page`, name === 'Agent' || name === 'Another tab' ? <Icon name={name === 'Agent' ? 'agent' : 'tab'} /> : initials(name)))}
+      {others.slice(0, 4).map(({ id, name, colour }) => badge(id, colour ?? name, `${name} is on this page`, colour === 'Agent' || name === 'Another tab' ? <Icon name={colour === 'Agent' ? 'agent' : 'tab'} /> : initials(name)))}
       {more > 0 && badge('more', 'more', `${more} more on this page`, `+${more}`)}
     </div>
   )
