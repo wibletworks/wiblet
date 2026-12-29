@@ -39,4 +39,9 @@ The website in `sites/docs` shows the same guides.
 
 ## Licence
 
-Copyright © 2026 Jayden Nawotka. Wiblet is free software under the [GNU Affero General Public License, version 3 only](LICENSE). The Wiblet name and marks (`mark.svg`) aren’t covered by it.
+Copyright © 2026 Jayden Nawotka. Wiblet has two parts, and **a website that you make with it is yours**.
+
+- **The framework** is under the [MIT licence](packages/wiblet/LICENSE). That’s what ends up inside a website: `packages/wiblet`, the website in `sites/docs` that you can copy from, and the guides in `docs`.
+- **The platform** is everything else, the admin included. It’s under the [GNU Affero General Public License, version 3 only](LICENSE). If you change it and let people use it over a network, you have to offer them your changes.
+
+The Wiblet name and marks (`mark.svg`) aren’t covered by either.
