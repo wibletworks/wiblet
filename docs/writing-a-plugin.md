@@ -39,7 +39,7 @@ export const waitingList = () => definePlugin({
       const form = await request.formData().catch(() => undefined)
       const email = String(form?.get('email') ?? '').trim()
       const page = String(form?.get('page') ?? '')
-      if (!/^\/[\w/-]*$/.test(page)) return new Response('That isn’t one of this website’s pages.', { status: 400 })
+      if (!/^\/(?!\/)[\w/-]*$/.test(page)) return new Response('That isn’t one of this website’s pages.', { status: 400 })
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) return context.page(request, page, { problem: 'Write an email address, such as ana@example.com.' } satisfies Shown, 422)
 
       const isNew = people(context).add(email)
@@ -151,9 +151,9 @@ Only `name` and `title` are needed. The name has small letters, numbers and dash
 | `settings` | Names what it reads from [the website’s environment](plugins.md#settings-and-secrets), with a `label` that says what each one is. The admin says when one is missing, unless it’s `optional` |
 | `offers`, `uses`, `needs` | Lets plugins [work together](#work-with-other-plugins) |
 | `on` | Hears about something on the website: `on: { form_sent: ({ form, page }, context) => … }` |
-| `everyPage` | Adds React elements to every page: `everyPage: (context, { path, title }) => ({ head: …, end: … })`. `head` goes at the end of the page’s head, and `end` at the end of its body |
+| `everyPage` | Adds React elements to every page: `everyPage: (context, { path, title }) => ({ head: …, end: … })`. `head` goes at the end of the page’s head, and `end` at the end of its body. Leave out either one. It runs for every visit, so keep it quick |
 
-A plugin can also export React components, as above, and collections for people to add to `collections`.
+A plugin can also export React components, as above, and collections for people to add to `collections`. To let people choose something, take options, such as `waitingList({ most: 20 })`. A component doesn’t get those, so give it what it needs as props.
 
 ### The context
 
@@ -164,7 +164,7 @@ Your code gets a `context` each time it runs:
 | `database` | The plugin’s own SQLite database, a [`DatabaseSync`](https://nodejs.org/api/sqlite.html) from Node |
 | `settings` | The settings that it named, and no others. One that isn’t set is `undefined` |
 | `use(service)` | What another plugin offers, or `undefined` |
-| `page(request, path, state, status)` | Draws a page of the website again as the answer. Components on it read `state` with `useVisit('<name>')`. The status is 200 unless you say |
+| `page(request, path, state, status)` | Draws a page of the website again as the answer. Components on it read `state` with `useVisit('<name>')`. The status is 200 unless you say. If there’s no such page, visitors see the website’s “not found” page with that same status |
 | `later(work)` | Does something once the visitor has their answer, such as sending an email. If it fails, the website’s log says why |
 | `site` | The website’s `name`, its `address` if someone has set it, and `pages()`, with the `id` and `path` of the pages that visitors can open and search engines may show |
 | `mode` | `live`, `test` on [the test website](deploying.md), or `local` on someone’s own computer |
@@ -181,6 +181,7 @@ It’s in `.wiblet/plugins/<name>.db` in the website’s folder while you work, 
 Each name in `routes` is an address: `join` is `/_plugins/waiting-list/join`. It gets a standard [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) and gives back a `Response`. A request can hold up to 1 MB.
 
 - **Pages send no JavaScript,** so use a plain form with `method="post"`. Answer with `context.page` to show the same page again with a message on it.
+- **If sending something twice matters,** such as a vote, answer with a redirect in place of `context.page`. Otherwise it’s sent again when someone loads the page again. Use `new Response(null, { status: 303, headers: { location: `${page}?joined=1` } })`, and have the component read `query.get('joined')`, which `useVisit` gives as well. Check first that `page` starts with one `/` and not two, as above, or it could lead to another website.
 - **Check everything that comes.** Anyone can send anything to a public address, without using your form. Check each value and how long it is.
 - **Only change something on a POST.** A GET is for looking, because any website can link to it.
 - **What people send about themselves is personal.** Give the tools that show it the level `edit`, not `read`. Don’t write it to the log.
@@ -202,13 +203,18 @@ settings: { SHOP_SECRET: { label: 'the signing secret from the shop' } },
 routes: {
   paid: {
     fromElsewhere: true,
-    async run(request, { settings }) {
+    async run(request, { database, settings }) {
       const body = await request.text()
       const given = Buffer.from(request.headers.get('x-shop-signature') ?? '', 'hex')
       const right = createHmac('sha256', settings.SHOP_SECRET ?? '').update(body).digest()
       if (!settings.SHOP_SECRET || given.length !== right.length || !timingSafeEqual(given, right)) return new Response('This isn’t from the shop.', { status: 401 })
-      const { order } = JSON.parse(body) as { order: string }
-      // Keep the order, unless it's there already.
+      const { id } = JSON.parse(body) as { id: string }
+      database.exec('CREATE TABLE IF NOT EXISTS heard (id TEXT PRIMARY KEY)')
+      const isNew = database.prepare('INSERT OR IGNORE INTO heard VALUES (?)').run(id).changes > 0
+      if (isNew) {
+        // Do what it's for.
+      }
+      // The same answer the second time, so that the service stops sending it.
       return new Response(null, { status: 204 })
     },
   },
@@ -221,6 +227,14 @@ Wiblet then checks nothing about who sent it, so your code has to:
 - **Has it come before?** Services send the same thing again if they aren’t sure that it arrived. Keep its id, and do nothing the second time. If the service signs a time as well, refuse an old one.
 - **Is it true?** For something that matters, such as an amount, ask the service for it instead of believing the message.
 - **Can it wait?** Answer at once, and do slow work in `context.later`.
+
+To try it, put `SHOP_SECRET=secret` in `.env`, and sign a request the same way. Change the address to your own plugin’s:
+
+```sh
+body='{"id":"1"}'
+signature=$(printf '%s' "$body" | openssl dgst -sha256 -hmac secret | awk '{print $NF}')
+curl -i http://localhost:4800/_plugins/shop/paid -H "x-shop-signature: $signature" -d "$body"
+```
 
 ## Show something in the admin
 
@@ -271,7 +285,9 @@ A plugin asks for the thing, not for the plugin that does it:
 - `uses: [sendsEmail]` works without it. `context.use(sendsEmail)` is `undefined` if nothing sends email.
 - `needs: [sendsEmail]` stops the build without it, and says what to add.
 
-`sendsEmail` comes with Wiblet. `trouble()` says why it can’t send yet, or nothing if it can. `send({ to, subject, text, replyTo, key })` sends one plain email. Two with the same `key` only go once.
+`sendsEmail` comes with Wiblet. `trouble()` says why it can’t send yet, or nothing if it can. `send({ to, subject, text, replyTo, key })` sends one plain email. With [Email](plugins.md#email), two with the same `key` within a day only go once.
+
+The example above leaves out the email if nothing can send it, because the list in the admin has everyone anyway. If an email matters more than that, keep in your database that it’s still to be sent, say so on your screen with a `notice`, and give people a button that sends it again. [Forms](plugins.md#forms) works that way.
 
 To offer something of your own, make a kind for it with `defineService`, and export it so others can ask for it:
 
@@ -284,7 +300,7 @@ export const countsWaiting = defineService<{ waiting: () => number }>('counts-wa
 offers: [offer(countsWaiting, (context) => ({ waiting: () => people(context).all().length }))],
 ```
 
-Another plugin then has `needs: [countsWaiting]`, and calls `context.use(countsWaiting)!.waiting()`. The first text is the service’s id, so keep it. The second ends the sentence “The plugin Badge needs …”.
+The `context` there is the one of the plugin that offers it. Another plugin then has `needs: [countsWaiting]`, and calls `context.use(countsWaiting)!.waiting()`. The first text is the service’s id, so keep it. The second ends the sentence “The plugin Badge needs …”.
 
 **The build stops** if two plugins offer the same thing, or ask for each other in a circle, `uses` included.
 

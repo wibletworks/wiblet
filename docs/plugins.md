@@ -34,8 +34,8 @@ A plugin that needs a secret, such as a key for sending email, reads it from the
 
 | Where the website runs | Where the setting goes |
 | --- | --- |
-| On your computer | A file called `.env` in the website’s folder, which git leaves out |
-| On your computer, with `npm run server` in Wiblet’s folder | The terminal that you start it from, such as `RESEND_API_KEY=… npm run server` |
+| On your computer, with `npm run dev` | A file called `.env` in the website’s folder, which git leaves out |
+| On your computer, with `npm start`, or `npm run server` in Wiblet’s folder | The terminal that you start it from, such as `RESEND_API_KEY=… npm start`. These don’t read `.env` |
 | With Wiblet’s `compose.yaml` | A file called `website.env` beside it, which git leaves out too |
 | Anywhere else | The environment of the website, not the admin’s |
 
