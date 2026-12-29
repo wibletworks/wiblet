@@ -1,0 +1,13 @@
+import { join } from 'node:path'
+import { localKeys, startOrExplain } from 'wiblet/keys'
+import { startAdmin } from './server.ts'
+
+const root = join(import.meta.dirname, '../../..')
+await startOrExplain('Admin', 'WIBLET_ADMIN_PORT', () => startAdmin({
+  port: Number(process.env.WIBLET_ADMIN_PORT ?? 4700),
+  websiteUrl: process.env.WIBLET_SITE_URL ?? `http://localhost:${process.env.WIBLET_SITE_PORT ?? 4800}`,
+  keys: localKeys(join(root, '.wiblet')),
+  database: join(root, '.wiblet/wiblet.db'),
+  guides: join(root, 'docs'),
+  screens: join(root, 'apps/admin/dist'),
+}))

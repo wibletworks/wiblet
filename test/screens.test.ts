@@ -1,0 +1,118 @@
+// Uses the admin's real screens, in a pretend browser, against a real admin and website.
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { JSDOM } from 'jsdom'
+import { createServer } from 'vite'
+import { install } from './install.ts'
+
+async function openScreens(t: TestContext, adminUrl: string) {
+  const { window } = new JSDOM('<!doctype html><div id="app"></div>', { url: `${adminUrl}/`, pretendToBeVisual: true })
+  const real = globalThis.fetch
+  const add = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+  for (const name of ['window', 'document', 'location', 'history', 'navigator', 'Element', 'HTMLElement', 'HTMLIFrameElement', 'Node', 'Event'] as const) add(name, name === 'window' ? window : window[name as keyof typeof window])
+  add('requestAnimationFrame', window.requestAnimationFrame.bind(window))
+  add('addEventListener', window.addEventListener.bind(window))
+  add('removeEventListener', window.removeEventListener.bind(window))
+  add('CSS', { escape: (text: string) => text.replaceAll('.', '\\.') })
+  add('fetch', (path: string, options?: RequestInit) => real(new URL(path, adminUrl), options))
+  const vite = await createServer({ configFile: false, root: join(import.meta.dirname, '../apps/admin/ui'), appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null } })
+  const { root } = await vite.ssrLoadModule('/main.tsx')
+  t.after(async () => { root.unmount(); add('fetch', real); await vite.close(); window.close() })
+
+  const { document } = window
+  const until = async <T>(what: string, look: () => T | null | undefined | false | Promise<T | false>): Promise<T> => {
+    for (let tries = 0; tries < 300; tries++) {
+      const found = await look()
+      if (found) return found
+      await new Promise((done) => setTimeout(done, 30))
+    }
+    throw new Error(`Never saw: ${what}\n${document.body.textContent}`)
+  }
+  const button = (name: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.trim() === name || one.getAttribute('aria-label') === name)
+  const press = async (name: string) => { (await until(`button ${name}`, () => { const one = button(name); return one && !one.disabled && one })).click() }
+  const sees = (text: string) => until(text, () => document.body.textContent?.includes(text))
+  const box = (label: string) => until(`field ${label}`, () => {
+    const found = [...document.querySelectorAll('label')].find((one) => one.textContent?.startsWith(label))
+    return found && document.getElementById(found.htmlFor) as HTMLInputElement
+  })
+  const type = async (label: string, value: string) => {
+    const input = await box(label)
+    const proto = input.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  }
+  return { document, until, button, press, sees, box, type }
+}
+
+test('someone edits, publishes, gets a clash, goes back a version and loses the website', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  await screen.sees('Not published yet')
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.pages a'))).click()
+
+  await screen.type('Heading', 'Typed by a person')
+  await screen.sees('Draft saved')
+  await screen.until('a preview of the draft', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Typed by a person'))
+  await screen.press('Publish')
+  await screen.sees('Published. See it live')
+  assert.match((await it.visit()).html, /Typed by a person/)
+
+  // A required field is empty.
+  await screen.type('Heading', '')
+  await screen.sees('Unpublished changes')
+  await screen.press('Publish')
+  await screen.sees('Some fields need fixing')
+  await screen.sees('Fill this in.')
+  assert.match((await it.visit()).html, /Typed by a person/)
+  await screen.press('Discard changes')
+  await screen.sees('Changes discarded.')
+  assert.equal((await screen.box('Heading')).value, 'Typed by a person')
+
+  // Someone else changes another field, then the same one.
+  const change = async (changes: object) => {
+    const { revision } = (await it.call('get_page', { page: 'home' })).body
+    assert.equal((await it.call('save_draft', { page: 'home', revision, changes })).status, 200)
+  }
+  await change({ intro: 'From elsewhere' })
+  await screen.type('Heading', 'Mine')
+  await screen.until('both changes', () => (screen.document.querySelector('textarea') as HTMLTextAreaElement).value === 'From elsewhere')
+  assert.equal((await screen.box('Heading')).value, 'Mine')
+  await screen.sees('Draft saved')
+  await change({ heading: 'Theirs' })
+  await screen.type('Heading', 'Mine again')
+  await screen.sees('changed Heading while you were editing')
+  await screen.press('Keep what I wrote')
+  await screen.sees('Draft saved')
+  assert.equal((await it.call('get_page', { page: 'home' })).body.draft.heading, 'Mine again')
+  await screen.press('Publish')
+  await screen.sees('Published. See it live')
+
+  // Lists.
+  await screen.press('Move Building a website up')
+  await screen.press('Add guide')
+  await screen.press('Remove Guide 4')
+  await screen.sees('Draft saved')
+  assert.deepEqual((await it.call('get_page', { page: 'home' })).body.draft.guides.map((one: { title: string }) => one.title), ['Building a website', 'Using the admin', 'Connecting an agent'])
+
+  await screen.press('History')
+  await screen.press('Bring this back')
+  await screen.sees('That version is in your draft')
+  assert.equal((await screen.box('Heading')).value, 'Typed by a person')
+  await screen.press('Undo')
+  await screen.until('the draft is back', () => screen.document.querySelector<HTMLInputElement>('input')?.value === 'Mine again')
+
+  await it.site.stop()
+  await screen.sees('The website is off')
+  await screen.type('Heading', 'Written while it was off')
+  await screen.until('saved anyway', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading === 'Written while it was off')
+})
+
+test('a first start without a website says what to do', async (t) => {
+  const it = await install(t)
+  await it.admin.stop()
+  await it.site.stop()
+  it.admin = await it.openAdmin(it.site.url, ':memory:')
+  const answer = await it.call('list_pages')
+  assert.deepEqual([answer.status, answer.body.pages, answer.body.website.on], [200, [], false])
+})

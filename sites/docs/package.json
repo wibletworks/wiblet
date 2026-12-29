@@ -1,0 +1,8 @@
+{
+  "name": "@wiblet/docs-site",
+  "version": "0.0.1",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": { "marked": "^18.0.0", "react": "^19.3.0", "wiblet": "*" }
+}

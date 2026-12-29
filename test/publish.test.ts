@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { install, keys } from './install.ts'
+
+test('a page is edited in the admin and published to the website', async (t) => {
+  const it = await install(t)
+  const first = (await it.call('get_page', { page: 'home' })).body
+  assert.equal(first.state, 'not_published')
+  assert.ok((await it.visit()).html.includes(first.draft.heading), 'the website starts with the content in its code')
+
+  const saved = (await it.call('save_draft', { page: 'home', revision: first.revision, changes: { heading: 'Hello <b>there</b>' } })).body
+  assert.equal(saved.draft.intro, first.draft.intro, 'other fields stay as they were')
+  assert.ok(!(await it.visit()).html.includes('Hello'), 'visitors don’t see drafts')
+  assert.match((await it.call('preview_page', { page: 'home' })).body.html, /Hello/)
+  assert.ok(!(await it.visit()).html.includes('Hello'), 'a preview publishes nothing')
+
+  const live = (await it.call('publish_page', { page: 'home', revision: saved.revision })).body
+  assert.equal(live.state, 'live')
+  assert.equal(live.publishedBy, 'You')
+  const { html } = await it.visit()
+  assert.ok(html.includes('Hello &lt;b&gt;there&lt;/b&gt;'), 'text is shown as text, not as HTML')
+})
+
+test('the website stays up, with its content, when the admin is off', async (t) => {
+  const it = await install(t)
+  const { body } = await it.call('save_draft', { page: 'home', revision: 0, changes: { heading: 'Still here' } })
+  await it.call('publish_page', { page: 'home', revision: body.revision })
+  await it.admin.stop()
+  assert.match((await it.visit()).html, /Still here/)
+  await it.site.stop()
+  await it.restartSite()
+  assert.match((await it.visit()).html, /Still here/, 'and after it restarts alone')
+  assert.equal((await it.visit('/guides/using-the-admin')).status, 200)
+  assert.equal((await it.visit('/nowhere')).status, 404)
+  it.admin = await it.openAdmin(it.site.url, ':memory:')
+  const again = (await it.call('get_page', { page: 'home' })).body
+  assert.deepEqual([again.state, again.draft.heading], ['live', 'Still here'], 'an admin that lost its database starts from what is live')
+})
+
+test('drafts are safe when the website is off, and publishing says why it can’t', async (t) => {
+  const it = await install(t)
+  await it.call('list_pages')
+  await it.site.stop()
+  const saved = await it.call('save_draft', { page: 'home', revision: 0, changes: { heading: 'Written offline' } })
+  assert.equal(saved.status, 200)
+  assert.equal(saved.body.website.on, false)
+  const refused = await it.call('publish_page', { page: 'home', revision: saved.body.revision })
+  assert.deepEqual([refused.status, refused.body.code], [502, 'website_off'])
+  await it.restartSite()
+  assert.equal((await it.call('publish_page', { page: 'home', revision: saved.body.revision })).body.state, 'live')
+  assert.match((await it.visit()).html, /Written offline/)
+})
+
+test('nobody overwrites a change they haven’t seen', async (t) => {
+  const it = await install(t)
+  await it.call('save_draft', { page: 'home', revision: 0, changes: { heading: 'One' } })
+  for (const [name, more] of [['save_draft', { changes: { heading: 'Two' } }], ['publish_page', {}], ['discard_draft', {}]] as const) {
+    assert.equal((await it.call(name, { page: 'home', revision: 0, ...more })).status, 409, name)
+  }
+  const both = await Promise.all(['A', 'B'].map((heading) => it.call('save_draft', { page: 'home', revision: 1, changes: { heading } })))
+  assert.deepEqual(both.map((one) => one.status).sort(), [200, 409], 'only one of two at the same moment gets in')
+})
+
+test('content with problems stays a draft', async (t) => {
+  const it = await install(t)
+  const { body } = await it.call('save_draft', { page: 'home', revision: 0, changes: { heading: '', start: { label: 'Go', href: 'javascript:alert(1)' } } })
+  const refused = await it.call('publish_page', { page: 'home', revision: body.revision })
+  assert.equal(refused.status, 422)
+  assert.deepEqual(refused.body.problems.map((one: { field: string }) => one.field), ['heading', 'start'])
+  assert.equal((await it.call('save_draft', { page: 'home', revision: body.revision, changes: { headline: 'x' } })).status, 422)
+  assert.equal((await it.call('get_page', { page: 'nope' })).status, 404)
+  assert.equal((await it.call('constructor')).status, 404)
+  assert.equal((await it.call('save_draft', { page: 'using-the-admin', revision: 0, changes: {} })).status, 422)
+})
+
+test('an earlier version comes back, and a discard can be undone', async (t) => {
+  const it = await install(t)
+  let revision = 0
+  for (const heading of ['First', 'Second']) {
+    revision = (await it.call('save_draft', { page: 'home', revision, changes: { heading } })).body.revision
+    await it.call('publish_page', { page: 'home', revision })
+  }
+  const { versions } = (await it.call('page_history', { page: 'home' })).body
+  assert.deepEqual(versions.map((one: { live: boolean }) => one.live), [true, false])
+  const restored = (await it.call('restore_version', { page: 'home', revision, version: versions[1].version })).body
+  assert.deepEqual([restored.draft.heading, restored.state, restored.discarded.heading], ['First', 'changed', 'Second'])
+  assert.match((await it.visit()).html, /Second/)
+  const discarded = (await it.call('discard_draft', { page: 'home', revision: restored.revision })).body
+  assert.deepEqual([discarded.draft.heading, discarded.state, discarded.discarded.heading], ['Second', 'live', 'First'])
+  await it.call('restore_version', { page: 'home', revision: discarded.revision, version: versions[1].version })
+  await it.call('publish_page', { page: 'home', revision: discarded.revision + 1 })
+  assert.match((await it.visit()).html, /First/)
+})
+
+test('other websites and wrong keys get nothing', async (t) => {
+  const it = await install(t)
+  assert.equal((await it.call('list_pages', {}, { origin: 'https://evil.example' })).status, 403)
+  assert.equal((await it.call('list_pages', {}, { 'content-type': 'text/plain' })).status, 405)
+  assert.equal((await fetch(`${it.admin.url}/api/connection`, { headers: { origin: 'https://evil.example' } })).status, 403)
+  const post = (action: string, authorization: string, body: unknown) => fetch(`${it.site.url}/_wiblet/${action}`, { method: 'POST', headers: { authorization }, body: JSON.stringify(body) })
+  assert.equal((await post('publish', 'Bearer wrong', { page: 'home' })).status, 401)
+  assert.equal((await post('publish', `Bearer ${keys.site}`, { page: 'home', content: { heading: 'only this' } })).status, 422)
+  assert.equal((await fetch(`${it.site.url}/_wiblet/site`)).status, 401)
+  assert.ok(!(await it.visit()).html.includes('only this'))
+})

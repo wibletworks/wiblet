@@ -1,0 +1,32 @@
+{
+  "name": "wiblet-workspace",
+  "version": "0.0.1",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "sites/*"
+  ],
+  "scripts": {
+    "dev": "node dev.ts",
+    "admin": "npm run build:ui --silent && node apps/admin/src/main.ts",
+    "site": "node sites/docs/server.ts",
+    "build:ui": "vite build apps/admin/ui --logLevel warn",
+    "test": "node --test --test-timeout=60000 test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

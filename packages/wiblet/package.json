@@ -1,0 +1,14 @@
+{
+  "name": "wiblet",
+  "version": "0.0.1",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./content": "./src/content.ts",
+    "./site": "./src/site.ts",
+    "./keys": "./src/keys.ts"
+  },
+  "dependencies": { "react": "^19.3.0", "react-dom": "^19.3.0", "vite": "^8.4.0" }
+}
