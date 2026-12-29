@@ -66,6 +66,9 @@ export interface PluginContext {
   later: (work: () => Promise<void> | void) => void
 }
 
+/** Answers a visitor at one of a plugin's addresses. */
+export type RouteAnswer = (request: Request, context: PluginContext) => Promise<Response> | Response
+
 export interface Plugin {
   /** Small letters and dashes. It ties the plugin to its data, so keep it. */
   name: string
@@ -78,8 +81,8 @@ export interface Plugin {
   /** What it uses if it's there. */
   uses?: Service<any>[]
   offers?: { service: Service<any>; make: (context: PluginContext) => unknown }[]
-  /** Its own addresses for visitors, under /_plugins/ and its name. */
-  routes?: Record<string, (request: Request, context: PluginContext) => Promise<Response> | Response>
+  /** Its own addresses for visitors, under /_plugins/ and its name. Another website can link to one, but can't send anything to it. */
+  routes?: Record<string, RouteAnswer | { /** Lets other websites send to it, such as a payment service. Then run has to check who sent it. */ fromElsewhere: true; run: RouteAnswer }>
   /** What it adds to every page: at the end of the head, and at the end of the page. */
   everyPage?: (context: PluginContext, page: { path: string; title: string }) => { head?: ReactNode; end?: ReactNode }
   on?: { [Name in keyof PluginEvents]?: (detail: PluginEvents[Name], context: PluginContext) => void | Promise<void> }

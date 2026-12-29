@@ -1,4 +1,4 @@
-// Makes the package that a website installs: the same files as JavaScript with their types, the template and the guide.
+// Makes the package that a website installs: the same files as JavaScript with their types, the template and the guides.
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ export function makePackage(folder: string) {
   cpSync(join(here, 'src/client.d.ts'), join(folder, 'src/client.d.ts'))
   for (const name of ['template', 'LICENSE', 'README.md']) cpSync(join(here, name), join(folder, name), { recursive: true })
   mkdirSync(join(folder, 'docs'))
-  for (const name of ['building-a-website.md', 'plugins.md']) cpSync(join(repository, 'docs', name), join(folder, 'docs', name))
+  for (const name of readdirSync(join(repository, 'docs'))) if (name.endsWith('.md')) cpSync(join(repository, 'docs', name), join(folder, 'docs', name))
   const { private: _, ...about } = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')) as Record<string, unknown>
   writeFileSync(join(folder, 'package.json'), JSON.stringify(about, null, 2).replaceAll(/"\.\/src\/([\w-]+)\.ts"/g, '"./src/$1.js"'))
   return folder

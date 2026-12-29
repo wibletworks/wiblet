@@ -8,6 +8,7 @@ import building from '../../../docs/building-a-website.md?raw'
 import server from '../../../docs/on-a-server.md?raw'
 import deploying from '../../../docs/deploying.md?raw'
 import plugins from '../../../docs/plugins.md?raw'
+import writing from '../../../docs/writing-a-plugin.md?raw'
 import signing from '../../../docs/signing-in.md?raw'
 import agents from '../../../docs/connecting-an-agent.md?raw'
 
@@ -23,6 +24,7 @@ export const GUIDES = {
   'using-the-admin': guide('Using the admin', 'using-the-admin', admin),
   'building-a-website': guide('Building a website', 'building-a-website', building),
   plugins: guide('Plugins', 'plugins', plugins),
+  'writing-a-plugin': guide('Writing a plugin', 'writing-a-plugin', writing),
   'signing-in': guide('Signing in', 'signing-in', signing),
   'on-a-server': guide('The admin on a server', 'on-a-server', server),
   deploying: guide('Deploying a website', 'deploying', deploying),

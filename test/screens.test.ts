@@ -375,7 +375,7 @@ test('every page is in one list, and one written in code opens as a preview that
   await screen.sees('In code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.pages a strong')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
-  assert.equal(pages.length, 9)
+  assert.equal(pages.length, 10)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
   await screen.sees('Change it in docs/using-the-admin.md.')
   await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open it at'))

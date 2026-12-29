@@ -19,6 +19,6 @@ It opens at `http://localhost:4800` and shows each change as you make it.
 | `npx wiblet pull` | Copies what’s live again |
 | `npx wiblet media add photo.jpg --alt "What it shows"` | Puts a picture in Wiblet’s media library, and names it in `src/media.ts` |
 
-`src/site.tsx` lists the pages, and each page is a file in `src/pages`. The whole guide is in `node_modules/wiblet/docs/building-a-website.md`.
+`src/site.tsx` lists the pages, and each page is a file in `src/pages`. The whole guide is in `node_modules/wiblet/docs/building-a-website.md`, with the others beside it.
 
 `wiblet.tgz` is this website’s own copy of Wiblet. Commit it with the code.

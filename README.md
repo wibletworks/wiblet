@@ -35,6 +35,7 @@ npx wiblet init ~/Developer/my-website
 - [Signing in](docs/signing-in.md)
 - [Building a website](docs/building-a-website.md)
 - [Plugins](docs/plugins.md)
+- [Writing a plugin](docs/writing-a-plugin.md)
 - [Connecting an agent](docs/connecting-an-agent.md)
 - [The admin on a server](docs/on-a-server.md)
 - [Deploying a website](docs/deploying.md)

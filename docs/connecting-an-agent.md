@@ -71,7 +71,6 @@ To change a page, call these in order:
 | `seo_report` | Lists what’s worth fixing on the live website, links worth adding, and what search engines get from each page | No |
 | `check_site` | Checks the live website again now | No |
 | `save_seo` | Changes several pages’ titles and descriptions for search, in their drafts | No |
-| `tell_search_engines` | Turns telling search engines about each change on or off. Only for an owner | Yes |
 | `ignore_problem` | Leaves a problem out of the report | No |
 | `list_redirects` | Lists where old addresses lead, and what visitors didn’t find | No |
 | `add_redirect` | Sends visitors on from an address that has no page | Yes |
@@ -86,8 +85,16 @@ To change a page, call these in order:
 | `delete_media` | Deletes a picture that nothing uses | No |
 | `undelete_media` | Brings a deleted picture back | No |
 | `read_guide` | Gives these guides | No |
+| `live_content` | Gives what visitors see of every page and entry at once | No |
+| `deploys` | Shows each build of the website’s code, and which one is on the test website and which is live | No |
+| `build_now` | Builds the repository’s newest commit now, for the test website | No |
+| `put_live` | Puts a build in front of visitors, or an older one back | Yes |
 | `show_work` | Says which component the agent is working on, in a local preview | No |
 | `list_people` | Lists who can sign in, and the invites | No |
+
+The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.
+
+These are in the list too, but only an owner can use them, in the admin. An agent gets `not_allowed`: `tell_search_engines`, `invite_person`, `cancel_invite`, `new_password_link`, `remove_person`, `set_owner`, `connect_repository` and `disconnect_repository`. Ask the owner to do it on the **SEO**, **People** or **Deploy** screen.
 
 - **A page with the state `code`** has nothing to edit here. If it has a `source`, that’s the file to change in the website’s repository. `preview_page` still works on it.
 - **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back.
