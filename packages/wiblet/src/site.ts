@@ -1,6 +1,6 @@
 // Runs a website on your own computer, from its source, and reloads open pages as the code changes. build.ts makes the live one.
 import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createServer as createVite } from 'vite'
 import { listen } from './http.ts'
 import type { Site } from './index.ts'
@@ -31,14 +31,19 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
   })
   const stop = async () => { await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)) }
   let changes = 0
-  vite.watcher.on('change', () => { changes++; vite.ws.send({ type: 'full-reload' }) })
+  // Publishing reloads open pages too, but it isn't a change to the code. A build isn't either.
+  for (const event of ['change', 'add', 'unlink'] as const) vite.watcher.on(event, (file) => {
+    if (file.startsWith(join(root, 'dist')) || (file.startsWith(data) && basename(file) !== 'published.json')) return
+    if (!file.startsWith(data)) changes++
+    vite.ws.send({ type: 'full-reload' })
+  })
 
   try {
     const website = createWebsite({
       key,
       data,
       explain: watch,
-      codeVersion: () => changes,
+      changes: () => changes,
       load: async () => {
         try {
           return (await vite.ssrLoadModule('/src/site.tsx')).default as Site

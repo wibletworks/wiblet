@@ -1,5 +1,5 @@
 // The rules for content. The admin and the website both use these, so they always agree.
-import type { Content, Field, Fields, Link, Media } from './index.ts'
+import type { Content, Field, Fields, Link, Media, StartPicture } from './index.ts'
 
 export interface ContentProblem {
   /** Where it is, such as "heading" or "guides.0.title". */
@@ -16,12 +16,26 @@ const isLink = (value: unknown): value is Link => isObject(value) && typeof valu
 export interface MediaChoice { id: string; alt: string }
 const isMediaChoice = (value: unknown): value is MediaChoice => isObject(value) && typeof value.id === 'string' && typeof value.alt === 'string'
 
+/** Only the code can start a slot with a file. What people save always comes from the library. */
+export const isStartPicture = (value: unknown): value is StartPicture => isObject(value) && typeof value.src === 'string' && typeof value.alt === 'string'
+
 const MEDIA_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{12}-([1-9]\d{0,4})x([1-9]\d{0,4})\.(jpg|png|webp|gif|avif)$/
 /** A picture's id is also its file name. It holds a name, a check on what's in the file, and its size, so nothing has to look those up. */
 export const isMediaId = (id: string) => id.length <= 120 && MEDIA_ID.test(id)
 export function mediaSize(id: string) {
   const [, width, height] = MEDIA_ID.exec(id) ?? []
   return { width: Number(width), height: Number(height) }
+}
+// Narrower copies, so a phone doesn't download what a desktop needs. Which ones exist follows from the id alone.
+const WIDTHS = [480, 960, 1600]
+const narrower = (id: string) => (id.endsWith('.gif') ? [] : WIDTHS.filter((width) => width < mediaSize(id).width))
+const copyName = (id: string, width: number) => id.replace(/\.([a-z]+)$/, `.${width}.$1`)
+/** The files that hold a picture: itself first, then its narrower copies. */
+export const mediaFiles = (id: string) => [id, ...narrower(id).map((width) => copyName(id, width))]
+/** The id of the picture that a file belongs to. */
+export function mediaOf(file: string) {
+  const id = file.replace(/\.\d+(\.[a-z]+)$/, '$1')
+  return isMediaId(id) && mediaFiles(id).includes(file) ? id : undefined
 }
 /** Every picture some content uses. */
 export function mediaIn(content: unknown): string[] {
@@ -37,7 +51,7 @@ const empty = (field: Field): unknown => (field.kind === 'list' ? [] : field.kin
 
 function tidyValue(field: Field, value: unknown): unknown {
   if (field.kind === 'link') return isLink(value) ? { label: value.label, href: value.href } : undefined
-  if (field.kind === 'media') return isMediaChoice(value) ? { id: value.id, alt: value.alt } : undefined
+  if (field.kind === 'media') return isMediaChoice(value) ? { id: value.id, alt: value.alt } : isStartPicture(value) ? value : undefined
   if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item)) : undefined
   return typeof value === 'string' ? value : undefined
 }
@@ -54,8 +68,15 @@ export function forPage(fields: Fields, content: Content): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
     if (field.kind === 'list') return [name, (content[name] as Content[]).map((item) => forPage(field.fields, item))]
     if (field.kind !== 'media') return [name, content[name]]
-    const { id, alt } = content[name] as MediaChoice
-    return [name, isMediaId(id) ? { src: `/media/${id}`, alt: field.decorative ? '' : alt, ...mediaSize(id) } satisfies Media : undefined]
+    const picture = content[name] as MediaChoice | StartPicture
+    const alt = field.decorative ? '' : picture.alt
+    // A slot added to a page that's already live shows the code's own file until the page is published again.
+    if (isStartPicture(picture)) return [name, { ...picture, alt } satisfies Media]
+    const { id } = picture
+    if (!isMediaId(id)) return [name, undefined]
+    const copies = narrower(id).map((width) => `/media/${copyName(id, width)} ${width}w`)
+    const { width, height } = mediaSize(id)
+    return [name, { src: `/media/${id}`, ...(copies.length && { srcSet: [...copies, `/media/${id} ${width}w`].join(', ') }), alt, width, height } satisfies Media]
   }))
 }
 

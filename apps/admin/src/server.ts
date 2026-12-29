@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 import { listen, readJson, sameKey, send } from 'wiblet/http'
+import { mediaOf } from 'wiblet/content'
 import type { Keys } from 'wiblet/keys'
 import { openMedia } from 'wiblet/media'
 import { answerMcp } from './mcp.ts'
@@ -34,7 +35,7 @@ export interface AdminOptions {
 export async function startAdmin({ port, websiteUrl, keys, database, media: folder, guides, screens }: AdminOptions) {
   const store = openStore(database)
   const media = openMedia(folder)
-  const context = { store, media, website: connectWebsite(websiteUrl, keys.site), guides }
+  const context = { store, media, startPictures: new Map<string, string | undefined>(), website: connectWebsite(websiteUrl, keys.site), guides }
   const as = (by: string): Context => ({ ...context, by })
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
@@ -61,7 +62,8 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
 
     const picture = /^\/media\/([^/]+\.[a-z]+)$/.exec(path)?.[1]
     if (picture && request.method === 'GET') {
-      if (media.has(picture)) return media.send(request, response, picture)
+      const full = mediaOf(picture)
+      if (full && media.has(full)) return media.send(request, response, picture)
       // A page in the preview can show one that only the website has.
       return response.writeHead(302, { location: `${websiteUrl}/media/${encodeURIComponent(picture)}` }).end()
     }

@@ -32,11 +32,12 @@ export type Fields = Record<string, Field>
 
 export interface Link { label: string; href: string }
 /** What a page gets for a picture. It's what an <img> takes, so <img {...content.photo} /> works. */
-export interface Media { src: string; alt: string; width: number; height: number }
+export interface Media { src: string; srcSet?: string; alt: string; width?: number; height?: number }
 type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends LinkField ? Link : F extends MediaField ? Media | undefined : string
 export type ContentOf<F> = { [K in keyof F]: ValueOf<F[K]> }
-/** The same without the pictures, which come from the library and not from code. */
-type StartOf<F> = { [K in keyof F as F[K] extends MediaField ? never : K]: F[K] extends ListField<infer I> ? StartOf<I>[] : ValueOf<F[K]> }
+/** A picture file in the website's code, for a slot to start with: what importing the file gives, or its address in the public folder. */
+export interface StartPicture { src: string; alt: string; width?: number; height?: number }
+type StartOf<F> = { [K in keyof F as F[K] extends MediaField ? never : K]: F[K] extends ListField<infer I> ? StartOf<I>[] : ValueOf<F[K]> } & { [K in keyof F as F[K] extends MediaField ? K : never]?: StartPicture }
 export type Content = Record<string, unknown>
 
 export const field = {

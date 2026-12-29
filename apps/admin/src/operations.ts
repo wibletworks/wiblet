@@ -3,15 +3,23 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, PageDescription, Release, SiteDescription } from 'wiblet'
-import { isSlug, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { isSlug, isStartPicture, mediaFiles, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { z } from 'zod'
-import { preparePicture, readPicture } from './media.ts'
+import { makeCopies, preparePicture, readPicture } from './media.ts'
 import { Problem } from './problem.ts'
 import type { MediaRow, Store } from './store.ts'
 import type { Website } from './website.ts'
 
-export interface Context { store: Store; media: ReturnType<typeof openMedia>; website: Website; guides: string; by: string }
+export interface Context {
+  store: Store
+  /** The library's id for each picture file in the website's code, while the code stays the same. */
+  startPictures: Map<string, string | undefined>
+  media: ReturnType<typeof openMedia>
+  website: Website
+  guides: string
+  by: string
+}
 
 export type PageState = 'not_published' | 'changed' | 'live' | 'code'
 export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; source?: string; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string }
@@ -41,8 +49,39 @@ export interface VersionSummary { version: string; publishedAt: string; by: stri
 /** A page, or an entry of a collection. An entry's id is its collection's id, a slash and the last part of its address. */
 type Item = PageDescription & { collection?: CollectionDescription }
 
+/** Puts each picture file that the code starts a slot with into the library, so from then on it's a picture like any other. */
+async function startFromLibrary(context: Context, title: string, codeVersion: number, value: unknown): Promise<unknown> {
+  if (Array.isArray(value)) return Promise.all(value.map((one) => startFromLibrary(context, title, codeVersion, one)))
+  if (typeof value !== 'object' || !value) return value
+  if (!isStartPicture(value)) return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([name, one]) => [name, await startFromLibrary(context, title, codeVersion, one)])))
+  const { store, media, website, startPictures } = context
+  const key = `${codeVersion} ${value.src}`
+  if (!startPictures.has(key)) {
+    try {
+      const given = /^(\/(?!\/)|data:image\/)/.test(value.src) ? await website.startPicture(value.src) : undefined
+      if (!given) throw new Problem('not_found', 'The website has no such file. Import the file, or put it in the public folder and start its address with /.')
+      // A build adds eight characters of its own to a file's name.
+      const name = value.src.startsWith('data:') ? 'Picture' : decodeURIComponent(value.src.split('?')[0]!).replace(/^(\/assets\/.+)-[\w-]{8}(\.\w+)$/, '$1$2')
+      const picture = await preparePicture(name, given)
+      if (!store.media(picture.id)) {
+        media.write(picture.id, picture.file)
+        await makeCopies(media, picture.id)
+        store.addMedia(picture.id, picture.name, picture.file.length, 'The website’s code')
+      }
+      startPictures.set(key, picture.id)
+    } catch (error) {
+      if (!(error instanceof Problem)) throw error
+      console.warn(`“${title}” starts with a picture that didn’t load, ${value.src.slice(0, 80)}. ${error.message}`)
+      startPictures.set(key, undefined)
+    }
+  }
+  const id = startPictures.get(key)
+  return { id: id ?? '', alt: id ? value.alt : '' }
+}
+
 /** Asks the website what it has. If it's off, carries on with what it said last time. */
-async function look({ store, media, website }: Context) {
+async function look(context: Context) {
+  const { store, media, website } = context
   let status: WebsiteStatus = { url: website.url, on: true }
   try {
     const { site, live, codeVersion } = await website.describe()
@@ -58,6 +97,7 @@ async function look({ store, media, website }: Context) {
       }
       store.addVersion(page, release)
     }
+    for (const one of [...site.pages, ...site.collections ?? []]) one.start = await startFromLibrary(context, one.title, codeVersion, one.start) as Content
     store.saveWebsite(site)
     store.matchWebsite(live)
     status.codeVersion = codeVersion
@@ -277,7 +317,10 @@ export const operations = {
       if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
       if (now.summary.state !== 'live') {
         const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content: now.draft }
-        for (const id of new Set(mediaIn(now.draft))) await context.website.sendMedia(id, () => context.media.read(id))
+        for (const id of new Set(mediaIn(now.draft))) {
+          await makeCopies(context.media, id)
+          for (const file of mediaFiles(id)) await context.website.sendMedia(file, () => context.media.read(file))
+        }
         context.store.addVersion(input.page, release)
         await context.website.publish(input.page, release)
         context.store.setLive(input.page, release.version)
@@ -373,6 +416,7 @@ export const operations = {
       if (!input.path === !input.data) throw new Problem('invalid', 'Send either the path of a file or its data.')
       const { id, name, file } = await preparePicture(input.name ?? input.path ?? '', input.path ? readPicture(input.path) : Buffer.from(input.data!, 'base64'))
       context.media.write(id, file)
+      await makeCopies(context.media, id)
       context.store.addMedia(id, name, file.length, context.by)
       return library(context, context.store.website(), [mediaRow(context, id)])[0]!
     },
@@ -385,6 +429,8 @@ export const operations = {
       const { site } = await look(context)
       const [item] = library(context, site, [mediaRow(context, input.media)])
       if (item!.usedOn.length) throw new Problem('invalid', `“${item!.name}” is used on ${item!.usedOn.map((one) => one.title).join(', ')}. Choose another picture there first.`)
+      const starts = [...site?.pages ?? [], ...site?.collections ?? []].find((one) => mediaIn(one.start).includes(input.media))
+      if (starts) throw new Problem('invalid', `“${item!.name}” is what “${starts.title}” starts with in the website’s code, so it stays.`)
       context.store.setMediaDeleted(input.media, true)
       return { deleted: input.media, name: item!.name }
     },

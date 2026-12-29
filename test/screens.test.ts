@@ -175,7 +175,7 @@ test('someone adds pictures, uses one on a post and tidies up', async (t) => {
   const png = (color: string) => sharp({ create: { width: 60, height: 40, channels: 3, background: color } }).png().toBuffer()
   const open = async (href: string) => (await screen.until(href, () => screen.document.querySelector<HTMLAnchorElement>(`a[href="${href}"]`))).click()
   await open('/media')
-  await screen.sees('No pictures yet')
+  await screen.sees('On Home')
   await screen.upload('Add pictures', 'First.png', await png('#f00'))
   await screen.sees('60 × 40')
   await screen.upload('Add pictures', 'words.png', Buffer.from('words'))

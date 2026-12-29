@@ -1,6 +1,6 @@
 import { useRef, useState, type DragEvent } from 'react'
 import type { MediaField } from 'wiblet'
-import { mediaSize, type MediaChoice } from 'wiblet/content'
+import { mediaFiles, mediaSize, type MediaChoice } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Icon, Notice, useRepeating } from './parts.tsx'
 
@@ -10,6 +10,9 @@ const LARGEST = 20_000_000
 
 const weight = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`)
 const shape = (id: string) => { const { width, height } = mediaSize(id); return `${width} × ${height}` }
+
+/** The narrowest copy, which is plenty for a small square. */
+const small = (id: string) => `/media/${mediaFiles(id)[1] ?? id}`
 
 async function add(file: File) {
   if (file.size > LARGEST) throw new Error(`That file is ${Math.ceil(file.size / 1_000_000)} MB. The most is ${LARGEST / 1_000_000} MB.`)
@@ -70,7 +73,7 @@ export function MediaScreen() {
         <ul className="media">
           {library.media.map((one) => (
             <li key={one.id}>
-              <img src={`/media/${one.id}`} alt="" loading="lazy" />
+              <img src={small(one.id)} alt="" loading="lazy" />
               <strong title={one.name}>{one.name}</strong>
               <span>{shape(one.id)}, {weight(one.bytes)}</span>
               {one.usedOn.length
@@ -107,7 +110,7 @@ export function PictureBox({ id, field, value, about, onChange }: { id: string; 
       </div>
       {[...adding.failures, ...(failure ? [failure.message] : [])].map((one) => <p key={one} className="trouble" role="alert">{one}</p>)}
       {library && (library.media.length
-        ? <ul className="shelf">{library.media.map((one) => <li key={one.id}><button type="button" aria-label={one.name} title={one.name} aria-pressed={one.id === value.id} onClick={() => choose(one.id)}><img src={`/media/${one.id}`} alt="" loading="lazy" /></button></li>)}</ul>
+        ? <ul className="shelf">{library.media.map((one) => <li key={one.id}><button type="button" aria-label={one.name} title={one.name} aria-pressed={one.id === value.id} onClick={() => choose(one.id)}><img src={small(one.id)} alt="" loading="lazy" /></button></li>)}</ul>
         : <p className="none">There are no pictures yet. Add one from this computer.</p>)}
       {value.id && !field.decorative && (
         <div>

@@ -41,6 +41,12 @@ export function connectWebsite(url: string, key: string) {
       const response = await ask(`media/${id}`, {}, 60)
       return response.ok ? Buffer.from(await response.arrayBuffer()) : undefined
     },
+    /** A picture file in the website's code. */
+    startPicture: async (src: string) => {
+      let response: Response
+      try { response = await fetch(src.startsWith('data:') ? src : url + src, { signal: AbortSignal.timeout(60_000) }) } catch { return }
+      return response.ok ? Buffer.from(await response.arrayBuffer()) : undefined
+    },
     takeDown: (page: string) => call<{ page: string }>('takedown', { page }),
   }
 }

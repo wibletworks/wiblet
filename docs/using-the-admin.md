@@ -45,8 +45,9 @@ To put one on a page, open the page and find its picture field. **Choose from me
 
 - Use JPEG, PNG, WebP, GIF or AVIF files, up to 20 MB each. An iPhone’s HEIC photos have to be saved as JPEG first.
 - Wiblet keeps a copy that’s 2400 pixels at most, so keep your own originals. It removes details such as where a photo was taken.
+- A page can start with a picture from the website’s code. Replace it, or publish it as it is.
 - Visitors can only see a picture once a page that uses it is published. Take the page down and the picture goes too.
-- You can delete a picture that nothing uses. It stays under **Deleted**, where you can bring it back.
+- You can delete a picture that nothing uses, unless the website’s code starts a page with it. It stays under **Deleted**, where you can bring it back.
 
 ## Take something down
 

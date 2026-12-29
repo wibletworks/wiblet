@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { createElement } from 'react'
-import { isMediaId, mediaIn, publishProblems, shapeProblems } from './content.ts'
+import { mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, send } from './http.ts'
 import { BRIDGE_VERSION, describeSite, type Release, type Site } from './index.ts'
 import { mediaCheck, openMedia } from './media.ts'
@@ -19,14 +19,16 @@ export interface WebsiteOptions {
   key: string
   /** The folder for the published content. */
   data: string
-  /** Goes up when the website's code changes, so the admin knows to draw its preview again. */
-  codeVersion?: () => number
+  /** How many times the code has changed since the website started. */
+  changes?: () => number
   /** On your own computer: say why a page is hidden, and what broke. */
   explain?: boolean
   finish?: (path: string, html: string) => Promise<string>
 }
 
-export function createWebsite({ load, key, data, codeVersion = () => 0, explain = false, finish }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, explain = false, finish }: WebsiteOptions) {
+  // Different whenever the code might be, so the admin knows to draw its preview again.
+  const started = Date.now()
   const file = join(data, 'published.json')
   let published: Published = {}
   try {
@@ -45,7 +47,7 @@ export function createWebsite({ load, key, data, codeVersion = () => 0, explain 
   let shown = new Set(mediaIn(published))
   function clearMedia() {
     if (!existsSync(folder)) return
-    for (const name of readdirSync(folder)) if (!shown.has(name) && Date.now() - statSync(join(folder, name)).mtimeMs > 60 * 60_000) rmSync(join(folder, name))
+    for (const name of readdirSync(folder)) if (!shown.has(mediaOf(name) ?? '') && Date.now() - statSync(join(folder, name)).mtimeMs > 60 * 60_000) rmSync(join(folder, name))
   }
 
   /** Swaps the whole file at once, so a crash leaves the old one or the new one and never half of each. */
@@ -62,7 +64,7 @@ export function createWebsite({ load, key, data, codeVersion = () => 0, explain 
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
     const site = await load()
     if (action === 'site' && request.method === 'GET') {
-      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), codeVersion: codeVersion(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])) })
+      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])) })
     }
     if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown'].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
@@ -102,10 +104,10 @@ export function createWebsite({ load, key, data, codeVersion = () => 0, explain 
   /** The admin sends each picture before the page that uses it, and can read them back if it loses its own. */
   async function bridgeMedia(request: IncomingMessage, response: ServerResponse, id: string) {
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
-    if (!isMediaId(id)) return send(response, 422, { message: 'That isn’t a picture’s id.' })
+    if (!mediaOf(id)) return send(response, 422, { message: 'That isn’t a picture’s id.' })
     if (request.method === 'PUT') {
       const file = await readBody(request, 30_000_000)
-      if (!id.includes(`-${mediaCheck(file)}-`)) return send(response, 422, { message: 'The picture didn’t arrive whole. Try again.' })
+      if (mediaOf(id) === id && !id.includes(`-${mediaCheck(file)}-`)) return send(response, 422, { message: 'The picture didn’t arrive whole. Try again.' })
       media.write(id, file)
       return send(response, 200, { id })
     }
@@ -135,7 +137,8 @@ export function createWebsite({ load, key, data, codeVersion = () => 0, explain 
         if (own) return await bridgeMedia(request, response, picture!)
         if (action) return await bridge(request, response, action)
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
-        if (picture && shown.has(picture) && media.has(picture)) return media.send(request, response, picture)
+        const full = picture && mediaOf(picture)
+        if (full && shown.has(full) && media.has(full)) return media.send(request, response, picture)
         await show(request, response)
       } catch (error) {
         console.error(error)

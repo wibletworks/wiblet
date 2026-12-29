@@ -150,7 +150,7 @@ function Preview({ id, stamp, website }: { id: string; stamp: string; website: A
       scrolled.current = frame.current?.contentWindow?.scrollY ?? 0
       setFailure(undefined)
       // A draft's pictures aren't on the website yet, so they come from here.
-      setHtml(answer.html.replaceAll(/(["'(;])\/media\//g, `$1${location.origin}/media/`).replace('<head>', `<head><base href="${website.url}/"><style>a,button{pointer-events:none}</style>`))
+      setHtml(answer.html.replaceAll(/(["'(;]|, )\/media\//g, `$1${location.origin}/media/`).replace('<head>', `<head><base href="${website.url}/"><style>a,button{pointer-events:none}</style>`))
     }, (error) => { if (current) setFailure(error) })
     return () => { current = false }
   }, [id, stamp, website.on, website.url])

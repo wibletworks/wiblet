@@ -54,7 +54,7 @@ To change a page, call these in order:
 - **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back.
 - **To point at an entry**, use an id from the `choices` that `get_page` gives. An empty value means none. An entry that isn’t published can’t be shown, and `mustFixToPublish` says so.
 - **`preview_page` draws one page’s draft.** Entries it shows from elsewhere are their published versions, so publish a post before you check a page that lists it.
-- **To show a picture**, call `add_media` with the whole `path` of a file on the computer that runs the admin, or its bytes as `data`. Then save the media field as `{ "id": "…", "alt": "What it shows" }`. Publishing the page sends the picture to the website.
+- **To show a picture**, call `add_media` with the whole `path` of a file on the computer that runs the admin, or its bytes as `data`. Then save the media field as `{ "id": "…", "alt": "What it shows" }`. Publishing the page sends the picture to the website, with smaller copies for phones. A field may already have a picture from the website’s code, which you can keep or replace.
 - **Lists are replaced whole.** Send every item, including the ones you didn’t change.
 - **Links** are `{ "label": "Read more", "href": "/guides" }`. The address starts with `https://`, `http://`, `/`, `#`, `mailto:` or `tel:`.
 - **`changed_since`** means someone changed the draft after you read it. Call `get_page`, look at what changed, and try again with the new `revision`.

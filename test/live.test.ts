@@ -49,6 +49,10 @@ test('a live website runs on its own, and only publishing or deploying changes i
   assert.equal((await it.call('publish_page', { page: 'home', revision: 0 })).body.state, 'live')
   const home = await visit()
   assert.equal(home.status, 200)
+  // The picture that Home's code starts with came out of the build, and is now the website's own.
+  const copies = [...home.text.matchAll(/(\/media\/editor-\S+) \d+w/g)].map(([, src]) => src!)
+  assert.ok(copies.length > 1)
+  for (const src of copies) assert.equal((await visit(src)).status, 200)
   assert.match((await visit('/blog')).text, /Live post/)
 
   // Its files.

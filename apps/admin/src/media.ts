@@ -2,8 +2,8 @@
 import { readFileSync, statSync } from 'node:fs'
 import { basename, extname, isAbsolute } from 'node:path'
 import sharp from 'sharp'
-import { slugFrom } from 'wiblet/content'
-import { mediaCheck } from 'wiblet/media'
+import { mediaFiles, slugFrom } from 'wiblet/content'
+import { mediaCheck, type openMedia } from 'wiblet/media'
 import { Problem } from './problem.ts'
 
 const LARGEST = 20_000_000
@@ -44,5 +44,14 @@ export async function preparePicture(given: string, file: Buffer) {
   } catch (error) {
     if (error instanceof Problem) throw error
     throw new Problem('invalid', `Wiblet can’t read that picture. ${TAKES}`)
+  }
+}
+
+/** Makes the narrower copies of a picture that aren't there yet. */
+export async function makeCopies(media: ReturnType<typeof openMedia>, id: string) {
+  for (const name of mediaFiles(id).slice(1)) {
+    if (media.has(name)) continue
+    const [, width, ending] = name.split('.')
+    media.write(name, await sharp(media.read(id)).resize({ width: Number(width) }).toFormat((ending === 'jpg' ? 'jpeg' : ending) as 'jpeg').toBuffer())
   }
 }
