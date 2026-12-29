@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
-import type { MediaField } from 'wiblet'
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { mediaFiles, mediaSize, type MediaChoice } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Icon, Notice, useRepeating } from './parts.tsx'
@@ -93,12 +92,12 @@ export function MediaScreen() {
   )
 }
 
-/** The part of a form that holds one picture. */
-export function PictureBox({ id, field, value, about, shelf, onChange }: { id: string; field: MediaField; value: MediaChoice; about: object; shelf?: boolean | undefined; onChange: (value: MediaChoice) => void }) {
+/** The part of a form that holds one picture. What's inside it only shows once there is one. */
+export function PictureBox({ value, shelf, choose, children }: { value: MediaChoice; shelf?: boolean | undefined; choose: (value: MediaChoice) => void; children: ReactNode }) {
   const [library, setLibrary] = useState<Library>()
   const [failure, setFailure] = useState<ApiError>()
-  const choose = (chosen: string) => { setLibrary(undefined); onChange({ id: chosen, alt: chosen === value.id ? value.alt : '' }) }
-  const adding = useAdding(choose)
+  const pick = (id: string) => { setLibrary(undefined); choose({ id, alt: id === value.id ? value.alt : '' }) }
+  const adding = useAdding(pick)
   const show = () => { if (library) return setLibrary(undefined); setFailure(undefined); call('list_media', {}).then(setLibrary, setFailure) }
   useEffect(() => { if (shelf) show() }, [])
   return (
@@ -107,19 +106,13 @@ export function PictureBox({ id, field, value, about, shelf, onChange }: { id: s
       <div className="actions">
         <button type="button" className="button" aria-expanded={!!library} onClick={show}>{value.id ? 'Change' : 'Choose from media'}</button>
         <FileButton label="Add a picture" {...adding} />
-        {value.id && <button type="button" className="tool" aria-label="Remove the picture" title="Remove the picture" onClick={() => onChange({ id: '', alt: '' })}><Icon name="remove" /></button>}
+        {value.id && <button type="button" className="tool" aria-label="Remove the picture" title="Remove the picture" onClick={() => choose({ id: '', alt: '' })}><Icon name="remove" /></button>}
       </div>
       {[...adding.failures, ...(failure ? [failure.message] : [])].map((one) => <p key={one} className="trouble" role="alert">{one}</p>)}
       {library && (library.media.length
-        ? <ul className="shelf">{library.media.map((one) => <li key={one.id}><button type="button" aria-label={one.name} title={one.name} aria-pressed={one.id === value.id} onClick={() => choose(one.id)}><img src={small(one.id)} alt="" loading="lazy" /></button></li>)}</ul>
+        ? <ul className="shelf">{library.media.map((one) => <li key={one.id}><button type="button" aria-label={one.name} title={one.name} aria-pressed={one.id === value.id} onClick={() => pick(one.id)}><img src={small(one.id)} alt="" loading="lazy" /></button></li>)}</ul>
         : <p className="none">There are no pictures yet. Add one from this computer.</p>)}
-      {value.id && !field.decorative && (
-        <div>
-          <label htmlFor={id}>What it shows</label>
-          <p className="help" id={`${id}-alt-help`}>For people who can’t see it, and for search engines.</p>
-          <input id={id} value={value.alt} {...about} aria-describedby={`${id}-alt-help ${id}-problem`} onChange={(event) => onChange({ ...value, alt: event.target.value })} />
-        </div>
-      )}
+      {value.id && children}
     </div>
   )
 }

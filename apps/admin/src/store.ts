@@ -20,6 +20,7 @@ export function openStore(file: string) {
     CREATE TABLE IF NOT EXISTS versions (version TEXT PRIMARY KEY, page TEXT NOT NULL, content TEXT NOT NULL, published_by TEXT NOT NULL, published_at TEXT NOT NULL, reached_website INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY, collection TEXT NOT NULL, slug TEXT NOT NULL, made_by TEXT NOT NULL, made_at TEXT NOT NULL, deleted_at TEXT);
     CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, added_by TEXT NOT NULL, added_at TEXT NOT NULL, deleted_at TEXT);
+    CREATE TABLE IF NOT EXISTS documents (page TEXT PRIMARY KEY, state BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS live (page TEXT PRIMARY KEY, version TEXT NOT NULL REFERENCES versions);
   `)
   type Row = Record<string, string | number>
@@ -44,6 +45,10 @@ export function openStore(file: string) {
         content = excluded.content, revision = excluded.revision, edited_by = excluded.edited_by, edited_at = excluded.edited_at`)
         .run(page, JSON.stringify(draft.content), draft.revision, draft.editedBy, draft.editedAt)
     },
+
+    /** The draft as people and agents share it. The one above is what it says. */
+    document: (page: string) => (db.prepare('SELECT state FROM documents WHERE page = ?').get(page) as { state: Uint8Array } | undefined)?.state,
+    saveDocument: (page: string, state: Uint8Array) => { db.prepare('INSERT INTO documents VALUES (?, ?) ON CONFLICT DO UPDATE SET state = excluded.state').run(page, state) },
 
     /** Kept before it's sent, so nothing is lost if the answer from the website never arrives. */
     addVersion: (page: string, { version, content, by, publishedAt }: Release) => {

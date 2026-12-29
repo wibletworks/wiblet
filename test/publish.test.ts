@@ -61,8 +61,10 @@ test('nobody overwrites a change they haven’t seen', async (t) => {
   for (const [name, more] of [['save_draft', { changes: { heading: 'Two' } }], ['publish_page', {}], ['discard_draft', {}]] as const) {
     assert.equal((await it.call(name, { page: 'home', revision: 0, ...more })).status, 409, name)
   }
-  const both = await Promise.all(['A', 'B'].map((heading) => it.call('save_draft', { page: 'home', revision: 1, changes: { heading } })))
-  assert.deepEqual(both.map((one) => one.status).sort(), [200, 409], 'only one of two at the same moment gets in')
+  const both = await Promise.all([['heading', 'Two'], ['intro', 'Three']].map(([name, words]) => it.call('save_draft', { page: 'home', revision: 1, changes: { [name!]: words } })))
+  assert.deepEqual(both.map((one) => one.status), [200, 200])
+  const { heading, intro } = (await it.call('get_page', { page: 'home' })).body.draft
+  assert.deepEqual([heading, intro], ['Two', 'Three'], 'two changes from the same draft both get in')
 })
 
 test('content with problems stays a draft', async (t) => {

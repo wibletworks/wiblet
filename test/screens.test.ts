@@ -87,7 +87,7 @@ async function openScreens(t: TestContext, adminUrl: string) {
   return { document, upload, until, button, press, sees, box, type, choose, openPage }
 }
 
-test('someone edits, publishes, gets a clash, goes back a version and loses the website', async (t) => {
+test('someone edits, publishes, works beside someone else, goes back a version and loses the website', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
   await screen.sees('Not published')
@@ -111,22 +111,17 @@ test('someone edits, publishes, gets a clash, goes back a version and loses the 
   await screen.sees('Changes discarded.')
   assert.equal((await screen.box('Heading')).value, 'Typed by a person')
 
-  // Someone else changes another field, then the same one.
+  // Someone else changes another field, and then this one gets both changes.
   const change = async (changes: object) => {
     const { revision } = (await it.call('get_page', { page: 'home' })).body
     assert.equal((await it.call('save_draft', { page: 'home', revision, changes })).status, 200)
   }
   await change({ intro: 'From elsewhere' })
-  await screen.type('Heading', 'Mine')
+  await screen.type('Heading', 'Typed by one person')
   await screen.until('both changes', () => (screen.document.querySelector('textarea') as HTMLTextAreaElement).value === 'From elsewhere')
-  assert.equal((await screen.box('Heading')).value, 'Mine')
   await screen.sees('Draft saved')
-  await change({ heading: 'Theirs' })
-  await screen.type('Heading', 'Mine again')
-  await screen.sees('changed Heading while you were editing')
-  await screen.press('Keep what I wrote')
-  await screen.sees('Draft saved')
-  assert.equal((await it.call('get_page', { page: 'home' })).body.draft.heading, 'Mine again')
+  await change({ heading: 'Typed quickly by one person' })
+  await screen.until('their word', async () => (await screen.box('Heading')).value === 'Typed quickly by one person')
   await screen.press('Publish')
   await screen.sees('Published. See it live')
 
@@ -142,7 +137,7 @@ test('someone edits, publishes, gets a clash, goes back a version and loses the 
   await screen.sees('That version is in your draft')
   assert.equal((await screen.box('Heading')).value, 'Typed by a person')
   await screen.press('Undo')
-  await screen.until('the draft is back', () => screen.document.querySelector<HTMLInputElement>('input')?.value === 'Mine again')
+  await screen.until('the draft is back', () => screen.document.querySelector<HTMLInputElement>('.work input')?.value === 'Typed quickly by one person')
 
   await it.site.stop()
   await screen.sees('The website is off')
@@ -203,7 +198,7 @@ test('someone types on the page, and the form, the draft and the page keep up wi
   await screen.sees('That part isn’t one of this page’s fields')
 })
 
-test('an agent’s changes come in at once while someone types, and the same field asks', async (t) => {
+test('an agent’s changes come in at once while someone types, in other fields and in the same words', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
   await openHome(screen)
@@ -221,18 +216,17 @@ test('an agent’s changes come in at once while someone types, and the same fie
   assert.ok(Date.now() - start < 1500, 'it doesn’t wait for the next look')
   assert.deepEqual([on.page.activeElement, on.at()[1]], [heading, 3])
 
-  // They're on this field, so their words don't just go, even though they're saved.
-  await agent({ heading: 'From an agent' })
-  await screen.sees('changed Heading while you were editing')
-  assert.match(heading.textContent!, /^My Build/)
+  // In the same words, both changes stay, and so does the cursor.
+  const { heading: now } = (await it.call('get_page', { page: 'home' })).body.draft
+  await agent({ heading: now.replace('website', 'whole website').replace('My ', 'My very ') })
+  await on.see('h1', 'My very Build the whole website in React. Run it from Wiblet.')
+  assert.deepEqual([on.page.activeElement, on.at()[1]], [heading, 3])
+  // Typing after a pause is undone by itself.
+  await new Promise((done) => setTimeout(done, 800))
   on.type(heading, 'own ', 3)
-  await screen.press('Keep what I wrote')
-  await screen.until('saved', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading.startsWith('My own Build'))
-
-  // Once the cursor has left, an agent may write there.
-  heading.blur()
-  await agent({ heading: 'Finished by an agent' })
-  await on.see('h1', 'Finished by an agent')
+  await screen.until('saved', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading.startsWith('My own very Build the whole'))
+  on.press('z', { metaKey: true })
+  await screen.until('only their own words go', () => heading.textContent === 'My very Build the whole website in React. Run it from Wiblet.')
 })
 
 test('paragraphs can be started, joined and pasted on the page', async (t) => {

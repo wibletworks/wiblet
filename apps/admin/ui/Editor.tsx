@@ -1,69 +1,72 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent } from 'react'
-import type { Link } from 'wiblet'
+import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import type { Content } from 'wiblet'
+import { sameContent } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
-import { DraftSession } from './draft-session.ts'
 import { Address, Form, OneField } from './Fields.tsx'
-import { fieldAt, withValue, wordsAt } from './paths.ts'
-import { Preview, type Editing, type Spot } from './Preview.tsx'
+import { join, say } from './live.ts'
+import { Preview, type OnPage, type Spot } from './Preview.tsx'
 import { ago, exactly, Icon, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
+import { SharedDraft, type Other } from './shared-draft.ts'
 
 function useDraft(id: string) {
   const [, changed] = useReducer((count: number) => count + 1, 0)
-  const session = useMemo(() => new DraftSession(id, call, changed), [id])
-  useRepeating(() => void session.refresh(), 4)
+  const draft = useMemo(() => new SharedDraft(id, { call, say }, changed), [id])
+  useRepeating(() => void draft.refresh(), 4)
   useEffect(() => {
-    const leaving = (event: BeforeUnloadEvent) => { if (session.busy) event.preventDefault() }
+    const leaving = (event: BeforeUnloadEvent) => { if (draft.busy) event.preventDefault() }
     addEventListener('beforeunload', leaving)
-    return () => { removeEventListener('beforeunload', leaving); void session.save() }
-  }, [session])
-  return session
+    const stop = draft.start(join)
+    return () => { removeEventListener('beforeunload', leaving); stop() }
+  }, [draft])
+  return draft
 }
 
-const SAVING = { saved: 'Draft saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Draft not saved' }
-
 export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
-  const session = useDraft(id)
+  const draft = useDraft(id)
   const [view, setView] = useState<'edit' | 'preview' | 'history'>('edit')
   const [checked, setChecked] = useState(false)
   const [publishing, setPublishing] = useState(false)
-  const [published, setPublished] = useState(false)
+  const [published, setPublished] = useState(-1)
   const form = useRef<HTMLFormElement>(null)
   const [current, setCurrent] = useState<Spot>()
   const [hint, setHint] = useState('')
-  const { page, failure, clash, undo } = session
+  const { page, failure, undone, others } = draft
 
   if (!page) return (
     <div className="screen" aria-busy={!failure}>
-      {failure ? <Notice tone="stop" title="This page didn’t open"><p>{failure.message}</p><button type="button" className="button" onClick={() => void session.refresh()}>Try again</button></Notice> : <><div className="waiting" /><div className="waiting" /></>}
+      {failure ? <Notice tone="stop" title="This page didn’t open"><p>{failure.message}</p><button type="button" className="button" onClick={() => void draft.refresh()}>Try again</button></Notice> : <><div className="waiting" /><div className="waiting" /></>}
     </div>
   )
   if (page.state === 'code') return <CodePage page={page} />
+  if (!draft.ready) return <div className="screen" aria-busy="true"><div className="waiting" /><div className="waiting" /></div>
 
   const problems = page.mustFixToPublish.filter((problem) => checked || !problem.blank)
-  const upToDate = page.state === 'live' && session.phase === 'saved'
+  const upToDate = page.state === 'live' && !draft.busy && sameContent(page.draft, draft.view.content)
+  const saving = !draft.connected ? 'The admin isn’t answering' : draft.busy ? 'Saving…' : 'Draft saved'
   const showFirstProblem = () => requestAnimationFrame(() => {
-    const first = session.page?.mustFixToPublish[0]?.field
+    const first = draft.page?.mustFixToPublish[0]?.field
     const place = first && form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first)}"]`)
     if (place) (place.querySelector<HTMLElement>('[aria-invalid]') ?? place.querySelector<HTMLElement>('button') ?? place).focus()
   })
   const publish = async () => {
     setPublishing(true)
-    setPublished(false)
-    const done = await session.publish()
+    const done = await draft.publish()
     setPublishing(false)
-    setPublished(done)
+    setPublished(done ? draft.revision : -1)
     setChecked(!done)
-    if (!done && session.failure?.code === 'invalid') { setView('edit'); showFirstProblem() }
+    if (!done && draft.failure?.code === 'invalid') { setView('edit'); showFirstProblem() }
   }
   const label = (path: string) => {
     const [name = '', index, part] = path.split('.')
     const field = page.fields[name]
     return field?.kind === 'list' && part ? `${field.item[0]?.toUpperCase()}${field.item.slice(1)} ${Number(index) + 1}, ${field.fields[part]?.label}` : field?.label ?? name
   }
-  const replace = (path: string, value: unknown, soon?: boolean) => { if (published) setPublished(false); session.edit(...withValue(session.content, path, value), soon) }
-  const words = (path: string) => wordsAt(session.page!.fields, session.content, path)
+  const content = draft.view.content
+  const words = (path: string) => draft.view.texts.get(path)?.toString() ?? ''
+  const fieldAt = (path: string) => draft.view.slots.get(path)?.field
   const went = (path: string | undefined) => {
-    if (!path) return session.leave()
+    draft.step()
+    if (!path) return draft.at(undefined)
     setHint('')
     setCurrent({ path, label: label(path) })
     // The form keeps up with the page, but the cursor stays on the page.
@@ -74,33 +77,34 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
     const path = (event.target as Element).closest<HTMLElement>('[data-field]')?.dataset.field
     if (path) { setHint(''); setCurrent({ path, label: label(path) }) }
   }
-  const limit = current && fieldAt(page.fields, session.content, current.path)?.field
+  const inForm = {
+    onFocus: focused,
+    onBlur: () => { draft.step(); draft.at(undefined) },
+    // Undo works across the form and the page, and leaves what others did alone.
+    onKeyDown: (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase()
+      if (!(event.metaKey || event.ctrlKey) || (key !== 'z' && key !== 'y')) return
+      event.preventDefault()
+      draft.back(event.shiftKey || key === 'y')
+    },
+  }
+  const editing = { draft, view: draft.view, others, problems, choices: page.choices }
+  const limit = current && fieldAt(current.path)
   const max = limit && 'max' in limit && limit.kind !== 'list' ? limit.max : undefined
-  const length = current && max ? words(current.path)?.length ?? 0 : 0
-  const editing: Editing = {
+  const length = current && max ? words(current.path).length : 0
+  const onPage: OnPage = {
+    draft,
     // How long it is only matters near the end.
     current: current && (max && length > max * 0.75 ? { ...current, label: `${current.label}, ${length} of ${max}`, over: length > max } : current),
-    idle: !session.busy && !clash,
-    idleNow: () => !session.busy && !session.clash,
     label,
     went,
     say: setHint,
-    read: words,
-    long: (path) => fieldAt(page.fields, session.content, path)?.field.kind === 'longText',
-    replace: (path, from, to, text, now) => {
-      const all = words(path) ?? ''
-      const found = fieldAt(session.page!.fields, session.content, path)!
-      const next = all.slice(0, from) + text + all.slice(to)
-      replace(path, found.field.kind === 'link' ? { ...found.value as Link, label: next } : next, true)
-      if (now) void session.save()
-    },
+    long: (path) => fieldAt(path)?.kind === 'longText',
     parts: (paths, onlyAddress) => {
-      const found = paths.flatMap((path) => { const one = fieldAt(page.fields, session.content, path); return one ? [{ path, ...one }] : [] })
-      if (onlyAddress) return found[0]?.field.kind === 'link' ? <Address value={found[0].value as Link} problem={problems.find((one) => one.field === paths[0])?.message} onChange={(value) => replace(paths[0]!, value)} /> : null
-      return <div className="parts" onFocus={focused} onBlur={() => session.leave()}>{found.map(({ path, field, value }) => <OneField key={path} field={field} value={value} problems={problems} choices={page.choices} at={path} shelf onChange={(next) => replace(path, next)} />)}</div>
+      if (onlyAddress) return fieldAt(paths[0]!)?.kind === 'link' ? <div {...inForm}><Address at={paths[0]!} editing={editing} /></div> : null
+      return <div className="parts" {...inForm}>{paths.map((path) => { const slot = draft.view.slots.get(path); return slot && <OneField key={path} field={slot.field} value={valueAt(content, path)} at={path} editing={editing} shelf /> })}</div>
     },
   }
-  const labels = clash?.names.map((name) => page.fields[name]?.label ?? name).join(' and ')
 
   return (
     <div className="editor" data-view={view}>
@@ -108,29 +112,24 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
         <div className="title">
           {page.collection && <a className="tool" href={`/collections/${page.collection}`} aria-label="Back to the list" title="Back to the list"><Icon name="back" /></a>}
           <h1>{page.title}</h1>
-          <State state={session.phase === 'saved' ? page.state : page.state === 'live' ? 'changed' : page.state} />
-          <span className="saving" role="status" data-failed={session.phase === 'failed' || undefined}>
-            {published && upToDate ? <>Published. <a href={page.url} target="_blank" rel="noreferrer">See it live</a></> : session.phase === 'saved' && page.state === 'live' ? '' : SAVING[session.phase]}
+          <State state={page.state === 'live' && !upToDate ? 'changed' : page.state} />
+          <span className="saving" role="status" data-failed={!draft.connected || undefined}>
+            {published === draft.revision && upToDate ? <>Published. <a href={page.url} target="_blank" rel="noreferrer">See it live</a></> : upToDate && draft.connected ? '' : saving}
           </span>
         </div>
         <div className="actions">
-          {page.canDiscard && <button type="button" className="button" onClick={() => void session.discard()}>Discard changes</button>}
+          <Who others={others} />
+          {page.canDiscard && <button type="button" className="button" onClick={() => void draft.discard()}>Discard changes</button>}
           <button type="button" className="button main" disabled={upToDate || publishing} onClick={() => void publish()}>{publishing ? 'Publishing…' : upToDate ? 'Published' : 'Publish'}</button>
         </div>
       </header>
 
       <div className="messages">
         {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} You can keep editing, and your draft is saved.</p></Notice>}
-        {clash && (
-          <Notice title={`${clash.theirs.editedBy === 'You' ? 'Another tab' : clash.theirs.editedBy} changed ${labels} while you were editing`}>
-            <p>Which should the draft keep?</p>
-            <button type="button" className="button" onClick={() => void session.settle('mine')}>Keep what I wrote</button>
-            <button type="button" className="button" onClick={() => void session.settle('theirs')}>Use theirs</button>
-          </Notice>
-        )}
-        {failure && failure.code !== 'website_off' && <Notice tone="stop" title={session.phase === 'failed' ? 'Your last changes aren’t saved yet' : failure.code === 'invalid' ? 'Not published' : failure.code === 'changed_since' ? 'The draft changed just now' : 'That didn’t work'}><p>{failure.message}{session.phase === 'failed' && ' Keep this page open. It keeps trying.'}</p></Notice>}
+        {!draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin isn’t answering"><p>Check that it’s still running in the terminal. {draft.busy ? 'What you just typed is only in this tab, so keep it open. It’s sent as soon as the admin is back.' : 'You can keep typing here, and it’s sent as soon as the admin is back.'}</p></Notice>}
+        {failure && failure.code !== 'website_off' && draft.connected && <Notice tone="stop" title={failure.code === 'invalid' ? 'Not published' : 'That didn’t work'}><p>{failure.message}</p></Notice>}
         {failure?.code === 'website_off' && page.website.on && <Notice tone="stop" title="That needs the website"><p>{failure.message}</p></Notice>}
-        {undo && <div className="undo" role="status">{undo.said} <button type="button" className="plain" onClick={() => void session.undoLast()}>Undo</button></div>}
+        {undone && <div className="undo" role="status">{undone.said} <button type="button" className="plain" onClick={() => draft.undoLast()}>Undo</button></div>}
       </div>
 
       <div className="work">
@@ -142,17 +141,25 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
             {view !== 'history' && page.website.on && <span className="hint" role="status">{hint || 'Click any words on the page to type there'}</span>}
           </div>
           <section className="side" aria-label={view === 'history' ? 'History' : 'Page'}>
-            {view === 'history' ? <History id={id} stamp={page.publishedAt} restore={(version) => void session.restore(version).then((done) => { if (done) setView('edit') })} /> : <Preview id={id} stamp={`${page.revision} ${page.state} ${page.publishedAt} ${page.website.codeVersion}`} website={page.website} editing={editing} />}
+            {view === 'history' ? <History id={id} stamp={page.publishedAt} restore={(version) => void draft.restore(version).then((done) => { if (done) setView('edit') })} /> : <Preview id={id} stamp={`${draft.revision} ${page.state} ${page.publishedAt} ${page.website.codeVersion}`} website={page.website} editing={onPage} />}
           </section>
         </div>
-        <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()} onFocus={focused} onBlur={() => session.leave()}>
-          <Form fields={page.fields} content={session.content} problems={problems} choices={page.choices} onChange={(name, value) => replace(name, value)} />
-          <Visibility page={page} takeDown={() => void session.takeDown()} remove={() => void call('delete_entry', { entry: id }).then(() => go(`/collections/${page.collection}`), session.fail)} />
+        <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()} {...inForm}>
+          <Form fields={page.fields} content={content} editing={editing} />
+          <Visibility page={page} takeDown={() => void draft.takeDown()} remove={() => void call('delete_entry', { entry: id }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
         </form>
       </div>
     </div>
   )
 }
+
+/** Who else has the page open. */
+function Who({ others }: { others: Other[] }) {
+  const names = [...new Set(others.map(({ name }) => name))].map((name) => ({ name, count: others.filter((one) => one.name === name).length }))
+  return <>{names.map(({ name, count }) => <span key={name} className="here" data-who={name} title={`${name} ${count > 1 ? 'have' : 'has'} this page open`}>{count > 1 ? `${name.replace(/^Another tab$/, 'Other tabs')} (${count})` : name}</span>)}</>
+}
+
+const valueAt = (content: Content, path: string) => { const [name = '', index, part] = path.split('.'); return part === undefined ? content[name] : (content[name] as Content[])[Number(index)]?.[part] }
 
 /** A page with nothing to fill in. It shows the page, and where to change it. */
 function CodePage({ page }: { page: Answer<'get_page'> }) {

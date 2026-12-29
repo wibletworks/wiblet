@@ -1,16 +1,35 @@
-// Tells every open screen at once when something has been changed, by whoever changed it. The screens then read it as they always do.
-// It's a socket, not a stream, so that who is on a page and what they're typing can go over it later.
+// The socket between the server and every open screen. It carries what people type, where they are, and word that something changed.
 import type { IncomingMessage, Server } from 'node:http'
 import { WebSocketServer } from 'ws'
+import type { Together } from './together.ts'
 
-export function openLive(server: Server, allowed: (request: IncomingMessage) => boolean) {
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 100_000 })
+const CHANGED = '{"type":"changed"}'
+/** Someone typing changes a draft many times a second, and nobody needs to look again that often. */
+const PAUSE = 300
+
+export function openLive(server: Server, allowed: (request: IncomingMessage) => boolean, together: () => Together, openPage: (page: string) => Promise<unknown>) {
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 5_000_000 })
   server.on('upgrade', (request, socket, head) => {
     if (request.url !== '/live' || !allowed(request)) return void socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n')
-    sockets.handleUpgrade(request, socket, head, (open) => open.on('error', () => open.terminate()))
+    sockets.handleUpgrade(request, socket, head, (open) => {
+      open.binaryType = 'nodebuffer'
+      const screen = together().join((message) => open.send(message), openPage)
+      // One at a time and in order, because opening a page has to wait for the website.
+      let last: Promise<unknown> = Promise.resolve()
+      open.on('message', (given: Buffer, binary) => { if (binary) last = last.then(() => screen.hear(new Uint8Array(given))).catch(() => undefined) })
+      open.on('close', () => { void last.then(() => screen.leave()) })
+      open.on('error', () => open.terminate())
+    })
   })
+  let waiting: ReturnType<typeof setTimeout> | undefined
+  let more = false
+  const tell = () => { for (const one of sockets.clients) one.send(CHANGED) }
   return {
-    changed: () => { for (const one of sockets.clients) one.send('{"type":"changed"}') },
-    stop: () => { for (const one of sockets.clients) one.terminate() },
+    changed: () => {
+      if (waiting) { more = true; return }
+      tell()
+      waiting = setTimeout(() => { waiting = undefined; if (more) tell(); more = false }, PAUSE)
+    },
+    stop: () => { clearTimeout(waiting); for (const one of sockets.clients) one.terminate() },
   }
 }
