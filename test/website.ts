@@ -25,5 +25,5 @@ export async function openWebsite(t: TestContext, plugins: Plugin[], env: NodeJS
   t.after(() => { website.stop(); rmSync(data, { recursive: true, force: true }) })
   const url = await serve(t, (request, response) => void website.answer(request, response))
   const ask = async (body: object) => { const response = await fetch(`${url}/_wiblet/plugin`, { method: 'POST', headers: { authorization: 'Bearer key' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, ...body }) }); return { status: response.status, body: await response.json() as any } }
-  return { url, ask, tool: (plugin: string, tool: string, input: object = {}) => ask({ plugin, tool, input }), screen: (plugin: string, screen = 'menu', params: object = {}) => ask({ plugin, screen, params }) }
+  return { url, data, ask, tool: (plugin: string, tool: string, input: object = {}) => ask({ plugin, tool, input }), screen: (plugin: string, screen = 'menu', params: object = {}) => ask({ plugin, screen, params }) }
 }

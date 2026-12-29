@@ -90,3 +90,18 @@ test('a page that moves in the code, or in a build that’s put back, is followe
   back.look([{ id: 'about', path: '/' }, { id: 'home', path: '/about' }])
   assert.deepEqual([back.find('/'), back.find('/about')], [undefined, undefined])
 })
+
+test('addresses in any language work, and the home page can’t lead away', async (t) => {
+  const it = await install(t)
+  const go = async (path: string) => { const response = await fetch(it.site.url + path, { redirect: 'manual' }); return [response.status, response.headers.get('location')] }
+  assert.equal((await it.call('add_redirect', { from: '/café', to: '/日本?q=é' })).status, 200)
+  assert.deepEqual(await go('/café'), [301, '/%E6%97%A5%E6%9C%AC?q=%C3%A9'])
+  await it.call('remove_redirect', { from: '/caf%C3%A9' })
+  assert.equal((await go('/café'))[0], 404)
+  assert.equal((await go('/50%-off'))[0], 404)
+
+  const { revision } = (await it.call('get_page', { page: 'home' })).body
+  assert.equal((await it.call('publish_page', { page: 'home', revision })).status, 200)
+  for (const send_to of ['/blog', 'gone', '/a b']) assert.equal((await it.call('take_down_page', { page: 'home', send_to })).status, 422)
+  assert.equal((await go('/'))[0], 200, 'and it’s still up')
+})

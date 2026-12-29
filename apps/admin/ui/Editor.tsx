@@ -236,8 +236,8 @@ function TakeDown({ page, draft, done }: { page: Answer<'get_page'>; draft: Shar
       <label htmlFor="send-to">People who open its address</label>
       <select id="send-to" value={to} autoFocus onChange={({ target }) => setTo(target.value)}>
         <option value="">See “not found”</option>
-        <option value="gone">Are told it’s gone for good</option>
-        {places.map(({ path, title }) => <option key={path} value={path}>Go to {title}</option>)}
+        {page.path !== '/' && <option value="gone">Are told it’s gone for good</option>}
+        {page.path !== '/' && places.map(({ path, title }) => <option key={path} value={path}>Go to {title}</option>)}
       </select>
     </div>
     <div className="actions"><button type="button" className="button stop" onClick={() => void draft.takeDown(to || undefined).then(done)}>Take it down</button><button type="button" className="button" onClick={done}>Cancel</button></div>

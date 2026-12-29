@@ -75,6 +75,9 @@ export function Form<Names extends string>({ form, className }: { form: FormDefi
 
 interface Answer { id: string; form: string; page: string; at: string; values: Record<string, string>; spam: boolean; /** How telling someone about it went. */ email?: string }
 const EMAILED = 'Sent'
+const PENDING = 'Not sent yet'
+/** The newest are enough to find one that isn't spam after all. */
+const SPAM_KEPT = 500
 
 function answersIn({ database }: PluginContext) {
   database.exec('CREATE TABLE IF NOT EXISTS answers (id TEXT PRIMARY KEY, form TEXT NOT NULL, page TEXT NOT NULL, at TEXT NOT NULL, answers TEXT NOT NULL, spam INTEGER NOT NULL DEFAULT 0, email TEXT); CREATE INDEX IF NOT EXISTS answers_by_form ON answers (form, spam, at)')
@@ -82,11 +85,15 @@ function answersIn({ database }: PluginContext) {
   const read = (row: Row): Answer => ({ id: String(row.id), form: String(row.form), page: String(row.page), at: String(row.at), values: JSON.parse(String(row.answers)), spam: !!row.spam, ...(row.email && { email: String(row.email) }) })
   const answers = {
     get: (id: string) => { const one = answers.find(id); if (!one) throw new Error('That answer isn’t there any more.'); return one },
-    add: ({ id, form, page, at, values, spam }: Answer) => { database.prepare('INSERT INTO answers (id, form, page, at, answers, spam) VALUES (?, ?, ?, ?, ?, ?)').run(id, form, page, at, JSON.stringify(values), spam ? 1 : 0) },
+    add: ({ id, form, page, at, values, spam, email }: Answer) => {
+      database.prepare('INSERT INTO answers (id, form, page, at, answers, spam, email) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, form, page, at, JSON.stringify(values), spam ? 1 : 0, email ?? null)
+      if (spam) database.prepare('DELETE FROM answers WHERE form = ? AND spam = 1 AND id NOT IN (SELECT id FROM answers WHERE form = ? AND spam = 1 ORDER BY at DESC LIMIT ?)').run(form, form, SPAM_KEPT)
+    },
     find: (id: string) => { const row = database.prepare('SELECT * FROM answers WHERE id = ?').get(id) as Row | undefined; return row && read(row) },
     list: (form: string, spam: boolean, before = '9', most = 50) => (database.prepare('SELECT * FROM answers WHERE form = ? AND spam = ? AND at < ? ORDER BY at DESC LIMIT ?').all(form, spam ? 1 : 0, before, most) as Row[]).map(read),
     count: (form: string, spam: boolean) => Number((database.prepare('SELECT count(*) AS many FROM answers WHERE form = ? AND spam = ?').get(form, spam ? 1 : 0) as { many: number }).many),
-    unsent: (form: string) => Number((database.prepare('SELECT count(*) AS many FROM answers WHERE form = ? AND spam = 0 AND email IS NOT NULL AND email <> ?').get(form, EMAILED) as { many: number }).many),
+    /** One that was sent a moment ago may still be on its way. */
+    unsent: (form: string) => Number((database.prepare('SELECT count(*) AS many FROM answers WHERE form = ? AND spam = 0 AND email IS NOT NULL AND email <> ? AND NOT (email = ? AND at > ?)').get(form, EMAILED, PENDING, new Date(Date.now() - 60_000).toISOString()) as { many: number }).many),
     note: (id: string, email: string) => { database.prepare('UPDATE answers SET email = ? WHERE id = ?').run(email, id) },
     mark: (id: string, spam: boolean) => { database.prepare('UPDATE answers SET spam = ? WHERE id = ?').run(spam ? 1 : 0, id) },
     remove: (id: string) => { database.prepare('DELETE FROM answers WHERE id = ?').run(id) },
@@ -123,6 +130,9 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   const find = (id: unknown) => { const form = typeof id === 'string' && Object.hasOwn(all, id) ? all[id]! : undefined; if (!form) throw new Error(`There’s no form called "${String(id)}". The forms are: ${Object.keys(all).join(', ')}.`); return form as FormDefinition }
   /** When each form was last sent, to stop a flood. */
   const lately = new Map<string, number[]>()
+  let tidied = 0
+  /** Any visit or question is a reason to look, once an hour. */
+  const tidy = (context: PluginContext) => { if (!keepDays || Date.now() - tidied < 60 * 60_000) return; tidied = Date.now(); answersIn(context).tidy(keepDays) }
 
   async function tell(form: FormDefinition, answer: Answer, context: PluginContext) {
     if (!form.notify) return
@@ -139,7 +149,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
 
   const menu = (context: PluginContext, { form: wanted, id, view, before }: Record<string, string>): Block[] => {
     const answers = answersIn(context)
-    if (keepDays) answers.tidy(keepDays)
+    tidy(context)
     const names = Object.keys(all)
     if (!names.length) return [{ kind: 'text', text: 'This website’s code has no forms yet.' }]
     const form = find(wanted ?? names[0])
@@ -150,7 +160,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       const { id } = one
       return [
         { kind: 'links', label: 'Back', items: [{ label: 'Back to the list', open: { form: one.form, ...(one.spam && { view: 'spam' }) } }] },
-        { kind: 'details', items: [...Object.entries(one.values).map(([name, value]) => ({ label: form.fields[name]?.label ?? name, value: value || '–' })), { label: 'Sent', value: one.at }, { label: 'From the page', value: one.page }, ...(form.notify && !one.spam ? [{ label: 'Email about it', value: one.email ?? 'Not yet' }] : [])] },
+        { kind: 'details', items: [...Object.entries(one.values).map(([name, value]) => ({ label: form.fields[name]?.label ?? name, value: value || '–' })), { label: 'Sent', value: one.at }, { label: 'From the page', value: one.page }, ...(form.notify && !one.spam ? [{ label: 'Email about it', value: one.email ?? PENDING }] : [])] },
         { kind: 'acts', items: [
           ...(form.notify && !one.spam && one.email !== EMAILED ? [{ label: 'Email it again', tool: 'send_again', input: { id } }] : []),
           { label: one.spam ? 'It isn’t spam' : 'It’s spam', tool: 'mark_spam', input: { id, spam: !one.spam } },
@@ -179,6 +189,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     title: 'Forms',
     uses: [sendsEmail],
     screens: { menu },
+    everyPage: (context) => { tidy(context); return {} },
     routes: {
       async send(request, context) {
         // Another website can't fill in this one's forms for someone.
@@ -189,18 +200,24 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         const id = given?.get('_form')
         const form = typeof id === 'string' && Object.hasOwn(all, id) ? all[id] as FormDefinition : undefined
         const page = String(given?.get('_page') ?? '/')
-        if (!given || !form || !/^\/(?!\/)[^?#\\\s]*$/.test(page)) return new Response('That isn’t one of this website’s forms.', { status: 400 })
+        if (!given || !form || page.length > 300 || !/^\/(?!\/)[^?#\\\s]*$/.test(page)) return new Response('That isn’t one of this website’s forms.', { status: 400 })
         const { values, problems } = read(form, given)
         if (Object.keys(problems).length) return context.page(request, page, { form: form.id, values, problems } satisfies FormState, 422)
         const now = Date.now()
-        const recent = [...(lately.get(form.id) ?? []).filter((at) => now - at < 60_000), now]
+        // Without the time that the form was opened, something else sent it.
+        const spam = !!given.get('_more') || !given.get('_at') || !(now - Number(given.get('_at')) > FASTEST)
+        const thanks = () => new Response(null, { status: 303, headers: { location: `${encodeURI(page)}?sent=${form.id}#form-${form.id}`, 'cache-control': 'no-store' } })
+        // Spam is counted by itself, so a flood of it doesn't keep people out.
+        const counted = `${spam ? 'spam ' : ''}${form.id}`
+        const recent = [...(lately.get(counted) ?? []).filter((at) => now - at < 60_000), now]
+        if (spam && recent.length > PER_MINUTE) return thanks()
         if (recent.length > PER_MINUTE) return context.page(request, page, { form: form.id, values, problems, trouble: 'A lot of people are sending this right now. Wait a minute, then send it again.' } satisfies FormState, 429)
-        lately.set(form.id, recent)
-        const answer: Answer = { id: crypto.randomUUID(), form: form.id, page, at: new Date(now).toISOString(), values, spam: !!given.get('_more') || !(now - Number(given.get('_at')) > FASTEST) }
+        lately.set(counted, recent)
+        const answer: Answer = { id: crypto.randomUUID(), form: form.id, page, at: new Date(now).toISOString(), values, spam, ...(form.notify && !spam && { email: PENDING }) }
         // It's kept before anything else, so nothing after this can lose it.
         answersIn(context).add(answer)
         if (!answer.spam) { context.emit('form_sent', { form: form.id, page }); context.later(() => tell(form, answer, context)) }
-        return new Response(null, { status: 303, headers: { location: `${encodeURI(page)}?sent=${form.id}#form-${form.id}`, 'cache-control': 'no-store' } })
+        return thanks()
       },
     },
     tools: {

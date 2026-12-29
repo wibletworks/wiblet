@@ -31,6 +31,8 @@ const MINUTE = 60_000
 const START = MINUTE
 const LARGEST = 1_000_000_000
 const isBuild = (id: string) => /^[a-z0-9][a-z0-9-]{0,79}$/.test(id)
+/** These are about one connection, so they aren't passed on. Node also fails on some of them. */
+const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'upgrade', 'expect'])
 const wait = (time: number) => new Promise<undefined>((done) => setTimeout(done, time, undefined).unref())
 
 const seal = (key: string, what: string, until: number) => `${until}.${createHmac('sha256', key).update(`${what} ${until}`).digest('base64url')}`
@@ -66,7 +68,7 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     const folder = join(builds, id)
     // The test website's code hasn't been looked at by anyone yet, so it can only open its own files.
     const limits = test ? ['--permission', `--allow-fs-read=${folder}`, `--allow-fs-read=${data}`, `--allow-fs-write=${data}`] : []
-    const child = spawn(process.execPath, [...limits, join(folder, 'server.js')], { env: { ...env, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_TEST: test ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(process.execPath, [...limits, join(folder, 'server.js')], { env: { ...env, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_HOSTED: '1', WIBLET_TEST: test ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'] })
     let said = ''
     const gone = new Promise<undefined>((done) => child.once('exit', () => done(undefined)))
     const found = new Promise<number>((done) => {
@@ -126,10 +128,15 @@ export async function startHost({ key, data: place, port, host, test, env = proc
   async function again(pause: number) {
     const id = now()
     if (stopped || running || !id) return
-    try { watch(running = await start(id)) } catch (error) {
+    try {
+      const one = await start(id)
+      // A new build may have taken over meanwhile.
+      if (stopped || running) return void one.stop()
+      watch(running = one)
+    } catch (error) {
       console.error((error as Error).message)
-      await wait(pause)
-      await again(Math.min(pause * 2, MINUTE))
+      // Nobody waits for this, because the way out may be a new build.
+      void wait(pause).then(() => again(Math.min(pause * 2, MINUTE)))
     }
   }
   const change = <Result>(what: () => Promise<Result>) => { const next = changing.catch(() => undefined).then(what); changing = next.catch(() => undefined); return next }
@@ -193,9 +200,14 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     const bridge = url.pathname.startsWith('/_wiblet/') && url.pathname !== '/_wiblet/open'
     if (test && !bridge && !admit(request, response, url)) return
     if (bridge && !sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
-    if (bridge) { await changing; const done = new Promise<void>((heard) => response.once('close', heard)); asked.add(done); void done.then(() => asked.delete(done)) }
+    if (bridge) {
+      await changing
+      // The admin may have stopped waiting.
+      if (response.destroyed) return
+      const done = new Promise<void>((heard) => response.once('close', heard)); asked.add(done); void done.then(() => asked.delete(done))
+    }
     if (!running) return bridge ? send(response, 503, { message: now() ? 'The website is starting. Try again in a moment.' : 'No code has been put live here yet.' }) : page(response, 503, 'Nothing here yet', 'This website is on its way.')
-    const inside = ask({ host: '127.0.0.1', port: running.port, agent, method: request.method, path: request.url, headers: request.headers }, (answer) => {
+    const inside = ask({ host: '127.0.0.1', port: running.port, agent, method: request.method, path: request.url, headers: Object.fromEntries(Object.entries(request.headers).filter(([name]) => !HOP.has(name))) }, (answer) => {
       response.writeHead(answer.statusCode!, { ...answer.headers, ...(test && { 'x-robots-tag': 'noindex' }) })
       answer.pipe(response)
       answer.on('error', () => response.destroy())
@@ -206,7 +218,7 @@ export async function startHost({ key, data: place, port, host, test, env = proc
   })
   const url = await listen(server, port, host)
   for (const name of readdirSync(builds)) if (name.startsWith('.new-')) rmSync(join(builds, name), { recursive: true, force: true })
-  await change(() => again(1000).then(() => undefined))
+  await change(() => again(1000))
   return { url, stop: async () => { stopped = true; agent.destroy(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await running?.stop() } }
 }
 
@@ -217,5 +229,5 @@ if (import.meta.main) {
   if (missing.length || key!.length < 24) { console.error(missing.length ? `The website needs ${missing.join(', and ')}.` : 'WIBLET_SITE_KEY is too short to be safe. Use at least 24 characters that nobody could guess.'); process.exit(1) }
   const { url, stop } = await startHost({ key: key!, data: data!, port: Number(PORT), host: HOST, test })
   console.log(`Ready    ${url}`)
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { setTimeout(() => process.exit(0), 5000).unref(); void stop().finally(() => process.exit(0)) })
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { setTimeout(() => process.exit(0), 7000).unref(); void stop().finally(() => process.exit(0)) })
 }

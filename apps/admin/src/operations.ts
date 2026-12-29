@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription, Tool } from 'wiblet'
-import { isSeo, isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { isSafeHref, isSeo, isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { readHead, seoAdvice } from 'wiblet/seo'
 import { z } from 'zod'
@@ -423,7 +423,10 @@ export const operations = {
     run: async (context, input) => {
       const now = await open(context, input.page, true)
       editable(now.page)
-      if (input.send_to !== undefined && input.send_to !== 'gone' && !/^(\/|https?:)/.test(input.send_to)) throw new Problem('invalid', 'send_to has to start with / or https://, or be "gone".')
+      const { send_to: to } = input
+      if (to && to !== 'gone' && (!/^(\/|https?:)/i.test(to) || !isSafeHref(to))) throw new Problem('invalid', 'send_to has to start with / or https://, or be "gone".')
+      if (to && now.page.path === '/') throw new Problem('invalid', 'The home page’s address can’t lead anywhere else. Leave out send_to, and visitors see “not found” there.')
+      if (to?.split(/[?#]/)[0] === now.page.path) throw new Problem('invalid', 'That would send visitors round in a circle.')
       if (context.store.live(input.page)) {
         // Taking it down must not lose what it said, so a draft that only ever matched the live version is written down first.
         if (!context.store.draft(input.page)) write(context, now.page, now.draft)

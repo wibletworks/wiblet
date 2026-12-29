@@ -33,6 +33,8 @@ export function openPlugins({ data, env, mode, address, pages, page }: PluginHos
     return made
   }
 
+  /** What's still being done for visitors who have their answer already. */
+  const busy = new Set<Promise<void>>()
   let last: { site: Site; contexts: Map<Plugin, PluginContext> } | undefined
   function contextOf(site: Site, plugin: Plugin): PluginContext {
     if (last?.site !== site) last = { site, contexts: new Map() }
@@ -53,7 +55,11 @@ export function openPlugins({ data, env, mode, address, pages, page }: PluginHos
       site: { name: site.name, address: address(site), pages: () => pages(site) },
       mode,
       page: (request, path, state, status) => page(site, request, path, { [plugin.name]: state }, status),
-      later(work) { setImmediate(() => { void (async () => work())().catch((error: unknown) => console.error(`The plugin ${plugin.title} failed.`, error)) }) },
+      later(work) {
+        const done = new Promise<void>((next) => setImmediate(next)).then(work).catch((error: unknown) => console.error(`The plugin ${plugin.title} failed.`, error))
+        busy.add(done)
+        void done.then(() => busy.delete(done))
+      },
     }
     contexts.set(plugin, context)
     return context
@@ -101,6 +107,8 @@ export function openPlugins({ data, env, mode, address, pages, page }: PluginHos
       response.writeHead(answer.status, [...answer.headers].flat())
       response.end(Buffer.from(await answer.arrayBuffer()))
     },
+    /** Once there's nothing left to do. */
+    async idle() { while (busy.size) await Promise.all(busy) },
     stop() { for (const one of databases.values()) one.close(); databases.clear() },
   }
 }
