@@ -32,7 +32,8 @@ const START = MINUTE
 const LARGEST = 1_000_000_000
 /** Previews run in their own process. It's capped here, given this long to answer, and dropped after this much quiet. */
 const PREVIEW_MEMORY_MB = 512
-const PREVIEW_TIMEOUT = 10_000
+// Below the admin's own wait, so a stuck preview is stopped here first and the admin gets a clean answer.
+const PREVIEW_TIMEOUT = 8_000
 const PREVIEW_IDLE = 60_000
 const isBuild = (id: string) => /^[a-z0-9][a-z0-9-]{0,79}$/.test(id)
 /** These are about one connection, so they aren't passed on. Node also fails on some of them. */
@@ -161,7 +162,8 @@ export async function startHost({ key, data: place, port, host, test, env = proc
   function stopPreview() {
     if (previewIdle) { clearTimeout(previewIdle); previewIdle = undefined }
     const one = preview; preview = undefined; previewId = undefined
-    if (one) void one.stop()
+    // A stuck preview won't answer SIGTERM (its event loop is busy), so end it at once rather than leave it spinning or orphan it when the host stops.
+    if (one) one.child.kill('SIGKILL')
   }
   async function previewFor(id: string): Promise<Running | undefined> {
     if (preview && previewId === id) return preview
@@ -187,23 +189,22 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     if (!child) return send(response, 503, { message: now() ? 'The preview is starting. Try again in a moment.' : 'No code is live here yet.' })
     if (previewIdle) clearTimeout(previewIdle)
     previewIdle = setTimeout(stopPreview, previewPause); previewIdle.unref()
-    let settled = false
+    let done = false
+    // Once a preview is abandoned or stuck, its process can't be reused, so stop it and let the next preview start a fresh one. This doesn't depend on who gives up first, the admin or the host, and never touches the process serving visitors.
+    const end = (kill: boolean) => { if (done) return; done = true; clearTimeout(timer); if (kill) stopPreview(); inside.destroy() }
     const inside = ask({ host: '127.0.0.1', port: child.port, agent, method: 'POST', path: request.url, headers: Object.fromEntries(Object.entries(request.headers).filter(([name]) => !HOP.has(name))) }, (answer) => {
-      settled = true; clearTimeout(timer)
+      if (done) return
+      done = true; clearTimeout(timer)
       response.writeHead(answer.statusCode!, answer.headers)
       answer.pipe(response)
       answer.on('error', () => response.destroy())
     })
-    // No answer in time means the draft is stuck in a loop: stop that process, since it can't be reused, and the next preview starts a fresh one. Visitors are never touched, because this isn't their process.
-    const timer = setTimeout(() => {
-      if (settled) return
-      settled = true
-      stopPreview()
-      inside.destroy()
-      if (!response.headersSent) send(response, 504, { message: 'The preview took too long and was stopped.' })
-    }, previewTimeout)
-    inside.on('error', () => { if (settled) return; settled = true; clearTimeout(timer); if (response.headersSent) response.destroy(); else send(response, 502, { message: 'The preview process stopped. Try again.' }) })
-    response.on('close', () => { if (!response.writableFinished) inside.destroy() })
+    // No answer in time means the draft is looping: stop the process and tell the admin.
+    const timer = setTimeout(() => { if (done) return; end(true); if (!response.headersSent) send(response, 504, { message: 'The preview took too long and was stopped.' }) }, previewTimeout)
+    // The process crashed or ran out of memory (its own exit clears it); or we ended it ourselves, in which case done is already set.
+    inside.on('error', () => { if (done) return; done = true; clearTimeout(timer); if (!response.headersSent) send(response, 502, { message: 'The preview process stopped. Try again.' }) })
+    // The admin gave up, or the connection dropped, before any answer: the process may be stuck mid-draw, so stop it rather than leave it running and hand it to the next preview.
+    response.on('close', () => { if (!done && !response.writableFinished) end(true) })
     request.pipe(inside)
   }
 
