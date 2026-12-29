@@ -1,5 +1,8 @@
 // What a website's code imports: fields, pages, collections and the site itself.
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import { checkPlugins, type Plugin, type PluginDescription } from './plugins.ts'
+
+export * from './plugins.ts'
 
 import { isMediaId, mediaSource, type MediaChoice } from './content.ts'
 
@@ -191,6 +194,8 @@ export interface Site {
   /** Each collection under its id, which ties it to its entries. */
   collections?: Record<string, Collection<any>>
   notFound?: ComponentType
+  /** Code that adds something to the website, such as forms(). It runs with the website, so only add what you trust. */
+  plugins?: Plugin[]
 }
 
 /** The fields that Wiblet gives every page and entry. They work empty. */
@@ -216,7 +221,7 @@ export function defineSite(site: Site): Site {
     const what = site.collections?.[id] ? 'collection' : 'page'
     if (id.includes('/')) throw new Error(`The id of ${what} "${id}" can’t have a / in it`)
     if (!path.startsWith('/')) throw new Error(`The path of ${what} "${id}" has to start with /`)
-    if (path.startsWith('/_wiblet')) throw new Error(`The path of ${what} "${id}" can’t be under /_wiblet, which Wiblet needs`)
+    if (/^\/_(wiblet|plugins)/.test(path)) throw new Error(`The path of ${what} "${id}" can’t be under /_wiblet or /_plugins, which Wiblet needs`)
     if (what === 'collection' && path.endsWith('/')) throw new Error(`The path of collection "${id}" can’t end with /`)
     const own = `${what} ${path}`
     if (paths.has(own)) throw new Error(`Two ${what}s use the path ${path}`)
@@ -225,6 +230,7 @@ export function defineSite(site: Site): Site {
       if (field.kind === 'entry' && !Object.hasOwn(site.collections ?? {}, field.collection)) throw new Error(`The field "${name}" of ${what} "${id}" picks from a collection that isn’t in the site’s collections`)
     }
   }
+  checkPlugins(site)
   return site
 }
 
@@ -236,7 +242,7 @@ export interface CollectionDescription extends PageDescription { item: string; t
  * A live website keeps the version it was built with, so the admin checks this first and leaves the website alone if they don't match.
  */
 export const BRIDGE_VERSION = 1
-export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** The pictures from the library that its code uses. */ media?: string[] }
+export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** The pictures from the library that its code uses. */ media?: string[]; plugins?: PluginDescription[] }
 export interface Release { version: string; publishedAt: string; by: string; content: Content; /** The last part of an entry's address, once it isn't the one in its id. */ slug?: string }
 
 /** Someone in the admin, and where they are: which page, and in which field's words. What they've highlighted goes from one letter to the other. */

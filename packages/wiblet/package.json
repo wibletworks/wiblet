@@ -17,6 +17,7 @@
     "./site": "./src/site.ts",
     "./build": "./src/build.ts",
     "./live": "./src/live.ts",
+    "./forms": "./src/forms.ts",
     "./host": "./src/host.ts",
     "./http": "./src/http.ts",
     "./marks": "./src/marks.ts",

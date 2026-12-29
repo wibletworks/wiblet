@@ -1,5 +1,5 @@
 // Runs a website on your own computer, from its source, and shows each change to the code on the pages that are open. build.ts makes the live one.
-import { statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename, join, relative } from 'node:path'
 import { createLogger, createServer as createVite, searchForWorkspaceRoot } from 'vite'
@@ -20,9 +20,14 @@ export interface SiteOptions {
   watch?: boolean
 }
 
+/** Everything that can be imported from Wiblet. Two copies of one of them wouldn't share what a page is drawn with. */
+const PARTS = Object.keys((JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as { exports: Record<string, unknown> }).exports).filter((name) => /^\.\/[a-z-]+$/.test(name)).map((name) => `wiblet${name.slice(1)}`)
+
 const savedAt = (file: string) => statSync(file, { throwIfNoEntry: false })?.mtimeMs
 
 export async function startSite({ root, port, key, data = join(root, '.wiblet'), watch = true }: SiteOptions) {
+  // Settings for plugins, such as a key for sending email. Git leaves this file out.
+  if (watch && existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'))
   const server = createServer()
   if (watch) process.env.WIBLET_CODE_ROOT = root
   const logger = createLogger('warn')
@@ -39,12 +44,13 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
     // Each element says where in the code it was written.
     ...(watch && { oxc: { jsx: { runtime: 'automatic', development: true, importSource: 'wiblet' } } }),
     // One copy of wiblet, shared by this file and the website's code.
-    ssr: { external: ['wiblet'] },
+    ssr: { external: ['wiblet', ...PARTS] },
     server: { middlewareMode: true, hmr: watch && { server }, ws: watch ? undefined : false, watch: watch ? undefined : null, fs: { allow: [searchForWorkspaceRoot(root), import.meta.dirname], deny: ['.wiblet/**', '**/.wiblet/**', '.env', '.env.*', '**/.git/**'] } },
   })
   const work = openWork(root, (news) => vite.ws.send('wiblet:work', news), () => vite.ws.clients.size)
   if (watch) vite.ws.on('wiblet:drawn', (page: Drawn) => work.drew(page))
-  const stop = async () => { work.stop(); for (const one of settling.values()) clearTimeout(one); await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)) }
+  let close = () => {}
+  const stop = async () => { work.stop(); for (const one of settling.values()) clearTimeout(one); await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)); close() }
   let changes = 0
   const change = watch ? watchCode(root) : undefined
   // Word of a save can come while the file is only half written, and Vite's watcher leaves out a second save within 50 ms, such as an editor tidying the code. So each file gets a moment, and if it was saved again in that time, everyone hears of it again.
@@ -93,6 +99,7 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
         },
       }),
     })
+    close = website.stop
     server.on('request', (request, response) => {
       if (request.url?.startsWith('/_wiblet/')) void website.answer(request, response)
       else vite.middlewares(request, response, () => void website.answer(request, response))

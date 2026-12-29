@@ -28,6 +28,7 @@ npx wiblet init ~/Developer/my-website
 - [Using the admin](docs/using-the-admin.md)
 - [Signing in](docs/signing-in.md)
 - [Building a website](docs/building-a-website.md)
+- [Plugins](docs/plugins.md)
 - [Connecting an agent](docs/connecting-an-agent.md)
 - [The admin on a server](docs/on-a-server.md)
 - [Deploying a website](docs/deploying.md)

@@ -17,7 +17,7 @@ export function makePackage(folder: string) {
   cpSync(join(here, 'src/client.d.ts'), join(folder, 'src/client.d.ts'))
   for (const name of ['template', 'LICENSE', 'README.md']) cpSync(join(here, name), join(folder, name), { recursive: true })
   mkdirSync(join(folder, 'docs'))
-  cpSync(join(repository, 'docs/building-a-website.md'), join(folder, 'docs/building-a-website.md'))
+  for (const name of ['building-a-website.md', 'plugins.md']) cpSync(join(repository, 'docs', name), join(folder, 'docs', name))
   const { private: _, ...about } = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')) as Record<string, unknown>
   writeFileSync(join(folder, 'package.json'), JSON.stringify(about, null, 2).replaceAll(/"\.\/src\/([\w-]+)\.ts"/g, '"./src/$1.js"'))
   return folder

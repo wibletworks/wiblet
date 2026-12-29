@@ -1,0 +1,94 @@
+// Plugins: how they run beside the website, and Forms, the first one.
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { definePlugin, defineService, offer, type Plugin } from 'wiblet'
+import { checkPlugins } from '../packages/wiblet/src/plugins.ts'
+import { install, keys } from './install.ts'
+
+const words = (form: Record<string, string>) => new URLSearchParams({ _form: 'feedback', _page: '/guides/deploying', _at: String(Date.now() - 60_000), _more: '', words: 'It left out Podman.', email: '', ...form })
+
+test('a visitor sends a form without JavaScript, and it’s kept beside the website', async (t) => {
+  const it = await install(t)
+  const send = (form: Record<string, string>, headers: Record<string, string> = {}) => fetch(`${it.site.url}/_plugins/forms/send`, { method: 'POST', body: words(form), redirect: 'manual', headers: { origin: it.site.url, ...headers } })
+  const page = (await it.visit('/guides/deploying')).html
+  assert.match(page, /<form[^>]* action="\/_plugins\/forms\/send#form-feedback"/)
+  assert.ok(!page.includes('<script src'), 'the page still sends no code')
+
+  const wrong = await send({ words: '', email: 'not an address <b>' })
+  const again = await wrong.text()
+  assert.equal(wrong.status, 422)
+  assert.match(again, /Fill this in\./)
+  assert.match(again, /Write an email address/)
+  assert.ok(again.includes('value="not an address &lt;b&gt;"'), 'what they typed is still there')
+  assert.match(again, /<h1>Deploying/, 'on the page they were on')
+
+  const sent = await send({ email: 'ana@example.com' })
+  assert.deepEqual([sent.status, sent.headers.get('location')], [303, '/guides/deploying?sent=feedback#form-feedback'])
+  assert.match((await it.visit('/guides/deploying?sent=feedback')).html, /role="status"[^>]*><p>Thank you\./)
+  assert.ok(existsSync(join(it.folder, 'plugins/forms.db')))
+
+  // What nobody should send.
+  assert.equal((await send({}, { origin: 'https://elsewhere.example' })).status, 403)
+  const odd: Record<string, string>[] = [{ _form: 'nothing' }, { _form: 'constructor' }, { _page: 'https://elsewhere.example' }, { _page: '//elsewhere.example' }]
+  for (const form of odd) assert.equal((await send(form)).status, 400, JSON.stringify(form))
+  assert.equal((await fetch(`${it.site.url}/_plugins/forms/nothing`)).status, 404)
+  assert.equal((await fetch(`${it.site.url}/_plugins/constructor/send`)).status, 404)
+  assert.equal((await fetch(`${it.site.url}/_plugins/forms/send`, { method: 'POST', body: 'x'.repeat(1_100_000) })).status, 413)
+  await send({ words: 'Buy now', _more: 'x' })
+  await send({ words: 'Too quick', _at: String(Date.now()) })
+
+  const use = async (tool: string, input: object, headers = {}) => (await it.call('use_plugin', { plugin: 'forms', tool, input }, headers))
+  const { answers } = (await use('list_answers', { form: 'feedback' })).body
+  assert.deepEqual(answers.map(({ values, page }: any) => [values, page]), [[{ words: 'It left out Podman.', email: 'ana@example.com' }, '/guides/deploying']])
+  const spam = (await use('list_answers', { form: 'feedback', spam: true })).body.answers
+  assert.deepEqual(spam.map(({ values }: any) => values.words).sort(), ['Buy now', 'Too quick'], 'what looks like a machine is kept too, apart')
+  await use('mark_spam', { id: spam[0].id, spam: false })
+  assert.equal((await use('list_answers', { form: 'feedback' })).body.answers.length, 2)
+  await use('delete_answer', { id: spam[0].id })
+  assert.equal((await use('delete_answer', { id: spam[0].id })).status, 422)
+  assert.equal((await use('list_answers', { form: 'nothing' })).status, 422)
+  assert.equal((await use('list_answers', { form: 'feedback', more: 1 })).status, 422)
+
+  await send({ words: '=HYPERLINK("https://evil.example")' })
+  const { file } = (await use('export_answers', { form: 'feedback' })).body
+  assert.match(file.text, /"'=HYPERLINK\(""https/, 'nothing in it runs in a spreadsheet')
+
+  // An agent that was only let in to look doesn't read what people wrote.
+  await it.admin.stop()
+  await it.site.stop()
+  await it.restartSite()
+  it.admin = await it.openAdmin(it.site.url)
+  const { token } = await (await fetch(`${it.admin.url}/api/agents`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Looker', level: 'read' }) })).json() as { token: string }
+  const looker = { authorization: `Bearer ${token}` }
+  await it.call('list_pages')
+  assert.equal((await use('list_answers', { form: 'feedback' }, looker)).status, 403)
+  assert.equal((await it.call('plugin_screen', { plugin: 'forms', place: 'menu' }, looker)).status, 403)
+  assert.equal((await use('list_answers', { form: 'feedback' })).body.answers.length, 2, 'they’re still there after the website started again')
+})
+
+test('an agent gets each plugin’s tools as its own', async (t) => {
+  const it = await install(t)
+  await it.call('list_pages')
+  const ask = async (method: string, params: object) => (await (await fetch(`${it.admin.url}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${keys.agent}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json() as any).result
+  const names = (await ask('tools/list', {})).tools.map(({ name }: { name: string }) => name)
+  assert.ok(names.includes('forms_list_answers'))
+  assert.ok(!names.includes('use_plugin') && !names.includes('plugin_screen'))
+  const answer = await ask('tools/call', { name: 'forms_list_answers', arguments: { form: 'feedback' } })
+  assert.deepEqual(JSON.parse(answer.content[0].text), { answers: [] })
+})
+
+test('a website’s plugins are checked when it starts, in words that say what to do', () => {
+  const post = defineService<{ go: () => string }>('post', 'something that posts letters')
+  const paint = defineService<object>('paint', 'something that paints')
+  const make = (name: string, more: Partial<Plugin> = {}) => definePlugin({ name, title: name.toUpperCase(), ...more })
+  const poster = make('poster', { offers: [offer(post, () => ({ go: () => 'gone' }))] })
+  assert.throws(() => checkPlugins({ plugins: [make('writer', { needs: [post] })] }), /The plugin WRITER needs something that posts letters\. Add a plugin that does that/)
+  checkPlugins({ plugins: [make('writer', { needs: [post] }), poster] })
+  checkPlugins({ plugins: [make('writer', { uses: [post] })] })
+  assert.throws(() => checkPlugins({ plugins: [poster, make('other', { offers: poster.offers! })] }), /Both POSTER and OTHER are something that posts letters/)
+  assert.throws(() => checkPlugins({ plugins: [poster, poster] }), /twice/)
+  assert.throws(() => checkPlugins({ plugins: [make('Not Good')] }), /small letters/)
+  assert.throws(() => checkPlugins({ plugins: [make('a', { needs: [paint], offers: poster.offers! }), make('b', { uses: [post], offers: [offer(paint, () => ({}))] })] }), /in a circle: A, B, A/)
+})

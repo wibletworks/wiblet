@@ -1,0 +1,130 @@
+// What a plugin is. It's code that the website's owner chose, and it runs with the website. The admin never runs any of it: it asks the website, and draws what comes back.
+import { createContext, useContext, type ReactNode } from 'react'
+import type { DatabaseSync } from 'node:sqlite'
+import type { Site } from './index.ts'
+
+/** Something that one plugin offers and others can ask for by what it does, whichever plugin that is. */
+export interface Service<Offer> { id: string; /** What to call it, such as "something that sends email". */ label: string; /** Only there for TypeScript. */ offer?: Offer }
+export const defineService = <Offer>(id: string, label: string): Service<Offer> => ({ id, label })
+
+export interface Email { to: string | string[]; subject: string; text: string; replyTo?: string; /** The same one never goes twice. */ key?: string }
+export const sendsEmail = defineService<{ /** Why it can't send anything yet, if it can't. */ trouble: () => string | undefined; send: (email: Email) => Promise<void> }>('email', 'something that sends email')
+
+/** What happens on the website that plugins may want to know. A plugin can add its own by declaring them here. */
+export interface PluginEvents {
+  /** A visitor sent a form. It doesn't say what they wrote. */
+  form_sent: { form: string; page: string }
+}
+
+/** What the admin sends along when someone opens a part of a plugin's screen. */
+export type Params = Record<string, string>
+export type Cell = string | { text: string; /** Opens another part of the screen. */ open?: Params; /** Opens a page in the editor, by its id. */ page?: string; /** Smaller, for what matters less. */ quiet?: true }
+export interface Act { label: string; tool: string; input?: Record<string, unknown>; /** Asks first. */ sure?: string }
+/** A piece of a plugin's screen. It's only data, and the admin decides how it looks. */
+export type Block =
+  | { kind: 'heading' | 'text'; text: string }
+  | { kind: 'notice'; title: string; text?: string; tone?: 'warning' | 'stop' }
+  | { kind: 'numbers'; items: { label: string; value: string; note?: string }[] }
+  | { kind: 'links'; label: string; items: { label: string; open: Params; current?: boolean }[] }
+  | { kind: 'table'; columns: string[]; rows: { cells: Cell[]; acts?: Act[] }[]; empty?: string }
+  | { kind: 'details'; items: { label: string; value: string }[] }
+  | { kind: 'acts'; items: Act[] }
+  | { kind: 'form'; tool: string; label: string; fields: { name: string; label: string; help?: string; value?: string }[] }
+  | { kind: 'chart'; label: string; points: { at: string; value: number }[] }
+
+/** Where a plugin can show something in the admin: its own place in the menu, a tab under SEO, or beside a page's search words in the editor, with { page, path }. */
+export type ScreenPlace = 'menu' | 'seo' | 'page'
+
+export interface ToolInput { type: 'text' | 'number' | 'toggle'; description: string; optional?: true }
+export interface Tool {
+  title: string
+  description: string
+  input?: Record<string, ToolInput>
+  /** How far an agent has to be let in: only to look, to change drafts, or to change what's live. */
+  level: 'read' | 'edit' | 'publish'
+  /** What it gives goes to whoever asked. A file is saved, if a person did. */
+  run: (context: PluginContext, input: any, by: string) => unknown
+}
+export interface FileAnswer { file: { name: string; text: string } }
+
+/** What a plugin gets to work with. It never gets the website's keys, what's published, or another plugin's data. */
+export interface PluginContext {
+  /** Its own SQLite database. New builds and older ones use the same one, so only ever add to its tables. */
+  database: DatabaseSync
+  /** The settings that it declared, from the website's environment. */
+  settings: Record<string, string | undefined>
+  /** What another plugin offers. It's undefined if none does, and one that's in needs is always there. */
+  use: <Offer>(service: Service<Offer>) => Offer | undefined
+  emit: <Name extends keyof PluginEvents>(name: Name, detail: PluginEvents[Name]) => void
+  /** The website's name, and where visitors open it if anyone has said. */
+  site: { name: string; address: string | undefined }
+  /** Whether it's the test website, or on someone's own computer. */
+  mode: 'live' | 'test' | 'local'
+  /** Draws a page of the website again, with something for the plugin's components to show. */
+  page: (request: Request, path: string, state: unknown, status?: number) => Promise<Response>
+  /** Does something after the visitor has their answer. */
+  later: (work: () => Promise<void> | void) => void
+}
+
+export interface Plugin {
+  /** Small letters and dashes. It ties the plugin to its data, so keep it. */
+  name: string
+  /** What people call it, in the admin's menu. */
+  title: string
+  /** What it reads from the website's environment. Nothing else there reaches it. */
+  settings?: Record<string, { label: string; optional?: true }>
+  /** What it can't work without. */
+  needs?: Service<any>[]
+  /** What it uses if it's there. */
+  uses?: Service<any>[]
+  offers?: { service: Service<any>; make: (context: PluginContext) => unknown }[]
+  /** Its own addresses for visitors, under /_plugins/ and its name. */
+  routes?: Record<string, (request: Request, context: PluginContext) => Promise<Response> | Response>
+  /** What it adds to every page: at the end of the head, and at the end of the page. */
+  everyPage?: (context: PluginContext, page: { path: string; title: string }) => { head?: ReactNode; end?: ReactNode }
+  on?: { [Name in keyof PluginEvents]?: (detail: PluginEvents[Name], context: PluginContext) => void | Promise<void> }
+  screens?: Partial<Record<ScreenPlace, (context: PluginContext, params: Params) => Block[] | Promise<Block[]>>>
+  tools?: Record<string, Tool>
+}
+/** Types a service and what a plugin offers for it together. */
+export const offer = <Offer>(service: Service<Offer>, make: (context: PluginContext) => Offer) => ({ service, make })
+export const definePlugin = (plugin: Plugin): Plugin => plugin
+
+/** What the admin knows about a plugin. */
+export interface PluginDescription {
+  name: string
+  title: string
+  screens: ScreenPlace[]
+  tools: Record<string, Omit<Tool, 'run'>>
+  /** Whether each setting is there. Never what it says. */
+  settings: { name: string; label: string; optional?: true; set: boolean }[]
+}
+
+/** Finds what's wrong with a website's plugins, in words that say what to do. */
+export function checkPlugins({ plugins = [] }: Pick<Site, 'plugins'>) {
+  const names = new Set<string>()
+  const from = new Map<string, Plugin>()
+  for (const plugin of plugins) {
+    if (!/^[a-z][a-z0-9-]*$/.test(plugin.name)) throw new Error(`The plugin name "${plugin.name}" can only have small letters, numbers and dashes`)
+    if (names.has(plugin.name)) throw new Error(`The plugin "${plugin.name}" is in the site’s plugins twice`)
+    names.add(plugin.name)
+    for (const { service } of plugin.offers ?? []) {
+      if (from.has(service.id)) throw new Error(`Both ${from.get(service.id)!.title} and ${plugin.title} are ${service.label}. Keep one of them in the site’s plugins`)
+      from.set(service.id, plugin)
+    }
+  }
+  for (const plugin of plugins) for (const { id, label } of plugin.needs ?? []) if (!from.has(id)) throw new Error(`The plugin ${plugin.title} needs ${label}. Add a plugin that does that to the site’s plugins`)
+  const look = (plugin: Plugin, path: Plugin[]) => {
+    if (path.includes(plugin)) throw new Error(`These plugins need each other in a circle: ${[...path.slice(path.indexOf(plugin)), plugin].map((one) => one.title).join(', ')}`)
+    for (const { id } of [...plugin.needs ?? [], ...plugin.uses ?? []]) { const other = from.get(id); if (other) look(other, [...path, plugin]) }
+  }
+  for (const plugin of plugins) look(plugin, [])
+}
+
+/** The visit that a page is being drawn for. */
+export const VisitContext = createContext<{ path: string; query: string; state: Record<string, unknown> }>({ path: '/', query: '', state: {} })
+/** For a plugin's own components: which page this is, and what its server code wants shown there. */
+export function useVisit<State>(plugin: string) {
+  const { path, query, state } = useContext(VisitContext)
+  return { path, query: new URLSearchParams(query), state: state[plugin] as State | undefined }
+}

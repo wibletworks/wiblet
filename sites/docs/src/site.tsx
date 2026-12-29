@@ -1,4 +1,6 @@
 import { defineSite, type LayoutProps } from 'wiblet'
+import { forms } from 'wiblet/forms'
+import { feedback } from './feedback.tsx'
 import { GUIDES } from './guides.tsx'
 import home from './pages/home.tsx'
 import { blog, posts } from './posts.tsx'
@@ -35,6 +37,7 @@ export default defineSite({
   layout: Layout,
   pages: { home, ...GUIDES, blog },
   collections: { posts },
+  plugins: [forms({ forms: { feedback } })],
   notFound: () => (
     <div className="missing">
       <h1>There’s no page at this address</h1>

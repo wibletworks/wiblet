@@ -12,6 +12,8 @@ import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Fault, ty
 import { drawWithFields } from './marks.ts'
 import { robots, sitemap } from './seo.ts'
 import { mediaCheck, openMedia } from './media.ts'
+import { openPlugins } from './plugin-host.ts'
+import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
 
@@ -25,6 +27,8 @@ export interface WebsiteOptions {
   changes?: () => number
   /** Where visitors open it, if the code or the request shouldn't decide. */
   address?: string | undefined
+  /** Where plugins find their settings. */
+  env?: NodeJS.ProcessEnv
   /** Shows pages that nobody has published, and takes the whole content at once. Whoever runs it decides who can see it. */
   test?: boolean
   /** On your own computer only. */
@@ -43,7 +47,7 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, test, dev }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, env = process.env, test, dev }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -106,17 +110,27 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
     const site = await load()
     if (action === 'site' && request.method === 'GET') {
       const needs = mediaInCode().filter((id) => !media.has(id))
-      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
+      return send(response, 200, { bridge: BRIDGE_VERSION, site: { ...describeSite(site), ...(site.plugins?.length && { plugins: plugins.describe(site) }) }, ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
     if (action === 'check' && request.method === 'GET') return send(response, 200, { problems: check(site) })
     if (action === 'addresses' && request.method === 'GET') { lookForMoves(site); return send(response, 200, addresses.list()) }
-    if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', 'redirect', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
+    if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
-    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean }
+    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; input?: unknown; screen?: ScreenPlace; params?: Params }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
     if (dev && action === 'work') return send(response, 200, await dev.hear(body, site))
     // A test website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
     if (test && action === 'content') { keep(body.published ?? {}); addresses.replace(body.redirects ?? []); return send(response, 200, { problems: check(site) }) }
+    if (action === 'plugin') {
+      const { plugin = '', tool, input = {}, screen = 'menu', params = {}, by = 'Someone' } = body
+      try {
+        const answer = tool ? await plugins.tool(site, plugin, tool, input, by) : await plugins.screen(site, plugin, screen, params)
+        return answer ? send(response, 200, tool ? answer : { blocks: answer }) : send(response, 404, { message: 'This website’s plugins don’t have that.' })
+      } catch (error) {
+        console.error(error)
+        return send(response, 422, { message: (error as Error).message })
+      }
+    }
     if (action === 'redirect') {
       const { from = '', to = null, by = 'Someone' } = body
       lookForMoves(site)
@@ -148,7 +162,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
     try {
-      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change, originFor(site, request))) : draw(site, place, content, published)
+      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change, { origin: originFor(site, request) })) : draw(site, place, content, published)
     } catch (error) {
       return send(response, 422, { message: `The page’s code failed with this content: ${(error as Error).message}` })
     }
@@ -177,9 +191,21 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
     media.send(request, response, id)
   }
 
-  async function show(request: IncomingMessage, response: ServerResponse) {
-    const path = new URL(request.url ?? '/', 'http://website').pathname.replace(/(.)\/+$/, '$1')
-    const site = await load()
+  const plugins = openPlugins({
+    data, env, mode: test ? 'test' : dev ? 'local' : 'live',
+    address: (site) => address ?? site.address,
+    // Drawing a page for a plugin goes the same way as for any visitor.
+    async page(site, { headers, url }, path, state, status = 200) {
+      const seen: { status: number; headers: Record<string, string>; body: string } = { status: 200, headers: {}, body: '' }
+      const response = { writeHead(status: number, headers: Record<string, string>) { Object.assign(seen, { status, headers }); return response }, end(body = '') { seen.body = body } }
+      await show({ method: 'GET', url: path + new URL(url).search, headers: { host: headers.get('host') ?? undefined, 'x-forwarded-proto': headers.get('x-forwarded-proto') ?? undefined } } as unknown as IncomingMessage, response as unknown as ServerResponse, site, { state, status })
+      return new Response(seen.body, { status: seen.status, headers: { ...seen.headers, 'cache-control': 'no-store' } })
+    },
+  })
+
+  async function show(request: IncomingMessage, response: ServerResponse, site: Site, { state, status }: { state?: Record<string, unknown>; status?: number } = {}) {
+    const url = new URL(request.url ?? '/', 'http://website')
+    const path = url.pathname.replace(/(.)\/+$/, '$1')
     const origin = originFor(site, request)
     if (path === `/${searchKey(key)}.txt`) return void response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(searchKey(key))
     if (path === '/robots.txt' || path === '/sitemap.xml') return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : path.endsWith('xml') ? sitemap(site, published, origin) : robots(origin))
@@ -192,11 +218,13 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
     const draft = place && dev?.draft(place.id)
     const early = (dev || test) && place && (draft || !place.slug) && !visible
     const lead = visible || early ? undefined : addresses.find(path)
-    if (lead?.to) return void response.writeHead(301, { location: new URL(request.url ?? '/', 'http://website').search && !/[?#]/.test(lead.to) ? lead.to + new URL(request.url ?? '/', 'http://website').search : lead.to, 'cache-control': 'no-cache' }).end()
+    if (lead?.to) return void response.writeHead(301, { location: url.search && !/[?#]/.test(lead.to) ? lead.to + url.search : lead.to, 'cache-control': 'no-cache' }).end()
     if (!visible && !early && !lead && !dev && request.method === 'GET') addresses.notFound(path, linkedFrom(request))
     const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
-    const html = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change, what.id ? origin : undefined)) : draw(site, what, content, published, undefined, what.id ? origin : undefined)
-    response.writeHead(visible || early ? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
+    const visit = { origin: what.id ? origin : undefined, query: url.search, ...(state && { state }) }
+    const drawn = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change, visit)) : draw(site, what, content, published, undefined, visit)
+    const html = plugins.finish(site, drawn, { path, title: what.title(content) })
+    response.writeHead(status ?? (visible || early) ? status ?? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
     if (request.method === 'HEAD') return void response.end()
     response.end(dev ? await dev.page(path, html, { id: what.id, title: place ? what.title(content) : 'Nothing', state: early ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)
   }
@@ -209,10 +237,11 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
         lookAgain()
         if (own) return await bridgeMedia(request, response, picture!)
         if (action) return await bridge(request, response, action)
+        if (request.url?.startsWith('/_plugins/')) { const site = await load(); return await plugins.answer(site, request, response, originFor(site, request)) }
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
         const full = picture && mediaOf(picture)
         if (full && canShow(full) && media.has(full)) return media.send(request, response, picture)
-        await show(request, response)
+        await show(request, response, await load())
       } catch (error) {
         // The preview says it in fewer words, with the place in the code, and only once.
         if (!dev && !action && !own) note((request.url ?? '/').split('?')[0]!.slice(0, 200), error)
@@ -223,6 +252,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
         response.end(fault ?? 'Something went wrong with this page. Try again in a little while.')
       }
     },
+    stop: () => plugins.stop(),
     /** Pages that visitors can't see yet, by title. */
     unpublished: async () => {
       const site = await load()

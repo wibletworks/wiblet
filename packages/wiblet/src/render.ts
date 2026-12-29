@@ -3,6 +3,7 @@ import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { forPage, isSlug, isSeo, tidy } from './content.ts'
 import { PublishedEntries, type Collection, type Content, type Entry, type EntryInfo, type Fields, type Release, type SeoDefaults, type Site } from './index.ts'
+import { VisitContext } from './plugins.ts'
 import { withHead } from './seo.ts'
 
 /** What a website keeps: the live version of each page and entry, by id. */
@@ -43,8 +44,10 @@ export const isWrittenInCode = (place: Place) => !place.slug && !Object.keys(pla
 /** The page's own fields. The ones for search engines are Wiblet's, and go in the head. */
 const own = (content: Content) => Object.fromEntries(Object.entries(content).filter(([name]) => !isSeo(name)))
 
-/** The origin is where visitors open the website. Without one, search engines get nothing. */
-export function draw(site: Site, place: Place, given: Content, published: Published, change = (content: Content) => content, origin?: string) {
+/** Who a page is drawn for. */
+export interface Visit { /** Where visitors open the website. Without it, search engines get nothing. */ origin?: string | undefined; query?: string; /** What each plugin wants its components to show. */ state?: Record<string, unknown> }
+
+export function draw(site: Site, place: Place, given: Content, published: Published, change = (content: Content) => content, { origin, query = '', state = {} }: Visit = {}) {
   const info = ({ id, slug = '', path }: Place): EntryInfo => {
     const release = published[id]
     return { id, slug, path, ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }) }
@@ -58,6 +61,6 @@ export function draw(site: Site, place: Place, given: Content, published: Publis
 
   const content = tidy(place.fields, given, place.start)
   const page = createElement(place.component, { content: own(change(forPage(place.fields, content))), ...(place.slug && { entry: info(place) }) })
-  const html = '<!doctype html>' + renderToStaticMarkup(createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page })))
+  const html = '<!doctype html>' + renderToStaticMarkup(createElement(VisitContext.Provider, { value: { path: place.path, query, state } }, createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page }))))
   return origin === undefined ? html : withHead(html, site, place, content, origin, published)
 }
