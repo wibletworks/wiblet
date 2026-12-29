@@ -32,7 +32,7 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
       {failure ? <Notice tone="stop" title="This page didn’t open"><p>{failure.message}</p><button type="button" className="button" onClick={() => void session.refresh()}>Try again</button></Notice> : <><div className="waiting" /><div className="waiting" /></>}
     </div>
   )
-  if (page.state === 'code') return <div className="screen"><h1>{page.title}</h1><p>This page is written in code, so there’s nothing to fill in here. <a href={page.url} target="_blank" rel="noreferrer">Open it</a>.</p></div>
+  if (page.state === 'code') return <CodePage page={page} />
 
   const problems = page.mustFixToPublish.filter((problem) => checked || !problem.blank)
   const upToDate = page.state === 'live' && session.phase === 'saved'
@@ -103,6 +103,23 @@ export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
   )
 }
 
+/** A page with nothing to fill in. It shows the page, and where to change it. */
+function CodePage({ page }: { page: Answer<'get_page'> }) {
+  return (
+    <div className="editor">
+      <header>
+        <div className="title"><h1>{page.title}</h1><State state="code" /></div>
+        <a className="button" href={page.url} target="_blank" rel="noreferrer">Open it <Icon name="external" /></a>
+      </header>
+      <div className="messages">
+        {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message}</p></Notice>}
+        <p className="where">This page is written in code, so there’s nothing to fill in here. Change it in {page.source ? <code>{page.source}</code> : 'the website’s repository'}.</p>
+      </div>
+      <section className="side" aria-label="Preview"><Preview id={page.id} stamp={String(page.website.codeVersion)} website={page.website} /></section>
+    </div>
+  )
+}
+
 function Visibility({ page, takeDown, remove }: { page: Answer<'get_page'>; takeDown: () => void; remove: () => void }) {
   const live = page.state !== 'not_published'
   return (
@@ -149,7 +166,7 @@ function Preview({ id, stamp, website }: { id: string; stamp: string; website: A
     <div className="preview" ref={pane}>
       {failure ? <Notice tone="stop" title="The preview didn’t load"><p>{failure.message}</p></Notice>
         : !html ? <p className="quiet">{website.on ? 'Drawing the preview…' : 'The preview shows here once the website is on.'}</p>
-        : <iframe ref={frame} title="Preview of the draft" sandbox="allow-same-origin" srcDoc={html} onLoad={() => frame.current?.contentWindow?.scrollTo(0, scrolled.current)}
+        : <iframe ref={frame} title="Preview" sandbox="allow-same-origin" srcDoc={html} onLoad={() => frame.current?.contentWindow?.scrollTo(0, scrolled.current)}
             style={{ width: Math.max(WIDE, size.width), height: size.height / scale, transform: `scale(${scale})` }} />}
     </div>
   )

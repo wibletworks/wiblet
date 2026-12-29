@@ -47,10 +47,17 @@ export interface Page {
   path: string
   fields: Fields
   start: Content
+  source?: string
   component: ComponentType<{ content: any }>
 }
 
-interface WrittenInCode { title: string; path: string; component: ComponentType }
+interface WrittenInCode {
+  title: string
+  path: string
+  /** The file its words are in, from the top of the repository. The admin and agents are told to change it there. */
+  source?: string
+  component: ComponentType
+}
 interface Editable<F extends Fields> {
   title: string
   path: string
@@ -151,7 +158,7 @@ export function defineSite(site: Site): Site {
 }
 
 /** The part of a site that the admin needs: everything but the React. */
-export interface PageDescription { id: string; title: string; path: string; fields: Fields; start: Content }
+export interface PageDescription { id: string; title: string; path: string; fields: Fields; start: Content; source?: string }
 export interface CollectionDescription extends PageDescription { item: string; titledBy: string }
 /**
  * The version of what the admin and a website say to each other. It only goes up when an older website couldn't understand a newer admin.
@@ -163,6 +170,6 @@ export interface Release { version: string; publishedAt: string; by: string; con
 
 export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,
-  pages: Object.entries(site.pages).map(([id, { title, path, fields, start }]) => ({ id, title, path, fields, start })),
+  pages: Object.entries(site.pages).map(([id, { title, path, fields, start, source }]) => ({ id, title, path, fields, start, ...(source && { source }) })),
   collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, fields, start }) => ({ id, title, item, path, titledBy, fields, start })),
 })

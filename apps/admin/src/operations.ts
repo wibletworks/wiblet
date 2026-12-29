@@ -12,7 +12,7 @@ import type { Website } from './website.ts'
 export interface Context { store: Store; website: Website; guides: string; by: string }
 
 export type PageState = 'not_published' | 'changed' | 'live' | 'code'
-export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string }
+export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; source?: string; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string }
 export interface Choice { id: string; title: string; published: boolean }
 export interface PageDetails extends PageSummary {
   fields: Fields
@@ -67,6 +67,7 @@ function describe({ store, website }: Context, item: Item) {
   const summary: PageSummary = {
     id: item.id, title: item.collection ? String(draft[item.collection.titledBy]).trim() || `Untitled ${item.collection.item}` : item.title, path: item.path, url: website.url + item.path, state,
     ...(item.collection && { collection: item.collection.id }),
+    ...(state === 'code' && item.source && { source: item.source }),
     ...(saved && { editedBy: saved.editedBy, editedAt: saved.editedAt }),
     ...(live && { publishedBy: live.by, publishedAt: live.publishedAt }),
   }
@@ -106,7 +107,7 @@ async function open(context: Context, id: string, needsWebsite = false) {
 }
 
 const editable = (page: Item) => {
-  if (!page.collection && !Object.keys(page.fields).length) throw new Problem('invalid', `"${page.title}" is written in code, so its content changes in the website’s repository.`)
+  if (!page.collection && !Object.keys(page.fields).length) throw new Problem('invalid', `"${page.title}" is written in code. Change it in ${page.source ?? 'the website’s repository'}.`)
 }
 const sameRevision = (mine: number, theirs: number) => {
   if (mine !== theirs) throw new Problem('changed_since', `Someone changed the draft since you last read it (revision ${mine} is now ${theirs}). Look at what’s there now, then try again.`)
@@ -144,7 +145,7 @@ const revision = z.number().int().describe('The revision you last read. If the d
 export const operations = {
   list_pages: operation({
     title: 'List pages and collections',
-    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (nothing to edit here). Also lists the collections that entries can be added to, and says whether the website is on.',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). Also lists the collections that entries can be added to, and says whether the website is on.',
     input: {},
     reads: true,
     run: async (context) => {

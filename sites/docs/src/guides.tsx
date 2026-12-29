@@ -9,7 +9,7 @@ import agents from '../../../docs/connecting-an-agent.md?raw'
 const guide = (title: string, name: string, markdown: string) => {
   const html = marked.parse(markdown.replaceAll(/\]\((?!https?:)([a-z-]+)\.md(#[a-z-]+)?\)/g, '](/guides/$1$2)'), { async: false })
     .replaceAll(/<h([23])>(.*?)<\/h\1>/g, (_, level, words) => `<h${level} id="${slugFrom(words)}">${words}</h${level}>`)
-  return definePage({ title, path: `/guides/${name}`, component: () => <article dangerouslySetInnerHTML={{ __html: html }} /> })
+  return definePage({ title, path: `/guides/${name}`, source: `docs/${name}.md`, component: () => <article dangerouslySetInnerHTML={{ __html: html }} /> })
 }
 
 export const GUIDES = {
