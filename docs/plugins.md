@@ -26,6 +26,8 @@ Wiblet’s own plugins, [Forms](#forms), [Email](#email), [PostHog](#posthog) an
 
 If a plugin needs another one that isn’t there, the build stops and says what to add.
 
+One that somebody else made comes as a package. [Install it from a file in the website’s folder](writing-a-plugin.md#share-it-as-a-package), or from npm at an exact version, and add it to `plugins` in the same way. Its own guide says which settings it needs.
+
 ### Settings and secrets
 
 A plugin that needs a secret, such as a key for sending email, reads it from the website’s environment. **Never put one in the code or in the content.**
@@ -33,6 +35,7 @@ A plugin that needs a secret, such as a key for sending email, reads it from the
 | Where the website runs | Where the setting goes |
 | --- | --- |
 | On your computer | A file called `.env` in the website’s folder, which git leaves out |
+| On your computer, with `npm run server` in Wiblet’s folder | The terminal that you start it from, such as `RESEND_API_KEY=… npm run server` |
 | With Wiblet’s `compose.yaml` | A file called `website.env` beside it, which git leaves out too |
 | Anywhere else | The environment of the website, not the admin’s |
 
@@ -116,7 +119,7 @@ plugins: [forms({ forms: { contact } }), email({ from: 'The Harbour <hello@examp
 
 **Email** in the admin’s menu can send a test. It also lists what was sent in the last 90 days and why something didn’t go. It doesn’t keep what an email said.
 
-- **Nothing is sent from the test website.** On your own computer, it’s only sent if you put a key in `.env`.
+- **Nothing is sent from the test website.** On your own computer, it’s only sent if you put a key in `.env`. To see your emails without a Resend account, use [a stand-in](writing-a-plugin.md#try-it-without-the-real-service).
 - **It isn’t for newsletters.** It sends one plain email at a time, when something on the website asks for it.
 
 ## PostHog
@@ -192,48 +195,4 @@ Agents get the same with `google_search_overview`, `google_search_page`, `google
 
 ## Write your own
 
-A plugin is an object. Yours can live in the website’s own code, or in a package that you add at a fixed version.
-
-```tsx
-import { definePlugin, defineSite } from 'wiblet'
-
-const hello = definePlugin({
-  name: 'hello',
-  title: 'Hello',
-  settings: { HELLO_KEY: { label: 'the key from hello.example' } },
-  // Its own addresses: /_plugins/hello/wave
-  routes: { wave: (request, { settings }) => new Response(settings.HELLO_KEY ? 'Hello' : 'Not set up') },
-  screens: { menu: () => [{ kind: 'text', text: 'Hello from the website.' }] },
-})
-```
-
-These are all the ways in:
-
-| | What it does |
-| --- | --- |
-| `routes` | Answers visitors at `/_plugins/<name>/…`, on the server. `context.page` draws a page again, with something for your own components to show through `useVisit` |
-| `everyPage` | Adds elements to the end of every page’s head or body, such as a script |
-| `on` | Hears about something on the website, such as `form_sent` |
-| `screens` | Shows something in the admin: in the `menu`, as a tab under `seo`, or on a `page`’s form. It gives data, such as a table, and the admin draws it |
-| `tools` | Does something for people and agents. `level` says how far an agent has to be let in |
-| `offers`, `uses`, `needs` | Lets plugins work together. See below |
-
-Each gets a `context` with its own SQLite `database`, the `settings` that it named, and nothing else of Wiblet’s. A new build and the one before it use the same database, so only ever add tables and columns.
-
-It can also export React components, and collections that people add to `collections` in their own code.
-
-### Use what another plugin does
-
-A plugin asks for the thing, not for the plugin that does it:
-
-```tsx
-import { offer, sendsEmail } from 'wiblet'
-
-uses: [sendsEmail],                        // works without it
-needs: [sendsEmail],                       // the build stops without it
-
-const email = context.use(sendsEmail)
-if (email && !email.trouble()) await email.send({ to, subject, text })
-```
-
-Any plugin can do the sending, with `offers: [offer(sendsEmail, (context) => ({ … }))]`. Make a kind of your own with `defineService`. Two plugins that offer the same thing, or that need each other in a circle, stop the build.
+[Writing a plugin](writing-a-plugin.md) has a whole one to copy, everything that a plugin can do, and how to share it with others.

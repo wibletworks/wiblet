@@ -192,10 +192,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     everyPage: (context) => { tidy(context); return {} },
     routes: {
       async send(request, context) {
-        // Another website can't fill in this one's forms for someone.
-        const from = request.headers.get('origin')
         if (request.method !== 'POST') return new Response('A form goes here.', { status: 405, headers: { allow: 'POST' } })
-        if (request.headers.get('sec-fetch-site') !== 'same-origin' && from && (!URL.canParse(from) || new URL(from).host !== request.headers.get('host'))) return new Response('This form can only be sent from its own website.', { status: 403 })
         const given = await request.formData().catch(() => undefined)
         const id = given?.get('_form')
         const form = typeof id === 'string' && Object.hasOwn(all, id) ? all[id] as FormDefinition : undefined
