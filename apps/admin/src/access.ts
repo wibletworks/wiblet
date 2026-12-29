@@ -28,8 +28,8 @@ export const STAYS = 90 * DAY
 const digest = (token: string) => createHash('sha256').update(token).digest('hex')
 const now = () => new Date().toISOString()
 
-/** The first key is one that an older Wiblet made. It goes in the list with the rest, once. */
-export function openAccess(db: DatabaseSync, firstKey?: string) {
+/** The first key is one that an older Wiblet made. It goes in the list with the rest, once. On a server, an agent has to be someone's. */
+export function openAccess(db: DatabaseSync, firstKey?: string, needsPerson = false) {
   const isNew = !db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'agents'`).get()
   db.exec('CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, person TEXT REFERENCES people ON DELETE CASCADE, name TEXT NOT NULL, level TEXT NOT NULL, token TEXT UNIQUE, made_at TEXT NOT NULL, last_used TEXT)')
   type Row = Record<string, string | null>
@@ -38,7 +38,7 @@ export function openAccess(db: DatabaseSync, firstKey?: string) {
     id: row.id!, name: row.name!, level: row.level as Level, kind: row.token ? 'token' : 'signed_in', madeAt: row.made_at!,
     ...(row.person && { person: { id: row.person, name: row.whose! } }), ...(row.last_used && { lastUsed: row.last_used }),
   })
-  const one = (where: string, value: string) => { const row = db.prepare(`${SELECT} WHERE ${where} = ?`).get(value) as Row | undefined; return row && read(row) }
+  const one = (where: string, value: string) => { const row = db.prepare(`${SELECT} WHERE ${where} = ?`).get(value) as Row | undefined; return row && (row.person || !needsPerson) ? read(row) : undefined }
   function add(name: string, level: Level, person: string | null, token: string | null) {
     const called = name.trim()
     if (!called || called.length > 60) throw new Problem('invalid', 'Give it a name, up to 60 letters.')

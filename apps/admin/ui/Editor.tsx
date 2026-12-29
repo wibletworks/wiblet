@@ -128,7 +128,7 @@ export function Editor({ id, go, me }: { id: string; go: (path: string) => void;
 
       <div className="messages">
         {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} You can keep editing, and your draft is saved.</p></Notice>}
-        {!draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin isn’t answering"><p>Check that it’s still running in the terminal. {draft.busy ? 'What you just typed is only in this tab, so keep it open. It’s sent as soon as the admin is back.' : 'You can keep typing here, and it’s sent as soon as the admin is back.'}</p></Notice>}
+        {!draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin isn’t answering"><p>Check that it’s still running, and that you’re online. {draft.busy ? 'What you just typed is only in this tab, so keep it open. It’s sent as soon as the admin is back.' : 'You can keep typing here, and it’s sent as soon as the admin is back.'}</p></Notice>}
         {failure && failure.code !== 'website_off' && draft.connected && <Notice tone="stop" title={failure.code === 'invalid' ? 'Not published' : 'That didn’t work'}><p>{failure.message}</p></Notice>}
         {failure?.code === 'website_off' && page.website.on && <Notice tone="stop" title="That needs the website"><p>{failure.message}</p></Notice>}
         {undone && <div className="undo" role="status">{undone.said} <button type="button" className="plain" onClick={() => draft.undoLast()}>Undo</button></div>}

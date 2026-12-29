@@ -60,7 +60,7 @@ export function openLocal(website: Website, media: ReturnType<typeof openMedia>,
     if (!stopped) looking = setTimeout(look, wait).unref()
   }
   // A website somewhere else is never running from its code.
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(website.url).hostname)) void look()
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(website.at).hostname)) void look()
 
   return {
     changed() { if (started !== undefined) waiting ??= setTimeout(() => { waiting = undefined; void push() }, PAUSE).unref() },

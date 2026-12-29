@@ -300,10 +300,9 @@ node dist/server.js
 - **Keep `WIBLET_DATA` outside `dist`,** on storage that outlasts a deploy. It’s the only copy of the content that the website uses. Back it up.
 - **Put it behind HTTPS.** Wiblet doesn’t do that itself, and the key would otherwise travel in the open.
 - **To deploy a new version,** replace `dist` and restart. The content stays. To go back, put the old `dist` in place.
-- **To publish to it,** start the admin with `WIBLET_SITE_URL` set to the website’s address and `WIBLET_SITE_KEY` set to the same key. An admin works with one website at a time.
+- **To publish to it,** run [the admin on a server](on-a-server.md) too, or start the one on your computer with `WIBLET_SITE_URL` set to the website’s address and `WIBLET_SITE_KEY` set to the same key. An admin works with one website at a time.
 
 ## What isn’t here yet
 
-- The admin stays on your own computer, even when the website is on a server.
 - There’s no test website to publish to first, and no one-step deploy.
 - The website on your computer has its own content. It can’t use the content of a Wiblet somewhere else yet.

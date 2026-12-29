@@ -1,8 +1,8 @@
 # Signing in
 
-On your own computer, nobody signs in. Your name on what you change comes from git, and only that computer can open the admin.
+On your own computer, nobody has to sign in. Your name on what you change comes from git, and only that computer can open the admin.
 
-Once you make an account, everybody signs in, and each change says who made it.
+Once you make an account, everybody signs in, and each change says who made it. [On a server](on-a-server.md), everybody signs in from the start.
 
 ## Turn on sign-in
 
@@ -20,7 +20,7 @@ Press **Invite someone**, say who it’s for, and send them the link yourself. W
 
 - **Someone forgot their password:** press **Change…** beside them, then **New password**, and send them that link. Using it signs them out everywhere else.
 - **Someone left:** press **Change…**, then **Remove**. They’re signed out at once. What they wrote stays, with their name. If you let everyone at their email address in without an invite, stop them at your provider too, or they can come back.
-- **Nobody can sign in:** run `npm run password` in Wiblet’s folder, with the admin running. It gives you a link to choose a new password, and turns passwords back on if they were off. If there’s more than one person, add the email address: `npm run password -- sam@example.com`. For a website in its own folder, put the folder last.
+- **Nobody can sign in:** run `npm run password` in Wiblet’s folder, with the admin running. It gives you a link to choose a new password, and turns passwords back on if they were off. On a server it’s `node apps/admin/src/main.ts password`. If there’s more than one person, add the email address: `npm run password -- sam@example.com`. For a website in its own folder, put the folder last.
 
 After 5 wrong passwords, that address has to wait 15 minutes. People stay signed in for 30 days after they were last here.
 
@@ -59,7 +59,3 @@ Once your own account is connected, **Turn off passwords** leaves the provider a
 ## Agents
 
 Each person [connects their own](connecting-an-agent.md), and an agent never does more than its person lets it. Whatever was connected before you turned sign-in on becomes yours. An agent can see who’s here, but can’t invite or remove anyone.
-
-## What isn’t here yet
-
-The admin only answers on the computer it runs on, signed in or not.

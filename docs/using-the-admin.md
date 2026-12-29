@@ -86,6 +86,6 @@ You can keep editing, and drafts are still saved. The page and publishing wait u
 
 It also works the other way round. The website has its own copy of everything you’ve published, so it stays up when the admin is off, being updated or broken.
 
-## What isn’t here yet
+## Use it with other people
 
-The admin only answers on the computer it runs on, so don’t put it on the internet yet. [Signing in](signing-in.md) says how several people can use it.
+On your own computer, only you can open the admin. To use it with other people, [put it on a server](on-a-server.md) and [sign in](signing-in.md).

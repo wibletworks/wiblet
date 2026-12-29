@@ -9,6 +9,8 @@ import { Problem } from './problem.ts'
 
 const HOUR = 60 * 60
 const isHere = ({ hostname }: URL) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+/** How many agents can be in the middle of signing in. */
+const UNFINISHED = 500
 /** What the approval screen says about an agent. */
 export interface Asking { name: string; /** Where its description comes from, if that can be checked. */ from?: string; /** Where the browser goes afterwards. */ backTo: string; here: boolean; level: Level; /** What this person's others that signed in are called. */ others: string[] }
 
@@ -26,7 +28,9 @@ function openStorage(db: DatabaseSync) {
     return {
       upsert: async (id, { jti, ...says }, lasts) => {
         db.prepare('DELETE FROM oauth WHERE until < ?').run(now())
-        // Anyone on this computer can say that they're a client. The ones that nobody let in are forgotten the next day.
+        // Anyone who can reach this can start signing an agent in. The ones that nobody finished are forgotten first.
+        if (/^(Client|Interaction|Session)$/.test(model)) db.prepare(`DELETE FROM oauth WHERE model = ?1 AND id IN (SELECT id FROM oauth WHERE model = ?1 AND id NOT IN (SELECT client FROM oauth WHERE model = 'Grant') ORDER BY made_at DESC, rowid DESC LIMIT -1 OFFSET ${UNFINISHED})`).run(model)
+        // The rest are forgotten the next day.
         if (model === 'Client') db.prepare(`DELETE FROM oauth WHERE model = 'Client' AND made_at < ? AND id NOT IN (SELECT client FROM oauth WHERE model = 'Grant')`).run(now() - 24 * HOUR)
         db.prepare('INSERT INTO oauth VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET says = excluded.says, until = excluded.until')
           .run(model, key(id), JSON.stringify(proof.test(model) ? says : { jti, ...says }), says.accountId ?? null, says.grantId ?? null, says.clientId ?? null, now(), lasts ? now() + lasts : null)
@@ -45,7 +49,7 @@ function openStorage(db: DatabaseSync) {
 /** Shown when there's no agent to go back to and say it to. */
 const errorPage = (message: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title><style>:root{color-scheme:light dark}body{max-width:32em;margin:15vh auto;padding:0 24px;font:16px/1.5 system-ui}</style><h1>That agent can’t connect</h1><p>${message.replaceAll(/[&<>"]/g, (one) => `&#${one.charCodeAt(0)};`)}</p><p>Start again from the agent.</p>`
 
-export function openOAuth(db: DatabaseSync, access: Access, prefix: string, secret: string) {
+export function openOAuth(db: DatabaseSync, access: Access, prefix: string, secret: string, addressOf: (request: IncomingMessage) => string) {
   const adapter = openStorage(db)
   // Nothing is signed with it, because Wiblet knows its own tokens. oidc-provider has to have one.
   const key = { ...generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' }), alg: 'ES256', use: 'sig' }
@@ -95,13 +99,15 @@ export function openOAuth(db: DatabaseSync, access: Access, prefix: string, secr
     })
     // Reading an agent's description from the web takes the internet, and Wiblet on someone's own computer shouldn't. An agent registers by itself instead.
     provider.use(async (ctx, next) => { await next(); if (isHere(new URL(address)) && ctx.path.startsWith('/.well-known/')) delete (ctx.body as { client_id_metadata_document_supported?: boolean } | undefined)?.client_id_metadata_document_supported })
+    // What's in front of a server's admin does the HTTPS, and answer() says so.
+    provider.proxy = address.startsWith('https:')
     provider.on('server_error', (_, error) => console.error(error))
     return { provider, resource, callback: provider.callback() }
   }
   const all = new Map<string, ReturnType<typeof open>>()
   /** It has to go by the address that the agent has for it. */
-  const at = ({ headers: { host = '' } }: IncomingMessage) => {
-    const address = `http://${host}`
+  const at = (request: IncomingMessage) => {
+    const address = addressOf(request)
     let one = all.get(address)
     if (!one) { if (all.size > 5) all.clear(); all.set(address, one = open(address)) }
     return one
@@ -122,6 +128,8 @@ export function openOAuth(db: DatabaseSync, access: Access, prefix: string, secr
     has: (path: string) => path.startsWith('/oauth/') || path === about || path === `${about}/mcp` || ['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'].includes(path),
     answer(request: IncomingMessage, response: ServerResponse, path: string) {
       const { resource, callback } = at(request)
+      const { host, protocol } = new URL(resource)
+      Object.assign(request.headers, { host, 'x-forwarded-host': host, 'x-forwarded-proto': protocol.slice(0, -1) })
       if (path.startsWith(about)) return void response.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }).end(JSON.stringify({ resource, resource_name: 'Wiblet', authorization_servers: [new URL(resource).origin], scopes_supported: LEVELS, bearer_methods_supported: ['header'] }))
       if (path === '/oauth/authorize' && request.method === 'GET') {
         const url = new URL(request.url!, resource)
