@@ -1,6 +1,6 @@
 // Runs in the browser on someone's own computer, and never on a live website. It shows each change to the code or a draft without loading the page again, who's working on what, and what's wrong if something is.
 import type { CodeChange } from './code.ts'
-import type { Doing, Fault, PageInfo } from './dev.ts'
+import type { Doing, Drawn, Fault, PageInfo } from './dev.ts'
 import { patch } from './patch.ts'
 
 type Info = PageInfo & { doing: Doing }
@@ -230,6 +230,8 @@ async function update(change?: CodeChange) {
 hot.on('wiblet:changed', (change?: CodeChange) => { void update(change?.file ? change : undefined) })
 hot.on('wiblet:work', (news: Doing & { drafts: string[] }) => {
   heard(news)
+  // The agent hears whether there was anywhere to draw it.
+  if (news.code) hot.send('wiblet:drawn', { at: news.at, path: location.pathname, drawn: !overlay && madeBy(news.code).length > 0, visible: document.visibilityState === 'visible', broken: !!overlay } satisfies Drawn)
   // Cursors go where the new words are, so a drawing comes first.
   if (info && news.drafts.includes(info.id)) return void update()
   corner()

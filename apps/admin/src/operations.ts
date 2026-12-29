@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CollectionDescription, Content, Fields, PageDescription, Release, SiteDescription } from 'wiblet'
+import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription } from 'wiblet'
 import { isSlug, isStartPicture, mediaFiles, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { z } from 'zod'
@@ -35,6 +35,10 @@ export interface PageDetails extends PageSummary {
   draft: Content
   canDiscard: boolean
   mustFixToPublish: ContentProblem[]
+  /** What publishing would change for visitors, field by field. It's missing if the page isn't live, because then all of it is new. */
+  unpublished?: { field: string; live: unknown; draft: unknown }[]
+  /** Where its component is in the website's code, as show_work takes it. Only while the website runs from its code on this computer. */
+  code?: { file: string; component?: string }
   /** What the entry fields can pick from, by collection. */
   choices: Record<string, Choice[]>
   website: WebsiteStatus
@@ -47,6 +51,8 @@ export interface WebsiteStatus {
   refused?: true
   message?: string
   codeVersion?: number
+  /** The folder that the website runs from, if it runs from its code on this computer. */
+  folder?: string
 }
 export interface MediaItem { id: string; name: string; width: number; height: number; bytes: number; addedBy: string; addedAt: string; usedOn: { id: string; title: string; live: boolean }[] }
 export interface VersionSummary { version: string; publishedAt: string; by: string; live: boolean }
@@ -88,8 +94,9 @@ async function startFromLibrary(context: Context, title: string, codeVersion: nu
 async function look(context: Context) {
   const { store, media, website } = context
   let status: WebsiteStatus = { url: website.url, on: true }
+  let here: Local | undefined
   try {
-    const { site, live, codeVersion } = await website.describe()
+    const { site, live, codeVersion, local } = await website.describe()
     // Versions this admin never sent, such as after it lost its database.
     for (const [page, version] of Object.entries(live)) {
       if (store.knows(version)) continue
@@ -106,11 +113,13 @@ async function look(context: Context) {
     store.saveWebsite(site)
     store.matchWebsite(live)
     status.codeVersion = codeVersion
+    here = local
+    if (local) status.folder = local.folder
   } catch (error) {
     if (!(error instanceof Problem)) throw error
     status = { url: website.url, on: false, ...(error.code !== 'website_off' && { refused: true as const }), message: error.message }
   }
-  return { status, site: store.website() }
+  return { status, site: store.website(), code: here?.code ?? {} }
 }
 
 function describe({ store, website }: Pick<Context, 'store' | 'website'>, item: Item) {
@@ -129,7 +138,7 @@ function describe({ store, website }: Pick<Context, 'store' | 'website'>, item: 
     ...(saved && { editedBy: saved.editedBy, editedAt: saved.editedAt }),
     ...(live && { publishedBy: live.by, publishedAt: live.publishedAt }),
   }
-  return { summary, draft, revision: saved?.revision ?? 0, before }
+  return { summary, draft, revision: saved?.revision ?? 0, before, liveContent }
 }
 
 const entryItem = (collection: CollectionDescription, id: string, slug: string): Item => ({ ...collection, id, path: `${collection.path}/${slug}`, collection })
@@ -146,9 +155,9 @@ export function openDrafts(context: Pick<Context, 'store' | 'website'>): Record<
 }
 
 async function knownSite(context: Context) {
-  const { status, site } = await look(context)
+  const { status, site, code } = await look(context)
   if (!site) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
-  return { status, site }
+  return { status, site, code }
 }
 
 function findCollection(site: SiteDescription, id: string) {
@@ -158,7 +167,7 @@ function findCollection(site: SiteDescription, id: string) {
 }
 
 async function open(context: Context, id: string, needsWebsite = false) {
-  const { status, site } = await knownSite(context)
+  const { status, site, code } = await knownSite(context)
   if (needsWebsite && !status.on) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
   let item: Item | undefined = site.pages.find((one) => one.id === id)
   if (!item && id.includes('/')) {
@@ -168,7 +177,7 @@ async function open(context: Context, id: string, needsWebsite = false) {
     item = entryItem(collection, id, entry.slug)
   }
   if (!item) throw new Problem('not_found', `There is no page with the id "${id}". The pages are: ${site.pages.map((one) => one.id).join(', ')}.`)
-  return { page: item, site, status, ...describe(context, item) }
+  return { page: item, site, status, code: code[item.collection?.id ?? item.id], ...describe(context, item) }
 }
 
 const editable = (page: Item) => {
@@ -180,11 +189,11 @@ const sameRevision = (mine: number, theirs: number) => {
 const toFix = ({ store }: Context, page: Item, draft: Content) => publishProblems(page.fields, draft, { entry: (id) => !!store.live(id), media: (id) => { const found = store.media(id); return !!found && !found.deletedAt } })
 
 async function details(context: Context, id: string): Promise<PageDetails> {
-  const { page, site, status, summary, draft, revision, before } = await open(context, id)
+  const { page, site, status, code, summary, draft, revision, before, liveContent } = await open(context, id)
   if (summary.state !== 'code') context.together.remember(id, page.fields, () => describe(context, page).draft)
   const picks = Object.values(page.fields).flatMap((field) => (field.kind === 'list' ? Object.values(field.fields) : [field])).flatMap((field) => (field.kind === 'entry' ? [field.collection] : []))
   const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
-  return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), choices, website: status }
+  return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
 }
 
 /** The library, with every page and entry that uses each picture, in its draft or live. */
@@ -227,7 +236,7 @@ const revision = z.number().int().describe('The revision you last read. If the d
 export const operations = {
   list_pages: operation({
     title: 'List pages and collections',
-    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). Also lists the collections that entries can be added to, and says whether the website is on.',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). Also lists the collections that entries can be added to, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
     input: {},
     reads: true,
     run: async (context) => {
@@ -273,7 +282,7 @@ export const operations = {
   }),
   get_page: operation({
     title: 'Read a page',
-    description: 'Gives a page’s fields, its draft content, the draft’s revision, and anything to fix before it can be published.',
+    description: 'Gives a page’s fields, its draft content, the draft’s revision, and anything to fix before it can be published. If the page is live, unpublished lists each field that differs from what visitors see, with both values. If the website runs from its code on this computer, code has the file and component to give show_work.',
     input: { page },
     reads: true,
     run: (context, input) => details(context, input.page),
@@ -318,7 +327,7 @@ export const operations = {
   }),
   publish_page: operation({
     title: 'Publish a page',
-    description: 'Sends a page’s draft to the website, where visitors see it at once. The version before it stays in page_history.',
+    description: 'Sends a page’s whole draft to the website, where visitors see it at once. That includes changes that others made, so look at unpublished in what get_page gives first. The version before it stays in page_history.',
     input: { page, revision },
     goesLive: true,
     run: async (context, input) => {
@@ -459,7 +468,7 @@ export const operations = {
   }),
   show_work: operation({
     title: 'Show what you’re working on',
-    description: 'Says which React component you’re about to change in the website’s code. The person building the website sees an outline around it in their local preview, with your name. Call it before you change a file, and again when you move on to another one. It changes nothing.',
+    description: 'Says which React component you’re about to change in the website’s code. The person building the website sees an outline around it in their local preview, with your name. Call it before you change a file, and again when you move on to another one. It changes nothing. shown is true once a page that’s open in a browser has drawn the outline, though nobody may be looking at it. Otherwise message says why not.',
     input: {
       file: z.string().describe('The file, from the top of the website’s folder, such as src/pages/home.tsx'),
       component: z.string().optional().describe('The component’s name, such as Card. A page goes by its title. Left out, it’s the first one in the file'),
@@ -467,7 +476,7 @@ export const operations = {
     reads: true,
     run: async (context, input) => {
       const { local } = await context.website.describe()
-      if (local === undefined) return { shown: false, message: 'The website isn’t running from its code on this computer, so there’s no preview to show it in. Carry on.' }
+      if (!local) return { shown: false, message: 'The website isn’t running from its code on this computer, so there’s no preview to show it in. Carry on.' }
       return context.website.work({ code: { by: context.by, file: input.file, ...(input.component && { component: input.component }) } })
     },
   }),

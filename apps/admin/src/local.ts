@@ -52,9 +52,9 @@ export function openLocal(website: Website, media: ReturnType<typeof openMedia>,
     let wait = LOOK
     try {
       const { local } = await website.describe()
-      if (local === undefined) wait = LOOK_LESS
-      if (local !== started) { sent = new Map(); sentPeople = '[]' }
-      started = local
+      if (!local) wait = LOOK_LESS
+      if (local?.started !== started) { sent = new Map(); sentPeople = '[]' }
+      started = local?.started
       await push(true)
     } catch { started = undefined }
     if (!stopped) looking = setTimeout(look, wait).unref()

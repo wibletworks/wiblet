@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, send } from './http.ts'
 import type { PageInfo } from './dev.ts'
-import { BRIDGE_VERSION, describeSite, type Content, type Release, type Site, type Work } from './index.ts'
+import { BRIDGE_VERSION, describeSite, type Content, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
 import { drawWithFields } from './marks.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
@@ -30,7 +30,9 @@ export interface WebsiteOptions {
     /** Says what broke. */
     error: (path: string, error: unknown) => Promise<string>
     /** Takes in what people and agents are doing in the admin. */
-    hear: (work: Work, site: Site) => { shown: boolean; message?: string }
+    hear: (work: Work, site: Site) => Promise<Shown | object>
+    /** Where the website's code is. */
+    where: (site: Site) => Omit<Local, 'started'>
     draft: (id: string) => Content | undefined
     /** Whether a draft uses a picture. */
     uses: (media: string) => boolean
@@ -76,13 +78,13 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
     const site = await load()
     if (action === 'site' && request.method === 'GET') {
-      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: started }) })
+      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
     if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', ...(dev ? ['work'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
     const body = await readJson(request) as Partial<Release> & Work & { page?: string; bridge?: number }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
-    if (dev && action === 'work') return send(response, 200, dev.hear(body, site))
+    if (dev && action === 'work') return send(response, 200, await dev.hear(body, site))
     const id = body.page ?? ''
     const now = Object.hasOwn(published, id) ? published[id] : undefined
     if (action === 'release') return now ? send(response, 200, now) : send(response, 404, { message: `"${id}" isn’t published.` })

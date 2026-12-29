@@ -2,9 +2,9 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Plugin } from 'vite'
-import { findComponent, whatChanged, type CodeChange } from './code.ts'
+import { findComponent, findPlaces, whatChanged, type CodeChange } from './code.ts'
 import { mediaIn } from './content.ts'
-import type { Content, Person, Site, Work } from './index.ts'
+import type { Content, Local, Person, Shown, Site, Work } from './index.ts'
 import { placeById } from './render.ts'
 
 /** Where a page stands, for the corner of the preview. */
@@ -23,13 +23,14 @@ export const previewPlugin = (): Plugin => ({
   transformIndexHtml: () => [{ tag: 'script', attrs: { type: 'module', src: CLIENT }, injectTo: 'head' }],
 })
 
+const codeIn = (root: string) => (existsSync(join(root, 'src')) ? readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && isCode(one.name)).map((one) => join(one.parentPath, one.name)) : [])
+const nameIn = (root: string, file: string) => relative(root, file).replaceAll('\\', '/')
+
 /** Remembers the website's code, so a change can be told apart from what was there. */
 export function watchCode(root: string) {
-  const known = new Map<string, string>()
-  const source = join(root, 'src')
-  if (existsSync(source)) for (const one of readdirSync(source, { recursive: true, withFileTypes: true })) if (one.isFile() && isCode(one.name)) { const file = join(one.parentPath, one.name); known.set(file, readFileSync(file, 'utf8')) }
+  const known = new Map(codeIn(root).map((file) => [file, readFileSync(file, 'utf8')]))
   return (file: string): CodeChange => {
-    const name = relative(root, file).replaceAll('\\', '/')
+    const name = nameIn(root, file)
     if (!isCode(file) || !existsSync(file)) return { file: name, elements: [] }
     const code = readFileSync(file, 'utf8')
     const change = whatChanged(name, known.get(file), code)
@@ -42,14 +43,38 @@ export function watchCode(root: string) {
 const CODE_STAYS = 60_000
 /** How long people show after the admin was last heard from. It says so every few seconds. */
 const PEOPLE_STAY = 10_000
+/** How long open pages get to say that they drew an outline. */
+const ANSWER = 800
+
+/** What an open page says once it has heard what someone's working on. */
+export interface Drawn { at: number; path: string; drawn: boolean; visible: boolean; broken: boolean }
 
 /** What people and agents are doing in the admin, as it says. All of it is forgotten when the website stops. */
-export function openWork(root: string, tell: (news: Doing & { drafts: string[] }) => void) {
+export function openWork(root: string, tell: (news: Doing & { drafts: string[] }) => void, pagesOpen: () => number) {
   const drafts = new Map<string, Content>()
   let media = new Set<string>()
   const doing: Doing = { at: 0, people: [] }
   let looking: { by: string; file: string; component?: string } | undefined
   let [gone, done]: (ReturnType<typeof setTimeout> | undefined)[] = []
+  let places: Map<string, { file: string; component?: string }> | undefined
+  let answered: ((page: Drawn) => void) | undefined
+
+  /** Asks the open pages whether they drew the outline. They're in someone's browser, so this only waits a moment. */
+  async function whoDrew(name: string): Promise<Shown> {
+    const open = pagesOpen()
+    const pages: Drawn[] = []
+    const { at } = doing
+    if (open) await new Promise<void>((done) => {
+      const timer = setTimeout(done, ANSWER)
+      answered = (page) => { if (page.at !== at) return; pages.push(page); if (pages.length >= open) { clearTimeout(timer); done() } }
+    })
+    answered = undefined
+    const drew = pages.filter((one) => one.drawn)
+    const list = (some: Drawn[]) => [...new Set(some.map(({ path }) => path))].join(' and ')
+    if (drew.length) return { shown: true, message: `${name} is outlined at ${list(drew)}, in a page that’s open in a browser.${drew.some(({ visible }) => visible) ? '' : ' That tab is in the background, so nobody may be looking at it.'}` }
+    const why = !open ? 'No page of the website is open in a browser, so nobody sees the outline yet.' : pages.some(({ broken }) => broken) ? 'The open page shows an error in the code, so it has no outline.' : pages.length ? `The website is open at ${list(pages)}, and ${name} isn’t on that page. Its corner says that you’re working on ${name}.` : 'The website is open in a browser, but it didn’t say whether it drew the outline.'
+    return { shown: false, message: `${why} Carry on.` }
+  }
   const say = (changed: string[] = []) => { doing.at++; tell({ ...doing, drafts: changed }) }
   const later = (what: () => void, time: number) => setTimeout(what, time).unref()
 
@@ -69,9 +94,17 @@ export function openWork(root: string, tell: (news: Doing & { drafts: string[] }
     doing: () => doing,
     draft: (id: string) => drafts.get(id),
     uses: (id: string) => media.has(id),
+    /** The file and component of each page. The addresses in the code say which is which. */
+    where(site: Site): Omit<Local, 'started'> {
+      places ??= new Map(codeIn(root).flatMap((file) => findPlaces(nameIn(root, file), readFileSync(file, 'utf8')).map(({ path, ...one }) => [path, { file: nameIn(root, file), ...one }])))
+      const code = Object.fromEntries(Object.entries<{ path: string }>({ ...site.pages, ...site.collections }).flatMap(([id, { path }]) => { const place = places!.get(path); return place ? [[id, place]] : [] }))
+      return { folder: root, code }
+    },
+    /** An open page heard what someone's working on. */
+    drew(page: Drawn) { answered?.(page) },
     /** A file was changed. */
-    saved(file: string) { if (looking && file === join(root, looking.file)) { find(); say() } },
-    hear(work: Work, site: Site): { shown: boolean; message?: string } {
+    saved(file: string) { places = undefined; if (looking && file === join(root, looking.file)) { find(); say() } },
+    async hear(work: Work, site: Site): Promise<Shown | object> {
       for (const [id, content] of Object.entries(work.drafts ?? {})) if (content) drafts.set(id, content); else drafts.delete(id)
       if (work.drafts) media = new Set(mediaIn([...drafts.values()]))
       if (work.people) {
@@ -80,21 +113,20 @@ export function openWork(root: string, tell: (news: Doing & { drafts: string[] }
         if (people.length) gone = later(() => { doing.people = []; say() }, PEOPLE_STAY)
         const same = JSON.stringify(people) === JSON.stringify(doing.people)
         doing.people = people
-        if (same && !work.drafts && !work.code) return { shown: true }
+        if (same && !work.drafts && !work.code) return {}
       }
-      let answer: { shown: boolean; message?: string } = { shown: true }
       if (work.code) {
         const { by, file: given, component } = work.code
         // Someone may say it from the top of a bigger repository.
         const file = [given, given.slice(Math.max(0, given.indexOf('src/')))].map((one) => resolve(root, one)).find((one) => one.startsWith(join(root, 'src') + sep) && isCode(one) && existsSync(one))
         const before = looking
-        looking = file ? { by, file: relative(root, file).replaceAll('\\', '/'), ...(component && { component }) } : undefined
-        if (!looking) answer = { shown: false, message: `This website has no code file called “${given}” in its src folder.` }
-        else if (!find()) answer = { shown: false, message: component ? `There’s no component called “${component}” in ${looking.file}.` : `There’s no component in ${looking.file}.` }
-        if (!answer.shown) { looking = before; return answer }
+        looking = file ? { by, file: nameIn(root, file), ...(component && { component }) } : undefined
+        const wrong = !looking ? `This website has no code file called “${given}” in its src folder, ${join(root, 'src')}.`
+          : find() ? undefined : component ? `There’s no component called “${component}” in ${looking.file}.` : `There’s no component in ${looking.file}.`
+        if (wrong) { looking = before; return { shown: false, message: wrong } }
       }
       say(Object.keys(work.drafts ?? {}))
-      return answer
+      return work.code ? whoDrew(doing.code!.name!) : {}
     },
     stop() { clearTimeout(gone); clearTimeout(done) },
   }

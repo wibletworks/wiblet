@@ -8,7 +8,7 @@ import { test, type TestContext } from 'node:test'
 import { setTimeout } from 'node:timers/promises'
 import { JSDOM } from 'jsdom'
 import { WebSocket } from 'ws'
-import { findComponent, whatChanged } from '../packages/wiblet/src/code.ts'
+import { findComponent, findPlaces, whatChanged } from '../packages/wiblet/src/code.ts'
 import { BRIDGE_VERSION } from 'wiblet'
 import { patch } from 'wiblet/patch'
 import { addPackages, install, keys, startAlone } from './install.ts'
@@ -50,6 +50,8 @@ test('a change goes by the component it’s in, and the smallest element that ho
   assert.deepEqual(changed('</article>', '</artic'), { elements: [] }, 'half-written code')
   assert.deepEqual(findComponent('src/shop.tsx', code, 'Card'), { file: 'src/shop.tsx', name: 'Card', elements: ['src/shop.tsx:8:5'] })
   assert.deepEqual(findComponent('src/shop.tsx', code, 'Cart').elements, [])
+  assert.deepEqual(findPlaces('src/shop.tsx', code), [{ path: '/shop', component: 'Shop' }])
+  assert.deepEqual(findPlaces('src/shop.tsx', code.replace('component: () =>', 'component: function Front() { return').replace('</>,', '</> },')), [{ path: '/shop', component: 'Front' }])
 })
 
 /** A new website, running from its code, and what its open pages are told. */
@@ -70,7 +72,7 @@ async function preview(t: TestContext) {
       let last: any
       page.on('message', (text) => { const news = JSON.parse(String(text)); if (news.event === event) page.emit('news', last = news.data) })
       await new Promise((open, failed) => { page.once('open', open); page.once('error', failed) })
-      return { next: () => new Promise<any>((heard) => page.once('news', heard)), last: () => last }
+      return { next: () => new Promise<any>((heard) => page.once('news', heard)), last: () => last, answer: (event: string, make: (news: any) => object) => page.on('news', (news) => page.send(JSON.stringify({ type: 'custom', event, data: make(news) }))) , close: () => page.terminate() }
     },
   }
 }
@@ -131,7 +133,10 @@ test('open pages show drafts, cursors and what an agent says it’s working on',
   const doing = async (path = '/') => JSON.parse(/id="wiblet-page">(.*?)<\/script>/s.exec((await visit(path)).html)![1]!)
 
   // An agent's words show before anyone publishes them, with its cursor after them.
-  const { revision } = await agent('get_page', { page: 'home' })
+  const { revision, code: place } = await agent('get_page', { page: 'home' })
+  // The agent can tell which copy of the code this is, and where the page is in it.
+  assert.equal((await agent('list_pages', {})).website.folder, folder)
+  assert.deepEqual(place, { file: 'src/pages/home.tsx', component: 'Home' })
   await until('the admin found the website', () => work.last()?.people.length)
   const photo = await agent('add_media', { name: 'dot.png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' })
   const saved = await agent('save_draft', { page: 'home', revision, changes: { photo: { id: photo.id, alt: 'A dot' } } })
@@ -151,7 +156,14 @@ test('open pages show drafts, cursors and what an agent says it’s working on',
 
   // An agent says what it's working on before it changes anything, from the top of a bigger repository.
   const file = join(folder, 'src/pages/home.tsx')
-  assert.deepEqual(await agent('show_work', { file: 'sites/mine/src/pages/home.tsx' }), { shown: true })
+  const silent = await agent('show_work', { ...place, file: `sites/mine/${place.file}` })
+  assert.deepEqual([silent.shown, /didn’t say/.test(silent.message)], [false, true])
+  let drawn = true
+  work.answer('wiblet:drawn', ({ at }) => ({ at, path: drawn ? '/' : '/about', drawn, visible: true, broken: false }))
+  assert.deepEqual(await agent('show_work', place), { shown: true, message: 'Home is outlined at /, in a page that’s open in a browser.' })
+  drawn = false
+  const elsewhere = await agent('show_work', place)
+  assert.deepEqual([elsewhere.shown, /open at \/about, and Home isn’t on that page/.test(elsewhere.message)], [false, true])
   const { code } = (await doing()).doing
   assert.deepEqual([code.by, code.name, code.file], ['Agent', 'Home', 'src/pages/home.tsx'])
   writeFileSync(file, `// One more line\n${readFileSync(file, 'utf8')}`)
@@ -169,6 +181,9 @@ test('open pages show drafts, cursors and what an agent says it’s working on',
   await until('it’s live', async () => (await doing()).state === 'live')
   tab.type('heading', 'And ')
   await until('a draft again', async () => (await doing()).state === 'draft')
+  assert.deepEqual((await agent('get_page', { page: 'home' })).unpublished, [{ field: 'heading', live: 'Now Written by an agent', draft: 'And Now Written by an agent' }])
+  work.close()
+  await until('nobody’s there', async () => /No page of the website is open/.test((await agent('show_work', place)).message))
 })
 
 test('a live website takes nothing but what’s published', async (t) => {

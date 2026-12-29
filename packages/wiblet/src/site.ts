@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename, join, relative } from 'node:path'
 import { createLogger, createServer as createVite, searchForWorkspaceRoot } from 'vite'
-import { faultOf, faultPage, openWork, previewPlugin, watchCode, withInfo } from './dev.ts'
+import { faultOf, faultPage, openWork, previewPlugin, watchCode, withInfo, type Drawn } from './dev.ts'
 import { listen } from './http.ts'
 import type { Site } from './index.ts'
 import { createWebsite } from './website.ts'
@@ -42,7 +42,8 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
     ssr: { external: ['wiblet'] },
     server: { middlewareMode: true, hmr: watch && { server }, ws: watch ? undefined : false, watch: watch ? undefined : null, fs: { allow: [searchForWorkspaceRoot(root), import.meta.dirname], deny: ['.wiblet/**', '**/.wiblet/**', '.env', '.env.*', '**/.git/**'] } },
   })
-  const work = openWork(root, (news) => vite.ws.send('wiblet:work', news))
+  const work = openWork(root, (news) => vite.ws.send('wiblet:work', news), () => vite.ws.clients.size)
+  if (watch) vite.ws.on('wiblet:drawn', (page: Drawn) => work.drew(page))
   const stop = async () => { work.stop(); for (const one of settling.values()) clearTimeout(one); await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)) }
   let changes = 0
   const change = watch ? watchCode(root) : undefined
