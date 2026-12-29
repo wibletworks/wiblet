@@ -1,9 +1,9 @@
 // A whole Wiblet for one test: the docs website, an admin with an empty database, and folders that go away afterwards.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
-import { spawn } from 'node:child_process'
 import { startSite } from 'wiblet/site'
 import { startAdmin } from '../apps/admin/src/server.ts'
 
@@ -55,4 +55,12 @@ export async function startAlone(test: TestContext, args: string[], env: Record<
     void stopped.then(() => failed(new Error(said)))
   })
   return { url, stop }
+}
+
+/** What npm install does in a new website's folder, without the network. */
+export function addPackages(folder: string) {
+  const packages = join(folder, 'node_modules')
+  mkdirSync(join(packages, 'wiblet'), { recursive: true })
+  execFileSync('tar', ['xzf', join(folder, 'wiblet.tgz'), '-C', join(packages, 'wiblet'), '--strip-components', '1'])
+  for (const name of readdirSync(join(root, 'node_modules'))) if (name !== 'wiblet' && !name.startsWith('@wiblet') && !name.startsWith('.')) symlinkSync(join(root, 'node_modules', name), join(packages, name))
 }

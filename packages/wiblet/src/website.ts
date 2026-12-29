@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, send } from './http.ts'
+import type { PageInfo } from './dev.ts'
 import { BRIDGE_VERSION, describeSite, type Release, type Site } from './index.ts'
 import { drawWithFields } from './marks.ts'
 import { mediaCheck, openMedia } from './media.ts'
@@ -13,9 +14,6 @@ import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Publish
 
 /** The version of published.json. */
 const FILE_FORMAT = 1
-
-const escape = (words: string) => words.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-const notYet = (title: string) => `<p role="status" style="all:initial;position:fixed;inset:auto 16px 16px;z-index:2147483647;width:fit-content;max-width:60ch;margin:0 auto;padding:10px 16px;border-radius:10px;background:#1c1c1f;color:#fff;font:14px/1.45 system-ui,sans-serif;box-shadow:0 4px 16px #0004">“${escape(title)}” isn’t published, so visitors get a “not found” page here. You’re seeing the words that its code starts with.</p>`
 
 export interface WebsiteOptions {
   load: () => Promise<Site>
@@ -25,12 +23,11 @@ export interface WebsiteOptions {
   data: string
   /** How many times the code has changed since the website started. */
   changes?: () => number
-  /** On your own computer: say why a page is hidden, and what broke. */
-  explain?: boolean
-  finish?: (path: string, html: string) => Promise<string>
+  /** On your own computer: finishes each page, with where it stands, and says what broke. */
+  dev?: { page: (path: string, html: string, info: PageInfo) => Promise<string>; error: (path: string, error: unknown) => Promise<string> }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, explain = false, finish }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, dev }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   const file = join(data, 'published.json')
@@ -127,11 +124,11 @@ export function createWebsite({ load, key, data, changes = () => 0, explain = fa
     const visible = place && (release || isWrittenInCode(place))
     const missing: Place = { id: '', path, fields: {}, start: {}, title: () => 'Page not found', component: site.notFound ?? (() => createElement('p', null, 'There is no page here.')) }
     // A visitor can't tell a page that isn't published from an address that never existed. The person building the site sees it, with what its code starts with.
-    const early = explain && place && !place.slug && !visible
-    let html = draw(site, visible || early ? place : missing, release?.content ?? {}, published)
-    if (early) html = html.replace(/(<\/body>|$)/, () => `${notYet(place.title(place.start))}</body>`)
+    const early = dev && place && !place.slug && !visible
+    const html = draw(site, visible || early ? place : missing, release?.content ?? {}, published)
     response.writeHead(visible || early ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
-    response.end(request.method === 'HEAD' ? undefined : finish ? await finish(path, html) : html)
+    const info = (): PageInfo => ({ title: place?.slug ? 'This entry' : place ? place.title(place.start) : 'Nothing', state: early ? 'not_published' : !visible ? 'missing' : release ? 'live' : 'code' })
+    response.end(request.method === 'HEAD' ? undefined : dev ? await dev.page(path, html, info()) : html)
   }
 
   return {
@@ -146,11 +143,12 @@ export function createWebsite({ load, key, data, changes = () => 0, explain = fa
         if (full && shown.has(full) && media.has(full)) return media.send(request, response, picture)
         await show(request, response)
       } catch (error) {
-        console.error(error)
+        // The preview says it in fewer words, with the place in the code.
+        if (!dev || action) console.error(error)
         if (response.headersSent) return void response.end()
         if (action) return send(response, 500, { message: `The website’s code has an error: ${(error as Error).message}` })
-        response.writeHead(500, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
-        response.end(explain ? 'This page’s code has an error. The terminal that runs the website shows where.' : 'Something went wrong with this page. Try again in a little while.')
+        response.writeHead(500, { 'content-type': `text/${dev ? 'html' : 'plain'}; charset=utf-8`, 'cache-control': 'no-store' })
+        response.end(dev ? await dev.error(request.url ?? '/', error) : 'Something went wrong with this page. Try again in a little while.')
       }
     },
     /** Pages that visitors can't see yet, by title. */

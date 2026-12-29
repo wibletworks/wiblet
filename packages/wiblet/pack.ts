@@ -19,6 +19,6 @@ export function makePackage(folder: string) {
   mkdirSync(join(folder, 'docs'))
   cpSync(join(repository, 'docs/building-a-website.md'), join(folder, 'docs/building-a-website.md'))
   const { private: _, ...about } = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')) as Record<string, unknown>
-  writeFileSync(join(folder, 'package.json'), JSON.stringify(about, null, 2).replaceAll(/"\.\/src\/(\w+)\.ts"/g, '"./src/$1.js"'))
+  writeFileSync(join(folder, 'package.json'), JSON.stringify(about, null, 2).replaceAll(/"\.\/src\/([\w-]+)\.ts"/g, '"./src/$1.js"'))
   return folder
 }

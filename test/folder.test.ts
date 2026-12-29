@@ -1,11 +1,11 @@
 // A website in a folder of its own, made with the wiblet command, with nothing from this repository around it.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { install, startAlone } from './install.ts'
+import { addPackages, install, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 const cli = join(root, 'packages/wiblet/src/cli.ts')
@@ -20,11 +20,8 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   const again = spawnSync(process.execPath, [cli, 'init', folder], { encoding: 'utf8' })
   assert.deepEqual([again.status, /already has something in it/.test(again.stderr)], [1, true])
 
-  // What npm install does, without the network.
   const packages = join(folder, 'node_modules')
-  mkdirSync(join(packages, 'wiblet'), { recursive: true })
-  execFileSync('tar', ['xzf', join(folder, 'wiblet.tgz'), '-C', join(packages, 'wiblet'), '--strip-components', '1'])
-  for (const name of readdirSync(join(root, 'node_modules'))) if (name !== 'wiblet' && !name.startsWith('@wiblet') && !name.startsWith('.')) symlinkSync(join(root, 'node_modules', name), join(packages, name))
+  addPackages(folder)
   assert.ok(!readdirSync(join(packages, 'wiblet/src')).some((name) => /(?<!\.d)\.ts$/.test(name)), 'Node won’t run TypeScript from in there')
 
   // A field that doesn't exist is found before the website is built.
@@ -40,7 +37,7 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   const website = await startAlone(t, [own, 'dev'], { WIBLET_SITE_PORT: '0' }, folder)
   const visit = async () => { const response = await fetch(website.url); return `${response.status} ${await response.text()}` }
   // The person building it sees the page, and that nobody else does.
-  assert.match(await visit(), /^200 .*Your website is running.*isn’t published/s)
+  assert.match(await visit(), /^200 .*Your website is running.*"state":"not_published"/s)
 
   const it = await install(t)
   await it.admin.stop()
@@ -48,11 +45,12 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   assert.equal((await it.call('save_draft', { page: 'home', revision: 0, changes: { heading: 'Edited in Wiblet' } })).status, 200)
   assert.equal((await it.call('publish_page', { page: 'home', revision: 1 })).status, 200)
   const live = await visit()
-  assert.match(live, /^200 .*<h1>Edited in Wiblet<\/h1>/s)
-  assert.doesNotMatch(live, /isn’t published/)
+  assert.match(live, /^200 .*<h1[^>]*>Edited in Wiblet<\/h1>.*"state":"live"/s)
 
   execFileSync(process.execPath, [own, 'build'], { cwd: folder })
   assert.deepEqual(readdirSync(join(folder, 'dist')).sort(), ['package.json', 'public', 'server.js'])
+  // Nothing of the local preview goes with it.
+  for (const name of readdirSync(join(folder, 'dist'), { recursive: true, withFileTypes: true })) if (name.isFile()) assert.doesNotMatch(readFileSync(join(name.parentPath, name.name), 'utf8'), /data-wiblet-code|wiblet:changed|wiblet-preview|wiblet-page/, name.name)
   // It can make another website too, from the copy it was given.
   execFileSync(process.execPath, [own, 'init', join(place, 'second')])
   assert.ok(existsSync(join(place, 'second/wiblet.tgz')))

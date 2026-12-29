@@ -1,6 +1,7 @@
 // Typing on the page itself. The website marks each element that shows some of a field's words and nothing else, and here those can be typed in.
 // Each of those elements goes by the shared words that it shows, not by where they are in the draft, so it still works while someone else moves things around.
 // The page can't run anything of its own in the preview, so all of this listens from outside it.
+import { patch } from 'wiblet/patch'
 import type * as Y from 'yjs'
 import { moved, movedEnds, typed, type Splice } from '../src/shared.ts'
 
@@ -42,31 +43,6 @@ function prepare(page: Document) {
     if ((element as HTMLElement).contentEditable === 'inherit') element.setAttribute('contenteditable', 'true')
     element.toggleAttribute('data-wiblet-lines', element.textContent!.includes('\n'))
   }
-}
-
-/** Makes one part of the page the same as a newer one, and leaves alone whatever already is. The element with the cursor in it is always kept. */
-function patch(old: Element, next: Element, active?: Element, twin?: Element) {
-  for (const { name } of [...old.attributes]) if (!next.hasAttribute(name)) old.removeAttribute(name)
-  for (const { name, value } of [...next.attributes]) if (old.getAttribute(name) !== value) old.setAttribute(name, value)
-  if (old === active) return
-  const olds = [...old.childNodes]
-  const nexts = [...next.childNodes]
-  const line = (from: ChildNode[], to: ChildNode[], end: ChildNode | null) => {
-    to.forEach((two, index) => {
-      const one = from[index]
-      if (!one) old.insertBefore(old.ownerDocument.importNode(two, true), end)
-      else if (one.nodeName !== two.nodeName) one.replaceWith(old.ownerDocument.importNode(two, true))
-      else if (one.nodeType === 1) patch(one as Element, two as Element, active, twin)
-      else if (one.nodeValue !== two.nodeValue) one.nodeValue = two.nodeValue
-    })
-    from.slice(to.length).forEach((one) => one.remove())
-  }
-  const place = active ? olds.findIndex((one) => one.contains(active)) : -1
-  const same = place < 0 ? -1 : nexts.findIndex((one) => one.contains(twin!))
-  if (same < 0) return line(olds, nexts, null)
-  line(olds.slice(0, place), nexts.slice(0, same), olds[place]!)
-  patch(olds[place] as Element, nexts[same] as Element, active, twin)
-  line(olds.slice(place + 1), nexts.slice(same + 1), null)
 }
 
 /** The part of some shared words that an element shows, starting at from. */
