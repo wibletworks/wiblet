@@ -22,6 +22,8 @@ export interface OnPage {
   say: (message: string) => void
   /** The cursor went to a field on the page, or left it. */
   went: (path: string | undefined) => void
+  /** What search engines would get, each time the website has drawn the page. */
+  seo: (seo: Answer<'preview_page'>['seo']) => void
   /** The parts of the form for some fields, to use at the page: only where it goes, for a link whose words are typed on the page. */
   parts: (paths: string[], onlyAddress: boolean) => ReactNode
 }
@@ -66,6 +68,7 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
       if (!current || draft && (draft.busy || draft.revision !== answer.revision)) return
       const next = ready(answer.html, website.url)
       setFailure(undefined)
+      latest.current?.seo(answer.seo)
       const samecode = shown.current.code === website.codeVersion
       Object.assign(shown.current, { stamp, code: website.codeVersion })
       if (typing.current && samecode) return redraw(next)

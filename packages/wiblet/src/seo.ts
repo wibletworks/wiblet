@@ -1,0 +1,96 @@
+// What search engines and share previews get for each page. It works with nothing filled in, from what the page already says. No files and no network.
+import { forPage, isSeo } from './content.ts'
+import type { Content, Fields, Media, SeoDefaults, Site } from './index.ts'
+import { isWrittenInCode, placeById, type Place, type Published } from './render.ts'
+
+export interface Seo { /** Only if someone wrote one. Otherwise the layout decides. */ title?: string; description?: string; picture?: { src: string; alt?: string; width?: number; height?: number }; hidden: boolean }
+
+/** The first words of a longer text, cut at the end of a word. */
+export function shorten(text: string, most = 155) {
+  const words = text.replaceAll(/\s+/g, ' ').trim()
+  if (words.length <= most) return words
+  const cut = words.slice(0, most)
+  return `${cut.slice(0, cut.lastIndexOf(' ') > most / 2 ? cut.lastIndexOf(' ') : most).replace(/[\s,;:.–-]+$/, '')}…`
+}
+
+/** What's written for search engines wins. Then what the code says, and then the page's own words and first picture. */
+export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((content: any) => SeoDefaults) | undefined }, content: Content, sitePicture?: string): Seo {
+  const values = forPage(fields, content)
+  const written = (name: string) => (typeof values[name] === 'string' ? (values[name] as string).trim() : '')
+  const coded = typeof seo === 'function' ? seo(values) : seo ?? {}
+  const own = Object.entries(fields).filter(([name]) => !isSeo(name))
+  const longest = own.filter(([, { kind }]) => kind === 'longText').map(([name]) => written(name)).find(Boolean)
+  const pictures = own.filter(([, { kind }]) => kind === 'media').map(([name]) => values[name] as Media | undefined)
+  const picture = [values.seo_picture as Media | undefined, coded.picture ? { src: coded.picture } : undefined, ...pictures, sitePicture ? { src: sitePicture } : undefined].find((one) => one && !one.src.startsWith('data:'))
+  const title = written('seo_title') || coded.title
+  const description = written('seo_description') || coded.description || (longest && shorten(longest))
+  return { ...(title && { title }), ...(description && { description }), ...(picture && { picture }), hidden: values.seo_hidden === true || !!coded.hidden }
+}
+
+const safe = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+
+/** Puts it in the page's head, and leaves alone whatever the layout has already put there itself. */
+export function withHead(html: string, site: Site, place: Place, content: Content, origin: string) {
+  const seo = seoOf(place, content, site.picture)
+  const end = html.indexOf('</head>')
+  if (end < 0) return html
+  let head = html.slice(0, end)
+  if (seo.title) head = /<title[^>]*>[\s\S]*?<\/title>/.test(head) ? head.replace(/<title[^>]*>[\s\S]*?<\/title>/, () => `<title>${safe(seo.title!)}</title>`) : `${head}<title>${safe(seo.title)}</title>`
+  const has = (what: string) => new RegExp(`<(?:meta|link)\\b[^>]*\\b(?:name|property|rel)="${what}"`, 'i').test(head)
+  const meta = (kind: 'name' | 'property', what: string, value: string | number | undefined) => (value && !has(what) ? `<meta ${kind}="${what}" content="${safe(String(value))}"/>` : '')
+  const address = origin + place.path
+  const { picture } = seo
+  // A post goes by its own title, and any other page by what the layout says, because “Home” means nothing in someone's messages.
+  const title = seo.title ?? (place.slug ? place.title(content) : readHead(html).title || place.title(content))
+  const tags = [
+    meta('name', 'description', seo.description),
+    seo.hidden ? meta('name', 'robots', 'noindex') : has('canonical') ? '' : `<link rel="canonical" href="${safe(address)}"/>`,
+    meta('property', 'og:title', title),
+    meta('property', 'og:description', seo.description),
+    meta('property', 'og:url', address),
+    meta('property', 'og:type', place.slug ? 'article' : 'website'),
+    meta('property', 'og:site_name', site.name),
+    ...(picture && !has('og:image') ? [meta('property', 'og:image', new URL(picture.src, address).href), meta('property', 'og:image:alt', picture.alt), meta('property', 'og:image:width', picture.width), meta('property', 'og:image:height', picture.height)] : []),
+    meta('name', 'twitter:card', picture ? 'summary_large_image' : 'summary'),
+  ]
+  return head + tags.join('') + html.slice(end)
+}
+
+/** Every page that visitors can see, and that isn't hidden from search. */
+export function sitemap(site: Site, published: Published, origin: string) {
+  const places = [...Object.keys(site.pages), ...Object.keys(published).filter((id) => id.includes('/'))].flatMap((id) => placeById(site, id) ?? [])
+  const urls = places.filter((place) => published[place.id] || isWrittenInCode(place)).filter((place) => !seoOf(place, { ...place.start, ...published[place.id]?.content }).hidden)
+    // The date is when its words last changed. A page that's written in code doesn't say, because a wrong date is worse than none.
+    .map((place) => `<url><loc>${safe(origin + place.path)}</loc>${published[place.id] ? `<lastmod>${published[place.id]!.publishedAt}</lastmod>` : ''}</url>`)
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`
+}
+export const robots = (origin: string) => `User-agent: *\nDisallow: /_wiblet/\n\nSitemap: ${origin}/sitemap.xml\n`
+
+/** What a finished page tells search engines and share previews. */
+export interface Head { title: string; description: string; address: string; picture: string; hidden: boolean }
+const plain = (text: string) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll(/&#x27;|&#39;/g, "'").replaceAll('&amp;', '&').trim()
+
+export function readHead(html: string): Head {
+  const head = html.slice(0, Math.max(html.indexOf('</head>'), 0))
+  const tags = [...head.matchAll(/<(?:meta|link)\b[^>]*>/gi)].map(([tag]) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map(([, name, value]) => [name!.toLowerCase(), plain(value!)])))
+  const meta = (what: string) => tags.find((one) => (one.name ?? one.property) === what)?.content ?? ''
+  return {
+    title: plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1] ?? ''),
+    description: meta('description'),
+    address: tags.find((one) => one.rel === 'canonical')?.href ?? '',
+    picture: meta('og:image'),
+    hidden: /\b(noindex|none)\b/i.test(meta('robots')),
+  }
+}
+
+/** What's worth a look before publishing. None of it stops anyone. */
+export function seoAdvice({ title, description, picture, hidden }: Head): { about: 'title' | 'description' | 'picture' | 'hidden'; message: string }[] {
+  if (hidden) return [{ about: 'hidden', message: 'Search engines are told to leave this page out.' }]
+  return [
+    ...(!title ? [{ about: 'title' as const, message: 'It has no title.' }] : title.length > 60 ? [{ about: 'title' as const, message: `The title is ${title.length} characters. Search results usually cut it off after about 60.` }] : []),
+    ...(!description ? [{ about: 'description' as const, message: 'It has no description, so search engines pick some words from the page themselves.' }]
+      : description.length > 160 ? [{ about: 'description' as const, message: `The description is ${description.length} characters. Search results usually cut it off after about 160.` }]
+      : description.length < 50 ? [{ about: 'description' as const, message: 'The description is very short. One or two full sentences give people a reason to open the page.' }] : []),
+    ...(!picture ? [{ about: 'picture' as const, message: 'It has no picture, so it’s only words when someone shares it.' }] : []),
+  ]
+}

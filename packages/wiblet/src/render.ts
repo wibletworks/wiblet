@@ -1,13 +1,14 @@
 // Works out what's at an address and draws it, from the site's code and what was published. No files and no network.
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { forPage, isSlug, tidy } from './content.ts'
-import { PublishedEntries, type Collection, type Content, type Entry, type EntryInfo, type Fields, type Release, type Site } from './index.ts'
+import { forPage, isSlug, isSeo, tidy } from './content.ts'
+import { PublishedEntries, type Collection, type Content, type Entry, type EntryInfo, type Fields, type Release, type SeoDefaults, type Site } from './index.ts'
+import { withHead } from './seo.ts'
 
 /** What a website keeps: the live version of each page and entry, by id. */
 export type Published = Record<string, Release & { firstPublishedAt?: string }>
 
-export interface Place { id: string; path: string; fields: Fields; start: Content; title: (content: Content) => string; component: ComponentType<any>; slug?: string }
+export interface Place { id: string; path: string; fields: Fields; start: Content; title: (content: Content) => string; component: ComponentType<any>; seo?: SeoDefaults | ((content: any) => SeoDefaults); slug?: string }
 
 const entryPlace = (collection: Collection<any>, slug: string): Place => ({
   ...collection,
@@ -34,7 +35,11 @@ export function placeByPath(site: Site, path: string): Place | undefined {
 /** A page with nothing to edit lives in the code, so it's public like the code is. Everything else waits to be published. */
 export const isWrittenInCode = (place: Place) => !place.slug && !Object.keys(place.fields).length
 
-export function draw(site: Site, place: Place, given: Content, published: Published, change = (content: Content) => content) {
+/** The page's own fields. The ones for search engines are Wiblet's, and go in the head. */
+const own = (content: Content) => Object.fromEntries(Object.entries(content).filter(([name]) => !isSeo(name)))
+
+/** The origin is where visitors open the website. Without one, search engines get nothing. */
+export function draw(site: Site, place: Place, given: Content, published: Published, change = (content: Content) => content, origin?: string) {
   const info = ({ id, slug = '', path }: Place): EntryInfo => {
     const release = published[id]
     return { id, slug, path, ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }) }
@@ -43,10 +48,11 @@ export function draw(site: Site, place: Place, given: Content, published: Publis
     .filter((id) => id.startsWith(`${name}/`))
     .map((id) => placeById(site, id))
     .filter((one) => one !== undefined)
-    .map((one) => ({ ...info(one), content: forPage(one.fields, tidy(one.fields, published[one.id]!.content, one.start)) }))
+    .map((one) => ({ ...info(one), content: own(forPage(one.fields, tidy(one.fields, published[one.id]!.content, one.start))) }))
     .sort((a, b) => b.firstPublishedAt!.localeCompare(a.firstPublishedAt!))
 
   const content = tidy(place.fields, given, place.start)
-  const page = createElement(place.component, { content: change(forPage(place.fields, content)), ...(place.slug && { entry: info(place) }) })
-  return '<!doctype html>' + renderToStaticMarkup(createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page })))
+  const page = createElement(place.component, { content: own(change(forPage(place.fields, content))), ...(place.slug && { entry: info(place) }) })
+  const html = '<!doctype html>' + renderToStaticMarkup(createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page })))
+  return origin === undefined ? html : withHead(html, site, place, content, origin)
 }

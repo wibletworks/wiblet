@@ -7,6 +7,7 @@ services:
     restart: unless-stopped
     environment:
       WIBLET_SITE_KEY: ${WIBLET_SITE_KEY:?Make one with openssl rand -base64 32, and put it in .env}
+      WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-}
     ports: ["127.0.0.1:4800:4800"]
     volumes: ["website:/data"]
 

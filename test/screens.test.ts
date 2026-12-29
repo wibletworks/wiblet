@@ -353,6 +353,22 @@ test('paragraphs can be started, joined and pasted on the page', async (t) => {
   assert.deepEqual(on.at(), ['S more', 6])
 })
 
+test('someone sees what search engines would get, and changes it', async (t) => {
+  const it = await install(t)
+  const { document, press, sees, box, type, until } = await openScreens(t, it.admin.url, '/pages/home')
+  const result = (words: string) => until(words, () => document.querySelector('.result')?.textContent?.includes(words))
+  await result('Your pages and templates stay in code.')
+  assert.equal([...document.querySelectorAll('label')].some((one) => one.textContent?.startsWith('Title in search')), false, 'the form stays short until someone wants more')
+  await press('Change what they get')
+  await type('Description in search results', 'Too short')
+  await result('Too short')
+  await sees('The description is very short.')
+  const tick = await box('Keep this out of search engines')
+  tick.click()
+  await sees('Search engines are told to leave this page out.')
+  assert.equal((await it.call('get_page', { page: 'home' })).body.draft.seo_hidden, true)
+})
+
 test('every page is in one list, and one written in code opens as a preview that says where to change it', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)

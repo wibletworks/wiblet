@@ -47,12 +47,16 @@ export function mediaIn(content: unknown): string[] {
 /** True when a browser can follow the address safely. It keeps out javascript: and the like. */
 export const isSafeHref = (href: string) => /^(https?:\/\/\S+|mailto:\S+|tel:\S+|#\S*|\/(?!\/)\S*)$/i.test(href)
 
-const empty = (field: Field): unknown => (field.kind === 'list' ? [] : field.kind === 'link' ? { label: '', href: '' } : field.kind === 'media' ? { id: '', alt: '' } : '')
+/** Whether a field is one of Wiblet's own, for search engines, and not from the page's code. */
+export const isSeo = (name: string) => name.startsWith('seo_')
+
+const empty = (field: Field): unknown => (field.kind === 'toggle' ? false : field.kind === 'list' ? [] : field.kind === 'link' ? { label: '', href: '' } : field.kind === 'media' ? { id: '', alt: '' } : '')
 
 function tidyValue(field: Field, value: unknown): unknown {
   if (field.kind === 'link') return isLink(value) ? { label: value.label, href: value.href } : undefined
   if (field.kind === 'media') return isMediaChoice(value) ? { id: value.id, alt: value.alt } : isStartPicture(value) ? value : undefined
   if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item)) : undefined
+  if (field.kind === 'toggle') return typeof value === 'boolean' ? value : undefined
   return typeof value === 'string' ? value : undefined
 }
 
@@ -101,6 +105,8 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
     } else if (field.kind === 'list') {
       if (!Array.isArray(value) || !value.every(isObject)) problems.push({ field: path, message: `This has to be a list of ${field.item}s, each with: ${Object.keys(field.fields).join(', ')}.` })
       else value.forEach((item, index) => problems.push(...shapeProblems(field.fields, item, true, `${path}.${index}.`)))
+    } else if (field.kind === 'toggle') {
+      if (typeof value !== 'boolean') problems.push({ field: path, message: 'This has to be true or false.' })
     } else if (typeof value !== 'string') problems.push({ field: path, message: 'This has to be text.' })
   }
   if (whole) for (const name of Object.keys(fields)) if (!Object.hasOwn(content, name)) problems.push({ field: at + name, message: 'This is missing. Send an empty value to leave it blank.' })
@@ -130,13 +136,16 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
       if (!id) { if (!field.optional) blank(name, 'Choose a picture.') }
       else if (!has.media(id)) add(name, 'This picture isn’t in the media library any more. Choose another.')
       else if (!alt.trim() && !field.decorative) blank(name, 'Say what the picture shows, for people who can’t see it.')
+    } else if (field.kind === 'toggle') {
+      // Both ways are an answer.
     } else if (field.kind === 'entry') {
       if (!value) { if (!field.optional) blank(name, 'Choose one.') }
       else if (!has.entry(value as string)) add(name, 'This one isn’t published, so it can’t be shown here. Publish it first, or choose another.')
     } else {
       const text = value as string
       if (!text.trim() && !field.optional) blank(name, 'Fill this in.')
-      if (field.max && text.length > field.max) add(name, `This is ${text.length - field.max} characters too long.`)
+      // Only words that show on the page can be too long for it. A search engine cuts them itself.
+      if (field.max && text.length > field.max && !isSeo(name)) add(name, `This is ${text.length - field.max} characters too long.`)
     }
   }
   return problems

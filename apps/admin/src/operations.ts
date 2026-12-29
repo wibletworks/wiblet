@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription } from 'wiblet'
 import { isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
+import { readHead, seoAdvice } from 'wiblet/seo'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
 import type { Deployments } from './deploys.ts'
@@ -313,7 +314,7 @@ export const operations = {
   }),
   save_draft: operation({
     title: 'Save a draft',
-    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. If someone else changed the draft after you read it, both changes are kept, down to the words in one field, so read the draft that comes back. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows.',
+    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. If someone else changed the draft after you read it, both changes are kept, down to the words in one field, so read the draft that comes back. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows. A toggle is true or false.',
     input: { page, revision, changes: z.record(z.string(), z.unknown()).describe('The new value of each field to change, by field name') },
     run: async (context, input) => {
       const now = await open(context, input.page)
@@ -341,12 +342,14 @@ export const operations = {
   }),
   preview_page: operation({
     title: 'Preview the draft',
-    description: 'Has the website draw one page with its own draft, and gives the HTML. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, and data-wiblet-words marks the ones that a person can type in on the page. Visitors never get either. Nothing is published.',
+    description: 'Has the website draw one page with its own draft, and gives the HTML. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, and data-wiblet-words marks the ones that a person can type in on the page. Visitors never get either. seo has the title, description, address and picture that search engines and share previews would get, and advice has what’s worth improving there first. Change them with save_draft, in the fields that start with seo_. Left empty, they come from the page’s own words. Nothing is published.',
     input: { page },
     reads: true,
     run: async (context, input) => {
       const now = await open(context, input.page, true)
-      return { revision: now.revision, ...await context.website.preview(input.page, now.draft) }
+      const { html } = await context.website.preview(input.page, now.draft)
+      const seo = readHead(html)
+      return { revision: now.revision, html, seo: { ...seo, advice: seoAdvice(seo) } }
     },
   }),
   publish_page: operation({

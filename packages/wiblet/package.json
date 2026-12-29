@@ -22,6 +22,7 @@
     "./media": "./src/media.ts",
     "./keys": "./src/keys.ts",
     "./patch": "./src/patch.ts",
+    "./seo": "./src/seo.ts",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.ts",
     "./package.json": "./package.json",
     "./terminal": "./src/terminal.ts",

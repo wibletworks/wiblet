@@ -60,6 +60,13 @@ export function OneField({ field, value, at, shelf, editing }: OneProps<Field, u
       <Trouble id={`${id}-problem`}>{problem}</Trouble>
     </fieldset>
   )
+  if (field.kind === 'toggle') return (
+    <div className="field toggle" data-field={at}>
+      <input id={id} type="checkbox" checked={value === true} {...about} onChange={(event) => draft.set(view, at, event.target.checked)} />
+      <label htmlFor={id}>{label}</label>
+      {help}
+    </div>
+  )
   const text = value as string
   return (
     <div className="field" data-field={at}>
@@ -149,7 +156,7 @@ function Picker({ id, value, about, choices, onChange }: { id: string; value: st
 }
 
 const Label = ({ field, here = [] }: { field: Field; here?: Other[] }) => (
-  <>{field.label}{field.optional && <span className="optional"> (optional)</span>}{here.map(({ id, name, colour }) => <span key={id} className="here" data-who={colour ?? name}>{name}</span>)}</>
+  <>{field.label}{field.optional && field.kind !== 'toggle' && <span className="optional"> (optional)</span>}{here.map(({ id, name, colour }) => <span key={id} className="here" data-who={colour ?? name}>{name}</span>)}</>
 )
 
 /** Where a link goes, on its own, for when its words are typed on the page. */

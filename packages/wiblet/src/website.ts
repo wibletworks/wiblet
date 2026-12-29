@@ -9,6 +9,7 @@ import { readBody, readJson, sameKey, send } from './http.ts'
 import type { PageInfo } from './dev.ts'
 import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Fault, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
 import { drawWithFields } from './marks.ts'
+import { robots, sitemap } from './seo.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
@@ -21,6 +22,8 @@ export interface WebsiteOptions {
   data: string
   /** How many times the code has changed since the website started. */
   changes?: () => number
+  /** Where visitors open it, if the code or the request shouldn't decide. */
+  address?: string | undefined
   /** Shows pages that nobody has published, and takes the whole content at once. Whoever runs it decides who can see it. */
   test?: boolean
   /** On your own computer only. */
@@ -39,7 +42,7 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, test, dev }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, test, dev }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -81,6 +84,9 @@ export function createWebsite({ load, key, data, changes = () => 0, test, dev }:
     return places.flatMap((place) => { try { draw(site, place, published[place.id]?.content ?? {}, published); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
   }
 
+  /** Where visitors open the website. Search engines need one address for each page, so it's best if someone has said. */
+  const originFor = (site: Site, { headers }: IncomingMessage) => (address ?? site.address ?? `${String(headers['x-forwarded-proto'] ?? 'http').split(',')[0]!.trim()}://${headers.host ?? 'localhost'}`).replace(/\/+$/, '')
+
   async function bridge(request: IncomingMessage, response: ServerResponse, action: string) {
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
     const site = await load()
@@ -115,7 +121,7 @@ export function createWebsite({ load, key, data, changes = () => 0, test, dev }:
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
     try {
-      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change)) : draw(site, place, content, published)
+      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change, originFor(site, request))) : draw(site, place, content, published)
     } catch (error) {
       return send(response, 422, { message: `The page’s code failed with this content: ${(error as Error).message}` })
     }
@@ -144,6 +150,8 @@ export function createWebsite({ load, key, data, changes = () => 0, test, dev }:
   async function show(request: IncomingMessage, response: ServerResponse) {
     const path = new URL(request.url ?? '/', 'http://website').pathname.replace(/(.)\/+$/, '$1')
     const site = await load()
+    const origin = originFor(site, request)
+    if (path === '/robots.txt' || path === '/sitemap.xml') return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : path.endsWith('xml') ? sitemap(site, published, origin) : robots(origin))
     const place = placeByPath(site, path)
     const release = place && published[place.id]
     const visible = place && (release || isWrittenInCode(place))
@@ -152,7 +160,7 @@ export function createWebsite({ load, key, data, changes = () => 0, test, dev }:
     const draft = place && dev?.draft(place.id)
     const early = (dev || test) && place && (draft || !place.slug) && !visible
     const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
-    const html = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change)) : draw(site, what, content, published)
+    const html = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change, what.id ? origin : undefined)) : draw(site, what, content, published, undefined, what.id ? origin : undefined)
     response.writeHead(visible || early ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
     if (request.method === 'HEAD') return void response.end()
     response.end(dev ? await dev.page(path, html, { id: what.id, title: place ? what.title(content) : 'Nothing', state: early ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)

@@ -42,8 +42,12 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** connecting a website to Wiblet, so the whole site runs locally from a copy of what’s live
    - **Done:** media from the command line, used in code by name with types
    - **Done:** deploying from the website’s git repository: a push to `main` updates test, and going live is a separate step
-9. SEO
-10. The first plugin, Forms
+9. SEO:
+   - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing
+   - Redirects, and a list of the addresses that visitors don’t find
+   - A check of the whole live site, with links between pages and one place to edit every title and description
+   - Structured data from the fields
+10. Plugins, whose server code runs with the website: Forms, then Email, PostHog and Google Search Console
 
 ## Not in the first version
 

@@ -36,6 +36,16 @@ Each page says where it stands:
 | Live | Visitors see exactly what’s in the form |
 | In code | Visitors can see the page, and there’s nothing to fill in. Open it for a preview and the file to change |
 
+## Search and sharing
+
+At the bottom of each page’s form is what search engines and share previews get: the title, the description and the picture. **You don’t have to fill anything in.** They come from the page’s own words and its first picture, and they change when those do.
+
+- **Change what they get** to write your own title and description, or choose another picture. Empty one and it comes from the page again.
+- **Anything worth improving** is listed there, such as a title that’s too long to show whole. It never stops you publishing.
+- **Keep this out of search engines** asks them to leave the page out. Anyone with the address can still open it, so it isn’t for secrets.
+
+They change with the page, when you publish it. Search engines take days or weeks to notice.
+
 ## Add a post
 
 The website’s code can have collections, such as blog posts. Each one has its own place in the menu.

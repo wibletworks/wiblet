@@ -27,7 +27,7 @@ test('a live website runs on its own, and only publishing or deploying changes i
     renameSync(await buildSite({ root: join(root, 'sites/docs'), out: join(place, 'made') }), join(place, 'site'))
   }
   // Node stops it from opening any file but its own, so it can't be leaning on the repository, node_modules or the admin.
-  const run = (port = '0') => startAlone(t, ['--permission', `--allow-fs-read=${join(place, 'site')}`, `--allow-fs-read=${data}`, `--allow-fs-write=${data}`, join(place, 'site/server.js')], { WIBLET_SITE_KEY: siteKey, WIBLET_DATA: data, PORT: port })
+  const run = (port = '0') => startAlone(t, ['--permission', `--allow-fs-read=${join(place, 'site')}`, `--allow-fs-read=${data}`, `--allow-fs-write=${data}`, join(place, 'site/server.js')], { WIBLET_SITE_KEY: siteKey, WIBLET_SITE_ADDRESS: "https://www.example.com/", WIBLET_DATA: data, PORT: port })
   await deploy()
   assert.ok(!existsSync(join(place, 'site/node_modules')))
   let live = await run()
