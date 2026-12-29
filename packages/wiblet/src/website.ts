@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { openAddresses, type Redirect } from './addresses.ts'
 import { isSafeHref, isSlug, mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
-import { readBody, readJson, sameKey, send } from './http.ts'
+import { readBody, readJson, sameKey, searchKey, send } from './http.ts'
 import type { PageInfo } from './dev.ts'
 import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Fault, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
 import { drawWithFields } from './marks.ts'
@@ -181,6 +181,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, tes
     const path = new URL(request.url ?? '/', 'http://website').pathname.replace(/(.)\/+$/, '$1')
     const site = await load()
     const origin = originFor(site, request)
+    if (path === `/${searchKey(key)}.txt`) return void response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(searchKey(key))
     if (path === '/robots.txt' || path === '/sitemap.xml') return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : path.endsWith('xml') ? sitemap(site, published, origin) : robots(origin))
     lookForMoves(site)
     const place = placeByPath(site, path, published)

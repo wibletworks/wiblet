@@ -39,6 +39,8 @@ export interface AdminOptions {
   websiteAddress?: string | undefined
   keys: Keys
   /** On a server: where the repository and its builds are kept, and where the test website is. Without an address for that, there isn't one. */
+  /** Where to tell search engines about changes, for the tests. */
+  indexNow?: string
   deploys?: { data: string; test?: { address: string; port: number } | undefined } | undefined
   /** The SQLite file. */
   database: string
@@ -52,7 +54,7 @@ export interface AdminOptions {
   owner?: string | undefined
 }
 
-export async function startAdmin({ port, host: listenOn, address, websiteUrl, websiteAddress, deploys: deploying, keys, database, media: folder, guides, screens, owner }: AdminOptions) {
+export async function startAdmin({ port, host: listenOn, address, websiteUrl, websiteAddress, deploys: deploying, indexNow, keys, database, media: folder, guides, screens, owner }: AdminOptions) {
   const store = openStore(database)
   const media = openMedia(folder)
   const website = connectWebsite(websiteUrl, keys.site, websiteAddress)
@@ -61,7 +63,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
   const people = openPeople(store.db, (id) => live.left(id))
   const deploys = address && deploying ? openDeploys({ db: store.db, store, media, website, siteKey: keys.site, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed }) : undefined
-  const seo = openSeo(store.db, website, () => everything(as('Wiblet')), changed)
+  const seo = openSeo({ db: store.db, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
   const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`
   const as = (by: string, at = '', owner = false): Context => ({ ...context, by, owner, address: at })

@@ -26,3 +26,6 @@ export async function listen(server: Server, port: number, host = '127.0.0.1') {
   await new Promise<void>((done, failed) => server.once('error', failed).listen(port, host, done))
   return `http://localhost:${(server.address() as { port: number }).port}`
 }
+
+/** The name of a file that shows search engines who may tell them about this website. The admin and the website each work it out from the key they share. */
+export const searchKey = (key: string) => createHash('sha256').update(`indexnow ${key}`).digest('hex').slice(0, 32)
