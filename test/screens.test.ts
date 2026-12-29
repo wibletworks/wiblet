@@ -112,6 +112,19 @@ test('someone edits, publishes, gets a clash, goes back a version and loses the 
   await screen.until('saved anyway', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading === 'Written while it was off')
 })
 
+test('every page is in one list, and one written in code opens as a preview that says where to change it', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  await screen.sees('In code')
+  const { pages } = (await it.call('list_pages')).body
+  assert.deepEqual([...screen.document.querySelectorAll('.pages a strong')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
+  assert.equal(pages.length, 5)
+  ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
+  await screen.sees('Change it in docs/using-the-admin.md.')
+  await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open it at'))
+  assert.equal(screen.button('Publish'), undefined)
+})
+
 test('someone adds a post, features it, takes it down and deletes it', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)

@@ -36,6 +36,7 @@ export const PostRow = ({ post }: { post: Entry<ContentOf<typeof fields>> }) => 
 export const blog = definePage({
   title: 'Blog',
   path: '/blog',
+  source: 'sites/docs/src/posts.tsx',
   component: function Blog() {
     const all = useEntries(posts)
     return (

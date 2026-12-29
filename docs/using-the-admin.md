@@ -6,7 +6,7 @@ Open it at `http://localhost:4700` once Wiblet is running.
 
 ## Edit a page
 
-1. Open **Pages** and choose a page.
+1. Open **Pages** and choose a page. Every page of the website is in the list.
 2. Fill in the form. Your draft saves by itself as you type, and **Draft saved** shows at the top.
 3. Look at **Preview** beside the form. The website itself draws it, so it’s how the page will look.
 
@@ -25,6 +25,7 @@ Each page says where it stands:
 | Not published | Visitors can’t see the page. Its address says “not found” |
 | Unpublished changes | Your draft is different from what visitors see |
 | Live | Visitors see exactly what’s in the form |
+| In code | Visitors can see the page, and there’s nothing to fill in. Open it for a preview and the file to change |
 
 ## Add a post
 

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -51,6 +53,21 @@ test('an agent adds a post from the template and features it', async (t) => {
   home = (await use('save_draft', { page: 'home', revision: home.revision, changes: { featured: post.id } })).body
   await use('publish_page', { page: 'home', revision: home.revision })
   for (const path of ['/', '/blog', '/blog/written-over-mcp']) assert.match((await it.visit(path)).html, /Written over MCP/, path)
+  await client.close()
+})
+
+test('an agent sees the pages written in code, and which file each one is in', async (t) => {
+  const it = await install(t)
+  const { client, use } = await connect(it.admin.url, keys.agent)
+  const { pages } = (await use('list_pages')).body
+  assert.deepEqual(pages, (await it.call('list_pages')).body.pages, 'the same list as the admin')
+  const inCode = pages.filter((one: { state: string }) => one.state === 'code')
+  assert.equal(inCode.length, 4)
+  for (const one of inCode) assert.ok(existsSync(join(import.meta.dirname, '..', one.source)), one.source)
+  assert.match((await use('preview_page', { page: 'using-the-admin' })).body.html, /Using the admin/)
+  const refused = await use('save_draft', { page: 'using-the-admin', revision: 0, changes: {} })
+  assert.equal(refused.failed, true)
+  assert.match(JSON.stringify(refused.body), /Change it in docs\/using-the-admin\.md/)
   await client.close()
 })
 

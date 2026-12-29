@@ -67,7 +67,7 @@ TypeScript knows what `content` holds from the fields.
 
 - `start` is what the draft says before anyone edits it.
 - The name in `pages`, such as `about`, ties the page to its content. Keep it when you change the title or the path.
-- A page with no `fields` works too. It’s public as soon as it’s in the code, and the admin lists it as written in code.
+- A page with no `fields` works too. It’s public as soon as it’s in the code, and the admin lists it as **In code**. Give it a `source`, such as `source: 'src/pages/terms.tsx'`, and the admin and agents say which file to change. Write it from the top of the repository.
 
 ## Fields
 
