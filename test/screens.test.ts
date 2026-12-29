@@ -8,8 +8,8 @@ import { createServer } from 'vite'
 import { install } from './install.ts'
 import { openTab } from './tab.ts'
 
-async function openScreens(t: TestContext, adminUrl: string) {
-  const { window } = new JSDOM('<!doctype html><div id="app"></div>', { url: `${adminUrl}/`, pretendToBeVisual: true })
+async function openScreens(t: TestContext, adminUrl: string, path = '/') {
+  const { window, cookieJar } = new JSDOM('<!doctype html><div id="app"></div>', { url: adminUrl + path, pretendToBeVisual: true })
   const real = globalThis.fetch
   const add = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
   for (const name of ['window', 'document', 'location', 'history', 'navigator', 'Element', 'HTMLElement', 'HTMLIFrameElement', 'Node', 'FileReader', 'WebSocket', 'DOMParser', 'AbortController'] as const) add(name, name === 'window' ? window : window[name as keyof typeof window])
@@ -20,7 +20,11 @@ async function openScreens(t: TestContext, adminUrl: string) {
   add('addEventListener', window.addEventListener.bind(window))
   add('removeEventListener', window.removeEventListener.bind(window))
   add('CSS', { escape: (text: string) => text.replaceAll('.', '\\.') })
-  add('fetch', (path: string, options?: RequestInit) => real(new URL(path, adminUrl), options))
+  add('fetch', async (path: string, options?: RequestInit) => {
+    const response = await real(new URL(path, adminUrl), { ...options, headers: { ...options?.headers, cookie: cookieJar.getCookieStringSync(adminUrl) } })
+    for (const one of response.headers.getSetCookie()) cookieJar.setCookieSync(one, adminUrl)
+    return response
+  })
   const vite = await createServer({ configFile: false, root: join(import.meta.dirname, '../apps/admin/ui'), appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null } })
   const { root } = await vite.ssrLoadModule('/main.tsx')
   t.after(async () => { root.unmount(); add('fetch', real); await vite.close(); window.close() })
@@ -351,7 +355,7 @@ test('every page is in one list, and one written in code opens as a preview that
   await screen.sees('In code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.pages a strong')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
-  assert.equal(pages.length, 5)
+  assert.equal(pages.length, 6)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
   await screen.sees('Change it in docs/using-the-admin.md.')
   await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open it at'))
@@ -439,6 +443,49 @@ test('someone adds pictures, uses one on a post and tidies up', async (t) => {
   await screen.sees('Deleted (1)')
   await screen.press('Bring this back')
   await screen.until('it is back', () => screen.button('Delete First'))
+})
+
+test('someone turns on sign-in, invites someone, and sees them by name', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url, '/people')
+  await screen.sees('Nobody has to sign in yet')
+  await screen.type('Your name', 'Sam Lee')
+  await screen.type('Email address', 'sam@example.com')
+  await screen.type('Choose a password', 'too short')
+  await screen.press('Turn on sign-in')
+  await screen.type('Choose a password', 'correct horse battery')
+  await screen.press('Turn on sign-in')
+  await screen.sees('Sam Lee (you)')
+  await screen.press('Invite someone')
+  await screen.type('Who is it for?', 'Kim Park')
+  await screen.press('Make an invite link')
+  await screen.sees('Send this to Kim Park yourself')
+  const token = screen.document.querySelector('.command code')!.textContent!.split('#')[1]!
+  await screen.sees('Invited by Sam Lee')
+
+  // Kim makes an account and opens the same page as Sam.
+  const joined = await it.call('join', { token, name: 'Kim Park', email: 'kim@example.com', password: 'correct horse battery' })
+  assert.equal(joined.status, 200)
+  await screen.sees('kim@example.com')
+  const kim = await openTab(t, { ...it, call: (name: string, input: unknown) => it.call(name, input, { cookie: joined.cookie }) }, 'home', { me: joined.body.me, cookie: joined.cookie })
+  ;(await screen.until('Pages', () => screen.document.querySelector<HTMLAnchorElement>('nav a[href="/"]'))).click()
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.pages a'))).click()
+  await screen.until('Kim’s initials', () => screen.document.querySelector('.who .badge[aria-label="Kim Park is on this page"]')?.textContent === 'KP')
+  kim.type('heading', 'From Kim. ')
+  await screen.until('Kim’s words', async () => (await screen.box('Heading')).value.startsWith('From Kim. '))
+
+  // Sam is signed out somewhere else, and signs in again without losing the page.
+  const { cookie } = await it.call('sign_in', { email: 'sam@example.com', password: 'correct horse battery' })
+  const { body } = await it.call('list_people', {}, { cookie })
+  const link = (await it.call('new_password_link', { person: body.people[0].id }, { cookie })).body.link
+  assert.equal((await it.call('join', { token: link.split('#')[1], password: 'a new long password' })).status, 200)
+  await screen.sees('You were signed out.')
+  assert.ok(screen.document.querySelector('.editor'), 'the page is still open under it')
+  await screen.type('Password', 'a new long password')
+  await screen.type('Email address', 'sam@example.com')
+  await screen.press('Sign in')
+  await screen.until('the page again', () => !screen.document.querySelector('.door'))
+  await screen.until('Kim is still here', () => screen.document.querySelector('.who .badge')?.textContent === 'KP')
 })
 
 test('a first start without a website says what to do', async (t) => {

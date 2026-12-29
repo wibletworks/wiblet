@@ -5,6 +5,7 @@ import { tidy, type MediaChoice } from 'wiblet/content'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { PageDetails } from '../src/operations.ts'
+import type { Me } from '../src/people.ts'
 import { addItem, contentOf, cursorAt, cursorIn, moveItem, read, SAY, type, write, writeField, type Here, type Splice, type View } from '../src/shared.ts'
 import type { ApiError, call as Call } from './api.ts'
 import type { join as Join, say as Say } from './live.ts'
@@ -44,14 +45,15 @@ export class SharedDraft {
   #soon: ReturnType<typeof setTimeout> | undefined
   /** Who else is here. */
   #awareness: Awareness | undefined
-  #here: Here = { name: 'Another tab' }
+  #here: Here
   readonly #undo = new Y.UndoManager(contentOf(this.doc), { trackedOrigins: new Set([MINE]), captureTimeout: 700 })
   readonly #id: string
   readonly #call: typeof Call
   readonly #say: typeof Say
   readonly #changed: () => void
 
-  constructor(id: string, { call, say }: { call: typeof Call; say: typeof Say }, changed: () => void) {
+  constructor(id: string, { call, say }: { call: typeof Call; say: typeof Say }, changed: () => void, me: Pick<Me, 'id' | 'name'> = { id: '', name: 'You' }) {
+    this.#here = { name: me.name, person: me.id }
     this.#id = id
     this.#call = call
     this.#say = say
@@ -161,8 +163,8 @@ export class SharedDraft {
 
   /** Tells the others where the cursor is, and what's highlighted from another place up to it. */
   at(text: Y.Text | undefined, index = 0, from = index) {
-    const { name, colour } = this.#here
-    this.#tellHere({ name, ...(colour !== undefined && { colour }), ...(text && { at: cursorAt(text, index, index > from) }), ...(text && from !== index && { from: cursorAt(text, from, from > index) }) })
+    const { name, person, colour } = this.#here
+    this.#tellHere({ name, person: person!, ...(colour !== undefined && { colour }), ...(text && { at: cursorAt(text, index, index > from) }), ...(text && from !== index && { from: cursorAt(text, from, from > index) }) })
   }
   #tellHere(here: Here) {
     if (JSON.stringify(here) === JSON.stringify(this.#here)) return
@@ -177,7 +179,7 @@ export class SharedDraft {
       const found = cursorIn(this.doc, here.at)
       const path = found && paths.get(found.text)
       const from = cursorIn(this.doc, here.from)
-      return { ...here, id, cursor: found && path !== undefined ? { ...found, path, from: from?.text === found.text ? from.index : found.index } : undefined }
+      return { ...here, ...(here.person === this.#here.person && { name: 'Another tab' }), id, cursor: found && path !== undefined ? { ...found, path, from: from?.text === found.text ? from.index : found.index } : undefined }
     })
   }
 

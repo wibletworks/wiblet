@@ -1,6 +1,6 @@
 import type { ContentProblem } from 'wiblet/content'
 
-export type ProblemCode = 'invalid' | 'not_found' | 'changed_since' | 'website_off' | 'website_refused'
+export type ProblemCode = 'invalid' | 'not_found' | 'changed_since' | 'website_off' | 'website_refused' | 'signed_out' | 'too_many' | 'not_allowed'
 
 /** Something the person or the agent can act on. Any other error is a fault in Wiblet. */
 export class Problem extends Error {

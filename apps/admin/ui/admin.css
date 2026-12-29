@@ -37,7 +37,19 @@ aside nav a[aria-current] { background: color-mix(in srgb, var(--ink) 10%, trans
 .website { display: grid; gap: 4px; justify-items: start; padding: 0 9px; font-size: 14px; }
 .website a { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; }
 .website .icon { width: 14px; height: 14px; }
-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; margin: 8px 8px 8px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); overflow: auto; }
+.me { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 12px 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.me > span:not(.badge) { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.app main, .door main { min-width: 0; min-height: 0; display: flex; flex-direction: column; margin: 8px 8px 8px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); overflow: auto; }
+.door { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; padding: 16px; background: var(--desk); overflow-y: auto; }
+.door main { display: grid; align-content: start; gap: 14px; width: min(420px, 100%); margin: 0; padding: 32px; }
+.door .brand { padding: 0; }
+.door h1 { font-size: 24px; font-weight: 650; line-height: 1.2; letter-spacing: -0.015em; }
+.door .button.main { min-height: 40px; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--soft); font-size: 14px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.said { position: fixed; z-index: 2; inset: 16px 16px auto auto; max-width: 440px; }
+.account { display: grid; gap: 18px; max-width: 420px; margin-top: 12px; }
+.account .actions { flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 main > .notice { margin: 12px 20px 0; }
 
 .state { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); font-size: 14px; white-space: nowrap; }
@@ -76,6 +88,17 @@ a.button { color: inherit; text-decoration: none; }
 .pages a:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .pages strong { font-size: 16px; font-weight: 600; }
 .when { color: var(--soft); font-size: 14px; }
+.people { display: grid; grid-template-columns: auto minmax(0, 4fr) minmax(0, 3fr) auto; column-gap: 14px; margin: 16px 0; border-block: 1px solid var(--line); }
+.people li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; row-gap: 4px; min-height: 64px; padding: 10px 0; }
+.people li + li { border-top: 1px solid var(--line); }
+.people li > div:not(.actions) { display: grid; }
+.people li > div > span { overflow: hidden; color: var(--soft); font-size: 14px; text-overflow: ellipsis; }
+.people .actions { flex-wrap: wrap; justify-content: end; }
+.people strong { font-weight: 600; }
+.howto { display: grid; justify-items: start; gap: 12px; }
+.howto .new { width: 100%; }
+.narrow { display: none; }
+.button.stop { border-color: var(--stop); color: var(--stop); }
 .waiting { height: 64px; margin-bottom: 8px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .command { display: grid; gap: 12px; justify-items: start; margin-top: 12px; padding: 16px; border-radius: 10px; background: var(--desk); }
 dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 24px; margin: 14px 0; }
@@ -226,8 +249,11 @@ dt { color: var(--soft); }
   aside { flex-direction: row; align-items: center; gap: 12px; padding: 8px 12px; }
   aside nav { grid-auto-flow: column; justify-content: end; }
   aside nav a { min-height: 44px; }
-  .website { display: none; }
-  main { margin: 0; border-width: 1px 0 0; border-radius: 0; }
+  .website, .me { display: none; }
+  .narrow { display: inline-flex; }
+  .people { grid-template-columns: auto minmax(0, 1fr); }
+  .people li > :is(.when, .actions) { grid-column: 2; }
+  .app main { margin: 0; border-width: 1px 0 0; border-radius: 0; }
   .button, .tabs button { min-height: 44px; }
   .tool { width: 44px; height: 44px; }
   .field :is(input, textarea, select) { min-height: 46px; font-size: 16px; }

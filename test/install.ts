@@ -8,6 +8,8 @@ import { startSite } from 'wiblet/site'
 import { startAdmin } from '../apps/admin/src/server.ts'
 
 const root = join(import.meta.dirname, '..')
+// The tests of the screens put a browser's own in its place, which has cookies.
+const { fetch } = globalThis
 export const keys = { site: 'site-key-for-tests', agent: 'agent-key-for-tests' }
 
 export async function install(test: TestContext) {
@@ -30,7 +32,7 @@ export async function install(test: TestContext) {
     },
     call: async (name: string, input: unknown = {}, headers: Record<string, string> = {}) => {
       const response = await fetch(`${it.admin.url}/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(input) })
-      return { status: response.status, body: await response.json() as any }
+      return { status: response.status, body: await response.json() as any, cookie: response.headers.getSetCookie().map((one) => one.split(';')[0]).join('; ') }
     },
   }
   it.admin = await openAdmin(it.site.url)

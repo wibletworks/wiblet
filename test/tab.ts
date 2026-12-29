@@ -3,6 +3,7 @@ import type { TestContext } from 'node:test'
 import { createDecoder, readVarString, readVarUint } from 'lib0/decoding'
 import { createEncoder, toUint8Array, writeVarString, writeVarUint, writeVarUint8Array } from 'lib0/encoding'
 import { WebSocket } from 'ws'
+import type { Me } from '../apps/admin/src/people.ts'
 import type { Joined } from '../apps/admin/ui/live.ts'
 import { SharedDraft } from '../apps/admin/ui/shared-draft.ts'
 import type { install } from './install.ts'
@@ -14,11 +15,11 @@ export const until = async (what: string, look: () => unknown) => {
 }
 
 /** A tab with a page open. Its connection can be cut and put back. */
-export async function openTab(t: TestContext, it: Install, page = 'home') {
+export async function openTab(t: TestContext, it: Pick<Install, 'admin' | 'call'>, page = 'home', { me, cookie = '' }: { me?: Me; cookie?: string } = {}) {
   let socket: WebSocket | undefined
   let joined: Joined | undefined
   const connect = async () => {
-    const mine = socket = new WebSocket(`${it.admin.url.replace('http', 'ws')}/live`)
+    const mine = socket = new WebSocket(`${it.admin.url.replace('http', 'ws')}/live`, { headers: { cookie } })
     mine.binaryType = 'nodebuffer'
     mine.on('message', (data: Buffer, binary) => { if (binary) { const from = createDecoder(new Uint8Array(data)); if (readVarString(from) === page) joined!.heard(readVarUint(from), from) } })
     mine.on('close', () => joined!.lost())
@@ -40,7 +41,7 @@ export async function openTab(t: TestContext, it: Install, page = 'home') {
     if (status !== 200) throw Object.assign(new Error(body.message), body)
     return body
   }
-  const draft = new SharedDraft(page, { call: call as never, say }, () => {})
+  const draft = new SharedDraft(page, { call: call as never, say }, () => {}, me)
   const stop = draft.start((_, one) => { joined = one; return () => {} })
   await connect()
   await draft.refresh()

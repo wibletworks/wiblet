@@ -304,6 +304,6 @@ node dist/server.js
 
 ## What isn’t here yet
 
-- The admin has no sign-in, so it stays on your own computer, even when the website is on a server.
+- The admin stays on your own computer, even when the website is on a server.
 - There’s no test website to publish to first, and no one-step deploy.
 - The website on your computer has its own content. It can’t use the content of a Wiblet somewhere else yet.

@@ -49,6 +49,8 @@ To change a page, call these in order:
 | `delete_media` | Deletes a picture that nothing uses | No |
 | `undelete_media` | Brings a deleted picture back | No |
 | `read_guide` | Gives these guides | No |
+| `show_work` | Says which component the agent is working on, in a local preview | No |
+| `list_people` | Lists who can sign in, and the invites | No |
 
 - **A page with the state `code`** has nothing to edit here. If it has a `source`, that’s the file to change in the website’s repository. `preview_page` still works on it.
 - **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back.
@@ -67,4 +69,4 @@ To change a page, call these in order:
 - **`website_off`** means the website isn’t answering. Drafts can still be saved.
 - **`website_refused`** means it answered but wouldn’t do it. The message says why.
 
-The admin shows who made each change. Everything done with this key shows as “Agent”.
+The admin shows who made each change. Everything done with this key shows as “Agent”. It can’t decide who signs in. Only an [owner](signing-in.md) does that, in the admin.

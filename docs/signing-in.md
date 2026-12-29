@@ -1,0 +1,62 @@
+# Signing in
+
+On your own computer, nobody signs in. Your name on what you change comes from git, and only that computer can open the admin.
+
+Once you make an account, everybody signs in, and each change says who made it.
+
+## Turn on sign-in
+
+1. Open **People** in the admin.
+2. Fill in your name, your email address and a password of at least 10 characters.
+3. Press **Turn on sign-in**.
+
+You’re the first owner. Everyone can edit and publish, and owners also decide who can sign in and how. You can make more owners on the same screen.
+
+Each website has its own people, because it has its own admin data.
+
+## Invite someone
+
+Press **Invite someone**, say who it’s for, and send them the link yourself. Wiblet doesn’t send email. The link works once, for 7 days, and you can cancel it until then.
+
+- **Someone forgot their password:** press **Change…** beside them, then **New password**, and send them that link. Using it signs them out everywhere else.
+- **Someone left:** press **Change…**, then **Remove**. They’re signed out at once. What they wrote stays, with their name. If you let everyone at their email address in without an invite, stop them at your provider too, or they can come back.
+- **Nobody can sign in:** run `npm run password` in Wiblet’s folder, with the admin running. It gives you a link to choose a new password, and turns passwords back on if they were off. If there’s more than one person, add the email address: `npm run password -- sam@example.com`. For a website in its own folder, put the folder last.
+
+After 5 wrong passwords, that address has to wait 15 minutes. People stay signed in for 30 days after they were last here.
+
+## Use accounts you already have
+
+Wiblet works with any OpenID Connect provider, such as Authentik, Keycloak, Google or Microsoft Entra. An owner sets it up under **How people sign in** on the People screen, where Wiblet tries it before saving it.
+
+It needs four things: what people call it, its address, a client ID and a client secret. The provider needs one thing from Wiblet, the address to send people back to. The People screen shows it, and it ends in `/signed-in`.
+
+### Authentik
+
+1. In Authentik’s admin interface, open **Applications**, then **Applications**, and make a new application with a provider. Remember the application’s **slug**, such as `wiblet`.
+2. Choose **OAuth2/OpenID** as the provider type, with a **Confidential** client.
+3. Under **Redirect URIs**, put the address from Wiblet’s People screen.
+4. Choose a **Signing Key**. Without one, Authentik signs in a way that Wiblet doesn’t accept.
+5. Copy the client ID and the client secret into Wiblet. The address is `https://auth.example.com/application/o/wiblet/`, with your own Authentik’s address and slug.
+6. In Wiblet, press **Connect Authentik** beside your own name, and sign in there once.
+
+In Authentik you can also choose who may use the application. Someone has to be allowed in both places.
+
+### Who can come in
+
+Having an account at the provider isn’t enough. Someone gets in when one of these is true:
+
+- They open an invite and press **Continue with Authentik** there.
+- They already have an account here, and connect the two with **Connect Authentik** beside their name.
+- They have an account here with the same email address, and the provider says that the address is verified.
+- Their verified address is at a place an owner chose in **Who can come in without an invite**, such as `example.com`.
+
+**Authentik says that no address is verified,** from version 2025.10 on, unless you set that up. Invites and **Connect** work either way. The other two need it, and [Authentik’s guide](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/) says how. Only do that if people can’t change their own address to someone else’s.
+
+### Turn passwords off
+
+Once your own account is connected, **Turn off passwords** leaves the provider as the only way in. If the provider ever stops working, `npm run password` turns them back on.
+
+## What isn’t here yet
+
+- The admin only answers on the computer it runs on, signed in or not.
+- Agents still use one key, on the **Agents** screen. An agent can see who’s here, but can’t invite or remove anyone.
