@@ -4,5 +4,15 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "dependencies": { "marked": "^18.0.0", "react": "^19.3.0", "wiblet": "*" }
+  "scripts": {
+    "dev": "wiblet dev",
+    "build": "wiblet build",
+    "start": "wiblet start"
+  },
+  "dependencies": {
+    "marked": "^18.0.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "wiblet": "*"
+  }
 }

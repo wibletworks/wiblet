@@ -1,18 +1,51 @@
-// Starts the admin and the website, each in its own process. Either one can stop without the other.
+// Runs Wiblet on this computer: the admin and a website, each in its own process. Either one can stop without the other.
+//   node dev.ts [admin | site | live] [the website's folder]
+// Without a folder, it's Wiblet's own docs website.
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
 import { build } from 'vite'
 import { localKeys } from 'wiblet/keys'
-import { needPort, runTogether } from 'wiblet/terminal'
+import { needPort, runTogether, type Part } from 'wiblet/terminal'
 
-if (Number(process.versions.node.split('.')[0]) < 24) {
-  console.error(`Wiblet needs Node 24 or newer. This is ${process.version}.`)
-  process.exit(1)
+const stop = (message: string): never => { console.error(message); process.exit(1) }
+if (Number(process.versions.node.split('.')[0]) < 24) stop(`Wiblet needs Node 24 or newer. This is ${process.version}.`)
+
+const given = process.argv.slice(2)
+const only = ['admin', 'site', 'live'].includes(given[0]!) ? given.shift() : undefined
+const root = import.meta.dirname
+const docs = join(root, 'sites/docs')
+// npm runs this from the repository, wherever the person was when they typed the folder.
+const folder = given[0] ? resolve(process.env.INIT_CWD ?? '.', given[0].replace(/^~(?=\/)/, process.env.HOME ?? '~')) : docs
+if (!existsSync(join(folder, 'src/site.tsx'))) stop(`There’s no website in ${folder}, because it has no src/site.tsx.`)
+
+// Every website here takes the same agent key, so an agent stays connected. Each has its own key for publishing.
+const { agent, site: docsKey } = localKeys(join(root, '.wiblet'))
+const key = folder === docs ? docsKey : localKeys(join(folder, '.wiblet')).site
+/** The website's own copy of Wiblet runs it, which may be older or newer than this one. */
+function command(name: string): Part {
+  try {
+    const about = createRequire(join(folder, 'package.json')).resolve('wiblet/package.json')
+    const { bin } = JSON.parse(readFileSync(about, 'utf8')) as { bin: { wiblet: string } }
+    return { args: [join(dirname(about), bin.wiblet), name], cwd: folder, env: { WIBLET_SITE_KEY: key } }
+  } catch {
+    return stop(`The website in ${folder} doesn’t have its packages yet. Run npm install there first.`)
+  }
 }
-await needPort('Website', 'WIBLET_SITE_PORT', Number(process.env.WIBLET_SITE_PORT ?? 4800))
-await needPort('Admin', 'WIBLET_ADMIN_PORT', Number(process.env.WIBLET_ADMIN_PORT ?? 4700))
-localKeys('.wiblet')
-await build({ root: 'apps/admin/ui', logLevel: 'warn' })
 
-const parts = { website: 'sites/docs/server.ts', admin: 'apps/admin/src/main.ts' }
-runTogether(Object.values(parts)).forEach((child, index) => child.on('exit', (code) => {
-  if (code) console.error(`The ${Object.keys(parts)[index]} stopped with an error. The other one keeps running. Press Ctrl+C to stop it.`)
+const parts: [string, Part][] = []
+if (only !== 'admin') {
+  const website = command(only === 'live' ? 'start' : 'dev')
+  await needPort('Website', 'WIBLET_SITE_PORT', Number(process.env.WIBLET_SITE_PORT ?? 4800))
+  parts.push(['website', website])
+}
+if (!only || only === 'admin') {
+  await needPort('Admin', 'WIBLET_ADMIN_PORT', Number(process.env.WIBLET_ADMIN_PORT ?? 4700))
+  await build({ root: join(root, 'apps/admin/ui'), logLevel: 'warn' })
+  // Each website has its own drafts and media, kept beside what it has published.
+  parts.push(['admin', { args: [join(root, 'apps/admin/src/main.ts')], env: { WIBLET_SITE_KEY: key, WIBLET_AGENT_KEY: agent, WIBLET_ADMIN_DATA: folder === docs ? join(root, '.wiblet') : join(folder, '.wiblet/admin') } }])
+}
+runTogether(parts.map(([, part]) => part)).forEach((child, index) => child.on('exit', (code) => {
+  if (code && parts.length > 1) console.error(`The ${parts[index]![0]} stopped with an error. The other one keeps running. Press Ctrl+C to stop it.`)
+  if (parts.length === 1) process.exit(code ?? 0)
 }))

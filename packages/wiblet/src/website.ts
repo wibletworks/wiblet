@@ -14,6 +14,9 @@ import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Publish
 /** The version of published.json. */
 const FILE_FORMAT = 1
 
+const escape = (words: string) => words.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+const notYet = (title: string) => `<p role="status" style="all:initial;position:fixed;inset:auto 16px 16px;z-index:2147483647;width:fit-content;max-width:60ch;margin:0 auto;padding:10px 16px;border-radius:10px;background:#1c1c1f;color:#fff;font:14px/1.45 system-ui,sans-serif;box-shadow:0 4px 16px #0004">“${escape(title)}” isn’t published, so visitors get a “not found” page here. You’re seeing the words that its code starts with.</p>`
+
 export interface WebsiteOptions {
   load: () => Promise<Site>
   /** The key that the admin publishes with. */
@@ -123,10 +126,11 @@ export function createWebsite({ load, key, data, changes = () => 0, explain = fa
     const release = place && published[place.id]
     const visible = place && (release || isWrittenInCode(place))
     const missing: Place = { id: '', path, fields: {}, start: {}, title: () => 'Page not found', component: site.notFound ?? (() => createElement('p', null, 'There is no page here.')) }
-    // Only the person building the site gets the reason. A visitor can't tell this from an address that never existed.
-    if (explain && place && !place.slug && !visible) missing.component = () => createElement('p', null, `“${place.title(place.start)}” isn’t published, so visitors get a “not found” page here. Preview it and publish it in the admin.`)
-    const html = draw(site, visible ? place : missing, release?.content ?? {}, published)
-    response.writeHead(visible ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
+    // A visitor can't tell a page that isn't published from an address that never existed. The person building the site sees it, with what its code starts with.
+    const early = explain && place && !place.slug && !visible
+    let html = draw(site, visible || early ? place : missing, release?.content ?? {}, published)
+    if (early) html = html.replace(/(<\/body>|$)/, () => `${notYet(place.title(place.start))}</body>`)
+    response.writeHead(visible || early ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
     response.end(request.method === 'HEAD' ? undefined : finish ? await finish(path, html) : html)
   }
 

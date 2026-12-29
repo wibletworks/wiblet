@@ -13,7 +13,7 @@ async function whoHas(name: string, setting: string, port: number) {
   const [state = '', ...command] = id ? ask('ps', '-o', 'stat=,args=', '-p', id).trim().split(/\s+/) : []
   // One that was paused with Ctrl+Z keeps its port, answers nobody and can't stop by itself.
   const paused = state.startsWith('T')
-  const wiblet = /agent key|website’s key/.test(answer) || (name === 'Admin' ? /apps\/admin\/src\/main\.ts/ : /(sites\/\S+|dist)\/server\.[tj]s/).test(command.join(' '))
+  const wiblet = /agent key|website’s key/.test(answer) || (name === 'Admin' ? /apps\/admin\/src\/main\.ts/ : /dist\/server\.js|wiblet(\/src\/cli\.[tj]s)? dev/).test(command.join(' '))
   const folder = id && ask('lsof', '-a', '-p', id, '-d', 'cwd', '-Fn').split('\n').find((line) => line.startsWith('n/'))?.slice(1)
   const what = wiblet ? `another Wiblet ${name.toLowerCase()} ${paused ? 'is paused and still has' : 'is already using'} port ${port}${folder ? `, from ${folder}` : ''}.\n  To stop it:  ${id ? `kill ${paused ? '-9 ' : ''}${id}` : 'press Ctrl+C in the terminal it runs in'}` : `something else is using port ${port}. Close that first.`
   return `The ${name.toLowerCase()} can’t start, because ${what}\n  Or choose another port:  ${setting}=${port + 100}`
@@ -51,9 +51,10 @@ function stopWithParent() {
   setInterval(() => { if (process.ppid !== parent) process.kill(process.pid, 'SIGTERM') }, 1000).unref()
 }
 
+export interface Part { /** A file for Node to run, and what to tell it. */ args: string[]; cwd?: string; env?: Record<string, string> }
 /** Runs some files, each in its own process, until this one is stopped. Either can stop without the other. */
-export function runTogether(files: string[], env = process.env): ChildProcess[] {
-  const children = files.map((file) => spawn(process.execPath, [file], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'], env }))
+export function runTogether(parts: Part[]): ChildProcess[] {
+  const children = parts.map(({ args, cwd = process.cwd(), env }) => spawn(process.execPath, args, { stdio: ['inherit', 'inherit', 'inherit', 'ipc'], cwd, env: { ...process.env, ...env } }))
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     process.on(signal, () => {
       for (const child of children) child.kill(signal === 'SIGHUP' ? 'SIGTERM' : signal)

@@ -4,6 +4,12 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "wiblet": "./src/cli.ts"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./content": "./src/content.ts",
@@ -14,11 +20,17 @@
     "./marks": "./src/marks.ts",
     "./media": "./src/media.ts",
     "./keys": "./src/keys.ts",
-    "./terminal": "./src/terminal.ts"
+    "./package.json": "./package.json",
+    "./terminal": "./src/terminal.ts",
+    "./client": {
+      "types": "./src/client.d.ts"
+    }
   },
   "dependencies": {
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
     "vite": "^8.4.0"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
   }
 }

@@ -1,0 +1,21 @@
+# My website
+
+A website built with Wiblet. You need Node 24 or newer.
+
+```sh
+npm install
+npm run dev
+```
+
+It opens at `http://localhost:4800` and shows each change as you make it.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the website on this computer |
+| `npm run check` | Finds mistakes in the code |
+| `npm run build` | Checks it, then makes the live website in `dist` |
+| `npm start` | Builds it and runs that build, the way a server would |
+
+`src/site.tsx` lists the pages, and each page is a file in `src/pages`. The whole guide is in `node_modules/wiblet/docs/building-a-website.md`.
+
+`wiblet.tgz` is this website’s own copy of Wiblet. Commit it with the code.
