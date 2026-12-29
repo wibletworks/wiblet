@@ -10,7 +10,7 @@ import { readBody, readJson, sameKey, searchKey, send } from './http.ts'
 import type { PageInfo } from './dev.ts'
 import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Fault, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
 import { drawWithFields } from './marks.ts'
-import { robots, sitemap } from './seo.ts'
+import { openPages, robots, sitemap } from './seo.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { openPlugins } from './plugin-host.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
@@ -194,6 +194,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const plugins = openPlugins({
     data, env, mode: test ? 'test' : dev ? 'local' : 'live',
     address: (site) => address ?? site.address,
+    pages: (site) => openPages(site, published).map(({ id, path }) => ({ id, path })),
     // Drawing a page for a plugin goes the same way as for any visitor.
     async page(site, { headers, url }, path, state, status = 200) {
       const seen: { status: number; headers: Record<string, string>; body: string } = { status: 200, headers: {}, body: '' }

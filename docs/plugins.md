@@ -22,7 +22,7 @@ export default defineSite({
 })
 ```
 
-Wiblet’s own plugins, [Forms](#forms), [Email](#email) and [PostHog](#posthog), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. Its tools are there for [agents](connecting-an-agent.md) too, with the plugin’s name in front, such as `forms_list_answers`.
+Wiblet’s own plugins, [Forms](#forms), [Email](#email), [PostHog](#posthog) and [Google Search Console](#google-search-console), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. Its tools are there for [agents](connecting-an-agent.md) too, with the plugin’s name in front, such as `forms_list_answers`.
 
 If a plugin needs another one that isn’t there, the build stops and says what to add.
 
@@ -153,6 +153,42 @@ Without cookies, PostHog can’t tell that someone came back on another day. Eac
 - **`recordings: true`** also records visits of the people who said yes. What they type is always hidden. It needs `cookies: 'ask'`, and recordings turned on in PostHog.
 
 Say on the website’s privacy page what you collect. What the law asks for depends on where you and your visitors are, so check that yourself.
+
+## Google Search Console
+
+This adds what Google knows about the website to the admin’s **SEO** screens:
+
+- **Google**, a tab under SEO: clicks from Google, how often it was shown and where, the searches people used, pages losing visitors, searches that are close to the first page, and searches that two pages compete for.
+- **In Google**, inside that tab: whether Google shows each page, and why not.
+- **On Google**, beside each page in the editor: the searches that find that page.
+
+Search Console is free. Wiblet’s other SEO tools work the same without it. It takes about ten minutes to set up, once, and Wiblet only ever asks Google for permission to look.
+
+1. Add the website to [Search Console](https://search.google.com/search-console) if it isn’t there, and prove that it’s yours the way Google asks.
+2. In [Google Cloud](https://console.cloud.google.com), make a project, find **Google Search Console API** and turn it on.
+3. In that project, make a **service account**. It needs no roles. Under its **Keys**, add a new key of the kind **JSON**. A file downloads.
+4. In Search Console, open the website’s property, then **Settings** and **Users and permissions**. Add the service account’s address, which ends in `iam.gserviceaccount.com`, as a **Restricted** user. If **In Google** later says that the key isn’t allowed, change it to **Full**.
+5. Turn the file into one line, and put that in [the website’s environment](#settings-and-secrets) as `GOOGLE_SEARCH_KEY`. Then delete the file, because anyone who has it can read your numbers.
+
+```sh
+base64 < the-key-file.json | tr -d '\n'
+```
+
+6. Add the plugin:
+
+```ts
+import { searchConsole } from 'wiblet/search-console'
+
+plugins: [searchConsole()],
+```
+
+**If Search Console says “email not found” in step 4,** wait a few hours and try again. Since April 2026, Google can take a while to recognise a new service account.
+
+It finds the property from the website’s address. If you have more than one and it picks the wrong one, name it: `searchConsole({ property: 'sc-domain:example.com' })`.
+
+Google’s numbers are two or three days behind, and it leaves out rare searches to protect people’s privacy. It also allows about 2,000 questions a day about whether it has a page, so Wiblet asks about each page once a week, or when you press **Ask Google again**.
+
+Agents get the same with `google_search_overview`, `google_search_page`, `google_search_index` and `google_search_check_index`.
 
 ## Write your own
 

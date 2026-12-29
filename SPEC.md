@@ -51,7 +51,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
 10. Plugins, whose server code runs with the website:
     - **Done:** how plugins work, Forms, and Email through Resend, which other plugins can use
     - **Done:** a small PostHog plugin, which counts visits without cookies unless the code says to ask for them
-    - Google Search Console
+    - **Done:** Google Search Console, which adds to the SEO screens and only ever reads
 
 ## Not in the first version
 
