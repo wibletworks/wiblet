@@ -47,13 +47,14 @@ function wordsFrom(element: Y.XmlElement): Words[] {
   })
 }
 const said = (element: Y.XmlElement, name: string) => String((element.getAttribute(name) as unknown) ?? '')
-export const blocksFrom = (parent: Y.XmlFragment): Block[] => parent.toArray().flatMap((one): Block[] => {
-  if (!(one instanceof Y.XmlElement)) return []
+export const blocksFrom = (parent: Y.XmlFragment, deep = 0): Block[] => parent.toArray().flatMap((one): Block[] => {
+  // Nobody goes this deep by typing.
+  if (!(one instanceof Y.XmlElement) || deep > 200) return []
   const kind = one.nodeName
   if (kind === 'paragraph') return [{ kind, words: wordsFrom(one) }]
   if (kind === 'heading') return [{ kind, level: Math.max(2, Math.min(Number(said(one, 'level')) || 2, 4)) as 2 | 3 | 4, id: '', words: wordsFrom(one) }]
-  if (kind === 'bullet_list' || kind === 'ordered_list') return [{ kind: 'list', ordered: kind === 'ordered_list', start: Number(said(one, 'start') || 1), items: one.toArray().flatMap((item) => (item instanceof Y.XmlElement ? [blocksFrom(item)] : [])) }]
-  if (kind === 'quote') return [{ kind, blocks: blocksFrom(one) }]
+  if (kind === 'bullet_list' || kind === 'ordered_list') return [{ kind: 'list', ordered: kind === 'ordered_list', start: Number(said(one, 'start') || 1), items: one.toArray().flatMap((item) => (item instanceof Y.XmlElement ? [blocksFrom(item, deep + 1)] : [])) }]
+  if (kind === 'quote') return [{ kind, blocks: blocksFrom(one, deep + 1) }]
   if (kind === 'code_block') return [{ kind: 'code', language: said(one, 'language'), text: wordsFrom(one).map(({ text }) => text).join('') }]
   if (kind === 'picture') return [{ kind, picture: { id: said(one, 'id'), alt: said(one, 'alt') }, caption: said(one, 'caption') }]
   return kind === 'rule' ? [{ kind: 'line' }] : []
@@ -105,55 +106,74 @@ const alike = (a: Part | Run[], b: Part | Run[]) => {
   return (both + 0.01) / (Math.max(x.size, y.size) + 0.01)
 }
 
-/** Makes some shared parts say this. What's the same stays, and what's nearly the same is changed inside, so anyone typing there keeps their place. */
-function rewriteParts(parent: Y.XmlFragment, wanted: (Part | Run[])[]) {
-  // An empty text has nothing in it to keep.
-  parent.toArray().forEach((one, index, all) => { const at = index - all.slice(0, index).filter((each) => each instanceof Y.XmlText && !each.length).length; if (one instanceof Y.XmlText && !one.length) parent.delete(at, 1) })
-  const old = parent.toArray().map((shared) => ({ shared, says: shared instanceof Y.XmlElement ? partFrom(shared) : runsIn(shared as Y.XmlText) }))
-  const changes = diff(old.map(({ says }) => keyOf(says)), wanted.map(keyOf))
-  let grown = 0
-  const plan = changes.map(({ index, remove, insert }) => { const from = index + grown; grown += insert.length - remove.length; return { index, remove: remove.length, next: wanted.slice(from, from + insert.length) } })
-  for (const { index, remove, next } of plan.reverse()) {
-    const before = old.slice(index, index + remove)
-    /** Which old part each new one comes from. They stay in order, because a part can't be moved. */
-    const from: (number | undefined)[] = next.map(() => undefined)
-    if (before.length === next.length) before.forEach(({ says }, at) => { if (alike(says, next[at]!)) from[at] = at })
+/** Whether there's nothing in it that Markdown can say, such as a paragraph that someone has only just started. */
+const isBlank = (one: Part | Run[]): boolean => (!isPart(one) ? !one.length : /^(paragraph|heading|code_block)$/.test(one.name) ? !saidBy(one).trim() : one.name === 'picture' ? !one.attributes.id : /^(bullet_list|ordered_list|list_item|quote)$/.test(one.name) && one.inside.every(isBlank))
+
+/** Makes some shared parts say this. What's the same stays, and what's nearly the same is changed inside, so anyone typing there keeps their place. What's blank stays too, because someone may be about to type there, unless it's to be clean. */
+function rewriteParts(parent: Y.XmlFragment, given: (Part | Run[])[], clean: boolean) {
+  const wanted = given.filter((one) => !isBlank(one))
+  const says = (shared: unknown) => (shared instanceof Y.XmlElement ? partFrom(shared) : runsIn(shared as Y.XmlText))
+  const all = parent.toArray() as (Y.XmlElement | Y.XmlText)[]
+  const drop = (shared: Y.XmlElement | Y.XmlText) => parent.delete(parent.toArray().indexOf(shared), 1)
+  if (clean) for (const one of all) if (isBlank(says(one))) drop(one)
+  const old = all.map((shared) => ({ shared, says: says(shared) })).filter((one) => !isBlank(one.says))
+  /** Which old part each new one is, or comes from. They stay in order, because a part can't be moved. */
+  const from: (typeof old[number] | undefined)[] = []
+  const same = new Set<number>()
+  let [last, grown] = [0, 0]
+  const upTo = (index: number) => { for (; last < index; last++) { same.add(from.length); from.push(old[last]) } }
+  for (const { index, remove, insert } of diff(old.map(({ says }) => keyOf(says)), wanted.map(keyOf))) {
+    upTo(index)
+    const before = old.slice(index, index + remove.length)
+    const next = wanted.slice(index + grown, index + grown + insert.length)
+    if (before.length === next.length) next.forEach((one, at) => from.push(alike(before[at]!.says, one) ? before[at] : undefined))
     else {
       let first = 0
-      next.forEach((one, at) => {
+      for (const one of next) {
         const best = before.map(({ says }, place) => ({ place, how: place < first ? 0 : alike(says, one) })).sort((a, b) => b.how - a.how || a.place - b.place)[0]
-        if (best && best.how > 0.4) { from[at] = best.place; first = best.place + 1 }
-      })
+        const found = !!best && best.how > 0.4
+        from.push(found ? before[best.place] : undefined)
+        if (found) first = best.place + 1
+      }
     }
-    const kept = new Set(from)
-    let at = index
-    let old_ = 0
-    const drop = (until: number) => { for (; old_ < until; old_++) if (!kept.has(old_)) parent.delete(at, 1) }
-    next.forEach((one, place) => {
-      const source = from[place]
-      if (source === undefined) return parent.insert(at++, [made(one)])
-      drop(source)
-      const { shared } = before[source]!
-      if (isPart(one)) {
-        const element = shared as Y.XmlElement
-        for (const [name, value] of Object.entries(one.attributes)) if ((element.getAttribute(name) as unknown) !== value) element.setAttribute(name, value as string)
-        rewriteParts(element, one.inside)
-      } else rewriteRuns(shared as Y.XmlText, one)
-      old_ = source + 1
-      at++
-    })
-    drop(before.length)
+    last = index + remove.length
+    grown += insert.length - remove.length
   }
+  upTo(old.length)
+
+  for (const one of old) if (!from.includes(one)) drop(one.shared)
+  let before: Y.XmlElement | Y.XmlText | undefined
+  wanted.forEach((one, at) => {
+    const found = from[at]?.shared
+    if (!found) {
+      const next = made(one)
+      parent.insert(before ? parent.toArray().indexOf(before) + 1 : 0, [next])
+      before = next
+      return
+    }
+    before = found
+    if (same.has(at)) return
+    if (isPart(one)) {
+      const element = found as Y.XmlElement
+      for (const [name, value] of Object.entries(one.attributes)) if ((element.getAttribute(name) as unknown) !== value) element.setAttribute(name, value as string)
+      rewriteParts(element, one.inside, clean)
+    } else rewriteRuns(found as Y.XmlText, one)
+  })
+  // The editor's items start with a paragraph, and it takes out one that doesn't.
+  if (parent instanceof Y.XmlElement && parent.nodeName === 'list_item') { const first = parent.get(0); if (!(first instanceof Y.XmlElement && first.nodeName === 'paragraph')) parent.insert(0, [made(EMPTY)]) }
 }
 
 /** Makes a shared text say this Markdown, with as little change as it takes. */
-export function rewriteRich(shared: Y.XmlFragment, markdown: string) {
+export function rewriteRich(shared: Y.XmlFragment, markdown: string, clean = false) {
   // While it isn't in a draft yet, there's nothing in it to read.
   if (!shared.doc) return void shared.insert(0, partsTo(readRich(markdown)).map(made))
-  if (writeRich(blocksFrom(shared)) !== markdown) rewriteParts(shared, partsTo(readRich(markdown)))
+  if (clean || writeRich(blocksFrom(shared)) !== markdown) rewriteParts(shared, partsTo(readRich(markdown)), clean)
   // Yjs doesn't say when something changes in the same step that made it.
   delete known.get(shared)?.says
 }
+
+/** Forgets what the shared texts in some changes say. Yjs tells a whole draft of a change before it tells each part. */
+export const richChanged = (events: { target: unknown }[]) => { for (const { target } of events) { const around = target instanceof Y.AbstractType ? richAround(target) : undefined; if (around) delete known.get(around)?.says } }
 
 /** How many letters come before a place in some rich text, counted over all of its words. */
 export function lettersBefore(shared: Y.XmlFragment, type: Y.AbstractType<unknown>, index: number): number | undefined {

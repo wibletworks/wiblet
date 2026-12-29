@@ -1,6 +1,7 @@
 // Rich text: Markdown in, blocks out, drawn by the website's own components, and changed by several people at once.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { JSDOM } from 'jsdom'
 import { createElement as h, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { field, RichText, type Content } from 'wiblet'
@@ -158,6 +159,78 @@ test('an agent and a person write one post at the same time, and it goes live', 
   assert.match(html, /<div class="prose"><h2 id="big">Big<\/h2><p>One <strong>by hand<\/strong><\/p><ul><li>Two<\/li><li>Three from an agent<\/li><\/ul><\/div>/)
   assert.doesNotMatch(html, /data-wiblet/)
   assert.match(html, /<meta name="description" content="S"/)
+})
+
+test('a paragraph that someone has only just started isn’t taken away by an agent', async (t) => {
+  const it = await install(t)
+  const { id, revision } = (await it.call('create_entry', { collection: 'posts', title: 'Started' })).body
+  await it.call('save_draft', { page: id, revision, changes: { summary: 'S', body: 'First\n\nLast' } })
+  const tab = await openTab(t, it, id)
+  const shared = tab.draft.view.rich.get('body')!
+  const started = new Y.XmlElement('paragraph')
+  tab.draft.doc.transact(() => shared.insert(1, [started]), 'mine')
+  const seen = (await it.call('get_page', { page: id })).body
+  assert.equal(seen.draft.body, 'First\n\nLast', 'nothing is in it yet')
+  tab.draft.doc.transact(() => started.insert(0, [new Y.XmlText('Typed since')]), 'mine')
+  await until('it’s saved', async () => /Typed since/.test((await it.call('get_page', { page: id })).body.draft.body))
+  await it.call('save_draft', { page: id, revision: seen.revision, changes: { body: 'First\n\nLast, by an agent' } })
+  await until('both', () => tab.says().body === 'First\n\nTyped since\n\nLast, by an agent')
+})
+
+test('an agent hears about what rich text can’t hold, but only what it adds', async (t) => {
+  assert.deepEqual(richTrouble('## A\n\nOne\n\n- [x](/y)'), [])
+  for (const words of ['<!-- note -->', '[a][1]\n\n[1]: /x', 'Title\n=====', '| a | b |\n| - | - |\n| 1 | 2 |']) assert.equal(richTrouble(words).length, 1, words)
+  const it = await install(t)
+  const { id } = (await it.call('create_entry', { collection: 'posts', title: 'Old table' })).body
+  const table = '| a | b |\n| - | - |\n| 1 | 2 |'
+  const tab = await openTab(t, it, id)
+  tab.draft.doc.transact(() => rewriteRich(tab.draft.view.rich.get('body')!, table), 'mine')
+  await until('it’s saved', async () => (await it.call('get_page', { page: id })).body.draft.body.includes('| 1 |'))
+  const now = (await it.call('get_page', { page: id })).body
+  assert.equal((await it.call('save_draft', { page: id, revision: now.revision, changes: { body: `${now.draft.body}\n\nMore` } })).status, 200, 'the table was there already')
+})
+
+test('nothing harmful gets out of it, whoever wrote it', async (t) => {
+  const bad = '[a](javascript:alert(1)) [b](JaVaScRiPt:alert(1)) [c](data:text/html,<script>alert(1)</script>) [d](vbscript:x) <javascript:alert(1)> [e](//evil.example "x\" onclick=\"alert(1)") <img src=x onerror=alert(1)>\n\n<script>alert(1)</script>\n\n```"><script>alert(1)</script>\nx\n```\n\n![" onerror="alert(1)](/media/' + PICTURE + ' "<b>")'
+  const safe = (html: string) => { const { document } = new JSDOM(html).window; for (const one of document.querySelectorAll('*')) { assert.ok(!['SCRIPT', 'IFRAME'].includes(one.tagName) || one.getAttribute('type') === 'application/ld+json', one.outerHTML); for (const { name, value } of one.attributes) assert.ok(!/^on/.test(name) && !/^\s*(javascript|data|vbscript):/i.test(value), `${name}=${value}`) } return document }
+  const body = forPage({ body: field.richText({ label: 'Body' }) }, { body: bad }).body
+  safe(renderToStaticMarkup(h(RichText, { content: body as never })))
+
+  // An agent is told, and a screen that sends what it likes to the shared draft gets no further.
+  const it = await install(t)
+  const { id, revision } = (await it.call('create_entry', { collection: 'posts', title: 'Bad' })).body
+  assert.equal((await it.call('save_draft', { page: id, revision, changes: { body: bad } })).status, 422)
+  const tab = await openTab(t, it, id)
+  const shared = tab.draft.view.rich.get('body')!
+  tab.draft.doc.transact(() => {
+    const paragraph = new Y.XmlElement('paragraph'), words = new Y.XmlText(), script = new Y.XmlElement('script'), picture = new Y.XmlElement('picture'), code = new Y.XmlElement('code_block')
+    words.insert(0, 'Press', { link: { href: 'javascript:alert(1)' }, onclick: { onclick: 'alert(1)' } })
+    script.insert(0, [new Y.XmlText('alert(1)')])
+    picture.setAttribute('id', '"><script>alert(1)</script>')
+    picture.setAttribute('onerror', 'alert(1)')
+    code.setAttribute('language', '"><script>')
+    code.insert(0, [new Y.XmlText('</code><script>alert(1)</script>')])
+    paragraph.insert(0, [words])
+    shared.insert(0, [paragraph, script, picture, code])
+  }, 'mine')
+  await until('it’s saved', async () => /Press/.test((await it.call('get_page', { page: id })).body.draft.body))
+  const { html } = (await it.call('preview_page', { page: id })).body
+  assert.equal(safe(html).querySelector('.prose a'), null)
+  const now = (await it.call('get_page', { page: id })).body
+  const { status, body: { problems } } = await it.call('publish_page', { page: id, revision: now.revision })
+  assert.deepEqual([status, problems.some((one: any) => one.field === 'body')], [422, true])
+})
+
+test('text that’s made to be slow or too deep is still only words', () => {
+  const start = performance.now()
+  for (const words of [`**a${' '.repeat(50_000)}b**`, `a${' '.repeat(50_000)}b`, '> '.repeat(5_000) + 'deep', Array.from({ length: 100 }, (_, at) => `${'  '.repeat(at)}- item ${at}`).join('\n'), 'a\n'.repeat(5_000), `${'|'.repeat(20_000)}\n${'|-'.repeat(20_000)}x`]) {
+    const { blocks, tidy } = richOf(words)
+    assert.ok(blocks.length && wordsOf(blocks).length)
+    assert.equal(richOf(tidy).tidy, tidy)
+    richTrouble(words)
+    renderToStaticMarkup(h(RichText, { content: forPage({ body: field.richText({ label: 'Body' }) }, { body: words }).body as never }))
+  }
+  assert.ok(performance.now() - start < 8000, `${performance.now() - start} ms`)
 })
 
 test('an idea for a link can be done in one step', async (t) => {

@@ -99,6 +99,7 @@ export function RichBox({ at, label, editing: { draft, view, others }, ...about 
   const [asking, ask] = useState(false)
   const [adding, setAdding] = useState(false)
   const [said, say] = useState('')
+  const [used, setUsed] = useState(false)
   const shared = view.rich.get(at)
   const people = others.flatMap(({ id, name, colour, cursor, at, from }) => (cursor?.rich === shared && shared ? [{ id, name, who: colour ?? name, at, from }] : []))
   const latest = useRef(people)
@@ -108,7 +109,7 @@ export function RichBox({ at, label, editing: { draft, view, others }, ...about 
     const holder = place.current!.appendChild(document.createElement('div'))
     let soon: ReturnType<typeof setTimeout> | undefined
     const made = new RichEditor(holder, shared, {
-      went: () => {}, at: (where, from) => draft.atRich(where, from), back: (again) => draft.back(again), askLink: () => { if (made.canLink) ask(true) }, say, addPicture: pictureFor(say),
+      went: (inside) => { if (inside) setUsed(true) }, at: (where, from) => draft.atRich(where, from), back: (again) => draft.back(again), askLink: () => { if (made.canLink) ask(true) }, say, addPicture: pictureFor(say),
       changed: () => { soon ??= setTimeout(() => { soon = undefined; draw() }) },
     }, { people: () => latest.current, label })
     setEditor(made)
@@ -122,7 +123,7 @@ export function RichBox({ at, label, editing: { draft, view, others }, ...about 
       {editor && <FormatBar editor={editor} on="all" asking={asking} ask={ask} addPicture={() => setAdding(!adding)} />}
       <div ref={place} />
       {editor && adding && <AddPicture editor={editor} done={() => { setAdding(false); editor.view.focus() }} />}
-      {editor?.picture && !adding && <PictureParts editor={editor} />}
+      {editor?.picture && used && !adding && <PictureParts editor={editor} />}
       {said && <p className="help" role="status">{said}</p>}
     </div>
   )

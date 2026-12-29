@@ -1,5 +1,5 @@
 // What rich text can hold while it's edited, and what's kept from other programs when it's pasted.
-import { DOMParser as Reader, Fragment, Schema, Slice, type Attrs } from 'prosemirror-model'
+import { Fragment, Schema, Slice, type Attrs } from 'prosemirror-model'
 import { isMediaId, isSafeHref } from 'wiblet/content'
 import { readRich } from 'wiblet/rich'
 import { partsTo, type Part } from '../src/rich.ts'
@@ -16,7 +16,7 @@ export const schema = new Schema({
     doc: { content: 'block+' },
     paragraph: { group: 'block', content: 'inline*', parseDOM: [{ tag: 'p' }], toDOM: () => ['p', 0] },
     heading: {
-      group: 'block', content: 'text*', defining: true, attrs: { level: { default: 2 } },
+      group: 'block', content: 'inline*', defining: true, attrs: { level: { default: 2 } },
       parseDOM: [1, 2, 3, 4, 5, 6].map((level) => ({ tag: `h${level}`, attrs: { level: Math.max(2, Math.min(level, 4)) } })),
       toDOM: ({ attrs }) => [`h${attrs.level}`, 0],
     },
@@ -35,7 +35,7 @@ export const schema = new Schema({
     },
     rule: { group: 'block', atom: true, parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
     text: { group: 'inline' },
-    hard_break: { group: 'inline', inline: true, selectable: false, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
+    hard_break: { group: 'inline', inline: true, selectable: false, linebreakReplacement: true, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
   },
   marks: {
     link: { inclusive: false, attrs: { href: {} }, parseDOM: [{ tag: 'a[href]', getAttrs: (element) => { const href = element.getAttribute('href')!; return isSafeHref(href) && { href } } }], toDOM: ({ attrs }) => ['a', { href: attrs.href }, 0] },
@@ -50,9 +50,12 @@ export const schema = new Schema({
 export function sliceOf(markdown: string) {
   const json = ({ name, attributes, inside }: Part): object => ({ type: name, attrs: attributes, content: inside.flatMap((one) => (Array.isArray(one) ? one.map(({ insert, attributes: look = {} }) => ({ type: 'text', text: insert, marks: Object.entries(look).map(([type, attrs]) => ({ type, attrs })) })) : [json(one)])) })
   const parts = partsTo(readRich(markdown))
+  // A dash or a space by itself means nothing to Markdown.
+  if (!parts.length && markdown) return new Slice(Fragment.from(schema.nodes.paragraph.create(null, schema.text(markdown.split('\n').map((line) => line.trim()).join(' ') || ' '))), 1, 1)
   // Part of a line keeps the space around it.
   if (parts.length === 1 && parts[0]!.name === 'paragraph') {
-    const [, before = '', after = ''] = /^([ \t]*)[^]*?([ \t]*)$/.exec(markdown)!
+    const [before] = /^[ \t]*/.exec(markdown)!
+    const after = markdown.slice(markdown.trimEnd().length).replaceAll(/[^ \t]/g, '')
     parts[0] = { ...parts[0]!, inside: [...(before ? [[{ insert: before }]] : []), ...parts[0]!.inside, ...(after ? [[{ insert: after }]] : [])] }
   }
   return Slice.maxOpen(Fragment.fromJSON(schema, parts.map(json)))
@@ -72,7 +75,15 @@ export function cleanPaste(html: string) {
   // Headings look the way the website's code says, however bold they were.
   for (const one of all<HTMLElement>(':is(h1, h2, h3, h4, h5, h6) *')) { if (/^(B|STRONG)$/.test(one.tagName)) one.replaceWith(...one.childNodes); else one.style.fontWeight = '' }
   // A line break between two paragraphs is only the space between them.
-  for (const one of all('br')) if (one.parentElement!.querySelector(':scope > :is(p, h1, h2, h3, h4, h5, h6, ul, ol, table)')) one.remove()
+  const beside = (one: Node, next: 'previousSibling' | 'nextSibling') => { let found = one[next]; while (found?.nodeType === 3 && !found.nodeValue!.trim()) found = found[next]; return !found || /^(P|H\d|UL|OL|TABLE|BLOCKQUOTE|PRE|HR|DIV)$/.test(found.nodeName) }
+  for (const one of all('br')) if (!/^(P|H\d|LI|SPAN)$/.test(one.parentElement!.tagName) && beside(one, 'previousSibling') && beside(one, 'nextSibling')) one.remove()
+  // There are no tables here, so each row is a line of its own.
+  for (const row of all('tr')) {
+    const line = page.createElement('p')
+    for (const cell of row.querySelectorAll('td, th')) { for (const one of cell.querySelectorAll('p, div')) one.replaceWith(...one.childNodes, ' '); line.append(...(line.childNodes.length ? [' '] : []), ...cell.childNodes) }
+    row.replaceWith(line)
+  }
+  for (const one of all('table')) one.replaceWith(...one.querySelectorAll('p'))
   for (const first of all('p')) {
     if (!first.isConnected || !wordLevel(first)) continue
     const items: Element[] = []
@@ -98,6 +109,3 @@ export function cleanPaste(html: string) {
   }
   return page.body.innerHTML
 }
-
-/** What pasting some HTML gives. */
-export const readPaste = (html: string) => { const holder = document.createElement('div'); holder.innerHTML = cleanPaste(html); return Reader.fromSchema(schema).parseSlice(holder) }

@@ -57,20 +57,20 @@ export const isSeo = (name: string) => name.startsWith('seo_')
 
 const empty = (field: Field): unknown => (field.kind === 'toggle' ? false : field.kind === 'list' ? [] : field.kind === 'link' ? { label: '', href: '' } : field.kind === 'media' ? { id: '', alt: '' } : '')
 
-function tidyValue(field: Field, value: unknown): unknown {
+function tidyValue(field: Field, value: unknown, asIs: boolean): unknown {
   if (field.kind === 'link') return isLink(value) ? { label: value.label, href: value.href } : undefined
   if (field.kind === 'media') return isMediaChoice(value) ? { id: value.id, alt: value.alt } : isStartPicture(value) ? value : undefined
-  if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item)) : undefined
+  if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item, {}, asIs)) : undefined
   if (field.kind === 'toggle') return typeof value === 'boolean' ? value : undefined
   if (typeof value !== 'string') return
   // Words from a longer text become rich text as they are, so a field can change from one to the other.
-  return field.kind === 'richText' ? richOf(value).tidy : value
+  return field.kind === 'richText' && !asIs ? richOf(value).tidy : value
 }
 
 /** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. */
-export function tidy(fields: Fields, content: Content, start: Content = {}): Content {
+export function tidy(fields: Fields, content: Content, start: Content = {}, /** Leaves rich text as it's written. A page reads it the same either way, and there may be hundreds of posts. */ asIs = false): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => [
-    name, tidyValue(field, content[name]) ?? tidyValue(field, start[name]) ?? empty(field),
+    name, tidyValue(field, content[name], asIs) ?? tidyValue(field, start[name], asIs) ?? empty(field),
   ]))
 }
 

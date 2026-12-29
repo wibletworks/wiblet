@@ -7,6 +7,7 @@ import * as Y from 'yjs'
 import type { PageDetails } from '../src/operations.ts'
 import type { Me } from '../src/people.ts'
 import { ySyncPluginKey } from 'y-prosemirror'
+import { richChanged } from '../src/rich.ts'
 import { addItem, contentOf, cursorAt, emptyView, moveItem, placeOfCursor, read, SAY, type, write, writeField, type Here, type Splice, type View } from '../src/shared.ts'
 import type { ApiError, call as Call } from './api.ts'
 import type { join as Join, say as Say } from './live.ts'
@@ -62,6 +63,7 @@ export class SharedDraft {
     this.doc.on('update', (update: Uint8Array, from: unknown) => { if (from !== SERVER) this.#send(update) })
     contentOf(this.doc).observeDeep((events, { origin }) => {
       if (origin === ySyncPluginKey) this.#started()
+      richChanged(events)
       for (const { target, delta } of events) if (target instanceof Y.Text) this.#tell(target, delta, origin === this.#undo)
       this.#read()
       this.#later()
@@ -248,7 +250,7 @@ export class SharedDraft {
   }
   undoLast() {
     const { undone, page } = this
-    if (undone && page) this.#mine(() => write(contentOf(this.doc), page.fields, undone.content))
+    if (undone && page) this.#mine(() => write(contentOf(this.doc), page.fields, undone.content, true))
   }
 
   end() { clearTimeout(this.#soon); this.#soon = undefined }

@@ -51,15 +51,20 @@ export function cleanWords(words: Words[], oneLine = false): Words[] {
 /** Bold and italic stop at the words, and the space around them is plain. Code keeps its own. */
 function apart(one: Words): Words[] {
   if (one.code || !(one.bold || one.italic)) return [one]
-  const [, before = '', middle = '', after = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(one.text)!
+  const middle = one.text.trim()
+  const start = one.text.indexOf(middle)
+  const [before, after] = [one.text.slice(0, start), one.text.slice(start + middle.length)]
   const plain = { ...(one.href !== undefined && { href: one.href }) }
   return [{ ...plain, text: before }, { ...one, text: middle }, { ...plain, text: after }].filter(({ text }) => text)
 }
 
+/** How far lists and quotes can go inside each other. What's further in comes out to here, so nothing gets too deep to draw. */
+const DEEPEST = 20
 /** Leaves out what's empty, such as a paragraph that nobody has typed in yet, and gives each heading its id. */
 export function cleanBlocks(given: Block[]): Block[] {
   const ids = new Set<string>()
-  const clean = (blocks: Block[]): Block[] => blocks.flatMap((one): Block[] => {
+  const clean = (blocks: Block[], deep = 0): Block[] => blocks.flatMap((one): Block[] => {
+    if (deep >= DEEPEST && (one.kind === 'list' || one.kind === 'quote')) return clean(one.kind === 'list' ? one.items.flat() : one.blocks, deep)
     if (one.kind === 'paragraph') { const words = cleanWords(one.words); return words.length ? [{ ...one, words }] : [] }
     if (one.kind === 'heading') {
       const words = cleanWords(one.words, true)
@@ -70,8 +75,8 @@ export function cleanBlocks(given: Block[]): Block[] {
       ids.add(id)
       return [{ ...one, id, words }]
     }
-    if (one.kind === 'list') { const items = one.items.map(clean).filter((item) => item.length); return items.length ? [{ ...one, items }] : [] }
-    if (one.kind === 'quote') { const inside = clean(one.blocks); return inside.length ? [{ ...one, blocks: inside }] : [] }
+    if (one.kind === 'list') { const items = one.items.map((item) => clean(item, deep + 1)).filter((item) => item.length); return items.length ? [{ ...one, items }] : [] }
+    if (one.kind === 'quote') { const inside = clean(one.blocks, deep + 1); return inside.length ? [{ ...one, blocks: inside }] : [] }
     if (one.kind === 'code') { const text = one.text.replaceAll(/\r\n?/g, '\n'); return text.trim() ? [{ ...one, text }] : [] }
     return one.kind === 'picture' && !one.picture.id ? [] : [one]
   }).reduce<Block[]>((all, one) => {
@@ -87,6 +92,10 @@ export function cleanBlocks(given: Block[]): Block[] {
 /** Reads Markdown. Whatever it doesn't know stays as words. */
 export function readRich(markdown: string): Block[] {
   if (!markdown.trim()) return []
+  // Thousands of quotes inside each other are more than it can go through, and then they're only words.
+  try { return readBlocks(markdown) } catch { return cleanBlocks(markdown.split(/\n\s*\n/).map((text) => ({ kind: 'paragraph', words: [{ text }] }))) }
+}
+function readBlocks(markdown: string): Block[] {
   const root = fromMarkdown(markdown, { extensions: [PLAIN] })
   let top = 6
   const highest = (node: Nodes) => { if (node.type === 'heading') top = Math.min(top, node.depth); if ('children' in node) node.children.forEach(highest) }
@@ -158,8 +167,9 @@ export function writeRich(blocks: Block[]): string {
   if (!clean.length) return ''
   return toMarkdown({ type: 'root', children: nodes(clean) }, {
     bullet: '-', emphasis: '*', fences: true, rule: '-', listItemIndent: 'one',
+    // It also looks ahead at the one that comes next, and then the place is one too early.
     // A new line in someone's words is a new line here too. Two in a row would start a paragraph, so those are written out.
-    handlers: { break: (node, parent) => { const before = parent?.children[(parent.children as Nodes[]).indexOf(node) - 1]; return before && before.type !== 'break' ? '\n' : '\\\n' } },
+    handlers: { break: (node, parent, state) => { const at = state.indexStack.at(-1)!; const before = parent?.children[parent.children[at] === node ? at - 1 : at]; return before && before.type !== 'break' ? '\n' : '\\\n' } },
   }).trimEnd()
 }
 
@@ -203,11 +213,16 @@ export function linkWords(markdown: string, words: string, href: string): string
 export function richTrouble(markdown: string): string[] {
   const found = new Set<string>()
   const look = (node: Nodes) => {
-    if (node.type === 'html' && !/^<!--/.test(node.value)) found.add(`HTML isn’t used here, so ${node.value.split('\n')[0]!.slice(0, 40)} would show as it’s written. Use Markdown. How things look is up to the website’s code.`)
+    if (node.type === 'html') found.add(`HTML isn’t used here, so ${node.value.split('\n')[0]!.slice(0, 40)} would show as it’s written. Use Markdown. How things look is up to the website’s code.`)
     if (node.type === 'image' && !pictureAt(node.url)) found.add(`The picture ${node.url.slice(0, 80)} isn’t in the media library. Add it with add_media, then write ![what it shows](/media/its-id).`)
-    if (node.type === 'paragraph' && node.children[0]?.type === 'text' && /^\|?[^\n]+\|[^\n]*\n\s*\|?\s*:?-{3,}/.test(node.children[0].value)) found.add('Rich text has no tables yet. Use a list.')
+    if (node.type === 'definition') found.add(`Links aren’t written apart from their words here, such as [${node.label}]: ${node.url.slice(0, 60)}. Write [the words](the address).`)
+    if (node.type === 'heading' && !/^ *#/.test(markdown.slice(node.position!.start.offset))) found.add('Start a heading with ##, because a line of = or - under it isn’t one here.')
+    if (node.type === 'paragraph' && node.children[0]?.type === 'text') {
+      const [first = '', second = ''] = node.children[0].value.split('\n', 2)
+      if (first.includes('|') && /^[-:| \t]+$/.test(second) && /-/.test(second) && second.includes('|')) found.add('Rich text has no tables yet. Use a list.')
+    }
     if ('children' in node) node.children.forEach(look)
   }
-  look(fromMarkdown(markdown))
+  try { look(fromMarkdown(markdown)) } catch { found.add('There are too many lists or quotes inside each other.') }
   return [...found]
 }

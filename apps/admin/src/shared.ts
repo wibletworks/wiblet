@@ -119,11 +119,11 @@ export function type(text: Y.Text, saw: string, wrote: string, cursor?: number) 
 }
 
 /** Makes a draft say this, with as little change as it takes. It only touches the fields that are given. */
-export function write(map: Shared, fields: Fields, content: Content) {
-  for (const [name, value] of Object.entries(content)) if (Object.hasOwn(fields, name)) writeField(map, name, fields[name]!, value)
+export function write(map: Shared, fields: Fields, content: Content, /** Leaves nothing blank behind in rich text. */ clean = false) {
+  for (const [name, value] of Object.entries(content)) if (Object.hasOwn(fields, name)) writeField(map, name, fields[name]!, value, clean)
 }
-export function writeField(map: Shared, name: string, field: Field, value: unknown) {
-  if (field.kind === 'list') return writeList(part(map, name, Y.Map), field, value as Content[])
+export function writeField(map: Shared, name: string, field: Field, value: unknown, clean = false) {
+  if (field.kind === 'list') return writeList(part(map, name, Y.Map), field, value as Content[], clean)
   if (field.kind === 'entry' || field.kind === 'toggle') { if (map.get(name) !== value) map.set(name, value); return }
   if (field.kind === 'link') {
     const { label, href } = value as { label: string; href: string }
@@ -137,13 +137,13 @@ export function writeField(map: Shared, name: string, field: Field, value: unkno
     if (media.get('id') !== id) media.set('id', id)
     return rewrite(part(media, 'alt', Y.Text), alt)
   }
-  if (field.kind === 'richText') return rewriteRich(part(map, name, Y.XmlFragment), value as string)
+  if (field.kind === 'richText') return rewriteRich(part(map, name, Y.XmlFragment), value as string, clean)
   rewrite(part(map, name, Y.Text), value as string)
 }
 
 const newId = () => Math.random().toString(36).slice(2, 10)
 
-function writeList(map: Shared, field: ListField, values: Content[]) {
+function writeList(map: Shared, field: ListField, values: Content[], clean: boolean) {
   const old = inOrder(map).map(([id, item]) => ({ id, item, content: read(item, field.fields).content, used: false }))
   const take = (one: typeof old[number] | undefined) => { if (one) one.used = true; return one?.item }
   // The same item first, wherever it is now. Then whatever was in the same place, and then anything left.
@@ -152,7 +152,7 @@ function writeList(map: Shared, field: ListField, values: Content[]) {
   const items = values.map((value, index) => {
     let item = found[index] ?? take(old.find((one) => !one.used))
     if (!item) map.set(newId(), item = new Y.Map())
-    write(item, field.fields, value)
+    write(item, field.fields, value, clean)
     return item
   })
   for (const one of old) if (!one.used) map.delete(one.id)

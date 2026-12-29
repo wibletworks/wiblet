@@ -184,7 +184,7 @@ You can replace `p`, `h2`, `h3`, `h4`, `ul`, `ol`, `li`, `blockquote`, `pre`, `i
 - **While someone types,** each part is drawn from a sample of your component. One that works with the words themselves, such as a code highlighter, shows them plain in the editor and properly everywhere else.
 - **In code it’s Markdown:** `start: { body: '## Hello\n\nSome **words**.' }`. That’s also how it’s saved, and how agents send it. A new line is a line break. HTML and tables aren’t used, and would show as they’re written.
 
-**To change a `longText` field to rich text,** change its kind in the code and draw it with `<RichText>`. What’s in it comes along, and nothing is lost: an empty line still starts a paragraph and a new line is still a new line. Words that were already Markdown, such as `**this**`, now look the part. To go back, change the code back. The words are then the Markdown.
+**To change a `longText` field to rich text,** change its kind in the code and draw it with `<RichText>`. What’s in it comes along: an empty line still starts a paragraph and a new line is still a new line. It’s read as Markdown, so `**this**` turns bold, a line that starts with `- ` or `1. ` becomes a list, and a `\` before a sign goes. Live pages show it that way as soon as the new code is live, so look through them on the test website first. To go back, change the code back. The words are then the Markdown.
 
 ## Editing on the page
 

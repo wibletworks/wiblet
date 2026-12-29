@@ -368,8 +368,8 @@ export const operations = {
       editable(now.page)
       const problems = shapeProblems(now.page.fields, input.changes)
       // What was there before is someone's own words, however they look.
-      const before = Object.values(richIn(now.page.fields, now.draft)).join('\n')
-      if (!problems.length) for (const [field, words] of Object.entries(richIn(now.page.fields, input.changes))) if (typeof words === 'string' && !before.includes(words)) problems.push(...richTrouble(words).map((message) => ({ field, message })))
+      const before = new Set(Object.values(richIn(now.page.fields, now.draft)).flatMap(richTrouble))
+      if (!problems.length) for (const [field, words] of Object.entries(richIn(now.page.fields, input.changes))) if (typeof words === 'string') problems.push(...richTrouble(words).filter((one) => !before.has(one)).map((message) => ({ field, message })))
       if (problems.length) throw new Problem('invalid', 'The changes don’t fit the page’s fields, so nothing was saved.', problems)
       const tidied = tidy(now.page.fields, input.changes)
       const changes = Object.fromEntries(Object.keys(input.changes).map((name) => [name, tidied[name]]))

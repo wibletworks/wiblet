@@ -46,7 +46,7 @@ export interface Where { blocks: Block<Media>[]; /** Without parts, only which f
 
 /** Draws rich text in a <div>. Each part is a plain element, or a component of your own from components. */
 export function RichText({ content, components, ...rest }: { content: RichContent; components?: Partial<RichParts> | undefined } & Omit<HTMLAttributes<HTMLDivElement>, 'content' | 'children'>) {
-  const parts = { ...PLAIN, ...components }
+  const parts = { ...PLAIN, ...Object.fromEntries(Object.entries(components ?? {}).filter(([, one]) => one)) }
   const where = (content as { [WHERE]?: Where })[WHERE]
   const look = <Name extends keyof RichParts>(name: Name, props: object, key: number, children?: ReactNode) => h(parts[name] as ComponentType<any>, { key, ...props }, children)
   const words = (all: Words[]) => all.map(({ text, bold, italic, code, href }, key): ReactNode => {

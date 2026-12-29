@@ -26,6 +26,8 @@ export interface Hooks {
   went: (element: HTMLElement | undefined) => void
   /** Where the cursor is, and what's highlighted from another place up to it. */
   at: (text: Y.Text, index: number, from: number) => void
+  /** Where some rich text is in the draft now. */
+  richPath: (editor: RichEditor) => string | undefined
   /** Starts an editor in an element that shows rich text, if the draft has it. */
   rich: (place: HTMLElement, path: string, samples: Samples) => RichEditor | undefined
   /** Something about the words changed how much room they take. */
@@ -139,9 +141,9 @@ export class PageTyping {
     if (this.#composing) return false
     const next = new DOMParser().parseFromString(html, 'text/html')
     prepare(next)
-    const [typing] = [...this.#rich].find(([, { editor }]) => editor.focused) ?? []
+    const [typing, busy] = [...this.#rich].find(([, { editor }]) => editor.focused) ?? []
     const active = this.active ?? typing
-    const twin = active && (active === typing ? next.querySelector(`[${RICH}][${FIELD}="${CSS.escape(typing.getAttribute(FIELD)!)}"]`) ?? undefined : this.#twin(active as HTMLElement, next))
+    const twin = active && (active === typing ? [...next.querySelectorAll(`[${RICH}]`)].find((one) => pathsOf(one)[0] === this.#hooks.richPath(busy!.editor)) : this.#twin(active as HTMLElement, next))
     if (active && !twin) return false
     this.#moving = true
     patch(this.#page.head, next.head)
@@ -149,7 +151,13 @@ export class PageTyping {
     patch(this.#page.body, next.body, active, twin, (old, next) => {
       const mine = this.#rich.get(old as HTMLElement)
       if (!mine) return false
-      if (next.getAttribute(FIELD) === encodeURIComponent(mine.path) && next.getAttribute(RICH) === mine.samples) return true
+      // A list's items may have moved, so this goes by the words themselves.
+      const [path] = pathsOf(next)
+      if (path && path === this.#hooks.richPath(mine.editor) && next.getAttribute(RICH) === mine.samples) {
+        mine.path = path
+        for (const { name, value } of next.attributes) old.setAttribute(name, name === 'class' ? [value, ...[...old.classList].filter((one) => one.startsWith('ProseMirror'))].join(' ') : value)
+        return true
+      }
       mine.editor.stop()
       this.#rich.delete(old as HTMLElement)
       return false

@@ -378,6 +378,8 @@ test('paragraphs can be started, joined and pasted on the page', async (t) => {
   assert.deepEqual(on.at(), ['S more', 6])
 })
 
+const png = (color: string) => sharp({ create: { width: 60, height: 40, channels: 3, background: color } }).png().toBuffer()
+
 test('someone writes rich text on the page, with an agent and someone else in it', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich')
@@ -439,6 +441,36 @@ test('someone writes rich text on the page, with an agent and someone else in it
   const item = (level: number, mark: string, words: string) => `<p class=MsoListParagraph style='mso-list:l0 level${level} lfo1'><!--[if !supportLists]--><span style='mso-list:Ignore'>${mark}<span>&nbsp; </span></span><!--[endif]-->${words}<o:p></o:p></p>`
   paste('', `<html xmlns:o="x"><body>${item(1, '1.', 'First')}${item(2, '·', 'Inside')}${item(1, '2.', 'Second')}</body></html>`)
   await screen.until('Word’s', async () => (await says()).endsWith('Next\n\n1. First\n   - Inside\n2. Second'))
+
+  // Lines and tables keep their words apart.
+  const last = async () => (await says()).split('\n\n').at(-1)
+  await select('Second', 6)
+  on.press('Enter')
+  on.press('Enter')
+  paste('', 'One<br>Two<p>Three</p><table><tr><td>Mon</td><td>9am</td></tr><tr><td>Tue</td><td>10am</td></tr></table>')
+  await screen.until('each row', async () => /One\nTwo\n\nThree\n\nMon 9am\n\nTue 10am$/.test(await says()))
+
+  // Two lines that become a heading keep a space between them.
+  await select('Two', 1)
+  ;(await bar('Heading')).click()
+  await screen.until('one heading', async () => (await says()).includes('## One Two\n'))
+  assert.equal(page.querySelector('h2:last-of-type')!.innerHTML, 'One Two')
+
+  // A picture at the very end can be undone, by someone or by an agent, while it's selected.
+  await select('10am', 4)
+  const file = new window.File([new Uint8Array(await png('#0f0'))], 'Boats.png', { type: 'image/png' })
+  // Undo takes back what was done in one go, and this is something new.
+  await new Promise((done) => setTimeout(done, 700))
+  page.dispatchEvent(Object.assign(new (on.page.defaultView as any).Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => '', files: [file] } }))
+  await screen.until('the picture', async () => /!\[\]\(\/media\/boats-/.test(await says()))
+  on.press('z', { ctrlKey: true })
+  await screen.until('no picture', async () => !(await says()).includes('/media/'))
+  assert.equal(page.querySelector('img'), null)
+  paste(' after')
+  await screen.until('only words', async () => /10am after$/.test(await says()))
+  on.press('Enter')
+  paste('-')
+  await screen.until('a dash', async () => await last() === '\\-')
 
   // Someone else's cursor shows on the page and in the form.
   const tab = await openTab(t, it, 'posts/rich', { me: { id: 'ana', name: 'Ana Ruiz' } as never })
@@ -580,7 +612,6 @@ test('someone sends visitors on from an address that has no page', async (t) => 
 test('someone adds pictures, uses one on a post and tidies up', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
-  const png = (color: string) => sharp({ create: { width: 60, height: 40, channels: 3, background: color } }).png().toBuffer()
   const open = async (href: string) => (await screen.until(href, () => screen.document.querySelector<HTMLAnchorElement>(`a[href="${href}"]`))).click()
   await open('/media')
   await screen.sees('On Home')

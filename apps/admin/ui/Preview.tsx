@@ -125,12 +125,13 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
         at: (...where) => draft.at(...where),
         long: (path) => latest.current!.long(path),
         say: (message) => latest.current!.say(message),
+        richPath: ({ shared }) => [...draft.view.rich].find(([, one]) => one === shared)?.[0],
         rich: (place, path, samples) => {
           const shared = draft.view.rich.get(path)
           if (!shared) return
           const say = (message: string) => latest.current!.say(message)
           const mine: RichEditor = new RichEditor(place, shared, {
-            went: (inside) => { if (inside) { latest.current!.went(path); setOpen(undefined); setRich(mine) } else { latest.current!.went(undefined); left(); later() } },
+            went: (inside) => { if (inside) { latest.current!.went([...draft.view.rich].find(([, one]) => one === shared)?.[0] ?? path); setOpen(undefined); setRich(mine) } else { latest.current!.went(undefined); left(); later() } },
             at: (at, from) => draft.atRich(at, from), back: (again) => draft.back(again), say, addPicture: pictureFor(say),
             askLink: () => { if (mine.canLink) ask('link') },
             changed: () => { resizing.current ??= setTimeout(() => { resizing.current = undefined; setDrawn((count) => count + 1) }) },
@@ -193,11 +194,15 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
 
   // Shows where the field being edited is. When it's being edited in the form, this also brings it into view.
   const current = editing?.current
+  const broughtTo = useRef<string>(undefined)
   useEffect(() => {
     const page = frame.current?.contentDocument
     const element = current && (typing.current?.active ?? [...page?.querySelectorAll(`[${FIELD}]`) ?? []].find((one) => pathsOf(one).some((path) => path === current.path || path.startsWith(`${current.path}.`))))
     const mark = () => setAt(element && show.current(element, current!))
-    if (element && !typing.current?.active && !open) {
+    // Once for each field. After that, how far they scroll is up to them.
+    const moved = broughtTo.current !== current?.path
+    if (element || !current) broughtTo.current = current?.path
+    if (element && moved && !typing.current?.active && !typing.current?.editors.some((one) => one.focused) && !open) {
       const { top, bottom } = element.getBoundingClientRect()
       if (top < 0 || bottom > (page!.defaultView?.innerHeight ?? Infinity)) element.scrollIntoView({ block: 'center' })
     }

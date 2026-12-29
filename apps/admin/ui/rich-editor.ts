@@ -79,6 +79,19 @@ function bareIn(doc: Node) {
   return DecorationSet.create(doc, all)
 }
 
+/** A heading is one line, so lines that become one get a space between them. */
+const headingLines = new Plugin({
+  appendTransaction: (changes, _, state) => {
+    if (!changes.some((one) => one.docChanged && !one.getMeta(ySyncPluginKey))) return null
+    const breaks: number[] = []
+    state.doc.descendants((node, at, parent) => { if (node.type === nodes.hard_break && parent?.type === nodes.heading) breaks.push(at) })
+    if (!breaks.length) return null
+    const change = state.tr
+    for (const at of breaks) change.replaceWith(at, at + 1, schema.text(' '))
+    return change
+  },
+})
+
 /** Turns what's typed between two marks, such as **these**, into what they mean. */
 const between = (mark: string, type: MarkType, pattern: RegExp) => new InputRule(pattern, (state, match, start, end) => {
   const at = start + match[0].indexOf(mark)
@@ -99,7 +112,7 @@ const shortcuts = inputRules({ rules: [
   between('*', marks.em, /(?:^|[^*\w])\*([^*\s](?:[^*]*[^*\s])?)\*$/),
   between('_', marks.em, /(?:^|[^_\w])_([^_\s](?:[^_]*[^_\s])?)_$/),
   between('`', marks.code, /(?:^|[^`])`([^`]+)`$/),
-  new InputRule(/\[([^\]]+)\]\(([^()\s]+)\)$/, (state, [, words, href], start, end) => (isSafeHref(href!) ? state.tr.replaceWith(start, end, schema.text(words!, [marks.link.create({ href })])) : null)),
+  new InputRule(/\[([^\]\ufffc]+)\]\(([^()\s]+)\)$/, (state, [, words, href], start, end) => (isSafeHref(href!) ? state.tr.replaceWith(start, end, schema.text(words!, [marks.link.create({ href })])) : null)),
 ] })
 /** A line in place of what was there, with the cursor in a paragraph after it. */
 function withRule(change: Transaction, from: number, to: number) {
@@ -152,6 +165,7 @@ export class RichEditor {
   readonly view: EditorView
   readonly shared: Y.XmlFragment
   readonly #people: () => Person[]
+  readonly #off: () => void
 
   /** Takes over an element. With people, their cursors are drawn in it. Without, find says where they are. */
   constructor(place: HTMLElement, shared: Y.XmlFragment, hooks: RichHooks, { samples = {}, people, label }: { samples?: Samples; people?: () => Person[]; label: string }) {
@@ -164,6 +178,8 @@ export class RichEditor {
     const mark = (name: string) => () => make(page, name, samples, true)
     let told = ''
     let files = 0
+    /** The picture that's selected, while the shared text changes. */
+    let picked: unknown
     const addFiles = (given: FileList | undefined | null, at?: number) => {
       const pictures = [...given ?? []].filter(({ type }) => type.startsWith('image/'))
       if (!pictures.length) return false
@@ -183,8 +199,15 @@ export class RichEditor {
           'Mod-z': back(false), 'Shift-Mod-z': back(true), 'Mod-y': back(true),
         }),
         keymap(baseKeymap),
-        bareItems,
+        bareItems, headingLines,
         new Plugin({
+          // A picture stays selected while others change something else.
+          appendTransaction: (changes, _, state) => {
+            const was = picked
+            if (!was || !changes.some((one) => (one.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin)) return null
+            const at = this.#place(was, state)
+            return at !== undefined && state.doc.nodeAt(at)?.type === nodes.picture ? state.tr.setSelection(NodeSelection.create(state.doc, at)) : null
+          },
           props: { decorations: (state) => this.#cursors(state) },
           view: () => ({ update: (view, before) => {
             const { head, anchor } = view.state.selection
@@ -215,7 +238,7 @@ export class RichEditor {
           return { dom, ignoreMutation: () => true }
         },
       },
-      markViews: { strong: mark('strong'), em: mark('em'), code: mark('code'), link: ({ attrs }) => { const made = mark('a')(); (made.dom.closest('a') ?? made.dom.querySelector('a'))?.setAttribute('href', attrs.href); return made } },
+      markViews: { strong: mark('strong'), em: mark('em'), code: mark('code'), link: ({ attrs }) => { const made = mark('a')(); (made.dom.closest('a') ?? made.dom.querySelector('a'))?.setAttribute('href', isSafeHref(attrs.href) ? attrs.href : '#'); return made } },
       transformPastedHTML: (html) => { if (/<img\b/i.test(html) && !/data-pm-slice/.test(html)) hooks.say('Pictures don’t come along with pasted words. Add each one here.'); return cleanPaste(html) },
       clipboardTextParser: (text) => sliceOf(text),
       handlePaste: (view, event) => {
@@ -234,12 +257,17 @@ export class RichEditor {
         blur: (view) => { if (view.dom.ownerDocument.activeElement !== view.dom) hooks.went(false); else setTimeout(() => { if (!this.view.isDestroyed && document.hasFocus() && !this.focused) hooks.went(false) }); return false },
       },
     })
+    // The binding puts back what was selected after each change, and breaks if that was a picture that's gone. So it hears of a place, and a picture that's still there is selected again above.
+    const { doc: whole, binding } = this.#sync
+    const before = () => { const was = binding.beforeTransactionSelection; picked = was?.type === 'node' ? was.anchor && Y.relativePositionToJSON(was.anchor) : undefined; if (was?.type === 'node') was.type = 'text' }
+    whole.on('beforeAllTransactions', before)
+    this.#off = () => whole.off('beforeAllTransactions', before)
   }
 
   /** Whether the cursor is in it. */
   get focused() { const page = this.view.dom.ownerDocument; return page.activeElement === this.view.dom && (page === document || document.activeElement === page.defaultView?.frameElement) }
   /** Everything about it that y-prosemirror knows, to find a place in the shared text. */
-  get #sync() { return ySyncPluginKey.getState(this.view.state) as { doc: Y.Doc; binding: { mapping: Map<Y.AbstractType<any>, Node | Node[]> } } }
+  get #sync() { return ySyncPluginKey.getState(this.view.state) as { doc: Y.Doc; binding: { mapping: Map<Y.AbstractType<any>, Node | Node[]>; beforeTransactionSelection: { type: string; anchor: Y.RelativePosition | null } | null } } }
   #share(hooks: RichHooks) {
     const { head, anchor } = this.view.state.selection
     const place = (at: number) => Y.relativePositionToJSON(absolutePositionToRelativePosition(at, this.shared, this.#sync.binding.mapping as never) as Y.RelativePosition)
@@ -362,5 +390,5 @@ export class RichEditor {
   }
   /** Lets go of a picture that was selected, once nobody is in here. */
   rest() { const { state } = this.view; if (state.selection instanceof NodeSelection) this.view.dispatch(state.tr.setSelection(TextSelection.near(state.selection.$to))) }
-  stop() { this.view.destroy() }
+  stop() { this.#off(); this.view.destroy() }
 }

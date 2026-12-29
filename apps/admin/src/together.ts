@@ -119,7 +119,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     replace(page: string, fields: Fields, says: () => Content, next: Content, by: string) {
       const { doc, screens } = open(page, fields, says)
       const before = revisionOf(page)
-      doc.transact(() => write(contentOf(doc), fields, next), { by } satisfies Who)
+      doc.transact(() => write(contentOf(doc), fields, next, true), { by } satisfies Who)
       if (revisionOf(page) !== before) return
       // Nothing in it changed, but from now on it's a draft of its own.
       store.saveDraft(page, { content: next, revision: before + 1, editedBy: by, editedAt: new Date().toISOString() })
