@@ -130,6 +130,7 @@ async function look(context: Context) {
         store.addMedia(id, id.split(`-${mediaCheck(file)}-`)[0]!, file.length, release.by)
       }
       store.addVersion(page, release)
+      if (release.slug && !store.entry(page)) store.addEntry(page, 'The website', release.slug)
     }
     for (const one of [...site.pages, ...site.collections ?? []]) one.start = await startFromLibrary(context, one.title, codeVersion, one.start) as Content
     store.saveWebsite(site)
@@ -235,6 +236,24 @@ function mediaRow({ store }: Context, id: string) {
   return row
 }
 
+/** Whether an address in a collection is free, for a new entry or one that moves there. */
+function checkSlug({ store }: Context, site: SiteDescription, chosen: CollectionDescription, slug: string, mine?: string) {
+  if (!isSlug(slug)) throw new Problem('invalid', 'The address can have small letters, numbers and single dashes between them, up to 80 in all.')
+  const other = store.entries(chosen.id).find((one) => one.slug === slug && one.id !== mine)
+  if (other || site.pages.some((one) => one.path === `${chosen.path}/${slug}`)) throw new Problem('invalid', `Something already uses the address ${chosen.path}/${slug}${other?.deletedAt ? `, a ${chosen.item} that was deleted` : ''}. Choose another.`)
+}
+/** The end of an entry's address, if it isn't the one in its id. */
+const movedTo = ({ store }: Context, id: string) => { const slug = store.entry(id)?.slug; return slug && !id.endsWith(`/${slug}`) ? { slug } : {} }
+
+async function goLive(context: Context, page: string, content: Content) {
+  const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content, ...movedTo(context, page) }
+  for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
+  context.store.addVersion(page, release)
+  await context.website.publish(page, release)
+  context.store.setLive(page, release.version)
+  context.deploys?.published()
+}
+
 const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'Deploying is for an admin that runs on a server. On your own computer, the website follows its code by itself.'); return deploys }
 const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }
 
@@ -287,20 +306,22 @@ export const operations = {
   }),
   create_entry: operation({
     title: 'Create an entry',
-    description: 'Adds an entry to a collection, as a draft made from the collection’s template. Visitors see nothing until publish_page. The address comes from the title unless you give a slug, and it can’t be changed afterwards.',
+    description: 'Adds an entry to a collection, as a draft made from the collection’s template. Visitors see nothing until publish_page. The address comes from the title unless you give a slug, and move_entry can change it later.',
     input: { collection, title: z.string().describe('Its title'), slug: z.string().optional().describe('The last part of its address, such as first-post') },
     run: async (context, input) => {
       const { site } = await knownSite(context)
       const chosen = findCollection(site, input.collection)
       if (!input.title.trim()) throw new Problem('invalid', `Give the ${chosen.item} a title.`)
-      if (input.slug !== undefined && !isSlug(input.slug)) throw new Problem('invalid', 'The address can have small letters, numbers and single dashes between them, up to 80 in all.')
+      if (input.slug !== undefined) checkSlug(context, site, chosen, input.slug)
       const wanted = input.slug ?? (slugFrom(input.title) || chosen.item.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-'))
-      const taken = (slug: string) => !!context.store.entry(`${chosen.id}/${slug}`) || site.pages.some((one) => one.path === `${chosen.path}/${slug}`)
-      if (input.slug !== undefined && taken(wanted)) throw new Problem('invalid', `Something already uses the address ${chosen.path}/${wanted}${context.store.entry(`${chosen.id}/${wanted}`)?.deletedAt ? `, a ${chosen.item} that was deleted` : ''}. Choose another.`)
+      const known = context.store.entries(chosen.id)
+      const taken = (slug: string) => known.some((one) => one.slug === slug) || site.pages.some((one) => one.path === `${chosen.path}/${slug}`)
       let slug = wanted
       for (let count = 2; taken(slug); count++) slug = `${wanted.slice(0, 74)}-${count}`
-      const id = `${chosen.id}/${slug}`
-      context.store.addEntry(id, context.by)
+      // An entry that moved away keeps the id that its first address gave it.
+      let id = `${chosen.id}/${slug}`
+      for (let count = 2; context.store.entry(id); count++) id = `${chosen.id}/${slug.slice(0, 74)}-${count}`
+      context.store.addEntry(id, context.by, slug)
       write(context, entryItem(chosen, id, slug), tidy(chosen.fields, { [chosen.titledBy]: input.title.trim() }, chosen.start))
       return details(context, id)
     },
@@ -364,33 +385,75 @@ export const operations = {
       const problems = toFix(context, now.page, now.draft)
       if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
       if (now.summary.state !== 'live') {
-        const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content: now.draft }
-        for (const id of new Set(mediaIn(now.draft))) await sendMedia(context.website, context.media, id)
-        context.store.addVersion(input.page, release)
-        await context.website.publish(input.page, release)
-        context.store.setLive(input.page, release.version)
-        context.deploys?.published()
+        await goLive(context, input.page, now.draft)
       }
       return details(context, input.page)
     },
   }),
   take_down_page: operation({
     title: 'Take a page down',
-    description: 'Removes a page or entry from the website at once, so visitors get “not found”. The draft and history stay, and publish_page puts it back.',
-    input: { page },
+    description: 'Removes a page or entry from the website at once. The draft and history stay, and publish_page puts it back. Visitors who open its address get “not found”, unless send_to says where to send them instead.',
+    input: { page, send_to: z.string().optional().describe('An address for its visitors, such as /blog. "gone" tells search engines that it won’t come back') },
     goesLive: true,
     run: async (context, input) => {
       const now = await open(context, input.page, true)
       editable(now.page)
+      if (input.send_to !== undefined && input.send_to !== 'gone' && !/^(\/|https?:)/.test(input.send_to)) throw new Problem('invalid', 'send_to has to start with / or https://, or be "gone".')
       if (context.store.live(input.page)) {
         // Taking it down must not lose what it said, so a draft that only ever matched the live version is written down first.
         if (!context.store.draft(input.page)) write(context, now.page, now.draft)
         await context.website.takeDown(input.page)
         context.store.setDown(input.page)
+        if (input.send_to) await context.website.redirect({ from: now.page.path, to: input.send_to === 'gone' ? null : input.send_to, by: context.by })
         context.deploys?.published()
       }
       return details(context, input.page)
     },
+  }),
+  move_entry: operation({
+    title: 'Change an entry’s address',
+    description: 'Changes the last part of an entry’s address. If it’s live, it moves at once, and its old address leads to the new one from then on. Its id, draft and history stay the same.',
+    input: { entry, slug: z.string().describe('The new last part of its address, such as first-post') },
+    goesLive: true,
+    run: async (context, input) => {
+      const now = await open(context, input.entry, true)
+      if (!now.page.collection) throw new Problem('invalid', 'A page’s address is in the website’s code. Change it there, and its old address leads to the new one by itself.')
+      const old = context.store.entry(input.entry)!.slug
+      if (input.slug === old) return details(context, input.entry)
+      checkSlug(context, now.site, now.page.collection, input.slug, input.entry)
+      context.store.setSlug(input.entry, input.slug)
+      const live = context.store.live(input.entry)
+      try {
+        if (live) await goLive(context, input.entry, now.liveContent!)
+      } catch (error) { context.store.setSlug(input.entry, old); throw error }
+      return details(context, input.entry)
+    },
+  }),
+  list_redirects: operation({
+    title: 'List redirects and missing pages',
+    description: 'Lists where the website’s old addresses lead, and the addresses that visitors asked for and didn’t find, with how often and which page links there. A redirect with no “to” says that the page is gone for good. Wiblet adds one itself when a page or entry moves.',
+    input: {},
+    reads: true,
+    run: (context) => context.website.addresses(),
+  }),
+  add_redirect: operation({
+    title: 'Add a redirect',
+    description: 'Sends visitors on from an address that has no page. An address that already has a redirect gets the new one.',
+    input: { from: z.string().describe('The old address, such as /old-page'), to: z.string().optional().describe('Where to send them, such as /blog or https://…. Leave it out to say that the page is gone for good') },
+    goesLive: true,
+    run: async (context, input) => {
+      const from = input.from.trim().replace(/^https?:\/\/[^/]+/, '').replace(/(.)\/+$/, '$1')
+      const answer = await context.website.redirect({ from: from.startsWith('/') ? from : `/${from}`, to: input.to?.trim() || null, by: context.by })
+      context.deploys?.published(true)
+      return answer
+    },
+  }),
+  remove_redirect: operation({
+    title: 'Remove a redirect',
+    description: 'Removes a redirect, so its address goes back to “not found”. It also takes an address off the list of missing pages.',
+    input: { from: z.string().describe('The old address, from list_redirects') },
+    goesLive: true,
+    run: async (context, input) => { const answer = await context.website.redirect({ from: input.from, remove: true }); context.deploys?.published(true); return answer },
   }),
   delete_entry: operation({
     title: 'Delete an entry',

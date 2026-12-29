@@ -9,6 +9,7 @@ import { Editor } from './Editor.tsx'
 import { MediaScreen } from './Media.tsx'
 import { Icon, Initials, Notice, useRepeating } from './parts.tsx'
 import { Pages } from './Pages.tsx'
+import { Redirects } from './Seo.tsx'
 import { People } from './People.tsx'
 import { Join, SignIn } from './SignIn.tsx'
 
@@ -84,6 +85,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
           <a href="/" aria-current={path === '/' || (editing && !collectionId) ? 'page' : undefined}><Icon name="pages" /> Pages</a>
           {site?.collections.map((one) => <a key={one.id} href={`/collections/${one.id}`} aria-current={collectionId === one.id ? 'page' : undefined}><Icon name="entries" /> {one.title}</a>)}
           <a href="/media" aria-current={path === '/media' ? 'page' : undefined}><Icon name="media" /> Media</a>
+          <a href="/redirects" aria-current={path === '/redirects' ? 'page' : undefined}><Icon name="search" /> Redirects</a>
           {session.onServer && <a href="/deploy" aria-current={path === '/deploy' ? 'page' : undefined}><Icon name="deploy" /> Deploy</a>}
           <a href="/agents" aria-current={path === '/agents' ? 'page' : undefined}><Icon name="agent" /> Agents</a>
           <a href="/people" aria-current={path === '/people' ? 'page' : undefined}><Icon name="people" /> People</a>
@@ -99,7 +101,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
       </aside>
       <main>
         {failure && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : path === '/redirects' ? <Redirects /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

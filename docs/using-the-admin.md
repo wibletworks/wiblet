@@ -51,7 +51,7 @@ They change with the page, when you publish it. Search engines take days or week
 The website’s code can have collections, such as blog posts. Each one has its own place in the menu.
 
 1. Open the collection and press **New post**. The button is named after what’s in it.
-2. Give it a title. Its address comes from the title, and you can change it here but not later.
+2. Give it a title. Its address comes from the title, and you can change it.
 3. Fill in the form and publish it, like any page.
 
 A page can show a post, such as a featured post on Home. Choose it by its title, or choose **None**. The page always shows the published version, so publishing a new headline changes it everywhere at once.
@@ -70,9 +70,17 @@ To put one on a page, open the page and find its picture field. **Choose from me
 
 ## Take something down
 
-At the bottom of the form, **Take it down** removes a page or post from the website at once, and from the pages that show it. The draft and history stay. Publish it again to put it back.
+At the bottom of the form, **Take it down** removes a page or post from the website at once, and from the pages that show it. Choose what people who open its address get: “not found”, another page, or word that it’s gone for good. The draft and history stay. Publish it again to put it back.
 
 A post that’s down can be deleted. The list keeps it under **Deleted**, where you can bring it back.
+
+## Move something
+
+**Change its address**, at the bottom of a post’s form, moves it at once. The old address leads to the new one from then on, and so does every address it had before. Pages that show the post keep showing it.
+
+A page’s address is in the website’s code. When a developer changes it there, the old one leads to the new one too.
+
+**Redirects** in the menu lists them all, and you can add your own, such as for addresses from an older website. It also lists what visitors asked for and didn’t find, and which of your pages links there.
 
 ## Go back
 

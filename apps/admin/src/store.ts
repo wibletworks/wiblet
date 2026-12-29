@@ -90,10 +90,11 @@ export function openStore(file: string) {
       return row && entry(row)
     },
     entries: (collection: string): EntryRow[] => (db.prepare('SELECT * FROM entries WHERE collection = ? ORDER BY made_at DESC, rowid DESC').all(collection) as Row[]).map(entry),
-    addEntry: (id: string, by: string) => {
-      const [collection = '', slug = ''] = id.split('/')
+    addEntry: (id: string, by: string, slug = id.split('/')[1] ?? '') => {
+      const collection = id.split('/')[0]!
       db.prepare('INSERT INTO entries VALUES (?, ?, ?, ?, ?, NULL)').run(id, collection, slug, by, new Date().toISOString())
     },
+    setSlug: (id: string, slug: string) => { db.prepare('UPDATE entries SET slug = ? WHERE id = ?').run(slug, id) },
     setDeleted: (id: string, deleted: boolean) => { db.prepare('UPDATE entries SET deleted_at = ? WHERE id = ?').run(deleted ? new Date().toISOString() : null, id) },
     media: (id: string): MediaRow | undefined => {
       const row = db.prepare('SELECT * FROM media WHERE id = ?').get(id) as Row | undefined

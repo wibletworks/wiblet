@@ -227,7 +227,7 @@ export class SharedDraft {
     } finally { this.#changed() }
   }
   publish() { this.undone = undefined; return this.#now((revision) => this.#call('publish_page', { page: this.#id, revision })) }
-  takeDown() { return this.#now(() => this.#call('take_down_page', { page: this.#id })) }
+  takeDown(sendTo?: string) { return this.#now(() => this.#call('take_down_page', { page: this.#id, ...(sendTo && { send_to: sendTo }) })) }
   discard() { return this.#swap('Changes discarded.', (revision) => this.#call('discard_draft', { page: this.#id, revision })) }
   restore(version: string) { return this.#swap('That version is in your draft. Publish it to make it live.', (revision) => this.#call('restore_version', { page: this.#id, revision, version })) }
   async #swap(said: string, work: (revision: number) => Promise<PageDetails & { discarded: Content }>) {

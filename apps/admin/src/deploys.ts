@@ -233,7 +233,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     const published = await website.everything(Object.keys(store.liveVersions())).catch(() => undefined)
     if (!published) return
     for (const id of new Set(mediaIn(published))) await sendMedia(testing, media, id)
-    await testing.fill(published)
+    await testing.fill(published, await website.addresses().catch(() => ({ redirects: [], missing: [] })))
     await sendNeeded(testing, media, (await testing.describe()).needs)
     filled = versions
   }
@@ -308,7 +308,8 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
       changed()
     },
     /** What's live may have changed, so the test website may have to. */
-    published() { void fillTest().catch(() => undefined) },
+    /** After anything goes live, or the redirects change. */
+    published(again = false) { void fillTest(again).catch(() => undefined) },
     /** Settles once everything asked for so far is done. */
     idle: async () => { while (working) await working },
     async stop() { stopped = true; clearTimeout(timer); stopping.abort(); await working?.catch(() => undefined); await host?.stop() },
