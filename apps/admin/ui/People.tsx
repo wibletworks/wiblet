@@ -39,7 +39,7 @@ export function People({ session, changed, signOut }: { session: Session; change
         {list.people.map(({ id, name, email, lastSeen, owner: owns }) => (
           <li key={id}>
             <Initials name={name} />
-            <div><strong>{name}{id === session.me?.id && ' (you)'}</strong><span>{owns && 'Owner, '}{email}</span></div>
+            <div><strong>{name}{id === session.me?.id && ' (you)'}</strong><span>{[owns ? 'Owner' : '', email].filter(Boolean).join(' · ')}</span></div>
             <span className="when">{lastSeen ? <span title={exactly(lastSeen)}>Here {ago(lastSeen)}</span> : 'Hasn’t been here yet'}</span>
             {removing === id ? (
               <div className="actions" role="group" aria-label={`Remove ${name}?`}>
