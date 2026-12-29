@@ -41,7 +41,7 @@ export function madeUpGoogle(host: string, sites = [`sc-domain:${host}`]) {
     const rows = {
       date: () => Array.from({ length: 56 }, (_, index) => { const day = new Date(Date.parse(lastDay()) - index * 24 * 60 * 60_000).toISOString().slice(0, 10); return row([day], index < 28 ? 20 + index % 7 : 16 + index % 5, 400, 14.2) }),
       query: () => (one?.operator === 'equals' ? [row(['hall hire harbour'], 60, 900, 6.1), row(['wedding venue by the water'], 12, 700, 12.4)] : [row(['the harbour'], 210, 600, 1.1), row(['hall hire harbour'], 60, 900, 6.1), row(['wedding venue by the water'], 12, 700, 12.4)]),
-      page: () => (now ? [row([at('/')], 300, 5000, 3.2), row([at('/hire')], 90, 3000, 9.4), row([at('/gone')], 5, 60, 20)] : [row([at('/')], 290, 4900, 3.3), row([at('/hire')], 180, 3100, 7.1), row([at('/gone')], 12, 90, 19)]),
+      page: () => (now ? [row([at('/')], 300, 5000, 3.2), row([at('/hire')], 90, 3000, 9.4), row([at('/gone')], 5, 60, 20), row([at('/bar')], 14, 1900, 4.8), row([at('/news')], 40, 700, 5)] : [row([at('/')], 290, 4900, 3.3), row([at('/hire')], 180, 3100, 7.1), row([at('/gone')], 12, 90, 19), row([at('/bar')], 15, 1800, 4.9), row([at('/news')], 12, 300, 8)]),
       'query,page': () => [row(['the harbour', at('/')], 210, 600, 1.1), row(['wedding venue by the water', at('/hire')], 12, 700, 12.4), row(['bar menu', at('/')], 9, 200, 8), row(['bar menu', at('/bar')], 8, 150, 9.2)],
       '': () => [now ? row([], 90, 3000, 9.4) : row([], 180, 3100, 7.1)],
     }[dimensions.join() as 'date']()

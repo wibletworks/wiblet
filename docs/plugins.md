@@ -158,7 +158,7 @@ Say on the website’s privacy page what you collect. What the law asks for depe
 
 This adds what Google knows about the website to the admin’s **SEO** screens:
 
-- **Google**, a tab under SEO: clicks from Google, how often it was shown and where, the searches people used, pages losing visitors, searches that are close to the first page, and searches that two pages compete for.
+- **Google**, a tab under SEO: clicks from Google, how often it was shown and where, the searches people used, pages gaining and losing visitors, pages that are shown often and seldom opened, searches that are close to the first page, and searches that two pages compete for.
 - **In Google**, inside that tab: whether Google shows each page, and why not.
 - **On Google**, beside each page in the editor: the searches that find that page.
 
