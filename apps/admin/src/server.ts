@@ -7,8 +7,9 @@ import { mediaOf } from 'wiblet/content'
 import type { Keys } from 'wiblet/keys'
 import { openMedia } from 'wiblet/media'
 import { openLive } from './live.ts'
+import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
-import { operations, run, type Context } from './operations.ts'
+import { openDrafts, operations, run, type Context } from './operations.ts'
 import { Problem, type ProblemCode } from './problem.ts'
 import { openStore } from './store.ts'
 import { openTogether } from './together.ts'
@@ -37,8 +38,11 @@ export interface AdminOptions {
 export async function startAdmin({ port, websiteUrl, keys, database, media: folder, guides, screens }: AdminOptions) {
   const store = openStore(database)
   const media = openMedia(folder)
-  const together = openTogether(store, () => live.changed())
-  const context = { store, together, media, startPictures: new Map<string, string | undefined>(), website: connectWebsite(websiteUrl, keys.site), guides, changed: () => live.changed() }
+  const website = connectWebsite(websiteUrl, keys.site)
+  const changed = () => { live.changed(); local.changed() }
+  const together = openTogether(store, changed, () => local.changed())
+  const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
+  const context = { store, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed }
   const as = (by: string): Context => ({ ...context, by })
 
   // There's no sign-in yet, so only pages from this admin, opened on this computer, may use it.
@@ -92,6 +96,6 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
   const live = openLive(server, (request) => isLocal(request) && isOurs(request), () => together, (page) => run(as('You'), 'get_page', { page }))
   return {
     url: await listen(server, port),
-    stop: async () => { live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); store.close() },
+    stop: async () => { local.stop(); live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); store.close() },
   }
 }

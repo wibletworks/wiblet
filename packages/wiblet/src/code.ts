@@ -72,3 +72,21 @@ export function findComponent(file: string, code: string, wanted?: string): Code
   })
   return found
 }
+
+/** Finds the pages and collections that a file defines: their addresses, and what their components are called. */
+export function findPlaces(file: string, code: string): { path: string; component?: string }[] {
+  const found: { path: string; component?: string }[] = []
+  let tree: Node
+  try { tree = parseAst(code, { lang: 'tsx' }) as unknown as Node } catch { return found }
+  visit(tree, (node, above) => {
+    if (node.type !== 'CallExpression' || !/^define(Page|Collection)$/.test(node.callee.name) || node.arguments[0]?.type !== 'ObjectExpression') return
+    const [given] = node.arguments as Node[]
+    const part = (name: string): Node | undefined => given!.properties.find((one: Node) => one.key?.name === name)
+    const path = part('path')?.value.value
+    if (typeof path !== 'string') return
+    const component = part('component')
+    const name = component && (component.value.type === 'Identifier' ? component.value.name : isFunction(component.value) ? nameOf(component.value, [...above, node, given!, component], file) : undefined)
+    found.push({ path, ...(name && { component: name }) })
+  })
+  return found
+}

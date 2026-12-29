@@ -9,5 +9,6 @@
 - Write for the person using it. An error says what happened and what to do. Empty screens say what goes there.
 - Add a dependency only when writing it yourself would be worse.
 - Pictures and files are called “media”.
+- If you’re connected to Wiblet’s MCP server, call `show_work` before you change a component in `sites/docs`, so whoever is watching the page sees where you’re working.
 
 Before you finish: `npm run typecheck`, `npm test`, then `npm run dev` and use what you changed.

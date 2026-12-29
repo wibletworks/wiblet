@@ -27,7 +27,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
 8. The framework, for building websites in their own repositories:
    - **Done:** a command line that starts, runs and builds a website in its own folder
    - **Done:** a local preview that follows the code: each save shows in place, with the React component outlined and mistakes shown on the page
-   - Agents at work in that preview: their cursor in the words, and an outline on the React component they say they’re editing
+   - **Done:** agents at work in that preview: their cursor in the words, and an outline on the React component they say they’re editing
    - Sign-in for people, and keys for other computers
    - Connecting a website to Wiblet: the whole site runs locally from a copy of the real content, and media goes by name with types
    - Deploying from the website’s git repository: a push to `main` updates test, and going live is a separate step

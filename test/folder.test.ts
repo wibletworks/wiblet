@@ -50,7 +50,7 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   execFileSync(process.execPath, [own, 'build'], { cwd: folder })
   assert.deepEqual(readdirSync(join(folder, 'dist')).sort(), ['package.json', 'public', 'server.js'])
   // Nothing of the local preview goes with it.
-  for (const name of readdirSync(join(folder, 'dist'), { recursive: true, withFileTypes: true })) if (name.isFile()) assert.doesNotMatch(readFileSync(join(name.parentPath, name.name), 'utf8'), /data-wiblet-code|wiblet:changed|wiblet-preview|wiblet-page/, name.name)
+  for (const name of readdirSync(join(folder, 'dist'), { recursive: true, withFileTypes: true })) if (name.isFile()) assert.doesNotMatch(readFileSync(join(name.parentPath, name.name), 'utf8'), /data-wiblet-code|wiblet:changed|wiblet:work|wiblet-preview|wiblet-page/, name.name)
   // It can make another website too, from the copy it was given.
   execFileSync(process.execPath, [own, 'init', join(place, 'second')])
   assert.ok(existsSync(join(place, 'second/wiblet.tgz')))

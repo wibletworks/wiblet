@@ -181,6 +181,32 @@ export const BRIDGE_VERSION = 1
 export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[] }
 export interface Release { version: string; publishedAt: string; by: string; content: Content }
 
+/** Someone in the admin, and where they are: which page, and in which field's words. What they've highlighted goes from one letter to the other. */
+export interface Person { page: string; name: string; colour?: number; path?: string; index?: number; from?: number }
+/** What the admin tells a website that runs from its code on someone's own computer, so its pages show the work as it happens. A live website doesn't take this. */
+export interface Work {
+  /** What the drafts say, by page. One that's gone is null. */
+  drafts?: Record<string, Content | null>
+  people?: Person[]
+  /** The component that someone says they're working on. */
+  code?: { by: string; file: string; component?: string }
+}
+
+/** What an agent hears after saying what it's working on. */
+export interface Shown {
+  /** Whether a page that's open in a browser drew the outline. */
+  shown: boolean
+  message: string
+}
+/** What a website adds to its description when it runs from its code on someone's own computer. */
+export interface Local {
+  started: number
+  /** The website's folder, so an agent can tell whether it's looking at the same copy of the code. */
+  folder: string
+  /** The file of each page and collection, and what its component is called there. */
+  code: Record<string, { file: string; component?: string }>
+}
+
 export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,
   pages: Object.entries(site.pages).map(([id, { title, path, fields, start, source }]) => ({ id, title, path, fields, start, ...(source && { source }) })),

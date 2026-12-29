@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, send } from './http.ts'
 import type { PageInfo } from './dev.ts'
-import { BRIDGE_VERSION, describeSite, type Release, type Site } from './index.ts'
+import { BRIDGE_VERSION, describeSite, type Content, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
 import { drawWithFields } from './marks.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
@@ -23,8 +23,20 @@ export interface WebsiteOptions {
   data: string
   /** How many times the code has changed since the website started. */
   changes?: () => number
-  /** On your own computer: finishes each page, with where it stands, and says what broke. */
-  dev?: { page: (path: string, html: string, info: PageInfo) => Promise<string>; error: (path: string, error: unknown) => Promise<string> }
+  /** On your own computer only. */
+  dev?: {
+    /** Finishes each page, with where it stands. */
+    page: (path: string, html: string, info: PageInfo) => Promise<string>
+    /** Says what broke. */
+    error: (path: string, error: unknown) => Promise<string>
+    /** Takes in what people and agents are doing in the admin. */
+    hear: (work: Work, site: Site) => Promise<Shown | object>
+    /** Where the website's code is. */
+    where: (site: Site) => Omit<Local, 'started'>
+    draft: (id: string) => Content | undefined
+    /** Whether a draft uses a picture. */
+    uses: (media: string) => boolean
+  }
 }
 
 export function createWebsite({ load, key, data, changes = () => 0, dev }: WebsiteOptions) {
@@ -46,9 +58,10 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
   const folder = join(data, 'media')
   const media = openMedia(folder)
   let shown = new Set(mediaIn(published))
+  const canShow = (id: string) => shown.has(id) || !!dev?.uses(id)
   function clearMedia() {
     if (!existsSync(folder)) return
-    for (const name of readdirSync(folder)) if (!shown.has(mediaOf(name) ?? '') && Date.now() - statSync(join(folder, name)).mtimeMs > 60 * 60_000) rmSync(join(folder, name))
+    for (const name of readdirSync(folder)) if (!canShow(mediaOf(name) ?? '') && Date.now() - statSync(join(folder, name)).mtimeMs > 60 * 60_000) rmSync(join(folder, name))
   }
 
   /** Swaps the whole file at once, so a crash leaves the old one or the new one and never half of each. */
@@ -65,12 +78,13 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
     const site = await load()
     if (action === 'site' && request.method === 'GET') {
-      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])) })
+      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
-    if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown'].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
+    if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', ...(dev ? ['work'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
-    const body = await readJson(request) as Partial<Release> & { page?: string; bridge?: number }
+    const body = await readJson(request) as Partial<Release> & Work & { page?: string; bridge?: number }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
+    if (dev && action === 'work') return send(response, 200, await dev.hear(body, site))
     const id = body.page ?? ''
     const now = Object.hasOwn(published, id) ? published[id] : undefined
     if (action === 'release') return now ? send(response, 200, now) : send(response, 404, { message: `"${id}" isn’t published.` })
@@ -123,12 +137,14 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
     const release = place && published[place.id]
     const visible = place && (release || isWrittenInCode(place))
     const missing: Place = { id: '', path, fields: {}, start: {}, title: () => 'Page not found', component: site.notFound ?? (() => createElement('p', null, 'There is no page here.')) }
-    // A visitor can't tell a page that isn't published from an address that never existed. The person building the site sees it, with what its code starts with.
-    const early = dev && place && !place.slug && !visible
-    const html = draw(site, visible || early ? place : missing, release?.content ?? {}, published)
+    // A visitor can't tell a page that isn't published from an address that never existed. The person building the site sees it, and every draft.
+    const draft = place && dev?.draft(place.id)
+    const early = dev && place && (draft || !place.slug) && !visible
+    const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
+    const html = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change)) : draw(site, what, content, published)
     response.writeHead(visible || early ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
-    const info = (): PageInfo => ({ title: place?.slug ? 'This entry' : place ? place.title(place.start) : 'Nothing', state: early ? 'not_published' : !visible ? 'missing' : release ? 'live' : 'code' })
-    response.end(request.method === 'HEAD' ? undefined : dev ? await dev.page(path, html, info()) : html)
+    if (request.method === 'HEAD') return void response.end()
+    response.end(dev ? await dev.page(path, html, { id: what.id, title: place ? what.title(content) : 'Nothing', state: early ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)
   }
 
   return {
@@ -140,15 +156,15 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
         if (action) return await bridge(request, response, action)
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
         const full = picture && mediaOf(picture)
-        if (full && shown.has(full) && media.has(full)) return media.send(request, response, picture)
+        if (full && canShow(full) && media.has(full)) return media.send(request, response, picture)
         await show(request, response)
       } catch (error) {
-        // The preview says it in fewer words, with the place in the code.
-        if (!dev || action) console.error(error)
+        // The preview says it in fewer words, with the place in the code, and only once.
+        const fault = dev ? await dev.error(request.url ?? '/', error) : void console.error(error)
         if (response.headersSent) return void response.end()
         if (action) return send(response, 500, { message: `The website’s code has an error: ${(error as Error).message}` })
         response.writeHead(500, { 'content-type': `text/${dev ? 'html' : 'plain'}; charset=utf-8`, 'cache-control': 'no-store' })
-        response.end(dev ? await dev.error(request.url ?? '/', error) : 'Something went wrong with this page. Try again in a little while.')
+        response.end(fault ?? 'Something went wrong with this page. Try again in a little while.')
       }
     },
     /** Pages that visitors can't see yet, by title. */

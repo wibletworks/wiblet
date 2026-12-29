@@ -1,5 +1,5 @@
 // The admin's side of the Bridge. Every call goes from the admin to the website, never the other way.
-import { BRIDGE_VERSION, type Content, type Release, type SiteDescription } from 'wiblet'
+import { BRIDGE_VERSION, type Content, type Local, type Release, type Shown, type SiteDescription, type Work } from 'wiblet'
 import type { ContentProblem } from 'wiblet/content'
 import { Problem } from './problem.ts'
 
@@ -24,7 +24,7 @@ export function connectWebsite(url: string, key: string) {
     url,
     /** What the website's code offers, and the version of everything that's live on it. */
     describe: async () => {
-      const answer = await call<{ bridge?: number; site: SiteDescription; codeVersion: number; live: Record<string, string> }>('site')
+      const answer = await call<{ bridge?: number; site: SiteDescription; codeVersion: number; live: Record<string, string>; /** Only if it runs from its code on someone's own computer. */ local?: Local }>('site')
       if (answer.bridge !== BRIDGE_VERSION) throw new Problem('website_refused', `The website at ${url} was built with a different version of Wiblet, and this admin can’t publish to it. What’s live stays as it is. Update the website’s Wiblet and deploy it again.`)
       return answer
     },
@@ -47,6 +47,8 @@ export function connectWebsite(url: string, key: string) {
       try { response = await fetch(src.startsWith('data:') ? src : url + src, { signal: AbortSignal.timeout(60_000) }) } catch { return }
       return response.ok ? Buffer.from(await response.arrayBuffer()) : undefined
     },
+    /** Shows a website that runs from its code what's being done in the admin. */
+    work: (work: Work) => call<Shown>('work', work),
     takeDown: (page: string) => call<{ page: string }>('takedown', { page }),
   }
 }

@@ -5,7 +5,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { operations, run, type Context } from './operations.ts'
 import { Problem } from './problem.ts'
 
-const INSTRUCTIONS = `Wiblet edits the content of a website and publishes it. To change a page: list_pages, get_page, save_draft, then publish_page. save_draft and publish_page need the revision you last read. The design and layout live in the website's own React code, not here. read_guide has the full guides.`
+const INSTRUCTIONS = `Wiblet edits the content of a website and publishes it. To change a page: list_pages, get_page, save_draft, then publish_page. save_draft and publish_page need the revision you last read. The design and layout live in the website's own React code, not here. Call show_work before you change that code, so people can see where you're working. read_guide has the full guides.`
 
 export async function answerMcp(context: Context, request: IncomingMessage, response: ServerResponse, body: unknown) {
   const server = new McpServer({ name: 'wiblet', title: 'Wiblet', version: '0.0.1' }, { instructions: INSTRUCTIONS })
