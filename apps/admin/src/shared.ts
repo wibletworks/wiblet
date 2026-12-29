@@ -187,7 +187,7 @@ export function cursorIn(doc: Y.Doc, cursor: unknown): { text: Y.Text; index: nu
 }
 
 /** What someone else on a page tells the others. What they've highlighted goes from one place to the other. */
-export interface Here { name: string; colour?: number; at?: unknown; from?: unknown }
+export interface Here { name: string; /** Their id, to know the same person in another tab. */ person?: string; colour?: number; at?: unknown; from?: unknown }
 
 /** The messages between a screen and the server, each about one page. */
 export const SAY = { open: 0, state: 1, update: 2, saved: 3, here: 4, leave: 5 } as const

@@ -1,6 +1,7 @@
 // The socket between the server and every open screen. It carries what people type, where they are, and word that something changed.
 import type { IncomingMessage, Server } from 'node:http'
 import { WebSocketServer } from 'ws'
+import type { Me } from './people.ts'
 import type { Together } from './together.ts'
 
 const CHANGED = '{"type":"changed"}'
@@ -9,16 +10,19 @@ const PAUSE = 300
 /** How often each screen is asked whether it's still there. A browser answers by itself, even for a tab that nobody has looked at for hours. */
 const BEAT = 15_000
 
-export function openLive(server: Server, allowed: (request: IncomingMessage) => boolean, together: () => Together, openPage: (page: string) => Promise<unknown>) {
+export function openLive(server: Server, allowed: (request: IncomingMessage) => Me | undefined, together: () => Together, openPage: (page: string) => Promise<unknown>) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 5_000_000 })
   const asked = new WeakSet<object>()
+  const whose = new WeakMap<object, string>()
   const beat = setInterval(() => { for (const one of sockets.clients) if (asked.has(one)) one.terminate(); else { asked.add(one); one.ping() } }, BEAT)
   beat.unref()
   server.on('upgrade', (request, socket, head) => {
-    if (request.url !== '/live' || !allowed(request)) return void socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n')
+    const me = request.url === '/live' ? allowed(request) : undefined
+    if (!me) return void socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n')
     sockets.handleUpgrade(request, socket, head, (open) => {
       open.binaryType = 'nodebuffer'
-      const screen = together().join((message) => open.send(message), openPage)
+      whose.set(open, me.id)
+      const screen = together().join((message) => open.send(message), openPage, me)
       // One at a time and in order, because opening a page has to wait for the website.
       let last: Promise<unknown> = Promise.resolve()
       open.on('message', (given: Buffer, binary) => { if (binary) last = last.then(() => screen.hear(new Uint8Array(given))).catch(() => undefined) })
@@ -36,6 +40,8 @@ export function openLive(server: Server, allowed: (request: IncomingMessage) => 
       tell()
       waiting = setTimeout(() => { waiting = undefined; if (more) tell(); more = false }, PAUSE)
     },
+    /** Closes every screen of someone who's been removed or has a new password. */
+    left: (id: string) => { for (const one of sockets.clients) if (whose.get(one) === id) one.terminate() },
     stop: () => { clearInterval(beat); clearTimeout(waiting); for (const one of sockets.clients) one.terminate() },
   }
 }

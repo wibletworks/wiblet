@@ -1,4 +1,5 @@
-// The admin's web server: the screens, the operations behind them, and the MCP server. It only listens on this computer.
+// The admin's web server: the screens, the operations behind them, signing in, and the MCP server. It only listens on this computer.
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, normalize } from 'node:path'
@@ -10,14 +11,16 @@ import { openLive } from './live.ts'
 import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
 import { openDrafts, operations, run, type Context } from './operations.ts'
+import { openPeople, type Details, type Me, type Provider } from './people.ts'
 import { Problem, type ProblemCode } from './problem.ts'
+import { openProvider } from './provider.ts'
 import { openStore } from './store.ts'
 import { openTogether } from './together.ts'
 import { connectWebsite } from './website.ts'
 
 /** A 20 MB picture, written as text. */
 const LARGEST_REQUEST = 28_000_000
-const STATUS: Record<ProblemCode, number> = { invalid: 422, not_found: 404, changed_since: 409, website_off: 502, website_refused: 502 }
+const STATUS: Record<ProblemCode, number> = { invalid: 422, not_found: 404, changed_since: 409, website_off: 502, website_refused: 502, signed_out: 401, not_allowed: 403, too_many: 429 }
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
 
 export interface AdminOptions {
@@ -33,21 +36,117 @@ export interface AdminOptions {
   guides: string
   /** The built screens. */
   screens: string
+  /** What to call the person at this computer, until people sign in. */
+  owner?: string | undefined
 }
 
-export async function startAdmin({ port, websiteUrl, keys, database, media: folder, guides, screens }: AdminOptions) {
+export async function startAdmin({ port, websiteUrl, keys, database, media: folder, guides, screens, owner }: AdminOptions) {
   const store = openStore(database)
   const media = openMedia(folder)
   const website = connectWebsite(websiteUrl, keys.site)
   const changed = () => { live.changed(); local.changed() }
   const together = openTogether(store, changed, () => local.changed())
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
-  const context = { store, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed }
-  const as = (by: string): Context => ({ ...context, by })
+  const people = openPeople(store.db, (id) => live.left(id))
+  const context = { store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed }
+  const as = (by: string, host = '', owner = false): Context => ({ ...context, by, owner, address: `http://${host}` })
+  const provider = openProvider(() => people.settings().provider)
+  /** What to say to someone whose sign-in elsewhere didn't work, once they're back. */
+  const problems = new Map<string, string>()
 
-  // There's no sign-in yet, so only pages from this admin, opened on this computer, may use it.
+  // Only pages from this admin, opened on this computer, may use it, signed in or not.
   const isLocal = ({ headers: { host = '' } }: IncomingMessage) => /^(localhost|127\.0\.0\.1):\d+$/.test(host)
   const isOurs = ({ headers: { host, origin } }: IncomingMessage) => !origin || origin === `http://${host}`
+
+  // Other admins on this computer share its cookies, so each one needs a name of its own.
+  const cookie = `wiblet_${createHash('sha256').update(keys.site).digest('hex').slice(0, 10)}`
+  const read = ({ headers }: IncomingMessage, name: string) => headers.cookie?.split('; ').find((one) => one.startsWith(`${name}=`))?.slice(name.length + 1)
+  const session = (request: IncomingMessage) => read(request, cookie)
+  /** Without a value, it's forgotten. */
+  const remember = (response: ServerResponse, name: string, value = '', seconds = 0) => response.appendHeader('set-cookie', `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${value ? seconds : 0}`)
+  const trip = `${cookie}_trip`
+  const who = (request: IncomingMessage): Me | undefined => (people.signIn() ? people.who(session(request)) : { id: '', name: owner ?? 'You', owner: true })
+  const words = <Name extends string>(given: unknown, ...names: Name[]) => Object.fromEntries(names.map((name) => { const value = (given as Record<string, unknown> | null)?.[name]; return [name, typeof value === 'string' ? value : ''] })) as Record<Name, string>
+  function enter(request: IncomingMessage, response: ServerResponse, token: string) {
+    const before = who(request)
+    people.leave(session(request))
+    remember(response, cookie, token, 30 * 24 * 60 * 60)
+    // Every open screen has to show who it is again.
+    live.left(before?.id ?? '')
+    live.left('')
+    changed()
+  }
+
+  /** Signing in and out, which has to work for someone who isn't. */
+  async function door(request: IncomingMessage, response: ServerResponse, action: string) {
+    const now = (me = who(request)) => {
+      const { provider, passwords } = people.settings()
+      return { signIn: people.signIn(), passwords, ...(provider && { provider: provider.name }), ...(me && { me: { ...me, connected: people.isConnected(me.id) } }) }
+    }
+    if (action === 'me') {
+      const id = read(request, trip)
+      const problem = id && problems.get(id)
+      if (problem) { problems.delete(id); remember(response, trip) }
+      return send(response, 200, { ...now(), ...(problem && { problem }) })
+    }
+    const given = await readJson(request, 10_000) ?? {}
+    const { token, ...details } = words(given, 'token', 'name', 'email', 'password') satisfies Details & { token: string }
+    if (action === 'link') return send(response, 200, people.link(token))
+    if (action === 'elsewhere') {
+      const connecting = (given as { connect?: unknown }).connect === true ? who(request)?.id : undefined
+      const { id, url } = await provider.leave(`http://${request.headers.host}/signed-in`, { invite: token || undefined, me: connecting })
+      remember(response, trip, id, 10 * 60)
+      return send(response, 200, { url })
+    }
+    if (action === 'sign_out') {
+      const before = who(request)
+      people.leave(session(request))
+      if (before) live.left(before.id)
+      remember(response, cookie)
+      return send(response, 200, {})
+    }
+    const next = await (action === 'sign_in' ? people.enter(details.email, details.password) : action === 'start' ? people.start(details) : people.useLink(token, details))
+    enter(request, response, next)
+    return send(response, 200, now(people.who(next)))
+  }
+
+  /** Someone is back from signing in elsewhere. */
+  async function back(request: IncomingMessage, response: ServerResponse) {
+    const id = read(request, trip)
+    try {
+      const { claims, ...why } = await provider.arrive(id, new URL(request.url!, 'http://admin').search)
+      if (why.me && who(request)?.id !== why.me) throw new Problem('signed_out', 'You were signed out in the meantime. Sign in, then connect it again.')
+      enter(request, response, people.enterWith(claims, why))
+      remember(response, trip)
+    } catch (error) {
+      if (!(error instanceof Problem)) throw error
+      if (problems.size > 1000) problems.clear()
+      if (id) problems.set(id, error.message)
+    }
+    response.writeHead(303, { location: '/', 'cache-control': 'no-store' }).end()
+  }
+
+  /** How people sign in. An agent can't see or change this, because it has the provider's secret in it. */
+  async function settings(request: IncomingMessage, response: ServerResponse, me: Me) {
+    if (!me.owner || !people.signIn()) throw new Problem('not_allowed', 'Only an owner can change how people sign in.')
+    if (request.method === 'POST') {
+      const given = (await readJson(request, 10_000) ?? {}) as { passwords?: unknown; domains?: unknown; remove?: unknown }
+      if (typeof given.passwords === 'boolean') people.setPasswords(given.passwords, me.id)
+      else if (given.remove) people.setProvider(undefined, me.id)
+      else {
+        const { name, issuer, clientId, clientSecret } = words(given, 'name', 'issuer', 'clientId', 'clientSecret')
+        const before = people.settings().provider
+        const next: Provider = { name: name.trim(), issuer: issuer.trim(), clientId: clientId.trim(), clientSecret: clientSecret.trim() || before?.clientSecret || '', domains: words(given, 'domains').domains.toLowerCase().split(/[\s,]+/).map((one) => one.replace(/^@/, '')).filter(Boolean) }
+        if (!next.name || !next.issuer || !next.clientId || !next.clientSecret) throw new Problem('invalid', 'Fill in the name, the address, the client ID and the client secret.')
+        const wrong = next.domains.find((one) => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(one))
+        if (wrong) throw new Problem('invalid', `“${wrong}” isn’t the end of an email address, such as example.com.`)
+        people.setProvider(await provider.check(next))
+      }
+      changed()
+    }
+    const { provider: now, passwords } = people.settings()
+    return send(response, 200, { passwords, back: `http://${request.headers.host}/signed-in`, ...(now && { provider: { name: now.name, issuer: now.issuer, clientId: now.clientId, domains: now.domains.join(', ') } }) })
+  }
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const { host } = request.headers
@@ -57,20 +156,28 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
     if (path === '/mcp') {
       if (!sameKey(request.headers.authorization, keys.agent)) return send(response, 401, { message: 'Send the agent key as a bearer token. The admin’s Agents screen shows it.' })
       if (request.method !== 'POST') return response.writeHead(405, { allow: 'POST' }).end()
-      return answerMcp(as('Agent'), request, response, await readJson(request, LARGEST_REQUEST))
+      return answerMcp(as('Agent', host), request, response, await readJson(request, LARGEST_REQUEST))
     }
 
     if (path.startsWith('/api/')) {
       if (!isOurs(request)) return send(response, 403, { message: 'This came from another website.' })
+      const json = request.method === 'POST' && request.headers['content-type'] === 'application/json'
+      const action = path.slice(5)
+      if ((action === 'me' && request.method === 'GET') || (json && ['sign_in', 'sign_out', 'start', 'link', 'join', 'elsewhere'].includes(action))) return door(request, response, action)
+      const me = who(request)
+      if (!me) throw new Problem('signed_out', 'Sign in to carry on.')
+      if (action === 'sign_in_settings' && (json || request.method === 'GET')) return settings(request, response, me)
       if (path === '/api/connection' && request.method === 'GET') {
         return send(response, 200, { url: `http://${host}/mcp`, key: keys.agent, tools: Object.values(operations).map(({ title, ...rest }) => ({ title, goesLive: 'goesLive' in rest })) })
       }
-      if (request.method !== 'POST' || request.headers['content-type'] !== 'application/json') return send(response, 405, { message: 'Send JSON with POST.' })
-      return send(response, 200, await run(as('You'), path.slice(5), await readJson(request, LARGEST_REQUEST)))
+      if (!json) return send(response, 405, { message: 'Send JSON with POST.' })
+      return send(response, 200, await run(as(me.name, host, me.owner), action, await readJson(request, LARGEST_REQUEST)))
     }
 
+    if (path === '/signed-in' && request.method === 'GET') return back(request, response)
     const picture = /^\/media\/([^/]+\.[a-z]+)$/.exec(path)?.[1]
     if (picture && request.method === 'GET') {
+      if (!who(request)) return response.writeHead(401).end()
       const full = mediaOf(picture)
       if (full && media.has(full)) return media.send(request, response, picture)
       // A page in the preview can show one that only the website has.
@@ -93,7 +200,7 @@ export async function startAdmin({ port, websiteUrl, keys, database, media: fold
       send(response, 500, { message: 'Wiblet hit a fault of its own. Its terminal shows more.' })
     })
   })
-  const live = openLive(server, (request) => isLocal(request) && isOurs(request), () => together, (page) => run(as('You'), 'get_page', { page }))
+  const live = openLive(server, (request) => (isLocal(request) && isOurs(request) ? who(request) : undefined), () => together, (page) => run(as('You'), 'get_page', { page }))
   return {
     url: await listen(server, port),
     stop: async () => { local.stop(); live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); store.close() },

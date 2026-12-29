@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { Content } from 'wiblet'
 import { sameContent } from 'wiblet/content'
+import type { Me } from '../src/people.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Address, Form, OneField } from './Fields.tsx'
 import { join, say } from './live.ts'
 import { Preview, type OnPage, type Spot } from './Preview.tsx'
-import { ago, exactly, Icon, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
+import { ago, exactly, Icon, initials, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
 import { SharedDraft, type Other } from './shared-draft.ts'
 
-function useDraft(id: string) {
+function useDraft(id: string, me: Me) {
   const [, changed] = useReducer((count: number) => count + 1, 0)
-  const draft = useMemo(() => new SharedDraft(id, { call, say }, changed), [id])
+  const draft = useMemo(() => new SharedDraft(id, { call, say }, changed, me), [id, me.id])
   useRepeating(() => void draft.refresh(), 4)
   useEffect(() => {
     const leaving = (event: BeforeUnloadEvent) => { if (draft.busy) event.preventDefault() }
@@ -21,8 +22,8 @@ function useDraft(id: string) {
   return draft
 }
 
-export function Editor({ id, go }: { id: string; go: (path: string) => void }) {
-  const draft = useDraft(id)
+export function Editor({ id, go, me }: { id: string; go: (path: string) => void; me: Me }) {
+  const draft = useDraft(id, me)
   const [view, setView] = useState<'edit' | 'preview' | 'history'>('edit')
   const [checked, setChecked] = useState(false)
   const [publishing, setPublishing] = useState(false)
@@ -160,7 +161,7 @@ function Who({ others }: { others: Other[] }) {
   const badge = (key: string | number, who: string | number, label: string, inside: ReactNode) => <span key={key} className="badge" data-who={who} role="img" aria-label={label} title={label}>{inside}</span>
   return (
     <div className="who">
-      {others.slice(0, 4).map(({ id, name, colour }) => badge(id, colour ?? name, `${name} is on this page`, <Icon name={name === 'Agent' ? 'agent' : 'tab'} />))}
+      {others.slice(0, 4).map(({ id, name, colour }) => badge(id, colour ?? name, `${name} is on this page`, name === 'Agent' || name === 'Another tab' ? <Icon name={name === 'Agent' ? 'agent' : 'tab'} /> : initials(name)))}
       {more > 0 && badge('more', 'more', `${more} more on this page`, `+${more}`)}
     </div>
   )

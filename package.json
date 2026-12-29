@@ -17,6 +17,7 @@
     "admin": "node dev.ts admin",
     "site": "node dev.ts site",
     "live": "node dev.ts live",
+    "password": "node dev.ts password",
     "build:ui": "vite build apps/admin/ui --logLevel warn",
     "build:site": "npm run build -w @wiblet/docs-site",
     "test": "node --test --test-timeout=60000 test/*.test.ts",
@@ -25,10 +26,12 @@
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.12",
+    "@types/oidc-provider": "^9.16.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "jsdom": "^31.3.0",
+    "oidc-provider": "^9.16.4",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }

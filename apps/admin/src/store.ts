@@ -1,5 +1,5 @@
 // What the admin remembers: drafts, entries, published versions, and the website it last spoke to. One SQLite file.
-import { mkdirSync } from 'node:fs'
+import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Content, Release, SiteDescription } from 'wiblet'
@@ -13,6 +13,8 @@ export interface MediaRow { id: string; name: string; size: number; addedBy: str
 export function openStore(file: string) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
   const db = new DatabaseSync(file)
+  // It may hold a provider's secret, so it's only for whoever runs Wiblet.
+  if (file !== ':memory:') chmodSync(file, 0o600)
   db.exec(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS website (one INTEGER PRIMARY KEY CHECK (one = 1), description TEXT NOT NULL);
@@ -30,6 +32,7 @@ export function openStore(file: string) {
   const media = (row: Row): MediaRow => ({ id: String(row.id), name: String(row.name), size: Number(row.size), addedBy: String(row.added_by), addedAt: String(row.added_at), deletedAt: row.deleted_at ? String(row.deleted_at) : undefined })
 
   const store = {
+    db,
     website: (): SiteDescription | undefined => {
       const row = db.prepare('SELECT description FROM website').get() as Row | undefined
       return row && JSON.parse(String(row.description))

@@ -71,9 +71,9 @@ A post that’s down can be deleted. The list keeps it under **Deleted**, where 
 
 ## Work on a page together
 
-Two tabs and an agent can have the same page open and type in the same words at once. Everyone sees each change as it’s made, and nobody’s cursor moves.
+Several people and an agent can have the same page open and type in the same words at once. Everyone sees each change as it’s made, and nobody’s cursor moves.
 
-- **Who’s here** shows as round badges at the top, each in a colour of its own. Point at one for its name. For now the names are **Another tab** and **Agent**.
+- **Who’s here** shows as round badges at the top, each in a colour of its own. People have their initials, an agent has an icon, and so does another tab of your own. Point at one for its name.
 - **Cursors and highlights** show in the same colours, on the page and in the form, as soon as someone clicks or selects some words. They stay while that person looks at another tab.
 - **Publishing** sends the whole draft, with what the others have typed so far.
 - **Lists** can be changed together too. If someone moves an item while you’re typing in it, your words go with it.
@@ -88,4 +88,4 @@ It also works the other way round. The website has its own copy of everything yo
 
 ## What isn’t here yet
 
-There’s no sign-in. The admin only answers on the computer it runs on, so don’t put it on the internet.
+The admin only answers on the computer it runs on, so don’t put it on the internet yet. [Signing in](signing-in.md) says how several people can use it.

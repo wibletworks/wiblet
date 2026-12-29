@@ -1,5 +1,6 @@
 // Runs Wiblet on this computer: the admin and a website, each in its own process. Either one can stop without the other.
 //   node dev.ts [admin | site | live] [the website's folder]
+//   node dev.ts password [an email address] [the website's folder]
 // Without a folder, it's Wiblet's own docs website.
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -12,7 +13,8 @@ const stop = (message: string): never => { console.error(message); process.exit(
 if (Number(process.versions.node.split('.')[0]) < 24) stop(`Wiblet needs Node 24 or newer. This is ${process.version}.`)
 
 const given = process.argv.slice(2)
-const only = ['admin', 'site', 'live'].includes(given[0]!) ? given.shift() : undefined
+const only = ['admin', 'site', 'live', 'password'].includes(given[0]!) ? given.shift() : undefined
+const email = only === 'password' && given[0]?.includes('@') && !existsSync(given[0]) ? given.shift() : undefined
 const root = import.meta.dirname
 const docs = join(root, 'sites/docs')
 // npm runs this from the repository, wherever the person was when they typed the folder.
@@ -33,8 +35,11 @@ function command(name: string): Part {
   }
 }
 
+// Each website has its own people, drafts and media, kept beside what it has published.
+const admin = (...args: string[]): Part => ({ args: [join(root, 'apps/admin/src/main.ts'), ...args], env: { WIBLET_SITE_KEY: key, WIBLET_AGENT_KEY: agent, WIBLET_ADMIN_DATA: folder === docs ? join(root, '.wiblet') : join(folder, '.wiblet/admin') } })
 const parts: [string, Part][] = []
-if (only !== 'admin') {
+if (only === 'password') parts.push(['admin', admin('password', ...(email ? [email] : []))])
+else if (only !== 'admin') {
   const website = command(only === 'live' ? 'start' : 'dev')
   await needPort('Website', 'WIBLET_SITE_PORT', Number(process.env.WIBLET_SITE_PORT ?? 4800))
   parts.push(['website', website])
@@ -42,8 +47,7 @@ if (only !== 'admin') {
 if (!only || only === 'admin') {
   await needPort('Admin', 'WIBLET_ADMIN_PORT', Number(process.env.WIBLET_ADMIN_PORT ?? 4700))
   await build({ root: join(root, 'apps/admin/ui'), logLevel: 'warn' })
-  // Each website has its own drafts and media, kept beside what it has published.
-  parts.push(['admin', { args: [join(root, 'apps/admin/src/main.ts')], env: { WIBLET_SITE_KEY: key, WIBLET_AGENT_KEY: agent, WIBLET_ADMIN_DATA: folder === docs ? join(root, '.wiblet') : join(folder, '.wiblet/admin') } }])
+  parts.push(['admin', admin()])
 }
 runTogether(parts.map(([, part]) => part)).forEach((child, index) => child.on('exit', (code) => {
   if (code && parts.length > 1) console.error(`The ${parts[index]![0]} stopped with an error. The other one keeps running. Press Ctrl+C to stop it.`)

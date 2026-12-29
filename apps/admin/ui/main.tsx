@@ -1,12 +1,14 @@
 import { StrictMode, useEffect, useState, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { call, type Answer, type ApiError } from './api.ts'
+import { call, door, signedOut, whoAmI, type Answer, type ApiError, type Session } from './api.ts'
 import { Agents } from './Agents.tsx'
 import { CollectionScreen } from './CollectionScreen.tsx'
 import { Editor } from './Editor.tsx'
 import { MediaScreen } from './Media.tsx'
-import { Icon, Notice, useRepeating } from './parts.tsx'
+import { Icon, Initials, Notice, useRepeating } from './parts.tsx'
 import { Pages } from './Pages.tsx'
+import { People } from './People.tsx'
+import { Join, SignIn } from './SignIn.tsx'
 
 /** Follows links inside the admin without loading it again. */
 function usePath() {
@@ -27,6 +29,39 @@ function usePath() {
 }
 
 export function App() {
+  const [session, setSession] = useState<Session>()
+  const [failure, setFailure] = useState<ApiError>()
+  /** Whoever was here first. If they're signed out, their work stays where it is. */
+  const [was, setWas] = useState<Session['me']>()
+  const look = () => { whoAmI().then((now) => { setSession(now); setWas((one) => one ?? now.me); setFailure(undefined) }, setFailure) }
+  useEffect(() => { look(); signedOut.heard = look; return () => { delete signedOut.heard } }, [])
+  // Someone may have signed in again in another tab.
+  useEffect(() => {
+    if (session?.me || !session) return
+    const back = () => { if (document.visibilityState === 'visible') whoAmI().then((now) => { if (now.me) entered(now) }, () => {}) }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [session])
+  const entered = (now: Session) => {
+    // Someone else mustn't carry on with what the last person left open.
+    if (was?.id && now.me?.id !== was.id) return location.replace('/')
+    setSession(now)
+    setWas(now.me)
+  }
+  const signOut = () => void door('sign_out').then(() => location.replace('/'), setFailure)
+
+  if (location.pathname === '/join') return <Join />
+  if (failure && !session) return <main className="door"><Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p><button type="button" className="button" onClick={look}>Try again</button></Notice></main>
+  if (!session) return null
+  if (!session.me && !was) return <SignIn session={session} done={entered} />
+  return <>
+    {session.problem && session.me && <div className="said"><Notice tone="stop" title="That didn’t work"><p>{session.problem}</p><button type="button" className="button" onClick={() => { const { problem: _, ...rest } = session; setSession(rest) }}>Close</button></Notice></div>}
+    <Admin session={{ ...session, me: session.me ?? was! }} changed={entered} signOut={signOut} />
+    {!session.me && <SignIn session={session} done={entered} over />}
+  </>
+}
+
+function Admin({ session, changed, signOut }: { session: Session & { me: NonNullable<Session['me']> }; changed: (session: Session) => void; signOut: () => void }) {
   const { path, follow, go } = usePath()
   const [site, setSite] = useState<Answer<'list_pages'>>()
   const [failure, setFailure] = useState<ApiError>()
@@ -47,6 +82,7 @@ export function App() {
           {site?.collections.map((one) => <a key={one.id} href={`/collections/${one.id}`} aria-current={collectionId === one.id ? 'page' : undefined}><Icon name="entries" /> {one.title}</a>)}
           <a href="/media" aria-current={path === '/media' ? 'page' : undefined}><Icon name="media" /> Media</a>
           <a href="/agents" aria-current={path === '/agents' ? 'page' : undefined}><Icon name="agent" /> Agents</a>
+          <a href="/people" aria-current={path === '/people' ? 'page' : undefined}><Icon name="people" /> People</a>
         </nav>
         {website && (
           <div className="website">
@@ -55,10 +91,11 @@ export function App() {
             <a href={website.url} target="_blank" rel="noreferrer">Open the website <Icon name="external" /></a>
           </div>
         )}
+        {session.signIn && <div className="me"><Initials name={session.me.name} /><span>{session.me.name}</span><button type="button" className="plain" onClick={signOut}>Sign out</button></div>}
       </aside>
       <main>
         {failure && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/agents' ? <Agents /> : path === '/media' ? <MediaScreen /> : editing ? <Editor key={editing} id={editing} go={go} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+        {path === '/agents' ? <Agents /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

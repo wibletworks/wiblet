@@ -1,5 +1,6 @@
 import type { ContentProblem } from 'wiblet/content'
 import type { Operations } from '../src/operations.ts'
+import type { Me } from '../src/people.ts'
 
 export type Answer<Name extends keyof Operations> = Awaited<ReturnType<Operations[Name]['run']>>
 export type Input<Name extends keyof Operations> = Parameters<Operations[Name]['run']>[1]
@@ -14,6 +15,19 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether people sign in here and how, and who this is. */
+export interface Session {
+  signIn: boolean
+  passwords: boolean
+  /** What people call the other place they have an account, such as Authentik. */
+  provider?: string
+  me?: Me & { connected: boolean }
+  /** Why signing in there didn't work, said once. */
+  problem?: string
+}
+/** Runs when the admin says that nobody is signed in on this screen. */
+export const signedOut: { heard?: () => void } = {}
+
 async function ask<T>(path: string, body?: unknown): Promise<T> {
   let response: Response
   try {
@@ -22,10 +36,17 @@ async function ask<T>(path: string, body?: unknown): Promise<T> {
     throw new ApiError('admin_off', 'The admin isn’t answering. Check that it’s still running in the terminal.')
   }
   const answer = await response.json().catch(() => ({}))
+  if (answer.code === 'signed_out' && !path.endsWith('/sign_in')) signedOut.heard?.()
   if (!response.ok) throw new ApiError(answer.code ?? 'fault', answer.message ?? 'Something went wrong.', answer.problems)
   return answer
 }
 
 export const call = <Name extends keyof Operations>(name: Name, input: Input<Name>) => ask<Answer<Name>>(`/api/${name}`, input)
+interface Doors { start: Session; sign_in: Session; sign_out: object; join: Session; elsewhere: { url: string }; link: { name: string; for: 'join' | 'password' } }
+/** Signing in and out, which works for someone who isn't signed in. */
+export const door = <Name extends keyof Doors>(name: Name, given: object = {}) => ask<Doors[Name]>(`/api/${name}`, given)
+export const whoAmI = () => ask<Session>('/api/me')
+export interface SignInSettings { passwords: boolean; back: string; provider?: { name: string; issuer: string; clientId: string; domains: string } }
+export const signInSettings = (change?: object) => ask<SignInSettings>('/api/sign_in_settings', change)
 export interface Connection { url: string; key: string; tools: { title: string; goesLive: boolean }[] }
 export const connection = () => ask<Connection>('/api/connection')

@@ -6,6 +6,7 @@ import { sameContent } from 'wiblet/content'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { contentOf, cursorAt, cursorIn, read, SAY, write, type Here } from './shared.ts'
+import type { Me } from './people.ts'
 import type { Store } from './store.ts'
 
 /** How long an agent still shows after the last thing it did. */
@@ -135,11 +136,11 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
       return states.map(({ name, colour, at, from }) => {
         const cursor = cursorIn(doc, at)
         const start = cursorIn(doc, from)
-        return { page, name: name === 'Agent' ? name : 'Someone in Wiblet', ...(colour !== undefined && { colour }), ...(cursor && paths.has(cursor.text) && { path: paths.get(cursor.text)!, index: cursor.index, from: start?.text === cursor.text ? start.index : cursor.index }) }
+        return { page, name: name === 'You' ? 'Someone in Wiblet' : name, ...(colour !== undefined && { colour }), ...(cursor && paths.has(cursor.text) && { path: paths.get(cursor.text)!, index: cursor.index, from: start?.text === cursor.text ? start.index : cursor.index }) }
       })
     }),
     /** Listens to one screen. It asks for each page that it wants to work on. */
-    join(send: Screen['send'], openPage: (page: string) => Promise<unknown>) {
+    join(send: Screen['send'], openPage: (page: string) => Promise<unknown>, { name: by }: Me = { id: '', name: 'You', owner: true }) {
       const screen: Screen = { send }
       const leave = (page: string) => {
         const one = drafts.get(page)
@@ -166,7 +167,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
           if (!one || !ids) return
           if (kind === SAY.update) {
             const count = readVarUint(from)
-            Y.applyUpdate(one.doc, readVarUint8Array(from), { by: 'You', screen } satisfies Who)
+            Y.applyUpdate(one.doc, readVarUint8Array(from), { by, screen } satisfies Who)
             return send(message(page, SAY.saved, count, revisionOf(page)))
           }
           if (kind === SAY.here) {

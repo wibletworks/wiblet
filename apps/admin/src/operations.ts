@@ -7,6 +7,7 @@ import { isSlug, isStartPicture, mediaFiles, mediaIn, mediaSize, publishProblems
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture } from './media.ts'
+import type { People } from './people.ts'
 import { Problem } from './problem.ts'
 import type { MediaRow, Store } from './store.ts'
 import type { Together } from './together.ts'
@@ -20,8 +21,13 @@ export interface Context {
   startPictures: Map<string, string | undefined>
   media: ReturnType<typeof openMedia>
   website: Website
+  people: People
+  /** Where the admin is, for the links it gives out. */
+  address: string
   guides: string
   by: string
+  /** Whether they decide who may come in. */
+  owner?: boolean
   /** Called after anything is changed. */
   changed?: () => void
 }
@@ -212,6 +218,8 @@ function mediaRow({ store }: Context, id: string) {
   if (!row) throw new Problem('not_found', `There is no picture with the id "${id}". list_media lists the ones there are.`)
   return row
 }
+
+const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }
 
 /** Makes the whole draft say something else. The check and the save happen together, with nothing able to come between them. */
 const write = (context: Context, page: Item, content: Content) => context.together.replace(page.id, page.fields, () => describe(context, page).draft, content, context.by)
@@ -465,6 +473,43 @@ export const operations = {
       context.store.setMediaDeleted(input.media, false)
       return library(context, context.store.website(), [mediaRow(context, input.media)])[0]!
     },
+  }),
+  list_people: operation({
+    title: 'List people',
+    description: 'Lists everyone who can sign in to the admin, and the invites that nobody has used yet. If signIn is false, nobody has made an account, and the admin is open to anyone on the computer it runs on.',
+    input: {},
+    reads: true,
+    run: async ({ people }) => ({ signIn: people.signIn(), people: people.list(), invites: people.invites() }),
+  }),
+  invite_person: operation({
+    title: 'Invite someone',
+    description: 'Makes a link that lets one person make an account. They can then do everything in the admin, publishing included, except for what only owners do. It works once, for 7 days. Wiblet doesn’t send it, so give it to them privately. Only an owner can do this.',
+    input: { name: z.string().describe('Who it’s for') },
+    run: async (context, input) => { onlyOwner(context); return { name: input.name.trim(), link: `${context.address}/join#${context.people.invite(input.name, context.by)}` } },
+  }),
+  cancel_invite: operation({
+    title: 'Cancel an invite',
+    description: 'Stops an invite that nobody has used yet from working.',
+    input: { invite: z.string().describe('The id of the invite, from list_people') },
+    run: async (context, input) => { onlyOwner(context); context.people.cancelInvite(input.invite); return { cancelled: input.invite } },
+  }),
+  new_password_link: operation({
+    title: 'Make a new password link',
+    description: 'Makes a link that lets someone choose a new password, such as when they’ve forgotten theirs. It works once, for 7 days, and signs them out everywhere else when they use it. Whoever has it can sign in as them, so give it only to them. Only an owner can do this.',
+    input: { person: z.string().describe('The id of the person, from list_people') },
+    run: async (context, input) => { onlyOwner(context); const { name, token } = context.people.passwordLink(input.person, context.by); return { name, link: `${context.address}/join#${token}` } },
+  }),
+  remove_person: operation({
+    title: 'Remove someone',
+    description: 'Takes away someone’s account and signs them out everywhere at once. What they wrote and published stays. They need a new invite to come back. Only an owner can do this.',
+    input: { person: z.string().describe('The id of the person, from list_people') },
+    run: async (context, input) => { onlyOwner(context); return { removed: context.people.remove(input.person).name } },
+  }),
+  set_owner: operation({
+    title: 'Choose who’s an owner',
+    description: 'Makes someone an owner, or stops them being one. Owners decide who can sign in and how. There’s always at least one.',
+    input: { person: z.string().describe('The id of the person, from list_people'), owner: z.boolean() },
+    run: async (context, input) => { onlyOwner(context); const { id, name, owner } = context.people.setOwner(input.person, input.owner); return { id, name, owner } },
   }),
   show_work: operation({
     title: 'Show what you’re working on',

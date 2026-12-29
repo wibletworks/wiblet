@@ -17,6 +17,7 @@ const ICONS = {
   up: ['M5 15l7-7 7 7'],
   down: ['M5 9l7 7 7-7'],
   tab: ['M3 5h18v14H3z', 'M3 5h9v5H3z'],
+  people: ['M4.5 20c0-4 3-6.5 7.5-6.5s7.5 2.5 7.5 6.5z', 'M12 3.5a4 4 0 1 0 .01 0z'],
 } as const
 
 export function Icon({ name }: { name: keyof typeof ICONS }) {
@@ -40,6 +41,10 @@ export function Notice({ tone = 'warning', title, children }: { tone?: 'warning'
     </div>
   )
 }
+
+/** The first letters of someone's first and last names. */
+export const initials = (name: string) => { const words = name.trim().split(/\s+/); return [...new Set([words[0], words.at(-1)])].map((one) => [...one ?? ''][0] ?? '').join('').toUpperCase() }
+export const Initials = ({ name }: { name: string }) => <span className="badge" data-who="more" aria-hidden="true">{initials(name)}</span>
 
 export const websiteTrouble = (website: WebsiteStatus) => (website.refused ? 'The website can’t work with this admin' : 'The website is off')
 
