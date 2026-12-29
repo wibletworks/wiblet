@@ -5,6 +5,7 @@
 - Keep the names in `pages` and `collections` in `src/site.tsx`. They tie each page to what was published.
 - Pages are drawn on the server and send no JavaScript, so state, effects and click handlers don’t work in them.
 - `npx wiblet pull` brings the real website’s content here, if `package.json` says which Wiblet it belongs to. Nothing goes back. If it asks someone to open a link, give them the link.
+- Photos go in Wiblet’s media library, not in the repository. `npx wiblet media add photo.jpg --alt "What it shows"` adds one, and `npx wiblet media use <id>` names one that’s there. Then use it from `src/media.ts`, such as `<img {...media.photo} />`.
 - If you’re connected to the `wiblet` MCP server, check that `website.folder` in `list_pages` is this folder before you change any code.
 - Before you change a component, call `show_work` with its file and name. `get_page` gives both for a page. Whoever is watching the page sees what you’re working on.
 - Before you finish, run `npm run check` and look at the page with `npm run dev`.

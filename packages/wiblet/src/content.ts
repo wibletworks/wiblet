@@ -63,6 +63,15 @@ export function tidy(fields: Fields, content: Content, start: Content = {}): Con
   ]))
 }
 
+/** What an <img> takes for a picture from the library. */
+export function mediaSource(id: string, alt: string): Media {
+  const { width, height } = mediaSize(id)
+  const copies = narrower(id).map((width) => `/media/${copyName(id, width)} ${width}w`)
+  return { src: `/media/${id}`, ...(copies.length && { srcSet: [...copies, `/media/${id} ${width}w`].join(', ') }), alt, width, height }
+}
+/** The picture from the library that a page's code starts with, if it's one of those and not a file. */
+export const mediaAt = (src: string) => { const id = src.startsWith('/media/') ? src.slice(7) : ''; return isMediaId(id) ? id : undefined }
+
 /** The content as the page's code gets it, with each picture ready for an <img>. */
 export function forPage(fields: Fields, content: Content): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
@@ -73,10 +82,7 @@ export function forPage(fields: Fields, content: Content): Content {
     // A slot added to a page that's already live shows the code's own file until the page is published again.
     if (isStartPicture(picture)) return [name, { ...picture, alt } satisfies Media]
     const { id } = picture
-    if (!isMediaId(id)) return [name, undefined]
-    const copies = narrower(id).map((width) => `/media/${copyName(id, width)} ${width}w`)
-    const { width, height } = mediaSize(id)
-    return [name, { src: `/media/${id}`, ...(copies.length && { srcSet: [...copies, `/media/${id} ${width}w`].join(', ') }), alt, width, height } satisfies Media]
+    return [name, isMediaId(id) ? mediaSource(id, alt) : undefined]
   }))
 }
 

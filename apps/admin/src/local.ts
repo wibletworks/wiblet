@@ -1,4 +1,4 @@
-// Shows the work in the admin on a website that runs from its code on this computer: every draft as it changes, and who's where. Everything goes from the admin to the website, like the rest of the Bridge.
+// Looks after the website while the admin is on. It sends the pictures that the website's code uses. One that runs from its code on this computer also gets every draft as it changes, and who's where. Everything goes from the admin to the website, like the rest of the Bridge.
 import type { Content, Person } from 'wiblet'
 import { mediaFiles, mediaIn } from 'wiblet/content'
 import type { openMedia } from 'wiblet/media'
@@ -7,7 +7,7 @@ import type { Website } from './website.ts'
 
 /** How often the website is asked whether it's still there. It may have been started again, and then it has forgotten everything. */
 const LOOK = 3000
-/** One that isn't running from its code won't often become one that is. */
+/** One that isn't running from its code won't often become one that is, but it may be a new build that needs a picture. */
 const LOOK_LESS = 30_000
 /** Typing changes a draft faster than a page can be drawn. */
 const PAUSE = 60
@@ -22,6 +22,8 @@ export function openLocal(website: Website, media: ReturnType<typeof openMedia>,
   let waiting: ReturnType<typeof setTimeout> | undefined
   let sending = false
   let more = false
+  // A website somewhere else is never running from its code.
+  const isHere = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(website.at).hostname)
 
   async function send(again = false) {
     const now = new Map(Object.entries(drafts()).map(([id, content]) => [id, JSON.stringify(content)]))
@@ -51,16 +53,21 @@ export function openLocal(website: Website, media: ReturnType<typeof openMedia>,
   async function look() {
     let wait = LOOK
     try {
-      const { local } = await website.describe()
+      const about = await website.describe()
+      const local = isHere ? about.local : undefined
+      // The picture itself goes last, so one that broke off halfway is still missing.
+      for (const id of about.needs ?? []) if (media.has(id)) {
+        await makeCopies(media, id)
+        for (const file of mediaFiles(id).reverse()) await website.sendMedia(file, () => media.read(file))
+      }
       if (!local) wait = LOOK_LESS
       if (local?.started !== started) { sent = new Map(); sentPeople = '[]' }
       started = local?.started
       await push(true)
-    } catch { started = undefined }
+    } catch { started = undefined; if (!isHere) wait = LOOK_LESS }
     if (!stopped) looking = setTimeout(look, wait).unref()
   }
-  // A website somewhere else is never running from its code.
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(website.at).hostname)) void look()
+  void look()
 
   return {
     changed() { if (started !== undefined) waiting ??= setTimeout(() => { waiting = undefined; void push() }, PAUSE).unref() },

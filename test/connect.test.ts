@@ -9,7 +9,7 @@ import sharp from 'sharp'
 import { addressFrom, copyContent, lastCopy } from '../packages/wiblet/src/connect.ts'
 import { startSite } from 'wiblet/site'
 import { browser } from './browser.ts'
-import { addPackages, install, keys } from './install.ts'
+import { addPackages, install, keys, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 const cli = join(root, 'packages/wiblet/src/cli.ts')
@@ -61,7 +61,7 @@ test('the whole website runs from a copy of what’s live, with nobody else arou
   const { asking, shown } = await signedIn!
   assert.deepEqual([asking.level, asking.here, / on /.test(asking.name)], ['read', true, true], 'it only asks to look')
   assert.match(shown, /That’s done/)
-  assert.deepEqual(result, { name: 'Wiblet docs', pages: 3, pictures: 1, kept: [] })
+  assert.deepEqual(result, { name: 'Wiblet docs', pages: 3, pictures: 1, kept: [], lost: [] })
 
   assert.match(await visit(), /The real words/, 'a website that’s running takes it in')
   const real = (await it.visit('/blog')).html
@@ -120,21 +120,23 @@ test('one operation at a time takes a token too, and does no more than it was le
   assert.match((await ask('live_content', {})).body.message, /isn’t answering/)
 })
 
+/** Runs a website's own wiblet command. */
+const runner = (t: TestContext, folder: string) => (args: string[], env: object = {}, cwd = folder) => {
+  const child = spawn(process.execPath, [join(folder, 'node_modules/wiblet/src/cli.js'), ...args], { cwd, env: { PATH: process.env.PATH, BROWSER: 'none', WIBLET_SITE_PORT: '0', ...env } })
+  t.after(() => { child.kill() })
+  let said = ''
+  child.stdout.on('data', (text) => { said += text })
+  child.stderr.on('data', (text) => { said += text })
+  const ended = new Promise<number | null>((done) => child.once('close', done))
+  return { said: () => said, ended, until: async (what: RegExp) => { while (!what.test(said)) { if (child.exitCode !== null) assert.fail(said); await new Promise((done) => setTimeout(done, 20)) } return what.exec(said)! } }
+}
+
 test('a clone gets its content the first time it runs', async (t) => {
   const it = await install(t)
   const folder = join(place(t), 'my-website')
   execFileSync(process.execPath, [cli, 'init', folder])
   addPackages(folder)
-  const own = join(folder, 'node_modules/wiblet/src/cli.js')
-  const run = (args: string[], env: object = {}, cwd = folder) => {
-    const child = spawn(process.execPath, [own, ...args], { cwd, env: { PATH: process.env.PATH, BROWSER: 'none', WIBLET_SITE_PORT: '0', ...env } })
-    t.after(() => { child.kill() })
-    let said = ''
-    child.stdout.on('data', (text) => { said += text })
-    child.stderr.on('data', (text) => { said += text })
-    const ended = new Promise<number | null>((done) => child.once('exit', done))
-    return { said: () => said, ended, until: async (what: RegExp) => { while (!what.test(said)) { if (child.exitCode !== null) assert.fail(said); await new Promise((done) => setTimeout(done, 20)) } return what.exec(said)! } }
-  }
+  const run = runner(t, folder)
   await publish(it, 'home', { heading: 'From the real one' })
 
   // It says which Wiblet it belongs to, for everyone.
@@ -160,6 +162,84 @@ test('a clone gets its content the first time it runs', async (t) => {
   await website.until(/Copied what’s live/)
   assert.match(await (await fetch(url)).text(), /From the real one/)
   await run(['dev'], {}, clone).until(/Content {2}from localhost:\d+, copied .*wiblet pull/)
+})
+
+test('a picture goes in the library from the terminal, and the code uses it by name', async (t) => {
+  const it = await install(t)
+  const folder = join(place(t), 'my-website')
+  execFileSync(process.execPath, [cli, 'init', folder])
+  addPackages(folder)
+  const run = runner(t, folder)
+  const photo = join(folder, 'Harbour at night.jpg')
+  writeFileSync(photo, await sharp({ create: { width: 1200, height: 600, channels: 3, background: '#246' } }).jpeg().toBuffer())
+  const token = async (level: string) => (await it.call('agents', { name: level, level })).body.token
+  const [read, edit] = [{ WIBLET_TOKEN: await token('read') }, { WIBLET_TOKEN: await token('edit') }]
+  assert.equal(await run(['connect', it.admin.url], read).ended, 0)
+
+  const refused = run(['media', 'add', photo], read)
+  assert.equal(await refused.ended, 1)
+  assert.match(refused.said(), /didn’t let you do this/)
+  const add = run(['media', 'add', photo, '--alt', 'The harbour, from Jo’s "boat"'], edit)
+  assert.equal(await add.ended, 0, add.said())
+  assert.match(add.said(), /media\.harbourAtNight/)
+  const [one] = (await it.call('list_media')).body.media
+  const file = join(folder, 'src/media.ts')
+  assert.match(readFileSync(file, 'utf8'), /^ {2}harbourAtNight: \{ id: 'harbour-at-night-[0-9a-f]{12}-1200x600\.jpg', alt: 'The harbour, from Jo’s "boat"' \},$/m)
+  const same = readFileSync(file, 'utf8')
+  assert.equal(await run(['media', 'use', one.id], read).ended, 0)
+  assert.equal(readFileSync(file, 'utf8'), same, 'it has a name already')
+  const listed = run(['media'], read)
+  await listed.ended
+  assert.ok(listed.said().includes(one.id))
+  const second = (await it.call('add_media', { name: 'harbour-at-night.png', data: (await sharp({ create: { width: 60, height: 40, channels: 3, background: '#111' } }).png().toBuffer()).toString('base64') })).body
+  assert.equal(await run(['media', 'use', second.id, '--alt', "It's small"], read).ended, 0)
+  assert.match(readFileSync(file, 'utf8'), /harbourAtNight2: .*alt: 'It\\'s small' \},\n\}\)\n$/)
+
+  // By name in the code, and to start a field with. A name that isn't there is found by the check.
+  const page = join(folder, 'src/pages/home.tsx')
+  writeFileSync(page, `import { definePage, field } from 'wiblet'
+import { media } from '../media.ts'
+
+export default definePage({
+  title: 'Home', path: '/',
+  fields: { photo: field.media({ label: 'Photo' }) },
+  start: { photo: media.harbourAtNight2 },
+  component: ({ content }) => <><img {...media.harbourAtNight} id="code" /><img {...content.photo} id="field" /></>,
+})
+`)
+  const check = () => execFileSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc')], { cwd: folder, encoding: 'utf8', stdio: 'pipe' })
+  assert.equal(check(), '')
+  const code = readFileSync(page, 'utf8')
+  writeFileSync(page, code.replace('media.harbourAtNight}', 'media.harborAtNight}'))
+  assert.throws(check, ({ stdout }: any) => /harborAtNight/.test(stdout))
+  writeFileSync(page, code)
+
+  const website = run(['dev'])
+  const [url] = await website.until(/http:\/\/localhost:\d+/)
+  const html = await (await fetch(url)).text()
+  assert.match(html, new RegExp(`src="/media/${one.id}"`))
+  assert.equal((await fetch(`${url}/media/${one.id}`)).status, 200, 'it’s here, with no admin around')
+
+  // A clone doesn't have the file until it pulls.
+  rmSync(join(folder, '.wiblet/media'), { recursive: true })
+  await run(['dev']).until(/2 pictures that the code uses aren’t on this computer/)
+  const pull = run(['pull'], read)
+  await pull.ended
+  assert.match(pull.said(), /2 pictures/)
+  assert.equal((await fetch(`${url}/media/${one.id}`)).status, 200)
+
+  // A live website gets it from the admin, without anyone publishing anything.
+  execFileSync(process.execPath, [join(folder, 'node_modules/wiblet/src/cli.js'), 'build'], { cwd: folder })
+  const live = await startAlone(t, [join(folder, 'dist/server.js')], { PORT: '0', WIBLET_SITE_KEY: 'a-key-that-is-long-enough', WIBLET_DATA: join(folder, 'live') })
+  const ask = (path: string) => fetch(live.url + path).then(({ status }) => status)
+  assert.equal(await ask(`/media/${one.id}`), 404)
+  const admin = await it.openAdmin(live.url, undefined, 'a-key-that-is-long-enough')
+  t.after(() => admin.stop())
+  for (let tries = 0; await ask(`/media/${one.id}`) !== 200; tries++) { assert.ok(tries < 100); await new Promise((done) => setTimeout(done, 50)) }
+  assert.equal(await ask(`/media/${one.id.replace('.jpg', '.480.jpg')}`), 200)
+  const call = async (name: string, input: object) => (await fetch(`${admin.url}/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })).json() as Promise<any>
+  assert.deepEqual((await call('get_page', { page: 'home' })).draft.photo, { id: second.id, alt: "It's small" }, 'the same picture, not another copy of it')
+  assert.match((await call('delete_media', { media: one.id })).message, /code uses “Harbour at night”/)
 })
 
 test('it only connects to an address that keeps it private', () => {

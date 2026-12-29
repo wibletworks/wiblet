@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { mediaIn, mediaOf, publishProblems, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, send } from './http.ts'
 import type { PageInfo } from './dev.ts'
-import { BRIDGE_VERSION, describeSite, type Content, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
+import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
 import { drawWithFields } from './marks.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
@@ -43,11 +43,11 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
   let published = readPublished(data)
   let mark = publishedMark(data)
 
-  // Only a picture that something published uses can be seen. The others are on their way in, or left over.
+  // Only a picture that something published uses can be seen, or the code does. The others are on their way in, or left over.
   const folder = join(data, 'media')
   const media = openMedia(folder)
   let shown = new Set(mediaIn(published))
-  const canShow = (id: string) => shown.has(id) || !!dev?.uses(id)
+  const canShow = (id: string) => shown.has(id) || mediaInCode().includes(id) || !!dev?.uses(id)
   function clearMedia() {
     if (!existsSync(folder)) return
     for (const name of readdirSync(folder)) if (!canShow(mediaOf(name) ?? '') && Date.now() - statSync(join(folder, name)).mtimeMs > 60 * 60_000) rmSync(join(folder, name))
@@ -67,7 +67,8 @@ export function createWebsite({ load, key, data, changes = () => 0, dev }: Websi
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
     const site = await load()
     if (action === 'site' && request.method === 'GET') {
-      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
+      const needs = mediaInCode().filter((id) => !media.has(id))
+      return send(response, 200, { bridge: BRIDGE_VERSION, site: describeSite(site), ...(needs.length && { needs }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
     if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', ...(dev ? ['work'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 

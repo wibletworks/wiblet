@@ -23,6 +23,7 @@ It runs at `http://localhost:4800`, and [open pages follow the code](#see-change
 | `npm start` | Builds it and runs that build, the way a server would |
 | `npx wiblet connect` | Says which Wiblet it belongs to, and [copies what’s live](#run-the-whole-site-with-its-real-content) |
 | `npx wiblet pull` | Copies what’s live again |
+| `npx wiblet media` | Lists the media library, and [adds to it](#use-a-picture-by-name) |
 
 - **`wiblet.tgz`** is the website’s own copy of Wiblet, because Wiblet isn’t on npm yet. Commit it with the code. Changing Wiblet doesn’t change your website. To give it a newer copy, run `npx wiblet update ~/Developer/my-website` in Wiblet’s folder.
 - **`AGENTS.md`** tells a coding agent how the website works. This guide comes with Wiblet’s package, so an agent can read it there.
@@ -70,7 +71,7 @@ When a website is live, copy what visitors see to your own computer. Then every 
 npx wiblet connect https://admin.example.com
 ```
 
-Your browser opens and asks you to let this computer in, the same way as [an agent](connecting-an-agent.md). It only asks to look, so nothing on your computer can change the real website this way.
+Your browser opens and asks you to let this computer in, the same way as [an agent](connecting-an-agent.md). It only asks to look, so nothing on your computer can change the real website.
 
 - **The address goes in `package.json`.** Commit it. Everyone who clones the website then gets the content the first time they run `npm run dev`, once they’ve said yes in their browser.
 - **After that it works offline.** The copy is in `.wiblet`, which git leaves out.
@@ -172,7 +173,7 @@ component: ({ content }) => <>{content.photo && <img {...content.photo} />}</>,
 
 - Set `height: auto` in the CSS if you change the width. The page then keeps the picture’s space while it loads.
 - A picture has to be described before the page can be published. If it adds nothing to the words around it, use `decorative: true` and nobody is asked.
-- Logos and drawings that never change don’t need a field. Put them in the website’s `public` folder.
+- A picture that only a developer changes doesn’t need a field. [Use it by name](#use-a-picture-by-name). Logos and drawings go in the website’s `public` folder.
 
 ### Start with a picture
 
@@ -181,6 +182,29 @@ component: ({ content }) => <>{content.photo && <img {...content.photo} />}</>,
 Wiblet copies the file into the media library, where it works like any other picture. If nobody replaces it, publishing the page publishes it, with the `alt` from the code. People can change that description in the admin.
 
 Once the page is published, it keeps the picture it has. Changing the file in the code only changes pages that nobody has edited or published yet. If you add a slot to a page that’s already live, visitors see the code’s own file until the page is next published.
+
+### Use a picture by name
+
+Once the website is [connected to its Wiblet](#run-the-whole-site-with-its-real-content), put a picture in the media library from the website’s folder:
+
+```sh
+npx wiblet media add harbour.jpg --alt "The harbour at night"
+```
+
+It goes in `src/media.ts` under a name, and TypeScript knows every name in there:
+
+```tsx
+import { media } from '../media.ts'
+
+<img {...media.harbour} />                  // anywhere in the code
+start: { photo: media.harbour },            // or what a field starts with
+```
+
+- **The file isn’t in git.** It’s in the library, and on your computer in `.wiblet`. Commit `src/media.ts`. Someone else gets the file with `npx wiblet pull`.
+- **For one that’s in the library already,** `npx wiblet media` lists them all with their ids, and `npx wiblet media use <id>` gives one a name.
+- **The names and descriptions are yours to change** in `src/media.ts`. Keep the ids.
+- **The admin sends these pictures to the live website,** within half a minute of a new build starting. Until then that picture is missing, so have the admin on when you deploy.
+- **Adding one needs more than looking.** The first time, your browser asks to let this computer change drafts too, because that’s the level that can add media.
 
 ### Sizes for phones
 
@@ -326,4 +350,3 @@ node dist/server.js
 ## What isn’t here yet
 
 - There’s no test website to publish to first, and no one-step deploy.
-- Media can’t be added from the command line yet, and code can’t use a picture from the library by name.
