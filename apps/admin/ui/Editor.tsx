@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { Content } from 'wiblet'
-import { sameContent } from 'wiblet/content'
+import { isSeo, sameContent } from 'wiblet/content'
 import type { Me } from '../src/people.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Address, Form, OneField } from './Fields.tsx'
 import { join, say } from './live.ts'
 import { Preview, type OnPage, type Spot } from './Preview.tsx'
 import { ago, exactly, Icon, initials, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
+import { Search } from './Search.tsx'
 import { SharedDraft, type Other } from './shared-draft.ts'
 
 function useDraft(id: string, me: Me) {
@@ -31,6 +32,8 @@ export function Editor({ id, go, me }: { id: string; go: (path: string) => void;
   const form = useRef<HTMLFormElement>(null)
   const [current, setCurrent] = useState<Spot>()
   const [hint, setHint] = useState('')
+  const [seo, setSeo] = useState<Answer<'preview_page'>['seo']>()
+  const [searching, setSearching] = useState(false)
   const { page, failure, undone, others } = draft
 
   if (!page) return (
@@ -44,11 +47,11 @@ export function Editor({ id, go, me }: { id: string; go: (path: string) => void;
   const problems = page.mustFixToPublish.filter((problem) => checked || !problem.blank)
   const upToDate = page.state === 'live' && !draft.busy && sameContent(page.draft, draft.view.content)
   const saving = !draft.connected ? 'The admin isn’t answering' : draft.busy ? 'Saving…' : 'Draft saved'
-  const showFirstProblem = () => requestAnimationFrame(() => {
+  const showFirstProblem = () => { if (isSeo(draft.page?.mustFixToPublish[0]?.field ?? '')) setSearching(true); requestAnimationFrame(() => {
     const first = draft.page?.mustFixToPublish[0]?.field
     const place = first && form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first)}"]`)
     if (place) (place.querySelector<HTMLElement>('[aria-invalid]') ?? place.querySelector<HTMLElement>('button') ?? place).focus()
-  })
+  }) }
   const publish = async () => {
     setPublishing(true)
     const done = await draft.publish()
@@ -101,6 +104,7 @@ export function Editor({ id, go, me }: { id: string; go: (path: string) => void;
     label,
     went,
     say: setHint,
+    seo: setSeo,
     long: (path) => fieldAt(path)?.kind === 'longText',
     parts: (paths, onlyAddress) => {
       if (onlyAddress) return fieldAt(paths[0]!)?.kind === 'link' ? <div {...inForm}><Address at={paths[0]!} editing={editing} /></div> : null
@@ -147,7 +151,8 @@ export function Editor({ id, go, me }: { id: string; go: (path: string) => void;
           </section>
         </div>
         <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()} {...inForm}>
-          <Form fields={page.fields} content={content} editing={editing} />
+          <Form fields={Object.fromEntries(Object.entries(page.fields).filter(([name]) => !isSeo(name)))} content={content} editing={editing} />
+          <Search page={page} seo={seo} content={content} editing={editing} open={searching} setOpen={setSearching} />
           <Visibility page={page} takeDown={() => void draft.takeDown()} remove={() => void call('delete_entry', { entry: id }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
         </form>
       </div>

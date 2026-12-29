@@ -22,7 +22,7 @@ function mark(fields: Fields, content: Content, paths: string[], at = ''): Conte
     if (field.kind === 'list') return [name, (value as Content[]).map((item, index) => mark(field.fields, item, paths, `${path}.${index}.`))]
     if (field.kind === 'link') { const link = value as Link; return [name, link.label.trim() ? { ...link, label: around(link.label, path) } : link] }
     if (field.kind === 'media') { const media = value as Media | undefined; return [name, media && { ...media, alt: around(media.alt, path) }] }
-    if (field.kind === 'entry') return [name, value]
+    if (field.kind === 'entry' || field.kind === 'toggle') return [name, value]
     return [name, (value as string).trim() ? around(value as string, path) : value]
   }))
 }

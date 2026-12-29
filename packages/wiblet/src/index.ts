@@ -21,7 +21,9 @@ export interface MediaField extends Common {
   /** It adds nothing to the words around it, so nobody has to describe it. */
   decorative?: boolean
 }
-export type SimpleField = TextField | LongTextField | LinkField | EntryField | MediaField
+/** On or off. */
+export interface ToggleField extends Common { kind: 'toggle' }
+export type SimpleField = TextField | LongTextField | LinkField | EntryField | MediaField | ToggleField
 export interface ListField<F extends Record<string, SimpleField> = Record<string, SimpleField>> extends Common {
   kind: 'list'
   /** What one of them is called, such as "guide". */
@@ -35,7 +37,7 @@ export type Fields = Record<string, Field>
 export interface Link { label: string; href: string }
 /** What a page gets for a picture. It's what an <img> takes, so <img {...content.photo} /> works. */
 export interface Media { src: string; srcSet?: string; alt: string; width?: number; height?: number }
-type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends LinkField ? Link : F extends MediaField ? Media | undefined : string
+type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends LinkField ? Link : F extends MediaField ? Media | undefined : F extends ToggleField ? boolean : string
 export type ContentOf<F> = { [K in keyof F]: ValueOf<F[K]> }
 /** A picture file in the website's code, for a slot to start with: what importing the file gives, or its address in the public folder. */
 export interface StartPicture { src: string; alt: string; width?: number; height?: number }
@@ -65,8 +67,21 @@ export const field = {
   entry: ({ from, ...options }: Common & { from: Collection<any> }): EntryField => ({ kind: 'entry', ...options, get collection() { return from.id } }),
   /** One picture, chosen from the media library. The page gets undefined until there is one. */
   media: (options: Common & { decorative?: boolean }): MediaField => ({ kind: 'media', ...options }),
+  /** A box to tick. The page gets true or false. */
+  toggle: (options: Common): ToggleField => ({ kind: 'toggle', ...options }),
   /** A list whose items all have the same fields. */
   list: <F extends Record<string, SimpleField>>(options: Common & { item: string; max?: number; fields: F }): ListField<F> => ({ kind: 'list', ...options }),
+}
+
+/** What search engines and share previews get while nobody has written anything for them in the admin. */
+export interface SeoDefaults {
+  /** The whole title, in place of the one that the layout makes. */
+  title?: string
+  description?: string
+  /** The address of a picture file, such as /share.png. */
+  picture?: string
+  /** Keeps the page out of search engines and the sitemap. */
+  hidden?: boolean
 }
 
 export interface Page {
@@ -75,6 +90,7 @@ export interface Page {
   fields: Fields
   start: Content
   source?: string
+  seo?: SeoDefaults | ((content: any) => SeoDefaults)
   component: ComponentType<{ content: any }>
 }
 
@@ -83,6 +99,7 @@ interface WrittenInCode {
   path: string
   /** The file its words are in, from the top of the repository. The admin and agents are told to change it there. */
   source?: string
+  seo?: SeoDefaults
   component: ComponentType
 }
 interface Editable<F extends Fields> {
@@ -91,6 +108,8 @@ interface Editable<F extends Fields> {
   fields: F
   /** What the draft says before anyone edits it. Visitors see nothing until the page is published. */
   start: StartOf<F>
+  /** Only if the page’s own words and first picture aren’t the right ones. */
+  seo?: SeoDefaults | ((content: ContentOf<F>) => SeoDefaults)
   component: ComponentType<{ content: ContentOf<F> }>
 }
 
@@ -122,6 +141,7 @@ export interface Collection<F extends Fields = Fields> {
   titledBy: string
   fields: F
   start: Content
+  seo?: SeoDefaults | ((content: any) => SeoDefaults)
   component: ComponentType<{ content: any; entry: EntryInfo }>
 }
 type TextNames<F> = { [K in keyof F]: F[K] extends TextField ? K : never }[keyof F] & string
@@ -138,6 +158,8 @@ export function defineCollection<const F extends Fields>(collection: {
   titledBy: TextNames<F>
   /** What each new entry starts with. */
   start?: Partial<StartOf<F>>
+  /** Only if an entry’s own words and first picture aren’t the right ones. */
+  seo?: SeoDefaults | ((content: ContentOf<F>) => SeoDefaults)
   component: ComponentType<{ content: ContentOf<F>; entry: EntryInfo }>
 }): Collection<F> {
   return { id: '', start: {}, ...collection }
@@ -154,6 +176,10 @@ export const useEntry = <F extends Fields>(collection: Collection<F>, id: string
 export interface LayoutProps { title: string; path: string; children: ReactNode }
 export interface Site {
   name: string
+  /** Where visitors open it, such as https://www.example.com, for search engines. WIBLET_SITE_ADDRESS says so too, and wins. */
+  address?: string
+  /** The picture for share previews of pages that have none, such as /share.png. */
+  picture?: string
   /** The whole document around each page, from <html> down. */
   layout: ComponentType<LayoutProps>
   /** Each page under its id. The id ties a page to its content, so keep it when you rename or move the page. */
@@ -163,7 +189,21 @@ export interface Site {
   notFound?: ComponentType
 }
 
+/** The fields that Wiblet gives every page and entry. They work empty. */
+const SEO: Fields = {
+  seo_title: field.text({ label: 'Title in search results', help: 'Left empty, it’s the page’s own title.', optional: true, max: 60 }),
+  seo_description: field.longText({ label: 'Description in search results', help: 'One or two sentences on what’s here. Left empty, it’s the first words of the page.', optional: true, max: 160 }),
+  seo_picture: field.media({ label: 'Picture for sharing', help: 'Shows when someone shares the page. Left empty, it’s the page’s first picture.', optional: true }),
+  seo_hidden: field.toggle({ label: 'Keep this out of search engines', help: 'Anyone with the address can still open it.', optional: true }),
+}
+
 export function defineSite(site: Site): Site {
+  for (const one of [...Object.values(site.pages), ...Object.values(site.collections ?? {})]) {
+    const own = Object.keys(one.fields).filter((name) => !Object.hasOwn(SEO, name))
+    const taken = own.find((name) => name.startsWith('seo_'))
+    if (taken) throw new Error(`The field “${taken}” needs another name, because Wiblet’s own fields start with seo_`)
+    if (own.length) one.fields = { ...one.fields, ...SEO }
+  }
   const paths = new Set<string>()
   const parts = Object.entries<{ path: string; fields: Fields }>({ ...site.pages, ...site.collections })
   if (parts.length < Object.keys(site.pages).length + Object.keys(site.collections ?? {}).length) throw new Error('A page and a collection can’t have the same id')

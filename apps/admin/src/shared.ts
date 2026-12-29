@@ -34,6 +34,7 @@ export function read(map: Shared, fields: Fields, at = '', view: View = { conten
       return [name, items.map(([, item], index) => read(item, field.fields, `${path}.${index}.`, { ...view }).content)]
     }
     if (field.kind === 'entry') return [name, typeof value === 'string' ? value : '']
+    if (field.kind === 'toggle') return [name, value === true]
     if (field.kind === 'link') return [name, value instanceof Y.Map ? { label: text(value.get('label'), path), href: text(value.get('href'), `${path}.href`) } : { label: '', href: '' }]
     if (field.kind === 'media') return [name, value instanceof Y.Map ? { id: String(value.get('id') ?? ''), alt: text(value.get('alt'), `${path}.alt`) } : { id: '', alt: '' }]
     return [name, text(value, path)]
@@ -111,7 +112,7 @@ export function write(map: Shared, fields: Fields, content: Content) {
 }
 export function writeField(map: Shared, name: string, field: Field, value: unknown) {
   if (field.kind === 'list') return writeList(part(map, name, Y.Map), field, value as Content[])
-  if (field.kind === 'entry') { if (map.get(name) !== value) map.set(name, value); return }
+  if (field.kind === 'entry' || field.kind === 'toggle') { if (map.get(name) !== value) map.set(name, value); return }
   if (field.kind === 'link') {
     const { label, href } = value as { label: string; href: string }
     const link: Shared = part(map, name, Y.Map)

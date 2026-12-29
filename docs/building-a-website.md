@@ -140,6 +140,7 @@ TypeScript knows what `content` holds from the fields.
 | `field.longText` | Text, with its line breaks |
 | `field.link` | `{ label, href }` |
 | `field.media` | `{ src, srcSet, alt, width, height }`, or `undefined` until there’s a picture |
+| `field.toggle` | `true` or `false`, from a box to tick |
 | `field.entry` | The id of one entry in a collection. See below |
 | `field.list` | A list of items, each with the same fields. An item can’t hold another list |
 
@@ -292,6 +293,27 @@ Both give you published content only, from the website’s own copy. Drafts neve
 ## Change the fields later
 
 You can change them at any time. A new field gets its value from `start`. A removed field disappears from the draft the next time someone saves it, and what it held is still in the versions published before.
+
+## Search engines
+
+This works with nothing to set up. Wiblet finishes each page’s `<head>` with a description, one lasting address (`canonical`), and the title, words and picture for share previews. The website also has a `/sitemap.xml` of what visitors can see, and a `/robots.txt`.
+
+- **The address** in those is `WIBLET_SITE_ADDRESS`, such as `https://www.example.com`. Set it on the live website. You can also put `address` in `defineSite`. Without either, it’s the address that the visitor used.
+- **The description** is the page’s first long text, and **the picture** is its first picture. If those are the wrong ones, say so with `seo`:
+
+```tsx
+export const people = defineCollection({
+  // …
+  seo: (content) => ({ description: `${content.name}, ${content.role}`, picture: '/team.png' }),
+})
+```
+
+- **What someone writes in the admin wins** over `seo`, and `seo` wins over the page’s own words.
+- **A page with no fields** has no form, so its code says everything: `seo: { title, description, picture, hidden }`.
+- **`picture` in `defineSite`** is for pages that have none.
+- **Your layout’s own tags stay.** If it already has a description or a canonical, Wiblet doesn’t add another.
+
+Every page and collection with fields gets four more for this. Their names start with `seo_`, so yours can’t. Your component never sees them.
 
 ## The layout
 

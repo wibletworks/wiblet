@@ -24,13 +24,13 @@ function readFiles(folder: string) {
 }
 
 export async function startLive(site: Site, folder: string) {
-  const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1', WIBLET_TEST: test } = process.env
+  const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1', WIBLET_TEST: test, WIBLET_SITE_ADDRESS: address } = process.env
   const missing = [!key && 'WIBLET_SITE_KEY, the key that the admin publishes with', !data && 'WIBLET_DATA, a folder to keep the published content in'].filter(Boolean)
   if (missing.length) throw new Error(`The website needs ${missing.join(', and ')}.`)
   if (key!.length < 24) throw new Error('WIBLET_SITE_KEY is too short to be safe. Use at least 24 characters that nobody could guess.')
 
   const files = readFiles(join(folder, 'public'))
-  const website = createWebsite({ load: async () => site, key: key!, data: data!, test: !!test })
+  const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test })
   const server = createServer((request, response) => {
     response.setHeader('x-content-type-options', 'nosniff')
     response.setHeader('referrer-policy', 'strict-origin-when-cross-origin')
