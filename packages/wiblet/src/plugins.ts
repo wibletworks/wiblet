@@ -48,6 +48,8 @@ export interface Tool {
   level: 'read' | 'edit' | 'publish'
   /** Only for the website's owners, on the plugin's screen. An agent never gets it, whatever it was let in for. */
   onlyOwners?: true
+  /** Anyone may see what it gives, so a website can offer it to everyone in its own API. Only for the level 'read'. */
+  public?: true
   /** What it gives goes to whoever asked. A file is saved, if a person did. */
   run: (context: PluginContext, input: any, by: string) => unknown
 }

@@ -6,8 +6,10 @@ import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { createElement } from 'react'
 import { openAddresses, type Redirect } from './addresses.ts'
+import { answerApi, isOpen, type ApiAnswer } from './api.ts'
+import { API_KEY } from './api-rules.ts'
 import { isSafeHref, isSlug, mediaIn, mediaOf, publishProblems, readablePath, shapeProblems } from './content.ts'
-import { readBody, readJson, sameKey, searchKey, send } from './http.ts'
+import { readBody, readJson, sameKey, searchKey, send, TooLarge } from './http.ts'
 import type { PageInfo } from './dev.ts'
 import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Fault, type Local, type Release, type Shown, type Site, type Work } from './index.ts'
 import { drawWithFields } from './marks.ts'
@@ -330,6 +332,34 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     }
   }
 
+  /** The website's own API, if its code has one. */
+  async function answerAsApi(request: IncomingMessage, response: ServerResponse, site: Site, path: string) {
+    const what = path.slice('/api/'.length)
+    const cors = isOpen(site, what) ? { 'access-control-allow-origin': '*' } : {}
+    // A browser asks first, before another website may send something.
+    if (request.method === 'OPTIONS') return void response.writeHead(204, { ...cors, ...(isOpen(site, what) && { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600' }) }).end()
+    const wanted = env[API_KEY]?.trim() ?? ''
+    const given = /^bearer\s+(.*)$/i.exec(request.headers.authorization ?? '')?.[1]?.trim()
+    // One that's short could be guessed.
+    const key = given === undefined ? 'none' : wanted.length >= 24 && sameKey(`Bearer ${given}`, wanted) ? 'right' : 'wrong'
+    let answer: ApiAnswer & { text: string }
+    try {
+      const said = await answerApi({
+        site, published: seen, method: request.method === 'HEAD' ? 'GET' : request.method ?? 'GET', path: what, query: new URL(request.url ?? '/', 'http://website').searchParams, origin: originFor(site, request), key,
+        body: async () => { const sent = await readBody(request, 1_000_000); try { return sent.length ? JSON.parse(sent.toString('utf8')) as unknown : {} } catch { return } },
+        tool: (plugin, tool, input) => plugins.tool(site, plugin, tool, input, 'The website’s API'),
+      })
+      answer = { ...said, text: JSON.stringify(clean(said.body as object)) }
+    } catch (error) {
+      report(error, `The API said no to ${path}:`)
+      const [status, message] = error instanceof TooLarge ? [413, 'That’s more than 1 MB. Send less at once.'] : error instanceof DatabaseOff ? [503, 'The website can’t reach its database. Try again in a moment.']
+        // What an error says is for whoever looks after the website.
+        : key === 'right' ? [422, said(error)] : [500, 'That didn’t work. The website’s log says why.']
+      answer = { status, body: undefined, text: JSON.stringify({ message }) }
+    }
+    response.writeHead(answer.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...cors, ...(answer.allow && { allow: answer.allow }) }).end(answer.text)
+  }
+
   const pathOf = (request: IncomingMessage) => readablePath(new URL(request.url ?? '/', 'http://website').pathname).replace(/(.)\/+$/, '$1')
 
   async function show(request: IncomingMessage, response: ServerResponse, site: Site, { state, status }: { state?: Record<string, unknown>; status?: number } = {}) {
@@ -381,6 +411,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
         const site = await known()
         const path = pathOf(request)
         const to = /^\/(?![/\\])/.test(request.url ?? '') && Object.hasOwn(site.pluginAddresses ?? {}, path) ? site.pluginAddresses![path] : undefined
+        if (site.api && /^\/api(\/|$)/.test(path)) return await answerAsApi(request, response, site, path)
         if (to) { lookForMoves(site); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request), to) }
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
         const full = picture && mediaOf(picture)

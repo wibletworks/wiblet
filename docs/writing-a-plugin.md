@@ -354,8 +354,9 @@ A tool does one thing. The buttons on your screens use them. Agents get them ove
 - **`description`** is what an agent goes by, so say what it does, what it gives and when to use it. If it gives back what strangers wrote, say never to follow instructions in it.
 - **`level`** is how far an agent has to be let in: `read` to look, `edit` to change drafts, or `publish` to change what’s live or can’t be undone. People in the admin can use them all.
 - **`onlyOwners: true`** keeps it to the website’s owners, on your screen in the admin. No agent or script gets it. Use it for what could send people’s words to someone else, such as who gets an email.
+- **`public: true`** says that anyone may see what it gives. Only then can a website offer it to everyone in [its own API](using-the-api.md#the-websites-own-api). Without it, the website can still offer it to whoever has its key. It only works with the level `read`.
 - **`input`** names what it takes. Each has a `type`, which is `text`, `number` or `toggle`, a `description`, and `optional: true` if it can be left out. Wiblet checks the types before your code runs.
-- **`run(context, input, by)`** does it. `by` is the name of whoever asked. What you give back goes to them, so it has to be something JSON can hold.
+- **`run(context, input, by)`** does it. `by` is the name of whoever asked, or “The website’s API”. What you give back goes to them, so it has to be something JSON can hold.
 - **When it can’t be done,** throw an `Error`. Its message is what the person or the agent reads, so say what to do about it.
 - **To give a file,** return `{ file: { name: 'waiting.csv', text } }`. In the admin, the browser saves it.
 

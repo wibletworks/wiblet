@@ -2,6 +2,8 @@
 
 A script, a dashboard or another app can do what an agent can, with plain HTTP requests. The API and the agents’ tools are the same list, so each action has one name and works the same in both.
 
+This is the admin’s API, for the people who look after the website. To let an app or another website read what’s published, use [the website’s own API](#the-websites-own-api).
+
 ## Send a request
 
 1. In the admin, open **Agents** and press **Make a token**. Say what it’s for and what it can do, and copy it.
@@ -114,4 +116,54 @@ These stay with people, in the admin, whatever a token was let in for:
 - deciding who can sign in and how, or making another token
 - connecting the website’s repository, telling search engines about changes, and choosing who gets a form’s emails. Those are for an owner, so `/api` doesn’t list them
 
-The API is part of the admin, so it’s off when the admin is off. The website itself carries on.
+The API is part of the admin, so it’s off when the admin is off. The website itself carries on, and so does its own API.
+
+## The website’s own API
+
+A website can also answer other programs itself, at `/api` on its own address: with what’s published, and with what its plugins can do. It works while the admin is off. Nothing is in it until the website’s code says what, and for whom:
+
+```tsx
+export default defineSite({
+  // …
+  api: {
+    pages: 'key',
+    gear: 'anyone',
+    'posthog/page_visits': 'key',
+  },
+})
+```
+
+Each name is `pages`, one of your [collections](building-a-website.md#collections), or a plugin’s name, a `/` and one of its [tools](writing-a-plugin.md#tools). `'anyone'` is for everyone, and other websites can ask for it in a visitor’s browser. `'key'` needs the website’s key.
+
+**To set the key,** make up a long one, of 24 characters or more, such as with `openssl rand -hex 32`. An owner puts it in `WEBSITE_API_KEY` under **Secrets** in the admin. On your own computer it goes in the website’s `.env`. Never put it in a web page: a page’s own code can only use what’s for `'anyone'`.
+
+| Ask for | And you get |
+| --- | --- |
+| `GET /api` | What’s here for whoever asks, as OpenAPI. It makes types [in the same way](#see-everything-it-can-do) |
+| `GET /api/pages` | Every page’s title and address |
+| `GET /api/pages/home` | One page with its content, by the name it has in `pages` in your code |
+| `GET /api/gear` | A collection’s entries with their content, newest first. `?limit=50` gives up to that many, 100 at most. If there are more, the answer has `after`: send it back as `?after=…` |
+| `GET /api/gear/shure-sm58` | One entry, by the last part of its address |
+| `POST /api/posthog/page_visits` | What a plugin’s tool gives, with its input as JSON |
+
+```sh
+curl "https://example.com/api/gear?limit=1"
+```
+
+```json
+{
+  "entries": [{
+    "id": "gear/shure-sm58", "slug": "shure-sm58", "title": "Shure SM58",
+    "path": "/hire/shure-sm58", "url": "https://example.com/hire/shure-sm58",
+    "publishedAt": "2026-12-30T04:10:00.000Z", "firstPublishedAt": "2026-12-28T01:00:00.000Z",
+    "content": { "name": "Shure SM58", "about": "A **vocal** microphone.", "photo": { "src": "https://example.com/media/…", "alt": "A microphone" } }
+  }],
+  "total": 24, "after": "shure-sm58"
+}
+```
+
+- **It’s what visitors could see,** and no more: never a draft, who wrote something, or a secret. Rich text comes as Markdown. A link, and a picture in rich text, keeps the address it has on the website, such as `/hire`.
+- **A page that’s hidden from search engines isn’t in a list,** except with the key. Whoever knows its name can still open it, as on the website.
+- **A plugin’s tool needs `'key'`,** unless the plugin says that what it gives is for everyone. Wiblet’s own plugins never do, because theirs is about your visitors. A tool that’s only for owners can’t be in it at all.
+- **The draft website has a key of its own.** Only someone who has opened the draft website can ask it anything.
+- **When something goes wrong,** the answer has a `message`. 401 means that the key is missing or wrong, 404 that it isn’t there or isn’t in the API, and 422 that something in the input needs fixing. If a plugin’s tool fails, only whoever has the key hears why.
