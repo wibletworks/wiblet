@@ -258,6 +258,9 @@ export function openDeploys({ store, media, website, siteKey, data, test, here, 
       host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env: { ...env, ...standIns(process.env), WIBLET_DATABASE_URL: own, ...(own === local?.url && { WIBLET_DATABASE_THROWAWAY: '1' }) } })
       testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address)
       delete trouble.test
+      // After the admin was put back from a backup, which leaves out what this website runs.
+      const last = builds().find((one) => one.state === 'ready')
+      if (last && existsSync(packed(last.id)) && !(await testing.builds()).now) await send(testing, last.id).then(() => fillTest(true), () => undefined)
     } catch (error) {
       trouble.test = (error as { code?: string }).code === 'EADDRINUSE' ? `The test website can’t start, because something else is using port ${test.port}.` : `The test website can’t start. ${(error as Error).message}`
     }

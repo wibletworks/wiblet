@@ -1,6 +1,6 @@
 // From a push to visitors: each commit goes to the test website by itself, and goes live when someone says so.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { startHost } from 'wiblet/host'
@@ -109,10 +109,13 @@ test('a push goes to test, and live is its own step', async (t) => {
   // Everything is still there after the admin starts again, and visitors never noticed.
   await it.admin.stop()
   assert.equal((await fetch(live.url)).status, 200)
+  // A backup leaves out what the test website runs, because Wiblet still has the build.
+  rmSync(join(repo.place, 'server/test/builds'), { recursive: true })
   it.admin = await start()
   await it.admin.deploys!.idle()
   now = await ask('deploys')
   assert.deepEqual([now.builds.length, now.live.now, now.builds[0].state], [4, one, 'ready'], 'the newest commit isn’t built twice')
+  assert.equal(now.test.now, now.builds[0].id)
 
   await ask('disconnect_repository')
   assert.equal((await ask('deploys')).repository, undefined)

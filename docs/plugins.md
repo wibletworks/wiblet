@@ -99,7 +99,7 @@ import { Form } from 'wiblet/forms'
 
 ### What visitors send
 
-It’s kept in [the website’s database](deploying.md#the-websites-database). It stays through new builds, and through going back to an older one. **[Back it up](deploying.md#back-it-up).** It’s the only place these are.
+It’s kept in [the website’s database](deploying.md#the-websites-database). It stays through new builds, and through going back to an older one. **[Back it up](backups.md).** It’s the only place these are.
 
 In the admin, **Forms** lists the answers. Open one to read all of it, delete it, or say whether it’s spam. **Download as a spreadsheet** gives a CSV file.
 

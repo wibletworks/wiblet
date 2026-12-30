@@ -1,47 +1,19 @@
-# The admin, the test website and the live website, for a server. docs/deploying.md explains it.
+# Everything on one server: the live website, the admin and the test website. docs/deploying.md explains it.
+# compose.website.yaml and compose.admin.yaml are the same things for a server each.
 name: wiblet-server
 
 services:
-  website:
-    build: { context: ., dockerfile: website.Dockerfile }
-    restart: unless-stopped
-    environment:
-      WIBLET_SITE_KEY: ${WIBLET_SITE_KEY:?Make one with openssl rand -base64 32, and put it in .env}
-      WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-}
-      WIBLET_DATABASE_URL: postgres://website:${WIBLET_DATABASE_PASSWORD:?Make one with openssl rand -hex 32, and put it in .env}@database/website
-    ports: ["127.0.0.1:4800:4800"]
-    # Settings for the website's own code and plugins, if you'd rather not set them under Secrets in the admin.
-    env_file: [{ path: website.env, required: false }]
-    volumes: ["website:/data"]
-
-  # What the website's plugins keep, such as what visitors send with a form. Only the website has its password.
-  database:
-    image: postgres:19
-    restart: unless-stopped
-    environment: { POSTGRES_DB: website, POSTGRES_USER: website, POSTGRES_PASSWORD: "${WIBLET_DATABASE_PASSWORD}" }
-    volumes: ["database:/var/lib/postgresql"]
-
+  website: { extends: { file: compose.website.yaml, service: website } }
+  database: { extends: { file: compose.website.yaml, service: database } }
+  website-backup: { extends: { file: compose.website.yaml, service: website-backup } }
   admin:
-    build: .
-    restart: unless-stopped
+    extends: { file: compose.admin.yaml, service: admin }
     environment:
-      WIBLET_SITE_KEY: ${WIBLET_SITE_KEY}
+      # It never leaves this server, so it needs no HTTPS.
       WIBLET_SITE_URL: http://website:4800
-      WIBLET_ADDRESS: ${WIBLET_ADDRESS:-http://localhost:4700}
       WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-http://localhost:4800}
-      WIBLET_TEST_ADDRESS: ${WIBLET_TEST_ADDRESS:-http://localhost:4801}
-      WIBLET_ADMIN_DATABASE_URL: postgres://admin:${WIBLET_ADMIN_DATABASE_PASSWORD:?Make one with openssl rand -hex 32, and put it in .env}@admin-database/admin
-    ports: ["127.0.0.1:4700:4700", "127.0.0.1:4801:4801"]
-    # Test values for those, if you'd rather not set them there either. Never the real ones.
-    env_file: [{ path: admin.env, required: false }]
-    volumes: ["admin:/data"]
-
-  # What the admin keeps: drafts, the history, people and their agents. Only the admin has its password.
-  admin-database:
-    image: postgres:19
-    restart: unless-stopped
-    environment: { POSTGRES_DB: admin, POSTGRES_USER: admin, POSTGRES_PASSWORD: "${WIBLET_ADMIN_DATABASE_PASSWORD}" }
-    volumes: ["admin-database:/var/lib/postgresql"]
+  admin-database: { extends: { file: compose.admin.yaml, service: admin-database } }
+  admin-backup: { extends: { file: compose.admin.yaml, service: admin-backup } }
 
 volumes:
   website:

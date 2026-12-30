@@ -1,0 +1,40 @@
+# The admin, the test website and the admin's database, for a server of their own. docs/two-servers.md explains it.
+name: wiblet-admin
+
+services:
+  admin:
+    build: .
+    restart: unless-stopped
+    environment:
+      WIBLET_SITE_KEY: ${WIBLET_SITE_KEY:?It has to be the same as on the website’s server}
+      # Where the admin reaches the website. Over the internet, that's its own address.
+      WIBLET_SITE_URL: ${WIBLET_SITE_ADDRESS:-}
+      WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-}
+      WIBLET_ADDRESS: ${WIBLET_ADDRESS:-http://localhost:4700}
+      WIBLET_TEST_ADDRESS: ${WIBLET_TEST_ADDRESS:-http://localhost:4801}
+      WIBLET_ADMIN_DATABASE_URL: postgres://admin:${WIBLET_ADMIN_DATABASE_PASSWORD:?Make one with openssl rand -hex 32, and put it in .env}@admin-database/admin
+    ports: ["127.0.0.1:4700:4700", "127.0.0.1:4801:4801"]
+    # Test values for the website's settings, if you'd rather not set them under Secrets. Never the real ones.
+    env_file: [{ path: admin.env, required: false }]
+    volumes: ["admin:/data"]
+
+  # What the admin keeps: drafts, the history, people and their agents. Only the admin has its password.
+  admin-database:
+    image: postgres:19
+    restart: unless-stopped
+    environment: { POSTGRES_DB: admin, POSTGRES_USER: admin, POSTGRES_PASSWORD: "${WIBLET_ADMIN_DATABASE_PASSWORD}" }
+    volumes: ["admin-database:/var/lib/postgresql"]
+
+  # Once a day, what a new server would need. docs/backups.md says how to put it back.
+  admin-backup:
+    image: postgres:19
+    restart: unless-stopped
+    environment: { NAME: admin, WIBLET_BACKUP_DAYS: "${WIBLET_BACKUP_DAYS:-14}", PGHOST: admin-database, PGDATABASE: admin, PGUSER: admin, PGPASSWORD: "${WIBLET_ADMIN_DATABASE_PASSWORD}" }
+    volumes: ["admin:/data", "./backups:/backups", "./backup.sh:/backup.sh:ro"]
+    command: ["sh", "/backup.sh"]
+    depends_on: [admin-database]
+    healthcheck: { test: ["CMD", "sh", "/backup.sh", "check"], interval: 5m, start_period: 5m }
+
+volumes:
+  admin:
+  admin-database:

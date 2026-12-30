@@ -1,0 +1,36 @@
+# The live website and its database, for a server of their own. docs/two-servers.md explains it.
+name: wiblet-website
+
+services:
+  website:
+    build: { context: ., dockerfile: website.Dockerfile }
+    restart: unless-stopped
+    environment:
+      WIBLET_SITE_KEY: ${WIBLET_SITE_KEY:?Make one with openssl rand -base64 32, and put it in .env}
+      WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-}
+      WIBLET_DATABASE_URL: postgres://website:${WIBLET_DATABASE_PASSWORD:?Make one with openssl rand -hex 32, and put it in .env}@database/website
+    ports: ["127.0.0.1:4800:4800"]
+    # Settings for the website's own code and plugins, if you'd rather not set them under Secrets in the admin.
+    env_file: [{ path: website.env, required: false }]
+    volumes: ["website:/data"]
+
+  # What the website's plugins keep, such as what visitors send with a form. Only the website has its password.
+  database:
+    image: postgres:19
+    restart: unless-stopped
+    environment: { POSTGRES_DB: website, POSTGRES_USER: website, POSTGRES_PASSWORD: "${WIBLET_DATABASE_PASSWORD}" }
+    volumes: ["database:/var/lib/postgresql"]
+
+  # Once a day, what a new server would need: the database, and the folder with what's published. docs/backups.md says how to put it back.
+  website-backup:
+    image: postgres:19
+    restart: unless-stopped
+    environment: { NAME: website, WIBLET_BACKUP_DAYS: "${WIBLET_BACKUP_DAYS:-14}", PGHOST: database, PGDATABASE: website, PGUSER: website, PGPASSWORD: "${WIBLET_DATABASE_PASSWORD}" }
+    volumes: ["website:/data", "./backups:/backups", "./backup.sh:/backup.sh:ro"]
+    command: ["sh", "/backup.sh"]
+    depends_on: [database]
+    healthcheck: { test: ["CMD", "sh", "/backup.sh", "check"], interval: 5m, start_period: 5m }
+
+volumes:
+  website:
+  database:
