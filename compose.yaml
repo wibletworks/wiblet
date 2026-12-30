@@ -23,6 +23,8 @@ services:
       WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-http://localhost:4800}
       WIBLET_TEST_ADDRESS: ${WIBLET_TEST_ADDRESS:-http://localhost:4801}
     ports: ["127.0.0.1:4700:4700", "127.0.0.1:4801:4801"]
+    # Stand-ins for the website's own settings, for drawing drafts. Never the real ones.
+    env_file: [{ path: admin.env, required: false }]
     volumes: ["admin:/data"]
 
 volumes:

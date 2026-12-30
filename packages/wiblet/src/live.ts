@@ -32,7 +32,7 @@ export async function startLive(site: Site, folder: string) {
   if (key!.length < 24) throw new Error('WIBLET_SITE_KEY is too short to be safe. Use at least 24 characters that nobody could guess.')
 
   const files = readFiles(join(folder, 'public'))
-  // Under the host (a public server), the visitor process draws no previews and a preview process draws only those. Run straight from the code on your own computer, previews are drawn in place.
+  // On a server, drafts are drawn in a process of their own, beside the admin. Without the host there's only this one.
   const hosted = !!process.env.WIBLET_HOSTED
   const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, local: !!process.env.WIBLET_LOCAL, preview: hosted ? !!process.env.WIBLET_PREVIEW : true })
   const server = createServer((request, response) => {

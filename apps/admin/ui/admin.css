@@ -73,7 +73,7 @@ a.button { color: inherit; text-decoration: none; }
 .notice[data-tone=stop] { border-color: color-mix(in srgb, var(--stop) 45%, transparent); background: var(--stop-wash); }
 .notice[data-tone=stop] > .icon { color: var(--stop); }
 .notice strong { font-weight: 600; }
-.notice p { max-width: 70ch; }
+.notice p { max-width: 70ch; white-space: pre-line; }
 .notice .button { margin: 10px 8px 0 0; }
 
 .screen { width: 100%; max-width: 980px; padding: 36px 40px 64px; }

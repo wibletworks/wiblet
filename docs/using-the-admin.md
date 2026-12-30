@@ -39,7 +39,7 @@ The form has the same text, for when the website is off.
 
 ## Publish
 
-Press **Publish**. The page is live straight away. If something still needs fixing, nothing is published, and Wiblet takes you to the first field to fix.
+Press **Publish**. The page is live straight away. If something still needs fixing, nothing is published, and Wiblet takes you to the first field to fix. On a server, Wiblet also tries it out on every page first, so nothing goes live that would break the website.
 
 Each page says where it stands:
 

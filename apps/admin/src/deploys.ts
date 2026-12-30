@@ -10,6 +10,7 @@ import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/hos
 import type { openMedia } from 'wiblet/media'
 import { mediaIn } from 'wiblet/content'
 import { sendMedia, sendNeeded } from './media.ts'
+import { openDrawing, standIns } from './drawing.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 import { connectWebsite, type Website } from './website.ts'
@@ -83,6 +84,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
   `)
   // It was stopped in the middle of these, so they start again.
   db.exec(`DELETE FROM builds WHERE state = 'building'`)
+  const limit = (name: string, otherwise: number) => Number(process.env[name]) || otherwise
   type Row = Record<string, string | null>
   const repository = () => db.prepare('SELECT address, branch, folder FROM repository').get() as unknown as Repository | undefined
   const builds = () => (db.prepare('SELECT * FROM builds ORDER BY started_at DESC, rowid DESC').all() as Row[]).map((row): Build => ({ id: row.id!, commit: row.commit_id!, message: row.message!, author: row.author!, committedAt: row.committed_at!, startedAt: row.started_at!, state: row.state as Build['state'], ...(row.log && { log: row.log }), ...(row.problems && { problems: JSON.parse(row.problems) as PageProblem[] }) }))
@@ -153,7 +155,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
         const before = repository()
         db.prepare('INSERT INTO repository VALUES (1, ?, ?, ?) ON CONFLICT DO UPDATE SET address = excluded.address, branch = excluded.branch, folder = excluded.folder').run(one, found.branch, folder)
         // What another repository built has nothing to do with this one.
-        if (before && (before.address !== one || before.folder !== folder)) forget()
+        if (before && (before.address !== one || before.folder !== folder)) await forget()
         trouble = {}
         void look()
         return
@@ -164,10 +166,17 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     }
     throw new Problem('invalid', `Wiblet can’t read that repository. Check the address. If it’s private, add Wiblet’s key to it, then try again.${gitSaid(said)}`)
   }
-  function forget() {
+  async function forget() {
     db.exec('DELETE FROM builds')
     rmSync(code, { recursive: true, force: true })
-    for (const name of existsSync(place) ? readdirSync(place) : []) if (name.endsWith('.tgz')) rmSync(join(place, name))
+    await clear()
+  }
+  /** Drops the builds that can't be put live any more. What the live website has stays, because drafts are drawn with it here. */
+  async function clear() {
+    const live = await website.builds().catch(() => undefined)
+    if (!live) return
+    const kept = new Set([...builds().filter((one) => one.state === 'ready'), ...live.builds].map(({ id }) => `${id}.tgz`))
+    for (const name of existsSync(place) ? readdirSync(place) : []) if (name.endsWith('.tgz') && !kept.has(name)) rmSync(join(place, name))
   }
 
   async function build(from: Repository, commit: string) {
@@ -210,8 +219,8 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
       finish('failed')
     }
     // Only the newest few can still be put live from here. The live website keeps its own last ones.
-    for (const old of builds().filter((one) => one.state === 'ready').slice(KEPT)) { rmSync(packed(old.id), { force: true }); db.prepare('DELETE FROM builds WHERE id = ?').run(old.id) }
-    for (const old of builds().filter((one) => one.state === 'failed').slice(KEPT)) db.prepare('DELETE FROM builds WHERE id = ?').run(old.id)
+    for (const state of ['ready', 'failed']) for (const old of builds().filter((one) => one.state === state).slice(KEPT)) db.prepare('DELETE FROM builds WHERE id = ?').run(old.id)
+    await clear()
   }
 
   /** Gives a website a build, unless it has it, and has it take over. */
@@ -242,7 +251,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     if (host || !test || !repository()) return
     try {
       const { WIBLET_TEST_ADDRESS: _, ...env } = clean() as NodeJS.ProcessEnv
-      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env })
+      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env: { ...env, ...standIns(process.env) } })
       testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address)
       delete trouble.test
     } catch (error) {
@@ -275,6 +284,10 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     void next.finally(() => { if (working === next) working = undefined })
     return next
   }
+  const drawing = openDrawing({
+    website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: createHash('sha256').update(`drafts ${siteKey}`).digest('base64url'), env: { ...clean(), ...standIns(process.env) } as NodeJS.ProcessEnv,
+    limits: { page: limit('WIBLET_PREVIEW_TIMEOUT', 8000), everything: limit('WIBLET_TRY_TIMEOUT', MINUTE), memory: limit('WIBLET_PREVIEW_MEMORY', 512), quiet: limit('WIBLET_PREVIEW_IDLE', MINUTE) },
+  })
   const again = () => { timer = setTimeout(() => void look().finally(() => { if (!stopped) again() }), LOOK); timer.unref() }
   mkdirSync(place, { recursive: true, mode: 0o700 })
   void look()
@@ -283,7 +296,9 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
   const about = async (one: Website | undefined): Promise<HostState & { trouble?: string }> => { try { return await one!.builds() } catch (error) { return { builds: [], trouble: error instanceof Problem ? error.message : 'It isn’t running.' } } }
   return {
     connect,
-    async disconnect() { db.exec('DELETE FROM repository'); await host?.stop(); host = testing = undefined; await working; forget(); trouble = {} },
+    /** Draws drafts, and tries out what's about to go live, so the live website doesn't have to. */
+    drawing,
+    async disconnect() { db.exec('DELETE FROM repository'); await host?.stop(); host = testing = undefined; await working; await forget(); trouble = {} },
     async state(owner: boolean): Promise<Deploys> {
       const from = repository()
       const [live, testNow, faults] = await Promise.all([about(website), testing ? about(testing) : undefined, website.describe().then((one) => one.faults, () => undefined)])
@@ -312,7 +327,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     published(again = false) { void fillTest(again).catch(() => undefined) },
     /** Settles once everything asked for so far is done. */
     idle: async () => { while (working) await working },
-    async stop() { stopped = true; clearTimeout(timer); stopping.abort(); await working?.catch(() => undefined); await host?.stop() },
+    async stop() { stopped = true; clearTimeout(timer); stopping.abort(); drawing.stop(); await working?.catch(() => undefined); await host?.stop() },
   }
 }
 export type Deployments = ReturnType<typeof openDeploys>
