@@ -75,7 +75,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const together = openTogether(store, changed, () => local.changed())
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
   const people = openPeople(ask, (id) => live.left(id))
-  const deploys = address && deploying ? openDeploys({ store, media, website, siteKey: keys.site, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed }) : undefined
+  const deploys = address && deploying ? openDeploys({ store, media, website, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed }) : undefined
   const seo = openSeo({ store, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
   const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`

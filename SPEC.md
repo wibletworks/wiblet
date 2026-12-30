@@ -19,6 +19,7 @@ The website and the admin are two programs. The website runs on its own, with it
 
 - **The admin shows what the website says,** not what it guesses: which build is live, which ones it can go back to, whether it’s up, and which pages have failed for visitors.
 - **A new build proves itself on the website’s side.** It starts beside the one that’s running and draws every published page before it takes over.
+- **They can be on two servers.** Between them, everything goes over HTTPS.
 - **The test website is the same program,** run beside the admin, private, and filled with a copy of what’s live.
 
 ## The website’s data
@@ -63,6 +64,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** drafts drawn beside the admin with the live code, and every publish tried out there first
    - **Done:** the admin’s own Postgres database, apart from the website’s
    - **Done:** secrets that an owner sets in the admin, for test and live
+   - **Done:** a setup for each server, with a backup every day and a way to put it back
 9. SEO:
    - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing. Canonical links and the sitemap use the website’s configured address, not the one a request carries, and are left out until an address is set
    - **Done:** redirects that appear by themselves when something moves, and a list of the addresses that visitors don’t find

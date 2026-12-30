@@ -89,7 +89,7 @@ test('an agent can read the guides', async (t) => {
   const it = await install(t)
   const { client, use } = await connect(it.admin.url, keys.agent)
   const { guides } = (await use('read_guide')).body
-  assert.deepEqual(guides, ['building-a-website', 'connecting-an-agent', 'deploying', 'on-a-server', 'plugins', 'signing-in', 'using-the-admin', 'writing-a-plugin'])
+  assert.deepEqual(guides, ['backups', 'building-a-website', 'connecting-an-agent', 'deploying', 'on-a-server', 'plugins', 'signing-in', 'two-servers', 'using-the-admin', 'writing-a-plugin'])
   assert.match((await use('read_guide', { name: 'connecting-an-agent' })).body.markdown, /^# /)
   assert.equal((await use('read_guide', { name: '../README' })).failed, true)
   await client.close()

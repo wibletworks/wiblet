@@ -16,7 +16,9 @@ You need a server with Docker, and three addresses with something in front that 
 | The admin | Port 4700 | `admin.example.com` |
 | The test website | Port 4801, on the admin | `test.example.com` |
 
-Wiblet’s folder has a `compose.yaml` that runs all of it. Put the settings in a file called `.env` beside it:
+This puts everything on one server. [The website and the admin can also have one each](two-servers.md).
+
+Wiblet’s folder has a `compose.yaml` that runs all of it, and backs it up every day. Put the settings in a file called `.env` beside it:
 
 ```sh
 WIBLET_SITE_KEY=…                                # From: openssl rand -base64 32
@@ -34,7 +36,7 @@ docker compose up -d --build
 docker compose logs admin
 ```
 
-[The admin on a server](on-a-server.md) has the rest of its settings.
+[The admin on a server](on-a-server.md) has the rest of its settings. Before you count on it, [copy the backups somewhere else](backups.md#copy-them-somewhere-else).
 
 To try it on your own computer first, run `npm run server` in Wiblet’s folder. That needs git but not Docker, and it keeps everything in `.wiblet/server`. The addresses are `http://localhost:4700`, `4800` and `4801`.
 
@@ -96,31 +98,12 @@ Plugins such as [Forms](plugins.md#forms) keep things in a Postgres database, ve
 WIBLET_DATABASE_URL=postgres://website:password@db.example.com/website?sslmode=verify-full
 ```
 
+- **Back that one up where it runs.** `website-backup` keeps saving the one from `compose.yaml`, unless you change its `PG…` settings too.
 - **Give the website a database of its own,** not one that something else uses. Its user has to be able to make roles, because each plugin gets one that keeps it to its own tables: `CREATE ROLE website LOGIN PASSWORD '…' CREATEROLE`, then `CREATE DATABASE website OWNER website`.
 - **A new build makes its tables before it goes live.** If it can’t, or there’s no database, it doesn’t go live and Wiblet says why.
 - **Going back to an older build keeps every answer.** Tables only ever get more in them, and an older build doesn’t mind. If a plugin had to change them in a way that an older build can’t work with, that build says so and the one that’s running stays.
+- **[Back it up](backups.md).** What visitors sent is only here, and neither git nor the admin has a copy.
 - **The test website has its own,** in the admin’s data folder. It takes a few hundred MB of memory once a plugin uses it. To run it on a server too, set `WIBLET_TEST_DATABASE_URL` for the admin, and never to the live one’s address.
-
-### Back it up
-
-What visitors sent is only here, and neither git nor the admin has a copy. With `compose.yaml`, this puts all of it in one file:
-
-```sh
-docker compose exec -T database pg_dump -U website -Fc website > website-$(date +%F).dump
-```
-
-Do that every day from the server’s own scheduler, and keep the files on another machine. They hold what people wrote, so keep them as safe as the server.
-
-To put one back, on this server or a new one, stop the website and put it into an empty database. **This deletes what’s there now,** so make a backup of that first:
-
-```sh
-docker compose stop website
-docker compose exec -T database psql -U website -d postgres -c 'DROP DATABASE website WITH (FORCE)' -c 'CREATE DATABASE website'
-docker compose exec -T database pg_restore -U website -d website --no-owner --no-privileges < website-2026-12-30.dump
-docker compose start website
-```
-
-The website then gives each plugin its own tables again by itself.
 
 ### From before there was one
 

@@ -1,13 +1,16 @@
 // The admin on a server, where anyone can reach it: behind something that does the HTTPS, and shut to everyone without an account.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { request } from 'node:http'
+import { createServer, request } from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { listen } from 'wiblet/http'
 import { WebSocket } from 'ws'
+import type { Problem } from '../apps/admin/src/problem.ts'
 import { startAdmin } from '../apps/admin/src/server.ts'
+import { connectWebsite } from '../apps/admin/src/website.ts'
 import { askDatabase, install, keys, sharedDatabase } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -116,7 +119,20 @@ test('it says what a server still needs, and doesn’t open to other computers b
   assert.match((await run({ HOST: '0.0.0.0', WIBLET_ADMIN_DATA: folder }))[1], /Other computers could open this admin/)
   assert.match((await run({ WIBLET_ADDRESS: 'http://admin.example.com' }))[1], /has to start with https/)
   assert.match((await run({ WIBLET_ADDRESS: ADDRESS }))[1], /WIBLET_SITE_URL[\s\S]*WIBLET_SITE_KEY[\s\S]*WIBLET_DATA[\s\S]*WIBLET_ADMIN_DATABASE_URL/)
+  for (const more of [{ WIBLET_ADDRESS: ADDRESS }, {}] as Record<string, string>[]) assert.match((await run({ ...more, WIBLET_ADMIN_DATA: folder, WIBLET_SITE_URL: 'http://www.example.com', WIBLET_SITE_KEY: 'a-key-for-the-test-that-is-long', WIBLET_DATA: folder, WIBLET_ADMIN_DATABASE_URL: 'postgres://localhost:1' }))[1], /WIBLET_SITE_URL has to start with https/)
   const [code, said] = await run({ WIBLET_ADDRESS: ADDRESS, WIBLET_SITE_URL: 'http://localhost:1', WIBLET_SITE_KEY: 'a-key-for-the-test-that-is-long', WIBLET_DATA: folder, WIBLET_ADMIN_DATABASE_URL: await sharedDatabase() })
   assert.equal(code, 0, 'it stops by itself')
   assert.match(said, /https:\/\/admin\.example\.com\/join#[\w-]{43}[\s\S]*Admin {4}https:\/\/admin\.example\.com/)
+})
+
+test('what’s in front of the website says something of its own', async (t) => {
+  let status = 502
+  const front = createServer((_, response) => response.writeHead(status, { 'content-type': 'text/html' }).end('<h1>Bad gateway</h1>'))
+  const url = await listen(front, 0)
+  t.after(() => front.close())
+  const website = connectWebsite(url, 'a-key-for-the-test-that-is-long')
+  for (const [code, kind, words] of [[502, 'website_off', /isn’t answering/], [503, 'website_off', /isn’t answering/], [504, 'website_off', /look again in a moment/], [413, 'website_refused', /Raise its limit/], [404, 'website_refused', /can’t read \(404\)/]] as const) {
+    status = code
+    await assert.rejects(website.describe(), (error: Problem) => error.code === kind && words.test(error.message))
+  }
 })

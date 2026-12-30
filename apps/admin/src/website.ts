@@ -32,6 +32,12 @@ export function connectWebsite(at: string, key: string, url = at) {
   async function read<Answer>(response: Response): Promise<Answer> {
     const answer = await response.json().catch(() => undefined) as (Answer & { message?: string; problems?: ContentProblem[] }) | undefined
     if (response.ok && answer) return answer
+    // Something in front of the website, such as what does its HTTPS, has answers of its own.
+    if (!answer?.message) {
+      if (response.status === 413) throw new Problem('website_refused', `What’s in front of the website at ${at} doesn’t let something this large through. Raise its limit on the size of what’s sent.`)
+      if ([504, 524].includes(response.status)) throw new Problem('website_off', `What’s in front of the website at ${at} stopped waiting for it. It may still have finished, so look again in a moment.`)
+      if (response.status > 501) throw new Problem('website_off', `The website at ${at} isn’t answering. What’s in front of it is (${response.status}). Start the website, then try again.`)
+    }
     throw new Problem(response.status === 422 ? 'invalid' : 'website_refused', answer?.message ?? `The website gave an answer that Wiblet can’t read (${response.status}).`, answer?.problems)
   }
   return {
