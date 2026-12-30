@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { WebsiteDatabase } from './database.ts'
 import { readBody } from './http.ts'
 import type { Site } from './index.ts'
-import type { Block, Params, Plugin, PluginContext, PluginDescription, PluginEvents, PublishedContent, ScreenPlace, Service } from './plugins.ts'
+import type { Block, Params, Plugin, PluginContext, PluginDescription, PluginEvents, PublishedContent, ScreenPlace, Service, SettingDescription, Settings } from './plugins.ts'
 
 export interface PluginHostOptions {
   database: WebsiteDatabase
@@ -26,6 +26,8 @@ function isFromElsewhere({ method, headers }: IncomingMessage) {
   // Older browsers only give the address.
   return !!origin && (!URL.canParse(origin) || new URL(origin).host !== headers.host)
 }
+
+export const describeSettings = (settings: Settings = {}, env: NodeJS.ProcessEnv): SettingDescription[] => Object.entries(settings).map(([name, { label, optional }]) => ({ name, label, ...(optional && { optional }), set: !!env[name]?.trim() }))
 
 export function openPlugins({ database, env, mode, address, pages, content, page }: PluginHostOptions) {
   /** What's still being done for visitors who have their answer already. */
@@ -66,7 +68,7 @@ export function openPlugins({ database, env, mode, address, pages, content, page
     describe: (site: Site): PluginDescription[] => (site.plugins ?? []).map((one) => ({
       name: one.name, title: one.title, screens: Object.keys(one.screens ?? {}) as ScreenPlace[],
       tools: Object.fromEntries(Object.entries(one.tools ?? {}).map(([name, { run: _, ...tool }]) => [name, tool])),
-      settings: Object.entries(one.settings ?? {}).map(([name, setting]) => ({ name, ...setting, set: !!env[name]?.trim() })),
+      settings: describeSettings(one.settings, env),
       ...(one.reads?.length && { reads: one.reads }),
     })),
     /** What the admin asks a plugin for. */

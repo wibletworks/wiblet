@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import { inspect } from 'node:util'
 import { createElement } from 'react'
 import { openAddresses, type Redirect } from './addresses.ts'
 import { isSafeHref, isSlug, mediaIn, mediaOf, publishProblems, readablePath, shapeProblems } from './content.ts'
@@ -12,13 +13,14 @@ import { BRIDGE_VERSION, describeSite, mediaInCode, type Content, type Fault, ty
 import { drawWithFields } from './marks.ts'
 import { openPages, robots, sitemap } from './seo.ts'
 import { mediaCheck, openMedia } from './media.ts'
-import { openPlugins } from './plugin-host.ts'
+import { describeSettings, openPlugins } from './plugin-host.ts'
 import { openDatabase, TablesWrong } from './database.ts'
 import { DatabaseOff, plainly } from './postgres.ts'
 import { hasOldRows, oldRows } from './sqlite.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
+import { hide } from './secrets.ts'
 import { settings, unset } from './unset.ts'
 
 /** An address the way a header can carry it. */
@@ -88,10 +90,20 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   /** On your own computer, wiblet pull may have just brought new content. */
   const lookAgain = () => { if (dev && publishedMark(data) !== mark) take(readPublished(data)) }
 
+  /** What's set for the website that visitors mustn't see, as the code that ran last names it. */
+  let hidden: Record<string, string | undefined> = {}
+  const learn = (site: Site) => { hidden = Object.fromEntries([site, ...site.plugins ?? []].flatMap(({ settings = {} }) => Object.entries(settings)).filter(([, one]) => !one.public).map(([name]) => [name, env[name]?.trim()])); return site }
+  const known = async () => learn(await load())
+  /** What an error said, without any of those in it. */
+  const said = (error: unknown) => hide(error instanceof Error ? error.message : String(error), hidden)
+  const report = (error: unknown, before = '') => console.error(...(before ? [before] : []), hide(inspect(error), hidden))
+  /** The same for everything in an answer. */
+  const clean = <Answer>(answer: Answer): Answer => (typeof answer === 'string' ? hide(answer, hidden) : Array.isArray(answer) ? answer.map(clean) : answer && typeof answer === 'object' ? Object.fromEntries(Object.entries(answer).map(([name, one]) => [name, clean(one)])) : answer) as Answer
+
   /** What has gone wrong for visitors since it started, by page, so the admin can say so. */
   const faults = new Map<string, Fault>()
   function note(path: string, error: unknown) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = said(error)
     const count = (faults.get(path)?.count ?? 0) + 1
     faults.delete(path)
     faults.set(path, { path, message: message.slice(0, 500), at: new Date().toISOString(), count })
@@ -107,10 +119,15 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const lookForMoves = (site: Site) => { if (looked?.site !== site || looked.published !== published) { addresses.look(visiblePlaces(site)); looked = { site, published } } }
 
   /** Draws a page with all that a visitor gets, to see whether the code can. */
-  const tryOut = (site: Site, place: Place, content: Content, around = published) => plugins.finish(site, draw(site, place, content, around, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) })
+  function tryOut(site: Site, place: Place, content: Content, around = published) {
+    const html = plugins.finish(site, draw(site, place, content, around, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) })
+    const shows = Object.keys(hidden).find((name) => hide(html, { [name]: hidden[name] }) !== html)
+    if (shows) throw new Error(`The page would show visitors the value of ${shows}. If they may see it, say public: true beside its label in the code`)
+    return html
+  }
   /** Draws everything that visitors can see, and says what the code fails on. */
   function check(site: Site, content = published, all = test) {
-    return visiblePlaces(site, all, content).flatMap((place) => { try { tryOut(site, place, content[place.id]?.content ?? {}, content); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
+    return visiblePlaces(site, all, content).flatMap((place) => { try { tryOut(site, place, content[place.id]?.content ?? {}, content); return [] } catch (error) { return [{ id: place.id, path: place.path, message: said(error) }] } })
   }
 
   /** The address a request carries. Fine for reading the request's own URL, but not to be trusted for what search engines are told. */
@@ -132,10 +149,10 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
   async function bridge(request: IncomingMessage, response: ServerResponse, action: string) {
     if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
-    const site = await load()
+    const site = await known()
     if (action === 'site' && request.method === 'GET') {
       const needs = mediaInCode().filter((id) => !media.has(id))
-      return send(response, 200, { bridge: BRIDGE_VERSION, site: { ...describeSite(site), ...(site.plugins?.length && { plugins: plugins.describe(site) }) }, ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
+      return send(response, 200, { bridge: BRIDGE_VERSION, site: { ...describeSite(site), ...(site.plugins?.length && { plugins: plugins.describe(site) }), ...(site.settings && { settings: describeSettings(site.settings, env) }) }, ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
     if (action === 'check' && request.method === 'GET') {
       const trouble = await prepare(site)
@@ -156,11 +173,11 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       const { plugin = '', tool, input = {}, screen = 'menu', params = {}, by = 'Someone' } = body
       try {
         const answer = tool ? await plugins.tool(site, plugin, tool, input, by) : await plugins.screen(site, plugin, screen, params)
-        return answer ? send(response, 200, tool ? answer : { blocks: answer }) : send(response, 404, { message: 'This website’s plugins don’t have that.' })
+        return answer ? send(response, 200, clean(tool ? answer : { blocks: answer })) : send(response, 404, { message: 'This website’s plugins don’t have that.' })
       } catch (error) {
         // The admin asks again and again while a screen is open, so the log only says it when it's news.
-        const { message } = error as Error
-        if (troubles.get(plugin) !== message) { troubles.set(plugin, message); console.error(`The plugin ${plugin} said:`, error) }
+        const message = said(error)
+        if (troubles.get(plugin) !== message) { troubles.set(plugin, message); report(error, `The plugin ${plugin} said:`) }
         return send(response, 422, { message })
       }
     }
@@ -199,7 +216,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (action === 'try') {
       const before = published
       const next = { ...before, [id]: { version: '', by: '', publishedAt: new Date().toISOString(), content, ...(body.slug && { slug: body.slug }), ...(now && { firstPublishedAt: now.firstPublishedAt ?? now.publishedAt }) } }
-      const trouble = (place: Place, around: Published) => { try { tryOut(site, place, around[place.id]?.content ?? {}, around); return } catch (error) { return { id: place.id, path: place.path, message: (error as Error).message, ...(unset.size && { unset: [...unset] }) } } }
+      const trouble = (place: Place, around: Published) => { try { tryOut(site, place, around[place.id]?.content ?? {}, around); return } catch (error) { return { id: place.id, path: place.path, message: said(error), ...(unset.size && { unset: [...unset] }) } } }
       if (preview) return send(response, 200, { broken: (body.everywhere ? visiblePlaces(site, false, next) : [place]).flatMap((one) => trouble(one, next) ?? []) })
       if (!body.only) return send(response, 404, { message: 'This website draws no drafts. Wiblet’s admin does, in a process of its own.' })
       // Where visitors are, it only draws what couldn't be drawn anywhere else, such as a page that needs one of this website's settings. Visitors get their turn in between.
@@ -217,7 +234,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     try {
       html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change, { origin: originFor(site, request) })) : tryOut(site, place, content)
     } catch (error) {
-      return send(response, 422, { message: `The page’s code failed with this content: ${(error as Error).message}`, ...(unset.size && { unset: [...unset] }) })
+      return send(response, 422, { message: `The page’s code failed with this content: ${said(error)}`, ...(unset.size && { unset: [...unset] }) })
     }
     if (action === 'preview') return send(response, 200, { html })
 
@@ -309,17 +326,17 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
         lookAgain()
         if (own) return await bridgeMedia(request, response, picture!)
         if (action) return await bridge(request, response, action)
-        if (request.url?.startsWith('/_plugins/')) { const site = await load(); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request)) }
+        if (request.url?.startsWith('/_plugins/')) { const site = await known(); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request)) }
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
         const full = picture && mediaOf(picture)
         if (full && canShow(full) && media.has(full)) return media.send(request, response, picture)
-        await show(request, response, await load())
+        await show(request, response, await known())
       } catch (error) {
         // The preview says it in fewer words, with the place in the code, and only once.
         if (!dev && !action && !own) note((request.url ?? '/').split('?')[0]!.slice(0, 200), error)
-        const fault = dev ? await dev.error(request.url ?? '/', error) : void console.error(error)
+        const fault = dev ? await dev.error(request.url ?? '/', error) : void report(error)
         if (response.headersSent) return void response.end()
-        if (action) return send(response, 500, { message: `The website’s code has an error: ${(error as Error).message}` })
+        if (action) return send(response, 500, { message: `The website’s code has an error: ${said(error)}` })
         response.writeHead(500, { 'content-type': `text/${dev ? 'html' : 'plain'}; charset=utf-8`, 'cache-control': 'no-store' })
         response.end(fault ?? 'Something went wrong with this page. Try again in a little while.')
       }

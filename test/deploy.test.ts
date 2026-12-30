@@ -1,38 +1,15 @@
 // From a push to visitors: each commit goes to the test website by itself, and goes live when someone says so.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import { startHost } from 'wiblet/host'
 import { overSsh, repositoryAddress } from '../apps/admin/src/deploys.ts'
 import { browser } from './browser.ts'
-import { addPackages, freePort, install } from './install.ts'
+import { freePort, install } from './install.ts'
+import { repository } from './repository.ts'
 
-const root = join(import.meta.dirname, '..')
 const key = 'a-key-that-is-long-enough'
-
-/** A website's repository, and a folder for a server that can build it without the network. */
-function repository(t: TestContext) {
-  const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-deploy-')))
-  t.after(() => rmSync(place, { recursive: true, force: true, maxRetries: 5 }))
-  const folder = join(place, 'website')
-  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
-  // The packages are above both the repository and where it's built, so npm has none to get.
-  addPackages(folder)
-  renameSync(join(folder, 'node_modules'), join(place, 'node_modules'))
-  const about = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))
-  writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'website', version: '1.0.0', private: true, type: 'module', scripts: { build: `node ${join(place, 'node_modules/wiblet/src/cli.js')} build` } }))
-  writeFileSync(join(folder, 'package-lock.json'), JSON.stringify({ name: 'website', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'website', version: '1.0.0' } } }))
-  assert.ok(about.dependencies.wiblet)
-  rmSync(join(folder, 'wiblet.tgz'))
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Sam', '-c', 'user.email=sam@example.com', ...args], { cwd: folder, encoding: 'utf8' }).trim()
-  git('init', '-q', '-b', 'main')
-  const home = join(folder, 'src/pages/home.tsx')
-  const code = readFileSync(home, 'utf8')
-  return { place, folder, git, code, commit(message: string, change = (one: string) => one) { writeFileSync(home, change(code)); git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', message); return git('rev-parse', 'HEAD') } }
-}
 
 test('a push goes to test, and live is its own step', async (t) => {
   const it = await install(t)

@@ -1,0 +1,199 @@
+// Keys and other settings that an owner gives the website from the admin: kept on its own server, used by its code, and never given back.
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { defineSite } from 'wiblet'
+import { startHost } from 'wiblet/host'
+import { hide, isSecretName, openSecrets } from 'wiblet/secrets'
+import { connectWebsite, isPrivate } from '../apps/admin/src/website.ts'
+import { browser } from './browser.ts'
+import { freePort, install } from './install.ts'
+import { NEEDS, packShop, repository, usesIt } from './repository.ts'
+
+const key = 'a-key-that-is-long-enough'
+const SECRET = 'sk_live_4f9a"b/c+d e'
+
+function folder(t: TestContext) {
+  const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-secrets-')))
+  t.after(() => rmSync(place, { recursive: true, force: true, maxRetries: 5 }))
+  return place
+}
+/** Every file in a folder, as one text. */
+const everything = (place: string) => readdirSync(place, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => readFileSync(join(one.parentPath, one.name), 'latin1')).join('\n')
+
+test('a secret is kept sealed, and only the key that the website was started with opens it', (t) => {
+  const data = folder(t)
+  const env: NodeJS.ProcessEnv = { ON_SERVER: 'from the server' }
+  const secrets = openSecrets({ data, key, env })
+  assert.deepEqual([secrets.values(), secrets.about(['SHOP_KEY'])], [{}, { SHOP_KEY: {} }])
+  secrets.keep('SHOP_KEY', SECRET, 'Jo')
+  secrets.keep('OTHER_KEY', 'another one', 'Sam')
+  assert.deepEqual(secrets.values(), { SHOP_KEY: SECRET, OTHER_KEY: 'another one' })
+  const { SHOP_KEY: about } = secrets.about(['SHOP_KEY'])
+  assert.deepEqual([about!.from, about!.by, 'at' in about!], ['admin', 'Jo', true])
+  assert.ok(!everything(data).includes('sk_live') && !everything(data).includes(Buffer.from(SECRET).toString('base64')))
+
+  // A copy of the folder is no use without the key.
+  const thief = openSecrets({ data, key: 'some-other-key-that-is-long', env: {} })
+  assert.deepEqual([thief.values(), thief.about([]).SHOP_KEY!.lost], [{}, true])
+  // One can't be passed off as another, or changed.
+  const file = JSON.parse(readFileSync(join(data, 'secrets.json'), 'utf8'))
+  writeFileSync(join(data, 'secrets.json'), JSON.stringify({ ...file, secrets: { ...file.secrets, SHOP_KEY: file.secrets.OTHER_KEY } }))
+  assert.deepEqual(openSecrets({ data, key, env }).values(), { OTHER_KEY: 'another one' })
+  writeFileSync(join(data, 'secrets.json'), JSON.stringify(file))
+
+  // What's set on the server wins, and comes from there alone.
+  env.SHOP_KEY = 'the server’s'
+  assert.deepEqual([secrets.values(), secrets.about(['SHOP_KEY', 'ON_SERVER']).SHOP_KEY!.from, secrets.about(['ON_SERVER']).ON_SERVER], [{ OTHER_KEY: 'another one' }, 'server', { from: 'server' }])
+  delete env.SHOP_KEY
+  secrets.keep('SHOP_KEY', undefined, 'Jo')
+  assert.deepEqual(secrets.values(), { OTHER_KEY: 'another one' })
+
+  // A file that this Wiblet doesn't know is left alone, and the website goes on without it.
+  writeFileSync(join(data, 'secrets.json'), '{"format":9}')
+  const later = openSecrets({ data, key, env })
+  assert.deepEqual(later.values(), {})
+  assert.throws(() => later.keep('SHOP_KEY', 'x', 'Jo'), /weren’t changed/)
+  assert.equal(readFileSync(join(data, 'secrets.json'), 'utf8'), '{"format":9}')
+})
+
+test('only names that change nothing about how the server runs can be set', () => {
+  for (const name of ['RESEND_API_KEY', 'SHOP_URL', 'PGP_KEY', 'LDAP_PASSWORD', 'HOSTED_BY', 'PATHS']) assert.ok(isSecretName(name), name)
+  for (const name of ['NODE_OPTIONS', 'WIBLET_SITE_KEY', 'WIBLET_DATABASE_URL', 'PGHOST', 'LD_PRELOAD', 'PATH', 'HOST', 'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'http_proxy', 'a', '__proto__', 'A B', '']) assert.ok(!isSecretName(name), name)
+  assert.throws(() => defineSite({ name: 'One', layout: () => null, pages: {}, settings: { NODE_OPTIONS: { label: 'no' } } }), /The site has a setting called "NODE_OPTIONS"/)
+  assert.equal(hide(`a ${SECRET} b ${encodeURIComponent(SECRET)} c ${JSON.stringify(SECRET)}`, { SHOP_KEY: SECRET, SHORT: 'a' }), 'a [SHOP_KEY] b [SHOP_KEY] c "[SHOP_KEY]"')
+})
+
+test('a secret is only sent where nobody on the way can read it', async () => {
+  for (const address of ['https://www.example.com', 'http://localhost:4800', 'http://127.0.0.1:4800', 'http://[::1]:4800', 'http://website:4800']) assert.ok(isPrivate(address), address)
+  for (const address of ['http://www.example.com', 'http://10.0.0.5:4800', 'http://203.0.113.9', 'http://localhost.example.com', 'http://127.0.0.1.example.com', 'http://3405803785']) assert.ok(!isPrivate(address), address)
+  await assert.rejects(connectWebsite('http://www.example.com', key).setSecret('SHOP_KEY', SECRET, 'Jo'), /others on the way could read this/)
+})
+
+test('the website starts again with a new secret, and keeps the old one if it doesn’t work', async (t) => {
+  const place = folder(t)
+  const file = await packShop(place)
+  const said: string[] = []
+  for (const stream of [process.stdout, process.stderr]) { const { write } = stream; stream.write = ((words: string | Uint8Array, ...rest: []) => { said.push(String(words)); return write.call(stream, words, ...rest) }) as typeof stream.write; t.after(() => { stream.write = write }) }
+
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH }
+  const data = join(place, 'data')
+  const start = (key: string) => startHost({ key, data, port: 0, env })
+  let host = await start(key)
+  t.after(() => host.stop())
+  let website = connectWebsite(host.url, key)
+  const page = async () => /<h1>(.*?)<\/h1>/.exec((await website.visit('/')).html)?.[1]
+  // It can be set before there's any code.
+  await website.setSecret('SHOP_KEY', 'first-key', 'Jo')
+  await website.sendBuild('one', new Blob([file]).stream(), file.length)
+  await website.publish('home', { version: '1', publishedAt: new Date().toISOString(), by: 'Jo', content: { heading: 'Hello', intro: 'Hi', photo: { id: '', alt: '' }, steps: [], seo_title: '', seo_description: '', seo_picture: { id: '', alt: '' }, seo_hidden: false } })
+  assert.equal(await page(), 'A shop with a key of 9')
+  const { site: about } = await website.describe()
+  assert.deepEqual(about.settings, [{ name: 'SHOP_KEY', label: 'the shop’s key', set: true }, { name: 'SHOP_NAME', label: 'what the shop is called', optional: true, set: false }])
+
+  // Nobody waits while it changes, and nothing says what it is.
+  let failed = 0
+  const visitors = setInterval(() => void website.visit('/').then(({ status }) => { if (status !== 200) failed++ }), 20)
+  await website.setSecret('SHOP_KEY', ` ${SECRET}\n`, 'Sam')
+  await website.setSecret('SHOP_NAME', 'The corner shop', 'Sam')
+  clearInterval(visitors)
+  assert.deepEqual([await page(), failed], [`The corner shop with a key of ${SECRET.length}`, 0])
+  const states = (await website.secrets(['SHOP_KEY', 'NOT_SET']))!
+  assert.deepEqual([states.SHOP_KEY!.by, states.NOT_SET], ['Sam', {}])
+  assert.ok(!JSON.stringify([states, await website.describe()]).includes('sk_live'))
+
+  // One that breaks a page is never kept, and the message leaves it out. One that a page would show is stopped too.
+  for (const [value, message] of [['bad-key-12345', /With it, the website can’t draw a page[^]*\/: The shop said no to \[SHOP_KEY\]/], ['show-key-12345', /would show visitors the value of SHOP_KEY/]] as const) {
+    await assert.rejects(website.setSecret('SHOP_KEY', value, 'Jo'), (error: Error) => message.test(error.message) && !error.message.includes(value))
+    assert.equal(await page(), `The corner shop with a key of ${SECRET.length}`)
+  }
+  await website.setSecret('SHOP_KEY', 'log-key-12345', 'Jo')
+  assert.equal(await page(), 'The corner shop with a key of 13')
+  assert.ok(said.join('').includes('My key is [SHOP_KEY]') && !said.join('').includes('log-key-12345'))
+  for (const [name, value, message] of [['NODE_OPTIONS', '--inspect', /can’t be set from the admin/], ['SHOP_KEY', '  ', /can’t be kept/], ['SHOP_KEY', 'a\0b', /can’t be kept/], ['SHOP_KEY', 'x'.repeat(70_000), /can’t be kept/]] as const) await assert.rejects(website.setSecret(name, value, 'Jo'), message)
+  assert.equal((await fetch(`${host.url}/_wiblet/secrets`)).status, 401)
+  assert.equal((await fetch(`${host.url}/_wiblet/secrets/SHOP_KEY`, { method: 'POST', headers: { authorization: 'Bearer nope' }, body: '{"value":"x"}' })).status, 401)
+  assert.equal((await fetch(`${host.url}/_wiblet/secrets/SHOP_KEY`, { headers: { authorization: `Bearer ${key}` } })).status, 404, 'there’s no way to ask for one')
+
+  // It's there after a restart, and the server's own setting wins.
+  await website.setSecret('SHOP_KEY', null, 'Jo')
+  assert.equal(await page(), 'The corner shop with no key')
+  await website.setSecret('SHOP_KEY', 'last-key', 'Jo')
+  await host.stop()
+  env.SHOP_NAME = 'The server’s shop'
+  host = await start(key)
+  website = connectWebsite(host.url, key)
+  assert.equal(await page(), 'The server’s shop with a key of 8')
+  await assert.rejects(website.setSecret('SHOP_NAME', 'Mine', 'Jo'), /set in the server’s own settings, and those win/)
+
+  // With another key for the website, they're gone, and it still runs.
+  await host.stop()
+  const other = 'another-key-that-is-long'
+  host = await start(other)
+  website = connectWebsite(host.url, other)
+  assert.equal(await page(), 'The server’s shop with no key')
+  assert.equal((await website.secrets([]))!.SHOP_KEY!.lost, true)
+  await website.setSecret('SHOP_KEY', 'once-more', 'Jo')
+  assert.equal(await page(), 'The server’s shop with a key of 9')
+  assert.ok(!everything(join(data, 'builds')).includes('once-more'))
+})
+
+test('an owner sets one for test and another for live, and nobody else can', async (t) => {
+  const it = await install(t)
+  const repo = repository(t)
+  const site = join(repo.folder, 'src/site.tsx')
+  writeFileSync(site, readFileSync(site, 'utf8').replace('pages: { home }', `${NEEDS}pages: { home }`))
+  repo.commit('Open a shop', (code) => usesIt(code).replace("' with no key'", "(() => { throw new Error('No key') })()"))
+  const live = await startHost({ key, data: join(repo.place, 'live'), port: 0, env: { PATH: process.env.PATH } })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  await it.admin.stop()
+  it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  const me = browser(it)
+  await me.post('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo', email: 'jo@example.com', password: 'correct horse battery' })
+  const ask = async (name: string, input: object = {}) => { const { status, body } = await me.post(name, input); assert.equal(status, 200, body.message); return body }
+  await ask('connect_repository', { address: repo.folder })
+  await it.admin.deploys!.idle()
+
+  // The test website runs, and says what it misses.
+  let list = await ask('list_secrets')
+  assert.deepEqual(list.secrets.map(({ name, for: whose, test, live }: any) => ({ name, whose, test, live })), [{ name: 'SHOP_KEY', whose: ['The website’s code'], test: {}, live: {} }, { name: 'SHOP_NAME', whose: ['The website’s code'], test: {}, live: {} }])
+  let [build] = (await ask('deploys')).builds
+  assert.deepEqual(build.problems.map(({ message }: any) => message), ['No key'])
+  list = await ask('set_secret', { name: 'SHOP_KEY', where: 'test', value: 'test-key-123' })
+  assert.deepEqual([list.secrets[0].test.by, list.secrets[0].live], ['Jo', {}]);
+  [build] = (await ask('deploys')).builds
+  assert.equal(build.problems, undefined, 'the page works on test now')
+
+  // Live has its own, and going live needs it.
+  await ask('set_secret', { name: 'SHOP_KEY', where: 'live', value: SECRET })
+  await ask('put_live', { build: build.id })
+  // The draft is drawn, and the publish is tried, with the test value.
+  assert.match((await ask('preview_page', { page: 'home' })).html, /with a key of (<!-- -->)?12/)
+  await ask('publish_page', { page: 'home', revision: 0 })
+  assert.match(await (await fetch(live.url)).text(), new RegExp(`with a key of ${SECRET.length}<`))
+  // A new test value reaches drafts at once.
+  await ask('set_secret', { name: 'SHOP_KEY', where: 'test', value: 'test-key-12345' })
+  assert.match((await ask('preview_page', { page: 'home' })).html, /with a key of (<!-- -->)?14/)
+
+  // The admin keeps no copy of the live one, and nobody hears either.
+  assert.ok(!everything(join(repo.place, 'server')).includes('sk_live') && !everything(join(repo.place, 'server')).includes('test-key-123'))
+  const answers = JSON.stringify([await ask('list_secrets'), await ask('list_pages'), await ask('deploys')])
+  assert.ok(!answers.includes('sk_live') && !answers.includes('test-key'))
+
+  // Only an owner sets one: not another person, and not an agent, which can still see what's missing.
+  const { token } = (await me.post('agents', { name: 'Builder', level: 'publish' })).body
+  const agent = (name: string, input: object = {}) => it.call(name, input, { authorization: `Bearer ${token}` })
+  assert.equal((await agent('list_secrets')).body.secrets[1].name, 'SHOP_NAME')
+  assert.deepEqual([(await agent('set_secret', { name: 'SHOP_KEY', where: 'live', value: 'mine' })).status, (await agent('remove_secret', { name: 'SHOP_KEY', where: 'live' })).status], [403, 403])
+  const mcp = await (await fetch(`${it.admin.url}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).json() as any
+  const tools = mcp.result.tools.map(({ name }: any) => name)
+  assert.deepEqual([tools.includes('list_secrets'), tools.includes('set_secret'), tools.includes('remove_secret')], [true, false, false])
+  const sam = browser(it)
+  await sam.post('join', { token: (await ask('invite_person', { name: 'Sam' })).link.split('#')[1], name: 'Sam', email: 'sam@example.com', password: 'correct horse battery' })
+  assert.equal((await sam.post('set_secret', { name: 'SHOP_KEY', where: 'live', value: 'mine' })).status, 403)
+  assert.match((await me.post('set_secret', { name: 'OTHER_KEY', where: 'live', value: 'x' })).body.message, /Nothing on the website asks for OTHER_KEY/)
+  assert.match((await ask('remove_secret', { name: 'SHOP_KEY', where: 'test' })).secrets[0].test.from ?? 'gone', /gone/)
+})

@@ -12,6 +12,7 @@ import { Pages } from './Pages.tsx'
 import { Seo } from './Seo.tsx'
 import { PluginScreen } from './Plugin.tsx'
 import { People } from './People.tsx'
+import { Secrets } from './Secrets.tsx'
 import { Join, SignIn } from './SignIn.tsx'
 
 /** Follows links inside the admin without loading it again. */
@@ -85,6 +86,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
   const collectionId = /^\/collections\/([^/]+)$/.exec(path)?.[1] ?? (editing && editing.includes('/') ? editing.split('/')[0] : undefined)
   const plugin = site?.plugins.find((one) => path === `/plugins/${one.name}` && one.screens.includes('menu'))
   const website = site?.website
+  const needsSecrets = path === '/secrets' || [...site?.settings ?? [], ...site?.plugins.flatMap((one) => one.settings) ?? []].length > 0
   // On a narrow screen the menu slides, so this brings the current place into it.
   const menu = useRef<HTMLElement>(null)
   const places = `${path} ${!!site}`
@@ -100,6 +102,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
           <a href="/seo" aria-current={/^\/seo(\/|$)/.test(path) ? 'page' : undefined}><Icon name="search" /> SEO</a>
           {site?.plugins.filter((one) => one.screens.includes('menu')).map((one) => <a key={one.name} href={`/plugins/${one.name}`} aria-current={path === `/plugins/${one.name}` ? 'page' : undefined}><Icon name="plugin" /> {one.title}</a>)}
           {session.onServer && <a href="/deploy" aria-current={path === '/deploy' ? 'page' : undefined}><Icon name="deploy" /> Deploy</a>}
+          {(session.onServer || needsSecrets) && <a href="/secrets" aria-current={path === '/secrets' ? 'page' : undefined}><Icon name="secret" /> Secrets</a>}
           <a href="/agents" aria-current={path === '/agents' ? 'page' : undefined}><Icon name="agent" /> Agents</a>
           <a href="/people" aria-current={path === '/people' ? 'page' : undefined}><Icon name="people" /> People</a>
         </nav>
@@ -114,7 +117,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
       </aside>
       <main>
         {failure && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={plugin.name} plugin={plugin} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/secrets' ? <Secrets owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={plugin.name} plugin={plugin} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

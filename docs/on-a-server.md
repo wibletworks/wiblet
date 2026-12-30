@@ -91,6 +91,7 @@ Then [invite people, or use the accounts you already have](signing-in.md), and [
   docker compose exec -T admin-database pg_restore -U admin -d admin --no-owner --no-privileges < admin-2026-12-30.dump
   docker compose start admin
   ```
+- **Keep `WIBLET_SITE_KEY` somewhere else than the backups.** It opens [the website’s secrets](plugins.md#where-secrets-are-kept), so a backup of the website’s folder is no use without it, to you or to a thief.
 - **To update,** build the new version and start it with the same database and folder. The live website isn’t touched. An older Wiblet refuses a database that a newer one has changed, so keep a backup from before if you may want to go back.
 - **To bring what you have on your own computer,** stop Wiblet there and copy its admin folder to the server’s, before the admin first starts there. For a website in its own folder that’s `.wiblet/admin`, and for the docs website it’s `.wiblet` in Wiblet’s folder. When the server’s database has nothing in it yet, the admin copies everything from that folder into it, with the accounts and agents. Then delete `admin-database` from the folder.
 - **To work on the website with its real content,** [copy what’s live to your computer](building-a-website.md#run-the-whole-site-with-its-real-content).

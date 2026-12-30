@@ -22,6 +22,8 @@ export interface DrawingOptions {
   key: string
   /** What the website's code finds in its environment. */
   env: NodeJS.ProcessEnv
+  /** The test values that an owner set in the admin. */
+  secrets?: () => Record<string, string>
   /** How long one page may take and all of them together, how much memory it gets, and how long it stays ready. */
   limits: { page: number; everything: number; memory: number; quiet: number }
 }
@@ -31,21 +33,21 @@ class Refusal extends Problem {
   status: number
   constructor(message: string, status: number, problems?: ContentProblem[], unset?: string[]) { super('invalid', message + advice(unset), problems); this.status = status }
 }
-const advice = (unset: string[] = []) => (unset.length ? `\n\nDrafts are drawn without the website’s own settings, and its code looked for ${unset.join(', ')}. You can still publish this, because the live website has them and tries it there first. To see drafts of it, give the admin’s server a stand-in, in a setting called ${STAND_IN}${unset[0]}.` : '')
+const advice = (unset: string[] = []) => (unset.length ? `\n\nDrafts are drawn with test values, and its code looked for ${unset.join(', ')}, which ${unset.length > 1 ? 'have' : 'has'} none. You can still publish this, because the live website tries it with its own first. To see drafts of it, give ${unset[0]} a test value on the Secrets screen. It’s there once the website’s code lists it in its settings.` : '')
 
 /** What the admin's settings for this start with. */
 const STAND_IN = 'WIBLET_STAND_IN_'
 /** What the website's code finds where drafts are drawn, and on the test website, in place of the live website's settings. Whoever runs the admin gives them on purpose, and nothing else of the admin's gets there. */
 export const standIns = (env: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(env).filter(([name]) => name.startsWith(STAND_IN) && !/^(WIBLET_|NODE_|PATH$|PORT$|HOST$|LD_)/.test(name.slice(STAND_IN.length))).map(([name, value]) => [name.slice(STAND_IN.length), value]))
 
-export function openDrawing({ website, live, packed, data: place, key, env, limits }: DrawingOptions) {
+export function openDrawing({ website, live, packed, data: place, key, env, secrets = () => ({}), limits }: DrawingOptions) {
   mkdirSync(place, { recursive: true, mode: 0o700 })
   // Node's limits on files go by where a folder really is.
   const data = realpathSync(place)
   const [code, content] = [join(data, 'code'), join(data, 'content')]
   mkdirSync(code, { recursive: true })
   mkdirSync(content, { recursive: true })
-  let running: Running & { id: string } | undefined
+  let running: Running & { id: string; with: string } | undefined
   let filled: string | undefined
   let quiet: ReturnType<typeof setTimeout> | undefined
   let stopped = false
@@ -73,12 +75,13 @@ export function openDrawing({ website, live, packed, data: place, key, env, limi
   async function ready(id: string) {
     const versions = JSON.stringify(live())
     if (versions !== filled) { writePublished(content, await website.everything(Object.keys(live()))); filled = versions }
-    if (running?.id !== id) end()
+    const values = secrets()
+    if (running?.id !== id || running.with !== JSON.stringify(values)) end()
     if (running) return running
     const folder = await unpack(id)
-    const one = await startBuild({ folder, data: content, key, env: { ...env, WIBLET_SITE_ADDRESS: website.url }, test: true, drafts: limits.memory }).catch((error: Error) => { throw new Problem('invalid', `The code that’s live didn’t start here, so it can’t draw this. ${error.message}`) })
+    const one = await startBuild({ folder, data: content, key, env: { ...env, WIBLET_SITE_ADDRESS: website.url }, secrets: values, test: true, drafts: limits.memory }).catch((error: Error) => { throw new Problem('invalid', `The code that’s live didn’t start here, so it can’t draw this. ${error.message}`) })
     if (stopped) { one.child.kill('SIGKILL'); throw new Problem('invalid', 'Wiblet is stopping.') }
-    running = { ...one, id }
+    running = { ...one, id, with: JSON.stringify(values) }
     one.child.once('exit', () => { if (running?.child === one.child) running = undefined })
     return running
   }
@@ -118,7 +121,7 @@ export function openDrawing({ website, live, packed, data: place, key, env, limi
 
   return {
     preview(page: string, draft: Content) {
-      const what = JSON.stringify([page, draft, live()])
+      const what = JSON.stringify([page, draft, live(), secrets()])
       const known = asked.get(what)
       if (known) return known
       const drawn = next((id) => ask<{ html: string }>(id, 'preview', { page, content: draft }, limits.page, 'The page didn’t finish drawing.'))

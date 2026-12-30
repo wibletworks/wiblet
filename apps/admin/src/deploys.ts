@@ -7,6 +7,7 @@ import { Readable } from 'node:stream'
 import type { Fault } from 'wiblet'
 import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/host'
 import { startLocalDatabase } from 'wiblet/local-database'
+import { openSecrets } from 'wiblet/secrets'
 import type { openMedia } from 'wiblet/media'
 import { mediaIn } from 'wiblet/content'
 import { sendMedia, sendNeeded } from './media.ts'
@@ -90,6 +91,9 @@ export function openDeploys({ store, media, website, siteKey, data, test, here, 
   const keyFile = join(place, 'key')
   /** The test website's own, so nothing in there learns the live one. */
   const testKey = createHash('sha256').update(`test ${siteKey}`).digest('base64url')
+
+  /** The test website keeps these, and drafts are drawn with them too. */
+  const testSecrets = openSecrets({ data: join(data, 'test'), key: testKey, env: standIns(process.env) })
 
   let host: Awaited<ReturnType<typeof startHost>> | undefined
   let local: Awaited<ReturnType<typeof startLocalDatabase>> | undefined
@@ -285,7 +289,7 @@ export function openDeploys({ store, media, website, siteKey, data, test, here, 
     return next
   }
   const drawing = openDrawing({
-    website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: createHash('sha256').update(`drafts ${siteKey}`).digest('base64url'), env: { ...clean(), ...standIns(process.env) } as NodeJS.ProcessEnv,
+    website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: createHash('sha256').update(`drafts ${siteKey}`).digest('base64url'), env: { ...clean(), ...standIns(process.env) } as NodeJS.ProcessEnv, secrets: () => testSecrets.values(),
     limits: { page: limit('WIBLET_PREVIEW_TIMEOUT', 8000), everything: limit('WIBLET_TRY_TIMEOUT', MINUTE), memory: limit('WIBLET_PREVIEW_MEMORY', 512), quiet: limit('WIBLET_PREVIEW_IDLE', MINUTE) },
   })
   const again = () => { timer = setTimeout(() => void look().finally(() => { if (!stopped) again() }), LOOK); timer.unref() }
@@ -298,6 +302,16 @@ export function openDeploys({ store, media, website, siteKey, data, test, here, 
     connect,
     /** Draws drafts, and tries out what's about to go live, so the live website doesn't have to. */
     drawing,
+    /** The test website, while it's running. */
+    test: () => testing,
+    /** Sets a secret there, or takes it away, and looks again at which pages fail. */
+    async setTestSecret(name: string, value: string | null, by: string) {
+      if (!testing) throw new Problem('website_off', trouble.test ?? 'The test website isn’t running. Connect the website’s repository on the Deploy screen first.')
+      await testing.setSecret(name, value, by)
+      const { now } = await testing.builds()
+      if (now) { const problems = await testing.check(); store.keep('builds', builds().map(({ problems: _, ...one }) => ({ ...one, ...(one.id === now ? problems.length && { problems } : _ && { problems: _ }) }))) }
+      changed()
+    },
     async disconnect() { store.keep('repository', undefined); await host?.stop(); await local?.stop(); host = testing = local = undefined; await working; await forget(); trouble = {} },
     async state(owner: boolean): Promise<Deploys> {
       const from = repository()

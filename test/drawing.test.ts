@@ -186,7 +186,7 @@ test('a page that needs one of the website’s settings can still be published, 
   await assert.rejects(drawing.tryOut('posts/three', post('HANG')), /never finishes drawing/)
   assert.deepEqual(asked.filter((one) => /preview|try/.test(one)), [])
   // A draft can't be drawn without it, and it says what's missing.
-  await assert.rejects(drawing.preview('posts/two', post('SHOP')), (error: Error) => /No shop\n\nDrafts are drawn without the website’s own settings, and its code looked for SHOP_URL\. You can still publish this, because the live website has them and tries it there first\. To see drafts of it, give the admin’s server a stand-in, in a setting called WIBLET_STAND_IN_SHOP_URL\.$/.test(error.message))
+  await assert.rejects(drawing.preview('posts/two', post('SHOP')), (error: Error) => /No shop\n\nDrafts are drawn with test values, and its code looked for SHOP_URL, which has none\. You can still publish this[^]*give SHOP_URL a test value on the Secrets screen/.test(error.message))
 })
 
 test('a value to use in place of a setting lets its page be drawn and tried here', async (t) => {
