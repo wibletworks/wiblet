@@ -16,7 +16,7 @@ html, body, #app { height: 100%; }
 body { margin: 0; background: var(--desk); color: var(--ink); font: 400 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 h1, h2, p, ul, ol, dl, dd, fieldset, legend { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
 a { color: var(--action); text-underline-offset: 0.18em; }
@@ -207,6 +207,8 @@ dt { color: var(--soft); }
 .optional { color: var(--soft); font-weight: 400; }
 .help { color: var(--soft); font-size: 14px; }
 .field :is(input, textarea, select) { display: block; width: 100%; min-height: 40px; margin-top: 6px; padding: 8px 11px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raise); line-height: 22px; transition: border-color 0.15s ease-out, box-shadow 0.15s ease-out; }
+/* As wide as what goes in it. */
+.field.short :is(input, select) { width: auto; min-width: min(190px, 100%); max-width: 100%; }
 .field textarea { min-height: 84px; resize: vertical; field-sizing: content; }
 .field input::placeholder { color: var(--faint); opacity: 1; }
 .field :is(input, textarea, select):focus { outline: 2px solid transparent; border-color: var(--action); box-shadow: 0 0 0 3px var(--glow); }

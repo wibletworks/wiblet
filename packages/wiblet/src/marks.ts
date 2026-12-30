@@ -1,7 +1,7 @@
 // Works out which field each part of a page came from, so someone can click the page and edit it. The page's code does nothing for this.
 // It draws the page twice: as it is, and with invisible marks around each field's words. Where a mark comes out says which element shows that field.
 // If the marks changed anything else about the page, the fields that did it are left out, so what people see is always the real page.
-import { MAX_FIELD } from './content.ts'
+import { isPicked, MAX_FIELD } from './content.ts'
 import type { Content, Fields, Link, Media } from './index.ts'
 
 const OPEN = '\u2063', CLOSE = '\u2062', END = '\u2064', ZERO = '\u200b', ONE = '\u200c'
@@ -31,7 +31,8 @@ function mark(fields: Fields, content: Content, paths: string[], at = ''): Conte
     if (field.kind === 'list') return [name, (value as Content[]).map((item, index) => mark(field.fields, item, paths, `${path}.${index}.`))]
     if (field.kind === 'link') { const link = value as Link; return [name, link.label.trim() ? { ...link, label: around(link.label, path) } : link] }
     if (field.kind === 'media') { const media = value as Media | undefined; return [name, media && { ...media, alt: around(media.alt, path) }] }
-    if (field.kind === 'entry' || field.kind === 'toggle') return [name, value]
+    // A date is words too. The others couldn't carry a mark, or only say something to the code.
+    if (isPicked(field) && field.kind !== 'date' || value === undefined) return [name, value]
     return [name, (value as string).trim() ? around(value as string, path) : value]
   }))
 }

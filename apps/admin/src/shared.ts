@@ -2,7 +2,7 @@
 // Words are shared letter by letter. A list keeps each item by an id of its own with a number for its place, so moving one doesn't lose what someone is typing in it.
 import { diff } from 'lib0/diff/patience'
 import type { Content, Field, Fields, ListField } from 'wiblet'
-import { sameContent, type MediaChoice } from 'wiblet/content'
+import { fit, isPicked, sameContent, type MediaChoice } from 'wiblet/content'
 import * as Y from 'yjs'
 
 type Shared = Y.Map<unknown>
@@ -33,8 +33,7 @@ export function read(map: Shared, fields: Fields, at = '', view: View = { conten
       if (value instanceof Y.Map) view.lists.set(path, { map: value, ids: items.map(([id]) => id), field })
       return [name, items.map(([, item], index) => read(item, field.fields, `${path}.${index}.`, { ...view }).content)]
     }
-    if (field.kind === 'entry') return [name, typeof value === 'string' ? value : '']
-    if (field.kind === 'toggle') return [name, value === true]
+    if (isPicked(field)) return [name, fit(field, value)]
     if (field.kind === 'link') return [name, value instanceof Y.Map ? { label: text(value.get('label'), path), href: text(value.get('href'), `${path}.href`) } : { label: '', href: '' }]
     if (field.kind === 'media') return [name, value instanceof Y.Map ? { id: String(value.get('id') ?? ''), alt: text(value.get('alt'), `${path}.alt`) } : { id: '', alt: '' }]
     return [name, text(value, path)]
@@ -112,7 +111,7 @@ export function write(map: Shared, fields: Fields, content: Content) {
 }
 export function writeField(map: Shared, name: string, field: Field, value: unknown) {
   if (field.kind === 'list') return writeList(part(map, name, Y.Map), field, value as Content[])
-  if (field.kind === 'entry' || field.kind === 'toggle') { if (map.get(name) !== value) map.set(name, value); return }
+  if (isPicked(field)) { if (map.get(name) !== value) map.set(name, value); return }
   if (field.kind === 'link') {
     const { label, href } = value as { label: string; href: string }
     const link: Shared = part(map, name, Y.Map)
