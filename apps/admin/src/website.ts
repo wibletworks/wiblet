@@ -58,7 +58,7 @@ export function connectWebsite(at: string, key: string, url = at) {
       return read<HostState>(response)
     },
     sendBuild: async (id: string, file: ReadableStream, size: number) => read<Tried>(await ask(`build/${id}`, { method: 'PUT', body: file, headers: { 'content-length': String(size) }, duplex: 'half' } as RequestInit, 600)),
-    useBuild: async (id: string) => read<Tried>(await ask(`build/${id}`, { method: 'POST' }, 120)),
+    useBuild: async (id: string) => read<Tried>(await ask(`build/${id}`, { method: 'POST' }, 600)),
     /** Has it draw every page, and gives the ones that its code fails on. */
     check: async () => (await read<Tried>(await ask('check', {}, 60))).problems,
     /** What a visitor gets. It never throws, because a page that fails is an answer too. */

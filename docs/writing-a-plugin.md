@@ -180,8 +180,8 @@ const waiting = await database<Person>`SELECT * FROM people WHERE at > ${since} 
 
 - **What’s in `${…}` is safe.** It travels apart from the SQL, so what a visitor typed is never read as a command. It can only be a value, not a table’s name.
 - **You get a list of rows.** After an `INSERT`, `UPDATE` or `DELETE`, that’s what `RETURNING` names. The `<Person>` is for TypeScript, and nothing checks it.
-- **A time** (`timestamptz`) comes as a `Date`, and `jsonb` as the object that you put in. A `bigint` or a `count(*)` is a number, or text if it’s too large for one. A `numeric` is always text, so money stays exact.
-- **When things belong together,** use a transaction. If anything in it throws, none of it happened. Use the `database` that it gives you, and don’t wait for another service inside it.
+- **A time** (`timestamptz`) comes as a `Date`, and `jsonb` as the object that you put in. To put a list in a `jsonb` column, use `JSON.stringify(list)`, because a list by itself is a Postgres array. A `bigint` or a `count(*)` is a number, or text if it’s too large for one. A `numeric` is always text, so money stays exact.
+- **When things belong together,** use a transaction. If anything in it throws, none of it happened. Use the `database` that it gives you, `await` everything, and don’t wait for another service inside it. Once Postgres refuses one part, the rest can’t go on, so catch errors around the transaction and not in it.
 
   ```tsx
   await database.transaction(async (database) => {
@@ -203,9 +203,9 @@ tables: [
 ],
 ```
 
-**Never edit one that has run on the live website.** Add another at the end. Wiblet notices an edit, doesn’t let that build go live, and says which one to put back. The test website makes that plugin’s tables again, empty. On your own computer, delete `.wiblet/database` while you’re still making up your mind.
+**Never edit one that has run on the live website.** Add another at the end. Wiblet notices an edit, doesn’t let that build go live, and says which one to put back. The test website’s own database makes that plugin’s tables again, empty. On your own computer, delete `.wiblet/database` while you’re still making up your mind.
 
-**Only add things.** A new build and the one before it use the same tables for a moment, and people can go back to an older build. That build still works, because it doesn’t mind a table or a column that it doesn’t know. So Wiblet refuses SQL that removes or renames something, or adds a column that has to be filled in and has no `DEFAULT`.
+**Only add things.** A new build and the one before it use the same tables for a moment, and people can go back to an older build. That build still works, because it doesn’t mind a table or a column that it doesn’t know. So Wiblet refuses SQL that might get in its way: removing or renaming something, a new rule on what’s there, such as `UNIQUE`, or a column that has to be filled in and has no `DEFAULT`. A table that’s new in the same change can have anything.
 
 When no older build is needed any more, say so with `{ sql: 'ALTER TABLE people DROP COLUMN note', breaksOlder: true }`. After that, a build from before it can’t be put live, and says why. If the build that brings it can’t go live for another reason, the change has still been made. So put it in a build of its own.
 

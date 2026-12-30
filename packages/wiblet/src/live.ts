@@ -36,9 +36,6 @@ export async function startLive(site: Site, folder: string) {
   // On a server, drafts are drawn in a process of their own, beside the admin. Without the host there's only this one.
   const hosted = !!settings.WIBLET_HOSTED
   const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, local: !!settings.WIBLET_LOCAL, preview: hosted ? !!drafts : true, database, throwaway: !!throwaway })
-  // The pages work without the database, so a website that starts again while it's off is still there for its visitors. A new build is asked about this before it goes live.
-  const trouble = drafts ? undefined : await website.prepare()
-  if (trouble) console.error(`${trouble} The website’s pages work without its database, and its plugins don’t.`)
   const server = createServer((request, response) => {
     response.setHeader('x-content-type-options', 'nosniff')
     response.setHeader('referrer-policy', 'strict-origin-when-cross-origin')
@@ -52,6 +49,12 @@ export async function startLive(site: Site, folder: string) {
     response.writeHead(200, { ...headers, 'content-length': found.body.length }).end(request.method === 'HEAD' ? undefined : found.body)
   })
   console.log(`Website  ${await listen(server, Number(PORT), HOST)}`)
+  // The pages work without the database, so nobody waits for it. Whoever starts a new build asks about this before it goes live.
+  if (!drafts) void website.prepare().then((trouble) => {
+    if (trouble) console.error(`${trouble} The website’s pages work without its database, and its plugins don’t.`)
+    // The one before has a few seconds to finish what it was doing.
+    else setTimeout(() => void website.bringTheRest(), 15_000).unref()
+  })
   const hidden = await website.unpublished()
   if (hidden.length) console.log(`         Not published, so visitors can’t see: ${hidden.join(', ')}`)
   // Only when it's being tried on someone's computer. On a server, whatever started it may come and go.

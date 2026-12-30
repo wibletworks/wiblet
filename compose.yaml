@@ -14,7 +14,7 @@ services:
     env_file: [{ path: website.env, required: false }]
     volumes: ["website:/data"]
 
-  # What the website's plugins keep, such as what visitors send with a form. Only the website can reach it.
+  # What the website's plugins keep, such as what visitors send with a form. Only the website has its password.
   database:
     image: postgres:19
     restart: unless-stopped

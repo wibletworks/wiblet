@@ -13,8 +13,8 @@ import { drawWithFields } from './marks.ts'
 import { openPages, robots, sitemap } from './seo.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { openPlugins } from './plugin-host.ts'
-import { DatabaseOff, openDatabase, TablesWrong } from './database.ts'
-import { copyOver } from './sqlite.ts'
+import { DatabaseOff, openDatabase, plainly, TablesWrong } from './database.ts'
+import { hasOldRows, oldRows } from './sqlite.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
@@ -245,7 +245,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
   /** What each plugin last had trouble with. */
   const troubles = new Map<string, string>()
-  const database = openDatabase({ url: databaseUrl, throwaway, fill: copyOver(join(data, 'plugins')) })
+  const database = openDatabase({ url: databaseUrl, throwaway, before: oldRows(join(data, 'plugins')) })
   const plugins = openPlugins({
     database, env, mode: test ? 'test' : dev ? 'local' : 'live',
     address: (site) => address ?? site.address,
@@ -263,7 +263,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   async function prepare(site: Site) {
     try { await database.ready(site.plugins ?? []); return } catch (error) {
       if (error instanceof DatabaseOff || error instanceof TablesWrong) return error.message
-      console.error(error)
+      console.error(plainly(error))
       return 'The tables that its plugins need couldn’t be made. The website’s log shows more.'
     }
   }
@@ -325,6 +325,11 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     },
     /** Makes the tables that its plugins need, and says why if it can't. */
     prepare: async () => prepare(await load()),
+    /** What its plugins kept in SQLite while the build from before was still running. */
+    async bringTheRest() {
+      const { plugins: all = [] } = await load()
+      if (hasOldRows(join(data, 'plugins'), all.map((one) => one.name))) await database.bringTheRest(all).catch((error: unknown) => console.error(plainly(error)))
+    },
     stop: () => database.stop(),
     idle: () => plugins.idle(),
     /** Pages that visitors can't see yet, by title. */

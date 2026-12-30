@@ -9,6 +9,7 @@ import { test, type TestContext } from 'node:test'
 import { definePlugin, type Plugin, type PluginContext, type TableChange } from 'wiblet'
 import { forms, defineForm } from 'wiblet/forms'
 import { askDatabase, openDatabaseFor } from './install.ts'
+import { breaks } from '../packages/wiblet/src/tables.ts'
 import { openWebsite } from './website.ts'
 
 /** A plugin whose one tool runs what the test gives it. */
@@ -38,7 +39,7 @@ test('each plugin has its own tables, and only reads what it asked for', async (
   assert.deepEqual((await ask(report, ({ content }) => content())).map(({ id, path }: { id: string; path: string }) => [id, path]), [['home', '/']])
   assert.match(await ask(nosy, ({ content }) => content()), /Put "content" in its reads first/)
   // What someone typed stays out of the error, so it stays out of the log.
-  assert.equal(await ask(nosy, async ({ database }) => { await database`CREATE TABLE people (email text UNIQUE)`; await database`INSERT INTO people VALUES ('ana@example.com')`; try { await database`INSERT INTO people VALUES ('ana@example.com')`; return 'no' } catch (error) { return [JSON.stringify({ ...error as object }), (error as Error).message].join(' ') } }), '{"code":"23505","constraint":"people_email_key"} duplicate key value violates unique constraint "people_email_key"')
+  assert.equal(await ask(nosy, async ({ database }) => { await database`CREATE TABLE people (email text UNIQUE)`; await database`INSERT INTO people VALUES ('ana@example.com')`; try { await database`INSERT INTO people VALUES ('ana@example.com')`; return 'no' } catch (error) { return [JSON.stringify({ ...error as object }), (error as Error).message].join(' ') } }), '{"code":"23505","constraint":"people_email_key","table":"people"} duplicate key value violates unique constraint "people_email_key"')
   // They take turns on the same connections, and nobody ends up as somebody else.
   shop.set(({ database }) => database.transaction(async (database) => { await database`SELECT pg_sleep(0.01)`; return database`SELECT current_schema() AS who` }))
   nosy.set(({ database }) => database`SELECT current_schema() AS who`)
@@ -64,9 +65,7 @@ test('tables change by adding to them, so an older build still works', async (t)
   assert.match(await build([...added, 'ALTER TABLE people ADD COLUMN age int', 'ALTER TABLE nobody ADD COLUMN x int']), /Change 4 to the tables of list failed: relation "nobody" does not exist/)
   assert.deepEqual(Object.keys((await build(added))[0]), ['name', 'town'])
 
-  for (const sql of ['DROP TABLE people', 'ALTER TABLE people DROP COLUMN town', 'ALTER TABLE people DROP town', 'ALTER TABLE people RENAME town TO place', 'alter table people alter column town set not null', 'ALTER TABLE people ALTER town TYPE int USING 1', 'ALTER TABLE people ADD COLUMN age int NOT NULL']) await assert.rejects(build([...added, sql]), /would break the builds from before it/, sql)
-  for (const sql of ['ALTER TABLE people ADD COLUMN age int NOT NULL DEFAULT 0', "-- DROP TABLE people\nCREATE TABLE notes (words text NOT NULL DEFAULT 'RENAME')", 'ALTER TABLE people ALTER COLUMN name DROP NOT NULL', 'DROP INDEX IF EXISTS nothing', 'CREATE TABLE prices (type text NOT NULL)']) assert.ok(await build([sql], () => 'yes').catch((error: Error) => !/would break/.test(error.message)), sql)
-
+  await assert.rejects(build([...added, 'DROP TABLE people']), /might break the builds from before it: DROP TABLE people\. Only add/)
   await build([...added, { sql: 'ALTER TABLE people DROP COLUMN name', breaksOlder: true }])
   assert.match(await build(added), /were changed for a newer build, in a way that this one can’t work with\. Use a newer build/)
 })
@@ -88,12 +87,34 @@ test('a backup that was put into a new server works, though it says nothing abou
   const first = await openWebsite(t, [list(), reader()], {}, { database })
   assert.deepEqual((await first.tool('list', 'ask')).body.answer, [{ id: 1, before: 0 }])
   // What pg_restore leaves with --no-owner and --no-privileges.
+  await askDatabase(database, "CREATE TYPE list.size AS ENUM ('s'); CREATE FUNCTION list.one() RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE TABLE list.newer (id int); ALTER SCHEMA list OWNER TO CURRENT_USER")
   const roles = (await askDatabase<{ name: string }>(database, "SELECT rolname AS name FROM pg_roles WHERE rolname LIKE current_database() || '\\_%'")).map(({ name }) => `"${name}"`)
   assert.equal(roles.length, 2)
   await askDatabase(database, `REASSIGN OWNED BY ${roles} TO CURRENT_USER; DROP OWNED BY ${roles}`)
   const next = await openWebsite(t, [list(), reader()], {}, { database })
+  await next.website.prepare()
+  assert.deepEqual(await askDatabase(database, "SELECT 1 AS wrong FROM pg_class WHERE relnamespace = 'list'::regnamespace AND relowner = current_user::regrole UNION ALL SELECT 1 FROM pg_type WHERE typname = 'size' AND typowner = current_user::regrole UNION ALL SELECT 1 FROM pg_proc WHERE proname = 'one' AND proowner = current_user::regrole"), [])
   assert.deepEqual((await next.tool('list', 'ask')).body.answer, [{ id: 2, before: 1 }])
   assert.equal((await next.tool('reader', 'ask')).body.answer.length, 2)
+})
+
+test('only what an older build can live with is taken as adding', () => {
+  for (const sql of ['ALTER TABLE a DROP COLUMN b', 'ALTER TABLE a DROP b', 'ALTER TABLE a RENAME b TO c', 'alter table a alter column b set not null', 'ALTER TABLE a ALTER b TYPE int USING 1', 'ALTER TABLE a ALTER b DROP DEFAULT', 'ALTER TABLE a ADD COLUMN b int NOT NULL', 'ALTER TABLE a ADD b numeric(10,2) NOT NULL', 'ALTER TABLE a ADD b int, DROP c', 'ALTER TABLE a ADD CONSTRAINT c UNIQUE (b)', 'CREATE UNIQUE INDEX c ON a (b)', 'DROP INDEX c', 'ALTER TABLE a SET SCHEMA c', 'DELETE FROM a', 'TRUNCATE a']) assert.ok(breaks(sql), sql)
+  for (const sql of ['ALTER TABLE a ADD COLUMN type text', 'ALTER TABLE a ADD b int NOT NULL DEFAULT 0', "/* DROP TABLE a */ CREATE TABLE b (words text NOT NULL DEFAULT 'RENAME') -- TRUNCATE a", 'CREATE TABLE b (c int); CREATE UNIQUE INDEX d ON b (c); ALTER TABLE b ADD d int NOT NULL', 'CREATE INDEX c ON a (b)', 'ALTER TABLE a ALTER b DROP NOT NULL', 'UPDATE a SET b = 1', 'CREATE FUNCTION f() RETURNS void LANGUAGE sql AS $$ DELETE FROM a; $$']) assert.equal(breaks(sql), undefined, sql)
+})
+
+test('a transaction says so when nothing was kept, and ends when it ends', async (t) => {
+  const list = plugin('list', { tables: ['CREATE TABLE people (name text UNIQUE, age int)'] })
+  const site = await openWebsite(t, [list], {})
+  const ask = async (run: (context: PluginContext) => unknown) => { list.set(run); const { status, body } = await site.tool('list', 'ask'); return status === 200 ? body.answer : body.message }
+  await ask(({ database }) => database`INSERT INTO people (name) VALUES ('Ana')`)
+  assert.match(await ask(({ database }) => database.transaction(async (database) => { await database`INSERT INTO people (name) VALUES ('Bo')`; await database`INSERT INTO people (name) VALUES ('Ana')`.catch(() => undefined) })), /none of it was kept/)
+  assert.match(await ask(async ({ database }) => { const late = await database.transaction(async (database) => ({ database })); return late.database`SELECT 1` }), /That transaction is over/)
+  // What a visitor typed isn't in what goes wrong, or in the log.
+  const words = await ask(({ database }) => database.query('INSERT INTO people (age) VALUES ($1)', ['ana@example.com']))
+  assert.equal(words, 'Postgres couldn’t use one of the values (22P02, invalid input syntax for type integer)')
+  assert.deepEqual(await ask(({ database }) => database`INSERT INTO people (name) VALUES (${'C\u0000y\ud83d'}) RETURNING name`), [{ name: 'Cy\ufffd' }])
+  assert.equal((await ask(({ database }) => database`SELECT * FROM people`)).length, 2)
 })
 
 test('what plugins kept in SQLite comes across, once', async (t) => {
@@ -115,8 +136,26 @@ test('what plugins kept in SQLite comes across, once', async (t) => {
   assert.equal((await answers(true)).length, 1)
   assert.deepEqual((await site.tool('list', 'ask')).body.answer, [{ id: 8 }], 'and it counts on from there')
   await site.tool('forms', 'delete_answer', { id: 'a' })
+  // The build from before is still in use for a while, because the new one wasn't put live. One of its rows makes no sense to Postgres.
+  const again = new DatabaseSync(join(data, 'plugins/forms.db'))
+  for (const [id, at, words] of [['c', '2026-12-03T10:00:00.000Z', '{"name":"C\\u0000y"}'], ['d', 'some time', '{}'], ['e', '2026-12-05T10:00:00.000Z', '{"name":"Eli"}']]) again.prepare('INSERT INTO answers VALUES (?, ?, ?, ?, ?, 0, NULL, NULL)').run(id!, 'contact', '/', at!, words!)
+  again.close()
   site = await open()
-  assert.deepEqual(await answers(false), [], 'one that was deleted since doesn’t come back')
+  assert.deepEqual((await answers(false)).map(({ id }: { id: string }) => id), ['e'], 'one that was deleted since doesn’t come back, and one bad row stops no others')
+  const last = new DatabaseSync(join(data, 'plugins/forms.db'))
+  last.prepare("INSERT INTO answers VALUES ('f', 'contact', '/', '2026-12-06T10:00:00.000Z', '{}', 0, NULL, NULL)").run()
+  last.close()
+  await site.website.bringTheRest()
+  assert.deepEqual((await answers(false)).map(({ id }: { id: string }) => id), ['f', 'e'])
+})
+
+test('a backup that’s put back while the website runs needs no restart', async (t) => {
+  const list = plugin('list', { tables: ['CREATE TABLE people (name text)'] }, ({ database }) => database`INSERT INTO people VALUES ('Ana') RETURNING *`)
+  const site = await openWebsite(t, [list], {})
+  assert.equal((await site.tool('list', 'ask')).status, 200)
+  await askDatabase(site.database, 'DROP SCHEMA list CASCADE; DROP SCHEMA wiblet CASCADE')
+  assert.equal((await site.tool('list', 'ask')).status, 422)
+  assert.equal((await site.tool('list', 'ask')).status, 200)
 })
 
 test('the pages work while the database is off, and its plugins do again once it’s back', async (t) => {

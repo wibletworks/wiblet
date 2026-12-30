@@ -111,17 +111,22 @@ docker compose exec -T database pg_dump -U website -Fc website > website-$(date 
 
 Do that every day from the server’s own scheduler, and keep the files on another machine. They hold what people wrote, so keep them as safe as the server.
 
-To put one back, on this server or a new one with an empty database, stop the website first and start it again afterwards:
+To put one back, on this server or a new one, stop the website and put it into an empty database. **This deletes what’s there now,** so make a backup of that first:
 
 ```sh
 docker compose stop website
-docker compose exec -T database pg_restore -U website -d website --clean --if-exists --no-owner --no-privileges < website-2026-12-30.dump
+docker compose exec -T database psql -U website -d postgres -c 'DROP DATABASE website WITH (FORCE)' -c 'CREATE DATABASE website'
+docker compose exec -T database pg_restore -U website -d website --no-owner --no-privileges < website-2026-12-30.dump
 docker compose start website
 ```
 
+The website then gives each plugin its own tables again by itself.
+
 ### From before there was one
 
-Until now, each plugin kept a SQLite file in `plugins` in the website’s data folder. The first build with a database copies them into it by itself. The files stay where they are, and a build from before that goes on using them. So what visitors send while you’re back on such a build isn’t copied again.
+Until now, each plugin kept a SQLite file in `plugins` in the website’s data folder. A build with a database brings what’s in them across by itself, each row once, and says in its log how many. That includes what visitors sent while an older build was running in between.
+
+The files stay where they are, so an answer that’s deleted later is still in there. Once you’re sure that you won’t go back, delete that folder.
 
 ## Settings
 

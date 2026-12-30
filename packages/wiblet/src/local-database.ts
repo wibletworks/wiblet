@@ -1,6 +1,7 @@
 // A Postgres database that comes with Wiblet, for a website on your own computer and for the test website. There's nothing to install. It's PGlite, which is Postgres itself in one process, so only one thing happens in it at a time. A live website needs a real server.
+import { createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { connect, createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -58,14 +59,12 @@ export async function startLocalDatabase(folder: string) {
 
 if (import.meta.main) {
   const [folder, path] = process.argv.slice(2) as [string, string]
-  // Two at once would ruin it.
-  const lock = `${folder}.lock`
-  const other = Number(existsSync(lock) && readFileSync(lock, 'utf8'))
-  const alive = () => { try { return process.kill(other, 0) } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM' } }
-  if (other && alive()) { console.error(`Another Wiblet is using the database in ${folder}. Stop that one first. If there isn’t one, delete ${lock}`); process.exit(1) }
-  writeFileSync(lock, String(process.pid))
-  // Whoever started this may have been stopped with no time to tidy up.
-  process.once('exit', () => { rmSync(lock, { force: true }); rmSync(dirname(dirname(path)), { recursive: true, force: true }) })
+  // Two at once would ruin it. Whoever has it answers here, for as long as they're running and no longer.
+  const mark = join(tmpdir(), `wiblet-${createHash('sha256').update(realpathSync(folder)).digest('hex').slice(0, 16)}.sock`)
+  if (await new Promise<boolean>((done) => { const one = connect(mark, () => { one.destroy(); done(true) }).on('error', () => done(false)) })) { console.error(`Another Wiblet is using the database in ${folder}. Stop that one first.`); process.exit(1) }
+  rmSync(mark, { force: true })
+  const taken = createServer((one) => one.destroy())
+  await new Promise<void>((done, failed) => { taken.once('error', failed); taken.listen(mark, done) })
   const [{ PGlite }, { PGLiteSocketServer }] = await Promise.all([import('@electric-sql/pglite'), import('@electric-sql/pglite-socket')])
   const database = await PGlite.create(folder)
   const server = new PGLiteSocketServer({ db: database, path, maxConnections: 50 })
@@ -73,5 +72,10 @@ if (import.meta.main) {
   process.send?.('ready')
   // Ctrl+C reaches everything in the terminal. Whoever uses this still has things to put away.
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => undefined)
-  process.once('disconnect', () => { setTimeout(() => process.exit(1), 4000).unref(); void server.stop().then(() => database.close()).finally(() => process.exit(0)) })
+  process.once('disconnect', () => {
+    // Whoever started this may have been stopped with no time to tidy up.
+    process.once('exit', () => rmSync(dirname(dirname(path)), { recursive: true, force: true }))
+    setTimeout(() => process.exit(1), 4000).unref()
+    void server.stop().then(() => database.close()).finally(() => process.exit(0))
+  })
 }

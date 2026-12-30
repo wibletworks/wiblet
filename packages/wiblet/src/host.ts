@@ -27,8 +27,10 @@ export interface HostState { now?: string; builds: HostedBuild[] }
 /** How many builds stay, to go back to. */
 const KEPT = 5
 const MINUTE = 60_000
-/** A new build has this long to start and draw its pages. */
+/** A new build has this long to start. */
 const START = MINUTE
+/** And this long to draw its pages, and to change its plugins' tables, which may have a lot in them. */
+const CHECK = 9 * MINUTE
 const LARGEST = 1_000_000_000
 const isBuild = (id: string) => /^[a-z0-9][a-z0-9-]{0,79}$/.test(id)
 /** These are about one connection, so they aren't passed on. Node also fails on some of them. */
@@ -91,7 +93,7 @@ export async function startHost({ key, data: place, port, host, test, env = proc
 
   /** Every page has to be drawn with what's published before anyone sees it. */
   async function check({ port, said }: Running) {
-    const response = await fetch(`http://127.0.0.1:${port}/_wiblet/check`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(START) }).catch(() => undefined)
+    const response = await fetch(`http://127.0.0.1:${port}/_wiblet/check`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(CHECK) }).catch(() => undefined)
     // A build from before there was a check can't be asked.
     if (response?.status === 404) return []
     const answer = await response?.json().catch(() => undefined) as { problems?: { path: string; message: string }[]; trouble?: string } | undefined
