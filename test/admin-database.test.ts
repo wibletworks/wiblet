@@ -25,17 +25,20 @@ async function openCable(t: TestContext) {
   const folder = real.searchParams.get('host')
   const open = new Set<Socket>()
   let cut = false
+  let afterCommit = false
+  const cutAll = () => { cut = true; for (const one of open) one.destroy() }
   const server = createServer((one) => {
     if (cut) return void one.destroy()
     const other = folder ? connect(join(folder, '.s.PGSQL.5432')) : connect(Number(real.port || 5432), real.hostname)
     for (const [from, to] of [[one, other], [other, one]] as const) { open.add(from); from.on('error', () => undefined); from.on('close', () => { open.delete(from); to.destroy() }); from.pipe(to) }
+    other.on('data', (words) => { if (afterCommit && words.includes('COMMIT')) { afterCommit = false; setImmediate(cutAll) } })
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   t.after(() => { for (const one of open) one.destroy(); server.close() })
   const url = new URL(real)
   url.searchParams.delete('host')
   Object.assign(url, { hostname: '127.0.0.1', port: String((server.address() as { port: number }).port) })
-  return { url: url.href, cut: () => { cut = true; for (const one of open) one.destroy() }, mend: () => { cut = false } }
+  return { url: url.href, cut: cutAll, /** As soon as the next thing is in. */ cutAfterCommit: () => { afterCommit = true }, mend: () => { cut = false } }
 }
 
 test('everything in an old SQLite file comes across, once', async (t) => {
@@ -172,6 +175,23 @@ test('typing carries on while the database is away, and is saved when it’s bac
   await it.admin.stop()
   it.admin = await it.openAdmin(it.site.url, 'cut')
   assert.equal((await it.call('get_page', { page: 'home' })).body.draft.heading, 'Before and after')
+})
+
+test('what someone just typed is still in their tab after the admin stopped in the middle of saving it', async (t) => {
+  const cable = await openCable(t)
+  const it = await install(t)
+  await it.admin.stop()
+  it.admin = await it.openAdmin(it.site.url, 'midway', undefined, undefined, { database: { ...await it.placeOf('midway'), url: cable.url } })
+  const tab = await openTab(t, it)
+  cable.cutAfterCommit()
+  tab.type('heading', 'A pasted paragraph. ')
+  await new Promise((done) => setTimeout(done, 300))
+  await it.admin.stop()
+  it.admin = await it.openAdmin(it.site.url, 'midway')
+  await tab.connect()
+  await until('it’s saved', () => tab.draft.connected && !tab.draft.busy)
+  assert.match(tab.says().heading as string, /^A pasted paragraph/)
+  assert.match((await it.call('get_page', { page: 'home' })).body.draft.heading, /^A pasted paragraph/)
 })
 
 test('what was in the middle of being saved goes again', async (t) => {

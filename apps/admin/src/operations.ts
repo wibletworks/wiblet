@@ -264,6 +264,16 @@ export async function everything(context: Context): Promise<SeoItem[]> {
   })
 }
 
+const turns = new WeakMap<Store, Map<string, Promise<unknown>>>()
+/** One at a time for each page, because trying it out takes a while, and what one of these found at its start has to be so at its end. */
+function inTurn<Result>({ store }: Context, page: string, run: () => Promise<Result>): Promise<Result> {
+  const busy = turns.get(store) ?? turns.set(store, new Map()).get(store)!
+  const mine = (busy.get(page) ?? Promise.resolve()).then(run, run)
+  busy.set(page, mine)
+  void mine.catch(() => undefined).then(() => { if (busy.get(page) === mine) busy.delete(page) })
+  return mine
+}
+
 async function goLive(context: Context, { id: page, path }: Item, content: Content, old: string[] = []) {
   const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content, ...movedTo(context, page) }
   await context.deploys?.drawing.tryOut(page, content, release.slug)
@@ -449,7 +459,7 @@ export const operations = {
     description: 'Sends a page’s whole draft to the website, where visitors see it at once. That includes changes that others made, so look at unpublished in what get_page gives first. On a server, Wiblet tries it out first, and publishes nothing if this page or another one would break. The version before it stays in page_history.',
     input: { page, revision },
     goesLive: true,
-    run: async (context, input) => {
+    run: (context, input) => inTurn(context, input.page, async () => {
       const now = await open(context, input.page, true)
       editable(now.page)
       sameRevision(input.revision, now.revision)
@@ -459,14 +469,14 @@ export const operations = {
         await goLive(context, now.page, now.draft)
       }
       return details(context, input.page)
-    },
+    }),
   }),
   take_down_page: operation({
     title: 'Take a page down',
     description: 'Removes a page or entry from the website at once. The draft and history stay, and publish_page puts it back. Visitors who open its address get “not found”, unless send_to says where to send them instead.',
     input: { page, send_to: z.string().optional().describe('An address for its visitors, such as /blog. "gone" tells search engines that it won’t come back') },
     goesLive: true,
-    run: async (context, input) => {
+    run: (context, input) => inTurn(context, input.page, async () => {
       const now = await open(context, input.page, true)
       editable(now.page)
       const { send_to: to } = input
@@ -482,14 +492,14 @@ export const operations = {
         wentLive(context, [now.page.path])
       }
       return details(context, input.page)
-    },
+    }),
   }),
   move_entry: operation({
     title: 'Change an entry’s address',
     description: 'Changes the last part of an entry’s address. If it’s live, it moves at once, and its old address leads to the new one from then on. Its id, draft and history stay the same.',
     input: { entry, slug: z.string().describe('The new last part of its address, such as first-post') },
     goesLive: true,
-    run: async (context, input) => {
+    run: (context, input) => inTurn(context, input.entry, async () => {
       const now = await open(context, input.entry, true)
       if (!now.page.collection) throw new Problem('invalid', 'A page’s address is in the website’s code. Change it there, and its old address leads to the new one by itself.')
       const old = context.store.entry(input.entry)!.slug
@@ -501,7 +511,7 @@ export const operations = {
         if (live) await goLive(context, { ...now.page, path: `${now.page.collection.path}/${input.slug}` }, now.liveContent!, [now.page.path])
       } catch (error) { context.store.setSlug(input.entry, old); throw error }
       return details(context, input.entry)
-    },
+    }),
   }),
   seo_report: operation({
     title: 'Show how the website does in search',
@@ -574,13 +584,13 @@ export const operations = {
     title: 'Delete an entry',
     description: 'Deletes an entry that isn’t live. Take it down first if it is. undelete_entry brings it back with its draft and history.',
     input: { entry },
-    run: async (context, input) => {
+    run: (context, input) => inTurn(context, input.entry, async () => {
       const now = await open(context, input.entry)
       if (!now.page.collection) throw new Problem('invalid', 'Pages come from the website’s code, so they can only be taken down here.')
       if (now.summary.state !== 'not_published') throw new Problem('invalid', `Visitors can see this ${now.page.collection.item}. Take it down first, then delete it.`)
       context.store.setDeleted(input.entry, true)
       return { deleted: input.entry, title: now.summary.title }
-    },
+    }),
   }),
   undelete_entry: operation({
     title: 'Bring back a deleted entry',
@@ -608,11 +618,13 @@ export const operations = {
     description: 'Puts the content of an earlier version into the draft. Visitors see nothing until publish_page. Gives back the draft it replaced, so save_draft can undo it.',
     input: { page, revision, version: z.string().describe('The version, from page_history') },
     run: async (context, input) => {
+      await open(context, input.page)
+      const old = await context.store.version(input.page, input.version)
+      if (!old) throw new Problem('not_found', 'That version of the page doesn’t exist. page_history lists the ones that do.')
+      // From here on nothing waits, so nobody can type something in between that this would take away.
       const now = await open(context, input.page)
       editable(now.page)
       sameRevision(input.revision, now.revision)
-      const old = await context.store.version(input.page, input.version)
-      if (!old) throw new Problem('not_found', 'That version of the page doesn’t exist. page_history lists the ones that do.')
       const content = tidy(now.page.fields, old.content, now.page.start)
       if (!sameContent(content, now.draft)) write(context, now.page, content)
       return { ...await details(context, input.page), discarded: now.draft }
