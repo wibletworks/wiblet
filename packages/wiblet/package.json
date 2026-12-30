@@ -17,6 +17,7 @@
     "./site": "./src/site.ts",
     "./build": "./src/build.ts",
     "./live": "./src/live.ts",
+    "./local-database": "./src/local-database.ts",
     "./email": "./src/email.ts",
     "./forms": "./src/forms.ts",
     "./host": "./src/host.ts",
@@ -39,12 +40,18 @@
     }
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-socket": "^0.3.5",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-to-markdown": "^2.2.6",
+    "pg": "^8.23.1",
     "vite": "^8.4.0"
   },
   "peerDependencies": {
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
   }
 }

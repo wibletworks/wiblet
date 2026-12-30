@@ -4,6 +4,7 @@ import { checkPlugins, type Plugin, type PluginDescription } from './plugins.ts'
 
 export * from './plugins.ts'
 export { RichText, type RichParts } from './rich-text.ts'
+export type { Database, TableChange } from './tables.ts'
 
 import { isMediaId, mediaSource, type MediaChoice } from './content.ts'
 import type { Block } from './rich.ts'

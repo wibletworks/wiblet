@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { extname, join, sep } from 'node:path'
 import { listen } from './http.ts'
 import type { Site } from './index.ts'
+import { settings } from './unset.ts'
 import { createWebsite } from './website.ts'
 
 const TYPES: Record<string, string> = {
@@ -25,16 +26,16 @@ function readFiles(folder: string) {
 
 export async function startLive(site: Site, folder: string) {
   // A build is started once like this, to see that its code runs at all.
-  if (process.env.WIBLET_TRY) return
-  const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1', WIBLET_TEST: test, WIBLET_SITE_ADDRESS: address } = process.env
+  if (settings.WIBLET_TRY) return
+  const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1', WIBLET_TEST: test, WIBLET_SITE_ADDRESS: address, WIBLET_DATABASE_URL: database, WIBLET_DATABASE_THROWAWAY: throwaway, WIBLET_PREVIEW: drafts } = settings
   const missing = [!key && 'WIBLET_SITE_KEY, the key that the admin publishes with', !data && 'WIBLET_DATA, a folder to keep the published content in'].filter(Boolean)
   if (missing.length) throw new Error(`The website needs ${missing.join(', and ')}.`)
   if (key!.length < 24) throw new Error('WIBLET_SITE_KEY is too short to be safe. Use at least 24 characters that nobody could guess.')
 
   const files = readFiles(join(folder, 'public'))
   // On a server, drafts are drawn in a process of their own, beside the admin. Without the host there's only this one.
-  const hosted = !!process.env.WIBLET_HOSTED
-  const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, local: !!process.env.WIBLET_LOCAL, preview: hosted ? !!process.env.WIBLET_PREVIEW : true })
+  const hosted = !!settings.WIBLET_HOSTED
+  const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, local: !!settings.WIBLET_LOCAL, preview: hosted ? !!drafts : true, database, throwaway: !!throwaway })
   const server = createServer((request, response) => {
     response.setHeader('x-content-type-options', 'nosniff')
     response.setHeader('referrer-policy', 'strict-origin-when-cross-origin')
@@ -48,12 +49,18 @@ export async function startLive(site: Site, folder: string) {
     response.writeHead(200, { ...headers, 'content-length': found.body.length }).end(request.method === 'HEAD' ? undefined : found.body)
   })
   console.log(`Website  ${await listen(server, Number(PORT), HOST)}`)
+  // The pages work without the database, so nobody waits for it. Whoever starts a new build asks about this before it goes live.
+  if (!drafts) void website.prepare().then((trouble) => {
+    if (trouble) console.error(`${trouble} The website’s pages work without its database, and its plugins don’t.`)
+    // The one before has a few seconds to finish what it was doing.
+    else setTimeout(() => void website.bringTheRest(), 15_000).unref()
+  })
   const hidden = await website.unpublished()
   if (hidden.length) console.log(`         Not published, so visitors can’t see: ${hidden.join(', ')}`)
   // Only when it's being tried on someone's computer. On a server, whatever started it may come and go.
-  if (process.env.WIBLET_LOCAL) process.once('disconnect', () => process.exit())
+  if (settings.WIBLET_LOCAL) process.once('disconnect', () => process.exit())
   // Nobody can reach it without the host that started it, so it goes when that does, even if the host was killed.
   const parent = process.ppid
-  if (process.env.WIBLET_HOSTED) setInterval(() => { if (process.ppid !== parent) process.exit() }, 1000).unref()
+  if (settings.WIBLET_HOSTED) setInterval(() => { if (process.ppid !== parent) process.exit() }, 1000).unref()
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { server.close(() => void website.idle().then(() => process.exit(0))); server.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref() })
 }

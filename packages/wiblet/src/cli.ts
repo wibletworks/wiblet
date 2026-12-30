@@ -102,8 +102,10 @@ if (command === 'init') {
   console.log(`Built ${relative(root, await buildSite({ root }))}`)
 } else if (command === 'start') {
   await needPort('Website', 'WIBLET_SITE_PORT', Number(port))
-  const [website] = runTogether([{ args: [join(await buildSite({ root }), 'server.js')], env: { PORT: port, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_DATA: data, WIBLET_LOCAL: '1' } }])
-  website!.on('exit', (code) => process.exit(code ?? 0))
+  const { startLocalDatabase } = await import('./local-database.ts')
+  const local = process.env.WIBLET_DATABASE_URL ? undefined : await startLocalDatabase(join(data, 'database'))
+  const [website] = runTogether([{ args: [join(await buildSite({ root }), 'server.js')], env: { PORT: port, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_DATA: data, WIBLET_LOCAL: '1', ...(local && { WIBLET_DATABASE_URL: local.url }) } }])
+  website!.on('exit', (code) => void Promise.resolve(local?.stop()).finally(() => process.exit(code ?? 0)))
 } else {
   console.log(HELP)
   if (command && !/^(-h|--help|help)$/.test(command)) process.exitCode = 1

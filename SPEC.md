@@ -21,6 +21,14 @@ The website and the admin are two programs. The website runs on its own, with it
 - **A new build proves itself on the website’s side.** It starts beside the one that’s running and draws every published page before it takes over.
 - **The test website is the same program,** run beside the admin, private, and filled with a copy of what’s live.
 
+## The website’s data
+
+What’s published is in files that the website has a copy of, so pages need no database. What plugins keep is in a Postgres database of the website’s own, which the admin never touches.
+
+- **Each plugin has its own tables,** and Postgres keeps the others out. A plugin says in its code what else it reads.
+- **Tables only get added to,** in numbered steps that run before a build goes live, so going back to an older build works.
+- **Nothing to install locally.** Wiblet brings a small Postgres for your own computer and the test website. A live website needs a server, and only if a plugin keeps something.
+
 ## Build order
 
 Each step gets used on Wiblet’s own docs website before the next one starts.
@@ -51,6 +59,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - Not built, because they need data from outside: rankings, search volumes, backlinks and what competitors do
 10. Plugins, whose server code runs with the website:
     - **Done:** how plugins work, Forms, and Email through Resend, which other plugins can use
+    - **Done:** a Postgres database for what plugins keep, with tables of its own for each
     - **Done:** a small PostHog plugin, which counts visits without cookies unless the code says to ask for them
     - **Done:** Google Search Console, which adds to the SEO screens and only ever reads
 11. Writing and media:

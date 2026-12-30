@@ -13,6 +13,8 @@ import { drawWithFields } from './marks.ts'
 import { openPages, robots, sitemap } from './seo.ts'
 import { mediaCheck, openMedia } from './media.ts'
 import { openPlugins } from './plugin-host.ts'
+import { DatabaseOff, openDatabase, plainly, TablesWrong } from './database.ts'
+import { hasOldRows, oldRows } from './sqlite.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
@@ -31,6 +33,10 @@ export interface WebsiteOptions {
   changes?: () => number
   /** Where visitors open it, if the code or the request shouldn't decide. */
   address?: string | undefined
+  /** The address of the website's Postgres database. It only needs one if a plugin has tables. */
+  database?: string | undefined
+  /** Its tables are made again if they don't fit the code. Only for a database that Wiblet made for trying things. */
+  throwaway?: boolean | undefined
   /** Where plugins find their settings. */
   env?: NodeJS.ProcessEnv
   /** Shows pages that nobody has published, and takes the whole content at once. Whoever runs it decides who can see it. */
@@ -55,7 +61,7 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, test, dev, local, preview = true }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -130,7 +136,10 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       const needs = mediaInCode().filter((id) => !media.has(id))
       return send(response, 200, { bridge: BRIDGE_VERSION, site: { ...describeSite(site), ...(site.plugins?.length && { plugins: plugins.describe(site) }) }, ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
-    if (action === 'check' && request.method === 'GET') return send(response, 200, { problems: check(site) })
+    if (action === 'check' && request.method === 'GET') {
+      const trouble = await prepare(site)
+      return send(response, 200, { problems: check(site), ...(trouble && { trouble }) })
+    }
     if (action === 'content' && request.method === 'GET') return send(response, 200, { published })
     if (action === 'addresses' && request.method === 'GET') { lookForMoves(site); return send(response, 200, addresses.list()) }
     // The process that visitors get draws no drafts, because a slow one would hold them up.
@@ -236,10 +245,12 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
   /** What each plugin last had trouble with. */
   const troubles = new Map<string, string>()
+  const database = openDatabase({ url: databaseUrl, throwaway, before: oldRows(join(data, 'plugins')) })
   const plugins = openPlugins({
-    data, env, mode: test ? 'test' : dev ? 'local' : 'live',
+    database, env, mode: test ? 'test' : dev ? 'local' : 'live',
     address: (site) => address ?? site.address,
     pages: (site) => openPages(site, published).map(({ id, path }) => ({ id, path })),
+    content: (site) => visiblePlaces(site).map((place) => { const release = published[place.id]; const content = release?.content ?? place.start; return { id: place.id, path: place.path, title: place.title(content), content, ...(release && { publishedAt: release.publishedAt }) } }),
     // Drawing a page for a plugin goes the same way as for any visitor.
     async page(site, { headers, url }, path, state, status = 200) {
       const seen: { status: number; headers: Record<string, string>; body: string } = { status: 200, headers: {}, body: '' }
@@ -248,6 +259,14 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       return new Response(seen.body, { status: seen.status, headers: { ...seen.headers, 'cache-control': 'no-store' } })
     },
   })
+
+  async function prepare(site: Site) {
+    try { await database.ready(site.plugins ?? []); return } catch (error) {
+      if (error instanceof DatabaseOff || error instanceof TablesWrong) return error.message
+      console.error(plainly(error))
+      return 'The tables that its plugins need couldn’t be made. The website’s log shows more.'
+    }
+  }
 
   async function show(request: IncomingMessage, response: ServerResponse, site: Site, { state, status }: { state?: Record<string, unknown>; status?: number } = {}) {
     const url = new URL(request.url ?? '/', 'http://website')
@@ -304,7 +323,14 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
         response.end(fault ?? 'Something went wrong with this page. Try again in a little while.')
       }
     },
-    stop: () => plugins.stop(),
+    /** Makes the tables that its plugins need, and says why if it can't. */
+    prepare: async () => prepare(await load()),
+    /** What its plugins kept in SQLite while the build from before was still running. */
+    async bringTheRest() {
+      const { plugins: all = [] } = await load()
+      if (hasOldRows(join(data, 'plugins'), all.map((one) => one.name))) await database.bringTheRest(all).catch((error: unknown) => console.error(plainly(error)))
+    },
+    stop: () => database.stop(),
     idle: () => plugins.idle(),
     /** Pages that visitors can't see yet, by title. */
     unpublished: async () => {

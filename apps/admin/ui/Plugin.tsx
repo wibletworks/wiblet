@@ -15,6 +15,7 @@ export function PluginScreen({ plugin }: { plugin: Described }) {
       <h1>{plugin.title}</h1>
       <Setup plugin={plugin} />
       <PluginPart plugin={plugin.name} place="menu" />
+      {plugin.reads && <p className="when">Its code can also read {plugin.reads.map((one, index) => <span key={one}>{index > 0 && ', '}{one === 'content' ? 'everything that’s published' : <code>{one}</code>}</span>)}.</p>}
     </div>
   )
 }

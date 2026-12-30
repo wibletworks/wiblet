@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { startHost, testLink, type HostState } from 'wiblet/host'
 import { buildSite } from 'wiblet/build'
-import { addPackages, freePort, install, startAlone } from './install.ts'
+import { addPackages, freePort, install, openDatabaseFor, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 const key = 'a-key-that-is-long-enough'
@@ -94,6 +94,45 @@ test('a build takes over once it has drawn every page, and a broken one never do
   assert.match(await visit(), /^200 .*id="one"/s)
   assert.equal((await bridge(host.url, 'build/build-9', { method: 'POST' })).status, 422)
   assert.ok(!readdirSync(join(data, 'builds')).some((name) => name.startsWith('.new')))
+})
+
+/** Beside the website's page, a plugin that keeps something. */
+const COUNTER = (tables: string, more = '') => `
+import { definePlugin } from 'wiblet'
+export const counter = definePlugin({ name: 'counter', title: 'Counter', tables: [${tables}], routes: { async add(request, { database }) { const rows = await database\`INSERT INTO visits DEFAULT VALUES RETURNING *, (SELECT count(*) FROM visits) AS before\`; return Response.json({ ...rows[0]${more} }) } } })
+`
+test('what a plugin keeps stays through new builds and going back, and a build that can’t use it isn’t put live', async (t) => {
+  const site = website(t)
+  const folder = join(site.place, 'site')
+  const siteFile = join(folder, 'src/site.tsx')
+  writeFileSync(siteFile, `import { counter } from './counter.ts'\n${readFileSync(siteFile, 'utf8').replace('pages: { home },', 'pages: { home },\n  plugins: [counter],')}`)
+  const pack = (tables: string, more?: string) => { writeFileSync(join(folder, 'src/counter.ts'), COUNTER(tables, more)); return site.pack() }
+  const first = "'CREATE TABLE visits (id int GENERATED ALWAYS AS IDENTITY)'"
+  const one = await pack(first)
+  const add = async (url: string, headers = {}) => (await fetch(`${url}/_plugins/counter/add`, { headers })).json()
+
+  const none = await startHost({ key, data: join(site.place, 'none'), port: 0, env: { PATH: process.env.PATH } })
+  t.after(() => none.stop())
+  assert.match((await put(none.url, one)).body.message!, /can’t use the website’s database, so it isn’t live\. This website has no database yet\. Set WIBLET_DATABASE_URL/)
+
+  const env = { PATH: process.env.PATH, WIBLET_DATABASE_URL: await openDatabaseFor(t) }
+  const host = await startHost({ key, data: join(site.place, 'data'), port: 0, env })
+  t.after(() => host.stop())
+  assert.equal((await put(host.url, one)).status, 200)
+  assert.deepEqual(await add(host.url), { id: 1, before: 0 })
+  assert.equal((await put(host.url, await pack(`${first}, "ALTER TABLE visits ADD COLUMN page text DEFAULT '/'"`))).status, 200)
+  assert.deepEqual(await add(host.url), { id: 2, page: '/', before: 1 })
+  assert.equal((await bridge(host.url, 'build/build-1', { method: 'POST' })).status, 200)
+  assert.deepEqual(await add(host.url), { id: 3, page: '/', before: 2 })
+  assert.match((await put(host.url, await pack("'CREATE TABLE visits (id bigint)'"))).body.message!, /Change 1 to the tables of Counter says something else/)
+  assert.deepEqual(await add(host.url), { id: 4, page: '/', before: 3 })
+
+  // The test website can only open its own files, and still gets to a database of its own.
+  const test = await startHost({ key, data: join(site.place, 'test'), port: 0, test: 'http://localhost', env: { ...env, WIBLET_DATABASE_URL: await openDatabaseFor(t) } })
+  t.after(() => test.stop())
+  assert.equal((await put(test.url, one)).status, 200)
+  const cookie = (await fetch(testLink(test.url, key), { redirect: 'manual' })).headers.getSetCookie()[0]!.split(';')[0]!
+  assert.deepEqual(await add(test.url, { cookie }), { id: 1, before: 0 })
 })
 
 test('a test website is only for people the admin sends, and shows what isn’t published', async (t) => {

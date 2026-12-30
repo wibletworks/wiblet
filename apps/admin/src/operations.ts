@@ -317,7 +317,7 @@ export const operations = {
         website: { ...status, name: site?.name },
         pages: site?.pages.map((one) => describe(context, one).summary) ?? [],
         collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length })) ?? [],
-        plugins: site?.plugins?.map(({ name, title, screens, settings }) => ({ name, title, screens, settings })) ?? [],
+        plugins: site?.plugins?.map(({ name, title, screens, settings, reads }) => ({ name, title, screens, settings, ...(reads && { reads }) })) ?? [],
       }
     },
   }),

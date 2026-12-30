@@ -6,6 +6,7 @@ import { createLogger, createServer as createVite, searchForWorkspaceRoot } from
 import { faultOf, faultPage, openWork, previewPlugin, watchCode, withInfo, type Drawn } from './dev.ts'
 import { listen } from './http.ts'
 import type { Site } from './index.ts'
+import { startLocalDatabase } from './local-database.ts'
 import { createWebsite } from './website.ts'
 
 export interface SiteOptions {
@@ -28,6 +29,8 @@ const savedAt = (file: string) => statSync(file, { throwIfNoEntry: false })?.mti
 export async function startSite({ root, port, key, data = join(root, '.wiblet'), watch = true }: SiteOptions) {
   // Settings for plugins, such as a key for sending email. Git leaves this file out.
   if (watch && existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'))
+  // Someone who'd rather have a server of their own can name it.
+  const local = process.env.WIBLET_DATABASE_URL ? undefined : await startLocalDatabase(join(data, 'database'))
   const server = createServer()
   if (watch) process.env.WIBLET_CODE_ROOT = root
   const logger = createLogger('warn')
@@ -49,8 +52,8 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
   })
   const work = openWork(root, (news) => vite.ws.send('wiblet:work', news), () => vite.ws.clients.size)
   if (watch) vite.ws.on('wiblet:drawn', (page: Drawn) => work.drew(page))
-  let close = () => {}
-  const stop = async () => { work.stop(); for (const one of settling.values()) clearTimeout(one); await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)); close() }
+  let close = async () => {}
+  const stop = async () => { work.stop(); for (const one of settling.values()) clearTimeout(one); await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await close(); await local?.stop() }
   let changes = 0
   const change = watch ? watchCode(root) : undefined
   // Word of a save can come while the file is only half written, and Vite's watcher leaves out a second save within 50 ms, such as an editor tidying the code. So each file gets a moment, and if it was saved again in that time, everyone hears of it again.
@@ -73,6 +76,7 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
     const website = createWebsite({
       key,
       data,
+      database: local?.url ?? process.env.WIBLET_DATABASE_URL,
       changes: () => changes,
       load: async () => {
         try {
