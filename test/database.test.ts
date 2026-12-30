@@ -115,6 +115,13 @@ test('a transaction says so when nothing was kept, and ends when it ends', async
   assert.equal(words, 'Postgres couldn’t use one of the values (22P02, invalid input syntax for type integer)')
   assert.deepEqual(await ask(({ database }) => database`INSERT INTO people (name) VALUES (${'C\u0000y\ud83d'}) RETURNING name`), [{ name: 'Cy\ufffd' }])
   assert.equal((await ask(({ database }) => database`SELECT * FROM people`)).length, 2)
+  // One inside another is taken back by itself, and several at once take turns.
+  assert.equal(await ask(({ database }) => database.transaction(async (database) => {
+    await database`INSERT INTO people (name) VALUES ('Dee')`
+    const add = (name: string, fails = false) => database.transaction(async (database) => { await database`INSERT INTO people (name) VALUES (${name})`; if (fails) throw new Error('No') }).catch((error: Error) => error.message)
+    return (await Promise.all([add('Eli'), add('Flo', true), add('Ana'), add('Gus')])).filter(Boolean).length
+  })), 2)
+  assert.deepEqual((await ask(({ database }) => database`SELECT name FROM people WHERE name > 'D' ORDER BY name`)).map(({ name }: { name: string }) => name), ['Dee', 'Eli', 'Gus'])
 })
 
 test('what plugins kept in SQLite comes across, once', async (t) => {
@@ -128,13 +135,17 @@ test('what plugins kept in SQLite comes across, once', async (t) => {
   const lists = new DatabaseSync(join(data, 'plugins/list.db'))
   lists.exec("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO people VALUES (7, 'Ana')")
   lists.close()
+  const votes = new DatabaseSync(join(data, 'plugins/votes.db'))
+  votes.exec("CREATE TABLE votes (dish TEXT); INSERT INTO votes VALUES ('soup'), ('soup'), ('pie'), ('soup')")
+  votes.close()
   const database = await openDatabaseFor(t)
-  const open = () => openWebsite(t, [forms({ forms: { contact: defineForm({ title: 'Contact', fields: { name: { kind: 'text', label: 'Name' } } }) } }), plugin('list', { tables: ['CREATE TABLE people (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text)'] }, ({ database }) => database`INSERT INTO people (name) VALUES ('Bo') RETURNING id`)], {}, { database, data })
+  const open = () => openWebsite(t, [forms({ forms: { contact: defineForm({ title: 'Contact', fields: { name: { kind: 'text', label: 'Name' } } }) } }), plugin('list', { tables: ['CREATE TABLE people (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text)'] }, ({ database }) => database`INSERT INTO people (name) VALUES ('Bo') RETURNING id`), plugin('votes', { tables: ['CREATE TABLE votes (dish text)'] }, ({ database }) => database`SELECT count(*) AS many FROM votes`)], {}, { database, data })
   let site = await open()
   const answers = async (spam: boolean) => (await site.tool('forms', 'list_answers', { form: 'contact', spam })).body.answer.answers
   assert.deepEqual(await answers(false), [{ id: 'a', form: 'contact', page: '/', at: '2026-12-01T10:00:00.000Z', values: { name: 'Zoë "a"' }, spam: false }])
   assert.equal((await answers(true)).length, 1)
   assert.deepEqual((await site.tool('list', 'ask')).body.answer, [{ id: 8 }], 'and it counts on from there')
+  assert.deepEqual((await site.tool('votes', 'ask')).body.answer, [{ many: 4 }], 'the same row more than once')
   await site.tool('forms', 'delete_answer', { id: 'a' })
   // The build from before is still in use for a while, because the new one wasn't put live. One of its rows makes no sense to Postgres.
   const again = new DatabaseSync(join(data, 'plugins/forms.db'))
@@ -146,6 +157,7 @@ test('what plugins kept in SQLite comes across, once', async (t) => {
   last.prepare("INSERT INTO answers VALUES ('f', 'contact', '/', '2026-12-06T10:00:00.000Z', '{}', 0, NULL, NULL)").run()
   last.close()
   await site.website.bringTheRest()
+  assert.deepEqual((await site.tool('votes', 'ask')).body.answer, [{ many: 4 }])
   assert.deepEqual((await answers(false)).map(({ id }: { id: string }) => id), ['f', 'e'])
 })
 

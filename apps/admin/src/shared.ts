@@ -140,7 +140,16 @@ export function writeField(map: Shared, name: string, field: Field, value: unkno
   rewrite(part(map, name, Y.Text), value as string)
 }
 
-const newId = () => Math.random().toString(36).slice(2, 10)
+/** Nobody else makes the same one, because each copy of a draft has a number of its own and counts what it adds. */
+const newId = ({ doc }: Shared) => `${doc!.clientID.toString(36)}-${Y.getState(doc!.store, doc!.clientID).toString(36)}`
+
+/** Fills a new draft. Doing it again from the same content gives the very same draft, so whoever was typing in the first one can go on in the second. */
+export function begin(doc: Y.Doc, fields: Fields, content: Content) {
+  const own = doc.clientID
+  doc.clientID = [...JSON.stringify(content)].reduce((sum, one) => Math.imul(sum ^ one.codePointAt(0)!, 16777619) >>> 0, 2166136261)
+  doc.transact(() => write(contentOf(doc), fields, content))
+  doc.clientID = own
+}
 
 function writeList(map: Shared, field: ListField, values: Content[], clean: boolean) {
   const old = inOrder(map).map(([id, item]) => ({ id, item, content: read(item, field.fields).content, used: false }))
@@ -150,7 +159,7 @@ function writeList(map: Shared, field: ListField, values: Content[], clean: bool
   values.forEach((_, index) => { found[index] ??= old[index]?.used ? undefined : take(old[index]) })
   const items = values.map((value, index) => {
     let item = found[index] ?? take(old.find((one) => !one.used))
-    if (!item) map.set(newId(), item = new Y.Map())
+    if (!item) map.set(newId(map), item = new Y.Map())
     write(item, field.fields, value, clean)
     return item
   })
@@ -177,7 +186,7 @@ function arrange(items: Shared[]) {
 export function addItem({ map, field }: { map: Shared; field: ListField }, content: Content) {
   const item: Shared = new Y.Map()
   const all = inOrder(map).map(([, one]) => one)
-  map.set(newId(), item)
+  map.set(newId(map), item)
   write(item, field.fields, content)
   arrange([...all, item])
 }

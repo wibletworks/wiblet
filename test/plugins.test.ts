@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { definePlugin, defineService, offer, type Plugin } from 'wiblet'
-import { defineForm, forms } from 'wiblet/forms'
+import { createElement } from 'react'
+import { defineForm, Form, forms } from 'wiblet/forms'
 import { checkPlugins } from '../packages/wiblet/src/plugins.ts'
 import { askDatabase, install, keys } from './install.ts'
 import { openWebsite } from './website.ts'
@@ -68,6 +69,17 @@ test('a visitor sends a form without JavaScript, and it’s kept beside the webs
   assert.equal((await use('list_answers', { form: 'feedback' }, looker)).status, 403)
   assert.equal((await it.call('plugin_screen', { plugin: 'forms', place: 'menu' }, looker)).status, 403)
   assert.equal((await use('list_answers', { form: 'feedback' })).body.answers.length, 2, 'they’re still there after the website started again')
+})
+
+test('a form that can’t be kept comes back with everything still in it', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const contact = defineForm({ title: 'Contact', fields: { words: { kind: 'longText', label: 'Message' } } })
+  const site = await openWebsite(t, [forms({ forms: { contact } })], {}, { database: 'postgres://nobody@127.0.0.1:1/none' }, () => createElement(Form, { form: contact }))
+  const sent = await fetch(`${site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: words({ _form: 'contact', _page: '/', words: 'A long story.' }) })
+  const page = await sent.text()
+  assert.equal(sent.status, 503)
+  assert.match(page, /We couldn’t take this just now/)
+  assert.match(page, />A long story\.<\/textarea>/)
 })
 
 test('an agent gets each plugin’s tools as its own', async (t) => {

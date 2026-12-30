@@ -33,12 +33,16 @@ export function openDatabase({ url, before, throwaway }: { url: string | undefin
     const columns = new Map<string, Set<string>>()
     for (const { table, column } of rows) columns.set(table, (columns.get(table) ?? new Set()).add(column))
     let [come, left] = [0, 0]
+    /** How often the very same row came by, because a table without a key can have it twice. */
+    const seen = new Map<string, number>()
     for (const { table, row } of before(plugin, columns)) {
       // Each comes once, so one that was deleted here since stays away.
-      const id = createHash('sha256').update(JSON.stringify([table, row])).digest('base64url').slice(0, 32)
-      if (!(await one.query('INSERT INTO wiblet.brought (plugin, row) VALUES ($1, $2) ON CONFLICT DO NOTHING', [plugin, id])).rowCount) continue
+      const same = createHash('sha256').update(JSON.stringify([table, row])).digest('base64url').slice(0, 32)
+      const times = (seen.get(same) ?? 0) + 1
+      seen.set(same, times)
       const names = Object.keys(row)
       await one.query('SAVEPOINT row')
+      if (!(await one.query('INSERT INTO wiblet.brought (plugin, row) VALUES ($1, $2) ON CONFLICT DO NOTHING', [plugin, times > 1 ? `${same} ${times}` : same])).rowCount) continue
       try {
         await one.query(`INSERT INTO ${quote(name)}.${quote(table)} (${names.map(quote).join(', ')}) OVERRIDING SYSTEM VALUE VALUES (${names.map((_, index) => `$${index + 1}`).join(', ')}) ON CONFLICT DO NOTHING`, Object.values(row).map(clean))
         come++

@@ -69,6 +69,7 @@ test('wrong passwords say nothing about who has an account, and run out', async 
   const tries = await Promise.all(Array.from({ length: 8 }, () => stranger.post('sign_in', { email: 'sam@example.com', password: 'not the password' })))
   assert.equal(tries.filter(({ status }) => status === 401).length, 4, 'even all at once')
   assert.equal((await stranger.post('sign_in', { email: 'sam@example.com', password: PASSWORD })).status, 429)
+  for (const same of ['s\0am@example.com', ' SAM@example.com']) assert.equal((await stranger.post('sign_in', { email: same, password: PASSWORD })).status, 429, 'the same address, written in another way')
 })
 
 test('people are invited, show by name, and can be removed', async (t) => {

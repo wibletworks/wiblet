@@ -6,7 +6,7 @@ import { sameContent } from 'wiblet/content'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { lastWords } from './rich.ts'
-import { contentOf, cursorAt, placeOfCursor, read, SAY, write, type Here } from './shared.ts'
+import { begin, contentOf, cursorAt, placeOfCursor, read, SAY, write, type Here } from './shared.ts'
 import type { Me } from './people.ts'
 import type { Store } from './store.ts'
 
@@ -42,9 +42,11 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
   /** Opens a draft, and fits it to the fields that the code has now. It asks what the draft says at this very moment, because someone may have typed since anyone last looked. */
   function open(page: string, fields: Fields, says: () => Content): Draft {
     let one = drafts.get(page)
+    let isNew = false
     if (!one) {
       const doc = new Y.Doc()
       const saved = store.document(page)
+      isNew = !saved
       if (saved) Y.applyUpdate(doc, saved)
       const awareness = new Awareness(doc)
       clearInterval(awareness._checkInterval)
@@ -60,6 +62,8 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     }
     one.fields = fields
     const content = says()
+    // It may have been open before, and the admin stopped before the database had it.
+    if (isNew) begin(one.doc, fields, content)
     const now = read(contentOf(one.doc), fields)
     if (now.missing.length || !sameContent(now.content, content)) one.doc.transact(() => write(contentOf(one!.doc), fields, content))
     return one
@@ -175,9 +179,8 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
           if (kind === SAY.update) {
             const count = readVarUint(from)
             Y.applyUpdate(one.doc, readVarUint8Array(from), { by, screen } satisfies Who)
-            const revision = revisionOf(page)
-            // It isn't saved until the database says so, and typing doesn't wait for that.
-            return void store.settled().then(() => send(message(page, SAY.saved, count, revision)), () => undefined)
+            // It isn't saved until the database says so, and typing doesn't wait for that. The screen has heard of every change up to then.
+            return void store.settled().then(() => send(message(page, SAY.saved, count, revisionOf(page))), () => undefined)
           }
           if (kind === SAY.here) {
             const update = readVarUint8Array(from)
