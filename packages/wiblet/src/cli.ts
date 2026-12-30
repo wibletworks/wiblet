@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The wiblet command, for building a website in its own folder.
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { parseEnv } from 'node:util'
 import { buildSite } from './build.ts'
 import { addressFrom, addressOf, ConnectProblem, copyContent, lastCopy, saveAddress } from './connect.ts'
 import { init, update } from './init.ts'
@@ -102,6 +103,10 @@ if (command === 'init') {
   console.log(`Built ${relative(root, await buildSite({ root }))}`)
 } else if (command === 'start') {
   await needPort('Website', 'WIBLET_SITE_PORT', Number(port))
+  // Only npm run dev reads it, because a server has no such file. Its names are said and never its values.
+  const file = join(root, '.env')
+  const unread = existsSync(file) ? Object.keys(parseEnv(readFileSync(file, 'utf8'))).filter((name) => process.env[name] === undefined) : []
+  if (unread.length) console.log(`There’s a .env file here, and npm start doesn’t read it, so ${unread.length > 1 ? 'these aren’t' : 'this isn’t'} set: ${unread.join(', ')}.\nTo start the website with it:  node --env-file=.env ${relative(root, process.argv[1]!)} start\n`)
   const { startLocalDatabase } = await import('./local-database.ts')
   const local = process.env.WIBLET_DATABASE_URL ? undefined : await startLocalDatabase(join(data, 'database'))
   const [website] = runTogether([{ args: [join(await buildSite({ root }), 'server.js')], env: { PORT: port, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_DATA: data, WIBLET_LOCAL: '1', ...(local && { WIBLET_DATABASE_URL: local.url }) } }])

@@ -1,4 +1,4 @@
-import { defineCollection, definePage, field, RichText, useEntries, type Entry, type ContentOf } from 'wiblet'
+import { defineCollection, definePage, field, RichText, useEntries, type EntryOf } from 'wiblet'
 
 const fields = {
   title: field.text({ label: 'Title', max: 80 }),
@@ -27,7 +27,7 @@ export const posts = defineCollection({
 })
 
 /** A post as it's shown in a list. It only ever has published words in it. */
-export const PostRow = ({ post }: { post: Entry<ContentOf<typeof fields>> }) => (
+export const PostRow = ({ post }: { post: EntryOf<typeof posts> }) => (
   <li>
     <h2><a href={post.path}>{post.content.title}</a></h2>
     <p>{post.content.summary}</p>

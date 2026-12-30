@@ -245,6 +245,25 @@ Each name in `routes` is an address: `join` is `/_plugins/waiting-list/join`. It
 - **Only change something on a POST.** A GET is for looking, because any website can link to it.
 - **What people send about themselves is personal.** Give the tools that show it the level `edit`, not `read`. Don’t write it to the log.
 
+### Remember something about a visitor
+
+To keep something between visits, such as what’s in someone’s basket, a route can set a cookie. Keep the thing itself in [your tables](#the-database), and only a random id in the cookie:
+
+```tsx
+async add(request, context) {
+  const known = /(?:^|; )basket=([\w-]{36})(?:;|$)/.exec(request.headers.get('cookie') ?? '')?.[1]
+  const basket = known ?? crypto.randomUUID()
+  // … put it in the basket …
+  const answer = new Response(null, { status: 303, headers: { location: '/_plugins/shop/basket' } })
+  if (!known) answer.headers.append('set-cookie', `basket=${basket}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${request.url.startsWith('https:') ? '; Secure' : ''}`)
+  return answer
+}
+```
+
+- **Only routes can read cookies.** A page is the same for everyone, so its components never see who’s visiting. Show what’s in the basket from a route, with `context.page`, and link to that.
+- **A visitor can change a cookie,** so check it like anything else that they send. A random id is no use to anyone who guesses, and a name or a price is.
+- **The law may ask you to tell people.** One that the visitor needs for what they asked for, such as a basket, is usually fine without a question. One for following people around isn’t.
+
 ### Only from the website’s own pages
 
 **Wiblet refuses what a page on another website sends to your addresses.** Otherwise it could send your form in the name of someone who’s visiting it. You don’t have to do anything for this. It covers everything but GET and HEAD, and the other website gets a 403.

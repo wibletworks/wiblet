@@ -362,6 +362,19 @@ export default definePage({
 
 Both give you published content only, from the website’s own copy. Drafts never show in them, and the admin doesn’t have to be on. `useEntries` puts the newest first, by when each was first published. `useEntry` gives `undefined` when nothing is chosen or the entry has been taken down, so handle that.
 
+To give an entry or a list of them to a component of your own, use `EntryOf`:
+
+```tsx
+import { useEntries, type EntryOf } from 'wiblet'
+import { posts } from './posts.tsx'
+
+function PostList({ all }: { all: EntryOf<typeof posts>[] }) {
+  return <ul>{all.map((post) => <li key={post.id}><a href={post.path}>{post.content.title}</a></li>)}</ul>
+}
+
+export const Latest = () => <PostList all={useEntries(posts).slice(0, 3)} />
+```
+
 `sites/docs/src/posts.tsx` is a whole blog made this way.
 
 ## Change the fields later
@@ -416,7 +429,7 @@ export default defineSite({
 const stock = await fetch('https://shop.example/stock', { headers: { authorization: `Bearer ${process.env.SHOP_KEY}` } })
 ```
 
-The admin then asks an owner for each one, and [the website gets it from there](plugins.md#settings-and-secrets). On your own computer, it goes in `.env`.
+The admin then asks an owner for each one, and [the website gets it from there](plugins.md#settings-and-secrets). On your own computer, it goes in `.env`, which only `npm run dev` reads.
 
 - **`label`** says what it is, for whoever has to find it.
 - **`optional`** means that the website works without it, so nobody is told that it’s missing.

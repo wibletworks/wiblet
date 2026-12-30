@@ -60,7 +60,7 @@ export function Agents({ onServer = false }: { onServer?: boolean | undefined })
 
       <h2>Connect an agent</h2>
       <p>Run its command in a terminal{!onServer && ' on this computer'}. The agent opens this admin in your browser, and you let it in there.</p>
-      {command('Claude Code', `claude mcp add --transport http wiblet ${list.url} && claude mcp login wiblet`, 'In Claude Code itself, /mcp does the same.')}
+      {command('Claude Code', `claude mcp add --transport http wiblet ${list.url} && claude mcp login wiblet`, 'Start a new Claude Code session afterwards. If an agent runs this for you, signing in may fail, because it needs a terminal that you can type in.')}
       {command('Codex', `codex mcp add wiblet --url ${list.url}`, 'It signs in right away. Start a new Codex session afterwards.')}
       <p className="after">Any other agent needs this address: <code>{list.url}</code></p>
 

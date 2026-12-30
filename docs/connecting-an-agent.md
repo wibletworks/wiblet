@@ -23,15 +23,25 @@ The agent opens Wiblet in your browser. If people [sign in](signing-in.md) here,
 - **What to call it.** Its changes show as that name. Once people sign in, they show whose it is too, such as “Codex for Sam Lee”.
 - **What it can do.** It can edit and publish, edit but not publish, or only look. It doesn’t get the tools for the rest.
 
+**Start a new session with the agent now.** One that was already open may not have Wiblet’s tools.
+
 Then ask it for something, such as “Change the heading on the home page to Hello, and publish it”.
 
 Any other agent that supports MCP over HTTP works the same way, and needs the address on the Agents screen, such as `http://localhost:4700/mcp`. An agent on the web can only reach an admin on a server.
+
+**Run the command yourself, in a terminal of your own.** Signing in needs one that you can type in, so it can stop with an error if an agent runs it for you. An agent that has to do it alone needs [a token](#use-a-token-instead).
 
 If it says that it isn’t signed in, sign in again with `claude mcp login wiblet` or `codex mcp login wiblet`. It takes the place of the one you had by that name.
 
 ## Use a token instead
 
 A script, or a tool that can’t open a browser, can send an access token. Press **Make a token** on the Agents screen, say what it’s for and what it can do, and copy it. Wiblet only shows it once. Send it with each request, as `Authorization: Bearer` and then the token.
+
+For Claude Code, that’s:
+
+```sh
+claude mcp add --transport http wiblet http://localhost:4700/mcp --header "Authorization: Bearer $WIBLET_TOKEN"
+```
 
 Treat a token like a password. It works until someone removes it.
 
