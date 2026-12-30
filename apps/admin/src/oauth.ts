@@ -1,8 +1,8 @@
 // Lets an agent sign in with OAuth, as MCP describes it: it opens the browser, and the person there says yes. oidc-provider does the protocol, and access.ts keeps what they said yes to.
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { DatabaseSync } from 'node:sqlite'
 import Provider, { errors, interactionPolicy, type Adapter, type AdapterPayload } from 'oidc-provider'
+import type { Database } from 'wiblet'
 import { isLevel, LEVELS, reaches, STAYS, type Access, type AgentRow, type Level } from './access.ts'
 import type { Me } from './people.ts'
 import { Problem } from './problem.ts'
@@ -15,32 +15,32 @@ const UNFINISHED = 500
 export interface Asking { name: string; /** Where its description comes from, if that can be checked. */ from?: string; /** Where the browser goes afterwards. */ backTo: string; here: boolean; level: Level; /** What this person's others that signed in are called. */ others: string[] }
 
 /** Whatever oidc-provider has to remember, in one table. What an agent sends as proof is only kept as a digest. */
-function openStorage(db: DatabaseSync) {
-  db.exec('CREATE TABLE IF NOT EXISTS oauth (model TEXT NOT NULL, id TEXT NOT NULL, says TEXT NOT NULL, agent TEXT, granted TEXT, client TEXT, made_at INTEGER NOT NULL, until INTEGER, PRIMARY KEY (model, id))')
+function openStorage(ask: Database) {
   const proof = /Token$|^AuthorizationCode$/
   const now = () => Math.floor(Date.now() / 1000)
   const adapter = (model: string): Adapter => {
     const key = (id: string) => (proof.test(model) ? createHash('sha256').update(id).digest('hex') : id)
-    const find = (id: string) => {
-      const row = db.prepare('SELECT says FROM oauth WHERE model = ? AND id = ? AND (until IS NULL OR until > ?)').get(model, key(id), now()) as { says: string } | undefined
-      return row && { ...JSON.parse(row.says) as AdapterPayload, ...(proof.test(model) && { jti: id }) }
+    const find = async (id: string) => {
+      const [row] = await ask<{ says: AdapterPayload }>`SELECT says FROM oauth WHERE model = ${model} AND id = ${key(id)} AND (until IS NULL OR until > ${now()})`
+      return row && { ...row.says, ...(proof.test(model) && { jti: id }) }
     }
     return {
       upsert: async (id, { jti, ...says }, lasts) => {
-        db.prepare('DELETE FROM oauth WHERE until < ?').run(now())
+        await ask`DELETE FROM oauth WHERE until < ${now()}`
         // Anyone who can reach this can start signing an agent in. The ones that nobody finished are forgotten first.
-        if (/^(Client|Interaction|Session)$/.test(model)) db.prepare(`DELETE FROM oauth WHERE model = ?1 AND id IN (SELECT id FROM oauth WHERE model = ?1 AND id NOT IN (SELECT client FROM oauth WHERE model = 'Grant') ORDER BY made_at DESC, rowid DESC LIMIT -1 OFFSET ${UNFINISHED})`).run(model)
+        if (/^(Client|Interaction|Session)$/.test(model)) await ask`DELETE FROM oauth WHERE model = ${model} AND id IN (SELECT id FROM oauth one WHERE model = ${model} AND NOT EXISTS (SELECT FROM oauth WHERE model = 'Grant' AND client = one.id) ORDER BY made_at DESC, number DESC OFFSET ${UNFINISHED})`
         // The rest are forgotten the next day.
-        if (model === 'Client') db.prepare(`DELETE FROM oauth WHERE model = 'Client' AND made_at < ? AND id NOT IN (SELECT client FROM oauth WHERE model = 'Grant')`).run(now() - 24 * HOUR)
-        db.prepare('INSERT INTO oauth VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET says = excluded.says, until = excluded.until')
-          .run(model, key(id), JSON.stringify(proof.test(model) ? says : { jti, ...says }), says.accountId ?? null, says.grantId ?? null, says.clientId ?? null, now(), lasts ? now() + lasts : null)
+        if (model === 'Client') await ask`DELETE FROM oauth one WHERE model = 'Client' AND made_at < ${now() - 24 * HOUR} AND NOT EXISTS (SELECT FROM oauth WHERE model = 'Grant' AND client = one.id)`
+        await ask`INSERT INTO oauth (model, id, says, agent, granted, client, made_at, until)
+          VALUES (${model}, ${key(id)}, ${JSON.stringify(proof.test(model) ? says : { jti, ...says })}, ${says.accountId ?? null}, ${says.grantId ?? null}, ${says.clientId ?? null}, ${now()}, ${lasts ? now() + lasts : null})
+          ON CONFLICT (model, id) DO UPDATE SET says = excluded.says, until = excluded.until`
       },
-      find: async (id) => find(id),
+      find,
       findByUserCode: async () => undefined,
-      findByUid: async (uid) => { const row = db.prepare(`SELECT id FROM oauth WHERE model = ? AND says ->> 'uid' = ?`).get(model, uid) as { id: string } | undefined; return row && find(row.id) },
-      consume: async (id) => { const { jti: _, ...says } = find(id) ?? {}; db.prepare('UPDATE oauth SET says = ? WHERE model = ? AND id = ?').run(JSON.stringify({ ...says, consumed: now() }), model, key(id)) },
-      destroy: async (id) => { db.prepare('DELETE FROM oauth WHERE model = ? AND id = ?').run(model, key(id)) },
-      revokeByGrantId: async (id) => { db.prepare('DELETE FROM oauth WHERE granted = ?').run(id) },
+      findByUid: async (uid) => { const [row] = await ask<{ id: string }>`SELECT id FROM oauth WHERE model = ${model} AND says ->> 'uid' = ${uid}`; return row && find(row.id) },
+      consume: async (id) => { const { jti: _, ...says } = await find(id) ?? {}; await ask`UPDATE oauth SET says = ${JSON.stringify({ ...says, consumed: now() })} WHERE model = ${model} AND id = ${key(id)}` },
+      destroy: async (id) => { await ask`DELETE FROM oauth WHERE model = ${model} AND id = ${key(id)}` },
+      revokeByGrantId: async (id) => { await ask`DELETE FROM oauth WHERE granted = ${id}` },
     }
   }
   return adapter
@@ -49,8 +49,8 @@ function openStorage(db: DatabaseSync) {
 /** Shown when there's no agent to go back to and say it to. */
 const errorPage = (message: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wiblet</title><style>:root{color-scheme:light dark}body{max-width:32em;margin:15vh auto;padding:0 24px;font:16px/1.5 system-ui}</style><h1>That agent can’t connect</h1><p>${message.replaceAll(/[&<>"]/g, (one) => `&#${one.charCodeAt(0)};`)}</p><p>Start again from the agent.</p>`
 
-export function openOAuth(db: DatabaseSync, access: Access, prefix: string, secret: string, addressOf: (request: IncomingMessage) => string) {
-  const adapter = openStorage(db)
+export function openOAuth(ask: Database, access: Access, prefix: string, secret: string, addressOf: (request: IncomingMessage) => string) {
+  const adapter = openStorage(ask)
   // Nothing is signed with it, because Wiblet knows its own tokens. oidc-provider has to have one.
   const key = { ...generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' }), alg: 'ES256', use: 'sig' }
 
@@ -65,7 +65,7 @@ export function openOAuth(db: DatabaseSync, access: Access, prefix: string, secr
       jwks: { keys: [key] },
       cookies: { keys: [createHash('sha256').update(`cookies ${secret}`).digest('hex')], names: { session: `${prefix}_agent`, interaction: `${prefix}_asking`, resume: `${prefix}_answer` } },
       // An agent stands for itself here. access.ts knows whose it is.
-      findAccount: (_, id) => (access.find(id) ? { accountId: id, claims: () => ({ sub: id }) } : undefined),
+      findAccount: async (_, id) => (await access.find(id) ? { accountId: id, claims: () => ({ sub: id }) } : undefined),
       clientAuthMethods: ['none', 'client_secret_basic', 'client_secret_post'],
       // An agent on someone's computer listens on whichever port is free.
       clientDefaults: { application_type: 'native', id_token_signed_response_alg: 'ES256' },
@@ -112,7 +112,7 @@ export function openOAuth(db: DatabaseSync, access: Access, prefix: string, secr
     if (!one) { if (all.size > 5) all.clear(); all.set(address, one = open(address)) }
     return one
   }
-  const forget = (agent: string) => { db.prepare('DELETE FROM oauth WHERE agent = ?').run(agent) }
+  const forget = async (agent: string) => { await ask`DELETE FROM oauth WHERE agent = ${agent}` }
   const about = '/.well-known/oauth-protected-resource'
   async function asked(request: IncomingMessage, response: ServerResponse) {
     const { provider } = at(request)
@@ -153,7 +153,7 @@ export function openOAuth(db: DatabaseSync, access: Access, prefix: string, secr
       const token = /^Bearer +(\S+)$/i.exec(request.headers.authorization ?? '')?.[1]
       if (!token) return undefined
       const { provider, resource } = at(request)
-      const found = access.findByToken(token)
+      const found = await access.findByToken(token)
       if (found) return found
       const signedIn = await provider.AccessToken.find(token)
       return signedIn?.isValid && signedIn.aud === resource ? access.find(signedIn.accountId) : undefined
@@ -162,14 +162,14 @@ export function openOAuth(db: DatabaseSync, access: Access, prefix: string, secr
       const { client, back, most } = await asked(request, response)
       // A client whose id is a web address describes itself there. Anyone can say anything about the others.
       const from = URL.parse(client.clientId)?.hostname
-      return { name: (client.clientName ?? '').replace(/ \([^)]*\)$/, '').trim().slice(0, 60) || 'An agent', ...(from && { from }), backTo: back.host || back.protocol, here: isHere(back), level: most, others: access.list(me).filter(({ kind, person }) => kind === 'signed_in' && (person?.id ?? '') === me.id).map((one) => one.name) }
+      return { name: (client.clientName ?? '').replace(/ \([^)]*\)$/, '').trim().slice(0, 60) || 'An agent', ...(from && { from }), backTo: back.host || back.protocol, here: isHere(back), level: most, others: (await access.list(me)).filter(({ kind, person }) => kind === 'signed_in' && (person?.id ?? '') === me.id).map((one) => one.name) }
     },
     /** Lets it in, and gives the address that takes the browser back to it. */
     async approve(request: IncomingMessage, response: ServerResponse, me: Me, name: string, level: Level) {
       const { provider, client, scopes, most } = await asked(request, response)
       if (!reaches(most, level)) throw new Problem('invalid', 'It didn’t ask to do that much.')
-      const { id, before } = access.signIn(name, level, me)
-      before.forEach(forget)
+      const { id, before } = await access.signIn(name, level, me)
+      for (const one of before) await forget(one)
       const grant = new provider.Grant({ accountId: id, clientId: client.clientId })
       grant.addResourceScope(at(request).resource, scopes.filter((one) => reaches(level, one)).join(' '))
       return provider.interactionResult(request, response, { login: { accountId: id, remember: false }, consent: { grantId: await grant.save() } })

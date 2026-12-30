@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, createReadStream } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
-import type { DatabaseSync } from 'node:sqlite'
 import type { Fault } from 'wiblet'
 import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/host'
 import { startLocalDatabase } from 'wiblet/local-database'
@@ -62,7 +61,6 @@ function gitSaid(words: string) {
 }
 
 export interface DeployOptions {
-  db: DatabaseSync
   store: Store
   media: ReturnType<typeof openMedia>
   /** The live website. */
@@ -78,17 +76,14 @@ export interface DeployOptions {
   changed: () => void
 }
 
-export function openDeploys({ db, store, media, website, siteKey, data, test, here, changed }: DeployOptions) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS repository (one INTEGER PRIMARY KEY CHECK (one = 1), address TEXT NOT NULL, branch TEXT NOT NULL, folder TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS builds (id TEXT PRIMARY KEY, commit_id TEXT NOT NULL, message TEXT NOT NULL, author TEXT NOT NULL, committed_at TEXT NOT NULL, started_at TEXT NOT NULL, state TEXT NOT NULL, log TEXT, problems TEXT);
-  `)
-  // It was stopped in the middle of these, so they start again.
-  db.exec(`DELETE FROM builds WHERE state = 'building'`)
+export function openDeploys({ store, media, website, siteKey, data, test, here, changed }: DeployOptions) {
   const limit = (name: string, otherwise: number) => Number(process.env[name]) || otherwise
-  type Row = Record<string, string | null>
-  const repository = () => db.prepare('SELECT address, branch, folder FROM repository').get() as unknown as Repository | undefined
-  const builds = () => (db.prepare('SELECT * FROM builds ORDER BY started_at DESC, rowid DESC').all() as Row[]).map((row): Build => ({ id: row.id!, commit: row.commit_id!, message: row.message!, author: row.author!, committedAt: row.committed_at!, startedAt: row.started_at!, state: row.state as Build['state'], ...(row.log && { log: row.log }), ...(row.problems && { problems: JSON.parse(row.problems) as PageProblem[] }) }))
+  const repository = () => store.kept<Repository>('repository')
+  /** The newest comes first. */
+  const builds = () => store.kept<Build[]>('builds') ?? []
+  const setBuild = (id: string, more: Partial<Build>) => store.keep('builds', builds().map((one) => (one.id === id ? { ...one, ...more } : one)))
+  // It was stopped in the middle of these, so they start again.
+  if (builds().some((one) => one.state === 'building')) store.keep('builds', builds().filter((one) => one.state !== 'building'))
   const place = join(data, 'deploy')
   const code = join(place, 'code')
   const packed = (id: string) => join(place, `${id}.tgz`)
@@ -155,7 +150,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
         const found = await newest(one, branch)
         if (!found) throw new Problem('invalid', branch ? `The repository has no branch called “${branch}”.` : 'The repository has no commits yet.')
         const before = repository()
-        db.prepare('INSERT INTO repository VALUES (1, ?, ?, ?) ON CONFLICT DO UPDATE SET address = excluded.address, branch = excluded.branch, folder = excluded.folder').run(one, found.branch, folder)
+        store.keep('repository', { address: one, branch: found.branch, folder } satisfies Repository)
         // What another repository built has nothing to do with this one.
         if (before && (before.address !== one || before.folder !== folder)) await forget()
         trouble = {}
@@ -169,7 +164,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     throw new Problem('invalid', `Wiblet can’t read that repository. Check the address. If it’s private, add Wiblet’s key to it, then try again.${gitSaid(said)}`)
   }
   async function forget() {
-    db.exec('DELETE FROM builds')
+    store.keep('builds', undefined)
     rmSync(code, { recursive: true, force: true })
     await clear()
   }
@@ -184,19 +179,19 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
   async function build(from: Repository, commit: string) {
     const id = `${new Date().toISOString().replaceAll(/\D/g, '').slice(0, 14)}-${commit.slice(0, 7)}`
     const one: Build = { id, commit, message: '', author: '', committedAt: new Date().toISOString(), startedAt: new Date().toISOString(), state: 'building' }
-    db.prepare('INSERT INTO builds VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)').run(id, commit, '', '', one.committedAt, one.startedAt, one.state)
+    store.keep('builds', [one, ...builds()])
     changed()
     let log = ''
     const heard = (words: string) => { log = (log + words).slice(-LOG) }
     const step = (name: string, args: string[], cwd: string) => { heard(`\n$ ${name} ${args.join(' ')}\n`); return command(name, args, cwd, SLOWEST, heard) }
-    const finish = (state: Build['state'], problems?: PageProblem[]) => { db.prepare('UPDATE builds SET state = ?, log = ?, problems = ? WHERE id = ?').run(state, state === 'failed' ? log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() : null, problems?.length ? JSON.stringify(problems) : null, id); changed() }
+    const finish = (state: Build['state'], problems?: PageProblem[]) => { setBuild(id, { state, ...(state === 'failed' && { log: log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() }), ...(problems?.length && { problems }) }); changed() }
     try {
       if (!existsSync(join(code, '.git'))) { rmSync(code, { recursive: true, force: true }); mkdirSync(code, { recursive: true }); await command('git', ['init', '-q'], code) }
       await step('git', ['fetch', '-q', '--depth', '1', '--', from.address, commit], code).catch(() => step('git', ['fetch', '-q', '--depth', '50', '--', from.address, `refs/heads/${from.branch}`], code))
       await command('git', ['checkout', '-q', '-f', commit], code)
       await command('git', ['clean', '-ffdxq'], code)
       const [message = '', author = '', at = ''] = (await command('git', ['log', '-1', '--format=%s%x00%an%x00%cI'], code)).trim().split('\0')
-      db.prepare('UPDATE builds SET message = ?, author = ?, committed_at = ? WHERE id = ?').run(message, author, at, id)
+      setBuild(id, { message, author, committedAt: at })
       changed()
       const folder = resolve(code, from.folder)
       if (folder !== code && !folder.startsWith(code + sep)) throw new Trouble('The website’s folder is outside its repository.')
@@ -221,7 +216,8 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
       finish('failed')
     }
     // Only the newest few can still be put live from here. The live website keeps its own last ones.
-    for (const state of ['ready', 'failed']) for (const old of builds().filter((one) => one.state === state).slice(KEPT)) db.prepare('DELETE FROM builds WHERE id = ?').run(old.id)
+    const old = new Set(['ready', 'failed'].flatMap((state) => builds().filter((one) => one.state === state).slice(KEPT)))
+    store.keep('builds', builds().filter((one) => !old.has(one)))
     await clear()
   }
 
@@ -302,7 +298,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     connect,
     /** Draws drafts, and tries out what's about to go live, so the live website doesn't have to. */
     drawing,
-    async disconnect() { db.exec('DELETE FROM repository'); await host?.stop(); await local?.stop(); host = testing = local = undefined; await working; await forget(); trouble = {} },
+    async disconnect() { store.keep('repository', undefined); await host?.stop(); await local?.stop(); host = testing = local = undefined; await working; await forget(); trouble = {} },
     async state(owner: boolean): Promise<Deploys> {
       const from = repository()
       const [live, testNow, faults] = await Promise.all([about(website), testing ? about(testing) : undefined, website.describe().then((one) => one.faults, () => undefined)])

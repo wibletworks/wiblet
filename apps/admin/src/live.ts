@@ -10,14 +10,16 @@ const PAUSE = 300
 /** How often each screen is asked whether it's still there. A browser answers by itself, even for a tab that nobody has looked at for hours. */
 const BEAT = 15_000
 
-export function openLive(server: Server, allowed: (request: IncomingMessage) => Me | undefined, together: () => Together, openPage: (page: string) => Promise<unknown>) {
+export function openLive(server: Server, allowed: (request: IncomingMessage) => Promise<Me | undefined>, together: () => Together, openPage: (page: string) => Promise<unknown>) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 5_000_000 })
   const asked = new WeakSet<object>()
   const whose = new WeakMap<object, string>()
   const beat = setInterval(() => { for (const one of sockets.clients) if (asked.has(one)) one.terminate(); else { asked.add(one); one.ping() } }, BEAT)
   beat.unref()
-  server.on('upgrade', (request, socket, head) => {
-    const me = request.url === '/live' ? allowed(request) : undefined
+  server.on('upgrade', async (request, socket, head) => {
+    socket.on('error', () => socket.destroy())
+    const me = request.url === '/live' ? await allowed(request).catch(() => undefined) : undefined
+    if (socket.destroyed) return
     if (!me) return void socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n')
     sockets.handleUpgrade(request, socket, head, (open) => {
       open.binaryType = 'nodebuffer'

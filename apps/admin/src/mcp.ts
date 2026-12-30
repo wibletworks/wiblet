@@ -2,6 +2,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { DatabaseOff } from 'wiblet/postgres'
 import { reaches, type Level } from './access.ts'
 import { levelOf, operations, run, toolInput, type Context } from './operations.ts'
 import { Problem } from './problem.ts'
@@ -27,8 +28,9 @@ export async function answerMcp(context: Context & { level: Level }, request: In
       try {
         return { content: [{ type: 'text' as const, text: JSON.stringify(await use(given), null, 2) }] }
       } catch (error) {
-        if (!(error instanceof Problem)) console.error(error)
-        const answer = error instanceof Problem ? { problem: error.code, message: error.message, fields: error.problems } : { problem: 'fault', message: 'Wiblet hit a fault of its own. Its terminal shows more.' }
+        const isOff = error instanceof DatabaseOff
+        if (!(error instanceof Problem || isOff)) console.error(error)
+        const answer = isOff ? { problem: 'database_off', message: error.message } : error instanceof Problem ? { problem: error.code, message: error.message, fields: error.problems } : { problem: 'fault', message: 'Wiblet hit a fault of its own. Its terminal shows more.' }
         return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(answer, null, 2) }] }
       }
     })
