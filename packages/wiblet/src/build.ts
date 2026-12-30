@@ -25,7 +25,7 @@ export async function buildSite({ root, out = join(root, 'dist') }: { root: stri
         name: 'wiblet-live',
         resolveId: (id) => (id === ENTRY ? `\0${ENTRY}` : undefined),
         load: (id) => (id === `\0${ENTRY}`
-          ? `import site from '/src/site.tsx'\nimport { startLive } from 'wiblet/live'\nawait startLive(site, import.meta.dirname).catch((error) => { console.error(error.code === 'EADDRINUSE' ? \`The website can’t start, because something else is using port \${error.port}. Choose another with PORT.\` : error.message); process.exit(1) })\n`
+          ? `import 'wiblet/unset'\nimport site from '/src/site.tsx'\nimport { startLive } from 'wiblet/live'\nawait startLive(site, import.meta.dirname).catch((error) => { console.error(error.code === 'EADDRINUSE' ? \`The website can’t start, because something else is using port \${error.port}. Choose another with PORT.\` : error.message); process.exit(1) })\n`
           : undefined),
       }],
       ssr: { noExternal: true },

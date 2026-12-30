@@ -47,12 +47,18 @@ const own = (content: Content) => Object.fromEntries(Object.entries(content).fil
 /** Who a page is drawn for. */
 export interface Visit { /** Where visitors open the website. Without it, search engines get nothing. */ origin?: string | undefined; query?: string; /** What each plugin wants its components to show. */ state?: Record<string, unknown> }
 
+/** Each collection's entries, worked out once for as long as what's published stays the same. A page may list every one of them. */
+const lists = new WeakMap<Published, { site: Site; entries: Map<string, Entry[]> }>()
+
 export function draw(site: Site, place: Place, given: Content, published: Published, change = (content: Content) => content, { origin, query = '', state = {} }: Visit = {}) {
   const info = ({ id, slug = '', path }: Place): EntryInfo => {
     const release = published[id]
     return { id, slug, path, ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }) }
   }
-  const entries = (name: string): Entry[] => Object.keys(published)
+  let kept = lists.get(published)
+  if (kept?.site !== site) lists.set(published, kept = { site, entries: new Map() })
+  const entries = (name: string): Entry[] => { const known = kept!.entries.get(name) ?? find(name); kept!.entries.set(name, known); return [...known] }
+  const find = (name: string): Entry[] => Object.keys(published)
     .filter((id) => id.startsWith(`${name}/`))
     .map((id) => placeById(site, id, published))
     .filter((one) => one !== undefined)

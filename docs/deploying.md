@@ -60,6 +60,25 @@ An agent can do all of this too, except connect a repository. Putting a build li
 
 A new page shows on the test website with the words its code starts with. It appears in the admin once its code is live, and visitors see it once someone publishes it.
 
+## Nothing is published that would break the website
+
+The admin’s server draws the drafts, with the code that’s live and a copy of what’s live. The live website never draws one.
+
+When someone presses **Publish**, Wiblet tries it out there first. It draws the page as visitors would get it, and then every other page, because others may show it too. If any of them fails, never finishes or runs out of memory, nothing is published, and the message says which page and why. A page that was broken already doesn’t stop you from publishing others.
+
+That happens in a process of its own, with limits on its time and memory. The code there can only open its own files, and it gets none of Wiblet’s settings, nor the website’s own.
+
+### Pages that need one of the website’s settings
+
+Some code can’t draw a page without a setting that only the live website has, such as a shop’s address. Wiblet never copies those to the admin’s server.
+
+- **You can still publish the page.** The live website draws just that page itself first, with its own settings. If that fails, nothing is published. This finds errors, but not a page that never finishes, because the live website can’t stop itself.
+- **You can’t see its drafts** until you give the admin’s server a stand-in. Put `WIBLET_STAND_IN_` in front of the setting’s name, such as `WIBLET_STAND_IN_SHOP_URL=https://shop.example`. With Docker, `admin.env` beside `compose.yaml` is a place for it.
+
+With a stand-in, the page is also tried beside the admin like any other. The test website gets the same stand-ins. Make one up, or use a test key. Don’t use the real one, because code that nobody has looked at yet runs on the test website.
+
+Wiblet needs its own copy of the live code for this, which it keeps from when it built it. If that’s ever lost, it says so, and putting a build live brings it back.
+
 ## When something goes wrong
 
 - **Pages that failed for visitors** are at the top of the Deploy screen, as the live website counted them since it last started.
@@ -68,13 +87,20 @@ A new page shows on the test website with the words its code starts with. It app
 
 ## Settings
 
-The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATA`, `HOST` and `PORT`. Your own code and [plugins](plugins.md#settings-and-secrets) can read any other setting that you give that container, and `website.env` beside `compose.yaml` is a place for them. The test website doesn’t get those.
+The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATA`, `HOST` and `PORT`. Your own code and [plugins](plugins.md#settings-and-secrets) can read any other setting that you give that container, and `website.env` beside `compose.yaml` is a place for them. The test website only gets [stand-ins](#pages-that-need-one-of-the-websites-settings).
 
 `WIBLET_SITE_ADDRESS` is the address the sitemap and each page’s canonical link point at. Give it before the website goes live: until it has one, the website leaves those out rather than taking the address from the `Host` a request carries, so no one can point your pages at another domain.
 
-The admin’s previews are drawn in a separate process, never the one serving visitors, so a draft that is slow to draw can’t hold up the live site. That process is given 512 MB and ten seconds, and is started again if a preview makes it loop or run out of memory. Change those with `WIBLET_PREVIEW_MEMORY` (MB), `WIBLET_PREVIEW_TIMEOUT` (ms) and `WIBLET_PREVIEW_IDLE` (ms, how long it stays ready between previews) on the website’s container. The live website answers no preview itself.
+The admin’s container also takes these, for [drawing drafts](#nothing-is-published-that-would-break-the-website):
 
-The admin’s container also takes `WIBLET_TEST_ADDRESS` and `WIBLET_TEST_PORT`, which is 4801 unless you say. Without an address for the test website, nothing can be connected.
+| Setting | What it’s for | Unless you say |
+| --- | --- | --- |
+| `WIBLET_PREVIEW_TIMEOUT` | How long one page may take to draw, in milliseconds | 8000 |
+| `WIBLET_TRY_TIMEOUT` | How long all the pages may take together, before something is published | 60000 |
+| `WIBLET_PREVIEW_MEMORY` | How much memory it gets, in MB | 512 |
+| `WIBLET_PREVIEW_IDLE` | How long it stays ready after the last draft, in milliseconds | 60000 |
+
+It takes `WIBLET_TEST_ADDRESS` and `WIBLET_TEST_PORT`, which is 4801 unless you say. Without an address for the test website, nothing can be connected.
 
 ## What isn’t here yet
 

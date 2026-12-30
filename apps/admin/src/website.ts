@@ -39,9 +39,17 @@ export function connectWebsite(at: string, key: string, url = at) {
     release: (page: string) => call<Released>('release', { page }),
     /** Everything that's live, as the website has it. */
     async everything(ids: string[]) {
+      const response = await ask('content', {}, 60)
+      if (response.ok) return (await read<{ published: Record<string, Released> }>(response)).published
+      // A website from before it could give everything at once.
       const published: Record<string, Released> = {}
       for (const id of ids) published[id] = await call<Released>('release', { page: id })
       return published
+    },
+    /** Which build it runs, if it's one that takes builds. */
+    async running(): Promise<{ build: string | undefined } | undefined> {
+      const response = await ask('build')
+      return response.status === 404 ? undefined : { build: (await read<HostState>(response)).now }
     },
     /** The builds it has. Only one that's run by host.ts has any. */
     async builds() {
@@ -66,6 +74,8 @@ export function connectWebsite(at: string, key: string, url = at) {
     addresses: () => call<Addresses>('addresses'),
     redirect: (change: { from: string; to: string | null; by: string } | { from: string; remove: true }) => call<Addresses>('redirect', change),
     preview: (page: string, content: Content) => call<{ html: string }>('preview', { page, content }),
+    /** Has it draw these pages as they'd be with this content, and gives the ones that would break. */
+    tryOut: async (what: { page: string; content: Content; slug?: string; only: string[] }) => read<{ broken: { id: string; path: string; message: string }[] }>(await ask('try', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, ...what }) }, 60)),
     publish: (page: string, release: Release) => call<{ version: string }>('publish', { page, ...release }),
     /** Sends a picture, unless the website already has it. */
     sendMedia: async (id: string, file: () => Buffer) => {
