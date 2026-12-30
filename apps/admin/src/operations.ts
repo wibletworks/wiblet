@@ -415,6 +415,8 @@ function planEntries(context: Context, site: SiteDescription, chosen: Collection
 }
 const secretName = z.string().describe('Its name, from list_secrets')
 const place = z.enum(['test', 'live']).describe('Which website')
+/** An agent never counts as one, whoever let it in. */
+const isOwner = ({ owner, level }: Context) => !!owner && !level
 const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }
 
 /** Makes the whole draft say something else. The check and the save happen together, with nothing able to come between them. */
@@ -962,7 +964,7 @@ export const operations = {
     run: async (context, input) => {
       // What visitors sent isn't for someone who was only let in to look at the website.
       if (context.level && !reaches(context.level, 'edit')) throw new Problem('not_allowed', 'You were only let in to look at the website, and not at what its plugins keep.')
-      return { blocks: await context.website.pluginScreen(input.plugin, input.place, input.params ?? {}) }
+      return { blocks: await context.website.pluginScreen(input.plugin, input.place, input.params ?? {}, isOwner(context)) }
     },
   }),
   use_plugin: operation({
@@ -976,9 +978,10 @@ export const operations = {
       const tool = plugin && Object.hasOwn(plugin.tools, input.tool) ? plugin.tools[input.tool]! : undefined
       if (!plugin || !tool) throw new Problem('not_found', `The website has no plugin called "${input.plugin}" with a tool called "${input.tool}".`)
       if (context.level && !reaches(context.level, tool.level)) throw new Problem('not_allowed', 'Whoever connected you didn’t let you do this.')
+      if (tool.onlyOwners && !isOwner(context)) throw new Problem('not_allowed', 'Only an owner can do that, on the plugin’s screen in the admin.')
       const parsed = z.object(toolInput(tool)).strict().safeParse(input.input ?? {})
       if (!parsed.success) throw new Problem('invalid', parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. '))
-      const answer = await context.website.usePlugin(plugin.name, input.tool, parsed.data, context.by)
+      const answer = await context.website.usePlugin(plugin.name, input.tool, parsed.data, context.by, isOwner(context))
       if (tool.level !== 'read') context.changed?.()
       return answer
     },

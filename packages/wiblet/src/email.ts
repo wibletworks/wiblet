@@ -3,12 +3,16 @@ import { definePlugin, offer, sendsEmail, type Email, type Plugin, type PluginCo
 
 const API = 'https://api.resend.com'
 const ADDRESS = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
+/** An address, or a name and then an address in < >. */
+const canSendFrom = (given: string) => given.length <= 200 && /^[^\p{C}<>]*(<[^<>]+>)?$/u.test(given.trim()) && ADDRESS.test(/<([^<>]+)>\s*$/.exec(given)?.[1] ?? given.trim())
 /** How many days the list of what was sent goes back. It never has what an email said. */
 const KEEPS = 90
 
 interface Sent { at: string; to: string; subject: string; /** Why it didn't go. */ trouble?: string }
 
-const TABLES = ['CREATE TABLE sent (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL, recipients text NOT NULL, subject text NOT NULL, trouble text); CREATE INDEX sent_by_time ON sent (at)']
+const TABLES = ['CREATE TABLE sent (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL, recipients text NOT NULL, subject text NOT NULL, trouble text); CREATE INDEX sent_by_time ON sent (at)',
+  // Every change to who it's from. The last one counts, and without an address it's what the code says.
+  'CREATE TABLE senders (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, sender text, changed_by text NOT NULL, at timestamptz NOT NULL DEFAULT now())']
 
 const sentIn = ({ database }: PluginContext) => ({
   async add({ at, to, subject, trouble }: Sent) {
@@ -27,14 +31,20 @@ function explain(status: number, name: string, message: string) {
 }
 
 export function email({ from, replyTo, api = API }: {
-  /** Who it's from, such as "The Harbour <hello@example.com>". Its domain has to be verified in Resend. */
+  /** Who it's from, such as "The Harbour <hello@example.com>", until an owner changes it in the admin. Its domain has to be verified in Resend. */
   from: string
   /** Where answers go, if that's somewhere else and the email itself doesn't say. */
   replyTo?: string
   /** For trying it against something other than Resend. */
   api?: string
 }): Plugin {
-  if (!ADDRESS.test(/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from.trim())) throw new Error(`The email plugin can’t send from "${from}". Use an address, such as "The Harbour <hello@example.com>"`)
+  if (!canSendFrom(from)) throw new Error(`The email plugin can’t send from "${from}". Use an address, such as "The Harbour <hello@example.com>"`)
+
+  /** Who it's from now, and the last changes to that. */
+  async function sender({ database }: PluginContext) {
+    const changes = await database<{ sender: string | null; changed_by: string; at: Date }>`SELECT * FROM senders ORDER BY id DESC LIMIT 10`
+    return { now: changes[0]?.sender ?? from, isOwn: !!changes[0]?.sender, changes }
+  }
 
   const trouble = ({ settings, mode }: PluginContext) => (mode === 'test' ? 'The test website doesn’t send email.' : settings.RESEND_API_KEY ? undefined : 'RESEND_API_KEY isn’t set for the website.')
 
@@ -45,7 +55,7 @@ export function email({ from, replyTo, api = API }: {
     const why = trouble(context)
     if (why) return fail(why)
     if (!recipients.length || recipients.length > 50 || !recipients.every((one) => ADDRESS.test(one))) return fail('It needs between 1 and 50 email addresses to go to.')
-    const body = JSON.stringify({ from, to: recipients, subject: about.subject, text, ...(answer && { reply_to: answer }) })
+    const body = JSON.stringify({ from: (await sender(context)).now, to: recipients, subject: about.subject, text, ...(answer && { reply_to: answer }) })
     // A moment's trouble at Resend goes away by itself. The key makes sure that trying again never sends it twice.
     for (let tries = 1; ; tries++) {
       const response = await fetch(`${api}/emails`, { method: 'POST', headers: { authorization: `Bearer ${context.settings.RESEND_API_KEY}`, 'content-type': 'application/json', 'user-agent': 'wiblet', 'idempotency-key': key }, body, signal: AbortSignal.timeout(20_000) }).catch(() => undefined)
@@ -64,15 +74,31 @@ export function email({ from, replyTo, api = API }: {
     settings: { RESEND_API_KEY: { label: 'an API key from Resend that can send' } },
     offers: [offer(sendsEmail, (context) => ({ trouble: () => trouble(context), send: (one) => send(context, one) }))],
     screens: {
-      menu: async (context) => [
-        { kind: 'details', items: [{ label: 'Sends from', value: from }, { label: 'Through', value: 'Resend' }] },
+      menu: async (context, _, { owner }) => { const { now, isOwn, changes } = await sender(context); return [
+        { kind: 'details', items: [{ label: 'Sends from', value: now }, { label: 'Through', value: 'Resend' }] },
+        ...(owner ? [
+          { kind: 'form' as const, tool: 'set_sender', label: 'Save', fields: [{ name: 'from', label: 'Send from another address', help: `Its domain has to be verified in Resend, or nothing goes. Send a test afterwards. ${isOwn ? `The website’s code says ${from}.` : 'This one comes from the website’s code.'}`, value: now }] },
+          ...(isOwn ? [{ kind: 'acts' as const, items: [{ label: 'Use what the code says', tool: 'follow_code', sure: `Emails will come from ${from}.` }] }] : []),
+          ...(changes.length ? [{ kind: 'table' as const, columns: ['Changed to', 'By', 'When'], rows: changes.map((one) => ({ cells: [one.sender ?? 'What the code says', one.changed_by, { text: one.at.toISOString(), quiet: true as const }] })) }] : []),
+        ] : []),
         ...(trouble(context) ? [] : [{ kind: 'form' as const, tool: 'send_test', label: 'Send a test', fields: [{ name: 'to', label: 'Try it', help: 'An address to send a short test to.' }] }]),
         { kind: 'heading', text: 'Sent lately' },
         { kind: 'table', columns: ['To', 'Subject', 'When', ''], empty: 'Nothing has been sent yet.', rows: (await sentIn(context).list()).map((one) => ({ cells: [one.to, one.subject, { text: one.at, quiet: true }, one.trouble ?? 'Sent'] })) },
-      ],
+      ] },
     },
     tools: {
-      list_sent: { title: 'List what was emailed', description: 'Lists the last 50 emails that the website sent or tried to, with why one didn’t go. It doesn’t have what they said.', level: 'edit', run: async (context) => ({ from, ...(trouble(context) && { trouble: trouble(context) }), sent: await sentIn(context).list() }) },
+      list_sent: { title: 'List what was emailed', description: 'Lists the last 50 emails that the website sent or tried to, with why one didn’t go. It doesn’t have what they said.', level: 'edit', run: async (context) => ({ from: (await sender(context)).now, ...(trouble(context) && { trouble: trouble(context) }), sent: await sentIn(context).list() }) },
+      set_sender: {
+        title: 'Change who emails are from', description: 'Sends the website’s emails from this address from now on, whatever its code says.', level: 'publish', onlyOwners: true,
+        input: { from: { type: 'text', description: 'Such as "The Harbour <hello@example.com>"' } },
+        run: async ({ database }, { from: given }, by) => {
+          const next = String(given).trim()
+          if (!canSendFrom(next)) throw new Error('Write an address, such as The Harbour <hello@example.com>.')
+          await database`INSERT INTO senders (sender, changed_by) VALUES (${next}, ${by})`
+          return { from: next }
+        },
+      },
+      follow_code: { title: 'Send from the code’s address', description: 'Sends the website’s emails from the address in its code again.', level: 'publish', onlyOwners: true, run: async ({ database }, _, by) => { await database`INSERT INTO senders (sender, changed_by) VALUES (NULL, ${by})`; return { from } } },
       send_test: {
         title: 'Send a test email', description: 'Sends one short email that says it’s a test, to see that sending works. Only send it to an address that the person gave you.', level: 'publish',
         input: { to: { type: 'text', description: 'The address to send it to' } },

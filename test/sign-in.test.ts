@@ -105,6 +105,13 @@ test('people are invited, show by name, and can be removed', async (t) => {
   assert.equal((await kim.me()).me, undefined)
   assert.equal((await kim.post('sign_in', { email: 'kim@example.com', password: PASSWORD })).status, 401)
 
+  // Who hears about a form is for owners, and so are their addresses.
+  const recipients = { plugin: 'forms', tool: 'set_recipients', input: { form: 'feedback', addresses: 'eve@example.com' } }
+  assert.equal((await phone.post('use_plugin', recipients)).status, 403)
+  assert.equal((await sam.post('use_plugin', recipients)).status, 200)
+  assert.doesNotMatch(JSON.stringify((await phone.post('plugin_screen', { plugin: 'forms', place: 'menu' })).body), /eve@example/)
+  assert.match(JSON.stringify((await sam.post('plugin_screen', { plugin: 'forms', place: 'menu' })).body), /eve@example\.com/)
+
   // There's always an owner. Someone who's removed is out at once, open screens included.
   const samId = (await sam.me()).me.id
   assert.match((await sam.post('set_owner', { person: samId, owner: false })).body.message, /only owner/)

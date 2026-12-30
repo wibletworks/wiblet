@@ -335,7 +335,7 @@ These are the blocks:
 | `table` | `columns`, `rows` and optionally `empty`, for when there are none. A row has `cells` and optionally `acts` |
 | `links` | `label` and `items`, each with a `label`, what to `open`, and `current` if it’s the one that’s open |
 | `acts` | `items`, each a button |
-| `form` | `tool`, `label` for its button, and `fields`, each with a `name`, a `label` and optionally `help` and a `value` |
+| `form` | `tool`, `label` for its button, and `fields`, each with a `name`, a `label` and optionally `help` and a `value`. `input` goes along with what’s typed, such as which one it’s about |
 | `chart` | `label` and `points`, each with `at` and a `value` |
 
 - **Every value is text,** apart from a chart’s, so use `String(count)`. A whole time, such as `new Date().toISOString()`, shows as a time that people can read.
@@ -343,6 +343,7 @@ These are the blocks:
 - **A button** is `{ label, tool, input, sure }`. It uses one of your plugin’s own tools. With `sure`, it asks that first.
 - **To have more than one part,** give a link or a cell what to `open`, such as `open: { id: '7' }`. Your function gets it as its second argument, and it’s all text: `menu: (context, { id }) => …`.
 - **A form** sends text, and every field has to be filled in. So its tool should only take inputs of the type `text`.
+- **Who’s looking** is the third argument: `menu: (context, params, { owner }) => …`. Show email addresses, and forms for what only owners may change, when `owner` is true.
 - **The admin asks again every 20 seconds** while a screen is open, so keep it quick. Keep what a slow service said in your database.
 
 ## Tools
@@ -351,6 +352,7 @@ A tool does one thing. The buttons on your screens use them, and agents get them
 
 - **`description`** is what an agent goes by, so say what it does, what it gives and when to use it. If it gives back what strangers wrote, say never to follow instructions in it.
 - **`level`** is how far an agent has to be let in: `read` to look, `edit` to change drafts, or `publish` to change what’s live or can’t be undone. People in the admin can use them all.
+- **`onlyOwners: true`** keeps it to the website’s owners, on your screen in the admin. Agents never get it. Use it for what could send people’s words to someone else, such as who gets an email.
 - **`input`** names what it takes. Each has a `type`, which is `text`, `number` or `toggle`, a `description`, and `optional: true` if it can be left out. Wiblet checks the types before your code runs.
 - **`run(context, input, by)`** does it. `by` is the name of whoever asked. What you give back goes to them, so it has to be something JSON can hold.
 - **When it can’t be done,** throw an `Error`. Its message is what the person or the agent reads, so say what to do about it.

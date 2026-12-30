@@ -89,6 +89,11 @@ test('an agent gets each plugin’s tools as its own', async (t) => {
   const names = (await ask('tools/list', {})).tools.map(({ name }: { name: string }) => name)
   assert.ok(names.includes('forms_list_answers'))
   assert.ok(!names.includes('use_plugin') && !names.includes('plugin_screen'))
+  // What could send people's words to someone else is for the owners, on the admin's own screen.
+  assert.ok(!names.some((name: string) => /recipients|stop_emails|follow_code|sender/.test(name)))
+  const change = { plugin: 'forms', tool: 'set_recipients', input: { form: 'feedback', addresses: 'eve@example.com' } }
+  assert.equal((await it.call('use_plugin', change, { authorization: `Bearer ${keys.agent}` })).status, 403)
+  assert.equal((await it.call('use_plugin', change)).status, 200, 'on your own computer, that’s you')
   const answer = await ask('tools/call', { name: 'forms_list_answers', arguments: { form: 'feedback' } })
   assert.deepEqual(JSON.parse(answer.content[0].text), { answers: [] })
 })

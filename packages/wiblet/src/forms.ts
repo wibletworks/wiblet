@@ -1,6 +1,6 @@
 // The Forms plugin. Forms are written in the website's code, and work without JavaScript. What visitors send is kept beside the website, and the admin asks for it.
 import { createElement as h, type ComponentProps, type ReactNode } from 'react'
-import { definePlugin, sendsEmail, useVisit, type Block, type Plugin, type PluginContext } from './index.ts'
+import { definePlugin, sendsEmail, useVisit, type Block, type Plugin, type PluginContext, type Viewer } from './index.ts'
 
 interface Common { label: string; help?: string; optional?: true }
 export type FormField =
@@ -15,7 +15,7 @@ export interface FormOptions<Names extends string = string> {
   button?: string
   /** What someone reads once they've sent it. */
   thanks?: string
-  /** Who gets an email about each one. It needs a plugin that sends email. */
+  /** Who gets an email about each one, until an owner says someone else in the admin. It needs a plugin that sends email. */
   notify?: string | string[]
 }
 export interface FormDefinition<Names extends string = string> extends FormOptions<Names> { /** Its name in forms(), which ties it to its answers. */ id: string }
@@ -74,6 +74,7 @@ export function Form<Names extends string>({ form, className }: { form: FormDefi
 }
 
 interface Answer { id: string; form: string; page: string; at: string; values: Record<string, string>; spam: boolean; /** How telling someone about it went. */ email?: string }
+const ADDRESS = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:".]+$/
 const EMAILED = 'Sent'
 const PENDING = 'Not sent yet'
 /** The newest are enough to find one that isn't spam after all. */
@@ -82,9 +83,27 @@ const SPAM_KEPT = 500
 const TABLES = [
   `CREATE TABLE answers (id text PRIMARY KEY, form text NOT NULL, page text NOT NULL, at timestamptz NOT NULL, answers jsonb NOT NULL, spam boolean NOT NULL DEFAULT false, email text);
   CREATE INDEX answers_by_form ON answers (form, spam, at)`,
+  // Every change to who hears about a form. The last one counts, and without addresses it's what the code says.
+  'CREATE TABLE recipients (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, form text NOT NULL, addresses jsonb, changed_by text NOT NULL, at timestamptz NOT NULL DEFAULT now()); CREATE INDEX recipients_by_form ON recipients (form, id)',
 ]
 interface Row { id: string; form: string; page: string; at: Date; answers: Record<string, string>; spam: boolean; email: string | null }
 const fromRow = ({ at, answers, email, ...row }: Row): Answer => ({ ...row, at: at.toISOString(), values: answers, ...(email && { email }) })
+interface Change { addresses: string[] | null; changed_by: string; at: Date }
+/** Who hears about a form now, and the last changes to that. */
+async function hearing({ database }: PluginContext, form: FormDefinition) {
+  const changes = await database<Change>`SELECT * FROM recipients WHERE form = ${form.id} ORDER BY id DESC LIMIT 10`
+  const inCode = [form.notify ?? []].flat()
+  return { to: changes[0]?.addresses ?? inCode, inCode, isOwn: !!changes[0]?.addresses, changes }
+}
+const MOST_HEAR = 20
+function addressesFrom(given: string) {
+  const all = [...new Set(given.split(/[\s,;]+/).filter(Boolean))]
+  const wrong = all.find((one) => one.length > 254 || !ADDRESS.test(one))
+  if (wrong) throw new Error(`“${wrong.slice(0, 100)}” isn’t an email address. Write them like name@example.com, with a comma between two.`)
+  if (!all.length) throw new Error('Write at least one email address.')
+  if (all.length > MOST_HEAR) throw new Error(`That’s ${all.length} addresses. The most is ${MOST_HEAR}.`)
+  return all
+}
 const many = ([row]: { many: number }[]) => row!.many
 
 function answersIn({ database }: PluginContext) {
@@ -116,7 +135,7 @@ function read(form: FormDefinition, given: FormData) {
     else if (field.kind === 'choice') { if (!field.options.includes(value)) problems[name] = 'Choose one from the list.' }
     else if (field.kind === 'tick') values[name] = 'yes'
     else if (value.length > (field.max ?? MOST[field.kind])) problems[name] = `This is ${value.length - (field.max ?? MOST[field.kind])} characters too long.`
-    else if (field.kind === 'email' && !/^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:".]+$/.test(value)) problems[name] = 'Write an email address, such as name@example.com.'
+    else if (field.kind === 'email' && !ADDRESS.test(value)) problems[name] = 'Write an email address, such as name@example.com.'
   }
   return { values, problems }
 }
@@ -140,19 +159,26 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   const tidy = (context: PluginContext) => { if (!keepDays || Date.now() - tidied < 60 * 60_000) return; tidied = Date.now(); context.later(async () => { await answersIn(context).tidy(keepDays) }) }
 
   async function tell(form: FormDefinition, answer: Answer, context: PluginContext) {
-    if (!form.notify) return
+    const { to } = await hearing(context, form)
+    if (!to.length) return
     const email = context.use(sendsEmail)
     const trouble = email ? email.trouble() : 'No plugin that sends email is set up.'
     const answers = answersIn(context)
     if (trouble) return void await answers.note(answer.id, trouble)
     const reply = Object.entries(form.fields).find(([, { kind }]) => kind === 'email')?.[0]
     try {
-      await email!.send({ to: form.notify, subject: `${form.title}: a new message`, text: `${inWords(form, answer)}\n\nSent from ${(context.site.address ?? '') + answer.page}`, key: `forms-${answer.id}`, ...(reply && answer.values[reply] && { replyTo: answer.values[reply] }) })
+      await email!.send({ to, subject: `${form.title}: a new message`, text: `${inWords(form, answer)}\n\nSent from ${(context.site.address ?? '') + answer.page}`, key: `forms-${answer.id}`, ...(reply && answer.values[reply] && { replyTo: answer.values[reply] }) })
     } catch (error) { return void await answers.note(answer.id, (error as Error).message) }
     await answers.note(answer.id, EMAILED)
   }
 
-  const menu = async (context: PluginContext, { form: wanted, id, view, before }: Record<string, string>): Promise<Block[]> => {
+  async function change(context: PluginContext, id: string, addresses: string[] | null, by: string) {
+    const form = find(id)
+    await context.database`INSERT INTO recipients (form, addresses, changed_by) VALUES (${form.id}, ${addresses && JSON.stringify(addresses)}, ${by})`
+    return { form: form.id }
+  }
+
+  const menu = async (context: PluginContext, { form: wanted, id, view, before }: Record<string, string>, { owner }: Viewer): Promise<Block[]> => {
     const answers = answersIn(context)
     tidy(context)
     const names = Object.keys(all)
@@ -161,13 +187,14 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     const title = (one: string) => all[one]!.title
     // One that was just deleted leaves the list.
     const one = id ? await answers.find(id) : undefined
+    const { to, inCode, isOwn, changes } = await hearing(context, one ? find(one.form) : form)
     if (one) {
       const { id } = one
       return [
         { kind: 'links', label: 'Back', items: [{ label: 'Back to the list', open: { form: one.form, ...(one.spam && { view: 'spam' }) } }] },
-        { kind: 'details', items: [...Object.entries(one.values).map(([name, value]) => ({ label: form.fields[name]?.label ?? name, value: value || '–' })), { label: 'Sent', value: one.at }, { label: 'From the page', value: one.page }, ...(form.notify && !one.spam ? [{ label: 'Email about it', value: one.email ?? PENDING }] : [])] },
+        { kind: 'details', items: [...Object.entries(one.values).map(([name, value]) => ({ label: form.fields[name]?.label ?? name, value: value || '–' })), { label: 'Sent', value: one.at }, { label: 'From the page', value: one.page }, ...(to.length && !one.spam ? [{ label: 'Email about it', value: one.email ?? PENDING }] : [])] },
         { kind: 'acts', items: [
-          ...(form.notify && !one.spam && one.email !== EMAILED ? [{ label: 'Email it again', tool: 'send_again', input: { id } }] : []),
+          ...(to.length && !one.spam && one.email !== EMAILED ? [{ label: 'Email it again', tool: 'send_again', input: { id } }] : []),
           { label: one.spam ? 'It isn’t spam' : 'It’s spam', tool: 'mark_spam', input: { id, spam: !one.spam } },
           { label: 'Delete', tool: 'delete_answer', input: { id }, sure: 'This answer is gone for good once it’s deleted.' },
         ] },
@@ -176,8 +203,8 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     const spam = view === 'spam'
     const rows = await answers.list(form.id, spam, before)
     const shown = Object.entries(form.fields).filter(([, { kind }]) => kind !== 'tick').slice(0, 3)
-    const trouble = form.notify && (context.use(sendsEmail) ? context.use(sendsEmail)!.trouble() : 'No plugin that sends email is set up.')
-    const unsent = form.notify ? await answers.unsent(form.id) : 0
+    const trouble = to.length > 0 && (context.use(sendsEmail) ? context.use(sendsEmail)!.trouble() : 'No plugin that sends email is set up.')
+    const unsent = to.length ? await answers.unsent(form.id) : 0
     const counts = Object.fromEntries(await Promise.all(names.map(async (one) => [one, await answers.count(one, false)] as const)))
     return [
       ...(names.length > 1 ? [{ kind: 'links' as const, label: 'Forms', items: names.map((one) => ({ label: `${title(one)} (${counts[one]})`, open: { form: one }, current: one === form.id })) }] : [{ kind: 'heading' as const, text: title(form.id) }]),
@@ -187,6 +214,12 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         rows: rows.map((one) => ({ cells: [...shown.map(([name], index) => { const text = one.values[name]?.slice(0, 120) || '–'; return index ? text : { text, open: { form: form.id, id: one.id } } }), { text: one.at, quiet: true as const }] })) },
       ...(rows.length === 50 ? [{ kind: 'links' as const, label: 'More', items: [{ label: 'Older ones', open: { form: form.id, before: rows.at(-1)!.at, ...(spam && { view: 'spam' }) } }] }] : []),
       ...(rows.length && !spam ? [{ kind: 'acts' as const, items: [{ label: 'Download as a spreadsheet', tool: 'export_answers', input: { form: form.id } }] }] : []),
+      { kind: 'heading', text: 'Who gets an email about each one' },
+      ...(!owner ? [{ kind: 'text' as const, text: `${to.length ? to.length === 1 ? 'One address does' : `${to.length} addresses do` : 'Nobody does'}. An owner can see and change that here.` }] : [
+        { kind: 'form' as const, tool: 'set_recipients', input: { form: form.id }, label: 'Save', fields: [{ name: 'addresses', label: 'Email addresses', help: `They get everything that people write in “${form.title}”. Put a comma between two. ${isOwn ? `The website’s code says ${inCode.join(', ') || 'nobody'}.` : to.length ? 'These come from the website’s code.' : 'Nobody gets one now.'}`, value: to.join(', ') }] },
+        { kind: 'acts' as const, items: [...(to.length ? [{ label: 'Email nobody', tool: 'stop_emails', input: { form: form.id }, sure: 'New answers are still kept here, and nobody hears about them.' }] : []), ...(isOwn ? [{ label: 'Use what the code says', tool: 'follow_code', input: { form: form.id }, sure: `They’ll go to ${inCode.join(', ') || 'nobody'}.` }] : [])] },
+        ...(changes.length ? [{ kind: 'table' as const, columns: ['Changed to', 'By', 'When'], rows: changes.map((one) => ({ cells: [one.addresses ? one.addresses.join(', ') || 'Nobody' : 'What the code says', one.changed_by, { text: one.at.toISOString(), quiet: true as const }] })) }] : []),
+      ]),
     ]
   }
 
@@ -217,9 +250,12 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         if (spam && recent.length > PER_MINUTE) return thanks()
         if (recent.length > PER_MINUTE) return context.page(request, page, { form: form.id, values, problems, trouble: 'A lot of people are sending this right now. Wait a minute, then send it again.' } satisfies FormState, 429)
         lately.set(counted, recent)
-        const answer: Answer = { id: crypto.randomUUID(), form: form.id, page, at: new Date(now).toISOString(), values, spam, ...(form.notify && !spam && { email: PENDING }) }
+        const answer: Answer = { id: crypto.randomUUID(), form: form.id, page, at: new Date(now).toISOString(), values, spam, ...(!spam && { email: PENDING }) }
         // It's kept before anything else, so nothing after this can lose it.
-        try { await answersIn(context).add(answer) } catch (error) {
+        try {
+          if (!spam && !(await hearing(context, form)).to.length) delete answer.email
+          await answersIn(context).add(answer)
+        } catch (error) {
           // Such as while the database is away. What they wrote is only on this page, so they get it back.
           console.error('An answer to a form couldn’t be kept.', error)
           return context.page(request, page, { form: form.id, values, problems, trouble: 'We couldn’t take this just now. Wait a minute, then send it again.' } satisfies FormState, 503)
@@ -247,10 +283,17 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         run: async (context, { id }) => { const answers = answersIn(context); await answers.get(id); await answers.remove(id); return { deleted: id } },
       },
       send_again: {
-        title: 'Email an answer again', description: 'Sends the email about an answer again, to the people the website’s code names. Use it when the first one failed.', level: 'publish',
+        title: 'Email an answer again', description: 'Sends the email about an answer again, to whoever gets them now. Use it when the first one failed.', level: 'publish',
         input: { id: { type: 'text', description: 'The answer’s id' } },
         run: async (context, { id }) => { const answers = answersIn(context); const one = await answers.get(id); await tell(find(one.form), one, context); return answers.get(id) },
       },
+      set_recipients: {
+        title: 'Change who gets a form’s emails', description: 'Sends the emails about a form’s answers to these addresses from now on, whatever the website’s code says.', level: 'publish', onlyOwners: true,
+        input: { form: { type: 'text', description: 'The form’s name' }, addresses: { type: 'text', description: 'The email addresses, with a comma between two' } },
+        run: (context, { form, addresses }, by) => change(context, form, addressesFrom(String(addresses)), by),
+      },
+      stop_emails: { title: 'Email nobody about a form', description: 'Stops the emails about a form’s answers. The answers are still kept.', level: 'publish', onlyOwners: true, input: { form: { type: 'text', description: 'The form’s name' } }, run: (context, { form }, by) => change(context, form, [], by) },
+      follow_code: { title: 'Email who the code says', description: 'Sends the emails about a form’s answers to the addresses in the website’s code again.', level: 'publish', onlyOwners: true, input: { form: { type: 'text', description: 'The form’s name' } }, run: (context, { form }, by) => change(context, form, null, by) },
       export_answers: {
         title: 'Download a form’s answers', description: 'Gives every answer to a form as a spreadsheet (CSV), without the spam.', level: 'edit',
         input: { form: { type: 'text', description: 'The form’s name' } },

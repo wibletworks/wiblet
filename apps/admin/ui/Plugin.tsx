@@ -51,7 +51,8 @@ export function PluginPart({ plugin, place, params: first = {}, quiet }: { plugi
   return (
     <div className={place === 'page' ? 'plugin of-page' : 'plugin'}>
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p>{Object.keys(params).length > 0 && <button type="button" className="button" onClick={() => open({})}>Go back</button>}</Notice>}
-      {blocks.map((block, index) => <Piece key={index} block={block} open={open} use={use} busy={busy} />)}
+      {/* Another part of the screen starts with empty boxes, not with what was typed in this one. */}
+      {blocks.map((block, index) => <Piece key={`${JSON.stringify(params)} ${index}`} block={block} open={open} use={use} busy={busy} />)}
     </div>
   )
 }
@@ -108,7 +109,7 @@ function Asking({ block, use, busy }: { block: Block & { kind: 'form' }; use: Pi
   useEffect(() => { if (!done) return; const timer = setTimeout(() => setDone(false), 4000); return () => clearTimeout(timer) }, [done])
   const send = async (event: FormEvent) => {
     event.preventDefault()
-    if (await use(block.tool, Object.fromEntries(new FormData(form.current!)))) { form.current?.reset(); setDone(true) }
+    if (await use(block.tool, { ...Object.fromEntries(new FormData(form.current!)), ...block.input })) { form.current?.reset(); setDone(true) }
   }
   return (
     <form className="new" ref={form} onSubmit={(event) => void send(event)}>

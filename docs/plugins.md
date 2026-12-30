@@ -121,6 +121,8 @@ export const contact = defineForm({
 })
 ```
 
+An owner can change who gets it under **Forms** in the admin, without touching the code. That wins from then on, until they choose **Use what the code says**. Whoever is on that list reads everything that people write in the form, so only owners can change it, an agent can’t, and the screen shows who changed it and when.
+
 An answer to that email goes to whoever filled in the form, if the form asks for their address. If an email can’t be sent, the answer is still kept, and **Forms** says why and can send it again.
 
 ## Email
@@ -138,7 +140,7 @@ import { email } from 'wiblet/email'
 plugins: [forms({ forms: { contact } }), email({ from: 'The Harbour <hello@example.com>' })],
 ```
 
-**Email** in the admin’s menu can send a test. It also lists what was sent in the last 90 days and why something didn’t go. It doesn’t keep what an email said.
+**Email** in the admin’s menu can send a test. An owner can change the address that emails come from there, and its domain has to be verified in Resend too. It also lists what was sent in the last 90 days and why something didn’t go. It doesn’t keep what an email said.
 
 - **Nothing is sent from the test website.** On your own computer, it’s only sent if you put a key in `.env`. To see your emails without a Resend account, use [a stand-in](writing-a-plugin.md#try-it-without-the-real-service).
 - **It isn’t for newsletters.** It sends one plain email at a time, when something on the website asks for it.
