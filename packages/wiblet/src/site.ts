@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, relative, resolve, sep } from 'node:path'
-import { createLogger, createServer as createVite, searchForWorkspaceRoot, type EnvironmentModuleNode, type ViteDevServer } from 'vite'
+import { createLogger, createServer as createVite, isCSSRequest, searchForWorkspaceRoot, type EnvironmentModuleNode, type ViteDevServer } from 'vite'
 import { faultOf, faultPage, openWork, previewPlugin, watchCode, withInfo, type Drawn } from './dev.ts'
 import { listen } from './http.ts'
 import type { Site } from './index.ts'
@@ -33,7 +33,7 @@ async function stylesOf(vite: ViteDevServer) {
     if (!one || seen.has(one)) return
     seen.add(one)
     // What a stylesheet brings in is part of it already.
-    if (/\.(css|scss|sass|less)$/.test(one.url)) found.add(one.url)
+    if (isCSSRequest(one.url) && !one.url.includes('?')) found.add(one.url)
     else if (!one.url.includes('?')) for (const next of one.importedModules) look(next)
   }
   look(await vite.environments.ssr.moduleGraph.getModuleByUrl('/src/site.tsx'))

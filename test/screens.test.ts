@@ -664,11 +664,13 @@ for (const command of ['dev', 'start']) test(`the preview has the website’s ow
   writeFileSync(join(folder, 'public/more.css'), 'p { color: red }')
   writeFileSync(join(folder, 'src/parts.css'), "@font-face { font-family: Own; src: url('./own.woff2') }")
   writeFileSync(join(folder, 'src/site.css'), `@import './parts.css';\n@font-face { font-family: Plain; src: url('/plain.woff2') }\n${readFileSync(join(folder, 'src/site.css'), 'utf8')}`)
-  const site = readFileSync(join(folder, 'src/site.tsx'), 'utf8')
+  // One whose address is only asked for goes nowhere by itself, whatever it's called.
+  writeFileSync(join(folder, 'src/imported.css'), 'main { display: none }')
+  const site = `import unused from './imported.css?url'\n${readFileSync(join(folder, 'src/site.tsx'), 'utf8')}\nexport const address = unused\n`
   // Some are imported the way most React code does it, with nothing that says where they go.
-  writeFileSync(join(folder, 'src/plain.css'), 'main { outline: 9px solid red }')
+  writeFileSync(join(folder, 'src/plain.pcss'), 'main { outline: 9px solid red }')
   writeFileSync(join(folder, 'src/look.module.css'), '.wide { width: 90% }')
-  writeFileSync(join(folder, 'src/site.tsx'), `import './plain.css'\nimport look from './look.module.css'\n${site.replace('<link rel="stylesheet"', '<link rel="stylesheet" href="/more.css" /><link rel="stylesheet"').replace('<main>', '<main className={look.wide}>')}`)
+  writeFileSync(join(folder, 'src/site.tsx'), `import './plain.pcss'\nimport look from './look.module.css'\n${site.replace('<link rel="stylesheet"', '<link rel="stylesheet" href="/more.css" /><link rel="stylesheet"').replace('<main>', '<main className={look.wide}>')}`)
 
   const key = 'a-key-for-tests-that-is-long-enough'
   const website = await startAlone(t, [cli, command], { WIBLET_SITE_PORT: '0', WIBLET_SITE_KEY: key }, folder)
@@ -690,6 +692,7 @@ for (const command of ['dev', 'start']) test(`the preview has the website’s ow
     for (const [, font] of words.matchAll(/url\(["']?([^"')]+)/g)) fonts.push(new URL(font!, address).href)
   }
   for (const rule of [/color:\s*red/, /main\s*{\s*outline/, new RegExp(`\\.${document.querySelector('main')!.className}\\s*{\\s*width`)]) assert.match(css, rule)
+  assert.doesNotMatch(css, /display:\s*none/)
   // Visitors get the same ones, and each only once.
   const page = new JSDOM(await (await fetch(website.url)).text(), { url: website.url }).window.document
   assert.deepEqual([...page.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')].map(({ href }) => href), sheets)
