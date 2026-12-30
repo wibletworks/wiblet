@@ -72,13 +72,15 @@ export function openPlugins({ database, env, mode, address, pages, content, page
       ...(one.reads?.length && { reads: one.reads }),
     })),
     /** What the admin asks a plugin for. */
-    async screen(site: Site, name: string, place: ScreenPlace, params: Params): Promise<Block[] | undefined> {
+    async screen(site: Site, name: string, place: ScreenPlace, params: Params, owner = false): Promise<Block[] | undefined> {
       const plugin = find(site, name)
-      return plugin?.screens?.[place]?.(contextOf(site, plugin), params)
+      return plugin?.screens?.[place]?.(contextOf(site, plugin), params, { owner })
     },
-    async tool(site: Site, name: string, tool: string, input: unknown, by: string): Promise<{ answer: unknown } | undefined> {
+    async tool(site: Site, name: string, tool: string, input: unknown, by: string, owner = false): Promise<{ answer: unknown } | undefined> {
       const plugin = find(site, name)
       const found = plugin && Object.hasOwn(plugin.tools ?? {}, tool) ? plugin.tools![tool]! : undefined
+      // An admin from before there were any doesn't know to ask for an owner, so it's checked here too.
+      if (found?.onlyOwners && !owner) throw new Error('Only an owner can do that, on the plugin’s screen in the admin.')
       return found && { answer: await found.run(contextOf(site, plugin!), input, by) ?? {} }
     },
     /** Finishes a page with what every plugin puts on it. */

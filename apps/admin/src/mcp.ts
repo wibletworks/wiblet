@@ -18,7 +18,7 @@ export async function answerMcp(context: Context & { level: Level }, request: In
   // Each plugin of the website brings its own.
   if (!context.store.website()) await run(context, 'list_pages', {}).catch(() => undefined)
   for (const plugin of context.store.website()?.plugins ?? []) for (const [name, tool] of Object.entries(plugin.tools)) {
-    if (reaches(context.level, tool.level)) offered.push([`${plugin.name.replaceAll('-', '_')}_${name}`, { title: tool.title, description: `${tool.description} (From the ${plugin.title} plugin.)`, input: toolInput(tool), reads: tool.level === 'read', goesLive: tool.level === 'publish', use: (given) => run(context, 'use_plugin', { plugin: plugin.name, tool: name, input: given }) }])
+    if (!tool.onlyOwners && reaches(context.level, tool.level)) offered.push([`${plugin.name.replaceAll('-', '_')}_${name}`, { title: tool.title, description: `${tool.description} (From the ${plugin.title} plugin.)`, input: toolInput(tool), reads: tool.level === 'read', goesLive: tool.level === 'publish', use: (given) => run(context, 'use_plugin', { plugin: plugin.name, tool: name, input: given }) }])
   }
   for (const [name, { title, description, input, reads, goesLive, use }] of offered) {
     server.registerTool(name, {

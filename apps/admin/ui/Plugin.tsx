@@ -28,11 +28,13 @@ export function Setup({ plugin: { title, settings } }: { plugin: Described }) {
 
 export function PluginPart({ plugin, place, params: first = {}, quiet }: { plugin: string; place: ScreenPlace; params?: Params; /** Shows nothing until there's something to show. */ quiet?: boolean }) {
   const [params, setParams] = useState<Params>(first)
-  const [blocks, setBlocks] = useState<Block[]>()
+  // What shows stays with where it's from, so a box never gets another part's words, or saves its own there.
+  const [shown, setShown] = useState<{ blocks: Block[]; key: string }>()
+  const blocks = shown?.blocks
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   const asked = useRef(0)
-  const look = (next = params) => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, params: { ...first, ...next } }).then((answer) => { if (mine === asked.current) { setBlocks(answer.blocks); setFailure(undefined) } }, (error) => { if (mine === asked.current) setFailure(error) }) }
+  const look = (next = params) => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, params: { ...first, ...next } }).then((answer) => { if (mine === asked.current) { setShown({ blocks: answer.blocks, key: JSON.stringify(next) }); setFailure(undefined) } }, (error) => { if (mine === asked.current) setFailure(error) }) }
   useRepeating(() => { if (!busy) void look() }, 20)
   const open = (next: Params) => { setParams(next); void look(next) }
   const use = async (tool: string, input: Record<string, unknown> = {}) => {
@@ -51,7 +53,7 @@ export function PluginPart({ plugin, place, params: first = {}, quiet }: { plugi
   return (
     <div className={place === 'page' ? 'plugin of-page' : 'plugin'}>
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p>{Object.keys(params).length > 0 && <button type="button" className="button" onClick={() => open({})}>Go back</button>}</Notice>}
-      {blocks.map((block, index) => <Piece key={index} block={block} open={open} use={use} busy={busy} />)}
+      {blocks.map((block, index) => <Piece key={`${shown!.key} ${index}`} block={block} open={open} use={use} busy={busy} />)}
     </div>
   )
 }
@@ -108,11 +110,11 @@ function Asking({ block, use, busy }: { block: Block & { kind: 'form' }; use: Pi
   useEffect(() => { if (!done) return; const timer = setTimeout(() => setDone(false), 4000); return () => clearTimeout(timer) }, [done])
   const send = async (event: FormEvent) => {
     event.preventDefault()
-    if (await use(block.tool, Object.fromEntries(new FormData(form.current!)))) { form.current?.reset(); setDone(true) }
+    if (await use(block.tool, { ...Object.fromEntries(block.fields.map(({ name }) => [name, (form.current!.elements.namedItem(name) as HTMLInputElement).value])), ...block.input })) { form.current?.reset(); setDone(true) }
   }
   return (
     <form className="new" ref={form} onSubmit={(event) => void send(event)}>
-      {block.fields.map(({ name, label, help, value }) => <div key={name} className="field"><label htmlFor={`plugin-${name}`}>{label}</label>{help && <p className="help" id={`plugin-${name}-help`}>{help}</p>}<input id={`plugin-${name}`} name={name} defaultValue={value} required aria-describedby={help && `plugin-${name}-help`} /></div>)}
+      {block.fields.map(({ name, label, help, value }) => <div key={name} className="field"><label htmlFor={`plugin-${name}`}>{label}</label>{help && <p className="help" id={`plugin-${name}-help`}>{help}</p>}<input key={value} id={`plugin-${name}`} name={name} defaultValue={value} required aria-describedby={help && `plugin-${name}-help`} /></div>)}
       <div className="actions"><button type="submit" className="button main" disabled={busy}>{block.label}</button>{done && <span role="status">Done</span>}</div>
     </form>
   )

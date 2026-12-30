@@ -30,8 +30,11 @@ export type Block =
   | { kind: 'table'; columns: string[]; rows: { cells: Cell[]; acts?: Act[] }[]; empty?: string }
   | { kind: 'details'; items: { label: string; value: string }[] }
   | { kind: 'acts'; items: Act[] }
-  | { kind: 'form'; tool: string; label: string; fields: { name: string; label: string; help?: string; value?: string }[] }
+  | { kind: 'form'; tool: string; /** Goes along with what's typed. */ input?: Record<string, unknown>; label: string; fields: { name: string; label: string; help?: string; value?: string }[] }
   | { kind: 'chart'; label: string; points: { at: string; value: number }[] }
+
+/** Who a screen is for. Email addresses, and whatever only owners can change, are for owners. */
+export interface Viewer { owner: boolean }
 
 /** Where a plugin can show something in the admin: its own place in the menu, a tab under SEO, or beside a page's search words in the editor, with { page, path }. */
 export type ScreenPlace = 'menu' | 'seo' | 'page'
@@ -43,6 +46,8 @@ export interface Tool {
   input?: Record<string, ToolInput>
   /** How far an agent has to be let in: only to look, to change drafts, or to change what's live. */
   level: 'read' | 'edit' | 'publish'
+  /** Only for the website's owners, on the plugin's screen. An agent never gets it, whatever it was let in for. */
+  onlyOwners?: true
   /** What it gives goes to whoever asked. A file is saved, if a person did. */
   run: (context: PluginContext, input: any, by: string) => unknown
 }
@@ -96,7 +101,7 @@ export interface Plugin {
   /** What it adds to every page: at the end of the head, and at the end of the page. */
   everyPage?: (context: PluginContext, page: { path: string; title: string }) => { head?: ReactNode; end?: ReactNode }
   on?: { [Name in keyof PluginEvents]?: (detail: PluginEvents[Name], context: PluginContext) => void | Promise<void> }
-  screens?: Partial<Record<ScreenPlace, (context: PluginContext, params: Params) => Block[] | Promise<Block[]>>>
+  screens?: Partial<Record<ScreenPlace, (context: PluginContext, params: Params, who: Viewer) => Block[] | Promise<Block[]>>>
   tools?: Record<string, Tool>
 }
 /** Types a service and what a plugin offers for it together. */

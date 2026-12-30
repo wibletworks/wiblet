@@ -1,5 +1,6 @@
 // A small website for tests, with fields that the docs website has no use for.
 import { defineCollection, definePage, defineSite, field, showDate, useEntries } from 'wiblet'
+import { defineForm, forms } from 'wiblet/forms'
 
 export const gigs = defineCollection({
   title: 'Gigs',
@@ -33,4 +34,8 @@ export default defineSite({
     home: definePage({ title: 'Home', path: '/', component: () => <ul>{useEntries(gigs).toSorted((a, b) => (a.content.day ?? '').localeCompare(b.content.day ?? '')).map((gig) => <li key={gig.id}>{gig.content.title}</li>)}</ul> }),
   },
   collections: { gigs },
+  plugins: [forms({ forms: {
+    hire: defineForm({ title: 'Hire the room', fields: { name: { kind: 'text', label: 'Name' } }, notify: 'office@gigs.example' }),
+    play: defineForm({ title: 'Play here', fields: { name: { kind: 'text', label: 'Name' } }, notify: 'bookings@gigs.example' }),
+  } })],
 })
