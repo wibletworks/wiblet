@@ -33,7 +33,6 @@ root.innerHTML = `<style>
   .corner { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 8px; max-width: calc(100vw - 32px); }
   .badge, .see { all: unset; display: flex; align-items: center; gap: 8px; min-width: 0; box-sizing: border-box; padding: 6px 12px 6px 8px; border-radius: 20px; background: #1c1c1f; box-shadow: 0 0 0 1px #fff3, 0 4px 14px #0005; pointer-events: auto; cursor: default; }
   .see { flex: none; padding: 6px 12px; }
-  .see[hidden] { display: none; }
   .badge[data-can], .see { cursor: pointer; }
   .see:hover { background: #34343a; }
   .badge:focus-visible, .see:focus-visible { outline: 3px solid #7fa8ff; outline-offset: 2px; }
@@ -46,7 +45,7 @@ root.innerHTML = `<style>
   .people u { all: unset; display: grid; place-items: center; width: 20px; height: 20px; margin-left: -4px; border-radius: 50%; box-shadow: 0 0 0 2px #1c1c1f; background: var(--who); font-size: 11px; font-weight: 600; }
   @media (prefers-reduced-motion: reduce) { .outline { transition: none; } }
   @media print { :host { display: none; } }
-</style><div class="shapes" aria-hidden="true"></div><div class="corner"><button type="button" class="badge" role="status"><i></i><b></b><span class="people"></span></button><button type="button" class="see" hidden></button></div>`
+</style><div class="shapes" aria-hidden="true"></div><div class="corner"><button type="button" class="badge" role="status"><i></i><b></b><span class="people"></span></button><button type="button" class="see"></button></div>`
 document.documentElement.append(host)
 const shapes = root.querySelector<HTMLElement>('.shapes')!
 const badge = root.querySelector<HTMLElement>('.badge')!
@@ -73,7 +72,7 @@ function say(next: Words | undefined, seconds = 0) {
 const goTo = (element: Element | undefined) => element && (() => element.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
 /** What the corner says when nothing has just happened: what someone's doing, or where the page stands. */
 function usual(): Words | undefined {
-  if (info?.asVisitors) return { words: info.state === 'live' || info.state === 'code' ? `${info.title}, as visitors see it` : info.state === 'missing' ? 'Visitors find no page here' : `${info.title} isn’t published, so visitors get this`, tone: info.state === 'live' || info.state === 'code' ? 'go' : 'wait' }
+  if (info?.asVisitors && !doing.code) return { words: info.state === 'live' || info.state === 'code' ? `${info.title}, as visitors see it` : info.state === 'missing' ? 'Visitors find no page here' : `${info.title} isn’t published, so visitors get this`, tone: info.state === 'live' || info.state === 'code' ? 'go' : 'wait' }
   const { code, people } = doing
   if (code) return { words: `${code.by} is working on ${code.name}, in ${code.file.split('/').at(-1)}`, tone: 'go', act: goTo(madeBy(code)[0]?.[0]) }
   const one = people.find(({ colour }) => colour === 'Agent') ?? people.find(({ path }) => path)
@@ -82,8 +81,6 @@ function usual(): Words | undefined {
   return info && { words: `${info.title}: ${STATES[info.state]}`, tone: info.state === 'live' || info.state === 'code' ? 'go' : 'wait' }
 }
 function corner() {
-  see.hidden = !info
-  see.textContent = info?.asVisitors ? 'Show drafts' : 'See what’s published'
   const now = instead ?? usual()
   if (!now) return
   badge.querySelector('b')!.textContent = now.words
@@ -98,7 +95,9 @@ function corner() {
 }
 badge.addEventListener('click', () => press?.())
 // It's kept in the browser, so it stays that way from page to page.
-see.addEventListener('click', () => { document.cookie = `wiblet_see=${info?.asVisitors ? 'drafts' : 'published'}; path=/; samesite=lax`; void update() })
+const asVisitors = /(?:^|; )wiblet_see=published(?:;|$)/.test(document.cookie)
+see.textContent = asVisitors ? 'Show drafts' : 'See what’s published'
+see.addEventListener('click', () => { document.cookie = `wiblet_see=${asVisitors ? 'drafts' : 'published'}; path=/; samesite=lax`; location.reload() })
 
 /** The elements that were written at some places in the code. The ones that are side by side in one component go together, and each time it's used is by itself. */
 function madeBy({ elements }: CodeChange): Element[][] {
@@ -215,7 +214,10 @@ function show(fault: Fault | undefined) {
 
 const scripts = (from: Document) => [...from.querySelectorAll('script[src]')].map((one) => one.getAttribute('src')).join()
 async function redraw(change?: CodeChange) {
-  const html = await fetch(location.href, { headers: { accept: 'text/html' } }).then((response) => response.text())
+  const response = await fetch(location.href, { headers: { accept: 'text/html' }, redirect: 'manual' })
+  // It leads somewhere else now.
+  if (response.type === 'opaqueredirect') return location.reload()
+  const html = await response.text()
   const next = new DOMParser().parseFromString(html, 'text/html')
   const fault = said<Fault>(next, 'wiblet-fault')
   if (fault) return show(fault)

@@ -58,8 +58,10 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** sign-in for people, with a password or any OpenID Connect provider
    - **Done:** agents that connect with OAuth or an access token, each belonging to a person
    - **Done:** the admin on a server, for other computers
+   - **Done:** the published version in the local preview, one press away from the drafts
    - **Done:** connecting a website to Wiblet, so the whole site runs locally from a copy of what’s live
    - **Done:** media from the command line, used in code by name with types
+   - **Done:** many entries at once, from an agent or a JSON file with its pictures, checked before anything is saved
    - **Done:** deploying from the website’s git repository: a push to `main` updates test, and going live is a separate step
    - **Done:** drafts drawn beside the admin with the live code, and every publish tried out there first
    - **Done:** the admin’s own Postgres database, apart from the website’s
@@ -74,13 +76,14 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
 10. Plugins, whose server code runs with the website:
     - **Done:** how plugins work, Forms, and Email through Resend, which other plugins can use
     - **Done:** a Postgres database for what plugins keep, with tables of its own for each
+    - **Done:** who gets a form’s emails, and who they come from, changed by an owner in the admin, with the code as the default. No agent can
+    - **Done:** an address of the website’s own for a plugin’s page, given in the website’s code
     - **Done:** a small PostHog plugin, which counts visits without cookies unless the code says to ask for them
     - **Done:** Google Search Console, which adds to the SEO screens and only ever reads
 11. Writing and media:
     - **Done:** rich text, typed on the page and drawn by the website’s own React code. It’s saved as Markdown
     - More kinds of media: video, PDF, SVG and photos straight from an iPhone
-
-11. Wiblet’s own docs website:
+12. Wiblet’s own docs website:
     - **Done:** every guide in one place, with a list, a search and feedback, built and put live from this repository like any other website
     - On a server of its own, once there is one
 

@@ -329,7 +329,9 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const frame = site.embed?.length ? { 'content-security-policy': `frame-ancestors ${site.embed.join(' ')}` } : { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
     response.writeHead(status ?? (visible || early) ? status ?? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...frame })
     if (request.method === 'HEAD') return void response.end()
-    response.end(dev ? await dev.page(path, html, { id: what.id, title: place ? place.title(what === place ? content : place.start) : 'Nothing', asVisitors, state: early || asVisitors && place && !visible && !lead ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)
+    // There's a page, or a draft of one, and only visitors don't see it.
+    const hidden = asVisitors && place && !visible && (!place.slug || !!dev?.draft(place.id))
+    response.end(dev ? await dev.page(path, html, { id: what.id, title: what === place ? what.title(content) : hidden ? place.title(dev.draft(place.id) ?? place.start) : place ? what.title(content) : 'Nothing', asVisitors, state: early || hidden && !lead ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)
   }
 
   return {
