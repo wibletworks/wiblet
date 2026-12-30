@@ -718,7 +718,7 @@ test('a first start without a website says what to do', async (t) => {
 })
 
 test('someone fills in a day, a number and a choice, beside an agent', async (t) => {
-  const it = await install(t, 'test/gigs')
+  const it = await install(t, join(import.meta.dirname, 'gigs'))
   const id = (await it.call('create_entry', { collection: 'gigs', title: 'First night' })).body.id as string
   const screen = await openScreens(t, it.admin.url, `/pages/${encodeURIComponent(id)}`)
   const draft = async () => (await it.call('get_page', { page: id })).body.draft

@@ -15,9 +15,9 @@ const root = join(import.meta.dirname, '..')
 const { fetch } = globalThis
 export const keys = { site: 'site-key-for-tests', agent: 'agent-key-for-tests' }
 
-export async function install(test: TestContext, website = 'sites/docs') {
+export async function install(test: TestContext, website = join(root, 'sites/docs')) {
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-'))
-  const openSite = (port = 0) => startSite({ root: join(root, website), port, key: keys.site, data: folder, watch: false })
+  const openSite = (port = 0) => startSite({ root: website, port, key: keys.site, data: folder, watch: false })
   const openAdmin = (websiteUrl: string, database = join(folder, 'admin.db'), site = keys.site, library = join(folder, 'library'), more: Partial<Parameters<typeof startAdmin>[0]> = {}) =>
     startAdmin({ port: 0, ...more, websiteUrl, keys: { ...keys, site }, database, media: library, guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
 
