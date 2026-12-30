@@ -11,7 +11,7 @@ import { cleanBlocks, linkWords, readRich, richOf, richTrouble, wordsOf, writeRi
 import { seoOf } from 'wiblet/seo'
 import * as Y from 'yjs'
 import { markdownIn, rewriteRich } from '../apps/admin/src/rich.ts'
-import { install, keys } from './install.ts'
+import { install, keys, openRemembering } from './install.ts'
 import { openTab, until } from './tab.ts'
 
 const PICTURE = 'boats-0123456789ab-800x600.jpg'
@@ -253,10 +253,9 @@ test('an idea for a link can be done in one step', async (t) => {
 })
 
 test('a draft from before a field was added to the code can be typed in there', async (t) => {
-  const { openStore } = await import('../apps/admin/src/store.ts')
   const { openTogether } = await import('../apps/admin/src/together.ts')
   const { read, contentOf } = await import('../apps/admin/src/shared.ts')
-  const store = openStore(':memory:')
+  const { store } = await openRemembering(t)
   const together = openTogether(store, () => {})
   t.after(() => together.stop())
   const old = { title: field.text({ label: 'Title' }), body: field.longText({ label: 'Body' }) }

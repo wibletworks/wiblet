@@ -341,9 +341,9 @@ test('a page that can’t be drawn for a while stays, and what’s typed lands w
 
 test('rich text can be typed in while the page can’t be drawn, and after', async (t) => {
   const it = await install(t)
-  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich')
   const { body: made } = await it.call('create_entry', { collection: 'posts', title: 'Rich' })
   await it.call('save_draft', { page: made.id, revision: made.revision, changes: { summary: 'S', body: 'One\n\n- Two' } })
+  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich')
   let on = await screen.openPage()
   const says = async () => (await it.call('get_page', { page: 'posts/rich' })).body.draft.body as string
   const editor = () => screen.until('somewhere to type', () => on.page.querySelector<HTMLElement>('.prose[contenteditable=true]'))
@@ -512,9 +512,9 @@ const png = (color: string) => sharp({ create: { width: 60, height: 40, channels
 
 test('someone writes rich text on the page, with an agent and someone else in it', async (t) => {
   const it = await install(t)
-  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich')
   const { body: made } = await it.call('create_entry', { collection: 'posts', title: 'Rich' })
   await it.call('save_draft', { page: made.id, revision: made.revision, changes: { summary: 'S', body: 'One two\n\n- Three' } })
+  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich')
   const on = await screen.openPage()
   const says = async () => (await it.call('get_page', { page: 'posts/rich' })).body.draft.body as string
   const saved = (words: string) => screen.until(JSON.stringify(words), async () => await says() === words)
