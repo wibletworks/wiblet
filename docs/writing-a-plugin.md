@@ -243,7 +243,7 @@ Each name in `routes` is an address: `join` is `/_plugins/waiting-list/join`, un
 - **Pages send no JavaScript,** so use a plain form with `method="post"`. Answer with `context.page` to show the same page again with a message on it.
 - **If sending something twice matters,** such as a vote, answer with a redirect in place of `context.page`. Otherwise it’s sent again when someone loads the page again. Use `new Response(null, { status: 303, headers: { location: `${page}?joined=1` } })`, and have the component read `query.get('joined')`, which `useVisit` gives as well. Check first that `page` starts with one `/` and not two, as above, or it could lead to another website.
 - **Check everything that comes.** Anyone can send anything to a public address, without using your form. Check each value and how long it is.
-- **Only change something on a POST.** A GET is for looking, because any website can link to it.
+- **Only change something on a POST.** A GET is for looking, because any website can link to it. A HEAD, which only asks whether something is there, comes to your code as a GET too.
 - **What people send about themselves is personal.** Give the tools that show it the level `edit`, not `read`. Don’t write it to the log.
 
 ### Remember something about a visitor

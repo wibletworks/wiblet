@@ -38,6 +38,9 @@ function whenOlder(code: string, build: string) {
 }
 
 export async function startLive(site: Site, folder: string) {
+  const files = readFiles(join(folder, 'public'))
+  const taken = Object.keys(site.pluginAddresses ?? {}).find((path) => files.has(path))
+  if (taken) throw new Error(`The address ${taken} in pluginAddresses is a file in the public folder too. Change one of them`)
   // A build is started once like this, to see that its code runs at all.
   if (settings.WIBLET_TRY) return
   const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1', WIBLET_TEST: test, WIBLET_SITE_ADDRESS: address, WIBLET_DATABASE_URL: database, WIBLET_DATABASE_THROWAWAY: throwaway, WIBLET_PREVIEW: drafts, WIBLET_CODE: code } = settings
@@ -45,7 +48,6 @@ export async function startLive(site: Site, folder: string) {
   if (missing.length) throw new Error(`The website needs ${missing.join(', and ')}.`)
   if (key!.length < 24) throw new Error('WIBLET_SITE_KEY is too short to be safe. Use at least 24 characters that nobody could guess.')
 
-  const files = readFiles(join(folder, 'public'))
   // On a server, drafts are drawn in a process of their own, beside the admin. Without the host there's only this one.
   const hosted = !!settings.WIBLET_HOSTED
   const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, local: !!settings.WIBLET_LOCAL, preview: hosted ? !!drafts : true, database, throwaway: !!throwaway, older: code ? whenOlder(code, join(folder, 'server.js')) : undefined })

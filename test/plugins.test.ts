@@ -1,6 +1,7 @@
 // Plugins: how they run beside the website, and Forms, the first one.
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
+import { request as ask } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { defineCollection, definePage, definePlugin, defineService, defineSite, field, offer, useVisit, type Plugin, type Site } from 'wiblet'
@@ -166,6 +167,7 @@ test('a plugin’s page has an address of the website’s own', async (t) => {
     routes: {
       basket: (request, context) => { seen.push(`${request.method} ${new URL(request.url).pathname}`); return context.page(request, '/', { basket: context.addressOf('basket') }) },
       add: { fromElsewhere: true, run: (_, context) => new Response(null, { status: 303, headers: { location: context.addressOf('basket') } }) },
+      where: (request) => new Response(new URL('/thanks', request.url).href),
       'orders/list': () => new Response('Orders'),
     },
   })
@@ -183,6 +185,14 @@ test('a plugin’s page has an address of the website’s own', async (t) => {
   assert.equal((await go('/basket', { method: 'POST', headers: { origin: 'https://elsewhere.example' } }))[0], 403)
   assert.equal((await go('/basket', { method: 'POST', headers: { 'sec-fetch-site': 'cross-site' } }))[0], 403)
   assert.equal((await go('/constructor'))[0], 404)
+  // Nobody can make a plugin think that it's on another website.
+  for (const path of ['//evil.example/basket', '/\\evil.example/basket', 'http://evil.example/basket', '//evil.example/_plugins/shop/where']) {
+    const { hostname, port } = new URL(url)
+    const status = await new Promise((done) => { ask({ hostname, port, path }, (response) => { response.resume(); done(response.statusCode) }).end() })
+    assert.equal(status, 404, path)
+  }
+  assert.equal((await go('/_plugins/shop/where'))[1], 'https://harbour.example/thanks')
+  assert.deepEqual([(await fetch(`${url}/basket`)).headers.get('x-robots-tag'), (await fetch(`${url}/_plugins/shop/basket`)).headers.get('x-robots-tag')], ['noindex', null])
   assert.equal((await go('/', { method: 'POST' }))[0], 405)
   const redirect = await fetch(`${url}/_wiblet/redirect`, { method: 'POST', headers: { authorization: 'Bearer key' }, body: JSON.stringify({ bridge: 1, from: '/basket', to: '/' }) })
   assert.match(((await redirect.json()) as { message: string }).message, /A plugin has a page at \/basket/)
@@ -194,7 +204,7 @@ test('a plugin’s page has an address of the website’s own', async (t) => {
 
   const posts = defineCollection({ title: 'Posts', item: 'post', path: '/blog', fields: { title: field.text({ label: 'Title' }) }, titledBy: 'title', component: () => null })
   for (const [addresses, says, more] of [
-    [{ '/basket': 'shop/buy' }, /Shop has no route called "buy"\. Its routes are: basket, add, orders\/list/], [{ '/basket': 'store/basket' }, /no plugin called "store"/], [{ '/basket': 'shop/constructor' }, /no route called/],
+    [{ '/basket': 'shop/buy' }, /Shop has no route called "buy"\. Its routes are: basket, add, where, orders\/list/], [{ '/basket': 'store/basket' }, /no plugin called "store"/], [{ '/basket': 'shop/constructor' }, /no route called/],
     [{ basket: 'shop/basket' }, /has to be like \/basket/], [{ '/basket/': 'shop/basket' }, /has to be like/], [{ '/_wiblet/site': 'shop/basket' }, /has to be like/], [{ '/a/../b': 'shop/basket' }, /has to be like/], [{ '/media/x': 'shop/basket' }, /Wiblet needs itself/], [{ '/robots.txt': 'shop/basket' }, /Wiblet needs itself/],
     [{ '/basket': 'shop/basket', '/cart': 'shop/basket' }, /Keep one of them/],
     [{ '/about': 'shop/basket' }, /where page "about" is/, { pages: { about: definePage({ title: 'About', path: '/about', component: () => null }) } }],

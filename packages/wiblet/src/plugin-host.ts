@@ -97,7 +97,10 @@ export function openPlugins({ database, env, mode, address, pages, content, page
     },
     /** Something sent to a plugin's own address, or to the one that the website's code gave it. */
     async answer(site: Site, request: IncomingMessage, response: ServerResponse, origin: string, to?: string) {
-      const url = new URL(request.url ?? '/', origin)
+      // What's asked for can name another host, and only the website says which one it is.
+      const asked = new URL(request.url ?? '/', 'http://website')
+      const url = new URL(origin)
+      Object.assign(url, { pathname: asked.pathname, search: asked.search })
       const [, name = '', route = ''] = /^([a-z0-9-]+)\/([\w./-]+)$/.exec(to ?? url.pathname.replace(/^\/_plugins\//, '')) ?? []
       const plugin = find(site, name)
       const found = plugin && Object.hasOwn(plugin.routes ?? {}, route) ? plugin.routes![route]! : undefined
@@ -109,6 +112,8 @@ export function openPlugins({ database, env, mode, address, pages, content, page
       try { body = hasBody ? await readBody(request, 1_000_000) : undefined } catch { return void response.writeHead(413, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' }).end('That’s too much to send at once.') }
       const headers = new Headers(Object.entries(request.headers).flatMap(([key, value]): [string, string][] => (value === undefined || key.startsWith(':') ? [] : [[key, Array.isArray(value) ? value.join(', ') : value]])))
       const answer = await run(new Request(url, { method: request.method === 'HEAD' ? 'GET' : request.method!, headers, ...(body && { body: new Uint8Array(body) }) }), contextOf(site, plugin!))
+      // Everything under /_plugins/ is kept out of search by robots.txt.
+      if (to && !answer.headers.has('x-robots-tag')) response.setHeader('x-robots-tag', 'noindex')
       response.writeHead(answer.status, [...answer.headers].flat())
       response.end(Buffer.from(await answer.arrayBuffer()))
     },

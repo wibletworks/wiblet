@@ -31,13 +31,14 @@ export async function buildSite({ root, out = join(root, 'dist') }: { root: stri
       ssr: { noExternal: true },
       build: { ssr: true, ssrEmitAssets: true, outDir: next, emptyOutDir: false, target: 'node24', minify: false, rolldownOptions: { input: ENTRY, output: { entryFileNames: 'server.js', codeSplitting: false } } },
     })
+    mkdirSync(join(next, 'public'))
+    if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), join(next, 'public'), { recursive: true })
+    if (existsSync(join(next, 'assets'))) renameSync(join(next, 'assets'), join(next, 'public/assets'))
+    // With its files there, because one of them may be in the way of something in the code.
     try { execFileSync(process.execPath, [join(next, 'server.js')], { env: { PATH: process.env.PATH, WIBLET_TRY: '1' }, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: 60_000 }) } catch (error) {
       const said = String((error as { stderr?: string }).stderr ?? '')
       throw new Error(`The website’s code doesn’t start. ${/^\w*Error: (.+)$/m.exec(said)?.[1] ?? said.trim()}`)
     }
-    mkdirSync(join(next, 'public'))
-    if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), join(next, 'public'), { recursive: true })
-    if (existsSync(join(next, 'assets'))) renameSync(join(next, 'assets'), join(next, 'public/assets'))
     const { version } = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as { version: string }
     writeFileSync(join(next, 'package.json'), JSON.stringify({ private: true, type: 'module', engines: { node: '>=24' }, wiblet: { version, bridge: BRIDGE_VERSION, builtAt: new Date().toISOString() } }, null, 2))
     const last = `${next}-last`

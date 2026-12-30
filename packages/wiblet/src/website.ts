@@ -341,7 +341,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
         if (request.url?.startsWith('/_plugins/')) { const site = await known(); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request)) }
         const site = await known()
         const path = pathOf(request)
-        const to = Object.hasOwn(site.pluginAddresses ?? {}, path) ? site.pluginAddresses![path] : undefined
+        const to = /^\/(?![/\\])/.test(request.url ?? '') && Object.hasOwn(site.pluginAddresses ?? {}, path) ? site.pluginAddresses![path] : undefined
         if (to) { lookForMoves(site); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request), to) }
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
         const full = picture && mediaOf(picture)

@@ -30,20 +30,6 @@ One that somebody else made comes as a package. [Install it from a file in the w
 
 ### Where they keep things
 
-### Give a plugin’s page a tidy address
-
-What a plugin shows visitors is at an address like `/_plugins/shop/basket`. To put it somewhere better, name the plugin and its route in `src/site.tsx`:
-
-```tsx
-export default defineSite({
-  // …
-  plugins: [shop()],
-  pluginAddresses: { '/basket': 'shop/basket' },
-})
-```
-
-`npm run check` doesn’t look at this, but the website won’t start or build if the address is taken by a page or a collection, or the plugin has no such route. It says which. The plugin’s own links and forms use the new address, if it’s written to. The old one keeps working, so nothing that links there breaks. If you change it later, `/basket` leads to the new address by itself.
-
 Forms, Email and Google Search Console keep things in [the website’s Postgres database](deploying.md#the-websites-database). On your own computer there’s nothing to install or set up, because Wiblet brings one. A live website needs its address, in `WIBLET_DATABASE_URL`.
 
 Each plugin only gets its own tables there. One that reads another’s says so in its code, and its screen in the admin shows it.
@@ -77,6 +63,24 @@ They’re in a file called `secrets.json` in the website’s data folder, encryp
 - **On the way there,** they only travel over HTTPS, or inside one server. The admin refuses to send one to an `http://` address that others could listen in on.
 - **Messages and logs** leave out any that has 8 letters or more, and a page that would show one of those to visitors can’t go live. A shorter one would match too many ordinary words, so don’t use one that short.
 - **The website’s code can read them, because it uses them.** So can code that anyone puts live, plugins included. Only connect a repository whose authors you trust, and only let an agent publish if you’d trust it with that. A plugin is given only the ones it names, but nothing stops it from looking for others, so only add plugins you trust.
+
+### Give a plugin’s page a tidy address
+
+What a plugin shows visitors is at an address like `/_plugins/shop/basket`. To put it somewhere better, name the plugin and its route in `src/site.tsx`:
+
+```tsx
+export default defineSite({
+  // …
+  plugins: [shop()],
+  pluginAddresses: { '/basket': 'shop/basket' },
+})
+```
+
+- **If something else is at that address,** or the plugin has no such route, the website doesn’t build, and your local preview says what’s wrong.
+- **The plugin’s own links and forms** use the new address, if the plugin asks for it.
+- **The one under `/_plugins/` keeps working,** and never changes. Give that one to other services, such as one that sends you payments.
+- **If you change it later,** people who open `/basket` go to the new address by themselves.
+- **Search engines leave it out,** unless the plugin says otherwise with an `x-robots-tag` header.
 
 ## Forms
 
