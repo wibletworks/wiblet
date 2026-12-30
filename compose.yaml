@@ -10,7 +10,7 @@ services:
       WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-}
       WIBLET_DATABASE_URL: postgres://website:${WIBLET_DATABASE_PASSWORD:?Make one with openssl rand -hex 32, and put it in .env}@database/website
     ports: ["127.0.0.1:4800:4800"]
-    # Settings for the website's plugins, such as a key for sending email.
+    # Settings for the website's own code and plugins, if you'd rather not set them under Secrets in the admin.
     env_file: [{ path: website.env, required: false }]
     volumes: ["website:/data"]
 
@@ -32,7 +32,7 @@ services:
       WIBLET_TEST_ADDRESS: ${WIBLET_TEST_ADDRESS:-http://localhost:4801}
       WIBLET_ADMIN_DATABASE_URL: postgres://admin:${WIBLET_ADMIN_DATABASE_PASSWORD:?Make one with openssl rand -hex 32, and put it in .env}@admin-database/admin
     ports: ["127.0.0.1:4700:4700", "127.0.0.1:4801:4801"]
-    # Stand-ins for the website's own settings, for drawing drafts. Never the real ones.
+    # Test values for those, if you'd rather not set them there either. Never the real ones.
     env_file: [{ path: admin.env, required: false }]
     volumes: ["admin:/data"]
 

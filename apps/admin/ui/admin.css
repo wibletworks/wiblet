@@ -121,6 +121,17 @@ a.button { color: inherit; text-decoration: none; }
 .levels label > span { display: grid; }
 .levels input { width: 18px; height: 18px; margin: 3px 0 0; }
 .after { margin-top: 12px; }
+.secrets { margin-top: 20px; border-block: 1px solid var(--line); }
+.secrets li { display: grid; gap: 6px; padding: 16px 0; }
+.secrets li + li { border-top: 1px solid var(--line); }
+.secrets strong { font-weight: 600; }
+.secrets .place { display: grid; grid-template-columns: 3em 10em minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; min-height: 44px; }
+.secrets .place:focus { outline: none; }
+.secrets .place > .state:first-child { grid-column: 1 / span 2; }
+.secrets .place > :is(.asking, .notice) { grid-column: 1 / -1; margin: 0 0 8px; }
+.secrets .asking { display: grid; gap: 6px; max-width: 560px; }
+.secrets .asking .actions { margin-top: 6px; }
+.field textarea.hidden-words { min-height: 40px; max-height: 120px; -webkit-text-security: disc; }
 .howto { display: grid; justify-items: start; gap: 12px; }
 .howto .new { width: 100%; }
 .narrow { display: none; }
@@ -354,6 +365,9 @@ td .plain { text-align: left; }
   .website, .me { display: none; }
   .narrow { display: inline-flex; }
   .people { grid-template-columns: auto minmax(0, 1fr); }
+  .secrets .place { grid-template-columns: 3em minmax(0, 1fr); padding-block: 4px; }
+  .secrets .place > :is(.when, .actions) { grid-column: 2; }
+  .secrets .place > .state:first-child ~ :is(.when, .actions) { grid-column: 1 / -1; }
   .people li > :is(.when, .actions) { grid-column: 2; }
   .titles li { grid-template-columns: minmax(0, 1fr); }
   .app main { margin: 0; border-width: 1px 0 0; border-radius: 0; }

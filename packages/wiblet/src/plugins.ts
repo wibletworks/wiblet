@@ -1,6 +1,7 @@
 // What a plugin is. It's code that the website's owner chose, and it runs with the website. The admin never runs any of it: it asks the website, and draws what comes back.
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Content, Site } from './index.ts'
+import { isSecretName } from './secrets.ts'
 import { checkTables, schemaOf, type Database, type TableChange } from './tables.ts'
 
 /** Something that one plugin offers and others can ask for by what it does, whichever plugin that is. */
@@ -79,8 +80,8 @@ export interface Plugin {
   name: string
   /** What people call it, in the admin's menu. */
   title: string
-  /** What it reads from the website's environment. Nothing else there reaches it. */
-  settings?: Record<string, { label: string; optional?: true }>
+  /** What it needs set for the website, such as a key. Nothing else that's set reaches it. */
+  settings?: Settings
   /** The changes that made its tables, oldest first. Each one runs once on every website, so only add new ones at the end. */
   tables?: TableChange[]
   /** What else it reads: other plugins' tables, such as "forms.answers", and "content" for what's published. */
@@ -102,6 +103,18 @@ export interface Plugin {
 export const offer = <Offer>(service: Service<Offer>, make: (context: PluginContext) => Offer) => ({ service, make })
 export const definePlugin = (plugin: Plugin): Plugin => plugin
 
+/** What has to be set for the website to work, by name, such as SHOP_KEY. An owner does that in the admin, or whoever runs the server does it there. */
+export type Settings = Record<string, {
+  /** What it is, for whoever has to find it, such as "an API key from Resend that can send". */
+  label: string
+  /** The website works without it. */
+  optional?: true
+  /** Visitors may see it. Anything else that turns up on a page stops that page from going live. */
+  public?: true
+}>
+/** Whether one is there. Never what it says. */
+export interface SettingDescription { name: string; label: string; optional?: true; set: boolean }
+
 /** What the admin knows about a plugin. */
 export interface PluginDescription {
   name: string
@@ -109,16 +122,21 @@ export interface PluginDescription {
   screens: ScreenPlace[]
   tools: Record<string, Omit<Tool, 'run'>>
   /** Whether each setting is there. Never what it says. */
-  settings: { name: string; label: string; optional?: true; set: boolean }[]
+  settings: SettingDescription[]
   /** What it reads that isn't its own. */
   reads?: string[]
 }
 
 /** Finds what's wrong with a website's plugins, in words that say what to do. */
-export function checkPlugins({ plugins = [] }: Pick<Site, 'plugins'>) {
+function checkSettings(whose: string, settings: Settings = {}) {
+  for (const name of Object.keys(settings)) if (!isSecretName(name)) throw new Error(`${whose} has a setting called "${name}". A name has capital letters, numbers and underscores, such as SHOP_KEY, and can’t be one that Wiblet, Node or Postgres uses itself`)
+}
+export function checkPlugins({ plugins = [], settings }: Pick<Site, 'plugins' | 'settings'>) {
   const names = new Set<string>()
   const from = new Map<string, Plugin>()
+  checkSettings('The site', settings)
   for (const plugin of plugins) {
+    checkSettings(`The plugin ${plugin.title}`, plugin.settings)
     if (!/^[a-z][a-z0-9-]*$/.test(plugin.name)) throw new Error(`The plugin name "${plugin.name}" can only have small letters, numbers and dashes`)
     if (names.has(plugin.name)) throw new Error(`The plugin "${plugin.name}" is in the site’s plugins twice`)
     names.add(plugin.name)

@@ -90,11 +90,14 @@ To change a page, call these in order:
 | `build_now` | Builds the repository’s newest commit now, for the test website | No |
 | `put_live` | Puts a build in front of visitors, or an older one back | Yes |
 | `show_work` | Says which component the agent is working on, in a local preview | No |
+| `list_secrets` | Lists the keys and settings that the website needs, and whether each is set for test and live. Never what one says | No |
 | `list_people` | Lists who can sign in, and the invites | No |
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.
 
 These are in the list too, but only an owner can use them, in the admin. An agent gets `not_allowed`: `tell_search_engines`, `invite_person`, `cancel_invite`, `new_password_link`, `remove_person`, `set_owner`, `connect_repository` and `disconnect_repository`. Ask the owner to do it on the **SEO**, **People** or **Deploy** screen.
+
+**An agent never handles a secret.** If one is missing, ask an owner to set it on the **Secrets** screen, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 
 - **A page with the state `code`** has nothing to edit here. If it has a `source`, that’s the file to change in the website’s repository. `preview_page` still works on it.
 - **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back.

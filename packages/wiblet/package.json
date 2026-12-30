@@ -29,6 +29,7 @@
     "./patch": "./src/patch.ts",
     "./posthog": "./src/posthog.ts",
     "./published": "./src/published.ts",
+    "./secrets": "./src/secrets.ts",
     "./unset": "./src/unset.ts",
     "./search-console": "./src/search-console.ts",
     "./seo": "./src/seo.ts",

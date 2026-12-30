@@ -3,9 +3,16 @@ import { BRIDGE_VERSION, field, type Block, type Params, type ScreenPlace, type 
 import type { ContentProblem } from 'wiblet/content'
 import type { Missing, Redirect } from 'wiblet/addresses'
 import type { HostState } from 'wiblet/host'
+import type { SecretState } from 'wiblet/secrets'
 import { Problem } from './problem.ts'
 
 export interface Addresses { redirects: Redirect[]; missing: Missing[] }
+
+/** Whether nobody on the way can read what's sent there: over HTTPS, on this computer, or to a name that only means something inside one server, such as Docker's http://website:4800. */
+export function isPrivate(address: string) {
+  const { protocol, hostname } = new URL(address)
+  return protocol === 'https:' || /^(127(\.\d+){3}|\[::1\]|[a-z0-9_-]+|([a-z0-9-]+\.)+localhost)$/.test(hostname)
+}
 
 /** People may open it at another address than the admin does. */
 export function connectWebsite(at: string, key: string, url = at) {
@@ -63,6 +70,17 @@ export function connectWebsite(at: string, key: string, url = at) {
     },
     sendBuild: async (id: string, file: ReadableStream, size: number) => read<Tried>(await ask(`build/${id}`, { method: 'PUT', body: file, headers: { 'content-length': String(size) }, duplex: 'half' } as RequestInit, 600)),
     useBuild: async (id: string) => read<Tried>(await ask(`build/${id}`, { method: 'POST' }, 600)),
+    /** Where its secrets stand, or nothing if they can't be set from here. */
+    async secrets(names: string[]): Promise<Record<string, SecretState> | undefined> {
+      const response = await ask(`secrets?names=${names.join(',')}`)
+      // An older one doesn't know what this is, and says so with either of these.
+      return [404, 503].includes(response.status) ? undefined : (await read<{ secrets: Record<string, SecretState> }>(response)).secrets
+    },
+    /** Sets one, or takes it away. Its code starts again with it, and draws every page, before visitors get it. It gives the pages that are still broken, if any were before. */
+    async setSecret(name: string, value: string | null, by: string) {
+      if (!isPrivate(at)) throw new Problem('invalid', `Wiblet reaches the website at ${at}, where others on the way could read this. Give the admin its https:// address in WIBLET_SITE_URL first.`)
+      return (await read<{ problems: { path: string; message: string }[] }>(await ask(`secrets/${name}`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value, by }) }, 600))).problems
+    },
     /** Has it draw every page, and gives the ones that its code fails on. */
     check: async () => (await read<Tried>(await ask('check', {}, 60))).problems,
     /** What a visitor gets. It never throws, because a page that fails is an answer too. */

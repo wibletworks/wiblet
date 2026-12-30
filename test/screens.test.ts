@@ -7,7 +7,10 @@ import { test, type TestContext } from 'node:test'
 import { JSDOM } from 'jsdom'
 import sharp from 'sharp'
 import { createServer } from 'vite'
+import { startHost } from 'wiblet/host'
+import { connectWebsite } from '../apps/admin/src/website.ts'
 import { freePort, install } from './install.ts'
+import { packShop } from './repository.ts'
 import { openTab } from './tab.ts'
 
 async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies: string[] = []) {
@@ -708,6 +711,36 @@ test('an owner connects a repository, and sees why it doesn’t build', async (t
   await page.press('Disconnect')
   await page.press('Disconnect it')
   await page.sees('If the repository is private')
+})
+
+test('an owner sets a secret, hears why one doesn’t work, and never sees it again', async (t) => {
+  const it = await install(t)
+  await it.admin.stop()
+  const key = 'a-key-that-is-long-enough'
+  const host = await startHost({ key, data: join(it.folder, 'live'), port: 0, env: { PATH: process.env.PATH, SHOP_NAME: 'The shop' } })
+  t.after(() => host.stop())
+  const file = await packShop(it.folder)
+  await connectWebsite(host.url, key).sendBuild('one', new Blob([file]).stream(), file.length)
+  const port = await freePort()
+  it.admin = await it.openAdmin(host.url, undefined, key, undefined, { port, address: `http://localhost:${port}` })
+  const { cookie } = await it.call('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo Park', email: 'jo@example.com', password: 'correct horse battery' })
+  await it.call('publish_page', { page: 'home', revision: 0 }, { cookie })
+  const page = await openScreens(t, it.admin.url, '/secrets', [cookie])
+  await page.sees('The live website still needs one')
+  await page.sees('Set on the server')
+  assert.ok(!page.button('Replace SHOP_NAME, Live'), 'the server’s own can only be changed there')
+  await page.press('Set SHOP_KEY, Live')
+  await page.type('New value for Live', 'bad-key-12345')
+  await page.press('Set it')
+  await page.sees('The shop said no to [SHOP_KEY]')
+  await page.type('New value for Live', 'good-key-12345')
+  await page.press('Set it')
+  await page.sees('by Jo Park, just now')
+  assert.doesNotMatch(page.document.body.innerHTML, /key-12345/)
+  assert.match(await (await globalThis.fetch(host.url)).text(), /The shop with a key of 14/)
+  await page.press('Remove SHOP_KEY, Live')
+  await page.press('Remove it')
+  await page.sees('The live website still needs one')
 })
 
 test('a first start without a website says what to do', async (t) => {

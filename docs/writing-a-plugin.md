@@ -146,7 +146,7 @@ Only `name` and `title` are needed. The name has small letters, numbers and dash
 | `routes` | Answers visitors at `/_plugins/<name>/…`. [More](#take-something-from-visitors) |
 | `screens` | Shows something in the admin. [More](#show-something-in-the-admin) |
 | `tools` | Does something for people and agents. [More](#tools) |
-| `settings` | Names what it reads from [the website’s environment](plugins.md#settings-and-secrets), with a `label` that says what each one is. The admin says when one is missing, unless it’s `optional` |
+| `settings` | Names the [keys and other settings](plugins.md#settings-and-secrets) that it needs, with a `label` that says what each one is. The admin asks an owner for them, and says when one is missing unless it’s `optional`. If visitors may see one, such as a key for the browser, add `public: true`, or a page that shows it can’t go live. If you made a plugin like that before there was a `public`, add it before the next deploy |
 | `tables`, `reads` | Keeps things in [the website’s database](#the-database) |
 | `offers`, `uses`, `needs` | Lets plugins [work together](#work-with-other-plugins) |
 | `on` | Hears about something on the website: `on: { form_sent: ({ form, page }, context) => … }` |

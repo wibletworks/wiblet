@@ -355,6 +355,32 @@ seo: (content) => ({ structured: { '@type': 'Event', name: content.title, startD
 
 Every page and collection with fields gets four more for this. Their names start with `seo_`, so yours can’t. Your component never sees them.
 
+## Ask for a key or a setting
+
+Code that needs a key, or anything else that differs from one server to another, lists it in the site and reads it from `process.env`:
+
+```tsx
+export default defineSite({
+  // …
+  settings: {
+    SHOP_KEY: { label: 'the key for the shop’s stock list' },
+    SHOP_NAME: { label: 'what the shop is called', optional: true, public: true },
+  },
+})
+```
+
+```ts
+const stock = await fetch('https://shop.example/stock', { headers: { authorization: `Bearer ${process.env.SHOP_KEY}` } })
+```
+
+The admin then asks an owner for each one, and [the website gets it from there](plugins.md#settings-and-secrets). On your own computer, it goes in `.env`.
+
+- **`label`** says what it is, for whoever has to find it.
+- **`optional`** means that the website works without it, so nobody is told that it’s missing.
+- **`public`** means that visitors may see it. A page that shows any other one can’t go live, if it has 8 letters or more, so a key doesn’t end up there by mistake.
+
+Read it where it’s used, not at the top of a file. Otherwise the whole website stops when it’s missing.
+
 ## The layout
 
 `layout` in `src/site.tsx` is a React component for the whole document, from `<html>` down. Put the header, footer and stylesheet there. Files in `public` are served from `/`.
