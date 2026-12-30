@@ -1,7 +1,7 @@
 // Runs a website on your own computer, from its source, and shows each change to the code on the pages that are open. build.ts makes the live one.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { basename, join, relative } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { createLogger, createServer as createVite, searchForWorkspaceRoot } from 'vite'
 import { faultOf, faultPage, openWork, previewPlugin, watchCode, withInfo, type Drawn } from './dev.ts'
 import { listen } from './http.ts'
@@ -33,6 +33,9 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
   const local = process.env.WIBLET_DATABASE_URL ? undefined : await startLocalDatabase(join(data, 'database'))
   const server = createServer()
   if (watch) process.env.WIBLET_CODE_ROOT = root
+  // Of all that Wiblet keeps beside the code, only what's published changes a page. The databases and pictures are many files, and a Mac without fsevents looks at each one ten times a second.
+  const published = join(data, 'published.json')
+  const ignored = [(file: string) => { const path = resolve(file); return path !== published && [data, join(root, 'dist')].some((folder) => path.startsWith(folder + sep)) }]
   const logger = createLogger('warn')
   // The website says this itself, once.
   const say = logger.error
@@ -48,7 +51,7 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
     ...(watch && { oxc: { jsx: { runtime: 'automatic', development: true, importSource: 'wiblet' } } }),
     // One copy of wiblet, shared by this file and the website's code.
     ssr: { external: ['wiblet', ...PARTS] },
-    server: { middlewareMode: true, hmr: watch && { server }, ws: watch ? undefined : false, watch: watch ? undefined : null, fs: { allow: [searchForWorkspaceRoot(root), import.meta.dirname], deny: ['.wiblet/**', '**/.wiblet/**', '.env', '.env.*', '**/.git/**'] } },
+    server: { middlewareMode: true, hmr: watch && { server }, ws: watch ? undefined : false, watch: watch ? { ignored } : null, fs: { allow: [searchForWorkspaceRoot(root), import.meta.dirname], deny: ['.wiblet/**', '**/.wiblet/**', '.env', '.env.*', '**/.git/**'] } },
   })
   const work = openWork(root, (news) => vite.ws.send('wiblet:work', news), () => vite.ws.clients.size)
   if (watch) vite.ws.on('wiblet:drawn', (page: Drawn) => work.drew(page))
@@ -58,16 +61,15 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
   const change = watch ? watchCode(root) : undefined
   // Word of a save can come while the file is only half written, and Vite's watcher leaves out a second save within 50 ms, such as an editor tidying the code. So each file gets a moment, and if it was saved again in that time, everyone hears of it again.
   const settling = new Map<string, ReturnType<typeof setTimeout>>()
-  // Publishing shows on open pages too, but it isn't a change to the code. A build isn't either.
+  // Publishing shows on open pages too, but it isn't a change to the code.
   for (const event of ['change', 'add', 'unlink'] as const) vite.watcher.on(event, (file) => {
-    if (file.startsWith(join(root, 'dist')) || (file.startsWith(data) && basename(file) !== 'published.json')) return
-    if (!file.startsWith(data)) changes++
+    if (file !== published) changes++
     const saved = savedAt(file)
     clearTimeout(settling.get(file))
     settling.set(file, setTimeout(() => {
       settling.delete(file)
       if (savedAt(file) !== saved) return void vite.watcher.emit('change', file)
-      vite.ws.send('wiblet:changed', file.startsWith(data) ? {} : change?.(file))
+      vite.ws.send('wiblet:changed', file === published ? {} : change?.(file))
       work.saved(file)
     }, 55))
   })
