@@ -11,7 +11,7 @@ import { createWebsite } from './website.ts'
 const TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.pdf': 'application/pdf',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2', '.woff': 'font/woff', '.mp4': 'video/mp4', '.webm': 'video/webm',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.mp4': 'video/mp4', '.webm': 'video/webm',
 }
 
 /** Every file it can serve is known at the start, so no address can reach anything else. */
@@ -43,6 +43,7 @@ export async function startLive(site: Site, folder: string) {
   if (taken) throw new Error(`The address ${taken} in pluginAddresses is a file in the public folder too. Change one of them`)
   // A build is started once like this, to see that its code runs at all.
   if (settings.WIBLET_TRY) return
+  const { wiblet: { styles = [] } } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { wiblet: { styles?: string[] } }
   const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1', WIBLET_TEST: test, WIBLET_SITE_ADDRESS: address, WIBLET_DATABASE_URL: database, WIBLET_DATABASE_THROWAWAY: throwaway, WIBLET_PREVIEW: drafts, WIBLET_CODE: code } = settings
   const missing = [!key && 'WIBLET_SITE_KEY, the key that the admin publishes with', !data && 'WIBLET_DATA, a folder to keep the published content in'].filter(Boolean)
   if (missing.length) throw new Error(`The website needs ${missing.join(', and ')}.`)
@@ -50,7 +51,7 @@ export async function startLive(site: Site, folder: string) {
 
   // On a server, drafts are drawn in a process of their own, beside the admin. Without the host there's only this one.
   const hosted = !!settings.WIBLET_HOSTED
-  const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, local: !!settings.WIBLET_LOCAL, preview: hosted ? !!drafts : true, database, throwaway: !!throwaway, older: code ? whenOlder(code, join(folder, 'server.js')) : undefined })
+  const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, styles: () => styles, local: !!settings.WIBLET_LOCAL, preview: hosted ? !!drafts : true, database, throwaway: !!throwaway, older: code ? whenOlder(code, join(folder, 'server.js')) : undefined })
   const server = createServer((request, response) => {
     response.setHeader('x-content-type-options', 'nosniff')
     response.setHeader('referrer-policy', 'strict-origin-when-cross-origin')
@@ -60,6 +61,8 @@ export async function startLive(site: Site, folder: string) {
     if (!found) return void website.answer(request, response)
     // The build names these after what's in them, so a browser can keep them for good.
     const headers = { 'content-type': found.type, etag: found.tag, 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' }
+    // The admin's preview shows the page from another address, and browsers only take a font or a mask from elsewhere if this says so.
+    if (/^(font|image)\//.test(found.type)) response.setHeader('access-control-allow-origin', '*')
     if (request.headers['if-none-match'] === found.tag) return void response.writeHead(304, headers).end()
     response.writeHead(200, { ...headers, 'content-length': found.body.length }).end(request.method === 'HEAD' ? undefined : found.body)
   })

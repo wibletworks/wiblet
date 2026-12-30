@@ -224,11 +224,11 @@ async function redraw(change?: CodeChange) {
   // A page with scripts of its own has to run them again.
   if (scripts(next) !== scripts(document)) return location.reload()
   show(undefined)
-  // Vite has already put a newer stylesheet in place of the one that the page asks for.
+  // Vite puts a newer stylesheet beside the one that the page asks for, and takes the old one away once the new one has loaded. That's its business.
   const styles = [...document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')]
   for (const link of next.querySelectorAll('link[rel=stylesheet]')) {
-    const same = styles.find((one) => one.getAttribute('href')?.split('?')[0] === link.getAttribute('href')?.split('?')[0])
-    if (same) link.setAttribute('href', same.getAttribute('href')!)
+    const same = styles.filter((one) => one.getAttribute('href')?.split('?')[0] === link.getAttribute('href')?.split('?')[0])
+    if (same.length) link.replaceWith(...same.map((one) => one.cloneNode()))
   }
   patch(document.head, next.head)
   patch(document.body, next.body)
