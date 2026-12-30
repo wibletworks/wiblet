@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createElement as h, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { field, type Content } from 'wiblet'
+import { field, showDate, type Content } from 'wiblet'
 import { drawWithFields } from 'wiblet/marks'
 
 const fields = {
@@ -77,4 +77,13 @@ test('a field too long to mark is still shown, not processed', () => {
   assert.ok(performance.now() - started < 1500)
   assert.doesNotMatch(html, /data-wiblet-field/)
   assert.ok(html.includes('a'.repeat(50)))
+})
+
+test('a day that’s written out leads back to its field, and a number or a choice is left to the form', () => {
+  const some = { day: field.date({ label: 'Day' }), none: field.date({ label: 'None' }), price: field.number({ label: 'Price' }), side: field.choice({ label: 'Side', options: { left: 'Left' } }) }
+  const saved: Content = { day: '2026-12-30', none: undefined, price: 12, side: 'left' }
+  const page = (words: (content: any) => string) => drawWithFields(some, (change) => { const content: any = change(saved); return renderToStaticMarkup(h('main', { className: content.side }, h('p', null, words(content)), h('i', null, content.price.toFixed(2)))) })
+  assert.equal(page(({ day, none }) => showDate(day, 'en-AU') + showDate(none)), '<main class="left"><p data-wiblet-field="day">30 December 2026</p><i>12.00</i></main>')
+  // Code that works the day out by itself still gets the real page.
+  assert.equal(page(({ day }) => new Date(day).toISOString()), '<main class="left"><p>2026-12-30T00:00:00.000Z</p><i>12.00</i></main>')
 })

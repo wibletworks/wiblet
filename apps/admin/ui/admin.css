@@ -207,6 +207,8 @@ dt { color: var(--soft); }
 .optional { color: var(--soft); font-weight: 400; }
 .help { color: var(--soft); font-size: 14px; }
 .field :is(input, textarea, select) { display: block; width: 100%; min-height: 40px; margin-top: 6px; padding: 8px 11px; border: 1px solid var(--edge); border-radius: 8px; background: var(--raise); line-height: 22px; transition: border-color 0.15s ease-out, box-shadow 0.15s ease-out; }
+/* As wide as what goes in it. */
+.field.short :is(input, select) { width: auto; min-width: min(190px, 100%); max-width: 100%; }
 .field textarea { min-height: 84px; resize: vertical; field-sizing: content; }
 .field input::placeholder { color: var(--faint); opacity: 1; }
 .field :is(input, textarea, select):focus { outline: 2px solid transparent; border-color: var(--action); box-shadow: 0 0 0 3px var(--glow); }

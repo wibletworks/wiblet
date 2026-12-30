@@ -363,7 +363,7 @@ export const operations = {
   }),
   save_draft: operation({
     title: 'Save a draft',
-    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. If someone else changed the draft after you read it, both changes are kept, down to the words in one field, so read the draft that comes back. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows. A toggle is true or false.',
+    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. If someone else changed the draft after you read it, both changes are kept, down to the words in one field, so read the draft that comes back. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows. A toggle is true or false. A date is a day such as "2026-12-30". A number is a number, not text. A choice is one of the names in its options, such as "left" from {"left": "On the left"}. For none of those three, send an empty value.',
     input: { page, revision, changes: z.record(z.string(), z.unknown()).describe('The new value of each field to change, by field name') },
     run: async (context, input) => {
       const now = await open(context, input.page)

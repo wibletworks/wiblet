@@ -96,7 +96,7 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
   }
   const editing = { draft, view: draft.view, others, problems, choices: page.choices }
   const limit = current && fieldAt(current.path)
-  const max = limit && 'max' in limit && limit.kind !== 'list' ? limit.max : undefined
+  const max = limit && 'max' in limit && limit.kind !== 'list' && limit.kind !== 'number' ? limit.max : undefined
   const length = current && max ? words(current.path).length : 0
   const onPage: OnPage = {
     draft,

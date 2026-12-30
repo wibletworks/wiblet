@@ -35,7 +35,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
 
 1. **Done:** one React page, with its content edited in the admin and published to a separate website
 2. **Done:** the same thing done by an agent over MCP
-3. **Done:** collections, with entries made without code and shown on other pages
+3. **Done:** collections, with entries made without code and shown on other pages, and fields for words, links, days, numbers, choices and boxes to tick
 4. **Done:** the live build: a website that runs on its own code, content and copy of Wiblet, so nothing done to the admin or the core can change it
 5. **Done:** media, with pictures that go to the website when the page is published
 6. **Done:** on-page editing, where people type on the page itself and an agent’s changes show up at once
