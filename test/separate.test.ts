@@ -62,6 +62,20 @@ test('this admin says so when a website is from another version, and sends it no
   assert.deepEqual([...new Set(asked)], ['/_wiblet/site'])
 })
 
+test('an admin that’s older than a website’s fields leaves the website alone', async (t) => {
+  const it = await install(t)
+  const other = createServer((_, response) => { response.end(JSON.stringify({ bridge: BRIDGE_VERSION, codeVersion: 1, live: {}, site: { name: 'x', pages: [{ id: 'home', title: 'Home', path: '/', start: {}, fields: { list: { kind: 'list', label: 'List', item: 'one', fields: { place: { kind: 'map', label: 'Place' } } } } }], collections: [] } })) })
+  await new Promise<void>((done) => other.listen(0, '127.0.0.1', done))
+  t.after(() => { other.close() })
+  await it.call('list_pages')
+  await it.admin.stop()
+  it.admin = await it.openAdmin(`http://localhost:${(other.address() as { port: number }).port}`)
+  const { website, pages } = (await it.call('list_pages')).body
+  assert.deepEqual([website.on, website.refused, pages[0].title], [false, true, 'Home'])
+  assert.match(website.message, /doesn’t know, “map”.*Update the admin/)
+  assert.ok((await it.call('get_page', { page: 'home' })).body.fields.heading, 'it goes by what it knew before')
+})
+
 test('a website reads what the first Wiblet published, and won’t touch a file from a newer one', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-file-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))

@@ -5,7 +5,7 @@ import { checkPlugins, type Plugin, type PluginDescription, type SettingDescript
 export * from './plugins.ts'
 export type { Database, TableChange } from './tables.ts'
 
-import { isMediaId, mediaSource, type MediaChoice } from './content.ts'
+import { isDay, isMediaId, mediaSource, type MediaChoice } from './content.ts'
 
 interface Common {
   label: string
@@ -27,7 +27,17 @@ export interface MediaField extends Common {
 }
 /** On or off. */
 export interface ToggleField extends Common { kind: 'toggle' }
-export type SimpleField = TextField | LongTextField | LinkField | EntryField | MediaField | ToggleField
+/** A day, without a time. */
+export interface DateField extends Common { kind: 'date' }
+export interface NumberField extends Common { kind: 'number'; min?: number; max?: number; /** No halves. */ whole?: boolean }
+/** One of a few things that the code knows about. */
+export interface ChoiceField<Names extends string = string, Optional extends boolean = boolean> extends Common {
+  kind: 'choice'
+  /** What the page's code gets, and what people read for it. */
+  options: { readonly [Name in Names]: string }
+  optional?: Optional
+}
+export type SimpleField = TextField | LongTextField | LinkField | EntryField | MediaField | ToggleField | DateField | NumberField | ChoiceField
 export interface ListField<F extends Record<string, SimpleField> = Record<string, SimpleField>> extends Common {
   kind: 'list'
   /** What one of them is called, such as "guide". */
@@ -41,11 +51,15 @@ export type Fields = Record<string, Field>
 export interface Link { label: string; href: string }
 /** What a page gets for a picture. It's what an <img> takes, so <img {...content.photo} /> works. */
 export interface Media { src: string; srcSet?: string; alt: string; width?: number; height?: number }
-type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends LinkField ? Link : F extends MediaField ? Media | undefined : F extends ToggleField ? boolean : string
+type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends LinkField ? Link : F extends MediaField ? Media | undefined : F extends ToggleField ? boolean
+  : F extends DateField ? string | undefined : F extends NumberField ? number | undefined : F extends ChoiceField<infer Names, infer Optional> ? Names | (true extends Optional ? undefined : never) : string
 export type ContentOf<F> = { [K in keyof F]: ValueOf<F[K]> }
 /** A picture file in the website's code, for a slot to start with: what importing the file gives, or its address in the public folder. */
 export interface StartPicture { src: string; alt: string; width?: number; height?: number }
-type StartOf<F> = { [K in keyof F as F[K] extends MediaField ? never : K]: F[K] extends ListField<infer I> ? StartOf<I>[] : ValueOf<F[K]> } & { [K in keyof F as F[K] extends MediaField ? K : never]?: StartPicture }
+type StartValue<F> = F extends ListField<infer I> ? StartOf<I>[] : F extends MediaField ? StartPicture : F extends DateField ? `${number}-${number}-${number}` : NonNullable<ValueOf<F>>
+/** Fields that can start with nothing. */
+type CanWait = MediaField | DateField | NumberField | ChoiceField
+type StartOf<F> = { [K in keyof F as F[K] extends CanWait ? never : K]: StartValue<F[K]> } & { [K in keyof F as F[K] extends CanWait ? K : never]?: StartValue<F[K]> }
 export type Content = Record<string, unknown>
 
 /** Every picture from the library that the website's code uses. The admin sends these to the website. */
@@ -73,8 +87,20 @@ export const field = {
   media: (options: Common & { decorative?: boolean }): MediaField => ({ kind: 'media', ...options }),
   /** A box to tick. The page gets true or false. */
   toggle: (options: Common): ToggleField => ({ kind: 'toggle', ...options }),
+  /** A day, picked from a calendar. The page gets it as "2026-12-30", or undefined until there is one. showDate writes it out. */
+  date: (options: Common): DateField => ({ kind: 'date', ...options }),
+  /** A number. The page gets undefined until there is one. */
+  number: (options: Common & { min?: number; max?: number; whole?: boolean }): NumberField => ({ kind: 'number', ...options }),
+  /** One of a few options, such as { left: 'On the left', right: 'On the right' }. The page gets its name, "left". It starts on the first one, unless it's optional. */
+  choice: <const Options extends Readonly<Record<string, string>>, const Optional extends boolean = false>(options: Omit<Common, 'optional'> & { options: Options; optional?: Optional }): ChoiceField<keyof Options & string, Optional> => ({ kind: 'choice', ...options }),
   /** A list whose items all have the same fields. */
   list: <F extends Record<string, SimpleField>>(options: Common & { item: string; max?: number; fields: F }): ListField<F> => ({ kind: 'list', ...options }),
+}
+
+/** Writes out a day from a date field, such as "30 December 2026". It's the same day wherever the server is. Without one it's empty. */
+export function showDate(day: string | undefined, language = 'en', how: Intl.DateTimeFormatOptions = { dateStyle: 'long' }) {
+  // Only the day itself is changed. In a preview it comes with marks around it, which say which field it's from.
+  return (day ?? '').replace(/\d{4}-\d\d-\d\d/, (one) => (isDay(one) ? new Intl.DateTimeFormat(language, { ...how, timeZone: 'UTC' }).format(new Date(one)) : one))
 }
 
 /** What search engines and share previews get while nobody has written anything for them in the admin. */
@@ -232,6 +258,7 @@ export function defineSite(site: Site): Site {
     if (paths.has(own)) throw new Error(`Two ${what}s use the path ${path}`)
     paths.add(own)
     for (const [name, field] of Object.entries(fields).flatMap(([name, field]) => [[name, field] as const, ...(field.kind === 'list' ? Object.entries(field.fields) : [])])) {
+      if (field.kind === 'choice' && (!Object.keys(field.options).length || Object.hasOwn(field.options, ''))) throw new Error(`The field "${name}" of ${what} "${id}" needs options to choose from, and each needs a name`)
       if (field.kind === 'entry' && !Object.hasOwn(site.collections ?? {}, field.collection)) throw new Error(`The field "${name}" of ${what} "${id}" picks from a collection that isn’t in the site’s collections`)
     }
   }

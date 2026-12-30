@@ -27,7 +27,9 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
   add('CSS', { escape: (text: string) => text.replaceAll('.', '\\.') })
   /** What the website or the admin says in place of a drawing of the page, or nothing if they can't be reached. */
   let broken: { code: string; message: string } | 'gone' | undefined
+  let databaseOff = false
   add('fetch', async (path: string, options?: RequestInit) => {
+    if (databaseOff) return new Response(JSON.stringify({ code: 'database_off', message: 'The admin can’t reach its database right now.' }), { status: 503 })
     if (broken && String(path).endsWith('/preview_page')) { if (broken === 'gone') throw new TypeError('fetch failed'); return new Response(JSON.stringify(broken), { status: 502 }) }
     const { href } = new URL(path, adminUrl)
     const response = await real(href, { ...options, headers: { ...options?.headers, ...(options?.method === 'POST' && { origin: adminUrl }), cookie: cookieJar.getCookieStringSync(href) } })
@@ -100,7 +102,7 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
       paste: (text: string) => { const event = make('Event', 'paste'); Object.assign(event, { clipboardData: { getData: () => text } }); page.activeElement!.dispatchEvent(event) },
     }
   }
-  return { fail: (how: typeof broken) => { broken = how }, document, upload, until, button, press, sees, box, type, choose, openPage }
+  return { fail: (how: typeof broken) => { broken = how }, database: (isOn: boolean) => { databaseOff = !isOn }, document, upload, until, button, press, sees, box, type, choose, openPage }
 }
 
 test('someone edits, publishes, works beside someone else, goes back a version and loses the website', async (t) => {
@@ -748,4 +750,77 @@ test('a first start without a website says what to do', async (t) => {
   it.admin = await it.openAdmin(it.site.url, ':memory:')
   const answer = await it.call('list_pages')
   assert.deepEqual([answer.status, answer.body.pages, answer.body.website.on], [200, [], false])
+})
+
+test('someone who’s writing hears once that the admin’s database is off, and what that means for their words', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url, '/pages/home')
+  await screen.openPage()
+  screen.database(false)
+  await screen.sees('The admin can’t reach its database')
+  await screen.sees('You can keep typing here')
+  assert.deepEqual([...screen.document.querySelectorAll('.notice strong')].map((one) => one.textContent), ['The admin can’t reach its database'])
+  screen.database(true)
+  await screen.until('it goes away', () => !screen.document.querySelector('.notice'))
+})
+
+test('someone fills in a day, a number and a choice, beside an agent', async (t) => {
+  const it = await install(t, join(import.meta.dirname, 'gigs'))
+  const id = (await it.call('create_entry', { collection: 'gigs', title: 'First night' })).body.id as string
+  const screen = await openScreens(t, it.admin.url, `/pages/${encodeURIComponent(id)}`)
+  const draft = async () => (await it.call('get_page', { page: id })).body.draft
+  const saved = (what: string, look: (draft: any) => boolean) => screen.until(what, async () => look(await draft()))
+  const leave = (input: Element) => input.dispatchEvent(new (input.ownerDocument.defaultView as any).FocusEvent('focusout', { bubbles: true }))
+  const price = await screen.box('Price')
+  const day = await screen.box('Day')
+  const size = await screen.box('Size') as unknown as HTMLSelectElement
+  assert.deepEqual([price.value, day.value, day.type, size.value], ['25', '', 'date', 'small'])
+  assert.deepEqual([...size.options].map((one) => one.textContent), ['Small room', 'Main room'])
+  assert.deepEqual([...(await screen.box('Mood') as unknown as HTMLSelectElement).options].map((one) => one.textContent), ['None', 'Loud', 'Quiet'])
+
+  await screen.press('Publish')
+  await screen.sees('Choose a day.')
+  await screen.type('Day', '2027-02-28')
+  await saved('the day', (one) => one.day === '2027-02-28')
+  await screen.type('Price', '30.5')
+  await saved('the price', (one) => one.price === 30.5)
+  // Part of a number isn't one yet, and what isn't one is never saved.
+  await screen.type('Price', '30.5 dollars')
+  leave(price)
+  await screen.sees('Type a number such as 12 or 4.5. What’s saved is 30.5.')
+  assert.equal((await draft()).price, 30.5)
+  await screen.type('Price', '1,200')
+  leave(price)
+  await screen.until('it’s put right', () => price.value === '1200' && !screen.document.body.textContent!.includes('Type a number'))
+  await screen.press('Publish')
+  await screen.sees('The highest this can be is 500.')
+  screen.choose(size, 'large')
+  await saved('the size', (one) => one.size === 'large')
+
+  // An agent's change shows in the boxes at once.
+  const { revision } = (await it.call('get_page', { page: id })).body
+  const answer = await it.call('save_draft', { page: id, revision, changes: { price: 0, day: '2027-03-01', mood: 'loud', breaks: [{ minutes: 20, after: 'second' }] } })
+  assert.equal(answer.status, 200, JSON.stringify(answer.body))
+  await screen.until('the boxes', () => price.value === '0' && day.value === '2027-03-01')
+  await screen.press('Add break')
+  await saved('a new break', (one) => one.breaks.length === 2)
+  assert.deepEqual((await draft()).breaks, [{ minutes: 20, after: 'second' }, { minutes: '', after: 'first' }])
+  await screen.press('Publish')
+  await screen.sees('Fill in a number.')
+  await screen.press('Remove Break 2')
+  await saved('one break', (one) => one.breaks.length === 1)
+  await screen.press('Publish')
+  await screen.sees('Published. See it live')
+  const { html } = await it.visit('/gigs/first-night')
+  for (const words of ['<main class="large">', '<time dateTime="2027-03-01">1 March 2027</time>', '<p id="price">Free</p>', '<p id="mood">Bring earplugs</p>', '20 minutes of breaks']) assert.ok(html.includes(words), `${words} in ${html}`)
+
+  for (const [changes, field] of [[{ price: '12' }, 'price'], [{ day: 'tomorrow' }, 'day'], [{ size: 'huge' }, 'size']] as const) {
+    const refused = await it.call('save_draft', { page: id, revision: (await it.call('get_page', { page: id })).body.revision, changes })
+    assert.deepEqual([refused.status, refused.body.problems[0].field], [422, field])
+  }
+  // Emptied, it asks for a number again before it can be published.
+  await screen.type('Price', '')
+  await saved('no price', (one) => one.price === '')
+  await screen.press('Publish')
+  await screen.sees('Fill in a number.')
 })

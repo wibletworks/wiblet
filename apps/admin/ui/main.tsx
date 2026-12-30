@@ -116,7 +116,8 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
         {session.signIn && <div className="me"><Initials name={session.me.name} /><span>{session.me.name}</span><button type="button" className="plain" onClick={signOut}>Sign out</button></div>}
       </aside>
       <main>
-        {failure && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
+        {/* A page that's open says what it means for the draft. */}
+        {failure && !(editing && failure.code === 'database_off') && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
         {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/secrets' ? <Secrets owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={plugin.name} plugin={plugin} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}

@@ -151,8 +151,8 @@ export class SharedDraft {
   }
   /** Takes in what someone typed in a box that showed something else before. */
   type(text: Y.Text | undefined, saw: string, wrote: string, cursor?: number) { if (text) this.#mine(() => type(text, saw, wrote, cursor)) }
-  /** Chooses another picture or entry. */
-  set({ slots }: View, path: string, value: MediaChoice | string | boolean) { const slot = slots.get(path); if (slot) this.#mine(() => writeField(slot.map, slot.name, slot.field, value)) }
+  /** Chooses something else, such as another picture, entry or day. */
+  set({ slots }: View, path: string, value: MediaChoice | string | number | boolean) { const slot = slots.get(path); if (slot) this.#mine(() => writeField(slot.map, slot.name, slot.field, value)) }
   add({ lists }: View, path: string) { const list = lists.get(path); if (list) this.#mine(() => addItem(list, tidy(list.field.fields, {}))) }
   move({ lists }: View, path: string, from: number, to: number) { const list = lists.get(path); if (list) this.#mine(() => moveItem(list, from, to)) }
   remove({ lists }: View, path: string, index: number) { const list = lists.get(path); if (list) this.#mine(() => list.map.delete(list.ids[index]!)) }

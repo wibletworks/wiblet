@@ -19,9 +19,9 @@ const root = join(import.meta.dirname, '..')
 const { fetch } = globalThis
 export const keys = { site: 'site-key-for-tests', agent: 'agent-key-for-tests' }
 
-export async function install(test: TestContext) {
+export async function install(test: TestContext, website = join(root, 'sites/docs')) {
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-'))
-  const openSite = (port = 0) => startSite({ root: join(root, 'sites/docs'), port, key: keys.site, data: folder, watch: false })
+  const openSite = (port = 0) => startSite({ root: website, port, key: keys.site, data: folder, watch: false })
   /** Each name is a database of its own, and :memory: is a new one every time. */
   const placeOf = async (name: string): Promise<DatabasePlace> => ({ url: await sharedDatabase(), schema: `admin_${name === ':memory:' ? randomUUID().slice(0, 8) : createHash('sha256').update(folder + name).digest('hex').slice(0, 12)}` })
   const openAdmin = async (websiteUrl: string, database = 'admin', site = keys.site, library = join(folder, 'library'), more: Partial<Parameters<typeof startAdmin>[0]> = {}) =>
