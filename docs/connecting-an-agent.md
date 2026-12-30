@@ -72,10 +72,12 @@ To change a page, call these in order:
 | `list_pages` | Lists the pages and where each one stands, and the collections | No |
 | `list_entries` | Lists a collection’s entries, and the deleted ones | No |
 | `create_entry` | Adds an entry to a collection, as a draft | No |
+| `save_entries` | Adds many entries at once, each with its content, as drafts. It checks them all first, and it’s safe to call again | No |
 | `get_page` | Gives the fields, the draft and what to fix before publishing | No |
 | `save_draft` | Changes some fields of the draft | No |
 | `preview_page` | Gives the draft page as HTML, drawn with the website’s live code, and what search engines would get | No |
 | `publish_page` | Makes the draft live. On a server, it’s tried out first, and refused if any page would break | Yes |
+| `publish_pages` | Publishes several pages or entries, one after another | Yes |
 | `take_down_page` | Removes a page or entry from the website | Yes |
 | `move_entry` | Changes an entry’s address, and the old one leads to the new one | Yes |
 | `seo_report` | Lists what’s worth fixing on the live website, links worth adding, and what search engines get from each page | No |
@@ -111,7 +113,7 @@ These are in the list too, but only an owner can use them, in the admin. An agen
 **An agent never handles a secret.** If one is missing, ask an owner to set it on the **Secrets** screen, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 
 - **A page with the state `code`** has nothing to edit here. If it has a `source`, that’s the file to change in the website’s repository. `preview_page` still works on it.
-- **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back.
+- **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back. For many, use `save_entries` and `publish_pages`, or [a JSON file](moving-a-website.md#bring-many-entries-at-once).
 - **To point at an entry**, use an id from the `choices` that `get_page` gives. An empty value means none. An entry that isn’t published can’t be shown, and `mustFixToPublish` says so.
 - **`preview_page` draws one page’s draft.** Entries it shows from elsewhere are their published versions, so publish a post before you check a page that lists it.
 - **To show a picture**, call `add_media` with its bytes as `data`. If the admin runs on the same computer as you, give the whole `path` of the file instead. Then save the media field as `{ "id": "…", "alt": "What it shows" }`. Publishing the page sends the picture to the website, with smaller copies for phones. A field may already have a picture from the website’s code, which you can keep or replace.

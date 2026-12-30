@@ -5,6 +5,7 @@ import { Feedback } from './feedback.tsx'
 import { shorten, slugFrom } from 'wiblet/content'
 import admin from '../../../docs/using-the-admin.md?raw'
 import backups from '../../../docs/backups.md?raw'
+import moving from '../../../docs/moving-a-website.md?raw'
 import building from '../../../docs/building-a-website.md?raw'
 import server from '../../../docs/on-a-server.md?raw'
 import deploying from '../../../docs/deploying.md?raw'
@@ -48,6 +49,7 @@ export const ALL: Guide[] = [
   guide('Start here', 'Building a website', 'building-a-website', building),
   guide('Start here', 'Using the admin', 'using-the-admin', admin),
   guide('Start here', 'Connecting an agent', 'connecting-an-agent', agents),
+  guide('Start here', 'Moving a website', 'moving-a-website', moving),
   guide('Add to it', 'Plugins', 'plugins', plugins),
   guide('Add to it', 'Writing a plugin', 'writing-a-plugin', writing),
   guide('Run it', 'Deploying a website', 'deploying', deploying),

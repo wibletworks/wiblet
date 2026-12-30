@@ -248,6 +248,14 @@ function mediaRow({ store }: Context, id: string) {
   return row
 }
 
+async function addPicture({ media, store, by }: Context, called: string, bytes: Buffer) {
+  const { id, name, file } = await preparePicture(called, bytes)
+  media.write(id, file)
+  await makeCopies(media, id)
+  store.addMedia(id, name, file.length, by)
+  return id
+}
+
 /** Whether an address in a collection is free, for a new entry or one that moves there. */
 function checkSlug({ store }: Context, site: SiteDescription, chosen: CollectionDescription, slug: string, mine?: string) {
   if (!isSlug(slug)) throw new Problem('invalid', 'The address can have small letters, numbers and single dashes between them, up to 80 in all.')
@@ -336,6 +344,75 @@ async function changeSecret(context: Context, { name, where }: { name: string; w
   const problems = await (where === 'test' ? deploysOf(context).setTestSecret(name, value, context.by) : context.website.setSecret(name, value, context.by))
   return { ...await secrets(context), problems }
 }
+
+/** Publishes a page's whole draft, unless it's live already. */
+const publish = (context: Context, page: string, revision: number) => inTurn(context, page, async () => {
+  const now = await open(context, page, true)
+  editable(now.page)
+  sameRevision(revision, now.revision)
+  const problems = toFix(context, now.page, now.draft)
+  if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
+  if (now.summary.state !== 'live') await goLive(context, now.page, now.draft)
+})
+
+interface Given { slug: string; content: Content }
+/** Characters, of all the entries together. */
+const MOST_AT_ONCE = 3_000_000
+/** Changes what's in each media field, in lists too. */
+const mapMedia = (fields: Fields, content: Content, change: (value: unknown) => unknown): Content => Object.fromEntries(Object.entries(content).map(([name, value]) => {
+  const field = Object.hasOwn(fields, name) ? fields[name] : undefined
+  if (field?.kind === 'media') return [name, change(value)]
+  return [name, field?.kind === 'list' && Array.isArray(value) ? value.map((one: unknown) => (one && typeof one === 'object' && !Array.isArray(one) ? mapMedia(field.fields, one as Content, change) : one)) : value]
+}))
+const fileOf = (value: unknown) => { const { path } = (value ?? {}) as { path?: unknown }; return typeof path === 'string' ? path : undefined }
+
+/** The same content without which picture it is, wherever the given content names a file that isn't in the library yet. */
+function withoutFiles(fields: Fields, content: Content, given: Content): Content {
+  return Object.fromEntries(Object.entries(content).map(([name, value]) => {
+    const [field, from] = [fields[name], Object.hasOwn(given, name) ? given[name] : undefined]
+    if (field?.kind === 'media' && fileOf(from) !== undefined) return [name, { ...value as object, id: '' }]
+    return [name, field?.kind === 'list' && Array.isArray(from) ? (value as Content[]).map((one, index) => withoutFiles(field.fields, one, from[index] as Content ?? {})) : value]
+  }))
+}
+
+/** What saving these entries would do, and everything that's in the way. It changes nothing. files has the library's id for each picture that comes from a file, or nothing if it isn't there yet. */
+function planEntries(context: Context, site: SiteDescription, chosen: CollectionDescription, raw: Given[], files: Map<string, string>, replace = false) {
+  const { store } = context
+  const problems: ContentProblem[] = []
+  const slugs = new Set<string>()
+  const [seen, ids] = [new Set<string>(), new Set(raw.map(({ slug }) => `${chosen.id}/${slug}`))]
+  const has = { entry: (id: string) => ids.has(id) || !!store.entry(id) && !store.entry(id)!.deletedAt, media: (id: string) => { const found = store.media(id); return !!found && !found.deletedAt } }
+  const known = store.entries(chosen.id)
+  const plans = raw.flatMap(({ slug, content: given }) => {
+    const content = mapMedia(chosen.fields, given, (value) => { const path = fileOf(value); return path === undefined ? value : { id: files.get(path) ?? '', alt: (value as { alt?: unknown }).alt ?? '' } })
+    const look = (one: Content) => (files.size && [...files.values()].includes('') ? withoutFiles(chosen.fields, one, given) : one)
+    const wrong = (message: string, field = '') => { problems.push({ field: field ? `${slug}: ${field}` : slug, message }) }
+    if (slugs.has(slug)) { wrong('This is here twice. Each entry needs an address of its own.'); return [] }
+    slugs.add(slug)
+    // One that moved since it was first saved is still the same entry.
+    const row = known.find((one) => one.slug === slug) ?? store.entry(`${chosen.id}/${slug}`)
+    if (row && seen.has(row.id)) { wrong(`This is the same entry as another one here, because it moved to ${row.slug}.`); return [] }
+    if (row) seen.add(row.id)
+    if (row?.deletedAt) { wrong('This entry was deleted. Bring it back with undelete_entry, or give the new one another address.'); return [] }
+    if (!row) try { checkSlug(context, site, chosen, slug) } catch (error) { wrong((error as Error).message); return [] }
+    const item = entryItem(chosen, row?.id ?? `${chosen.id}/${slug}`, row?.slug ?? slug)
+    const shape = shapeProblems(chosen.fields, content)
+    for (const one of shape) wrong(one.message, one.field)
+    if (shape.length) return []
+    const tidied = tidy(chosen.fields, content, chosen.start)
+    const names = Object.keys(content)
+    if (!row && !String(content[chosen.titledBy] ?? '').trim()) wrong(`Give the ${chosen.item} a title.`, chosen.titledBy)
+    for (const [field, words] of Object.entries(richIn(chosen.fields, content))) if (typeof words === 'string') for (const message of richTrouble(words)) wrong(message, field)
+    // What's only empty can wait for publishing.
+    for (const one of publishProblems(chosen.fields, tidied, has)) if (!one.blank && names.includes(one.field.split('.')[0]!)) wrong(one.message, one.field)
+    const now = row && describe(context, item)
+    const differs = now ? names.filter((name) => !sameContent(look(tidied)[name], look(now.draft)[name])) : []
+    const left = row ? [] : Object.keys(chosen.fields).filter((name) => !isSeo(name) && !names.includes(name))
+    return [{ item, tidied, now, differs, left, does: !now ? 'added' as const : !differs.length ? 'same' as const : replace ? 'changed' as const : 'kept' as const }]
+  })
+  if (problems.length) throw new Problem('invalid', `Nothing was saved, because ${problems.length === 1 ? 'one thing needs' : `${problems.length} things need`} fixing first.${problems.length > 100 ? ' These are the first 100.' : ''}`, problems.slice(0, 100))
+  return plans
+}
 const secretName = z.string().describe('Its name, from list_secrets')
 const place = z.enum(['test', 'live']).describe('Which website')
 const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }
@@ -413,6 +490,62 @@ export const operations = {
       return details(context, id)
     },
   }),
+  save_entries: operation({
+    title: 'Save several entries',
+    description: 'Adds many entries to a collection at once, each with its content, as drafts. Everything is checked first, and if one thing is wrong, nothing is saved and you get a list of what to fix. An entry goes by its slug, so it’s safe to call again with the same ones: what’s there already is “same”. One that says something else is “kept” as it is, with the fields that differ, unless replace is true. takenDown marks one that visitors could see before, so ask before you publish it again. content takes the fields that save_draft does. A media field is {"id", "alt"}, or {"path", "alt"} with the whole path of a file if the admin runs on the same computer as you. left names the fields that you didn’t give, which say what the template starts with. Then publish_pages makes them live. A path can go in check too, which doesn’t look at whether the picture itself is another one. If the content is in files, npx wiblet import in the website’s folder does all of this from a JSON file.',
+    input: {
+      collection,
+      entries: z.array(z.object({ slug: z.string().describe('The last part of its address, such as first-post'), content: z.record(z.string(), z.unknown()).describe('The value of each field, by field name') })).min(1).max(500),
+      replace: z.boolean().optional().describe('Changes the entries that are there already, in the fields that you give'),
+      check: z.boolean().optional().describe('Only says what would happen, and saves nothing'),
+    },
+    run: async (context, input) => {
+      const { status, site } = await knownSite(context)
+      const chosen = findCollection(site, input.collection, status)
+      // Everyone else waits while it reads them all, so it's a few seconds at most.
+      if (JSON.stringify(input.entries).length > MOST_AT_ONCE) throw new Problem('invalid', `That’s too much at once. Send at most ${MOST_AT_ONCE / 1_000_000} million characters, and the rest in another call or file.`)
+      /** The library's id for each picture that comes from a file. */
+      const files = new Map<string, string>()
+      const plan = () => planEntries(context, site, chosen, input.entries, files, input.replace)
+      for (const { content } of input.entries) mapMedia(chosen.fields, content, (value) => { const path = fileOf(value); if (path !== undefined) files.set(path, ''); return value })
+      let plans = plan()
+      if (files.size && !input.check) {
+        if (context.onServer) throw new Problem('invalid', 'This admin runs on a server, which can’t see your files. Add each picture with add_media first, or use npx wiblet import on your own computer.')
+        const wrong: ContentProblem[] = []
+        for (const path of files.keys()) try { readPicture(path) } catch (error) { wrong.push({ field: path, message: (error as Error).message }) }
+        if (wrong.length) throw new Problem('invalid', 'Nothing was saved, because of these pictures.', wrong)
+        // One after another, because a large one takes a lot of memory. One that's there already isn't added twice.
+        for (const path of files.keys()) {
+          try { files.set(path, await addPicture(context, path, readPicture(path))) } catch (error) { throw error instanceof Problem ? new Problem(error.code, `No entry was saved, because of the picture ${path}. ${error.message}`) : error }
+        }
+        // Someone may have changed something meanwhile.
+        plans = plan()
+      }
+      if (!input.check) {
+        // Nothing waits here, so the new ones are all there or none is. Nobody has them open yet, so each is only its content.
+        for (const { item, tidied, does } of plans) if (does === 'added') {
+          context.store.addEntry(item.id, context.by, item.path.slice(chosen.path.length + 1))
+          context.store.saveDraft(item.id, { content: tidied, revision: 1, editedBy: context.by, editedAt: new Date().toISOString() })
+        }
+        // These are joined with whatever someone is typing there. That takes longer, so everyone else gets a turn in between.
+        for (const one of plans) if (one.does === 'changed') {
+          const { item, tidied, now, differs } = one
+          await new Promise((done) => setImmediate(done))
+          const change = (from: number) => context.together.change(item.id, item.fields, () => describe(context, item).draft, from, Object.fromEntries(differs.map((name) => [name, tidied[name]])), context.by, !!context.level)
+          if (!change(now!.revision)) change(describe(context, item).revision)
+        }
+      }
+      const takenDown = new Set<string>()
+      for (const { item, does } of plans) if (does !== 'added' && !context.store.live(item.id) && (await context.store.versions(item.id)).length) takenDown.add(item.id)
+      return {
+        ...(input.check && { check: 'Nothing was saved.' }),
+        entries: plans.map(({ item, does, differs, left }) => {
+          const { summary, revision } = describe(context, item)
+          return { id: item.id, path: item.path, does, state: summary.state, revision, ...(takenDown.has(item.id) && { takenDown: true as const }), ...(['kept', 'changed'].includes(does) && { differs }), ...(left.length && { left }) }
+        }),
+      }
+    },
+  }),
   get_page: operation({
     title: 'Read a page',
     description: 'Gives a page’s fields, its draft content, the draft’s revision, and anything to fix before it can be published. If the page is live, unpublished lists each field that differs from what visitors see, with both values. If the website runs from its code on this computer, code has the file and component to give show_work.',
@@ -468,17 +601,25 @@ export const operations = {
     description: 'Sends a page’s whole draft to the website, where visitors see it at once. That includes changes that others made, so look at unpublished in what get_page gives first. On a server, Wiblet tries it out first, and publishes nothing if this page or another one would break. The version before it stays in page_history.',
     input: { page, revision },
     goesLive: true,
-    run: (context, input) => inTurn(context, input.page, async () => {
-      const now = await open(context, input.page, true)
-      editable(now.page)
-      sameRevision(input.revision, now.revision)
-      const problems = toFix(context, now.page, now.draft)
-      if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
-      if (now.summary.state !== 'live') {
-        await goLive(context, now.page, now.draft)
+    run: async (context, input) => { await publish(context, input.page, input.revision); return details(context, input.page) },
+  }),
+  publish_pages: operation({
+    title: 'Publish several pages',
+    description: 'Publishes several pages or entries one after another, each just as publish_page would. One that can’t be published doesn’t stop the others, and says why. One that’s live already stays as it is, so it’s safe to call again. Put an entry before the ones that show it.',
+    input: { pages: z.array(z.object({ page, revision })).min(1).max(100) },
+    goesLive: true,
+    run: async (context, input) => {
+      const pages: { page: string; published: boolean; message?: string; problems?: ContentProblem[] }[] = []
+      for (const one of input.pages) {
+        try { await publish(context, one.page, one.revision); pages.push({ page: one.page, published: true }) } catch (error) {
+          if (!(error instanceof Problem)) throw error
+          pages.push({ page: one.page, published: false, message: error.message, ...(error.problems && { problems: error.problems }) })
+          // With the website away, the rest would only wait for it one by one.
+          if (['website_off', 'website_refused'].includes(error.code)) { for (const { page } of input.pages.slice(pages.length)) pages.push({ page, published: false, message: error.message }); break }
+        }
       }
-      return details(context, input.page)
-    }),
+      return { pages }
+    },
   }),
   take_down_page: operation({
     title: 'Take a page down',
@@ -691,10 +832,7 @@ export const operations = {
     run: async (context, input) => {
       if (!input.path === !input.data) throw new Problem('invalid', 'Send either the path of a file or its data.')
       if (input.path && context.onServer) throw new Problem('invalid', 'This admin runs on a server, which can’t see your files. Send the picture’s bytes as data.')
-      const { id, name, file } = await preparePicture(input.name ?? input.path ?? '', input.path ? readPicture(input.path) : Buffer.from(input.data!, 'base64'))
-      context.media.write(id, file)
-      await makeCopies(context.media, id)
-      context.store.addMedia(id, name, file.length, context.by)
+      const id = await addPicture(context, input.name ?? input.path ?? '', input.path ? readPicture(input.path) : Buffer.from(input.data!, 'base64'))
       return library(context, context.store.website(), [mediaRow(context, id)])[0]!
     },
   }),

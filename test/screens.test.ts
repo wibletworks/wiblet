@@ -644,7 +644,7 @@ test('every page is in one list, and one written in code opens as a preview that
   await screen.sees('In code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.pages a strong')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
-  assert.equal(pages.length, 13)
+  assert.equal(pages.length, 14)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
   await screen.sees('Change it in docs/using-the-admin.md.')
   await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open it at'))
@@ -1010,6 +1010,9 @@ test('someone fills in a day, a number and a choice, beside an agent', async (t)
   await saved('a new break', (one) => one.breaks.length === 2)
   assert.deepEqual((await draft()).breaks, [{ minutes: 20, after: 'second' }, { minutes: '', after: 'first' }])
   await screen.press('Publish')
+  // The notice is still there from the last time, so it only means something once this answer is in.
+  await screen.sees('Publishing…')
+  await screen.until('the answer', () => !screen.document.body.textContent!.includes('Publishing…'))
   await screen.sees('Fill in a number.')
   await screen.press('Remove Break 2')
   await saved('one break', (one) => one.breaks.length === 1)

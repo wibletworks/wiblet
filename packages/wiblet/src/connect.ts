@@ -17,8 +17,9 @@ import type { Published } from './render.ts'
 interface Connection { address: string; level: Level; client: string; access: string; refresh?: string; until: number }
 /** What the last copy brought, by the version of each page. */
 interface Copied { address: string; at: string; versions: Record<string, string> }
-/** How far this computer can be let in: to look, or to add pictures to the library too. */
-export type Level = 'read' | 'edit'
+/** How far this computer can be let in: to look, to add pictures and drafts too, or to publish. */
+export type Level = 'read' | 'edit' | 'publish'
+const LEVELS: Level[] = ['read', 'edit', 'publish']
 export interface LiveContent { name: string; published: Published }
 
 /** Something to say to the person, without a stack. */
@@ -67,7 +68,7 @@ async function askForTokens(address: string, client: string, body: Record<string
   const response = await reach(address, '/oauth/token', { method: 'POST', body: new URLSearchParams({ client_id: client, resource: `${address}/mcp`, ...body }) })
   const answer = await response.json().catch(() => undefined) as { access_token?: string; scope?: string; refresh_token?: string; expires_in?: number } | undefined
   if (response.status >= 500) throw new ConnectProblem(`Wiblet at ${address} hit a fault of its own.`)
-  return response.ok && answer?.access_token ? { address, level: answer.scope?.split(' ').includes('edit') ? 'edit' : 'read', client, access: answer.access_token, ...(answer.refresh_token && { refresh: answer.refresh_token }), until: Date.now() + (answer.expires_in ?? 0) * 1000 } : undefined
+  return response.ok && answer?.access_token ? { address, level: LEVELS.findLast((one) => answer.scope?.split(' ').includes(one)) ?? 'read', client, access: answer.access_token, ...(answer.refresh_token && { refresh: answer.refresh_token }), until: Date.now() + (answer.expires_in ?? 0) * 1000 } : undefined
 }
 
 /** Someone says yes in their browser, the same way as for an agent. */
@@ -94,7 +95,7 @@ async function signIn(address: string, name: string, level: Level, say: (link: s
     const { client_id: client } = await registered.json().catch(() => ({})) as { client_id?: string }
     if (!client) throw new ConnectProblem(`Wiblet at ${address} wouldn’t start a sign-in.`)
     const verifier = randomBytes(32).toString('base64url')
-    const link = `${address}/oauth/authorize?${new URLSearchParams({ client_id: client, redirect_uri: redirect, response_type: 'code', scope: level === 'edit' ? 'read edit' : 'read', state, resource: `${address}/mcp`, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })}`
+    const link = `${address}/oauth/authorize?${new URLSearchParams({ client_id: client, redirect_uri: redirect, response_type: 'code', scope: LEVELS.slice(0, LEVELS.indexOf(level) + 1).join(' '), state, resource: `${address}/mcp`, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })}`
     say(link)
     openBrowser(link)
     const answer = await Promise.race([answered, setTimeout(10 * 60_000, undefined, { ref: false })])
@@ -110,15 +111,17 @@ async function signIn(address: string, name: string, level: Level, say: (link: s
 }
 
 /** Asks for things with a token that works, signing in when it has to. */
-export async function openConnection({ root, data, address, say }: Where, level: Level) {
+export async function openConnection({ root, data, address, say, once }: Where, level: Level) {
   const file = join(data, 'connection.json')
   const { WIBLET_TOKEN: given } = process.env
   let now = readFile<Connection>(file)
-  if (now?.address !== address || (level === 'edit' && now.level !== 'edit')) now = undefined
-  const keep = (next: Connection) => { mkdirSync(data, { recursive: true }); writeFile(file, now = next); return next }
+  const others = once && now && now.address !== address
+  if (now?.address !== address || LEVELS.indexOf(now.level) < LEVELS.indexOf(level)) now = undefined
+  // Leave to publish is only for this once, so it's never written down. Neither is another Wiblet's, over the one that this website is connected to.
+  const keep = (next: Connection) => { if (level === 'publish' || others) return (now = next); mkdirSync(data, { recursive: true }); writeFile(file, now = next); return next }
   const renew = async () => {
     const next = now?.refresh && await askForTokens(address, now.client, { grant_type: 'refresh_token', refresh_token: now.refresh })
-    return keep(next || await signIn(address, `${basename(root)} on ${hostname().replace(/\.(local|lan)$/, '')}`.slice(0, 60), level, say))
+    return keep(next || await signIn(address, `${basename(root)} on ${hostname().replace(/\.(local|lan)$/, '')}`.slice(0, 45) + (level === 'publish' ? ', to publish' : ''), level, say))
   }
   return async (path: string, options: RequestInit = {}, seconds?: number) => {
     const ask = (token: string) => reach(address, path, { ...options, headers: { ...options.headers, authorization: `Bearer ${token}` } }, seconds)
@@ -136,17 +139,19 @@ export interface Where {
   data: string
   /** The Wiblet it belongs to. */
   address: string
+  /** The address was only given for this command. */
+  once?: boolean
   /** Called with the address to open, if someone has to sign in. */
   say: (link: string) => void
 }
 export type Ask = Awaited<ReturnType<typeof openConnection>>
 
 /** Runs one of Wiblet's operations there. */
-export async function operate<Answer>(ask: Ask, address: string, name: string, input: object = {}) {
-  const response = await ask(`/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) }, 120)
-  const answer = await response.json().catch(() => undefined) as Answer & { message?: string } | undefined
+export async function operate<Answer>(ask: Ask, address: string, name: string, input: object = {}, seconds = 120) {
+  const response = await ask(`/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) }, seconds)
+  const answer = await response.json().catch(() => undefined) as Answer & { message?: string; problems?: { field: string; message: string }[] } | undefined
   if (response.ok && answer) return answer
-  throw new ConnectProblem(response.status === 404 && /no operation/.test(answer?.message ?? '') ? `Wiblet at ${address} is too old for this. Update it first.` : answer?.message ?? `Wiblet at ${address} gave an answer that can’t be read (${response.status}).`)
+  throw new ConnectProblem(response.status === 404 && /no operation/.test(answer?.message ?? '') ? `Wiblet at ${address} is too old for this. Update it first.` : answer?.message ? [answer.message, ...(answer.problems ?? []).map((one) => `  ${one.field}: ${one.message}`)].join('\n') : `Wiblet at ${address} gave an answer that can’t be read (${response.status}).`)
 }
 
 /** Brings a picture and its narrower copies here, unless they already are. Gives false if that Wiblet doesn't have it. */
