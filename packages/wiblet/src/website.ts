@@ -255,7 +255,9 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const visit = { origin: what.id ? origin : undefined, query: url.search, ...(state && { state }) }
     const drawn = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change, visit)) : draw(site, what, content, published, undefined, visit)
     const html = plugins.finish(site, drawn, { path, title: what.title(content) })
-    response.writeHead(status ?? (visible || early) ? status ?? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
+    // By default no other site may show this one in a frame, which stops click-through tricks. A site that wants to be embedded lists the origins that may in its `embed`.
+    const frame = site.embed?.length ? { 'content-security-policy': `frame-ancestors ${site.embed.join(' ')}` } : { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
+    response.writeHead(status ?? (visible || early) ? status ?? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...frame })
     if (request.method === 'HEAD') return void response.end()
     response.end(dev ? await dev.page(path, html, { id: what.id, title: place ? what.title(content) : 'Nothing', state: early ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)
   }

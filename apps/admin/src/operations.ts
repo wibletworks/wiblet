@@ -39,6 +39,8 @@ export interface Context {
   level?: Level
   /** Whether they decide who may come in. */
   owner?: boolean
+  /** The id of the person making the call, so they can see their own details. Absent for an agent. */
+  self?: string
   /** Called after anything is changed. */
   changed?: () => void
 }
@@ -639,10 +641,10 @@ export const operations = {
   }),
   list_people: operation({
     title: 'List people',
-    description: 'Lists everyone who can sign in to the admin, and the invites that nobody has used yet. If signIn is false, nobody has made an account, and the admin is open to anyone on the computer it runs on.',
+    description: 'Lists everyone who can sign in to the admin, and the invites that nobody has used yet. Each person has a name; an email address is shown only to an owner, and for your own account. If signIn is false, nobody has made an account, and the admin is open to anyone on the computer it runs on.',
     input: {},
     reads: true,
-    run: async ({ people }) => ({ signIn: people.signIn(), people: people.list(), invites: people.invites() }),
+    run: async ({ people, owner, self }) => ({ signIn: people.signIn(), people: people.list({ owner, id: self }), invites: people.invites() }),
   }),
   invite_person: operation({
     title: 'Invite someone',
