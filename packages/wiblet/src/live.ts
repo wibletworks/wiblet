@@ -41,6 +41,7 @@ export async function startLive(site: Site, folder: string) {
   const files = readFiles(join(folder, 'public'))
   const taken = Object.keys(site.pluginAddresses ?? {}).find((path) => files.has(path))
   if (taken) throw new Error(`The address ${taken} in pluginAddresses is a file in the public folder too. Change one of them`)
+  const imported = [...files.keys()].filter((path) => /^\/assets\/imported-[\w-]{8}\.css$/.test(path))
   // A build is started once like this, to see that its code runs at all.
   if (settings.WIBLET_TRY) return
   const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1', WIBLET_TEST: test, WIBLET_SITE_ADDRESS: address, WIBLET_DATABASE_URL: database, WIBLET_DATABASE_THROWAWAY: throwaway, WIBLET_PREVIEW: drafts, WIBLET_CODE: code } = settings
@@ -50,7 +51,7 @@ export async function startLive(site: Site, folder: string) {
 
   // On a server, drafts are drawn in a process of their own, beside the admin. Without the host there's only this one.
   const hosted = !!settings.WIBLET_HOSTED
-  const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, local: !!settings.WIBLET_LOCAL, preview: hosted ? !!drafts : true, database, throwaway: !!throwaway, older: code ? whenOlder(code, join(folder, 'server.js')) : undefined })
+  const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, styles: () => imported, local: !!settings.WIBLET_LOCAL, preview: hosted ? !!drafts : true, database, throwaway: !!throwaway, older: code ? whenOlder(code, join(folder, 'server.js')) : undefined })
   const server = createServer((request, response) => {
     response.setHeader('x-content-type-options', 'nosniff')
     response.setHeader('referrer-policy', 'strict-origin-when-cross-origin')

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, relative, resolve, sep } from 'node:path'
-import { createLogger, createServer as createVite, searchForWorkspaceRoot } from 'vite'
+import { createLogger, createServer as createVite, searchForWorkspaceRoot, type EnvironmentModuleNode, type ViteDevServer } from 'vite'
 import { faultOf, faultPage, openWork, previewPlugin, watchCode, withInfo, type Drawn } from './dev.ts'
 import { listen } from './http.ts'
 import type { Site } from './index.ts'
@@ -25,6 +25,20 @@ export interface SiteOptions {
 const PARTS = Object.keys((JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as { exports: Record<string, unknown> }).exports).filter((name) => /^\.\/[a-z-]+$/.test(name)).map((name) => `wiblet${name.slice(1)}`)
 
 const savedAt = (file: string) => statSync(file, { throwIfNoEntry: false })?.mtimeMs
+
+/** The stylesheets that the code imports by themselves, in order. One that it asks the address of, with ?url, is linked by the code. */
+async function stylesOf(vite: ViteDevServer) {
+  const [found, seen] = [new Set<string>(), new Set<unknown>()]
+  const look = (one: EnvironmentModuleNode | undefined) => {
+    if (!one || seen.has(one)) return
+    seen.add(one)
+    // What a stylesheet brings in is part of it already.
+    if (/\.(css|scss|sass|less)$/.test(one.url)) found.add(one.url)
+    else if (!one.url.includes('?')) for (const next of one.importedModules) look(next)
+  }
+  look(await vite.environments.ssr.moduleGraph.getModuleByUrl('/src/site.tsx'))
+  return [...found]
+}
 
 export async function startSite({ root, port, key, data = join(root, '.wiblet'), watch = true }: SiteOptions) {
   // Settings for plugins, such as a key for sending email. Git leaves this file out.
@@ -58,6 +72,7 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
   let close = async () => {}
   const stop = async () => { work.stop(); for (const one of settling.values()) clearTimeout(one); await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await close(); await local?.stop() }
   let changes = 0
+  let imported: string[] = []
   const change = watch ? watchCode(root) : undefined
   // Word of a save can come while the file is only half written, and Vite's watcher leaves out a second save within 50 ms, such as an editor tidying the code. So each file gets a moment, and if it was saved again in that time, everyone hears of it again.
   const settling = new Map<string, ReturnType<typeof setTimeout>>()
@@ -80,9 +95,12 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
       data,
       database: local?.url ?? process.env.WIBLET_DATABASE_URL,
       changes: () => changes,
+      styles: () => imported,
       load: async () => {
         try {
-          return (await vite.ssrLoadModule('/src/site.tsx')).default as Site
+          const site = (await vite.ssrLoadModule('/src/site.tsx')).default as Site
+          imported = await stylesOf(vite)
+          return site
         } catch (error) {
           vite.ssrFixStacktrace(error as Error)
           throw error

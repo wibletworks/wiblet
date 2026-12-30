@@ -442,7 +442,16 @@ Read it where it’s used, not at the top of a file. Otherwise the whole website
 
 ## The layout
 
-`layout` in `src/site.tsx` is a React component for the whole document, from `<html>` down. Put the header, footer and stylesheet there. Files in `public` are served from `/`.
+`layout` in `src/site.tsx` is a React component for the whole document, from `<html>` down. Put the header and footer there. Files in `public` are served from `/`.
+
+### Stylesheets and fonts
+
+Both ways of adding CSS work, and the admin’s preview shows both:
+
+- **`import './card.css'`** in any component puts that file on every page. So does a CSS module, such as `import styles from './card.module.css'`.
+- **`import styles from './site.css?url'`** gives its address, for a `<link rel="stylesheet" href={styles} />` that you place in the layout yourself. A new website starts with one.
+
+Imported files come at the end of the head, after the ones that the layout links to, so they win when two say something about the same thing. For a font of your own, put the file beside the CSS and name it with `url('./my-font.woff2')`.
 
 Pages are drawn on the server and send no JavaScript of their own, so state, effects and click handlers don’t work in them yet. For a form, use [the Forms plugin](plugins.md#forms).
 

@@ -665,7 +665,10 @@ for (const command of ['dev', 'start']) test(`the preview has the website’s ow
   writeFileSync(join(folder, 'src/parts.css'), "@font-face { font-family: Own; src: url('./own.woff2') }")
   writeFileSync(join(folder, 'src/site.css'), `@import './parts.css';\n@font-face { font-family: Plain; src: url('/plain.woff2') }\n${readFileSync(join(folder, 'src/site.css'), 'utf8')}`)
   const site = readFileSync(join(folder, 'src/site.tsx'), 'utf8')
-  writeFileSync(join(folder, 'src/site.tsx'), site.replace('<link rel="stylesheet"', '<link rel="stylesheet" href="/more.css" /><link rel="stylesheet"'))
+  // Some are imported the way most React code does it, with nothing that says where they go.
+  writeFileSync(join(folder, 'src/plain.css'), 'main { outline: 9px solid red }')
+  writeFileSync(join(folder, 'src/look.module.css'), '.wide { width: 90% }')
+  writeFileSync(join(folder, 'src/site.tsx'), `import './plain.css'\nimport look from './look.module.css'\n${site.replace('<link rel="stylesheet"', '<link rel="stylesheet" href="/more.css" /><link rel="stylesheet"').replace('<main>', '<main className={look.wide}>')}`)
 
   const key = 'a-key-for-tests-that-is-long-enough'
   const website = await startAlone(t, [cli, command], { WIBLET_SITE_PORT: '0', WIBLET_SITE_KEY: key }, folder)
@@ -677,13 +680,20 @@ for (const command of ['dev', 'start']) test(`the preview has the website’s ow
   const { document } = new JSDOM(html, { url: `${admin.url}/pages/home` }).window
   const get = async (address: string) => { assert.ok(address.startsWith(website.url), `${command}: ${address}`); const answer = await fetch(address, { headers: { accept: 'text/css,*/*;q=0.1', origin: admin.url } }); assert.equal(answer.status, 200, address); return answer }
   const sheets = [...document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')].map(({ href }) => href)
-  assert.equal(sheets.length, 2)
   const fonts: string[] = []
+  let css = ''
   for (const address of sheets) {
     const answer = await get(address)
     assert.match(answer.headers.get('content-type')!, /^text\/css/)
-    for (const [, font] of (await answer.text()).matchAll(/url\(["']?([^"')]+)/g)) fonts.push(new URL(font!, address).href)
+    const words = await answer.text()
+    css += words
+    for (const [, font] of words.matchAll(/url\(["']?([^"')]+)/g)) fonts.push(new URL(font!, address).href)
   }
+  for (const rule of [/color:\s*red/, /main\s*{\s*outline/, new RegExp(`\\.${document.querySelector('main')!.className}\\s*{\\s*width`)]) assert.match(css, rule)
+  // Visitors get the same ones, and each only once.
+  const page = new JSDOM(await (await fetch(website.url)).text(), { url: website.url }).window.document
+  assert.deepEqual([...page.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')].map(({ href }) => href), sheets)
+  assert.equal(new Set(sheets).size, sheets.length, sheets.join())
   assert.equal(fonts.length, 2)
   for (const font of fonts) { const answer = await get(font); assert.deepEqual([answer.headers.get('content-type'), ['*', admin.url].includes(answer.headers.get('access-control-allow-origin')!)], ['font/woff2', true], font) }
 })

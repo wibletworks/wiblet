@@ -19,7 +19,7 @@ import { DatabaseOff, plainly } from './postgres.ts'
 import { hasOldRows, oldRows } from './sqlite.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
-import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
+import { draw as drawPage, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
 import { hide, showsOne } from './secrets.ts'
 import { settings, unset } from './unset.ts'
 
@@ -42,6 +42,8 @@ export interface WebsiteOptions {
   throwaway?: boolean | undefined
   /** Where plugins find their settings. */
   env?: NodeJS.ProcessEnv
+  /** The addresses of the stylesheets that the code imports without saying where they go. Every page gets them. */
+  styles?: () => string[]
   /** Shows pages that nobody has published, and takes the whole content at once. Whoever runs it decides who can see it. */
   test?: boolean
   /** It runs on the person's own computer, not a public server, so the address a request carries can be trusted even with no address set. */
@@ -66,7 +68,7 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, preview = true }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, styles = () => [], preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -119,6 +121,12 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   let looked: { site: Site; published: Published } | undefined
   /** After a new build or anything published, pages may have moved. */
   const lookForMoves = (site: Site) => { if (looked?.site !== site || looked.published !== published) { addresses.look([...visiblePlaces(site), ...Object.entries(site.pluginAddresses ?? {}).map(([path, to]) => ({ id: `/_plugins/${to}`, path }))]); looked = { site, published } } }
+
+  const draw = (...page: Parameters<typeof drawPage>) => {
+    const html = drawPage(...page)
+    const at = html.indexOf('</head>')
+    return at < 0 ? html : html.slice(0, at) + styles().map((href) => `<link rel="stylesheet" href="${encodeURI(href)}"/>`).join('') + html.slice(at)
+  }
 
   /** Draws a page with all that a visitor gets, to see whether the code can. */
   class Shows extends Error {}

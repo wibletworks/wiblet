@@ -6,6 +6,8 @@ import { build } from 'vite'
 import { BRIDGE_VERSION } from './index.ts'
 
 const ENTRY = 'virtual:wiblet-live'
+/** What the build calls the file with every stylesheet that the code imports by itself. The live website puts it on each page. */
+export const IMPORTED = 'imported'
 
 export async function buildSite({ root, out = join(root, 'dist') }: { root: string; out?: string }) {
   mkdirSync(dirname(out), { recursive: true })
@@ -29,7 +31,7 @@ export async function buildSite({ root, out = join(root, 'dist') }: { root: stri
           : undefined),
       }],
       ssr: { noExternal: true },
-      build: { ssr: true, ssrEmitAssets: true, outDir: next, emptyOutDir: false, target: 'node24', minify: false, rolldownOptions: { input: ENTRY, output: { entryFileNames: 'server.js', codeSplitting: false } } },
+      build: { ssr: true, ssrEmitAssets: true, outDir: next, emptyOutDir: false, target: 'node24', minify: false, rolldownOptions: { input: ENTRY, output: { entryFileNames: 'server.js', codeSplitting: false, assetFileNames: ({ names }) => (names.some((name) => name.includes('wiblet-live')) ? `assets/${IMPORTED}-[hash][extname]` : 'assets/[name]-[hash][extname]') } } },
     })
     mkdirSync(join(next, 'public'))
     if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), join(next, 'public'), { recursive: true })
