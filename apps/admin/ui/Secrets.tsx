@@ -1,5 +1,5 @@
 // The keys and other settings that the website needs, and whether each one is set. What one says goes in here once, and never comes back.
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SecretRow } from '../src/operations.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, exactly, Notice, useRepeating } from './parts.tsx'
@@ -9,12 +9,20 @@ const PLACES = { test: 'Test', live: 'Live' } as const
 
 export function Secrets({ owner }: { owner: boolean }) {
   const [list, setList] = useState<Answer<'list_secrets'>>()
+  /** Why the list didn't load, and why a change didn't work. */
+  const [off, setOff] = useState<ApiError>()
   const [failure, setFailure] = useState<ApiError>()
+  const [done, setDone] = useState<{ said: string; problems: { path: string; message: string }[] }>()
   const [open, setOpen] = useState<{ name: string; where: Where; what: 'set' | 'remove' }>()
   const [busy, setBusy] = useState(false)
-  useRepeating(() => { if (!busy) call('list_secrets', {}).then((now) => { setList(now); if (!open) setFailure(undefined) }, setFailure) }, 10)
-  const act = (work: Promise<Answer<'list_secrets'>>) => { setBusy(true); setFailure(undefined); void work.then((now) => { setList(now); setOpen(undefined) }, setFailure).finally(() => setBusy(false)) }
-  if (!list) return <div className="screen reading" aria-busy={!failure}><h1>Secrets</h1>{failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
+  useRepeating(() => { if (!busy) call('list_secrets', {}).then((now) => { setList(now); setOff(undefined) }, setOff) }, 10)
+  const act = (work: Promise<Answer<'set_secret'>>, said: string) => { setBusy(true); setFailure(undefined); void work.then((now) => { setList(now); setDone({ said, problems: now.problems }); close() }, setFailure).finally(() => setBusy(false)) }
+  const begin = (next: NonNullable<typeof open>) => { setOpen(next); setFailure(undefined); setDone(undefined) }
+  /** Whoever uses the keyboard goes on from the row they were in. */
+  const back = useRef<string>(undefined)
+  const close = () => { back.current = open && `${open.name} ${open.where}`; setOpen(undefined); setFailure(undefined) }
+  useEffect(() => { if (!open && back.current) { document.getElementById(back.current)?.focus(); back.current = undefined } }, [open])
+  if (!list) return <div className="screen reading" aria-busy={!off}><h1>Secrets</h1>{off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}</div>
 
   const { secrets, canSet, hasTest, folder } = list
   const missing = secrets.filter((one) => one.for.length && !one.optional && (!one.live.from || one.live.lost))
@@ -25,18 +33,18 @@ export function Secrets({ owner }: { owner: boolean }) {
     const mayChange = owner && now.from !== 'server' && (where === 'test' || canSet)
     const [colour, said] = now.lost ? ['failed', 'Set it again'] : now.from ? ['live', now.from === 'server' ? 'Set on the server' : 'Set'] : [one.optional || where === 'test' ? 'off' : 'changed', 'Not set']
     return (
-      <div className="place" key={where} role="group" aria-label={`${one.name}, ${PLACES[where]}`}>
+      <div className="place" key={where} id={`${one.name} ${where}`} tabIndex={-1} role="group" aria-label={`${one.name}, ${PLACES[where]}`}>
         {hasTest && <span>{PLACES[where]}</span>}
         <span className="state" data-state={colour}>{said}</span>
         <span className="when">{now.lost ? 'The website’s key changed, so it can’t be read' : now.from === 'admin' && now.at && <span title={exactly(now.at)}>by {now.by}, {ago(now.at)}</span>}</span>
         {mayChange && !isOpen && <div className="actions">
-          {one.for.length > 0 && <button type="button" className="button" disabled={busy} aria-label={`${now.from ? 'Replace' : 'Set'} ${one.name}, ${PLACES[where]}`} onClick={() => { setOpen({ name: one.name, where, what: 'set' }); setFailure(undefined) }}>{now.from ? 'Replace' : 'Set'}</button>}
-          {now.from && <button type="button" className="button" disabled={busy} aria-label={`Remove ${one.name}, ${PLACES[where]}`} onClick={() => { setOpen({ name: one.name, where, what: 'remove' }); setFailure(undefined) }}>Remove</button>}
+          {one.for.length > 0 && <button type="button" className="button" disabled={busy} aria-label={`${now.from ? 'Replace' : 'Set'} ${one.name}, ${PLACES[where]}`} onClick={() => begin({ name: one.name, where, what: 'set' })}>{now.from ? 'Replace' : 'Set'}</button>}
+          {now.from && <button type="button" className="button" disabled={busy} aria-label={`Remove ${one.name}, ${PLACES[where]}`} onClick={() => begin({ name: one.name, where, what: 'remove' })}>Remove</button>}
         </div>}
-        {isOpen && open.what === 'set' && <Value one={one} where={where} busy={busy} cancel={() => setOpen(undefined)} send={(value) => act(call('set_secret', { name: one.name, where, value }))} />}
+        {isOpen && open.what === 'set' && <Value one={one} where={where} busy={busy} cancel={close} send={(value) => act(call('set_secret', { name: one.name, where, value }), `${one.name} is set for ${where}.`)} />}
         {isOpen && open.what === 'remove' && <div className="asking">
           <p className="help">{one.for.length ? `${one.for.join(' and ')} ${one.for.length > 1 ? 'stop' : 'stops'} having it at once. ` : ''}Wiblet keeps no copy, so to bring it back you need the value again.</p>
-          <div className="actions"><button type="button" className="button stop" autoFocus disabled={busy} onClick={() => act(call('remove_secret', { name: one.name, where }))}>{busy ? 'Removing…' : 'Remove it'}</button><button type="button" className="button" disabled={busy} onClick={() => setOpen(undefined)}>Cancel</button></div>
+          <div className="actions"><button type="button" className="button stop" disabled={busy} onClick={() => act(call('remove_secret', { name: one.name, where }), `${one.name} is removed from ${where}.`)}>{busy ? 'Removing…' : 'Remove it'}</button><button type="button" className="button" autoFocus disabled={busy} onClick={close}>Cancel</button></div>
         </div>}
         {isOpen && failure && <Notice tone="stop" title="That wasn’t changed"><p className="said-by">{failure.message}</p></Notice>}
       </div>
@@ -45,7 +53,8 @@ export function Secrets({ owner }: { owner: boolean }) {
   return (
     <div className="screen">
       <h1>Secrets</h1>
-      {failure && !open && <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice>}
+      {off && <Notice tone="stop" title="This may be out of date"><p>{off.message}</p></Notice>}
+      {done && (done.problems.length ? <Notice title={done.said}><p>The website still doesn’t work everywhere. It may need another one too.</p>{done.problems.slice(0, 3).map((one) => <p key={one.path} className="said-by">{one.path && <><code>{one.path}</code> </>}{one.message}</p>)}</Notice> : <p className="after" role="status">{done.said}</p>)}
       {missing.length > 0 && <Notice title={missing.length === 1 ? 'The live website still needs one' : `The live website still needs ${missing.length}`}><p>{missing.map((one, index) => <span key={one.name}>{index > 0 && ', '}<code>{one.name}</code></span>)}</p></Notice>}
       <p>These are the keys and other settings that the website’s code and its plugins ask for. Each one is kept on the website’s own server, encrypted. Once it’s set, nobody can read it here again.</p>
       {folder ? <p className="after">This website runs from its code on your computer, so set them there. Write each one on a line of its own in a file called <code>.env</code> in <code>{folder}</code>, such as <code>SHOP_KEY=…</code>, and start the website again.</p>

@@ -1,7 +1,7 @@
 // Settings that an owner gives the website from the admin, such as a key for sending email. They're kept beside the website, encrypted, and nothing here ever gives one back except to the website's own code.
 // The key for them is worked out from the one the website was started with, which is only in the server's environment. So a copy of this folder, or of the database, holds nothing that anyone can read.
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 interface Kept { at: string; by: string; /** Three parts in base64: what it was mixed with, its seal, and the words. */ sealed: [string, string, string] }
@@ -16,16 +16,28 @@ export interface SecretState {
   lost?: true
 }
 
-/** Longer than any key, and short enough for an environment. */
+/** In bytes. Longer than any key, and short enough for an environment. */
 export const LONGEST = 64_000
 /** What may be set from the admin. Some names change how Node, Postgres or Wiblet itself runs, so those are only for whoever runs the server. */
-export const isSecretName = (name: string) => /^[A-Z][A-Z0-9_]{1,99}$/.test(name) && !/^(WIBLET|NODE|NPM|LD|DYLD|SSL|OPENSSL|UV|LC|XDG|GIT|SSH)_|^PG[A-Z0-9]+$|^(PATH|HOME|HOST|HOSTNAME|PORT|PWD|SHELL|USER|LOGNAME|LANG|LANGUAGE|TZ|TERM|TMPDIR|TEMP|TMP|CI|DEBUG|(HTTPS?|ALL|NO)_PROXY)$/.test(name)
+export const isSecretName = (name: string) => /^[A-Z][A-Z0-9_]{1,99}$/.test(name) && !/^(WIBLET|NODE|LD|DYLD|SSL|OPENSSL|UV|LC|GLIBC|MALLOC)_|^PG[A-Z0-9]+$|^(PATH|HOME|HOST|HOSTNAME|PORT|PWD|SHELL|USER|LOGNAME|LANG|LANGUAGE|TZ|TERM|TMPDIR|TEMP|TMP|CI|DEBUG|GCONV_PATH|RES_OPTIONS|LOCALDOMAIN|HOSTALIASES|(HTTPS?|ALL|NO)_PROXY)$/.test(name)
 
+/** The ways that one shows up in a message, a page or a log. A long one can be split at its lines. */
+const waysToWrite = (value: string) => [value, ...(/\n/.test(value) ? value.split('\n').map((line) => line.trim()).filter((line) => line.length >= 20) : [])].flatMap((one) => [
+  one, JSON.stringify(one).slice(1, -1), one.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;'), ...(one.isWellFormed() ? [encodeURIComponent(one)] : []),
+])
 /** Words with every one of these values taken out, for messages and logs. A short one would take out words that have nothing to do with it. */
 export function hide(words: string, secrets: Record<string, string | undefined>) {
-  for (const [name, value] of Object.entries(secrets)) if (value && value.length >= 8) for (const one of new Set([value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1)])) words = words.replaceAll(one, `[${name}]`)
+  const all = Object.entries(secrets).flatMap(([name, value]) => (value && value.length >= 8 ? waysToWrite(value).map((one) => [name, one] as const) : []))
+  // One may be a part of another.
+  for (const [name, one] of all.sort((a, b) => b[1].length - a[1].length)) words = words.replaceAll(one, `[${name}]`)
   return words
 }
+/** Whether a page has one of these in it, and which. */
+export const showsOne = (html: string, secrets: Record<string, string | undefined>) => Object.keys(secrets).find((name) => hide(html, { [name]: secrets[name] }) !== html)
+
+/** The website's own code can write in the same folder, so nothing in the file is taken for granted. */
+const isKept = (one: unknown): one is Kept => { const { at, by, sealed } = (one ?? {}) as Partial<Kept>; return typeof at === 'string' && typeof by === 'string' && Array.isArray(sealed) && sealed.length === 3 && sealed.every((part) => typeof part === 'string') }
+const LARGEST_FILE = 20_000_000
 
 export function openSecrets({ data, key, env }: { data: string; /** What the website was started with. */ key: string; /** The server's own settings. */ env: NodeJS.ProcessEnv }) {
   const place = join(data, 'secrets.json')
@@ -34,8 +46,8 @@ export function openSecrets({ data, key, env }: { data: string; /** What the web
   function read(): File {
     if (!existsSync(place)) return { format: 1, salt: randomBytes(16).toString('base64'), secrets: {} }
     try {
-      const file = JSON.parse(readFileSync(place, 'utf8')) as File
-      if (file.format === 1 && file.salt && file.secrets) return file
+      const file = statSync(place).size < LARGEST_FILE ? JSON.parse(readFileSync(place, 'utf8')) as File : undefined
+      if (file?.format === 1 && typeof file.salt === 'string' && file.salt && file.secrets) return { ...file, secrets: Object.fromEntries(Object.entries(file.secrets).filter(([, one]) => isKept(one))) }
     } catch { /* It's said below. */ }
     // The website works without them, so this doesn't stop it.
     if (!broken) console.error(`The website’s secrets in ${place} can’t be read. They may be from a newer Wiblet. The file was left as it is.`)
@@ -75,14 +87,15 @@ export function openSecrets({ data, key, env }: { data: string; /** What the web
       }))
     },
     onServer,
-    keep(name: string, value: string | undefined, by: string) {
+    /** Writes a change down beside the file that counts, and gives what makes it count. So whatever can go wrong with the disk does so before the website changes. */
+    prepare(name: string, value: string | undefined, by: string) {
       const file = read()
-      if (!file.salt) throw new Error('The website’s secrets can’t be read, so they weren’t changed.')
+      if (!file.salt) throw new Error(`${place} can’t be read.`)
       const { [name]: _, ...others } = file.secrets
       const secrets = { ...others, ...(value !== undefined && { [name]: { at: new Date().toISOString(), by, sealed: seal(file, name, value) } }) }
       mkdirSync(data, { recursive: true })
       writeFileSync(`${place}.next`, JSON.stringify({ ...file, secrets }, null, 2), { mode: 0o600 })
-      renameSync(`${place}.next`, place)
+      return () => renameSync(`${place}.next`, place)
     },
   }
 }

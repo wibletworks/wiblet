@@ -126,6 +126,7 @@ a.button { color: inherit; text-decoration: none; }
 .secrets li + li { border-top: 1px solid var(--line); }
 .secrets strong { font-weight: 600; }
 .secrets .place { display: grid; grid-template-columns: 3em 10em minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; min-height: 44px; }
+.secrets .place:focus { outline: none; }
 .secrets .place > .state:first-child { grid-column: 1 / span 2; }
 .secrets .place > :is(.asking, .notice) { grid-column: 1 / -1; margin: 0 0 8px; }
 .secrets .asking { display: grid; gap: 6px; max-width: 560px; }

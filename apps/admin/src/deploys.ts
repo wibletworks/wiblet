@@ -304,13 +304,14 @@ export function openDeploys({ store, media, website, siteKey, data, test, here, 
     drawing,
     /** The test website, while it's running. */
     test: () => testing,
-    /** Sets a secret there, or takes it away, and looks again at which pages fail. */
+    /** Sets a secret there, or takes it away, and notes which pages fail with it. */
     async setTestSecret(name: string, value: string | null, by: string) {
       if (!testing) throw new Problem('website_off', trouble.test ?? 'The test website isn’t running. Connect the website’s repository on the Deploy screen first.')
-      await testing.setSecret(name, value, by)
+      const problems = await testing.setSecret(name, value, by)
       const { now } = await testing.builds()
-      if (now) { const problems = await testing.check(); store.keep('builds', builds().map(({ problems: _, ...one }) => ({ ...one, ...(one.id === now ? problems.length && { problems } : _ && { problems: _ }) }))) }
+      if (now) store.keep('builds', builds().map(({ problems: _, ...one }) => ({ ...one, ...(one.id === now ? problems.length && { problems } : _ && { problems: _ }) })))
       changed()
+      return problems
     },
     async disconnect() { store.keep('repository', undefined); await host?.stop(); await local?.stop(); host = testing = local = undefined; await working; await forget(); trouble = {} },
     async state(owner: boolean): Promise<Deploys> {

@@ -286,13 +286,13 @@ const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('i
 
 export interface SecretRow { name: string; label: string; /** What needs it, by title. Nothing does if it's left over. */ for: string[]; optional?: true; test?: SecretState; live: SecretState }
 /** What the live website and the test website need set, and where each one stands. Nobody can ask what one says, because neither website ever tells. */
-async function secrets({ website, deploys }: Context) {
+async function secrets({ store, website, deploys }: Context) {
   const rows = new Map<string, SecretRow>()
-  // Before any code is live there, it can already keep some.
+  // It can keep some before any code is live there, and while its code won't start, which may be because one is missing.
   const live = await website.describe().catch((error: unknown) => { if (error instanceof Problem && error.code === 'website_refused') return; throw error })
   const testing = deploys?.test()
   const test = await testing?.describe().catch(() => undefined)
-  const all = [live, test].map((one) => (one ? [{ title: 'The website’s code', settings: one.site.settings ?? [] }, ...one.site.plugins ?? []] : []))
+  const all = [live?.site ?? store.website(), test?.site].map((site) => (site ? [{ title: 'The website’s code', settings: site.settings ?? [] }, ...site.plugins ?? []] : []))
   const wanted = all.flat().flatMap(({ title, settings }) => settings.map((one) => ({ title, ...one })))
   const names = [...new Set(wanted.map(({ name }) => name))]
   const [onLive, onTest] = await Promise.all([website.secrets(names), test && testing!.secrets(names)])
@@ -303,7 +303,7 @@ async function secrets({ website, deploys }: Context) {
     if (!optional) delete row.optional
   }
   for (const name of [...Object.keys(onLive ?? {}), ...Object.keys(onTest ?? {})]) if (!rows.has(name)) rows.set(name, { name, label: 'Nothing uses this any more', for: [], live: {} })
-  const isSet = (name: string) => all[0]!.some(({ settings }) => settings.some((one) => one.name === name && one.set))
+  const isSet = (name: string) => !!live && all[0]!.some(({ settings }) => settings.some((one) => one.name === name && one.set))
   for (const row of rows.values()) {
     // A website that can't be sent any still says which it found.
     row.live = onLive?.[row.name] ?? (isSet(row.name) ? { from: 'server' } : {})
@@ -315,10 +315,10 @@ async function changeSecret(context: Context, { name, where }: { name: string; w
   if (!context.owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s Secrets screen.')
   const { canSet, secrets: all } = await secrets(context)
   const row = all.find((one) => one.name === name)
-  if (!row || value !== null && !row.for.length) throw new Problem('not_found', `Nothing on the website asks for ${name}. Its code or a plugin has to list it in settings first.`)
+  if (!row || value !== null && !row.for.length && !row[where]?.from) throw new Problem('not_found', `Nothing on the website asks for ${name}. Its code or a plugin has to list it in settings first.`)
   if (where === 'live' && !canSet) throw new Problem('invalid', 'This website can’t be sent secrets. Set them where it runs.')
-  await (where === 'test' ? deploysOf(context).setTestSecret(name, value, context.by) : context.website.setSecret(name, value, context.by))
-  return secrets(context)
+  const problems = await (where === 'test' ? deploysOf(context).setTestSecret(name, value, context.by) : context.website.setSecret(name, value, context.by))
+  return { ...await secrets(context), problems }
 }
 const secretName = z.string().describe('Its name, from list_secrets')
 const place = z.enum(['test', 'live']).describe('Which website')

@@ -45,7 +45,11 @@ export const testLink = (address: string, key: string) => `${address}/_wiblet/op
 const COOKIE = 'wiblet_test'
 
 export interface Running { port: number; child: ChildProcess; /** What it last said, for when it goes wrong. */ said: () => string; stop: () => Promise<void> }
-class Refused extends Error {}
+class Refused extends Error {
+  /** A page would show visitors a secret. */
+  shows?: boolean
+}
+interface Problem { path: string; message: string; shows?: true }
 
 /** Starts a build as its own process, and says where it is once it answers. */
 export async function startBuild({ folder, data, key, env, secrets = {}, test, drafts }: { folder: string; /** Where its content is. */ data: string; key: string; env: NodeJS.ProcessEnv; /** What an owner set in the admin. It never gets into the log. */ secrets?: Record<string, string>; test?: boolean; /** It only draws drafts, with this much memory in MB, so one that eats memory stops nothing else. */ drafts?: number | undefined }): Promise<Running> {
@@ -54,19 +58,31 @@ export async function startBuild({ folder, data, key, env, secrets = {}, test, d
   const child = spawn(process.execPath, [...limits, ...(drafts ? [`--max-old-space-size=${drafts}`] : []), join(folder, 'server.js')], { env: { ...env, ...secrets, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_HOSTED: '1', WIBLET_TEST: test ? '1' : '', WIBLET_PREVIEW: drafts ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'] })
   let said = ''
   const gone = new Promise<undefined>((done) => child.once('exit', () => done(undefined)))
+  const closed = new Promise<undefined>((done) => child.once('close', () => done(undefined)))
   const found = new Promise<number>((done) => {
-    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => {
-      const words = hide(chunk.toString(), secrets)
-      // Where it is inside is nobody's business but this file's. What's unpublished is said by the website itself.
-      if (!drafts || stream === child.stderr) process[stream === child.stdout ? 'stdout' : 'stderr'].write(words.replace(/^Website +http:\/\/localhost:\d+\n/m, ''))
-      said = (said + words).slice(-4000)
-      const at = /http:\/\/localhost:(\d+)/.exec(said)
-      if (at) done(Number(at[1]))
-    })
+    for (const stream of [child.stdout, child.stderr]) {
+      const say = (given: string) => {
+        const words = hide(given, secrets)
+        // Where it is inside is nobody's business but this file's. What's unpublished is said by the website itself.
+        if (!drafts || stream === child.stderr) process[stream === child.stdout ? 'stdout' : 'stderr'].write(words.replace(/^Website +http:\/\/localhost:\d+\n/m, ''))
+        said = (said + words).slice(-4000)
+        const at = /http:\/\/localhost:(\d+)/.exec(said)
+        if (at) done(Number(at[1]))
+      }
+      // Whole lines at a time, so a secret can't slip through in two halves.
+      let rest = ''
+      stream.setEncoding('utf8').on('data', (words: string) => {
+        rest += words
+        const end = rest.length > 100_000 ? rest.length : rest.lastIndexOf('\n') + 1
+        if (end) say(rest.slice(0, end))
+        rest = rest.slice(end)
+      }).on('end', () => { if (rest) say(rest) })
+    }
   })
   const stop = async () => { child.kill('SIGTERM'); await Promise.race([gone, wait(6000)]); child.kill('SIGKILL') }
   const port = await Promise.race([found, gone, wait(START)])
-  if (!port) { await stop(); throw new Refused(`The new build didn’t start.\n\n${said.trim()}`) }
+  // Its last words may still be on their way.
+  if (!port) { await stop(); await Promise.race([closed, wait(500)]); throw new Refused(`The new build didn’t start.\n\n${said.trim()}`) }
   return { port, child, said: () => said, stop }
 }
 
@@ -101,31 +117,35 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     const response = await fetch(`http://127.0.0.1:${port}/_wiblet/check`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(CHECK) }).catch(() => undefined)
     // A build from before there was a check can't be asked.
     if (response?.status === 404) return []
-    const answer = await response?.json().catch(() => undefined) as { problems?: { path: string; message: string }[]; trouble?: string } | undefined
+    const answer = await response?.json().catch(() => undefined) as { problems?: Problem[]; trouble?: string } | undefined
     if (!answer?.problems) throw new Refused(`The new build started, but it doesn’t answer.\n\n${said().trim()}`)
     // Visitors can do without what its plugins keep, but it's better to hear of that before they do.
     if (answer.trouble && !ignoreDatabase) throw new Refused(`The new build started, but its plugins can’t use the website’s database, so it isn’t live. ${answer.trouble}`)
     return answer.problems
   }
 
-  async function use(id: string, values?: Record<string, string>) {
+  /** With values, it's the same code with a secret changed, and keep makes that count. */
+  async function use(id: string, values?: Record<string, string>, keep = () => {}) {
     await Promise.all(asked)
     const next = await start(id, values)
     const problems = await check(next, !!values).catch(async (error) => { await next.stop(); throw error })
-    // On a test website you may want to see what's wrong. A page that was broken before a secret changed isn't the secret's doing.
+    // On a test website you may want to see what's wrong. A page that was broken before a secret changed can stay so, because it may need another one too.
     const before = values && running && problems.length ? new Set((await check(running, true).catch(() => [])).map(({ path }) => path)) : undefined
-    if (problems.some(({ path }) => !before?.has(path)) && !test) {
+    if (problems.some(({ path, shows }) => shows || !before?.has(path)) && !test) {
       await next.stop()
-      throw new Refused(`The new build can’t draw ${problems.length === 1 ? 'a page' : `${problems.length} pages`} with what’s published there, so it isn’t live:\n\n${problems.map(({ path, message }) => `${path}: ${message}`).join('\n')}`)
+      throw Object.assign(new Refused(`The new build can’t draw ${problems.length === 1 ? 'a page' : `${problems.length} pages`} with what’s published there, so it isn’t live:\n\n${problems.map(({ path, message }) => `${path}: ${message}`).join('\n')}`), { shows: problems.some((one) => one.shows) })
     }
+    // If the disk is full, nothing changes.
+    try {
+      if (now() !== id) { writeFileSync(`${pointer}.next`, id); renameSync(`${pointer}.next`, pointer) }
+      keep()
+    } catch (error) { await next.stop(); throw error }
     const last = running
     running = next
-    writeFileSync(`${pointer}.next`, id)
-    renameSync(`${pointer}.next`, pointer)
     watch(next)
     // Whoever is still being answered by the last one gets their answer.
     if (last) void last.stop()
-    for (const { id: old } of list().filter((one) => one.id !== id && one.id !== last?.id).slice(KEPT - 2)) rmSync(join(builds, old), { recursive: true, force: true })
+    if (last?.id !== id) for (const { id: old } of list().filter((one) => one.id !== id && one.id !== last?.id).slice(KEPT - 2)) rmSync(join(builds, old), { recursive: true, force: true })
     return problems
   }
 
@@ -200,23 +220,30 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     if (!isSecretName(name)) return send(response, 422, { message: `${name} can’t be set from the admin. A name has capital letters, numbers and underscores, and the ones that Wiblet, Node and Postgres use for themselves are only for the server’s own settings.` })
     const { value: given, by = 'Someone' } = await readJson(request, 1_000_000).catch(() => ({})) as { value?: unknown; by?: string }
     const value = typeof given === 'string' ? given.trim() : given
-    if (value !== null && (typeof value !== 'string' || !value || value.length > LONGEST || value.includes('\0'))) return send(response, 422, { message: `That can’t be kept as a secret. It has to be words, up to ${LONGEST.toLocaleString('en')} letters.` })
+    if (value !== null && (typeof value !== 'string' || !value || Buffer.byteLength(value) > LONGEST || value.includes('\0') || !value.isWellFormed())) return send(response, 422, { message: `That can’t be kept as a secret. It has to be words, up to ${LONGEST / 1000} KB.` })
     if (value !== null && secrets.onServer(name)) return send(response, 422, { message: `${name} is set in the server’s own settings, and those win. Take it out there first, and start the website again.` })
     const change = { name, value: value as string ?? undefined }
     try {
-      await setSecret(change, String(by).slice(0, 200))
-      send(response, 200, { secrets: secrets.about([name]) })
+      const problems = await setSecret(change, String(by).slice(0, 200))
+      send(response, 200, { secrets: secrets.about([name]), problems })
     } catch (error) {
-      if (!(error instanceof Refused)) console.error(hide(String((error as Error).stack), { [name]: change.value }))
-      send(response, error instanceof Refused ? 422 : 500, { message: error instanceof Refused ? `Nothing was changed, and visitors noticed nothing. With${change.value === undefined ? 'out' : ''} it, the website${hide(error.message, { [name]: change.value }).replace(/^The new build/, '').replace(', so it isn’t live', '')}` : 'The website hit a fault of its own. Its log shows more.' })
+      if (!(error instanceof Refused)) console.error(hide(String((error as Error).message), { [name]: change.value }))
+      send(response, error instanceof Refused ? 422 : 500, { message: error instanceof Unsaved ? 'Nothing was changed, because the website’s server couldn’t save it. Its log shows more.' : error instanceof Refused ? `Nothing was changed, and visitors noticed nothing. With${change.value === undefined ? 'out' : ''} it, the website${hide(error.message, { [name]: change.value }).replace(/^The new build/, '').replace(', so it isn’t live', '')}` : 'The website hit a fault of its own. Its log shows more.' })
     }
   }
-  /** The code that's running starts again with it, beside the one visitors have, and only takes over if it works. */
-  const setSecret = (one: { name: string; value: string | undefined }, by: string) => change(async () => {
+  class Unsaved extends Error {}
+  /** The code that's running starts again with it, beside the one visitors have, and only takes over if it works. It gives what's still broken, if something was before. */
+  const setSecret = (one: { name: string; value: string | undefined }, by: string) => change(async (): Promise<Problem[]> => {
+    const wrap = <Result>(work: () => Result) => { try { return work() } catch (error) { throw new Unsaved((error as Error).message) } }
+    const keep = wrap(() => secrets.prepare(one.name, one.value, by))
     const id = running?.id ?? now()
-    if (id && !secrets.onServer(one.name)) await use(id, secrets.values(one))
-    // If it can't be kept, the website goes back to what it had, so it doesn't change by itself the next time it starts.
-    try { secrets.keep(one.name, one.value, by) } catch (error) { if (id) await use(id, secrets.values()); throw error }
+    if (!id || secrets.onServer(one.name)) { wrap(keep); return [] }
+    try { return await use(id, secrets.values(one), () => wrap(keep)) } catch (error) {
+      // Nobody can see a website that's stopped, and it may need more than one before it starts.
+      if (running || !(error instanceof Refused) || error.shows) throw error
+      wrap(keep)
+      return [{ path: '', message: hide(error.message, { [one.name]: one.value }).replace(/^The new build/, 'The website') }]
+    }
   })
 
   const page = (response: ServerResponse, status: number, title: string, words: string) => { response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...(status === 503 && { 'retry-after': '5' }) }).end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>:root{color-scheme:light dark}body{max-width:32em;margin:15vh auto;padding:0 24px;font:16px/1.5 system-ui}</style><h1>${title}</h1><p>${words}</p>`) }

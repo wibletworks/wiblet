@@ -38,7 +38,7 @@ Each plugin only gets its own tables there. One that reads another’s says so i
 
 A plugin that needs a secret, such as a key for sending email, says so in its code, and the admin asks for it. The website’s own code [can do the same](building-a-website.md#ask-for-a-key-or-a-setting). **Never put one in the code or in the content.**
 
-On a server, an owner opens **Secrets** in the admin and pastes the value. The website starts again with it by itself, and draws every page first. If that fails, nothing changes and the screen says why. Visitors notice nothing.
+On a server, an owner opens **Secrets** in the admin and pastes the value. The website starts again with it by itself, and draws every page first. If that breaks a page, nothing changes and the screen says why. Visitors notice nothing.
 
 - **Test and live each have their own.** Use a test key or a made-up value for test, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
 - **Nobody can read it again.** The admin only shows whether it’s set, who set it and when, and it keeps no copy. An agent can see which ones are missing, and can’t set one.
@@ -61,7 +61,7 @@ They’re in a file called `secrets.json` in the website’s data folder, encryp
 - **A stolen copy of that folder or of a database** gives nothing away, as long as `WIBLET_SITE_KEY` isn’t stored with it. The database has none of them in it.
 - **If you change `WIBLET_SITE_KEY`,** each one has to be set again. The website runs without them until then, and the Secrets screen says so.
 - **On the way there,** they only travel over HTTPS, or inside one server. The admin refuses to send one to an `http://` address that others could listen in on.
-- **Messages and logs** leave out any that has 8 letters or more. A page that would show one to visitors can’t go live.
+- **Messages and logs** leave out any that has 8 letters or more, and a page that would show one of those to visitors can’t go live. A shorter one would match too many ordinary words, so don’t use one that short.
 - **The website’s code can read them, because it uses them.** So can code that anyone puts live, plugins included. Only connect a repository whose authors you trust, and only let an agent publish if you’d trust it with that. A plugin is given only the ones it names, but nothing stops it from looking for others, so only add plugins you trust.
 
 ## Forms

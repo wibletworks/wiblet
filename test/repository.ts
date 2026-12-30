@@ -44,11 +44,11 @@ export const usesIt = (code: string) => code.replace('<h1>{content.heading}</h1>
 export default`)
 
 /** A website that asks for them, built and packed. */
-export async function packShop(place: string) {
+export async function packShop(place: string, more = (code: string) => code) {
   const site = join(place, 'site')
   execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', site])
   addPackages(site)
-  for (const [file, change] of [['src/pages/home.tsx', usesIt], ['src/site.tsx', (code: string) => code.replace('pages: { home }', `${NEEDS}pages: { home }`)]] as const) writeFileSync(join(site, file), change(readFileSync(join(site, file), 'utf8')))
+  for (const [file, change] of [['src/pages/home.tsx', (code: string) => more(usesIt(code))], ['src/site.tsx', (code: string) => code.replace('pages: { home }', `${NEEDS}pages: { home }`)]] as const) writeFileSync(join(site, file), change(readFileSync(join(site, file), 'utf8')))
   const out = await buildSite({ root: site, out: join(place, 'out') })
   return new Uint8Array(execFileSync('tar', ['-czf', '-', '-C', out, '.'], { maxBuffer: 100_000_000 }))
 }

@@ -346,7 +346,7 @@ The admin then asks an owner for each one, and [the website gets it from there](
 
 - **`label`** says what it is, for whoever has to find it.
 - **`optional`** means that the website works without it, so nobody is told that it’s missing.
-- **`public`** means that visitors may see it. A page that shows any other one can’t go live, so a key never ends up there by mistake.
+- **`public`** means that visitors may see it. A page that shows any other one can’t go live, if it has 8 letters or more, so a key doesn’t end up there by mistake.
 
 Read it where it’s used, not at the top of a file. Otherwise the whole website stops when it’s missing.
 

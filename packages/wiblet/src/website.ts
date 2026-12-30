@@ -20,7 +20,7 @@ import { hasOldRows, oldRows } from './sqlite.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
-import { hide } from './secrets.ts'
+import { hide, showsOne } from './secrets.ts'
 import { settings, unset } from './unset.ts'
 
 /** An address the way a header can carry it. */
@@ -98,7 +98,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const said = (error: unknown) => hide(error instanceof Error ? error.message : String(error), hidden)
   const report = (error: unknown, before = '') => console.error(...(before ? [before] : []), hide(inspect(error), hidden))
   /** The same for everything in an answer. */
-  const clean = <Answer>(answer: Answer): Answer => (typeof answer === 'string' ? hide(answer, hidden) : Array.isArray(answer) ? answer.map(clean) : answer && typeof answer === 'object' ? Object.fromEntries(Object.entries(answer).map(([name, one]) => [name, clean(one)])) : answer) as Answer
+  const clean = (answer: object) => JSON.parse(JSON.stringify(answer), (_, one: unknown) => (typeof one === 'string' ? hide(one, hidden) : one)) as object
 
   /** What has gone wrong for visitors since it started, by page, so the admin can say so. */
   const faults = new Map<string, Fault>()
@@ -119,15 +119,22 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const lookForMoves = (site: Site) => { if (looked?.site !== site || looked.published !== published) { addresses.look(visiblePlaces(site)); looked = { site, published } } }
 
   /** Draws a page with all that a visitor gets, to see whether the code can. */
+  class Shows extends Error {}
   function tryOut(site: Site, place: Place, content: Content, around = published) {
     const html = plugins.finish(site, draw(site, place, content, around, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) })
-    const shows = Object.keys(hidden).find((name) => hide(html, { [name]: hidden[name] }) !== html)
-    if (shows) throw new Error(`The page would show visitors the value of ${shows}. If they may see it, say public: true beside its label in the code`)
+    const shows = showsOne(html, hidden)
+    if (shows) throw new Shows(`The page would show visitors the value of ${shows}. If they may see it, say public: true beside its label in the code`)
     return html
   }
   /** Draws everything that visitors can see, and says what the code fails on. */
-  function check(site: Site, content = published, all = test) {
-    return visiblePlaces(site, all, content).flatMap((place) => { try { tryOut(site, place, content[place.id]?.content ?? {}, content); return [] } catch (error) { return [{ id: place.id, path: place.path, message: said(error) }] } })
+  async function check(site: Site, content = published, all = test) {
+    const problems: { id: string; path: string; message: string; shows?: true }[] = []
+    for (const place of visiblePlaces(site, all, content)) {
+      // Visitors may be waiting.
+      await new Promise((done) => setImmediate(done))
+      try { tryOut(site, place, content[place.id]?.content ?? {}, content) } catch (error) { problems.push({ id: place.id, path: place.path, message: said(error), ...(error instanceof Shows && { shows: true }) }) }
+    }
+    return problems
   }
 
   /** The address a request carries. Fine for reading the request's own URL, but not to be trusted for what search engines are told. */
@@ -156,7 +163,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     }
     if (action === 'check' && request.method === 'GET') {
       const trouble = await prepare(site)
-      return send(response, 200, { problems: check(site), ...(trouble && { trouble }) })
+      return send(response, 200, { problems: await check(site), ...(trouble && { trouble }) })
     }
     if (action === 'content' && request.method === 'GET') return send(response, 200, { published })
     if (action === 'addresses' && request.method === 'GET') { lookForMoves(site); return send(response, 200, addresses.list()) }
@@ -168,7 +175,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
     if (dev && action === 'work') return send(response, 200, await dev.hear(body, site))
     // A test website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
-    if (test && action === 'content') { keep(body.published ?? {}); addresses.replace(body.redirects ?? []); return send(response, 200, { problems: check(site) }) }
+    if (test && action === 'content') { keep(body.published ?? {}); addresses.replace(body.redirects ?? []); return send(response, 200, { problems: await check(site) }) }
     if (action === 'plugin') {
       const { plugin = '', tool, input = {}, screen = 'menu', params = {}, by = 'Someone' } = body
       try {
@@ -320,7 +327,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
   return {
     async answer(request: IncomingMessage, response: ServerResponse) {
-      const action = /^\/_wiblet\/([a-z]+)$/.exec(request.url ?? '')?.[1]
+      const action = /^\/_wiblet\/([a-z]+)(?:\?|$)/.exec(request.url ?? '')?.[1]
       const [, own, picture] = /^\/(_wiblet\/)?media\/([^/?]+)/.exec(request.url ?? '') ?? []
       try {
         lookAgain()
