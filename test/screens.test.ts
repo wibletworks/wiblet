@@ -22,7 +22,10 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
   add('addEventListener', window.addEventListener.bind(window))
   add('removeEventListener', window.removeEventListener.bind(window))
   add('CSS', { escape: (text: string) => text.replaceAll('.', '\\.') })
+  /** What the website or the admin says in place of a drawing of the page, or nothing if they can't be reached. */
+  let broken: { code: string; message: string } | 'gone' | undefined
   add('fetch', async (path: string, options?: RequestInit) => {
+    if (broken && String(path).endsWith('/preview_page')) { if (broken === 'gone') throw new TypeError('fetch failed'); return new Response(JSON.stringify(broken), { status: 502 }) }
     const { href } = new URL(path, adminUrl)
     const response = await real(href, { ...options, headers: { ...options?.headers, ...(options?.method === 'POST' && { origin: adminUrl }), cookie: cookieJar.getCookieStringSync(href) } })
     for (const one of response.headers.getSetCookie()) cookieJar.setCookieSync(one, adminUrl)
@@ -65,8 +68,8 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
     input.dispatchEvent(new window.Event('change', { bubbles: true }))
   }
   /** This pretend browser doesn't load the page into its frame, so this does. */
-  const openPage = async () => {
-    const frame = await until('the page', () => { const found = document.querySelector('iframe'); return found?.getAttribute('srcdoc') ? found : undefined })
+  const openPage = async (one?: HTMLIFrameElement) => {
+    const frame = one ?? await until('the page', () => { const found = document.querySelector('iframe'); return found?.getAttribute('srcdoc') ? found : undefined })
     const page = frame.contentDocument!
     page.open()
     page.write(frame.getAttribute('srcdoc')!.replace(/<script[\s\S]*?<\/script>|<link[^>]*>/g, ''))
@@ -94,7 +97,7 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
       paste: (text: string) => { const event = make('Event', 'paste'); Object.assign(event, { clipboardData: { getData: () => text } }); page.activeElement!.dispatchEvent(event) },
     }
   }
-  return { document, upload, until, button, press, sees, box, type, choose, openPage }
+  return { fail: (how: typeof broken) => { broken = how }, document, upload, until, button, press, sees, box, type, choose, openPage }
 }
 
 test('someone edits, publishes, works beside someone else, goes back a version and loses the website', async (t) => {
@@ -243,6 +246,80 @@ test('an agent’s changes come in at once while someone types, in other fields 
   await screen.until('saved', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading.startsWith('My own very Build the whole'))
   on.press('z', { metaKey: true })
   await screen.until('only their own words go', () => heading.textContent === 'My very Build the whole website in React. Run it from Wiblet.')
+})
+
+test('a page that can’t be drawn for a while stays, and what’s typed lands where it’s typed', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url)
+  await openHome(screen)
+  let on = await screen.openPage()
+  const other = await openTab(t, it)
+  const said = async () => (await it.call('get_page', { page: 'home' })).body.draft as Record<string, string>
+  const agent = async (changes: object) => { const { revision } = (await it.call('get_page', { page: 'home' })).body; assert.equal((await it.call('save_draft', { page: 'home', revision, changes })).status, 200) }
+  const frame = () => screen.document.querySelector('iframe')
+  const notice = () => screen.document.querySelector('.preview .notice')?.textContent
+  const first = frame()
+  let round = 0
+  // Its code fails on the draft, the website stops for a moment, and the admin can't be reached.
+  for (const how of [{ code: 'website_refused', message: 'The page’s own code failed.' }, { code: 'website_off', message: 'The website isn’t answering.' }, 'gone'] as const) {
+    round++
+    await agent({ heading: `Round ${round} here`, intro: 'Before' })
+    await on.see('h1', `Round ${round} here`)
+    screen.fail(how)
+    const heading = on.page.querySelector<HTMLElement>('h1')!
+    on.type(heading, 'My ', 0)
+    await screen.until('why not', () => /couldn’t be drawn again/.test(notice() ?? ''))
+    assert.equal(frame(), first, 'the same page is there')
+    assert.deepEqual([on.page.activeElement, on.at()[1]], [heading, 3])
+
+    // Someone else and an agent change things while it can't be drawn, in the same words and in others.
+    other.type('heading', ' and theirs', 'here')
+    await on.see('h1', `My Round ${round} here and theirs`)
+    await agent({ intro: `From an agent, ${round}` })
+    await on.see('.opening p', `From an agent, ${round}`)
+    on.type(heading, 'own ', 3)
+    await screen.until('all of it', async () => (await said()).heading === `My own Round ${round} here and theirs`)
+
+    screen.fail(undefined)
+    if (how !== 'gone' && how.code === 'website_refused') await screen.press('Try again')
+    await screen.until('it’s drawn again', () => !notice())
+    assert.equal(frame(), first)
+    on.type(heading, 'very ', 3)
+    on.type(on.page.querySelector<HTMLElement>('.opening p')!, 'Then ', 0)
+    await screen.until('each in its place', async () => { const { heading, intro } = await said(); return heading === `My very own Round ${round} here and theirs` && intro === `Then From an agent, ${round}` })
+    on.page.activeElement!.dispatchEvent(new (on.page.defaultView as any).FocusEvent('blur'))
+    ;(on.page.activeElement as HTMLElement).blur()
+  }
+
+  // The website starts again, with new code. The page changes for a new one, but not under someone's cursor.
+  const heading = on.page.querySelector<HTMLElement>('h1')!
+  on.type(heading, 'Still ', 0)
+  await it.site.stop()
+  await screen.sees('Website is off')
+  on.type(heading, 'typing ', 6)
+  await screen.until('saved', async () => /^Still typing My/.test((await said()).heading!))
+  await it.restartSite()
+  await screen.sees('Website is on')
+  await new Promise((done) => setTimeout(done, 700))
+  assert.equal(frame(), first, 'it waits until the cursor leaves')
+  on.type(heading, 'here. ', 13)
+  await screen.until('saved', async () => /^Still typing here\. My/.test((await said()).heading!))
+  await new Promise((done) => setTimeout(done, 700))
+  heading.blur()
+  await screen.until('the new page', () => frame() !== first)
+
+  // Someone types before the new page has loaded, so its words are old. It can't be typed in until it's drawn again.
+  const second = frame()
+  other.type('heading', 'Quick! ')
+  await screen.until('the form has it', async () => (await screen.box('Heading')).value.startsWith('Quick! '))
+  on = await screen.openPage(second!)
+  assert.equal(on.page.querySelector('[contenteditable]'), null)
+  await screen.until('a newer page', () => frame() !== second)
+  on = await screen.openPage()
+  const now = on.page.querySelector<HTMLElement>('h1')!
+  assert.match(now.textContent!, /^Quick! Still typing here\. My/)
+  on.type(now, 'Yes. ', 7)
+  await screen.until('in its place', async () => /^Quick! Yes\. Still typing here\. My/.test((await said()).heading!))
 })
 
 test('a cursor and a highlight show to everyone else, and stay while someone looks at another tab', async (t) => {
