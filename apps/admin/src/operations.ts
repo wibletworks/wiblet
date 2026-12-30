@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
-import { isSafeHref, isSeo, isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { everyField, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { linkWords, richTrouble } from 'wiblet/rich'
@@ -234,7 +234,7 @@ const toFix = ({ store }: Context, page: Item, draft: Content) => publishProblem
 async function details(context: Context, id: string): Promise<PageDetails> {
   const { page, site, status, code, summary, draft, revision, before, liveContent } = await open(context, id)
   if (summary.state !== 'code') context.together.remember(id, page.fields, () => describe(context, page).draft)
-  const picks = Object.values(page.fields).flatMap((field) => (field.kind === 'list' ? Object.values(field.fields) : [field])).flatMap((field) => (field.kind === 'entry' ? [field.collection] : []))
+  const picks = everyField(page.fields).flatMap(([, field]) => (field.kind === 'entry' ? [field.collection] : []))
   const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
   return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
 }
@@ -382,7 +382,7 @@ const MOST_AT_ONCE = 3_000_000
 const mapMedia = (fields: Fields, content: Content, change: (value: unknown) => unknown): Content => Object.fromEntries(Object.entries(content).map(([name, value]) => {
   const field = Object.hasOwn(fields, name) ? fields[name] : undefined
   if (field?.kind === 'media') return [name, change(value)]
-  return [name, field?.kind === 'list' && Array.isArray(value) ? value.map((one: unknown) => (one && typeof one === 'object' && !Array.isArray(one) ? mapMedia(field.fields, one as Content, change) : one)) : value]
+  return [name, isMany(field) && Array.isArray(value) ? value.map((one: unknown) => (one && typeof one === 'object' && !Array.isArray(one) ? mapMedia(itemFields(field, one as Content) ?? {}, one as Content, change) : one)) : value]
 }))
 const fileOf = (value: unknown) => { const { path } = (value ?? {}) as { path?: unknown }; return typeof path === 'string' ? path : undefined }
 
@@ -391,7 +391,7 @@ function withoutFiles(fields: Fields, content: Content, given: Content): Content
   return Object.fromEntries(Object.entries(content).map(([name, value]) => {
     const [field, from] = [fields[name], Object.hasOwn(given, name) ? given[name] : undefined]
     if (field?.kind === 'media' && fileOf(from) !== undefined) return [name, { ...value as object, id: '' }]
-    return [name, field?.kind === 'list' && Array.isArray(from) ? (value as Content[]).map((one, index) => withoutFiles(field.fields, one, from[index] as Content ?? {})) : value]
+    return [name, isMany(field) && Array.isArray(from) ? (value as Content[]).map((one, index) => withoutFiles(itemFields(field, one) ?? {}, one, from[index] as Content ?? {})) : value]
   }))
 }
 
@@ -583,7 +583,7 @@ export const operations = {
   }),
   save_draft: operation({
     title: 'Save a draft',
-    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. If someone else changed the draft after you read it, both changes are kept, down to the words in one field, so read the draft that comes back. A list is replaced whole, so send all of its items. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows. A toggle is true or false. A date is a day such as "2026-12-30". A number is a number, not text. A choice is one of the names in its options, such as "left" from {"left": "On the left"}. For no date, no number or no optional choice, send an empty value. A richText field is Markdown: ## to #### for headings, **bold**, *italic*, `code`, [links](/a-page), - and 1. lists, > quotes, ``` blocks of code, --- for a line, and ![what it shows](/media/its-id "words under it") for a picture from list_media. A new line is a line break, and an empty line starts a paragraph. It has no HTML and no tables, and the website’s code decides how it looks. Send all of it, with what you’re keeping as it was.',
+    description: 'Changes some fields of a page’s draft. Visitors see nothing until publish_page. Send only the fields you want to change. If someone else changed the draft after you read it, both changes are kept, down to the words in one field, so read the draft that comes back. A list is replaced whole, so send all of its items. A sections field is a list too: each one is {"section": the name of its kind in of, and that kind’s fields}, in the order the page shows them. A link is {"label", "href"}. An entry field takes an id from choices, or an empty value for none. A media field is {"id", "alt"}, with an id from list_media and an alt that says what the picture shows. A toggle is true or false. A date is a day such as "2026-12-30". A number is a number, not text. A choice is one of the names in its options, such as "left" from {"left": "On the left"}. For no date, no number or no optional choice, send an empty value. A richText field is Markdown: ## to #### for headings, **bold**, *italic*, `code`, [links](/a-page), - and 1. lists, > quotes, ``` blocks of code, --- for a line, and ![what it shows](/media/its-id "words under it") for a picture from list_media. A new line is a line break, and an empty line starts a paragraph. It has no HTML and no tables, and the website’s code decides how it looks. Send all of it, with what you’re keeping as it was.',
     input: { page, revision, changes: z.record(z.string(), z.unknown()).describe('The new value of each field to change, by field name') },
     run: async (context, input) => {
       const now = await open(context, input.page)
@@ -746,8 +746,9 @@ export const operations = {
       const linked = linkWords(says, input.words, input.to)
       if (linked === undefined) throw new Problem('invalid', `“${input.words}” isn’t there, or it’s a heading or a link already.`)
       const next = structuredClone(now.draft)
-      const [name = '', index, part = ''] = input.field.split('.')
-      if (index === undefined) next[name] = linked; else (next[name] as Content[])[Number(index)]![part] = linked
+      const [name = '', ...inside] = input.field.split('.')
+      const last = inside.pop()
+      if (last === undefined) next[name] = linked; else inside.reduce<any>((value, part) => value[part], next[name])[last] = linked
       context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, now.revision, { [name]: next[name] }, context.by, !!context.level)
       return details(context, input.page)
     },

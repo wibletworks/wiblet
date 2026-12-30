@@ -1,7 +1,7 @@
 // The website's own API: its published content and its plugins' tools, for other programs. It runs with the website, so it works with the admin off. Nothing is in it unless the site's code says so.
 import type { Fields, Content, Site } from './index.ts'
 import { API_KEY, toolOf } from './api-rules.ts'
-import { forPage, tidy } from './content.ts'
+import { eachItem, forPage, isMany, tidy } from './content.ts'
 import type { Tool } from './plugins.ts'
 import type { Place, Published } from './render.ts'
 import { openPages, visiblePages } from './seo.ts'
@@ -31,7 +31,7 @@ function contentOf(place: Place, published: Published, origin = '') {
     const its = forPage(fields, given)
     return Object.fromEntries(Object.entries(fields).filter(([name]) => !name.startsWith('seo_')).map(([name, field]) => {
       if (field.kind === 'richText') return [name, given[name]]
-      if (field.kind === 'list') return [name, (given[name] as Content[]).map((item) => pick(field.fields, item))]
+      if (isMany(field)) return [name, eachItem(field, given[name] as Content[], pick)]
       const picture = its[name] as { src: string; srcSet?: string } | undefined
       if (field.kind === 'media' && picture) return [name, { ...picture, src: picture.src.replace(/^\/(?!\/)/, `${origin}/`), ...(picture.srcSet && { srcSet: picture.srcSet.replaceAll(/(^|, )\/(?!\/)/g, `$1${origin}/`) }) }]
       return [name, its[name]]
@@ -124,6 +124,7 @@ function schemaOf(fields: Fields): Schema {
     properties: Object.fromEntries(all.map(([name, one]) => {
       const description = one.help ? `${one.label}. ${one.help}` : one.label
       const kind: Schema = one.kind === 'list' ? { type: 'array', items: schemaOf(one.fields) }
+        : one.kind === 'sections' ? { type: 'array', items: { anyOf: Object.entries(one.of).map(([section, { title, fields }]) => { const { properties, required = [], ...its } = schemaOf(fields as Fields) as { properties: object; required?: string[] }; return { ...its, title, required: ['section', ...required], properties: { section: { const: section }, ...properties } } }) } }
         : one.kind === 'media' ? PICTURE
         : one.kind === 'link' ? { type: 'object', properties: { label: text, href: text }, required: ['label', 'href'] }
         : one.kind === 'toggle' ? { type: 'boolean' }

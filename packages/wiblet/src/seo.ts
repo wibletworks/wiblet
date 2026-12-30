@@ -1,6 +1,6 @@
 // What search engines and share previews get for each page. It works with nothing filled in, from what the page already says. No files and no network.
 import { forPage, isSeo, richStart, shorten, tidy } from './content.ts'
-import type { Content, Fields, Media, SeoDefaults, Site } from './index.ts'
+import type { Content, Fields, Media, SectionOf, SeoDefaults, Site } from './index.ts'
 import { isWrittenInCode, placeById, type Place, type Published } from './render.ts'
 
 export interface Seo { /** Only if someone wrote one. Otherwise the layout decides. */ title?: string; description?: string; picture?: { src: string; alt?: string; width?: number; height?: number }; hidden: boolean; structured?: Record<string, unknown> | false }
@@ -10,10 +10,14 @@ export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((c
   const values = forPage(fields, content)
   const written = (name: string) => (typeof values[name] === 'string' ? (values[name] as string).trim() : '')
   const coded = typeof seo === 'function' ? seo(values) : seo ?? {}
-  const own = Object.entries(fields).filter(([name]) => !isSeo(name))
-  const rich = own.filter(([, { kind }]) => kind === 'richText').map(([name]) => richStart(String(content[name] ?? '')))
-  const longest = [...own.filter(([, { kind }]) => kind === 'longText').map(([name]) => written(name)), ...rich.map(({ words }) => words)].find(Boolean)
-  const pictures = [...own.filter(([, { kind }]) => kind === 'media').map(([name]) => values[name] as Media | undefined), ...rich.map(({ picture }) => picture)]
+  // The page's own fields, and those of its sections.
+  const all = (fields: Fields, content: Content, values: Content): { kind: string; saved: unknown; shows: unknown }[] => Object.entries(fields).filter(([name]) => !isSeo(name)).flatMap(([name, field]) => (field.kind === 'sections'
+    ? (values[name] as SectionOf<any>[]).flatMap((one, index) => all(field.of[one.section as string]!.fields, (content[name] as Content[])[index]!, one.content))
+    : [{ kind: field.kind, saved: content[name], shows: values[name] }]))
+  const own = all(fields, content, values)
+  const rich = own.filter(({ kind }) => kind === 'richText').map(({ saved }) => richStart(String(saved ?? '')))
+  const longest = [...own.filter(({ kind }) => kind === 'longText').map(({ saved }) => String(saved ?? '').trim()), ...rich.map(({ words }) => words)].find(Boolean)
+  const pictures = [...own.filter(({ kind }) => kind === 'media').map(({ shows }) => shows as Media | undefined), ...rich.map(({ picture }) => picture)]
   const picture = [values.seo_picture as Media | undefined, coded.picture ? { src: coded.picture } : undefined, ...pictures, sitePicture ? { src: sitePicture } : undefined].find((one) => one && !one.src.startsWith('data:'))
   const title = written('seo_title') || coded.title
   const description = written('seo_description') || coded.description || (longest && shorten(longest))

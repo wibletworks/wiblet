@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
-import type { Content } from 'wiblet'
-import { isSeo, sameContent } from 'wiblet/content'
+import type { Content, Fields } from 'wiblet'
+import { isMany, isSeo, itemFields, sameContent } from 'wiblet/content'
 import type { Me } from '../src/people.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Address, Form, OneField } from './Fields.tsx'
@@ -66,9 +66,17 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
     if (!done && draft.failure?.code === 'invalid') { setView('edit'); showFirstProblem() }
   }
   const label = (path: string) => {
-    const [name = '', index, part] = path.split('.')
-    const field = page.fields[name]
-    return field?.kind === 'list' && part ? `${field.item[0]?.toUpperCase()}${field.item.slice(1)} ${Number(index) + 1}, ${field.fields[part]?.label}` : field?.label ?? name
+    const names: string[] = []
+    let [fields, content, at]: [Fields, Content, string[]] = [page.fields, draft.view.content, path.split('.')]
+    for (;;) {
+      const [name = '', index, ...rest] = at
+      const field = fields[name]
+      if (!isMany(field) || !rest.length) return [...names, field?.label ?? name].join(', ')
+      const item = (content[name] as Content[] | undefined)?.[Number(index)] ?? {}
+      const called = field.kind === 'sections' ? field.of[item.section as string]?.title ?? 'section' : field.item
+      names.push(field.kind === 'sections' ? called : `${called[0]?.toUpperCase()}${called.slice(1)} ${Number(index) + 1}`)
+      ;[fields, content, at] = [itemFields(field, item) ?? {}, item, rest]
+    }
   }
   const content = draft.view.content
   const words = (path: string) => draft.view.texts.get(path)?.toString() ?? ''
@@ -101,7 +109,7 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
   }
   const editing = { draft, view: draft.view, others, problems, choices: page.choices }
   const limit = current && fieldAt(current.path)
-  const max = limit && 'max' in limit && limit.kind !== 'list' && limit.kind !== 'number' ? limit.max : undefined
+  const max = limit && 'max' in limit && !isMany(limit) && limit.kind !== 'number' ? limit.max : undefined
   const length = current && max ? words(current.path).length : 0
   const onPage: OnPage = {
     draft,
@@ -180,7 +188,7 @@ function Who({ others }: { others: Other[] }) {
   )
 }
 
-const valueAt = (content: Content, path: string) => { const [name = '', index, part] = path.split('.'); return part === undefined ? content[name] : (content[name] as Content[])[Number(index)]?.[part] }
+const valueAt = (content: Content, path: string) => path.split('.').reduce<any>((value, part) => value?.[part], content)
 
 /** A page with nothing to fill in. It shows the page, and where to change it. */
 function CodePage({ page }: { page: Answer<'get_page'> }) {

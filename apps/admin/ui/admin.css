@@ -276,6 +276,9 @@ dt { color: var(--soft); }
 .list li { display: grid; gap: 16px; padding: 12px 16px 18px; border: 1px solid var(--line); border-radius: 10px; }
 .list li > header { display: flex; align-items: center; gap: 2px; margin-right: -8px; }
 .list li > header strong { flex: 1; min-width: 0; overflow: hidden; color: var(--soft); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.kinds .button { flex-direction: column; align-items: start; gap: 0; padding-block: 8px; text-align: left; white-space: normal; }
+.kinds .button span { color: var(--soft); font-weight: 400; font-size: 14px; }
 .list li .field > label, .list li .field > legend { font-weight: 500; font-size: 14px; }
 .none { margin-top: 8px; color: var(--soft); }
 .tool { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--soft); }

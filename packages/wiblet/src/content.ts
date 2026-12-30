@@ -1,5 +1,5 @@
 // The rules for content. The admin and the website both use these, so they always agree.
-import type { Content, Field, Fields, Link, Media, RichContent, StartPicture } from './index.ts'
+import type { Content, Field, Fields, Link, ListField, Media, RichContent, Section, SectionsField, StartPicture } from './index.ts'
 import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
 export interface ContentProblem {
@@ -61,14 +61,27 @@ export const isDay = (text: string) => /^[1-9]\d{3}-\d\d-\d\d$/.test(text) && ne
 /** Whether a field's value is changed as a whole, and not letter by letter. */
 export const isPicked = ({ kind }: Field) => kind === 'entry' || kind === 'toggle' || kind === 'date' || kind === 'number' || kind === 'choice'
 
+/** The fields that one item of a list has. Each kind of section has its own, and one that the code no longer has has none. */
+export const itemFields = (field: ListField | SectionsField, item: Content): Fields | undefined => (field.kind === 'list' ? field.fields : typeof item.section === 'string' && Object.hasOwn(field.of, item.section) ? field.of[item.section]!.fields : undefined)
+export const isMany = (field: Field | undefined): field is ListField | SectionsField => field?.kind === 'list' || field?.kind === 'sections'
+/** What one item of a list is called. */
+export const itemName = (field: ListField | SectionsField) => (field.kind === 'list' ? field.item : 'section')
+/** Every field there is, also inside lists and sections. */
+export const everyField = (fields: Fields): [string, Field][] => Object.entries(fields).flatMap(([name, field]): [string, Field][] => [[name, field], ...(field.kind === 'list' ? everyField(field.fields) : field.kind === 'sections' ? Object.values(field.of).flatMap((one) => everyField(one.fields)) : [])])
+/** Changes each item of a list, and leaves out what the code has no fields for. */
+export const eachItem = (field: ListField | SectionsField, items: Content[], change: (fields: Fields, item: Content, index: number) => Content): Content[] => items.flatMap((item, index) => {
+  const fields = itemFields(field, item)
+  return fields ? [{ ...(field.kind === 'sections' && { section: item.section }), ...change(fields, item, index) }] : []
+})
+
 const isNothing = (value: unknown) => value === '' || value === null
 
-const empty = (field: Field): unknown => (field.kind === 'toggle' ? false : field.kind === 'choice' && !field.optional ? Object.keys(field.options)[0] : field.kind === 'list' ? [] : field.kind === 'link' ? { label: '', href: '' } : field.kind === 'media' ? { id: '', alt: '' } : '')
+const empty = (field: Field): unknown => (field.kind === 'toggle' ? false : field.kind === 'choice' && !field.optional ? Object.keys(field.options)[0] : isMany(field) ? [] : field.kind === 'link' ? { label: '', href: '' } : field.kind === 'media' ? { id: '', alt: '' } : '')
 
 function tidyValue(field: Field, value: unknown, asIs: boolean): unknown {
   if (field.kind === 'link') return isLink(value) ? { label: value.label, href: value.href } : undefined
   if (field.kind === 'media') return isMediaChoice(value) ? { id: value.id, alt: value.alt } : isStartPicture(value) ? value : undefined
-  if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item, {}, asIs)) : undefined
+  if (isMany(field)) return Array.isArray(value) ? eachItem(field, value.filter(isObject), (fields, item) => tidy(fields, item, field.kind === 'sections' ? field.of[item.section as string]!.start : {}, asIs)) : undefined
   if (field.kind === 'toggle') return typeof value === 'boolean' ? value : undefined
   if (field.kind === 'choice') return typeof value === 'string' && Object.hasOwn(field.options, value) ? value : field.optional && isNothing(value) ? '' : undefined
   // Words that are a day or a number stay, so a text field can change to one of these.
@@ -124,6 +137,7 @@ export function richStart(markdown: string) {
 export function forPage(fields: Fields, content: Content): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
     if (field.kind === 'list') return [name, (content[name] as Content[]).map((item) => forPage(field.fields, item))]
+    if (field.kind === 'sections') return [name, (content[name] as Content[]).map((item) => { const { fields, component } = field.of[item.section as string] as Section; return { section: item.section, content: forPage(fields, item), component } })]
     if (field.kind === 'richText') return [name, richForPage(content[name] as string)]
     if (field.kind === 'date' || field.kind === 'number' || field.kind === 'choice') return [name, content[name] === '' ? undefined : content[name]]
     if (field.kind !== 'media') return [name, content[name]]
@@ -158,6 +172,13 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
     } else if (field.kind === 'list') {
       if (!Array.isArray(value) || !value.every(isObject)) problems.push({ field: path, message: `This has to be a list of ${field.item}s, each with: ${Object.keys(field.fields).join(', ')}.` })
       else value.forEach((item, index) => problems.push(...shapeProblems(field.fields, item, true, `${path}.${index}.`)))
+    } else if (field.kind === 'sections') {
+      if (!Array.isArray(value) || !value.every(isObject)) problems.push({ field: path, message: `This has to be a list of sections, each with "section", which is one of: ${Object.keys(field.of).join(', ')}, and that one’s fields.` })
+      else value.forEach(({ section, ...item }, index) => {
+        const its = itemFields(field, { section })
+        if (its) problems.push(...shapeProblems(its, item, true, `${path}.${index}.`))
+        else problems.push({ field: `${path}.${index}`, message: `"section" has to be one of: ${Object.keys(field.of).join(', ')}.` })
+      })
     } else if (field.kind === 'toggle') {
       if (typeof value !== 'boolean') problems.push({ field: path, message: 'This has to be true or false.' })
     } else if (field.kind === 'choice') {
@@ -180,11 +201,11 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
   const blank = (name: string, message: string) => problems.push({ field: at + name, message, blank: true })
   for (const [name, field] of Object.entries(fields)) {
     const value = content[name]
-    if (field.kind === 'list') {
+    if (isMany(field)) {
       const items = value as Content[]
-      if (!items.length && !field.optional) blank(name, `Add at least one ${field.item}.`)
+      if (!items.length && !field.optional) blank(name, `Add at least one ${itemName(field)}.`)
       if (field.max && items.length > field.max) add(name, `${items.length} is too many. The most is ${field.max}.`)
-      items.forEach((item, index) => problems.push(...publishProblems(field.fields, item, has, `${at}${name}.${index}.`)))
+      items.forEach((item, index) => problems.push(...publishProblems(itemFields(field, item) ?? {}, item, has, `${at}${name}.${index}.`)))
     } else if (field.kind === 'link') {
       const { label, href } = value as Link
       if (!label.trim() && !href.trim()) { if (!field.optional) blank(name, 'Add the link’s words and where it goes.') }
@@ -227,7 +248,7 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
 
 /** Every rich text in some content, by its path. */
 export const richIn = (fields: Fields, content: Content, at = ''): Record<string, string> => Object.assign({}, ...Object.entries(fields).map(([name, field]) => (
-  field.kind === 'richText' ? { [at + name]: content[name] } : field.kind === 'list' ? Object.assign({}, ...((content[name] ?? []) as Content[]).map((item, index) => richIn(field.fields, item, `${at}${name}.${index}.`))) : {})))
+  field.kind === 'richText' ? { [at + name]: content[name] } : isMany(field) ? Object.assign({}, ...((content[name] ?? []) as Content[]).map((item, index) => richIn(itemFields(field, item) ?? {}, item, `${at}${name}.${index}.`))) : {})))
 
 export const sameContent = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 

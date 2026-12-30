@@ -1,5 +1,5 @@
 // What a website's code imports: fields, pages, collections and the site itself.
-import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import { createContext, createElement, useContext, type ComponentType, type ReactNode } from 'react'
 import { API_KEY, checkApi, type ApiAccess } from './api-rules.ts'
 import { checkPlugins, type Plugin, type PluginDescription, type SettingDescription, type Settings } from './plugins.ts'
 
@@ -8,7 +8,7 @@ export * from './plugins.ts'
 export { RichText, type RichParts } from './rich-text.ts'
 export type { Database, TableChange } from './tables.ts'
 
-import { isDay, isMediaId, mediaSource, type MediaChoice } from './content.ts'
+import { everyField, isDay, isMediaId, isStartPicture, mediaSource, type MediaChoice } from './content.ts'
 import type { Block } from './rich.ts'
 
 interface Common {
@@ -51,7 +51,13 @@ export interface ListField<F extends Record<string, SimpleField> = Record<string
   max?: number
   fields: F
 }
-export type Field = SimpleField | ListField
+/** What there is to know about a kind of section without its React. */
+export interface SectionKind<F extends Fields = Fields> { title: string; /** One line for whoever is choosing one. */ help?: string; fields: F; start: Content }
+/** A part of a page, built once in React and used wherever someone wants it. */
+export interface Section<F extends Fields = Fields> extends SectionKind<F> { component: ComponentType<{ content: any }> }
+/** Sections of a page, of any of these kinds and in any order. */
+export interface SectionsField<Kinds extends Record<string, SectionKind> = Record<string, SectionKind>> extends Common { kind: 'sections'; max?: number; of: Kinds }
+export type Field = SimpleField | ListField | SectionsField
 export type Fields = Record<string, Field>
 
 export interface Link { label: string; href: string }
@@ -60,12 +66,14 @@ export interface Media { src: string; srcSet?: string; alt: string; width?: numb
 /** What a page gets for rich text. Give it to RichText, or go through its blocks, such as for a list of its headings. */
 export interface RichContent { readonly blocks: Block<Media>[]; /** The words alone. */ readonly text: string }
 export type RichBlock = Block<Media>
-type ValueOf<F> = F extends ListField<infer I> ? ContentOf<I>[] : F extends RichTextField ? RichContent : F extends LinkField ? Link : F extends MediaField ? Media | undefined : F extends ToggleField ? boolean
+/** One section, as the page's code gets it. <Sections> draws them all, or the code goes through them itself. */
+export type SectionOf<Kinds extends Record<string, SectionKind>> = { [K in keyof Kinds]: { section: K; content: ContentOf<Kinds[K]['fields']>; component: ComponentType<{ content: any }> } }[keyof Kinds]
+type ValueOf<F> = F extends SectionsField<infer S> ? SectionOf<S>[] : F extends ListField<infer I> ? ContentOf<I>[] : F extends RichTextField ? RichContent : F extends LinkField ? Link : F extends MediaField ? Media | undefined : F extends ToggleField ? boolean
   : F extends DateField ? string | undefined : F extends NumberField ? number | undefined : F extends ChoiceField<infer Names, infer Optional> ? Names | (true extends Optional ? undefined : never) : string
 export type ContentOf<F> = { [K in keyof F]: ValueOf<F[K]> }
 /** A picture file in the website's code, for a slot to start with: what importing the file gives, or its address in the public folder. */
 export interface StartPicture { src: string; alt: string; width?: number; height?: number }
-type StartValue<F> = F extends ListField<infer I> ? StartOf<I>[] : F extends RichTextField ? string : F extends MediaField ? StartPicture : F extends DateField ? `${number}-${number}-${number}` : NonNullable<ValueOf<F>>
+type StartValue<F> = F extends SectionsField<infer S> ? { [K in keyof S]: { section: K } & Partial<StartOf<S[K]['fields']>> }[keyof S][] : F extends ListField<infer I> ? StartOf<I>[] : F extends RichTextField ? string : F extends MediaField ? StartPicture : F extends DateField ? `${number}-${number}-${number}` : NonNullable<ValueOf<F>>
 /** Fields that can start with nothing. */
 type CanWait = MediaField | DateField | NumberField | ChoiceField
 type StartOf<F> = { [K in keyof F as F[K] extends CanWait ? never : K]: StartValue<F[K]> } & { [K in keyof F as F[K] extends CanWait ? K : never]?: StartValue<F[K]> }
@@ -106,7 +114,31 @@ export const field = {
   choice: <const Options extends Readonly<Record<string, string>>, const Optional extends boolean = false>(options: Omit<Common, 'optional'> & { options: Options; optional?: Optional }): ChoiceField<keyof Options & string, Optional> => ({ kind: 'choice', ...options }),
   /** A list whose items all have the same fields. */
   list: <F extends Record<string, SimpleField>>(options: Common & { item: string; max?: number; fields: F }): ListField<F> => ({ kind: 'list', ...options }),
+  /** Sections that people and agents add, fill in and put in order, from the kinds that the code has: field.sections({ label: 'Sections', of: { hero, quote } }). Draw them with <Sections of={content.sections} />. */
+  sections: <const Kinds extends Record<string, Section<any>>>(options: Common & { max?: number; of: Kinds }): SectionsField<Kinds> => ({ kind: 'sections', ...options }),
 }
+
+/** One kind of section. Give it to field.sections of each page that may have it. */
+export function defineSection<const F extends Fields>(section: {
+  title: string
+  /** One line for whoever is choosing one. */
+  help?: string
+  fields: F
+  /** What a new one says. */
+  start?: Partial<StartOf<F>>
+  component: ComponentType<{ content: ContentOf<F> }>
+}): Section<F> {
+  for (const [name, { kind }] of Object.entries(section.fields)) {
+    if (name === 'section' || name.startsWith('seo_')) throw new Error(`The section “${section.title}” has a field called “${name}”, which needs another name`)
+    if (kind === 'sections') throw new Error(`The section “${section.title}” can’t have sections of its own. Give it a list, or make them sections of the page`)
+  }
+  if (hasPicture(section.start)) throw new Error(`The section “${section.title}” can’t start with a picture. Whoever adds one chooses it`)
+  return { start: {}, ...section }
+}
+const hasPicture = (value: unknown): boolean => isStartPicture(value) || typeof value === 'object' && value !== null && Object.values(value).some(hasPicture)
+
+/** Draws a page's sections, one after the other. */
+export const Sections = ({ of }: { of: readonly { content: unknown; component: ComponentType<{ content: any }> }[] }): ReactNode => of.map(({ component, content }, index) => createElement(component, { key: index, content }))
 
 /** Writes out a day from a date field, such as "30 December 2026". It's the same day wherever the server is. Without one it's empty. */
 export function showDate(day: string | undefined, language = 'en', how: Intl.DateTimeFormatOptions = { dateStyle: 'long' }) {
@@ -275,7 +307,8 @@ export function defineSite(site: Site): Site {
     const own = `${what} ${path}`
     if (paths.has(own)) throw new Error(`Two ${what}s use the path ${path}`)
     paths.add(own)
-    for (const [name, field] of Object.entries(fields).flatMap(([name, field]) => [[name, field] as const, ...(field.kind === 'list' ? Object.entries(field.fields) : [])])) {
+    for (const [name, field] of everyField(fields)) {
+      if (field.kind === 'sections' && !Object.keys(field.of).length) throw new Error(`The field "${name}" of ${what} "${id}" needs at least one kind of section`)
       if (field.kind === 'choice' && (!Object.keys(field.options).length || Object.hasOwn(field.options, ''))) throw new Error(`The field "${name}" of ${what} "${id}" needs options to choose from, and each needs a name`)
       if (field.kind === 'entry' && !Object.hasOwn(site.collections ?? {}, field.collection)) throw new Error(`The field "${name}" of ${what} "${id}" picks from a collection that isn’t in the site’s collections`)
     }
@@ -333,9 +366,12 @@ export interface Local {
   code: Record<string, { file: string; component?: string }>
 }
 
+/** The fields without the React in them. */
+const described = (fields: Fields): Fields => Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.kind === 'sections' ? { ...field, of: Object.fromEntries(Object.entries(field.of).map(([kind, { title, help, fields, start }]) => [kind, { title, ...(help && { help }), fields, start }])) } : field]))
+
 export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,
-  pages: Object.entries(site.pages).map(([id, { title, path, fields, start, source }]) => ({ id, title, path, fields, start, ...(source && { source }) })),
-  collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, fields, start }) => ({ id, title, item, path, titledBy, fields, start })),
+  pages: Object.entries(site.pages).map(([id, { title, path, fields, start, source }]) => ({ id, title, path, fields: described(fields), start, ...(source && { source }) })),
+  collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, fields, start }) => ({ id, title, item, path, titledBy, fields: described(fields), start })),
   ...(inCode.size && { media: mediaInCode() }),
 })

@@ -4,7 +4,7 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { isPicked, MAX_FIELD } from './content.ts'
-import type { Content, Fields, Link, Media, RichContent } from './index.ts'
+import type { Content, Fields, Link, Media, RichContent, SectionOf } from './index.ts'
 import { PLAIN, WHERE, type RichParts, type Where } from './rich-text.ts'
 
 const OPEN = '\u2063', CLOSE = '\u2062', END = '\u2064', ZERO = '\u200b', ONE = '\u200c'
@@ -34,6 +34,7 @@ function mark(fields: Fields, content: Content, paths: string[], at = ''): Conte
     const field = fields[name]!
     const path = at + name
     if (field.kind === 'list') return [name, (value as Content[]).map((item, index) => mark(field.fields, item, paths, `${path}.${index}.`))]
+    if (field.kind === 'sections') return [name, (value as SectionOf<any>[]).map((one, index) => ({ ...one, content: mark(field.of[one.section as string]!.fields, one.content, paths, `${path}.${index}.`) }))]
     if (field.kind === 'link') { const link = value as Link; return [name, link.label.trim() ? { ...link, label: around(link.label, path) } : link] }
     if (field.kind === 'media') { const media = value as Media | undefined; return [name, media && { ...media, alt: around(media.alt, path) }] }
     if (field.kind === 'richText') {
@@ -135,7 +136,7 @@ export function drawWithFields(fields: Fields, draw: (change: (content: Content)
   let saved: Content = {}
   const plain = draw((content) => (saved = content))
   const wordsOf = (path: string) => {
-    const found = path.split('.').reduce<any>((value, part) => value?.[part], saved)
+    const found = path.split('.').reduce<any>((value, part) => (value?.section && value.component ? value.content : value)?.[part], saved)
     return typeof found === 'string' ? found : typeof found?.label === 'string' ? found.label as string : ''
   }
   const attempt = (names: string[]) => {

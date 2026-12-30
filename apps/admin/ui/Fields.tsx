@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Content, Field, Fields, ListField, NumberField } from 'wiblet'
-import { isDay, numberIn, type ContentProblem, type MediaChoice } from 'wiblet/content'
+import type { Content, Field, Fields, ListField, NumberField, SectionsField } from 'wiblet'
+import { isDay, isMany, itemFields, numberIn, type ContentProblem, type MediaChoice } from 'wiblet/content'
 import type { Choice } from '../src/operations.ts'
 import { movedEnds, typed, type View } from '../src/shared.ts'
 import { PictureBox } from './Media.tsx'
@@ -27,7 +27,7 @@ interface OneProps<F, V> { field: F; value: V; at: string; editing: Editing }
 export function OneField({ field, value, at, shelf, editing }: OneProps<Field, unknown> & { /** Shows the media library at once. */ shelf?: boolean }) {
   const id = useId()
   const { draft, view, others, problems, choices } = editing
-  if (field.kind === 'list') return <ListBox field={field} value={value as Content[]} at={at} editing={editing} />
+  if (isMany(field)) return <ListBox field={field} value={value as Content[]} at={at} editing={editing} />
   const problem = problems.find((one) => one.field === at)?.message
   const about = { 'aria-invalid': problem ? true : undefined, 'aria-describedby': `${id}-help ${id}-problem` }
   const label = <Label field={field} here={others.filter(({ cursor }) => cursor && (cursor.path === at || cursor.path === `${at}.href` || cursor.path === `${at}.alt`))} />
@@ -259,19 +259,36 @@ export function Address({ at, editing }: { at: string; editing: Editing }) {
 const Trouble = ({ id, children }: { id: string; children: ReactNode }) => <p className="trouble" id={id}>{children}</p>
 
 /** What to call an item: the first text it has, or its place in the list. */
-const nameOf = (field: ListField, item: Content, index: number) => {
-  const first = Object.entries(field.fields).find(([, one]) => one.kind === 'text')?.[0]
-  return (first && String(item[first]).trim()) || `${field.item[0]?.toUpperCase()}${field.item.slice(1)} ${index + 1}`
+const nameOf = (field: ListField | SectionsField, item: Content, index: number) => {
+  const first = Object.entries(itemFields(field, item) ?? {}).find(([, one]) => one.kind === 'text')?.[0]
+  const says = first && String(item[first]).trim()
+  if (field.kind === 'sections') { const kind = field.of[item.section as string]?.title ?? 'Section'; return says ? `${kind}: ${says}` : kind }
+  return says || `${field.item[0]?.toUpperCase()}${field.item.slice(1)} ${index + 1}`
 }
 
-function ListBox({ field, value, at, editing }: OneProps<ListField, Content[]>) {
+function ListBox({ field, value, at, editing }: OneProps<ListField | SectionsField, Content[]>) {
   const { draft, view, problems } = editing
   const ids = view.lists.get(at)?.ids ?? []
+  const [choosing, setChoosing] = useState(false)
+  const full = !!field.max && value.length >= field.max
+  const box = useRef<HTMLFieldSetElement>(null)
+  // The button that was pressed can go away, and whoever uses the keyboard goes on from somewhere close to it.
+  const goTo = useRef<{ was: string; item?: number; bin?: boolean }>(undefined)
+  const now = ids.join()
+  useEffect(() => {
+    if (!goTo.current || choosing || goTo.current.was === now) return
+    const { item = -1, bin } = goTo.current
+    goTo.current = undefined
+    const one = box.current?.querySelector('ol')?.children[Math.min(item, ids.length - 1)]
+    const [header, ...its] = one?.children ?? []
+    const place = bin ? header?.lastElementChild : ['input, textarea, select, [contenteditable=true]', 'button:not(:disabled)'].flatMap((kinds) => its.map((part) => part.querySelector(kinds))).find(Boolean)
+    ;((place ?? box.current?.lastElementChild) as HTMLElement | undefined)?.focus()
+  })
   return (
-    <fieldset className="field list" data-field={at}>
+    <fieldset ref={box} className="field list" data-field={at}>
       <legend><Label field={field} /></legend>
       {field.help && <p className="help">{field.help}</p>}
-      {value.length === 0 && <p className="none">No {field.item}s yet.</p>}
+      {value.length === 0 && <p className="none">No {field.kind === 'list' ? field.item : 'section'}s yet.</p>}
       <ol>
         {value.map((item, index) => {
           const name = nameOf(field, item, index)
@@ -281,15 +298,21 @@ function ListBox({ field, value, at, editing }: OneProps<ListField, Content[]>) 
                 <strong>{name}</strong>
                 <button type="button" className="tool" aria-label={`Move ${name} up`} title="Move up" disabled={index === 0} onClick={() => draft.move(view, at, index, index - 1)}><Icon name="up" /></button>
                 <button type="button" className="tool" aria-label={`Move ${name} down`} title="Move down" disabled={index === value.length - 1} onClick={() => draft.move(view, at, index, index + 1)}><Icon name="down" /></button>
-                <button type="button" className="tool" aria-label={`Remove ${name}`} title="Remove" onClick={() => draft.remove(view, at, index)}><Icon name="remove" /></button>
+                <button type="button" className="tool" aria-label={`Remove ${name}`} title="Remove" onClick={() => { goTo.current = { was: now, item: index, bin: true }; draft.remove(view, at, index) }}><Icon name="remove" /></button>
               </header>
-              <Form fields={field.fields} content={item} at={`${at}.${index}.`} editing={editing} />
+              <Form fields={itemFields(field, item) ?? {}} content={item} at={`${at}.${index}.`} editing={editing} />
             </li>
           )
         })}
       </ol>
       <Trouble id="">{problems.find((one) => one.field === at)?.message}</Trouble>
-      <button type="button" className="button" disabled={!!field.max && value.length >= field.max} onClick={() => draft.add(view, at)}><Icon name="add" /> Add {field.item}</button>
+      {field.kind === 'list' ? <button type="button" className="button" disabled={full} onClick={() => draft.add(view, at)}><Icon name="add" /> Add {field.item}</button>
+        : choosing ? (
+          <div className="kinds" role="group" aria-label="Which section">
+            {Object.entries(field.of).map(([name, { title, help }], index) => <button key={name} type="button" className="button" autoFocus={!index} onClick={() => { goTo.current = { was: now, item: value.length }; setChoosing(false); draft.add(view, at, name) }}><strong>{title}</strong>{help && <span>{help}</span>}</button>)}
+            <button type="button" className="button" onClick={() => { goTo.current = { was: '' }; setChoosing(false) }}>Cancel</button>
+          </div>
+        ) : <button type="button" className="button" disabled={full} onClick={() => setChoosing(true)}><Icon name="add" /> Add a section</button>}
     </fieldset>
   )
 }

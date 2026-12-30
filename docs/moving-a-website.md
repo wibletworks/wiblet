@@ -37,7 +37,7 @@ Write a JSON file with everything for one collection. The old website’s export
 ```
 
 - **`slug`** is the last part of its address. It also says which entry is which, so it has to be different for each one.
-- **`content`** has the fields from the collection’s code, by name. A link is `{"label", "href"}`, a date is `"2026-12-30"`, a choice is the name of its option, a list is a list, and rich text is Markdown.
+- **`content`** has the fields from the collection’s code, by name. A link is `{"label", "href"}`, a date is `"2026-12-30"`, a choice is the name of its option, a list is a list, sections are a list where each one has `section` with the name of its kind, and rich text is Markdown.
 - **A picture** is a file beside the JSON file. For one that’s in the media library already, give its `id` in place of `path`. Pictures inside rich text have to be in the library first.
 - **For search engines,** add `seo_title` and `seo_description`, if the old website had good ones.
 - **Another entry** goes by its id, such as `"brand": "brands/shure"`. Bring that collection first.
