@@ -6,7 +6,7 @@ import type { WebsiteDatabase } from './database.ts'
 import { readBody } from './http.ts'
 import type { Site } from './index.ts'
 import { routeAddress } from './plugins.ts'
-import type { Block, Params, Plugin, PluginContext, PluginDescription, PluginEvents, PublishedContent, ScreenPlace, Service, SettingDescription, Settings } from './plugins.ts'
+import type { Block, Gives, Params, Plugin, PluginContext, PluginDescription, PluginEvents, PublishedContent, ScreenPlace, Service, SettingDescription, Settings } from './plugins.ts'
 
 export interface PluginHostOptions {
   database: WebsiteDatabase
@@ -29,6 +29,19 @@ function isFromElsewhere({ method, headers }: IncomingMessage) {
 }
 
 export const describeSettings = (settings: Settings = {}, env: NodeJS.ProcessEnv): SettingDescription[] => Object.entries(settings).map(([name, { label, optional }]) => ({ name, label, ...(optional && { optional }), set: !!env[name]?.trim() }))
+
+/** What a plugin gives for a dashboard, cut to a page's worth. The admin draws it as it is, so anything else is trouble here and not there. */
+function asPromised(gives: keyof Gives, answer: Partial<Gives['number'] & Gives['days'] & Gives['rows']>) {
+  const isNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
+  const { value, note, points, columns, rows } = answer ?? {}
+  if (gives === 'number' && isNumber(value)) return { value, ...(note && { note: String(note) }) }
+  if (gives === 'days' && Array.isArray(points) && points.every((one) => typeof one?.at === 'string' && !Number.isNaN(Date.parse(one.at)) && isNumber(one.value))) return { points: points.slice(-400) }
+  if (gives === 'rows' && Array.isArray(columns) && Array.isArray(rows)) {
+    const some = rows.slice(0, 100)
+    if (columns.every((one) => typeof one === 'string') && some.every((row) => Array.isArray(row) && row.length === columns.length && row.every((cell) => typeof cell === 'string' || isNumber(cell)))) return { columns, rows: some }
+  }
+  throw new Error(`This was meant to give ${{ number: 'a number', days: 'a number for each day', rows: 'columns, and rows of words and numbers that fit them' }[gives]}, and it didn’t. Its plugin’s code needs fixing.`)
+}
 
 export function openPlugins({ database, env, mode, address, pages, content, page }: PluginHostOptions) {
   /** What's still being done for visitors who have their answer already. */
@@ -70,6 +83,7 @@ export function openPlugins({ database, env, mode, address, pages, content, page
     describe: (site: Site): PluginDescription[] => (site.plugins ?? []).map((one) => ({
       name: one.name, title: one.title, screens: Object.keys(one.screens ?? {}) as ScreenPlace[], ...(one.pages && { pages: Object.entries(one.pages).map(([name, { title }]) => ({ name, title })) }),
       tools: Object.fromEntries(Object.entries(one.tools ?? {}).map(([name, { run: _, ...tool }]) => [name, tool])),
+      ...(one.data && { data: Object.fromEntries(Object.entries(one.data).map(([name, { run: _, ...data }]) => [name, data])) }),
       settings: describeSettings(one.settings, env),
       ...(one.reads?.length && { reads: one.reads }),
     })),
@@ -78,6 +92,13 @@ export function openPlugins({ database, env, mode, address, pages, content, page
       const plugin = find(site, name)
       const show = page === undefined ? plugin?.screens?.[place] : Object.hasOwn(plugin?.pages ?? {}, page) ? plugin!.pages![page]!.show : undefined
       return show?.(contextOf(site, plugin!), params, { owner })
+    },
+    /** What a dashboard shows. It's a page's worth at most. */
+    async data(site: Site, name: string, wanted: string, input: unknown): Promise<{ answer: unknown } | undefined> {
+      const plugin = find(site, name)
+      const found = Object.hasOwn(plugin?.data ?? {}, wanted) ? plugin!.data![wanted]! : undefined
+      if (!found) return
+      return { answer: asPromised(found.gives, await found.run(contextOf(site, plugin!), input)) }
     },
     async tool(site: Site, name: string, tool: string, input: unknown, by: string, owner = false): Promise<{ answer: unknown } | undefined> {
       const plugin = find(site, name)

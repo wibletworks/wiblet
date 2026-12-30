@@ -82,12 +82,12 @@ function save({ name, text }: { name: string; text: string }) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
 
-type Lead = (target: Target) => { href: string } | { onClick: () => void }
+export type Lead = (target: Target) => { href: string } | { onClick: () => void }
 /** A link, or a button where there's no address to go to. */
 const Leading = ({ href, onClick, current, ...rest }: { href?: string; onClick?: () => void; current?: boolean; className?: string; children: ReactNode }) => (href ? <a href={href} aria-current={current ? 'page' : undefined} {...rest} /> : <button type="button" aria-pressed={current} onClick={onClick} {...rest} />)
 
-interface PieceProps { lead: Lead; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }
-function Piece({ block, lead, use, busy }: PieceProps & { block: Block }) {
+export interface PieceProps { lead: Lead; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }
+export function Piece({ block, lead, use, busy }: PieceProps & { block: Block }) {
   if (block.kind === 'heading') return <h2>{block.text}</h2>
   if (block.kind === 'text') return <p>{said(block.text)}</p>
   if (block.kind === 'notice') return <Notice tone={block.tone ?? 'warning'} title={block.title}>{block.text && <p>{block.text}</p>}{block.link && <Leading className="button" {...lead(block.link)}>{block.link.label}</Leading>}</Notice>
@@ -153,16 +153,17 @@ function Bars({ block: { label, items, empty = 'Nothing yet.' } }: { block: Bloc
 
 /** Numbers over time, as one line. The words say the ends of it, for anyone who can't see it. */
 function Chart({ block: { label, points } }: { block: Block & { kind: 'chart' } }) {
-  if (points.length < 2) return null
+  if (points.length < 2) return <figure className="chart"><figcaption>{label}</figcaption><p className="quiet">{points[0] ? `${points[0].value.toLocaleString()}, on the only day there is.` : 'Nothing yet.'}</p></figure>
   const [width, height] = [600, 140]
-  const most = Math.max(...points.map(({ value }) => value), 1)
-  const at = points.map(({ value }, index) => [Math.round(index / (points.length - 1) * width * 10) / 10, Math.round((height - value / most * (height - 12)) * 10) / 10] as const)
+  const values = points.map(({ value }) => value)
+  const [most, least] = [Math.max(...values, Math.min(...values, 0) + 1), Math.min(...values, 0)]
+  const at = points.map(({ value }, index) => [Math.round(index / (points.length - 1) * width * 10) / 10, Math.round((height - (value - least) / (most - least) * (height - 12)) * 10) / 10] as const)
   const day = (time: string) => new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  const total = points.reduce((sum, { value }) => sum + value, 0)
+  const total = values.reduce((sum, value) => sum + value, 0)
   return (
     <figure className="chart">
-      <figcaption>{label}<span className="when">Most in a day: {most.toLocaleString()}</span></figcaption>
-      <svg viewBox={`0 0 ${width} ${height + 2}`} preserveAspectRatio="none" role="img" aria-label={`${label}, ${day(points[0]!.at)} to ${day(points.at(-1)!.at)}: ${total.toLocaleString()} in all, and ${most.toLocaleString()} at most in a day`}>
+      <figcaption>{label}<span className="when">Most in a day: {Math.max(...values).toLocaleString()}</span></figcaption>
+      <svg viewBox={`0 0 ${width} ${height + 2}`} preserveAspectRatio="none" role="img" aria-label={`${label}, ${day(points[0]!.at)} to ${day(points.at(-1)!.at)}: ${total.toLocaleString()} in all, and ${Math.max(...values).toLocaleString()} at most in a day`}>
         <path className="under-line" d={`M0 ${height}L${at.map((one) => one.join(' ')).join('L')}L${width} ${height}z`} />
         <path className="line" d={`M${at.map((one) => one.join(' ')).join('L')}`} vectorEffect="non-scaling-stroke" />
       </svg>

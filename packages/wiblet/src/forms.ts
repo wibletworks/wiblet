@@ -182,6 +182,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
 
   /** The first of the last 30 days, which are days in UTC. */
   const firstDay = () => new Date(Math.floor(Date.now() / DAY - 29) * DAY).toISOString()
+  const FORM_INPUT = { type: 'text', description: `The form’s name: ${Object.entries(all).map(([id, { title }]) => `${id} (${title})`).join(', ')}` } as const
   /** Every form in the website's code, and how it's doing. Spam isn't counted. */
   async function overview({ database, site }: PluginContext) {
     // Where it was sent from is what the visitor's browser said, so only pages that are there count.
@@ -347,6 +348,20 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         if (!answer.spam) { context.emit('form_sent', { form: form.id, page }); context.later(() => tell(form, answer, context)) }
         return thanks()
       },
+    },
+    data: {
+      answers: { title: 'Answers to a form', description: 'How many people sent a form in the last 30 days, or all of the forms together.', gives: 'number', input: { form: { ...FORM_INPUT, optional: true } },
+        run: async (context, { form }) => ({ value: (await overview(context)).filter((one) => !form || one.form === find(form).id).reduce((sum, one) => sum + one.last30Days, 0), note: 'last 30 days' }) },
+      each_day: { title: 'Answers each day', description: 'How many people sent a form on each of the last 30 days, in UTC.', gives: 'days', input: { form: FORM_INPUT },
+        run: async (context, { form }) => ({ points: (await results(context, find(form))).days.map(({ day, answers }) => ({ at: day, value: answers })) }) },
+      choices: { title: 'What people chose', description: 'How often each choice of one question was picked. Only for questions with choices or a box to tick, which forms_results lists.', gives: 'rows', input: { form: FORM_INPUT, field: { type: 'text', description: 'The question’s name, which is field in forms_results' } },
+        run: async (context, { form, field }) => {
+          const { choices } = await results(context, find(form))
+          const one = choices.find((one) => one.field === field)
+          if (!one) throw new Error(`“${String(field)}” isn’t a question with choices in that form. ${choices.length ? `There’s: ${choices.map(({ field }) => field).join(', ')}.` : 'It has none.'}`)
+          return { columns: [one.label, 'Answers'], rows: one.picked.map(({ choice, answers }) => [choice, answers]) }
+        } },
+      forms: { title: 'Every form', description: 'Each form with how many people sent it, in all and in the last 30 days.', gives: 'rows', run: async (context) => ({ columns: ['Form', 'Last 30 days', 'In all'], rows: (await overview(context)).map((one) => [one.title, one.last30Days, one.answers]) }) },
     },
     tools: {
       list_forms: {

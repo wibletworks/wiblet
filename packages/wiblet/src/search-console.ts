@@ -240,6 +240,12 @@ export function searchConsole({ property, api }: {
           { kind: 'table', columns: ['Search', 'Clicks', 'Position'], rows: found.searches.slice(0, 8).map((one) => ({ cells: [one.search, many(one.clicks), String(one.position)] })), empty: 'Google keeps rare searches to itself.' }]
       },
     },
+    data: {
+      clicks: { title: 'Clicks from Google', description: 'How many people came from Google in the last 28 days that it has counted, beside the 28 before.', gives: 'number', run: async (context) => { const time = await weeks(use(context)); return { value: time?.total.clicks ?? 0, note: time ? change(time.total.clicks, time.was.clicks) : 'Google has no numbers yet' } } },
+      clicks_each_day: { title: 'Clicks from Google each day', description: 'How many people came from Google on each of the last 28 days that it has counted.', gives: 'days', run: async (context) => ({ points: (await weeks(use(context)))?.days.map(({ day, clicks }) => ({ at: day, value: clicks })) ?? [] }) },
+      searches: { title: 'What people search for', description: 'The searches on Google that brought the most people in the last 28 days.', gives: 'rows', run: async (context) => ({ columns: ['Search', 'Clicks', 'Shown', 'Position'], rows: (await overview(use(context)))?.searches.slice(0, 20).map((one) => [one.search, one.clicks, one.shown, one.position]) ?? [] }) },
+      pages: { title: 'Best pages on Google', description: 'The pages that Google brought the most people to in the last 28 days.', gives: 'rows', run: async (context) => ({ columns: ['Page', 'Clicks', 'Shown', 'Position'], rows: (await overview(use(context)))?.pages.slice(0, 20).map((one) => [one.path, one.clicks, one.shown, one.position]) ?? [] }) },
+    },
     tools: {
       overview: {
         title: 'Show how the website does on Google', description: 'Gives the last 28 days from Google Search Console, beside the 28 before: clicks, times shown and average position, the searches and pages that bring them, pages gaining and losing visitors, pages that are shown often and seldom opened, searches close to the first page, and searches that two pages compete for.', level: 'read',

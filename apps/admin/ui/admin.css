@@ -364,6 +364,15 @@ td .plain { text-align: left; }
 .bars .when { margin-left: 8px; }
 .bars .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .bars .bar span { display: block; height: 100%; border-radius: 3px; background: var(--action); }
+.dashboard { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 32px 28px; }
+.dashboard section { grid-column: span 6; display: grid; align-content: start; gap: 12px; min-width: 0; }
+.dashboard section[data-show=number] { grid-column: span 3; }
+.dashboard section[data-show=text], .dashboard section[data-wide] { grid-column: 1 / -1; }
+.dashboard h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.dashboard p { max-width: 70ch; white-space: pre-line; }
+.dashboard .actions { margin: 0; }
+.broad { max-width: 1180px; }
+.ask { margin-top: 10px; }
 .titles { border-block: 1px solid var(--line); }
 .titles li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 28px; padding: 16px 0; }
 .titles li + li { border-top: 1px solid var(--line); }
@@ -412,6 +421,8 @@ td .plain { text-align: left; }
   .builds .actions:empty { display: none; }
   aside nav a { min-height: 44px; }
   aside nav .under { padding-left: 9px; }
+  .dashboard section { grid-column: 1 / -1; }
+  .dashboard section[data-show=number] { grid-column: span 6; }
   .website, .me { display: none; }
   .narrow { display: inline-flex; }
   .people { grid-template-columns: auto minmax(0, 1fr); }

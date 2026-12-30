@@ -58,6 +58,19 @@ export interface Tool {
   /** What it gives goes to whoever asked. A file is saved, if a person did. */
   run: (context: PluginContext, input: any, by: string) => unknown
 }
+/** What a dashboard can show from a plugin. An agent or a person picks it by name, and nothing that's in it is written down there. */
+export interface Gives {
+  /** One number, such as how many people came. */
+  number: { value: number; note?: string }
+  /** A number for each day, oldest first. */
+  days: { points: { /** Like 2026-12-31. */ at: string; value: number }[] }
+  /** A list. Bars go by the first column's words and the first number in each row. */
+  rows: { columns: string[]; rows: (string | number)[][] }
+}
+interface About { title: string; description: string; input?: Record<string, ToolInput> }
+/** Anyone who can look at the admin sees it, and so does every agent, so it never says what a visitor wrote or who they are. */
+export type Data = { [Kind in keyof Gives]: About & { gives: Kind; run: (context: PluginContext, input: any) => Gives[Kind] | Promise<Gives[Kind]> } }[keyof Gives]
+export type DataDescription = About & { gives: keyof Gives }
 export interface FileAnswer { file: { name: string; text: string } }
 
 /** A page or an entry that visitors can see. */
@@ -114,6 +127,8 @@ export interface Plugin {
   /** More pages in the admin, under its place in the menu. The name is the last part of the page's address there, so keep it. */
   pages?: Record<string, { title: string; show: Screen }>
   tools?: Record<string, Tool>
+  /** What people and agents can put on a dashboard. */
+  data?: Record<string, Data>
 }
 /** Types a service and what a plugin offers for it together. */
 export const offer = <Offer>(service: Service<Offer>, make: (context: PluginContext) => Offer) => ({ service, make })
@@ -138,6 +153,7 @@ export interface PluginDescription {
   screens: ScreenPlace[]
   pages?: { name: string; title: string }[]
   tools: Record<string, Omit<Tool, 'run'>>
+  data?: Record<string, DataDescription>
   /** Whether each setting is there. Never what it says. */
   settings: SettingDescription[]
   /** What it reads that isn't its own. */
@@ -175,6 +191,7 @@ export function checkPlugins({ plugins = [], settings, pluginAddresses }: Pick<S
     if (names.has(plugin.name)) throw new Error(`The plugin "${plugin.name}" is in the site’s plugins twice`)
     names.add(plugin.name)
     for (const name of Object.keys(plugin.pages ?? {})) if (name === 'menu' || !/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`The plugin ${plugin.title} has a page called "${name}". A name has small letters, numbers and dashes, and can’t be "menu"`)
+    for (const name of Object.keys(plugin.data ?? {})) if (!/^[a-z][a-z0-9_]*$/.test(name)) throw new Error(`The plugin ${plugin.title} has data called "${name}". A name has small letters, numbers and _`)
     if (plugin.pages && !plugin.screens?.menu) throw new Error(`The plugin ${plugin.title} has pages for the admin and no screens.menu, which is the one that they’re under`)
     for (const { service } of plugin.offers ?? []) {
       if (from.has(service.id)) throw new Error(`Both ${from.get(service.id)!.title} and ${plugin.title} are ${service.label}. Keep one of them in the site’s plugins`)
