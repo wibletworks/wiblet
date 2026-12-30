@@ -24,7 +24,9 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
   add('CSS', { escape: (text: string) => text.replaceAll('.', '\\.') })
   /** What the website or the admin says in place of a drawing of the page, or nothing if they can't be reached. */
   let broken: { code: string; message: string } | 'gone' | undefined
+  let databaseOff = false
   add('fetch', async (path: string, options?: RequestInit) => {
+    if (databaseOff) return new Response(JSON.stringify({ code: 'database_off', message: 'The admin can’t reach its database right now.' }), { status: 503 })
     if (broken && String(path).endsWith('/preview_page')) { if (broken === 'gone') throw new TypeError('fetch failed'); return new Response(JSON.stringify(broken), { status: 502 }) }
     const { href } = new URL(path, adminUrl)
     const response = await real(href, { ...options, headers: { ...options?.headers, ...(options?.method === 'POST' && { origin: adminUrl }), cookie: cookieJar.getCookieStringSync(href) } })
@@ -97,7 +99,7 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
       paste: (text: string) => { const event = make('Event', 'paste'); Object.assign(event, { clipboardData: { getData: () => text } }); page.activeElement!.dispatchEvent(event) },
     }
   }
-  return { fail: (how: typeof broken) => { broken = how }, document, upload, until, button, press, sees, box, type, choose, openPage }
+  return { fail: (how: typeof broken) => { broken = how }, database: (isOn: boolean) => { databaseOff = !isOn }, document, upload, until, button, press, sees, box, type, choose, openPage }
 }
 
 test('someone edits, publishes, works beside someone else, goes back a version and loses the website', async (t) => {
@@ -717,6 +719,18 @@ test('a first start without a website says what to do', async (t) => {
   assert.deepEqual([answer.status, answer.body.pages, answer.body.website.on], [200, [], false])
 })
 
+test('someone who’s writing hears once that the admin’s database is off, and what that means for their words', async (t) => {
+  const it = await install(t)
+  const screen = await openScreens(t, it.admin.url, '/pages/home')
+  await screen.openPage()
+  screen.database(false)
+  await screen.sees('The admin can’t reach its database')
+  await screen.sees('You can keep typing here')
+  assert.deepEqual([...screen.document.querySelectorAll('.notice strong')].map((one) => one.textContent), ['The admin can’t reach its database'])
+  screen.database(true)
+  await screen.until('it goes away', () => !screen.document.querySelector('.notice'))
+})
+
 test('someone fills in a day, a number and a choice, beside an agent', async (t) => {
   const it = await install(t, join(import.meta.dirname, 'gigs'))
   const id = (await it.call('create_entry', { collection: 'gigs', title: 'First night' })).body.id as string
@@ -740,11 +754,11 @@ test('someone fills in a day, a number and a choice, beside an agent', async (t)
   // Part of a number isn't one yet, and what isn't one is never saved.
   await screen.type('Price', '30.5 dollars')
   leave(price)
-  await screen.sees('This isn’t a number')
+  await screen.sees('Type a number such as 12 or 4.5. What’s saved is 30.5.')
   assert.equal((await draft()).price, 30.5)
   await screen.type('Price', '1,200')
   leave(price)
-  await screen.until('it’s put right', () => price.value === '1200' && !screen.document.body.textContent!.includes('This isn’t a number'))
+  await screen.until('it’s put right', () => price.value === '1200' && !screen.document.body.textContent!.includes('Type a number'))
   await screen.press('Publish')
   await screen.sees('The highest this can be is 500.')
   screen.choose(size, 'large')

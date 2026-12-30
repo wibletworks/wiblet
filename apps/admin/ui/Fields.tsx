@@ -202,7 +202,7 @@ function NumberBox({ id, field, value, about, problem, onChange }: PickedProps<n
     setWrong(next === undefined)
     if (next !== undefined) box.current!.value = String(next)
   }
-  const says = wrong ? 'This isn’t a number, so it isn’t saved. Type one such as 12 or 4.5.' : problem
+  const says = wrong ? `Type a number such as 12 or 4.5. ${value === '' ? 'Nothing is saved yet.' : `What’s saved is ${value}.`}` : problem
   return <>
     <input ref={box} id={id} inputMode={field.min !== undefined && field.min >= 0 ? field.whole ? 'numeric' : 'decimal' : 'text'} autoComplete="off" defaultValue={value} {...about} aria-invalid={says ? true : undefined} onChange={change} onBlur={leave} />
     <Trouble id={`${id}-problem`}>{says}</Trouble>
