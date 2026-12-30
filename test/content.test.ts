@@ -37,3 +37,12 @@ test('a site with two pages at one address doesn’t start', () => {
   const page = definePage({ title: 'A', path: '/', component: () => null })
   assert.throws(() => defineSite({ name: 'x', layout: () => null, pages: { a: page, b: page } }), /Two pages use the path/)
 })
+
+test('a field longer than the hard limit is refused, so one draft can’t hold up the draw', () => {
+  const only = { body: field.longText({ label: 'Body' }) }
+  assert.deepEqual(shapeProblems(only, { body: 'a'.repeat(100000) }), [])
+  assert.deepEqual(shapeProblems(only, { body: 'a'.repeat(100001) }).map((one) => one.field), ['body'])
+  const two = { link: field.link({ label: 'L' }), photo: field.media({ label: 'P' }) }
+  assert.equal(shapeProblems(two, { link: { label: 'a'.repeat(100001), href: '/x' } }).length, 1)
+  assert.equal(shapeProblems(two, { photo: { id: '', alt: 'a'.repeat(100001) } }).length, 1)
+})

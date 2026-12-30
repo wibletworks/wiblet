@@ -84,7 +84,7 @@ export function sitemap(site: Site, published: Published, origin: string) {
     .map((place) => `<url><loc>${safe(new URL(place.path, origin).href)}</loc>${published[place.id] ? `<lastmod>${published[place.id]!.publishedAt}</lastmod>` : ''}</url>`)
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`
 }
-export const robots = (origin: string) => `User-agent: *\nDisallow: /_wiblet/\nDisallow: /_plugins/\n\nSitemap: ${origin}/sitemap.xml\n`
+export const robots = (origin?: string) => `User-agent: *\nDisallow: /_wiblet/\nDisallow: /_plugins/\n${origin ? `\nSitemap: ${origin}/sitemap.xml\n` : ''}`
 
 /** What a finished page tells search engines and share previews. */
 export interface Head { title: string; description: string; address: string; picture: string; hidden: boolean }

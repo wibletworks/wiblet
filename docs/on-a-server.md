@@ -25,6 +25,8 @@ The website doesn’t need it. If the admin is off, being updated or gone, the w
 
 Without `WIBLET_ADDRESS`, Wiblet refuses to answer other computers at all, so it can’t be left open by mistake.
 
+Set `WIBLET_SITE_ADDRESS` (or `WIBLET_SITE_URL` when it’s the public one) before the website goes live. Until it has an address, the website leaves the canonical link out of each page and the absolute URLs out of its sitemap, rather than trusting the address a request carries. That keeps someone from pointing your pages at their own domain with a forged `Host` header. On your own computer, where the address is `localhost`, it fills them in as before.
+
 ## Run it in a container
 
 [Deploying a website](deploying.md) has the quickest way: one file that runs the admin, a test website and the live website.
@@ -61,6 +63,7 @@ Then [invite people, or use the accounts you already have](signing-in.md), and [
 - **To bring what you have on your own computer,** stop Wiblet there and copy its admin folder to the server’s. For a website in its own folder that’s `.wiblet/admin`, and for the docs website it’s `.wiblet` in Wiblet’s folder. The accounts and agents come too.
 - **To work on the website with its real content,** [copy what’s live to your computer](building-a-website.md#run-the-whole-site-with-its-real-content).
 - **To check that it’s running,** ask for `/health`.
+- **Previews** are drawn in their own process, apart from the one serving visitors, with a memory and time limit, so a draft that is slow to draw can’t hold up the live site. It needs no setup; [Deploying a website](deploying.md#settings) has the limits you can change.
 
 ## What isn’t here yet
 
